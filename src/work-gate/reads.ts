@@ -2,10 +2,8 @@ import { execFileSync } from "node:child_process";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { waitingOn, todayIso } from "../waiting-condition.ts";
 import { LS_REMOTE_ARGS, rowBranchesInListing } from "../row-claim/row-branch-rule.ts";
-import { homeHostConfig, stateEntryPath } from "../host-config.ts";
-import { readTickScopes } from "../tick-scopes.ts";
-import type { Scope as TickScope } from "../event-queue.ts";
-import { type Pacing, GRAPHQL_SWEEP_MINUTES, OTHER_SCOPES_MEMORY, readOtherScopesMemory, rememberOtherScopes, scopesToRead } from "./pacing.ts";
+import { stateEntryPath } from "../host-config.ts";
+import { webhookMode } from "./event-gate.ts";
 import { armedFromApi, openPullRequestsQueryArgs } from "../auto-arm-sweep.ts";
 import { rows } from "../plugins/rows.ts";
 import { herdrRun as herdrProbe } from "../herdr-agents.ts";
@@ -13,7 +11,9 @@ import { HOME_CHECKOUT, homeProjectDeclaration } from "../project-config.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../project-vocabulary.ts";
 import { recordDueInstants } from "./due-index-write.ts";
 import { NOT_STARTABLE, PARKED_LABEL, ROW_BLOCKED_BY, ROW_LABELS, type Scope, type ScopeRepository, labelledRows, labelsOf, scopesOf, sessionOf, tagged } from "./vocabulary.ts";
-import { OPEN_ROWS_LIMIT, TICK_SCOPES_ENV, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repoNow, runBatch, type ConditionalReads } from "./reads/read-memo-and-exit.ts";
+import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repoNow, runBatch, type ConditionalReads } from "./reads/read-memo-and-exit.ts";
+export { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead, primaryDue, primaryLanes, rememberOtherScopesRead, unreadScopes, webhookMode } from "./event-gate.ts";
+export type { EventGate, GateFacts } from "./event-gate.ts";
 
 if (isGateProcess()) holdReadMemo();
 else releaseReadMemo();
@@ -55,6 +55,7 @@ export const PROJECT_GIT = Object.freeze(["-C", HOME_CHECKOUT]);
  * -- a claim is about to write and must refuse on a guess; a tick is about to say nothing new.
  *
  *
+ * @param run how the git call runs, defaulted to the real spawn
  * @returns `null` when refused, never `[]`
  */
 export function readRowBranches(run: (cmd: string, args: string[]) => string = defaultSpawn): { branch: string; head: string; row: number; }[] | null {
@@ -75,23 +76,32 @@ const BRANCH_PRS_LIMIT = 100;
  * A ROW IS REPLACEABLE ONLY WHEN NO BRANCH ON IT IS ANYTHING ELSE. A branch with no pull request is #2031's (nobody knows whether it is finished), one with
  * an OPEN pull request is #3010's (`--adopt` it), and one with a MERGED pull request is landed work; each keeps the row shelved, and one such branch
  * keeps it shelved whatever the others are. ABSENT `branchPrs` is "not asked or refused" and releases nothing.
+ *
+ * @param rowBranches every branch on `origin` with the row it carries
+ * @param branchPrs every pull request of those branches; absent when not asked
  */
 export function branchesToReplace(rowBranches: { branch: string; head: string; row: number; }[] | null | undefined, branchPrs: { branch: string; number: number; state: string; }[] | null | undefined): Map<number, { branch: string; head: string; prs: number[]; }[]> {
   const replaceable: Map<number, { branch: string; head: string; prs: number[]; }[]> = new Map();
   if (!Array.isArray(branchPrs)) return replaceable;
-  const closedOnly = ({ branch }: { branch: string; }) => {
-    const mine = branchPrs.filter((pr) => pr.branch === branch);
-    return mine.length > 0 && mine.every((pr) => pr.state === "CLOSED") ? mine.map((pr) => pr.number) : null;
-  };
-  const byRow: Map<number, { branch: string; head: string; row: number; }[]> = new Map();
-  for (const found of rowBranches ?? []) byRow.set(found.row, [...(byRow.get(found.row) ?? []), found]);
+  const byRow = branchesByRow(rowBranches);
   for (const [row, branches] of byRow) {
-    const closed = branches.map((found) => ({ found, prs: closedOnly(found) }));
+    const closed = branches.map((found) => ({ found, prs: closedPullRequestNumbers(found, branchPrs) }));
     if (closed.every(({ prs }) => prs !== null)) {
       replaceable.set(row, closed.map(({ found, prs }) => ({ branch: found.branch, head: found.head, prs: (prs as number[]) })));
     }
   }
   return replaceable;
+}
+
+function branchesByRow(rowBranches: { branch: string; head: string; row: number; }[] | null | undefined): Map<number, { branch: string; head: string; row: number; }[]> {
+  const byRow: Map<number, { branch: string; head: string; row: number; }[]> = new Map();
+  for (const found of rowBranches ?? []) byRow.set(found.row, [...(byRow.get(found.row) ?? []), found]);
+  return byRow;
+}
+
+function closedPullRequestNumbers({ branch }: { branch: string; }, branchPrs: { branch: string; number: number; state: string; }[]): number[] | null {
+  const mine = branchPrs.filter((pr) => pr.branch === branch);
+  return mine.length > 0 && mine.every((pr) => pr.state === "CLOSED") ? mine.map((pr) => pr.number) : null;
 }
 
 /**
@@ -118,19 +128,24 @@ export function readBranchPrsOfUnclaimed(readyRows: any[], rowBranches: { branch
  * A FULL PAGE IS A REFUSED READ TOO. `gh` cuts the list at its limit, newest first, so a branch with more pull requests than that can lose an OLD MERGED one
  * and read as closed-only: the page is then not the branch's history, and "every pull request is closed" was never established. A page with room left is the
  * whole list (the rule {@link OPEN_PRS_FIRST_PAGE} reads the open list by).
+ *
+ * @param branches the branches whose pull requests are asked for
+ * @param run how commands run, defaulted to the real run
  */
 export function readBranchPrs(branches: readonly { branch: string; }[], run: (args: string[]) => string = defaultRun): { branch: string; number: number; state: string; }[] | null {
   const found: { branch: string; number: number; state: string; }[] = [];
   try {
-    branches.forEach(({ branch }) => {
-      const parsed = rows().pullsOfBranch({ branch, limit: BRANCH_PRS_LIMIT, run });
-      if (parsed === null || parsed.length >= BRANCH_PRS_LIMIT) throw new Error("a branch's pull-request list could not be read, or came back full");
-      found.push(...parsed.map((pr) => ({ branch, number: pr.number, state: pr.state })));
-    });
+    branches.forEach(({ branch }) => found.push(...pullsOfWholeBranch(branch, run)));
     return found;
   } catch {
     return null;
   }
+}
+
+function pullsOfWholeBranch(branch: string, run: (args: string[]) => string): { branch: string; number: number; state: string; }[] {
+  const parsed = rows().pullsOfBranch({ branch, limit: BRANCH_PRS_LIMIT, run });
+  if (parsed === null || parsed.length >= BRANCH_PRS_LIMIT) throw new Error("a branch's pull-request list could not be read, or came back full");
+  return parsed.map((pr) => ({ branch, number: pr.number, state: pr.state }));
 }
 
 /**
@@ -146,48 +161,42 @@ export function readBranchPrs(branches: readonly { branch: string; }[], run: (ar
  *
  *
  * @returns `null` when the read was refused -- never [], which would read as "nothing there"
+ *
+ * @param run how commands run, defaulted to the real run
  */
 export function readPromotableRows(run: (args: string[]) => string = defaultRun): any[] | null {
   try {
-    // `blockedBy` AND `body` RIDE THE CALL THAT WAS ALREADY BEING MADE. `blockedBy` is GitHub's own
-    // dependency edge -- `gh issue create --blocked-by` writes it, the UI renders it, and this `--json`
-    // returns it -- so reading a waiting condition costs nothing this tick did not already spend.
-    const parsed = labelledRows({ label: BACKLOG_LABEL, state: "OPEN", newest: 200, run,
-      select: `number title createdAt ${ROW_LABELS} body ${ROW_BLOCKED_BY}` });
-    // `NOT_STARTABLE`, NOT `NOT_PICKABLE`: a routed row is kept here and removed again by `ownerOf` for
-    // the pool, so the one session it belongs to can still be told about it.
-    const today = todayIso();
-    // `answer:<session>` IS NOT IN `NOT_STARTABLE` AND NEVER CAN BE -- it is a PREFIX over one name per
-    // session, not a literal in the frozen list. A row carrying it is routed to whoever owes the answer
-    // and is already independently waking that session (`answerOrders`); it is neither unlaned nor
-    // unpickable, so counting it as promotable stock is what made `ready-queue-empty` re-ask a judgment
-    // already settled (#1899: #1889 and #1878, both correctly parked, both still counted).
-    //
-    // #1899 FIXED THAT HERE, WITH A SECOND READER OF THE PREFIX, AND ONLY HERE -- which is why #2005
-    // happened one door down: this function was the only one that knew, so the identical question asked
-    // by `partitionUnclaimed` ("may this be OFFERED?") still answered `yes`. The local `answered` set is
-    // gone and `waitingOn` below now carries it, so the two questions cannot answer differently again.
-    //
-    // `needs:chairman` IS A WAIT THAT `waitingOn` DOES NOT READ, AND THIS IS THE SECOND READER OF THAT GAP
-    // (#2604, after #2583/#2585 closed `unclaimedClearings`). The label names a person and clears when
-    // removed, so a row carrying it is not stock anybody can promote: `ready-queue-empty` counted #2561 (whose
-    // first step, a private repository, did not exist) and woke `product-manager` to re-derive a verdict
-    // already on the row. Dropped HERE, in this reader's own population, and not taught to `waitingOn`, which
-    // every reader of that function would then inherit -- the same choice #2585 made.
-    return parsed.filter((r) => !labelsOf(r).some((n: string) => NOT_STARTABLE.includes(n)))
-      .filter((r) => !labelsOf(r).includes(CHAIRMAN_LABEL))
-      // `parked` IS THE THIRD READER OF THE SAME GAP (#2653): a row parked until its prerequisite phase is done is
-      // not stock either, and `laneBacklogOrders` and `decide`'s pool count consume THIS list, so they inherit it.
-      .filter((r) => !labelsOf(r).includes(PARKED_LABEL))
-      .filter((r) => waitingOn(r, today) === null);
+    return promotableRowsOf(labelledBacklogRows(run));
   } catch {
     return null;
   }
 }
 
 /**
+ * The rows that are stock for promotion. A row with a `NOT_STARTABLE` label, a `needs:chairman` row (#2604) and a `parked` row (#2653) are not stock, and
+ * neither is a row `waitingOn` says is waiting, which also holds an `answer:` row (#1899): `partitionUnclaimed` asks the same question through `waitingOn`,
+ * so the two cannot answer differently (#2005).
+ *
+ * @param parsed the open backlog rows, as `labelledBacklogRows` reads them
+ */
+function promotableRowsOf(parsed: ReturnType<typeof labelledRows>): ReturnType<typeof labelledRows> {
+  const today = todayIso();
+  return parsed.filter((r) => !labelsOf(r).some((n: string) => NOT_STARTABLE.includes(n)))
+    .filter((r) => !labelsOf(r).includes(CHAIRMAN_LABEL))
+    .filter((r) => !labelsOf(r).includes(PARKED_LABEL))
+    .filter((r) => waitingOn(r, today) === null);
+}
+
+function labelledBacklogRows(run: (args: string[]) => string): ReturnType<typeof labelledRows> {
+  return labelledRows({ label: BACKLOG_LABEL, state: "OPEN", newest: 200, run,
+    select: `number title createdAt ${ROW_LABELS} body ${ROW_BLOCKED_BY}` });
+}
+
+/**
  * Open rows carrying `ready`. FILTERED SERVER-SIDE by the label the API already indexes, so this stays
  * one call and this file never spells the literal -- `claim-labels.ts` owns it (#804).
+ *
+ * @param run how commands run, defaulted to the real run
  */
 export function readReadyRows(run: (args: string[]) => string = defaultRun): any[] | null {
   try {
@@ -202,6 +211,9 @@ export function readReadyRows(run: (args: string[]) => string = defaultRun): any
  * #3486: THE CLAIMED ROWS' COMMENTS AS THE OUTCOME CLOCK READS THEM. `claimedRowCommentsWhenHeld` answers `null` for TWO things -- no row is claimed (nothing
  * was asked) and the read was refused -- and the clock must tell them apart: the first is "no claimed row to age", the second is "unread", reported as such
  * and never as nothing overdue. A claimed row and a `null` is the refusal; no claimed row is `[]`.
+ *
+ * @param openRows every open row, to tell whether any row is claimed
+ * @param claimedComments the claimed rows' comments, or `null` when the read was refused
  */
 export function claimedCommentsForClock(openRows: any[], claimedComments: any[] | null): any[] | null {
   return claimedComments ?? (openRows.some((r) => labelsOf(r).includes(CLAIM_LABEL)) ? null : []);
@@ -219,12 +231,16 @@ export function claimedCommentsForClock(openRows: any[], claimedComments: any[] 
  * cause that could not see the row it was written for would be the same defect one level up.
  *
  *
+ * @param run how commands run, defaulted to the real run
+ * @param conditional the conditional reader, defaulted for a real `gh` run
+ * @param options the read's scopes and the due index it records to, one field each below
+ * @param options.home whether this is the ambient run's read, defaulted from `run`
+ * @param options.webhook whether this host declares webhook events, defaulted from `home`
+ * @param options.dueIndexPath the due-index file, defaulted under the state directory
  * @returns `null` when refused, never `[]`
  */
 export function readOpenRows(run: (args: string[]) => string = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), webhook = home && webhookMode(), dueIndexPath }: { home?: boolean; webhook?: boolean; dueIndexPath?: string; } = {}): any[] | null {
   const rows = conditional === null ? readOpenRowsAsListed(run) : conditionalOpenRows({ run, conditional });
-  // a11ign/a11ign#5043: the rows are in hand, so the dated waits they carry are recorded where the tick reads them. NOT from an empty list (the first-wave
-  // rehearsal answers `[]`, and recording it would forget every wait), and NOT from one at the cap, which may be cut.
   const isWebhookRows = webhook && rows !== null && rows.length > 0 && rows.length < OPEN_ROWS_LIMIT;
   if (isWebhookRows) {
     recordDueInstantsOrSay({ path: dueIndexPath ?? stateEntryPath(DUE_INDEX_ENTRY), repo: repoNow(), rows });
@@ -235,109 +251,13 @@ export function readOpenRows(run: (args: string[]) => string = defaultRun, condi
 /** The due-index file under the state directory: `work-tick.ts`'s `DUE_INDEX_ENTRY`, named again here because this file does not import the tick (a test holds the two equal). */
 export const DUE_INDEX_ENTRY = "due-index.json";
 
-/** Whether this host declares `webhook` events. A host whose declaration cannot be read polls, as the tick does, so it records nothing. */
-export function webhookMode(): boolean {
-  try {
-    return homeHostConfig().events?.source === "webhook";
-  } catch (error) {
-    void error; // no readable declaration is `poll`
-    return false;
-  }
-}
-
-/**
- * (agent-org#1417) THE OTHER REPOSITORIES AN AMBIENT TICK READS, given the pool it left: NONE below the floor (`belowFloor`), the event gate's list
- * otherwise. Between the floor and the reserve they ARE read, so a settled-green pull request in another repository still gets its reviewer order.
- * `readOtherScopes` reads exactly this list, so the rule and the read are one.
+/** A failed write is said and the rows are still returned: the tick then reads an index that is older than the rows, which only makes it read more, never less than it did.
+ *
+ * @param args the index's path, the repository it is for, and the open rows
+ * @param args.path the file the index is written to
+ * @param args.repo the repository the index is for
+ * @param args.rows the open rows the waits are recorded from
  */
-export function otherScopesForTick(run: object, scopes: readonly Scope[], pacing: Pick<Pacing, "belowFloor">, facts?: GateFacts): Scope[] {
-  return isAmbientRun(run) && pacing.belowFloor ? [] : otherScopesToRead(run, scopes, facts);
-}
-
-/**
- * (agent-org#1240) THE OTHER REPOSITORIES A TICK READS. Flag off, a poll tick, or a run that is not the gate's own: all of them. Flag on and a webhook
- * tick: those the event queue named and those due a sweep (`scopesToRead`). Asked from `readOtherScopes`, so the first-wave rehearsal asks it too; it
- * reads the memory and writes nothing, which is why the memory is stamped from the REAL reads by `rememberOtherScopesRead` in `main`.
- */
-export function otherScopesToRead(run: object, scopes: readonly Scope[], facts?: GateFacts): Scope[] {
-  const gate = eventGateOf(run, facts);
-  return gate === null ? [...scopes] : scopesToRead({ scopes, ...gate });
-}
-
-/** The facts an event gate is decided from: the flag, the host's declaration, the event queue's named scopes (`null`: none, so read all), the memory and the clock. */
-export type GateFacts = { on: boolean; webhook: boolean; tickScopesPath: string | undefined; memoryPath: string; nowMs: number; };
-
-/** What an event gate says a tick may read: the repositories it named and the memory of each one's last whole read. */
-export type EventGate = { named: readonly TickScope[]; lastReadAt: Readonly<Record<string, number>>; nowMs: number; };
-
-/**
- * (agent-org#1240) THE EVENT GATE THIS TICK APPLIES, or `null` for none: the run is not the gate's own, the host polls, or the event
- * queue's file cannot be read (which reads everything, as a poll tick does). The host's `webhook` declaration is the switch (agent-org#1353: behind `gate.graphqlPacing`, absent from the canary, the
- * gate took a whole read every tick and calls per hour did not fall at the webhook switch); the revert is `"source": "poll"`. `facts` is the test's; omitted, they are read from this host.
- */
-export function eventGateOf(run: object, facts?: GateFacts, declaresWebhook: () => boolean = webhookMode): EventGate | null {
-  if (!isAmbientRun(run)) return null;
-  const live = facts ?? (declaresWebhook() ? liveGateFacts() : null);
-  if (live === null || !live.on || !live.webhook) return null;
-  const named = live.tickScopesPath === undefined ? null : readTickScopes(live.tickScopesPath);
-  return named === null ? null : { named, lastReadAt: readOtherScopesMemory(live.memoryPath), nowMs: live.nowMs };
-}
-
-function liveGateFacts(): GateFacts {
-  return { on: true, webhook: true, tickScopesPath: process.env[TICK_SCOPES_ENV], memoryPath: stateEntryPath(OTHER_SCOPES_MEMORY), nowMs: Date.now() };
-}
-
-/**
- * (agent-org#1417) THE OTHER REPOSITORIES AN EVENT GATE DROPPED, REPORTED unread on an ambient tick. Below the floor they are not read at all, and the
- * paced skip names them (`pacedUnread`), so they are not reported twice: nothing here. Between the floor and the reserve, the gate's own report.
- */
-export function eventUnreadForTick(pacing: Pick<Pacing, "belowFloor">, run: object, scopes: readonly Scope[], facts?: GateFacts): string[] {
-  return pacing.belowFloor ? [] : unreadScopes(run, scopes, facts);
-}
-
-/**
- * (agent-org#1240) THE OTHER REPOSITORIES THE EVENT GATE DROPPED, each REPORTED unread with its reason, as a paced skip is (`unreadLanes`). Empty where
- * no gate applies: a dropped repository is never silently clean.
- */
-export function unreadScopes(run: object, scopes: readonly Scope[], facts?: GateFacts): string[] {
-  const gate = eventGateOf(run, facts);
-  if (gate === null) return [];
-  const read = new Set(scopesToRead({ scopes, ...gate }).map((scope) => scope.key));
-  return scopes.filter((scope) => !read.has(scope.key)).map((scope) => `the lanes of ${scope.code?.repo ?? scope.tracker?.repo ?? scope.key} (no event named it, and it was read less than ${GRAPHQL_SWEEP_MINUTES} minutes ago)`);
-}
-
-/** `read()` when `primaryDue`, else every lane `null`: the same answer a refused read gives, so every reader already says it could not read them. */
-export function primaryLanes<T extends object>(run: object, home: Scope | undefined, read: () => T, skipped: { [K in keyof T]: null }, facts?: GateFacts): T | { [K in keyof T]: null } {
-  return primaryDue(run, home, facts) ? read() : skipped;
-}
-
-/**
- * (agent-org#1240) WHETHER THE PRIMARY'S OWN TRACKER LANES ARE READ THIS TICK: on an event-gated tick, only when an event named the home repository or
- * its last whole read is a sweep old. No gate, or no home repository to name: read, as it always has.
- */
-export function primaryDue(run: object, home: Scope | undefined, facts?: GateFacts): boolean {
-  const gate = eventGateOf(run, facts);
-  return gate === null || home === undefined || scopesToRead({ scopes: [home], ...gate }).length > 0;
-}
-
-/**
- * (agent-org#1240) Stamps the repositories whose lanes were ALL answered as read now. A refused lane is not a sweep: that repository is due again next tick,
- * and its refusal is already reported PARTIAL. A failed write is said, and the next webhook tick then finds every repository due, which reads whole.
- * `homeKey` is the primary's key when ITS tracker lanes were answered this tick (`primaryLanes`), so its sweep is remembered as the others' are.
- */
-export function rememberOtherScopesRead(reads: { scope: Scope; read: { prs: unknown; readyRows: unknown; promotableRows: unknown; chairmanBlocked: unknown; openRows: unknown; }; }[], homeKey: string | null = null): void {
-  if (!(webhookMode())) return;
-  const answered = reads.filter(({ read }) => [read.prs, read.readyRows, read.promotableRows, read.chairmanBlocked, read.openRows].every((lane) => lane !== null)).map(({ scope }) => scope.key);
-  const keys = homeKey === null ? answered : [homeKey, ...answered];
-  if (keys.length === 0) return;
-  try {
-    rememberOtherScopes({ path: stateEntryPath(OTHER_SCOPES_MEMORY), keys, nowMs: Date.now() });
-  } catch (error) {
-    process.stderr.write(`work-gate: the other repositories' read times could not be remembered (${String((error as Error).message).split("\n")[0]}); the next webhook tick reads them all\n`);
-  }
-}
-
-/** A failed write is said and the rows are still returned: the tick then reads an index that is older than the rows, which only makes it read more, never less than it did. */
 function recordDueInstantsOrSay(args: { path: string; repo: string; rows: any[]; }): void {
   try {
     recordDueInstants(args);
@@ -384,6 +304,10 @@ export const ISSUE_LIST_COMMENT_CAP = 100;
 /**
  * `rows` with each capped row's comments replaced by its LAST `ISSUE_LIST_COMMENT_CAP`, oldest first -- the shape `issue list` gives, so no reader changes --
  * and a capped row whose end could not be read dropped.
+ *
+ * @param rows the open rows, as the listing gave them
+ * @param run how commands run
+ * @param repo the repository the rows are of
  */
 function withNewestCommentsOfCappedRows(rows: any[], run: (args: string[]) => string, repo: string): any[] {
   const capped = rows.filter((row) => (row?.comments?.length ?? 0) >= ISSUE_LIST_COMMENT_CAP);
@@ -402,6 +326,10 @@ function withNewestCommentsOfCappedRows(rows: any[], run: (args: string[]) => st
  * The last `ISSUE_LIST_COMMENT_CAP` comments of each named row, in ONE GraphQL call (an aliased `issue(number:)` per row, so the cost is not a function of
  * how many rows are capped), or `null` when the call was refused or its answer is not whole: `errors` beside `data` is refused too (#555), and a row the
  * answer does not carry is left out of the map, never filled with `[]`.
+ *
+ * @param numbers the numbers of the rows whose newest comments are asked for
+ * @param run how commands run
+ * @param repo the repository the rows are of
  */
 function readNewestComments(numbers: number[], run: (args: string[]) => string, repo: string): Map<number, any[]> | null {
   try {
@@ -410,8 +338,6 @@ function readNewestComments(numbers: number[], run: (args: string[]) => string, 
     return null;
   }
 }
-
-// --- #2470: A CLAIM THAT DOES NOT MOVE
 
 /**
  * (#3075) THE OTHER TRACKED CODE REPOSITORIES' OPEN AND MERGED PULL REQUESTS, for `claimFactsFrom`: a claim's work can be in a repository other than the
@@ -425,6 +351,11 @@ function readNewestComments(numbers: number[], run: (args: string[]) => string, 
  * field). A scope present in `known` has its open list taken from there, `null` (refused) included: a refusal is not retried, since a retry is a new read.
  *
  * (#3566, slice 2) Its merged lists, one per repository, go out together (`readWithFirstWaveTogether`).
+ *
+ * @param scopes the repositories to read; the home project's own when omitted
+ * @param run how commands run, defaulted to the real run
+ * @param known the open lists this tick already read, by scope
+ * @param batch the batched runner, given only for the real run
  */
 export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjectDeclaration()]), run: (args: string[], repo?: string) => string = defaultRun, known: readonly { scope: Scope; read: { prs: any[] | null; }; }[] = [], batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): { open: any[] | null; merged: any[] | null; } | undefined {
   const lanes: { open: any[] | null; merged: any[] | null; }[] = readWithFirstWaveTogether((through) => scopes.filter((scope) => scope.key !== "" && scope.code !== null).map((scope) => {
@@ -442,6 +373,8 @@ export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjec
  * The newest merged pull requests, in ONE call, for the claimed branches whose work landed while the row stayed open.
  * `null` FOR A REFUSAL, NEVER `[]` (#1286): an unread list is not "nothing merged", and the merged release is simply not
  * evaluated this tick.
+ *
+ * @param run how commands run, defaulted to the real run
  */
 export function readMergedPrs(run: (args: string[]) => string = defaultRun): { number: number; headRefName: string; mergedAt: string; title: string; labels: { name: string; }[]; }[] | null {
   try {
@@ -472,6 +405,9 @@ export const REPO_CHECKOUT = HOME_CHECKOUT;
  * A CANDIDATE THE QUERY DID NOT RETURN IS DROPPED, NOT REPORTED. `=== false` and not `!== true`: an
  * absent number means the read did not cover it (a PR against another base, or past the 100-PR window),
  * and calling that "unarmed" would wake somebody to arm a pull request nothing has looked at.
+ *
+ * @param candidates the pull request numbers to check
+ * @param run how commands run, defaulted to the real run
  */
 export function readUnarmed(candidates: number[], run: (args: string[]) => string = defaultRun): number[] | null {
   return readArming(candidates, run)?.unarmed ?? null;
@@ -481,17 +417,27 @@ export function readUnarmed(candidates: number[], run: (args: string[]) => strin
  * agent-org#488: `readUnarmed`'s read, WITH THE COUNT IT ALREADY HOLDS. The same one call, the same `null` for a refused read; `armed` is the
  * candidates the API says ARE armed now (a candidate the query did not return is in neither list, as it is in neither for `readUnarmed`).
  * "One unarmed among armed ones" and "every candidate unarmed" are the two arms of a fork, and the count is what tells them apart.
+ *
+ * @param candidates the pull request numbers to check
+ * @param run how commands run, defaulted to the real run
  */
 export function readArming(candidates: number[], run: (args: string[]) => string = defaultRun): { unarmed: number[]; armed: number[]; } | null {
   if (candidates.length === 0) return { unarmed: [], armed: [] };
+  return readArmingAnswer(candidates, run);
+}
+
+function readArmingAnswer(candidates: number[], run: (args: string[]) => string): { unarmed: number[]; armed: number[]; } | null {
   try {
-    const nodes = JSON.parse(run(openPullRequestsQueryArgs(repoNow())));
-    if (!Array.isArray(nodes)) return null;
-    const armed = new Map(nodes.map((n) => [Number(n?.number), armedFromApi(n)]));
-    return { unarmed: candidates.filter((n) => armed.get(n) === false), armed: candidates.filter((n) => armed.get(n) === true) };
+    return armingFromNodes(candidates, JSON.parse(run(openPullRequestsQueryArgs(repoNow()))));
   } catch {
     return null;
   }
+}
+
+function armingFromNodes(candidates: number[], nodes: unknown): { unarmed: number[]; armed: number[]; } | null {
+  if (!Array.isArray(nodes)) return null;
+  const armed = new Map(nodes.map((n) => [Number(n?.number), armedFromApi(n)]));
+  return { unarmed: candidates.filter((n) => armed.get(n) === false), armed: candidates.filter((n) => armed.get(n) === true) };
 }
 
 export const herdrRun = (args: string[]) => herdrProbe(args, 10_000);
