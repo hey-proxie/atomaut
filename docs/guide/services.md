@@ -113,6 +113,18 @@ A run that needs a server for longer than its session starts it with `atomaut pr
 
 The files are in `<stateDir>/tickets/<KEY>/processes/<name>/`. It needs systemd's user manager, so `start` is refused on macOS.
 
+## Node's compile cache
+
+Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`), and every worktree and release adds some. The `<prefix>compile-cache-prune.timer` unit (in both host modes) runs `atomaut prune-compile-cache --timer` hourly at minute 35, niced and at idle I/O, and each run stops after 40 minutes:
+
+- a folder of a Node version that no installed or running program uses goes whole;
+- in a used version's folder, an entry neither written nor read for 7 days goes;
+- it removes at most 100 entries a second, waits while the host's I/O is pressed, and rests 24 hours after a pass that was complete or removed nothing.
+
+**What was there before the first run on a host waits.** The timer lists it and removes none of it until you run `atomaut prune-compile-cache --allow-clearing` there; `--hold-clearing` takes that back. `atomaut prune-compile-cache` with no flag only lists, and prints the figures.
+
+Each run writes `compile-cache-status.json` in the atomaut home. `board_status` says it in one line, `Compile cache: ...` (`not read yet` before the first run, `unknown (<why>)` for a file it cannot read), and the "Compile cache entries left" panel of the "Hosts and failures" dashboard shows each host's figure from its last complete pass of the past 30 days, so it stands still while a long clearing is under way. Entries that wait for permission are not counted in it. The drained kernel reboot does not wait for a run of this unit.
+
 ## Memory
 
 No run's scope and no slice has a memory cap. HEY-143 supersedes HEY-141's caps of 60% for a run, 80% for all runs and 25% for a heavy command: the board is the host's jobserver, admits by fit and freezes under pressure, as below. The one thing capped is a command a run starts with `atomaut budget run`, at what it leased and some headroom (HEY-294). On Linux:

@@ -4,6 +4,7 @@
  * @module
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { agentOrgHome, type Env } from "../install/paths.ts";
 import { type Figure } from "./figures.ts";
@@ -29,6 +30,9 @@ export type CompileCacheStatus = Readonly<{
   lastTimerPass?: TimerPass;
 }>;
 
+/** The status file as the board serves it (`GET /api/host`), with whether the pile may be cleared. */
+export type CompileCacheRead = Readonly<{ clearingAllowed: boolean }> & (Readonly<{ kind: "absent" }> | Readonly<{ kind: "unreadable"; why: string }> | Readonly<{ kind: "status"; status: CompileCacheStatus }>);
+
 /** The status file of the atomaut home that `env` and `home` name. */
 export const statusPath = (env: Env, home: string): string => join(agentOrgHome(env, home), "compile-cache-status.json");
 
@@ -53,11 +57,43 @@ function endRest(path: string): void {
   if (status !== null) writeStatus(path, { ...status, lastTimerPass: undefined });
 }
 
+/** What the board reads of the janitor in the atomaut home of `env` and `home`, asynchronously: the board's own loop answers with it. */
+export async function readCompileCache(env: Env, home: string): Promise<CompileCacheRead> {
+  const clearingAllowed = await access(clearingAllowedPath(env, home)).then(() => true, () => false);
+  try {
+    return { clearingAllowed, kind: "status", status: parseServed(await readFile(statusPath(env, home), "utf8")) };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { clearingAllowed, kind: "absent" };
+    return { clearingAllowed, kind: "unreadable", why: (error as Error).message };
+  }
+}
+
+/** The status `text` holds, for a reader that says its figures. THROWS for one with a field that is there and is not what a run writes: the board says why, and never breaks on it. PURE. */
+function parseServed(text: string): CompileCacheStatus {
+  const status = parseStatus(text);
+  if (status.endedAt !== undefined && Number.isNaN(Date.parse(status.endedAt))) throw new Error("its endedAt is not a date");
+  const broken = (["removed", "left", "waiting"] as const).find((name) => status[name] !== undefined && !isFigure(status[name]));
+  if (broken !== undefined) throw new Error(`its ${broken} figure is not a count of entries and bytes`);
+  return status;
+}
+
+/** Whether `value` holds a count of entries and of bytes. PURE. */
+function isFigure(value: unknown): boolean {
+  const figure = value as Partial<Figure> | null;
+  return Number.isFinite(figure?.entries) && Number.isFinite(figure?.bytes);
+}
+
+/** The status `text` holds. THROWS for text that is none. PURE. */
+function parseStatus(text: string): CompileCacheStatus {
+  const parsed = JSON.parse(text) as CompileCacheStatus;
+  if (Number.isNaN(Date.parse(parsed?.firstRunAt))) throw new Error("it has no firstRunAt date");
+  return parsed;
+}
+
 /** The status at `path`, or null when there is none that can be read: the pile is then dated from this run, which keeps more and never less. */
 export function readStatus(path: string): CompileCacheStatus | null {
   try {
-    const parsed = JSON.parse(readFileSync(path, "utf8")) as CompileCacheStatus;
-    return Number.isNaN(Date.parse(parsed?.firstRunAt)) ? null : parsed;
+    return parseStatus(readFileSync(path, "utf8"));
   } catch {
     return null;
   }

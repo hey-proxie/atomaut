@@ -1514,6 +1514,7 @@ test("#2000: which shipped timers run their service at `host:install`, and which
     + "and check it is a run you want unattended at an operator's keystroke");
   assert.deepEqual(timers.filter((u) => !requiring.includes(u)), [
     "a11ign-board-report.timer",
+    "a11ign-compile-cache-prune.timer",
     // a11ign/a11ign#4879: the daily confidence reading's timer, on the board edition's side for its reason: the service POSTS, to the chairman's channel or the epic. It dedupes on the UTC day, so
     // a start at `host:install` would be harmless the second time; but the first reading of a day is the clock's to make, and an install is not where it should arrive.
     "a11ign-confidence-post.timer",

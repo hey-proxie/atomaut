@@ -1,0 +1,14 @@
+[Unit]
+Description=a11ign: run the compile-cache janitor hourly (HEY-320)
+
+# NO `Requires=`, so `host:install` starts no run.
+
+[Timer]
+# MINUTE 35: a run stops after 40 minutes, so it is over by minute 15. The drained kernel reboot at 05:30 does not wait for this unit (`host-kernel.ts`).
+OnCalendar=*-*-* *:35:00
+
+# NO `Persistent=`: a missed hour is not worth a catch-up run at boot.
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

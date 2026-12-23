@@ -90,3 +90,33 @@ test("HEY-280: a check of the last hour reads as it did", () => {
   assert.equal(versionOf({ checkedAt, latest: "v0.427.3" }), "Version: v0.423.2 deployed, newest release v0.427.3 (behind since 2026-12-19T13:00:00Z)");
   assert.equal(versionOf({ checkedAt, channel: "main", installed: "main-2f3f57e", latest: "main" }), "Version: follows main at main-2f3f57e");
 });
+
+const figure = (entries: number, gb: number) => ({ entries, bytes: gb * 1e9 });
+const HOUR = 3_600_000;
+const cacheStatus = { firstRunAt: "1970-01-01T00:00:00.000Z", endedAt: "1970-01-01T00:00:00.000Z", complete: true, removed: figure(24_000, 0.3), left: figure(212_000, 2.7), waiting: figure(0, 0) };
+const cacheLine = (compileCache: HostRead["compileCache"]): string | undefined => hostLines(host({ compileCache }), null, { now: 3 * HOUR }).find((line) => line.startsWith("Compile cache"));
+const withStatus = (over: object, { clearingAllowed } = { clearingAllowed: false }) => cacheLine({ kind: "status", clearingAllowed, status: { ...cacheStatus, ...over } });
+
+test("HEY-320: board_status says what is left of the compile cache and what was removed, after the pressure line", () => {
+  assert.equal(withStatus({}), "Compile cache: 212,000 entries, 2.7 GB left; removed 24,000 (0.3 GB) 3 h 0 min ago");
+  const lines = hostLines(host({ pressure: pressure(), compileCache: { kind: "status", clearingAllowed: false, status: cacheStatus } }), null, { now: 0 });
+  assert.match(lines[2] ?? "", /^Compile cache: /);
+});
+
+test("HEY-320: the pile that waits is named with the command that lets it go, and once it is given, without", () => {
+  const waiting = figure(7_600_000, 105);
+  assert.match(withStatus({ waiting }) ?? "", /; 7,600,000 entries \(105\.0 GB\) wait for: atomaut prune-compile-cache --allow-clearing$/);
+  assert.match(withStatus({ waiting }, { clearingAllowed: true }) ?? "", /; 7,600,000 entries \(105\.0 GB\) are to be cleared by the coming runs$/);
+});
+
+test("HEY-320: an unfinished pass says its figures are at least", () => {
+  assert.equal(withStatus({ complete: false, waiting: figure(5, 1) }),
+    "Compile cache: at least 212,000 entries, 2.7 GB left; removed 24,000 (0.3 GB) 3 h 0 min ago; at least 5 entries (1.0 GB) wait for: atomaut prune-compile-cache --allow-clearing");
+});
+
+test("HEY-320: with no run finished the line says not read yet, an unreadable file says why, and an older board has no line", () => {
+  assert.equal(cacheLine({ kind: "absent", clearingAllowed: false }), "Compile cache: not read yet");
+  assert.equal(cacheLine({ kind: "status", clearingAllowed: false, status: { firstRunAt: cacheStatus.firstRunAt } }), "Compile cache: not read yet");
+  assert.equal(cacheLine({ kind: "unreadable", clearingAllowed: false, why: "bad\nmore" }), "Compile cache: unknown (bad)");
+  assert.equal(cacheLine(undefined), undefined);
+});
