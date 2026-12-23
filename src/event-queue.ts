@@ -4,7 +4,7 @@
 // read (at-least-once); the consumer is idempotent because reading a pull request again is harmless. A byte offset, not a line count, so that a half-written last line is simply not consumed.
 //
 // Reads only the queue and cursor files: no `gh`, no network (a test pins the import list).
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import type { QueueLine } from "./event-receiver.ts";
 
 export type Scope =
@@ -17,35 +17,68 @@ export type ReadResult = {
   unreadable: number;
   /** The byte offset just past the last complete line read: what to hand `ackThrough` once the events are handled. */
   through: number;
+  /** The inode of the file `through` is an offset of, to hand `ackThrough` with it. */
+  inode?: number;
 };
 
 const CHECK_EVENTS = ["check_suite", "check_run", "workflow_run"];
 const NEWLINE = 0x0a;
 
-/** The queue lines after the cursor. A last line with no newline is the receiver mid-append: not read, not counted, left for the next call. */
+/**
+ * The queue lines after the cursor. A last line with no newline is the receiver mid-append: not read, not counted, left for the next call. When the receiver has renamed the queue the cursor was
+ * taken in to `<queue>.1` (`event-receiver.ts`), its unread lines come first, then the new file's from the start.
+ */
 export function readNewEvents({ queuePath, cursorPath }: { queuePath: string; cursorPath: string; }): ReadResult {
   const cursor = readCursor(cursorPath);
-  if (!existsSync(queuePath)) return { events: [], unreadable: 0, through: cursor };
-  const bytes = readFileSync(queuePath);
-  let start = cursor;
-  if (cursor > bytes.length) {
-    // The queue is shorter than the cursor: it was replaced or truncated. Offsets of the old file mean nothing here, and a re-read is harmless.
-    process.stderr.write(`event-queue: cursor ${cursor} is past the end of ${queuePath} (${bytes.length} bytes); reading from the start\n`);
-    start = 0;
-  }
-  let lineNumber = 1;
-  for (let index = 0; index < start; index += 1) if (bytes[index] === NEWLINE) lineNumber += 1;
+  const inode = inodeOf(queuePath);
+  if (inode === undefined) return { events: [], unreadable: 0, through: cursor.offset };
+  const rotated = cursor.inode !== undefined && cursor.inode !== inode;
+  const before = rotated ? unreadOfRenamed(`${queuePath}.1`, cursor) : NOTHING;
+  const after = readLines(queuePath, rotated ? 0 : cursor.offset);
+  return { events: [...before.events, ...after.events], unreadable: before.unreadable + after.unreadable, through: after.through, inode };
+}
 
+type Lines = { events: QueueLine[]; unreadable: number; through: number; };
+
+const NOTHING: Lines = { events: [], unreadable: 0, through: 0 };
+
+const inodeOf = (path: string): number | undefined => statSync(path, { throwIfNoEntry: false })?.ino;
+
+/** What is left after `cursor` in the renamed queue at `path`, or nothing when it is not the cursor's file. */
+function unreadOfRenamed(path: string, cursor: Cursor): Lines {
+  return inodeOf(path) === cursor.inode ? readLines(path, cursor.offset) : NOTHING;
+}
+
+/** The complete lines of `path` from the offset `start`, and the offset just past the last of them. */
+function readLines(path: string, start: number): Lines {
+  const bytes = readFileSync(path);
+  const from = offsetWithin(path, bytes, start);
+  const through = Math.max(from, bytes.lastIndexOf(NEWLINE) + 1);
+  return { ...eventsIn(path, bytes.subarray(from, through).toString("utf8"), lineNumberAt(bytes, from)), through };
+}
+
+/** The events of the whole lines `text` holds, the first of which is line `firstLine` of `path`. */
+function eventsIn(path: string, text: string, firstLine: number): Omit<Lines, "through"> {
   const events: QueueLine[] = [];
   let unreadable = 0;
-  let through = start;
-  for (let end = bytes.indexOf(NEWLINE, through); end !== -1; end = bytes.indexOf(NEWLINE, through)) {
-    const text = bytes.toString("utf8", through, end).trim();
-    if (text !== "") unreadable += noteEventLine({ text, lineNumber, queuePath, events });
-    through = end + 1;
-    lineNumber += 1;
-  }
-  return { events, unreadable, through };
+  text.split("\n").forEach((line, index) => {
+    if (line.trim() !== "") unreadable += noteEventLine({ text: line.trim(), lineNumber: firstLine + index, queuePath: path, events });
+  });
+  return { events, unreadable };
+}
+
+/** `start`, or 0 for one past the end of `bytes`: the queue at `path` was replaced or truncated, offsets of the old file mean nothing here, and a re-read is harmless. */
+function offsetWithin(path: string, bytes: Buffer, start: number): number {
+  if (start <= bytes.length) return start;
+  process.stderr.write(`event-queue: cursor ${start} is past the end of ${path} (${bytes.length} bytes); reading from the start\n`);
+  return 0;
+}
+
+/** The number, from 1, of the line of `bytes` that begins at `offset`. */
+function lineNumberAt(bytes: Buffer, offset: number): number {
+  let number = 1;
+  for (let index = 0; index < offset; index += 1) if (bytes[index] === NEWLINE) number += 1;
+  return number;
 }
 
 function noteEventLine({ text, lineNumber, queuePath, events }: { text: string; lineNumber: number; queuePath: string; events: QueueLine[] }): number {
@@ -58,7 +91,8 @@ function noteEventLine({ text, lineNumber, queuePath, events }: { text: string; 
   return 0;
 }
 
-function parseEvent(text: string): QueueLine | null {
+/** The event the queue line `text` holds, or null for a line that is not one. */
+export function parseEvent(text: string): QueueLine | null {
   let value: any;
   try { value = JSON.parse(text); } catch { return null; }
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
@@ -66,20 +100,26 @@ function parseEvent(text: string): QueueLine | null {
   return value as QueueLine;
 }
 
-/** The cursor, or 0 when there is none. A cursor that is not a whole number is a damaged file, and reading again from the start is harmless, so it is 0 and said. */
-function readCursor(cursorPath: string): number {
-  if (!existsSync(cursorPath)) return 0;
+type Cursor = { offset: number; inode: number | undefined; };
+
+/**
+ * The cursor, or offset 0 when there is none. It holds the offset and, since the receiver renames a full queue, the inode of the file the offset is in. One that is neither is a damaged file, and
+ * reading again from the start is harmless, so it is offset 0 and said.
+ */
+function readCursor(cursorPath: string): Cursor {
+  if (!existsSync(cursorPath)) return { offset: 0, inode: undefined };
   const text = readFileSync(cursorPath, "utf8").trim();
-  if (/^\d+$/.test(text)) return Number(text);
+  const match = /^(\d+)(?: (\d+))?$/.exec(text);
+  if (match !== null) return { offset: Number(match[1]), inode: match[2] === undefined ? undefined : Number(match[2]) };
   process.stderr.write(`event-queue: cursor ${cursorPath} holds ${JSON.stringify(text)}, not a byte offset; reading from the start\n`);
-  return 0;
+  return { offset: 0, inode: undefined };
 }
 
-/** Moves the cursor to `through`, atomically (temp file, then rename). The only thing that moves it. */
-export function ackThrough({ cursorPath, through }: { cursorPath: string; through: number; }): void {
+/** Moves the cursor to `through` of the file `inode`, atomically (temp file, then rename). The only thing that moves it. */
+export function ackThrough({ cursorPath, through, inode }: { cursorPath: string; through: number; inode?: number | undefined; }): void {
   if (!Number.isInteger(through) || through < 0) throw new Error(`event-queue: cannot ack through ${through}: not a byte offset`);
   const temporary = `${cursorPath}.tmp`;
-  writeFileSync(temporary, `${through}\n`);
+  writeFileSync(temporary, inode === undefined ? `${through}\n` : `${through} ${inode}\n`);
   renameSync(temporary, cursorPath);
 }
 

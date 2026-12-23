@@ -36,7 +36,7 @@ import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, type PullRead, pullR
 import { boardPullsOf } from "./kept-pulls.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
-import { parsePull } from "./board-view/pull-url.ts";
+import { parsePull, repositorySlugOf, samePull } from "./board-view/pull-url.ts";
 import { type Wait, waitKept } from "./host-pressure/pool-fit.ts";
 import { ticketRunKeys } from "./host-pressure/run-keys.ts";
 import { runUnitName } from "./run-scope/scope.ts";
@@ -1735,6 +1735,31 @@ async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
   const open = !reviewPostedAt(state.reviews, state.head) && !reviewerStarted.has(key) && !refusedHeads.has(key) && !ctx.reviewerMemory.carried.has(key);
   const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
   if (due) await reviewPull(ctx, reviewer, url, { state, early: true });
+}
+
+/**
+ * {@link startGreenReviewers} for the pull requests at `urls` alone, because a delivery named them (HEY-287): the same open lists, asked of their repositories only, and the same look. One that is not open in a reviewed repository is left.
+ * @param ctx the pool
+ * @param urls the pull requests the delivery named
+ */
+export async function startGreenReviewersOf(ctx: PoolContext, urls: readonly string[]): Promise<void> {
+  const { reviewer, settings } = ctx;
+  if (reviewer === undefined) return;
+  adoptRememberedReviewers(ctx);
+  for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) await reviewNamedIn(ctx, repository, urls);
+}
+
+/**
+ * Looks at the green heads of the pull requests of `repository` that are open and among `urls`.
+ * @param ctx the pool
+ * @param repository `owner/name`
+ * @param urls the pull requests the delivery named
+ */
+async function reviewNamedIn(ctx: PoolContext, repository: string, urls: readonly string[]): Promise<void> {
+  const named = urls.filter((url) => repositorySlugOf(url)?.toLowerCase() === repository.toLowerCase());
+  if (named.length === 0) return;
+  const open = (await ctx.codeHost.openPullUrlsOf(repository)) ?? [];
+  for (const url of open.filter((listed) => named.some((asked) => samePull(asked, listed)))) await reviewGreenHead(ctx, url);
 }
 
 /** Forgets the refusals of pull requests that are no longer open (A11-241), so a merged or closed pull request does not keep a run at Needs you, or `atomaut doctor` failing. */

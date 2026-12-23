@@ -15,7 +15,7 @@
 // THE LEDGER (`<queue>.seen`) is appended only AFTER the queue line is written: a crash between the two re-delivers, and the ledger then dedupes the retry. It is bounded to the newest
 // 10,000 ids and is read again at each start. THE HEARTBEAT (`<queue>.alive`, an ISO time written by atomic rename at start and every 30 s) is how a reader tells a QUIET queue from a DEAD receiver.
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import { dirname, isAbsolute } from "node:path";
@@ -25,6 +25,8 @@ export const LOOPBACK = "127.0.0.1";
 export const MAX_BODY_BYTES = 1024 * 1024;
 export const SEEN_LIMIT = 10_000;
 export const HEARTBEAT_MS = 30_000;
+/** A queue over this is renamed to `<queue>.1`, replacing the one before, so the two files together stay near twice this. */
+export const MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 /** The event types the gate reads (design item 3). */
 export const STORED_EVENTS = Object.freeze(["pull_request", "pull_request_review", "check_suite", "check_run", "workflow_run", "issues", "issue_comment", "merge_group"]);
 const HTTP = { ok: 200, accepted: 202, badRequest: 400, unauthorized: 401, methodNotAllowed: 405, tooLarge: 413, failed: 500 };
@@ -95,6 +97,7 @@ export async function serve(options: ServeOptions): Promise<{ server: Server; po
   const seen = openLedger(`${queue}.seen`);
   const append = (line: QueueLine) => {
     mkdirSync(dirname(queue), { recursive: true });
+    rotate(queue);
     appendFileSync(queue, `${JSON.stringify(line)}\n`);
   };
   const beat = () => writeAtomically(`${queue}.alive`, `${now().toISOString()}\n`);
@@ -191,6 +194,11 @@ function headerOf(headers: Delivery["headers"], name: string): string | null {
     if (key.toLowerCase() === name) return textOrNull(Array.isArray(value) ? value[0] : value);
   }
   return null;
+}
+
+/** Sets the `queue` file aside once it has outgrown {@link MAX_QUEUE_BYTES}. Its readers finish the renamed file, which they know by its inode, before they start the new one. */
+function rotate(queue: string) {
+  if ((statSync(queue, { throwIfNoEntry: false })?.size ?? 0) > MAX_QUEUE_BYTES) renameSync(queue, `${queue}.1`);
 }
 
 function writeAtomically(path: string, text: string) {

@@ -10,7 +10,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { HEARTBEAT_MS, MAX_BODY_BYTES, openLedger, parseArgs, receiveDelivery, serve, SEEN_LIMIT } from "./event-receiver.ts";
+import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArgs, receiveDelivery, serve, SEEN_LIMIT } from "./event-receiver.ts";
 import type { QueueLine } from "./event-receiver.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";
@@ -224,3 +224,26 @@ test("heartbeat: written at start, refreshed on the timer by the injected clock;
     await started.stop();
   }
 });
+
+test("HEY-287: a queue over 16 MB is renamed to .1 before the next delivery, replacing the one before", async () => {
+  const { queue, post, receiver } = await received();
+  writeFileSync(`${queue}.1`, "an earlier one\n");
+  writeFileSync(queue, "x".repeat(MAX_QUEUE_BYTES));
+  await post("d-at-the-limit");
+  assert.equal(readFileSync(`${queue}.1`, "utf8"), "an earlier one\n", "at the limit it is kept");
+  await post("d-over");
+  await receiver.stop();
+  assert.ok(readFileSync(`${queue}.1`, "utf8").startsWith("xxx"));
+  assert.equal(JSON.parse(readFileSync(queue, "utf8")).deliveryId, "d-over");
+});
+
+/** A receiver over a queue of its own, and `post`, which delivers a signed pull request under an id. */
+async function received() {
+  const directory = scratch();
+  const queue = join(directory, "queue.jsonl");
+  const secretFile = join(directory, "secret");
+  writeFileSync(secretFile, SECRET);
+  const receiver = await serve({ port: 0, secretFile, queue, log: () => undefined });
+  const post = (id: string) => fetch(`http://127.0.0.1:${receiver.port}/`, { method: "POST", headers: delivery(PULL_REQUEST, { "x-github-delivery": id }).headers as Record<string, string>, body: PULL_REQUEST });
+  return { queue, post, receiver };
+}

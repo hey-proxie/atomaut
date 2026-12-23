@@ -557,11 +557,14 @@ const isUnsettled = (entry: Entry): boolean => !SETTLED.has(entry.trackerState ?
  */
 const completedBeforeMerge = (entry: Entry): boolean => entry.partial !== undefined && entry.trackerState === "completed" && entry.completedBy === undefined && settledByPulls(entry) === null;
 
-/** Record the state of each finished run's pull requests, for each run the tracker named. A pull request the run holds that has ended keeps its state when the tracker leaves it out ({@link endedAndUnread}). */
+/**
+ * Record the state of each finished run's pull requests, for each run the tracker named. A pull request the run holds that has ended keeps its state when the tracker leaves it out ({@link endedAndUnread}), and a recorded merge stays recorded when
+ * the tracker still reads the pull request open ({@link stillMerged}).
+ */
 export function recordPullStates(queue: Queue, pulls: ReadonlyMap<string, Readonly<Record<string, PullState>>>, now?: number): Queue {
   const recorded = { ...queue, entries: queue.entries.map((entry) => {
     const states = pulls.get(entry.ticket.key);
-    return entry.phase === "finished" && states !== undefined ? { ...entry, pullStates: { ...endedAndUnread(entry, states), ...states } } : entry;
+    return entry.phase === "finished" && states !== undefined ? { ...entry, pullStates: { ...endedAndUnread(entry, states), ...states, ...stillMerged(entry, states) } } : entry;
   }) };
   return queue.entries.reduce<Queue>((next, entry) => turnedMerged(next, entry, pulls.get(entry.ticket.key) ?? {})
     .reduce<Queue>((logged, url) => logEvent(logged, entry.ticket.key, now, { kind: "merged", url }), next), recorded);
@@ -576,6 +579,14 @@ function turnedMerged(queue: Queue, entry: Entry, states: Readonly<Record<string
   const earlier = earlierPullsOf(entry);
   return Object.keys(states).filter((url) => states[url] === "merged" && entry.pullStates?.[url] !== "merged" && !earlier.has(url)
     && !logHas(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url));
+}
+
+/**
+ * The pull requests `entry` recorded as merged that the tracker's `read` still calls open: Linear's link lags a merge the board has read from the code host, and a merge is never taken back. A closed one can be reopened, so it follows the
+ * tracker. PURE.
+ */
+function stillMerged(entry: Entry, read: Readonly<Record<string, PullState>>): Readonly<Record<string, PullState>> {
+  return Object.fromEntries(Object.entries(read).filter(([url, state]) => state === "open" && entry.pullStates?.[url] === "merged").map(([url]): [string, PullState] => [url, "merged"]));
 }
 
 /**

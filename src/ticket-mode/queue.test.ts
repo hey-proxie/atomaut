@@ -1381,7 +1381,7 @@ test("A11-168: a finished run whose partial pull request merged is due its next 
 
 test("A11-168: no next step is due for a run with no declaration, an unmerged or closed pull request, a settled ticket, a parked workspace, or a declaration that moves nowhere", () => {
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { partial: undefined })), [], "no declaration: the pull request completes the ticket");
-  assert.deepEqual(nextStepRuns(recordPullStates(mergedPartial("step 1 of 9"), new Map([["A", { [FIRST_STEP_PR]: "open" as const }]]))), [], "still open");
+  assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { pullStates: { [FIRST_STEP_PR]: "open" } })), [], "still open");
   assert.deepEqual(nextStepRuns(recordPullStates(mergedPartial("step 1 of 9"), new Map([["A", { [FIRST_STEP_PR]: "closed" as const }]]))), [], "closed unmerged");
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { trackerState: "completed" })), [], "the tracker finished the ticket");
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { workspace: "w1", pane: "w1:p1" })), [], "its workspace is still open");
@@ -1454,7 +1454,7 @@ test("A11-173: the plan's step count is wanted by a merged partial run that give
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { steps: [{ step: 1, of: 9, prs: [] }] })), [], "the record gives it");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { planSteps: 0 })), [], "already counted, even as 0");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { partial: undefined })), [], "no declaration");
-  assert.deepEqual(planStepsUnread(recordPullStates(mergedPartial("the work"), new Map([["A", { [FIRST_STEP_PR]: "open" as const }]]))), [], "a pull request still open");
+  assert.deepEqual(planStepsUnread(mergedPartial("the work", { pullStates: { [FIRST_STEP_PR]: "open" } })), [], "a pull request still open");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { trackerState: "completed" })), [], "a settled ticket");
   assert.equal(recordPlanSteps(mergedPartial("the work"), "A", 0).entries[0].planSteps, 0);
   assert.equal(recordPlanSteps(queuedA(), "A", 9).entries[0].planSteps, undefined, "recorded on a finished run only");
@@ -1474,7 +1474,7 @@ test("A11-173: a Completed run whose pull requests merged is due its After-merge
   assert.deepEqual(recorded.entries[0].afterMerge, lines);
   assert.deepEqual(afterMergeDue(recorded), [], "recorded once, never again");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ partial: "step 1 of 3" })), [], "a partial run is not Completed");
-  assert.deepEqual(afterMergeDue(recordPullStates(mergedWithChecks(), new Map([["A", { [FIRST_STEP_PR]: "open" as const }]]))), [], "the pull request is still open");
+  assert.deepEqual(afterMergeDue(mergedWithChecks({ pullStates: { [FIRST_STEP_PR]: "open" } })), [], "the pull request is still open");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ ticket: ticket("A") })), [], "a ticket with no After-merge line");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ trackerState: "completed" })).map(({ entry }) => entry.ticket.key), ["A"], "a ticket the tracker closed on Closes is listed too");
   assert.deepEqual(afterMergeUnposted(recorded).map((e) => e.ticket.key), ["A"], "listed and not yet posted");

@@ -4801,7 +4801,7 @@
   },
   "src/event-queue.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 8
+      "count": 7
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 3
@@ -4810,10 +4810,10 @@
       "count": 7
     },
     "clean-code-book/max-block-statements": {
-      "count": 2
+      "count": 1
     },
     "max-lines-per-function": {
-      "count": 2
+      "count": 1
     }
   },
   "src/event-receiver.test.ts": {
@@ -27003,7 +27003,7 @@
       "count": 36
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 30
+      "count": 28
     },
     "clean-code-book/max-block-statements": {
       "count": 7

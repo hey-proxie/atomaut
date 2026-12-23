@@ -3,7 +3,7 @@
 // POSITIVE CONTROL: the first test appends events and requires them read back in order, once; every "nothing is read" assertion below is only worth anything because this one reads something.
 // NEGATIVE CONTROL: the unacked read, the half-written line and the unparsable line each assert what is NOT consumed, and the same file is then read again after the remedy (ack, completed line) so the absence is the cursor's and not an unreadable file's.
 import assert from "node:assert/strict";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -73,7 +73,8 @@ test("a complete line that does not parse is counted, the lines around it are st
   assert.deepEqual(ids(events), ["d-é", "d-3"]);
   assert.equal(unreadable, 2);
   ackThrough({ cursorPath: paths.cursorPath, through });
-  assert.deepEqual(readNewEvents(paths), { events: [], unreadable: 0, through });
+  const again = readNewEvents(paths);
+  assert.deepEqual([again.events, again.unreadable, again.through], [[], 0, through]);
 });
 
 test("a missing queue reads nothing; a queue shorter than the cursor is read from the start; a damaged cursor is read from the start", () => {
@@ -139,4 +140,17 @@ test("the module makes no network call and starts no process: its import list ho
   assert.ok(imports.length >= 2, "the import lines were found, so the absence below means something");
   for (const entry of imports) assert.doesNotMatch(entry, /child_process|node:http|node:https|node:net/);
   assert.doesNotMatch(source, /\bfetch\(|\bexecSync\b|\bspawn\(/);
+});
+
+test("HEY-287: after the receiver renames a full queue, the unread lines of the renamed file come first, then the new file's from its start", () => {
+  const paths = scratch();
+  append(paths.queuePath, line({ deliveryId: "d-1" }));
+  ackThrough({ cursorPath: paths.cursorPath, ...readNewEvents(paths) });
+  append(paths.queuePath, line({ deliveryId: "d-2" }));
+  renameSync(paths.queuePath, `${paths.queuePath}.1`);
+  append(paths.queuePath, line({ deliveryId: "d-3" }), line({ deliveryId: "d-4" }));
+  const read = readNewEvents(paths);
+  assert.deepEqual(ids(read.events), ["d-2", "d-3", "d-4"]);
+  ackThrough({ cursorPath: paths.cursorPath, ...read });
+  assert.deepEqual(readNewEvents(paths).events, []);
 });

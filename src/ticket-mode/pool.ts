@@ -122,6 +122,7 @@ import { heldForFit, phaseOfRun, tellRun, waitsOnFleetJob } from "./host-pressur
 import { type CommandStoppedBody, noteCommandStopped } from "./host-pressure/pool-stopped.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "./pool-reviewers.ts";
 import { recoverStalledReviewers } from "./reviewer-stall/sweep.ts";
+import { hintedReadsOf } from "./change-hints/pool-reads.ts";
 import { newPoolContext, type PoolContext, type PoolDeps, type QueueStore } from "./pool-context.ts";
 import { log, messageOf } from "./pool-state.ts";
 import { attemptAsync } from "../lib/attempt.ts";
@@ -171,6 +172,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     reviewNewHeads: () => reviewNewHeads(ctx),
     /** The first review of each green head, on its own minute (A11-306). */
     startGreenReviewers: () => startGreenReviewers(ctx),
+    hintedReads: () => hintedReadsOf(ctx),
     recoverStalledReviewers: () => recoverStalledReviewers(ctx),
     /** The review state of each open pull request the pool has read, by url, as the board words it (A11-119). */
     pullReviews: () => pullReviewsOf(ctx),

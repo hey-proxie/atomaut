@@ -67,14 +67,33 @@ export async function syncPullMerges(ctx: PoolContext): Promise<void> {
 }
 
 /**
+ * Ask the code host now how the pull request at `url` ended, because a delivery said it closed (HEY-287), and record the answer in each finished run that holds it open: without the pass's ten minutes. No finished run holding it open, nothing is asked.
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
+export async function recordPullMergeNow(ctx: PoolContext, url: string): Promise<void> {
+  const holders = finishedRuns(ctx).filter((entry) => openPullsOf(entry).includes(url));
+  if (holders.length === 0) return;
+  const read = await readEnded(ctx, url);
+  if (read === null || read.state === "open") return;
+  const pass: Pass = { ctx, memory: memoryOf(ctx), budget: new Budget() };
+  for (const { ticket } of holders) recordEnded(pass, { pull: { key: ticket.key, url }, read, at: ctx.now() });
+}
+
+/**
+ * The pull requests of `entry` whose record says neither merged nor closed.
+ * @param entry the run
+ */
+const openPullsOf = (entry: Entry): string[] => pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
+
+/**
  * Ask the code host about each pull request of `entry` the tracker still reads as open, when its run has been finished for {@link OPEN_READ_MS}, and record the merge or the close it reads. A state the tracker already reads as ended stands.
  * @param pass what the pass works on
  * @param entry the finished run
  */
 async function adoptOpenReads(pass: Pass, entry: Entry): Promise<void> {
   if (pass.ctx.now() - (entry.finishedAt ?? pass.ctx.now()) < OPEN_READ_MS) return;
-  const open = pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
-  for (const { url } of open) await adoptOne(pass, { key: entry.ticket.key, url });
+  for (const url of openPullsOf(entry)) await adoptOne(pass, { key: entry.ticket.key, url });
 }
 
 /**
