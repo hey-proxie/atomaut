@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 /**
- * `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`: the units that failed or restarted and the errors that repeat, from the monitoring store (HEY-289).
+ * `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`: the units that failed or restarted and the errors that repeat, from the monitoring store (HEY-289), or from the board's own host's journal where the board has no store (HEY-321).
  *
  * Read only, and a run may use it, unlike `atomaut mcp`: it asks the board one read and prints it, so a worker sees what the dashboard shows without the store's ports or Grafana's password.
  * @module
@@ -26,11 +26,13 @@ async function fromCommandLine(): Promise<void> {
   }
 }
 
-/** What stderr says of `error`. The usage line follows unless the board failed (a status of 500 or more), where the arguments are not at fault. PURE. */
+/** What stderr says of `error`. The usage line follows unless the board failed (a status of 500 or more) or has nothing to answer from (404), where the arguments are not at fault. PURE. */
 export function failureText(error: unknown): string {
   const said = `atomaut errors: ${String((error as Error).message)}\n`;
-  return error instanceof BoardRefusal && error.status >= 500 ? said : `${said}${USAGE}\n`;
+  return error instanceof BoardRefusal && isNotTheArguments(error.status) ? said : `${said}${USAGE}\n`;
 }
+
+const isNotTheArguments = (status: number): boolean => status === 404 || status >= 500;
 
 /** What `atomaut errors` prints for `argv`, asked of `board` at `now`, in ms. THROWS for an argument it does not take and for a refusal of the board's. */
 export async function errorsAnswer(argv: readonly string[], board: BoardClient, now: number = Date.now()): Promise<string> {

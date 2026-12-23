@@ -14,10 +14,11 @@ export type ErrorsAsk = Readonly<{ sinceMs: number; host?: string; unit?: string
 
 export type FailedUnit = Readonly<{ host: string; unit: string; failed: number; restarts: number; last: string }>;
 export type RepeatedError = Readonly<{ host: string; unit: string; kind: string; total: number; example: string }>;
-export type ErrorsRead = Readonly<{ since: number; failedUnits: readonly FailedUnit[]; errors: readonly RepeatedError[] }>;
+/** `ownHost` is set only on a read of one host's own journal, on a board with no store; `partial` when the board's user could not read all of it. */
+export type ErrorsRead = Readonly<{ since: number; failedUnits: readonly FailedUnit[]; errors: readonly RepeatedError[]; ownHost?: string; partial?: boolean }>;
 
-const FAILED_UNITS_SHOWN = 30;
-const ERRORS_SHOWN = 20;
+export const FAILED_UNITS_SHOWN = 30;
+export const ERRORS_SHOWN = 20;
 /** How long one read may take, both queries and their waits together: under the 20 s the board's client waits. */
 const READ_MS = 15_000;
 /** The waits before a query the store had no memory for is asked again. */
@@ -83,11 +84,18 @@ async function asked({ logs, sinceMs, signal }: Reading, query: string): Promise
 const LINE_CHARS = 200;
 const cut = (text: string): string => (text.length <= LINE_CHARS ? text : `${text.slice(0, LINE_CHARS)}…`);
 
-/** A read as text: since when (`since`), the failed units (`failedUnits`), then the repeated errors (`errors`), each with its count and an example line. PURE. */
-export function errorsText({ since, failedUnits, errors }: ErrorsRead): string {
-  const head = `Since ${new Date(since).toISOString().slice(0, 16)}Z`;
+/** A read as text: since when (`since`), whose lines (`ownHost`, `partial`), the failed units (`failedUnits`), then the repeated errors (`errors`), each with its count and an example line. PURE. */
+export function errorsText({ since, failedUnits, errors, ownHost, partial }: ErrorsRead): string {
+  const head = `Since ${new Date(since).toISOString().slice(0, 16)}Z${coverageOf(ownHost, partial)}`;
   if (failedUnits.length === 0 && errors.length === 0) return `${head}: no failed unit and no error line.`;
   const units = failedUnits.map(({ host, unit, failed, restarts, last }) => `  ${host} ${unit}: failed ${failed}, restarted ${restarts}, last ${last.slice(0, 16)}Z`);
   const lines = errors.map(({ host, unit, total, example }) => `  ${total}× ${host} ${unit}: ${cut(example)}`);
   return [`${head}.`, "Failed or restarted units:", ...(units.length === 0 ? ["  none"] : units), "Repeated errors:", ...(lines.length === 0 ? ["  none"] : lines)].join("\n");
+}
+
+/** Which lines a read covers (`ownHost`'s, and only some with `partial`), to follow its time: nothing for the store's, which holds every host's. PURE. */
+function coverageOf(ownHost: string | undefined, partial: boolean | undefined): string {
+  if (ownHost === undefined) return "";
+  const missing = partial === true ? " (the board's user cannot read all of it: other users' and system units are missing)" : "";
+  return `, from ${ownHost}'s own journal only${missing}`;
 }

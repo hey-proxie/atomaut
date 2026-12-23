@@ -44,7 +44,7 @@ export class SecretScan {
 }
 
 /** journalctl writes a `message` that is not valid UTF-8 as an array of bytes. */
-function messageOf(message: unknown): string {
+export function messageOf(message: unknown): string {
   if (Array.isArray(message)) return Buffer.from(message as number[]).toString("utf8");
   return typeof message === "string" ? message : "";
 }

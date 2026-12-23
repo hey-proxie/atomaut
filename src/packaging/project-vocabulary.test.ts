@@ -148,6 +148,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("messaging/sources/requests.ts", ['"needs:chairman"'], "a leaf module's own copy of a vocabulary label, pinned equal to it below"),
   ...nonVocabulary("messaging/sources/summary.ts", ['"ready"', '"in-progress"', '"needs:chairman"'], "a leaf module's own copy of vocabulary labels, pinned equal to them below"),
   ...nonVocabulary("monitoring/replay-fixture.ts", ['"started"'], "the event Vector gives systemd's started-or-finished line (HEY-289), not a label"),
+  ...nonVocabulary("monitoring/own-journal/rules.ts", ['"started"'], "the same event, counted from a host's own journal (HEY-321), not a label"),
   // The four claim-lifecycle labels: `claim-labels.ts` is a pinned, import-free LEAF (#804, `ready-label-audit.test.ts`) -- the one file this row
   // does NOT move them out of. See this file's own header and `project-vocabulary.ts`'s header for why: moving them would either break that
   // leaf's no-import contract or state the same four facts twice, and `project-vocabulary.ts` imports them from here instead (assertion 1, above,
