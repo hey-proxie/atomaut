@@ -1,11 +1,11 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is the fake in memory; the only server is a fake owning board on 127.0.0.1 for the length of a test
 /**
- * HEY-138: one call moves a queued run of a moved repository to the board that owns it, and the server's own routes reach that board.
+ * HEY-138, HEY-318: one call moves a ticket of another board's repository to that board, and the server's own routes reach that board.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -28,20 +28,25 @@ const OWNER: Connection = { name: "atomaut", kind: "https", origin: "https://ato
 const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tracker.example.invalid/B-9" }) };
 const DESCRIPTION = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-12-15)\n\n* **Decision:** keep it small\n";
 const HELD = { ticket: { key: "X-1" }, phase: "queued", repos: ["agent-org"] } as unknown as Entry;
+const PARKED = { ticket: { key: "X-1" }, phase: "finished", repos: ["plugin"], workspace: "w1", movedFrom: { from: "Todo", to: "In Progress" }, outcome: { kind: "needs-human", reason: "no access" } } as unknown as Entry;
 
-const seed = () => createFakeTracker([fakeTicket("X-1", { team: "X", title: "Fix the red test", description: DESCRIPTION, priority: 2 })]);
+const seed = (description = DESCRIPTION) => createFakeTracker([fakeTicket("X-1", { team: "X", title: "Fix the red test", description, priority: 2 })]);
 
-/** What a test changes of its board: the run, the connections, what the owning board answers, operations of the tracker, and the pool's Remove. */
-type Options = Readonly<{ entry?: Entry; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDeps["remove"] }>;
+/** What a test changes of its board: the run (null for none), the ticket's text, the connections, what the owning board answers, operations of the tracker, and the pool's Remove. */
+type Options = Readonly<{ entry?: Entry | null; publish?: boolean; unheld?: boolean; description?: string; connections?: readonly Connection[]; answer?: () => Promise<ForwardAnswer>; over?: Partial<TicketSource>; remove?: MoveRouteDeps["remove"] }>;
 
 /**
- * The route over a queue holding one run of the moved agent-org.
+ * The route over a queue holding one run of the moved agent-org, or the run a test gives.
  *
  * @param options what the test changes
  */
 function boardOf(options: Options = {}) {
-  const tracker = seed();
-  let queue = { entries: [options.entry ?? HELD], repoHolds: { "agent-org": TRANSFER } } as unknown as Queue;
+  const tracker = seed(options.description);
+  const stateDir = tmpDir("moved-route-");
+  const dismissed: (Entry | undefined)[] = [];
+  const starts: string[] = [];
+  const publish = options.publish === true ? { publish: { keys: ["X-1"], phase: "running" } } : {};
+  let queue = { entries: options.entry === null ? [] : [options.entry ?? HELD], repoHolds: options.unheld === true ? {} : { "agent-org": TRANSFER }, ...publish } as unknown as Queue;
   const sent: ForwardRequest[] = [];
   const woken: number[] = [];
   const source = { ...tracker, ...options.over } as TicketSource;
@@ -50,7 +55,16 @@ function boardOf(options: Options = {}) {
     source,
     now: () => NOW,
     remove: options.remove ?? (async (key) => { queue = { ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) }; }),
+    dismiss: async (key) => {
+      dismissed.push(queue.entries.find((entry) => entry.ticket.key === key));
+      queue = { ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) };
+    },
     wake: () => { woken.push(1); },
+    holdStart: (key) => {
+      starts.push(`hold ${key}`);
+      return () => { starts.push(`release ${key}`); };
+    },
+    stateDir,
     owning: {
       read: () => ({ connections: options.connections ?? [OWNER], refusal: null, migrated: null }),
       connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
@@ -65,8 +79,11 @@ function boardOf(options: Options = {}) {
     assert.ok(answer);
     return answer;
   };
-  const untouched = () => tracker.ticketOf("X-1")?.status === "Todo" && tracker.comments.length === 0 && queue.entries.length === 1;
-  return { deps, tracker, sent, woken, move, untouched, entries: () => queue.entries };
+  const record = join(stateDir, "moved-tickets.json");
+  const records = (): unknown => (existsSync(record) ? JSON.parse(readFileSync(record, "utf8")) : {});
+  const runs = options.entry === null ? 0 : 1;
+  const untouched = () => tracker.ticketOf("X-1")?.status === "Todo" && tracker.comments.length === 0 && queue.entries.length === runs;
+  return { deps, tracker, sent, woken, starts, dismissed, records, move, untouched, entries: () => queue.entries };
 }
 
 const DONE = ["comment", "decision", "state", "remove"];
@@ -88,9 +105,19 @@ test("HEY-138: a held queued run is filed on the owning board, commented, cancel
 testEach("a move that cannot start sends nothing and changes nothing here", [
   { name: "without confirm", options: {}, body: {}, key: "X-1", status: 400, said: /needs confirm: true/ },
   { name: "with a state of two lines", options: {}, body: { confirm: true, state: "a\nb" }, key: "X-1", status: 400, said: /^state must be the name of a state/ },
-  { name: "of a key that is not on the queue", options: {}, body: { confirm: true }, key: "X-7", status: 409, said: /^X-7 is not a queued run of a moved repository: nothing was moved$/ },
-  { name: "of a running run", options: { entry: { ...HELD, phase: "running" } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /not a queued run of a moved repository/ },
-  { name: "of a run whose repository did not move", options: { entry: { ...HELD, repos: ["plugin"] } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /not a queued run of a moved repository/ },
+  { name: "of a key the tracker and the queue lack", options: {}, body: { confirm: true }, key: "X-7", status: 404, said: /^the tracker has no ticket X-7: nothing was moved$/ },
+  { name: "of a running run", options: { entry: { ...HELD, phase: "running" } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 is running: stop its run first: nothing was moved$/ },
+  { name: "of a starting run", options: { entry: { ...HELD, phase: "starting" } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 is starting: stop its run first/ },
+  { name: "with a repo that is no owner/name", options: {}, body: { confirm: true, repo: "atomaut" }, key: "X-1", status: 400, said: /^repo must be a repository as owner\/name$/ },
+  { name: "with a repo no connection lists", options: {}, body: { confirm: true, repo: "a11ign/other" }, key: "X-1", status: 409, said: /^no connection lists a11ign\/other: nothing was moved; file it on the board that owns a11ign\/other, or add "a11ign\/other" to the repos/ },
+  { name: "of a text that names no listed repository", options: { entry: null }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1's title and description name no repository that a connection lists: nothing was moved; call again with repo \(owner\/name\)$/ },
+  { name: "of a text that names two listed repositories", options: { entry: null, description: `In ${MOVED_TO} and hey-proxie/plugin.`, connections: [{ ...OWNER, repos: [MOVED_TO, "hey-proxie/plugin"] } as Connection] }, body: { confirm: true }, key: "X-1", status: 409,
+    said: /^X-1's title and description name more than one repository that a connection lists \(hey-proxie\/atomaut, hey-proxie\/plugin\)/ },
+  { name: "with the key spelled otherwise than the tracker does", options: { entry: { ...HELD, phase: "running" } as Entry, over: { read: async () => fakeTicket("X-1") } }, body: { confirm: true, repo: MOVED_TO }, key: "x-1", status: 409,
+    said: /^the tracker calls x-1 X-1: nothing was moved; call again with X-1$/ },
+  { name: "of a queued talk session", options: { entry: { ...HELD, talk: true } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 has a talk session queued: remove it first/ },
+  { name: "of a finished run being published", options: { entry: PARKED, publish: true }, body: { confirm: true, repo: MOVED_TO }, key: "X-1", status: 409, said: /^X-1's pull requests are being published/ },
+  { name: "of a finished run with a pull request open", options: { entry: { ...PARKED, review: [{ repo: "a11ign/agent-org", url: "https://code.example.invalid/pull/7" }] } as Entry }, body: { confirm: true, repo: MOVED_TO }, key: "X-1", status: 409, said: /^X-1 has an open pull request/ },
   { name: "with no connection that owns the repository", options: { connections: [] }, body: { confirm: true }, key: "X-1", status: 409, said: /^agent-org moved to hey-proxie\/atomaut: nothing was moved; file it on the board that owns hey-proxie\/atomaut, or add "hey-proxie\/atomaut" to the repos/ },
   { name: "of a ticket the tracker lacks", options: { over: { read: async () => null } }, body: { confirm: true }, key: "X-1", status: 404, said: /^the tracker has no ticket X-1: nothing was moved$/ },
   { name: "of a ticket that cannot be read", options: { over: { read: async () => { throw new Error("tracker down"); } } }, body: { confirm: true }, key: "X-1", status: 503, said: /^could not read X-1 from the tracker \(tracker down\): nothing was moved$/ },
@@ -99,13 +126,14 @@ testEach("a move that cannot start sends nothing and changes nothing here", [
   { name: "of a run stacked on a step's open pull request", options: { entry: { ...HELD, stepBase: { step: 1, repo: "r", url: "https://code.example.invalid/pull/8", branch: "b", head: null } } as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /open pull request \(https:\/\/code\.example\.invalid\/pull\/8\)/ },
   { name: "of a run with plan steps merged", options: { entry: { ...HELD, steps: [{ prs: [] }] } as unknown as Entry }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 has plan steps already merged/ },
   { name: "on a tracker that cannot move a ticket", options: { over: { setState: undefined } }, body: { confirm: true }, key: "X-1", status: 409, said: /^this instance's tracker cannot comment on X-1 and move its state: nothing was moved$/ },
-  { name: "of a ticket closed already", options: { over: { read: async () => ({ ...fakeTicket("X-1"), status: "Canceled", statusType: "canceled" }) } }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 is closed already \(Canceled\): nothing was moved; remove it from the queue$/ },
+  { name: "of a ticket closed already", options: { over: { read: async () => ({ ...fakeTicket("X-1"), status: "Canceled", statusType: "canceled" }) } }, body: { confirm: true }, key: "X-1", status: 409, said: /^X-1 is closed already \(Canceled\): nothing was moved; take its run off the board$/ },
 ], async ({ options, body, key, status, said }) => {
   const board = boardOf(options as Options);
   const [answered, answer] = await board.move(body, key);
   assert.equal(answered, status);
   assert.match((answer as { error: string }).error, said);
   assert.deepEqual(board.sent, []);
+  assert.deepEqual(board.records(), {});
   assert.equal(board.untouched(), true);
 });
 
@@ -193,6 +221,89 @@ test("HEY-138: a second call while the first is still filing is refused, so the 
   assert.equal(board.sent.length, 1);
 });
 
+const NAMED = `${DESCRIPTION}\nThe fault is in ${MOVED_TO}.\n`;
+const OWNED_AS = { ...FILED_AS, repo: MOVED_TO };
+
+test("HEY-318: a ticket with no run whose text names another board's repository is filed there with its text and decisions, commented and cancelled here", async () => {
+  const board = boardOf({ unheld: true, entry: null, description: NAMED });
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, state: "Canceled", done: ["comment", "decision", "state"] }]);
+  assert.equal(JSON.parse(board.sent[0].body ?? "").description, `Moved from this board's X-1 (https://tracker.example.invalid/X-1): ${MOVED_TO} belongs to atomaut.\n\n${NAMED}`);
+  assert.deepEqual(board.tracker.comments, [{ key: "X-1", text: "Moved to B-9 on atomaut: https://tracker.example.invalid/B-9" }]);
+  assert.match(board.tracker.ticketOf("X-1")?.description ?? "", /\*\*Decision:\*\* Moved to B-9 on atomaut: hey-proxie\/atomaut belongs to atomaut/);
+  assert.equal(board.tracker.ticketOf("X-1")?.status, "Canceled");
+  assert.deepEqual(board.records(), {});
+});
+
+test("HEY-318: no run of the ticket starts while it is moved", async () => {
+  const board: ReturnType<typeof boardOf> = boardOf({ answer: async () => {
+    assert.deepEqual(board.starts, ["hold X-1"]);
+    return FILED;
+  } });
+  await board.move();
+  assert.deepEqual(board.starts, ["hold X-1", "release X-1"]);
+});
+
+test("HEY-318: a queued run removed after a failed step does not have its ticket filed twice", async () => {
+  const board = boardOf();
+  await board.move({ confirm: true, state: "Moved away" });
+  await board.deps.remove("X-1");
+  const [status] = await board.move();
+  assert.equal(status, 200);
+  assert.equal(board.sent.length, 1);
+  assert.equal(board.tracker.comments.length, 1);
+});
+
+test("HEY-318: a run that opened a pull request since the ticket was filed elsewhere keeps the ticket here", async () => {
+  const board = boardOf();
+  await board.move({ confirm: true, state: "Moved away" });
+  const queue = board.deps.store.get();
+  board.deps.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", review: [{ repo: "a11ign/agent-org", url: "https://code.example.invalid/pull/7" }] }) as Entry) });
+  const [status, answer] = await board.move();
+  assert.equal(status, 409);
+  assert.match((answer as { error: string }).error, /^X-1 has an open pull request .*: nothing more was done; it is already filed as B-9 on atomaut$/);
+  assert.equal(board.entries().length, 1);
+});
+
+test("HEY-318: the repo a call names is used, whatever the text says", async () => {
+  const board = boardOf({ unheld: true, entry: null });
+  const [status, answer] = await board.move({ confirm: true, repo: MOVED_TO });
+  assert.deepEqual([status, (answer as { filed: unknown }).filed], [200, OWNED_AS]);
+});
+
+test("HEY-318: a queued run whose repository did not move is moved for the repository its text names, and removed", async () => {
+  const board = boardOf({ unheld: true, entry: { ...HELD, repos: ["plugin"] } as Entry, description: NAMED });
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, state: "Canceled", done: DONE }]);
+  assert.deepEqual(board.entries(), []);
+});
+
+test("HEY-318: a parked run is moved and dismissed, without the record that would put its ticket back", async () => {
+  const board = boardOf({ unheld: true, entry: PARKED, description: NAMED });
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, state: "Canceled", done: DONE }]);
+  assert.equal(board.dismissed.length, 1);
+  assert.equal(board.dismissed[0]?.movedFrom, undefined);
+  assert.deepEqual(board.entries(), []);
+  assert.deepEqual(board.records(), {});
+});
+
+testEach("HEY-318: a step that fails after the filing is finished by the same call again, which files nothing twice", [
+  { name: "with no run", entry: null, done: ["comment", "decision", "state"] },
+  { name: "with a parked run", entry: PARKED, done: DONE },
+], async ({ entry, done }) => {
+  let fails = true;
+  const tracker = seed(NAMED);
+  const board = boardOf({ unheld: true, entry, over: { ...tracker, setState: async (key, state) => {
+    if (fails) throw new Error("states are down");
+    return tracker.setState!(key, state);
+  } } });
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, done: ["comment", "decision"], failed: "state: states are down" }]);
+  assert.deepEqual(board.records(), { "X-1": { ...OWNED_AS, progress: { done: ["comment", "decision"] } } });
+  fails = false;
+  assert.deepEqual(await board.move(), [200, { key: "X-1", filed: OWNED_AS, state: "Canceled", done }]);
+  assert.equal(board.sent.length, 1);
+  assert.equal(tracker.comments.length, 1);
+  assert.deepEqual(board.records(), {});
+});
+
 /**
  * Run `act` with `connections.json` naming `port` as the board that owns the moved repository, under a config directory of the test's own.
  *
@@ -220,16 +331,20 @@ function restoreConfigHome(before: string | undefined): void {
   else process.env.XDG_CONFIG_HOME = before;
 }
 
-/** A board's server over a tracker and a queue holding the run of the moved agent-org, with a pool that only records what it is asked to remove. */
-function servedBoard() {
+/**
+ * A board's server over a tracker and a queue holding one run, with a pool that only records what it is asked to remove or dismiss.
+ *
+ * @param entry the run, of the moved agent-org unless the test gives another
+ */
+function servedBoard(entry: Entry = HELD) {
   const dir = tmpDir("moved-server-");
   const tracker = seed();
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: dir, tickets: {} });
-  writeFileSync(join(dir, "queue.json"), JSON.stringify({ entries: [HELD], repoHolds: { "agent-org": TRANSFER }, max: 1, paused: true }));
+  writeFileSync(join(dir, "queue.json"), JSON.stringify({ entries: [entry], repoHolds: { "agent-org": TRANSFER }, max: 1, paused: true }));
   const removed: string[] = [];
-  const pool = { tick: async () => {}, remove: async (ticket: string) => { removed.push(ticket); } };
+  const pool = { tick: async () => {}, remove: async (ticket: string) => { removed.push(ticket); }, dismiss: async (ticket: string) => { removed.push(`dismissed ${ticket}`); } };
   const { api } = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool: pool as never, now: () => NOW });
-  return { api, tracker, removed };
+  return { api, tracker, removed, dir };
 }
 
 test("HEY-138: the board's server sends file_ticket's repo and the move to the board connections.json names", async () => {
@@ -245,6 +360,20 @@ test("HEY-138: the board's server sends file_ticket's repo and the move to the b
   assert.deepEqual(owner.calls.map(({ path, body }) => `${path} ${String(body?.title)}`), ["/api/tracker/tickets t", "/api/tracker/tickets Fix the red test"]);
   assert.deepEqual(removed, ["X-1"]);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
+});
+
+test("HEY-318: the board's server keeps an unfinished move in its state directory, and dismisses the parked run it moved", async () => {
+  const key = "c".repeat(48);
+  const owner = await serveFakeBoard({ "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9" } }, key);
+  const { api, removed, dir } = servedBoard(PARKED);
+  await withConnectionTo(owner.port, key, async () => {
+    await api("POST", "/api/tracker/X-1/move", { confirm: true, repo: MOVED_TO, state: "Moved away" });
+    assert.match(readFileSync(join(dir, "moved-tickets.json"), "utf8"), /"B-9"/);
+    const [status, answer] = await api("POST", "/api/tracker/X-1/move", { confirm: true });
+    assert.deepEqual([status, (answer as { done: string[] }).done], [200, DONE]);
+  }).finally(owner.close);
+  assert.deepEqual(removed, ["dismissed X-1"]);
+  assert.equal(owner.calls.length, 1);
 });
 
 test("HEY-138: a plan written for a run already filed elsewhere keeps the ticket it was filed as, so a move never files it again", () => {

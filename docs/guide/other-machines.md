@@ -27,7 +27,7 @@ shows its reason without affecting the others. The connections file is `~/.confi
   connection is refused when it is reached.
 - An `ssh` or `https` connection may also name `repos`, the repositories that instance's board owns, each as `owner/name`, such as
   `"repos": ["hey-proxie/atomaut"]`. When this board holds a repository because it moved to one of them, it files that repository's
-  new tickets on that instance, and `move_ticket` moves a queued one there. A worker's finding is searched for first, on that instance's own
+  new tickets on that instance, and `move_ticket` moves a ticket of one of them there, whether or not it has a run. A worker's finding is searched for first, on that instance's own
   tracker: when an open ticket, or one closed in the last 7 days, already names its title, that instance files nothing and this board
   records that ticket instead. A ticket a person files there is filed as asked. This machine's own connection takes no `repos`.
 - A worker names the repository each finding is about (`repository` in `found-on-path.json`); without it, a title that names exactly one

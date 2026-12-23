@@ -12,7 +12,7 @@
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import { type CoveredElsewhere, fileOnOwningBoard, movedRepoOfRepository, ownerWanted, type OwningBoardDeps, owningConnection } from "../repo-holds/owning-board.ts";
-import type { Elsewhere } from "../repo-holds/repository-owner.ts";
+import { type Elsewhere, hasMoved } from "../repo-holds/repository-owner.ts";
 import type { Severity } from "./drain-order.ts";
 import type { HeldMeta } from "./held.ts";
 import { type FilingLedger, unconfirmedAs, withFiled } from "./ledger.ts";
@@ -118,13 +118,6 @@ export function holdUnconfirmed(pass: MovedPass, finding: MovedFiling, words: st
   const first = "the board does not send it again, since the first send may have filed it: look on that board, file it there by hand if it is not,";
   pass.hold(finding.id, { key: null, since: finding.since, reason, act: `${first} ${undo}` }, movedMeta(finding));
 }
-
-/**
- * Whether the repository is found by a name other than its own, which is so once it moved. PURE.
- *
- * @param target the repository and the name its board is found by
- */
-const hasMoved = (target: Elsewhere): boolean => target.repo.toLowerCase() !== target.movedTo.toLowerCase();
 
 /**
  * Why a repository is not this board's, after its name in a sentence. PURE.

@@ -383,11 +383,15 @@ Ticket mode is two services, both on `127.0.0.1`:
   repository moved: the connection in `connections.json` whose `repos` lists it (see [Other machines' instances](other-machines.md)). With no such connection, `file_ticket` is refused,
   saying where the repository went, and a finding is held for a person. A call that carries a `parent` is refused too, and an owning board that cannot be reached or refuses the ticket
   leaves it unfiled with that board's answer.
-  **To move a queued run, call `move_ticket`** (`key`, `confirm: true`, and optionally `state`, which is `Canceled` when left out, and `who`, the name its Decisions entry is headed with).
-  It files the ticket on the owning board first, with its text and a line naming this board's ticket, then comments on the ticket here, records the move in its Decisions, leaves it in that
-  state and removes the run from the queue. It is refused, and changes nothing, for a run that is not a queued run of a moved repository, a run with an open pull request or merged plan steps
-  (cancelling it would drop the run that answers for that work), a ticket that is already closed, a tracker that cannot comment and set a state, and a repository no connection's `repos`
-  names. A move that filed the ticket and then failed here says which step failed; calling `move_ticket` again finishes it and files nothing twice, except when the run started while the ticket was being filed: its answer then says to stop the run, cancel the ticket and remove the run by hand. Only the person moves a ticket: the hook
+  **To move a ticket to the board that owns its repository, call `move_ticket`** (`key`, `confirm: true`, and optionally `repo` as `owner/name`, `state`, which is `Canceled` when left out, and `who`,
+  the name its Decisions entry is headed with). The repository is `repo`; else where the run's transferred repository moved; else the one repository of some connection's `repos` that the ticket's title
+  or description names in full. A text that names none or several is refused, asking for `repo`. The ticket is filed on the owning board first, with its text and a line naming this board's ticket, then
+  commented on here, the move is recorded in its Decisions, it is left in that state, and its run is taken off the board: a queued one removed, a finished (parked) one dismissed, which keeps its branches
+  and worktrees. A ticket with no run is moved too, and no run of the ticket starts while it is moved. It is refused, and changes nothing, for a starting or running run (stop it first), a queued talk
+  session, a run whose pull requests are being published, a run with an open pull request or merged plan steps (cancelling it would drop the run that answers for that work), a ticket that is already
+  closed, a tracker that cannot comment and set a state, and a repository no connection's `repos` names. A move that filed the ticket and then failed here says which step failed; calling `move_ticket`
+  again finishes it and files nothing twice (the board keeps the record in `moved-tickets.json` in its state directory), except when the run started while the ticket was being filed: its answer then says
+  to stop the run, cancel the ticket and remove the run by hand. Only the person moves a ticket: the hook
   refuses the tool, and its route, to every run. The other way out is to point the clone's origin at the repository's current name: a transfer hold clears then, and `release_repo` is
   refused for it before.
 - **Planned to run side by side (A11-212).** A planning brief lists the paths every other queued and running ticket holds, grouped by repository, and asks for the narrowest claim that

@@ -1,15 +1,15 @@
 // @ts-check
 /**
- * `atomaut mcp`'s move_ticket (HEY-138): move a queued run of a moved repository to the board that owns it, in one call.
+ * `atomaut mcp`'s move_ticket (HEY-138, HEY-318): move a ticket of another board's repository to that board, in one call.
  *
- * THE BOARD'S ROUTE DOES THE MOVE (`ticket-mode/repo-holds/move-route.ts`): it files the ticket on the owning board, then comments on it here, records the move in its Decisions, cancels it and removes the run. A refusal is the
+ * THE BOARD'S ROUTE DOES THE MOVE (`ticket-mode/repo-holds/move-route.ts`): it files the ticket on the owning board, then comments on it here, records the move in its Decisions, cancels it and takes its run, when it has one, off the board. A refusal is the
  * board's own sentence, unchanged. It is the person's: one of the tools the ticket hook refuses to every run under any server name (`tool-names.ts`).
  */
 import { actionTool, type ActionDeps } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText } from "./args.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
-/** A move cancels a ticket and removes a run here, and files one on another board, which is outside this one. */
+/** A move cancels a ticket and may remove a run here, and files one on another board, which is outside this one. */
 const MOVES = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
 /** How long a move may take: the owning board files a ticket, and then this one writes its tracker. */
@@ -26,15 +26,16 @@ type Moved = Readonly<{ key: string; filed: Readonly<{ key: string; url: string;
 export function moveTools(deps: ActionDeps): Tool[] {
   return [
     actionTool({ name: "move_ticket", title: "Move a ticket to the board that owns its repository", annotations: MOVES,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, state: { type: "string", description: "the state the ticket is left in here; Canceled when left out" },
+      inputSchema: objectSchema({ key: KEY_SCHEMA, repo: { type: "string", description: "the repository the ticket belongs to, as owner/name; when left out, where its run's repository moved, else the one listed repository its title or description names" }, state: { type: "string", description: "the state the ticket is left in here; Canceled when left out" },
         who: { type: "string", description: "the name the Decisions entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["key", "confirm"]),
-      description: "Move a queued run whose repository moved to the board that owns it (the connection in connections.json that lists the repository in repos): the ticket is filed there with its text, then commented on, recorded in its "
-        + "Decisions and cancelled here, and the run is removed from the queue. Refused for a run that is not held for a moved repository, one with an open pull request or merged plan steps, and a closed ticket. A ticket it blocked here is no longer blocked once cancelled. Needs confirm: true." }, (args) => moveTicket(deps, args)),
+      description: "Move a ticket whose repository belongs to another board (the connection in connections.json that lists the repository in repos): the ticket is filed there with its text, then commented on, recorded in its "
+        + "Decisions and cancelled here, and its run, queued or finished (parked), is taken off the board. A ticket with no run is moved too. Refused for a starting or running run, one with an open pull request or merged plan steps, a closed ticket, "
+        + "and a text that names no listed repository or several (give repo). A ticket it blocked here is no longer blocked once cancelled. Needs confirm: true." }, (args) => moveTicket(deps, args)),
   ];
 }
 
 /**
- * `move_ticket(key, state?, who?, confirm)`: the board's move, answered in one line. A move that filed the ticket and did not finish is an error that names the new ticket.
+ * `move_ticket(key, repo?, state?, who?, confirm)`: the board's move, answered in one line. A move that filed the ticket and did not finish is an error that names the new ticket.
  *
  * @param deps the board
  * @param args the call's arguments
@@ -43,9 +44,10 @@ async function moveTicket(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const state = optionalText(args, "state");
   const who = optionalText(args, "who");
+  const repo = optionalText(args, "repo");
   const unconfirmed = confirmRefusal(args, `moving ${key} to another board`);
   if (unconfirmed !== null) return unconfirmed;
-  const body = { ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
+  const body = { ...(repo === undefined ? {} : { repo }), ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
   const moved = (await deps.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS, accepts: true })) as Moved;
   return answerOf(key, moved);
 }

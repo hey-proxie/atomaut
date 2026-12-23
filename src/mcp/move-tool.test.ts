@@ -25,9 +25,9 @@ test("HEY-138: a confirmed move posts the ticket's move route and says where it 
     calls: [{ method: "POST", path: "/api/tracker/X-1/move", body: { confirm: true } }] });
 });
 
-test("HEY-138: a state and a name given are sent", async () => {
-  const { calls } = await call({ key: "X-1", state: "Duplicate", who: "the chairman", confirm: true });
-  assert.deepEqual(calls[0].body, { state: "Duplicate", who: "the chairman", confirm: true });
+test("HEY-138: a repository, a state and a name given are sent", async () => {
+  const { calls } = await call({ key: "X-1", repo: "hey-proxie/atomaut", state: "Duplicate", who: "the chairman", confirm: true });
+  assert.deepEqual(calls[0].body, { repo: "hey-proxie/atomaut", state: "Duplicate", who: "the chairman", confirm: true });
 });
 
 testEach("without confirm: true the board is sent nothing", [
