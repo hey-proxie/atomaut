@@ -45,14 +45,16 @@ test("a file that cannot be read counts as empty, and the next good answer overw
   const dir = lastKnownDir(tmpDir("last-known-"));
   mkdirSync(dir, { recursive: true });
   const entry = { value: 1, identity: AGENTS };
-  for (const bad of ["not json", "[]", "null", JSON.stringify({ "/api/tickets": entry }), JSON.stringify({ "/api/tickets": { ...entry, readAt: "yesterday" } }), JSON.stringify({ "/api/tickets": { readAt: "2026-10-24T10:00:00.000Z", value: 1 } })]) {
-    writeFileSync(join(dir, "personal.json"), bad);
-    const store = createLastKnown(dir);
-    assert.equal(store.recall("personal", AGENTS, "/api/tickets"), undefined, bad);
-    store.remember("personal", AGENTS, "/api/tickets", TICKETS);
-    assert.deepEqual(createLastKnown(dir).recall("personal", AGENTS, "/api/tickets")?.value, TICKETS, `${bad} is overwritten`);
-  }
+  for (const bad of ["not json", "[]", "null", JSON.stringify({ "/api/tickets": entry }), JSON.stringify({ "/api/tickets": { ...entry, readAt: "yesterday" } }), JSON.stringify({ "/api/tickets": { readAt: "2026-10-24T10:00:00.000Z", value: 1 } })]) assertOverwrittenAfter(dir, bad);
 });
+
+function assertOverwrittenAfter(dir: string, bad: string): void {
+  writeFileSync(join(dir, "personal.json"), bad);
+  const store = createLastKnown(dir);
+  assert.equal(store.recall("personal", AGENTS, "/api/tickets"), undefined, bad);
+  store.remember("personal", AGENTS, "/api/tickets", TICKETS);
+  assert.deepEqual(createLastKnown(dir).recall("personal", AGENTS, "/api/tickets")?.value, TICKETS, `${bad} is overwritten`);
+}
 
 test("a connection name that is not a plain name is refused, so it can never leave the directory", () => {
   const store = createLastKnown(lastKnownDir(tmpDir("last-known-")));

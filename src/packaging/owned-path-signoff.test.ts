@@ -111,12 +111,14 @@ for (const bodyCase of REAL_BODY_CASES) {
   });
 }
 
+function assertLookupRefused(broken: { changed: null } | { body: null } | { facts: null }): void {
+  const verdict = signoffVerdict({ changed: [], body: "", facts: FACTS, ...broken });
+  assert.equal(verdict.code, 2, "a check that cannot ask must not report a pass");
+  assert.match(verdict.reasons[0], /CANNOT SAY/);
+}
+
 test("a failed lookup is CANNOT_ASK, never a pass — `[]` and `null` differ", () => {
-  for (const broken of [{ changed: null }, { body: null }, { facts: null }]) {
-    const verdict = signoffVerdict({ changed: [], body: "", facts: FACTS, ...broken });
-    assert.equal(verdict.code, 2, "a check that cannot ask must not report a pass");
-    assert.match(verdict.reasons[0], /CANNOT SAY/);
-  }
+  for (const broken of [{ changed: null }, { body: null }, { facts: null }]) assertLookupRefused(broken);
 });
 
 test("owned matching respects directory boundaries", () => {

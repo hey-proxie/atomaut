@@ -17,6 +17,12 @@ const SCRIPT_NAME = "update-branch-sweep";
 const SELF = relative(ATOMAUT_ROOT, fileURLToPath(import.meta.url));
 const SCANNED = /^(src|host)\//;
 
+function assertOnlyOffenderFound(fixture: string): void {
+  const files = sourceFilesOf(fixture);
+  assert.deepEqual([...files].sort(), ["host/innocent.sh", "src/innocent.mjs", "src/offender.mjs"]);
+  assert.deepEqual(namingTheSweep(fixture, files), ["src/offender.mjs"]);
+}
+
 /**
  * Every file under `root` that git knows -- tracked, or untracked-and-not-ignored, so a CI checkout copied in is still seen.
  * @param root the checkout to walk
@@ -49,17 +55,19 @@ test("#3047: no file under src/ or host/ imports or names the update-branch swee
   }
 });
 
+function writeSweepFixture(fixture: string): void {
+  execFileSync("git", ["init", "-q"], { cwd: fixture, env: sandboxGitEnv() });
+  for (const dir of ["src", "host"]) execFileSync("mkdir", ["-p", join(fixture, dir)]);
+  writeFileSync(join(fixture, "src", "innocent.mjs"), "export const fine = true;\n");
+  writeFileSync(join(fixture, "host", "innocent.sh"), "echo fine\n");
+  writeFileSync(join(fixture, "src", "offender.mjs"), `import { x } from "./${SCRIPT_NAME}.mjs";\n`);
+}
+
 test("#3047 POSITIVE CONTROL: the same scan over a directory holding one file that names the sweep returns exactly that file", () => {
   const fixture = mkdtempSync(join(tmpdir(), "no-sweep-"));
   try {
-    execFileSync("git", ["init", "-q"], { cwd: fixture, env: sandboxGitEnv() });
-    for (const dir of ["src", "host"]) execFileSync("mkdir", ["-p", join(fixture, dir)]);
-    writeFileSync(join(fixture, "src", "innocent.mjs"), "export const fine = true;\n");
-    writeFileSync(join(fixture, "host", "innocent.sh"), "echo fine\n");
-    writeFileSync(join(fixture, "src", "offender.mjs"), `import { x } from "./${SCRIPT_NAME}.mjs";\n`);
-    const files = sourceFilesOf(fixture);
-    assert.deepEqual([...files].sort(), ["host/innocent.sh", "src/innocent.mjs", "src/offender.mjs"]);
-    assert.deepEqual(namingTheSweep(fixture, files), ["src/offender.mjs"]);
+    writeSweepFixture(fixture);
+    assertOnlyOffenderFound(fixture);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

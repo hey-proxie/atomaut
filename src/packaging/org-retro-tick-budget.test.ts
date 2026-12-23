@@ -23,15 +23,17 @@ const NEXT_TICK = NOW + 2 * 60 * 1000;
 /** `gh` and `journalctl` answer nothing: every read they make is refused, which is a reading that says so, not a throw. */
 function installRefusingTools() {
   const bin = tmpDirForFile("retro-budget-tools-");
-  for (const name of ["gh", "journalctl"]) {
-    const script = join(bin, name);
-    writeFileSync(script, "#!/bin/sh\nexit 1\n");
-    chmodSync(script, 0o755);
-  }
+  for (const name of ["gh", "journalctl"]) writeRefusingScript(bin, name);
   process.env.PATH = `${bin}:${process.env.PATH}`;
   process.env.HOME = tmpDirForFile("retro-budget-home-");
 }
 installRefusingTools();
+
+function writeRefusingScript(bin: string, name: string): void {
+  const script = join(bin, name);
+  writeFileSync(script, "#!/bin/sh\nexit 1\n");
+  chmodSync(script, 0o755);
+}
 
 /**
  * One gate tick of the daily retrospective, with the merged lists as the class that spends the clock: `MERGED_COST_MS` on the fake clock, every time it is read.

@@ -105,15 +105,18 @@ const runLine = ({ key, status, reason }: RunVerdict): string => `${key}: ${stat
  */
 export function report(results: readonly ScenarioResult[]): string {
   const lines: string[] = [];
-  for (const result of results) {
-    const stuck = stuckOf(result);
-    lines.push(`${result.name} (${result.faults}): ${stuck.length === 0 ? "no stuck runs" : `${stuck.length} stuck with no reason shown`}`);
-    for (const run of result.runs) lines.push(`  ${runLine(run)}`);
-    for (const run of stuck) lines.push(...stuckRunLines(run, result.journal));
-  }
+  for (const result of results) lines.push(...scenarioLines(result));
   const total = results.reduce((sum, result) => sum + stuckOf(result).length, 0);
   lines.push(total === 0 ? "No run was left stuck with no reason shown." : `${total} run${total === 1 ? "" : "s"} left stuck with no reason shown.`);
   return `${lines.join("\n")}\n`;
+}
+
+function scenarioLines(result: ScenarioResult): string[] {
+  const stuck = stuckOf(result);
+  const lines = [`${result.name} (${result.faults}): ${stuck.length === 0 ? "no stuck runs" : `${stuck.length} stuck with no reason shown`}`];
+  for (const run of result.runs) lines.push(`  ${runLine(run)}`);
+  for (const run of stuck) lines.push(...stuckRunLines(run, result.journal));
+  return lines;
 }
 
 /**

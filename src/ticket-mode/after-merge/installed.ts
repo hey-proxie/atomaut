@@ -53,14 +53,22 @@ export function holdsChange(toolRoot: string, key: string): boolean {
 }
 
 /**
+ * The repository (`owner/name`) a `package.json` names as its `repository`, or null when it names none. Bad JSON throws: the caller reads it as none.
+ * @param manifest the text of the `package.json`
+ */
+const repositoryNameIn = (manifest: string): string | null => {
+  const { repository } = JSON.parse(manifest) as { repository?: { url?: unknown } | string };
+  const url = typeof repository === "string" ? repository : repository?.url;
+  return typeof url === "string" ? /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(url)?.[1] ?? null : null;
+};
+
+/**
  * The repository (`owner/name`) the tool was installed from, read from the `repository` of its `package.json`, or null when it names none.
  * @param toolRoot the tool folder this instance runs from
  */
 export function ownRepositoryOf(toolRoot: string): string | null {
   try {
-    const { repository } = JSON.parse(readFileSync(join(toolRoot, "package.json"), "utf8")) as { repository?: { url?: unknown } | string };
-    const url = typeof repository === "string" ? repository : repository?.url;
-    return typeof url === "string" ? /github\.com[/:]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(url)?.[1] ?? null : null;
+    return repositoryNameIn(readFileSync(join(toolRoot, "package.json"), "utf8"));
   } catch {
     return null;
   }

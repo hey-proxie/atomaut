@@ -130,16 +130,19 @@ export function claimWarning(reads: Iterable<PullRead>): string | null {
   const refused = new Map<string, number>();
   const alone = new Map<string, number>();
   for (const { unclaimed } of reads) {
-    if (unclaimed === undefined) continue;
-    const into = unclaimed.started ? alone : refused;
-    into.set(unclaimed.reason, (into.get(unclaimed.reason) ?? 0) + 1);
+    if (unclaimed !== undefined) countReason(unclaimed.started ? alone : refused, unclaimed.reason);
   }
-  const said = (reasons: Map<string, number>) => `${[...reasons.keys()].join("; ")} (${plural([...reasons.values()].reduce((sum, n) => sum + n, 0), "pull request")})`;
   const parts = [
-    ...(refused.size === 0 ? [] : [`Reviews cannot be claimed on GitHub: ${said(refused)}.`]),
-    ...(alone.size === 0 ? [] : [`Reviews start without a claim on GitHub: ${said(alone)}; no other instance is seen.`]),
+    ...(refused.size === 0 ? [] : [`Reviews cannot be claimed on GitHub: ${reasonsSaid(refused)}.`]),
+    ...(alone.size === 0 ? [] : [`Reviews start without a claim on GitHub: ${reasonsSaid(alone)}; no other instance is seen.`]),
   ];
   return parts.length === 0 ? null : `${parts.join(" ")} Run atomaut doctor.`;
 }
+
+const countReason = (counts: Map<string, number>, reason: string): void => {
+  counts.set(reason, (counts.get(reason) ?? 0) + 1);
+};
+
+const reasonsSaid = (reasons: Map<string, number>): string => `${[...reasons.keys()].join("; ")} (${plural([...reasons.values()].reduce((sum, n) => sum + n, 0), "pull request")})`;
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`;

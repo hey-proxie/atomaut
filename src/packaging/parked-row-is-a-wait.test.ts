@@ -41,16 +41,18 @@ test("`parked` is a wait field that does not clear itself", () => {
   assert.deepEqual(waitFieldsOf(waitItemOf(row(), "row"), EARLY_CLOCK), [{ kind: "parked", label: "parked" }]);
 });
 
+function assertFreeTextParkNamed(now: number): void {
+  const bare = waits(row(), now);
+  assert.equal(bare.length, 1, `named at ${new Date(now).toISOString()}`);
+  assert.deepEqual(bare[0].fields, ["parked"]);
+  assert.equal(bare[0].atOnce, true);
+  const reading = waitWithoutReasonReading({ now, bare });
+  assert.equal(reading.status, "tripped", "AT ONCE: the row was touched minutes ago, far inside the 4 quiet hours a `hold:*` earns");
+  assert.match(reading.detail, /#4090 \(parked, no reason given\)/);
+}
+
 test("POSITIVE CONTROL, THE INCIDENT: #4090's free-text wait is named by signal 9 at 09:37Z and again at 10:22Z, never left alone and never excused as untouched", () => {
-  for (const now of [EARLY_CLOCK, LATE_CLOCK]) {
-    const bare = waits(row(), now);
-    assert.equal(bare.length, 1, `named at ${new Date(now).toISOString()}`);
-    assert.deepEqual(bare[0].fields, ["parked"]);
-    assert.equal(bare[0].atOnce, true);
-    const reading = waitWithoutReasonReading({ now, bare });
-    assert.equal(reading.status, "tripped", "AT ONCE: the row was touched minutes ago, far inside the 4 quiet hours a `hold:*` earns");
-    assert.match(reading.detail, /#4090 \(parked, no reason given\)/);
-  }
+  for (const now of [EARLY_CLOCK, LATE_CLOCK]) assertFreeTextParkNamed(now);
 });
 
 test("a parked row with NO `Waiting-for:` at all is named at once too, the case the signal's remedy tells the setter to fix", () => {

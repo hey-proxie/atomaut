@@ -19,6 +19,15 @@ const LINE = "Chairman session: the next major arrives as a ticket.";
 const PERSON_LINE = "The chairman chooses the licence.";
 const DAY = 24 * 60 * 60 * 1000;
 
+async function assertVerifierClosesCheck(result: "passed" | "superseded") {
+  const made = board();
+  const [status, answer] = await made.api("POST", "/api/after-merge/A11-235/1", { result, evidence: "A11-284 was filed by the dependency sweep", by: "agent" });
+  assert.equal(status, 200, result);
+  assert.deepEqual(answer, { check: { ...loadChecks(made.path).checks["A11-235#1"] }, followUpText: null });
+  assert.deepEqual([loadChecks(made.path).checks["A11-235#1"].state, loadChecks(made.path).checks["A11-235#1"].closedBy], [result, "agent"]);
+  assert.deepEqual(await made.listed(), [["A11-233#1", "open"]], `a ${result} check was never in the person's list`);
+}
+
 /**
  * A board over a stub pool whose state directory holds A11-235's open check, an agent's (from a line no plan names a runner for), and A11-233's, which waits on the person for an item of the escalation list; a ticket with a run on
  * the queue shows its checks on its Run detail.
@@ -72,12 +81,7 @@ test("A11-302: a ticket's Run detail lists its checks of every runner, with who 
 
 test("A11-302: a verifier run closes its check through the route, and the row it never had does not appear in the person's list", async () => {
   for (const result of ["passed", "superseded"] as const) {
-    const made = board();
-    const [status, answer] = await made.api("POST", "/api/after-merge/A11-235/1", { result, evidence: "A11-284 was filed by the dependency sweep", by: "agent" });
-    assert.equal(status, 200, result);
-    assert.deepEqual(answer, { check: { ...loadChecks(made.path).checks["A11-235#1"] }, followUpText: null });
-    assert.deepEqual([loadChecks(made.path).checks["A11-235#1"].state, loadChecks(made.path).checks["A11-235#1"].closedBy], [result, "agent"]);
-    assert.deepEqual(await made.listed(), [["A11-233#1", "open"]], `a ${result} check was never in the person's list`);
+    await assertVerifierClosesCheck(result);
   }
 });
 

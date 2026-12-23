@@ -28,14 +28,18 @@ export function faultyTracker<T extends TicketSource>(tracker: T, fault: FaultSw
       wrapped[name] = member;
       continue;
     }
-    wrapped[name] = async (...args: unknown[]): Promise<unknown> => {
-      if (fault.on) {
-        calls.record("linear", true);
-        throw linearServerError();
-      }
-      calls.record("linear", false);
-      return (member as (...given: unknown[]) => unknown).apply(tracker, args);
-    };
+    wrapped[name] = operationOf({ member, tracker, fault, calls });
   }
   return wrapped as T;
+}
+
+function operationOf({ member, tracker, fault, calls }: Readonly<{ member: unknown; tracker: unknown; fault: FaultSwitch; calls: CallLedger }>): (...args: unknown[]) => Promise<unknown> {
+  return async (...args: unknown[]): Promise<unknown> => {
+    if (fault.on) {
+      calls.record("linear", true);
+      throw linearServerError();
+    }
+    calls.record("linear", false);
+    return (member as (...given: unknown[]) => unknown).apply(tracker, args);
+  };
 }

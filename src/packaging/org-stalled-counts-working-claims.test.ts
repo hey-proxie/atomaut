@@ -31,6 +31,14 @@ const waiting = (number: number) => ({ number, labels: [{ name: "in-progress" },
 const NINE = Array.from({ length: 9 }, (_, i) => 100 + i);
 const sessionsAre = (status: string, numbers: number[] = NINE): Agent[] => numbers.map((n) => ({ label: `worker-${n}`, status }));
 
+function assertNinePages(what: string, agents: Agent[] | undefined): void {
+  const { orders } = tick(NINE.map(claimed), agents);
+  assert.equal(orders.length, 1, `${what}: the stall under a claim nobody is working still pages`);
+  assert.equal(orders[0].cause, "org-stalled");
+  assert.equal(orders[0].discriminator, "9", what);
+  assert.doesNotMatch(orders[0].prompt, /left out/, `${what}: nothing was left out, so the paragraph says nothing was`);
+}
+
 function tick(openRows: unknown[] | null, agents?: Agent[] | null) {
   const log: string[] = [];
   const orders = deadMansSwitch({ orders: [], drain: false, openRows, ...(agents === undefined ? {} : { agents }),
@@ -45,11 +53,7 @@ test("nine claimed rows whose sessions are working are not a stall", () => {
 
 test("POSITIVE CONTROL: the same nine rows, sessions idle or absent, still page with 9", () => {
   for (const [what, agents] of ([["idle", sessionsAre("idle")], ["blocked", sessionsAre("blocked")], ["absent", []], ["no listing given", undefined]] as [string, Agent[] | undefined][])) {
-    const { orders } = tick(NINE.map(claimed), agents);
-    assert.equal(orders.length, 1, `${what}: the stall under a claim nobody is working still pages`);
-    assert.equal(orders[0].cause, "org-stalled");
-    assert.equal(orders[0].discriminator, "9", what);
-    assert.doesNotMatch(orders[0].prompt, /left out/, `${what}: nothing was left out, so the paragraph says nothing was`);
+    assertNinePages(what, agents);
   }
 });
 

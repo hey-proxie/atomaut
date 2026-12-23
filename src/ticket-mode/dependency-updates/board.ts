@@ -39,32 +39,41 @@ const saidUnreadable = new Set<string>();
  * @param board what the board gives the sweep
  */
 export function boardDependencySweep(board: BoardDependencies): () => Promise<void> {
-  const { settings, choice } = board;
+  const { settings } = board;
   let remote: OriginReader = () => undefined;
-  const sweep = dependencyUpdateSweep({
-    codeHost: board.codeHost, source: board.source, store: board.store, statePath: join(dirname(board.queuePath), DEPENDENCY_TICKETS_FILE),
-    repositories: board.repositories ?? (() => reviewedRepositoriesOf(settings.clones, remote)), clones: settings.clones, cloneKeyOf: (repository) => gateCloneKeyOf(settings.clones, repository, remote),
-    dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null,
-    writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
-    runChoice: () => ({ model: choice().model, effort: choice().effort }),
-    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
-    requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? fixRequests(board.store.get(), tickets) : []), ...(board.moreRequests?.(tickets) ?? [])],
-  });
+  const sweep = dependencySweepFor(board, () => remote);
   return async () => {
     remote = await warmOrigins(settings.clones);
     return sweep();
   };
 }
 
+function dependencySweepFor(board: BoardDependencies, remote: () => OriginReader) {
+  const { settings, choice } = board;
+  return dependencyUpdateSweep({
+    codeHost: board.codeHost, source: board.source, store: board.store, statePath: join(dirname(board.queuePath), DEPENDENCY_TICKETS_FILE),
+    repositories: board.repositories ?? (() => reviewedRepositoriesOf(settings.clones, remote())), clones: settings.clones, cloneKeyOf: (repository) => gateCloneKeyOf(settings.clones, repository, remote()),
+    dependencyEpic: settings.dependencyEpic ?? null, toolRepository: settings.toolRepository ?? null,
+    writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
+    runChoice: () => ({ model: choice().model, effort: choice().effort }),
+    queueTickets: board.queueTickets, wake: board.wake, now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
+    requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? fixRequests(board.store.get(), tickets) : []), ...(board.moreRequests?.(tickets) ?? [])],
+  });
+}
+
 export function defectRequestsOf(path: string, now: number): ReturnType<typeof defectRequests> {
   try {
     return defectRequests(readRecord(path), now);
   } catch (err) {
-    const why = String((err as Error)?.message ?? err).split("\n")[0] ?? "it cannot be read";
-    if (!saidUnreadable.has(why)) process.stderr.write(`ticket:serve: the watchdog's record cannot be read (${why}), so no defect ticket is asked for from it until it can\n`);
-    saidUnreadable.add(why);
+    noteUnreadableRecord(err);
     return [];
   }
+}
+
+function noteUnreadableRecord(err: unknown): void {
+  const why = String((err as Error)?.message ?? err).split("\n")[0] ?? "it cannot be read";
+  if (!saidUnreadable.has(why)) process.stderr.write(`ticket:serve: the watchdog's record cannot be read (${why}), so no defect ticket is asked for from it until it can\n`);
+  saidUnreadable.add(why);
 }
 
 /**

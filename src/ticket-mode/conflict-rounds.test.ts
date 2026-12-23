@@ -66,12 +66,16 @@ test("A11-374: a conflict at the base the last conflict round was started at cou
   assert.equal(conflictRoundLeft({ ...atCap, rounds: 0 } as Entry, on(null)), true, "while it has rounds left");
 });
 
+function assertRoundNamed(queue: Queue, round: number): void {
+  assert.match(at(queue).feedback ?? "", new RegExp(`^Conflict ${round} on #21:\\nConflict\\.$`), `round ${round}`);
+  assert.equal((queue.runLog?.["A11-1"]?.at(-1) as { reason?: string }).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
+}
+
 test("A11-374: every conflict round's reason starts with its number on the pull request, and counts are per pull request", () => {
   let queue = queueOf(parked());
   for (const [round, base] of [[1, "b1"], [2, "b2"], [3, "b3"]] as const) {
     queue = conflictRound({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, phase: "finished", review: [PULL] }) as Entry) }, "A11-1", "Conflict.", 10 + round, on(base));
-    assert.match(at(queue).feedback ?? "", new RegExp(`^Conflict ${round} on #21:\\nConflict\\.$`), `round ${round}`);
-    assert.equal((queue.runLog?.["A11-1"]?.at(-1) as { reason?: string }).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
+    assertRoundNamed(queue, round);
   }
   assert.deepEqual(at(queue).conflictRounds, { [URL_A]: 3 });
   assert.equal(at(queue).rounds ?? 0, 0, "none of them counted");
