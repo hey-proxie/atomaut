@@ -1010,6 +1010,7 @@ test("A11-168: the brief of a next step lists the merged steps and their pull re
 test("A11-168: every brief tells the worker to begin a numbered plan's Partial line and partial outcome with step N of M, and the last step's pull request to close the ticket", () => {
   const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "/node /tool/src/bin.ts pr:open" });
   assert.ok(brief.includes("When the plan has numbered steps, the `Partial:` line begins `step <N> of <M>`, and the last step's pull request names the ticket `Closes NBF-1270` and has no `Partial:` line."));
+  assert.ok(brief.includes("has no `Partial:` line. When a step takes more than one pull request, each one but the one that finishes it names in its `Partial:` line the last step finished (`step 0 of <M>` before any is) and also has a line `Part-of: step <K> of <M>` naming the step it is part of, so the reviewer judges it against that step."), "HEY-323");
   assert.ok(brief.includes("When the plan has numbered steps, `partial` begins `step <N> of <M>`: the board queues step N + 1 when that pull request merges."));
 });
 

@@ -187,12 +187,32 @@ function newestDecisions(decisions: string): string {
 export const planDecisionWords = (planDecisions: string | undefined, escalation: string | undefined): string =>
   (planDecisions === undefined ? "" : [`The plan's decisions, as the board read them:\n\n${cut(planDecisions, PLAN_LIMIT)}`, PLAN_DECISION_RULE, ...(escalation === undefined ? [] : [escalation]), PLAN_DEVIATION_RULE].join("\n\n"));
 
-/** The step a partial pull request finishes (A11-175): which step it is, its section of the plan or the line that says there is none, and the ratchets' direction. */
-const stepWords = ({ step, of, section }: ReviewStep): string => [
-  `This pull request is step ${step} of ${of} of its ticket's plan. Review it against that step and not against the whole ticket.`,
-  section === null ? NO_SECTION_LINE : `The plan's section for step ${step}:\n\n${cut(section, PLAN_LIMIT)}`,
-  RATCHET_RULE,
-].join("\n\n");
+/** {@link NO_SECTION_LINE} for one part of a step (HEY-323), whose `Partial:` line names the step before it. */
+export const PART_NO_SECTION_LINE = "The board found no section of the plan for this step, so go by the pull request body for what this part is to do.";
+
+/** Which step the reviewer judges, `step` of `of`: the whole of it, or (HEY-323) one `part` of it. */
+const stepOpening = ({ step, of, part }: ReviewStep): string => (part === true
+  ? `This pull request is one part of step ${step} of ${of} of its ticket's plan: more than one pull request delivers the step, and its \`Partial:\` line names the last step finished, not the step under review. `
+    + `Judge it against step ${step}'s section and what its own body says it delivers. Do not block it for work of step ${step} that the body leaves to another part. Work the body claims and the diff lacks is still a finding.`
+  : `This pull request is step ${step} of ${of} of its ticket's plan. Review it against that step and not against the whole ticket.`);
+
+/** The steps of the `of` already delivered (HEY-323), `merged`, each with its pull requests, and that their work is not owed. Nothing when there are none. */
+const mergedStepWords = ({ of, merged }: ReviewStep): string[] => (merged === undefined ? [] : [
+  `${merged.map(({ step, prs }) => `- step ${step} of ${of}: ${prs.join(", ") || "no pull request recorded"}`).join("\n")}\n\n`
+    + "These steps have merged; their work is not owed by this pull request, and its absence from this diff is not a finding.",
+]);
+
+/** The step a partial pull request is judged against (A11-175), as `reviewed` holds it: which step it is, its section of the plan or the line that says there is none, the ratchets' direction and the steps already merged. */
+const stepWords = (reviewed: ReviewStep): string => {
+  const { step, section, part } = reviewed;
+  const noSection = part === true ? PART_NO_SECTION_LINE : NO_SECTION_LINE;
+  return [
+    stepOpening(reviewed),
+    section === null ? noSection : `The plan's section for step ${step}:\n\n${cut(section, PLAN_LIMIT)}`,
+    RATCHET_RULE,
+    ...mergedStepWords(reviewed),
+  ].join("\n\n");
+};
 
 /** The most of the closed-work list the prompt quotes: a longer one is cut, and says so. */
 const CLOSED_WORK_LIMIT = 16000;
@@ -238,10 +258,17 @@ function closesWords({ key, merged }: ReviewClosing): string {
  */
 function contractWords({ doneWhen, step }: Pick<ReviewBrief, "doneWhen" | "step">): string {
   if (step === undefined) return doneWhen === null ? NO_TICKET_LINE : `The ticket's Done-when, as the ticket states it:\n\n${cut(doneWhen, CONTRACT_LIMIT)}`;
-  const forLast = doneWhen === null ? NO_TICKET_LINE
-    : `The ticket's Done-when, for the last step (step ${step.of} of ${step.of}), as the ticket states it:\n\n${cut(doneWhen, CONTRACT_LIMIT)}\n\n`
+  return `${stepWords(step)}\n\n${doneWhen === null ? NO_TICKET_LINE : stepDoneWhenWords(doneWhen, step)}`;
+}
+
+/** The ticket's Done-when, `doneWhen`, under a step of `of` (A11-175): the last step's to meet, or for one `part` of a step (HEY-323), which may be of the last step, the closing pull request's. */
+function stepDoneWhenWords(doneWhen: string, { of, part }: ReviewStep): string {
+  const quoted = cut(doneWhen, CONTRACT_LIMIT);
+  return part === true
+    ? `The ticket's Done-when, as the ticket states it:\n\n${quoted}\n\n`
+      + "It is owed by the pull request that closes the ticket and not by this one. Do not block this part on one of its lines, unless this pull request makes that line harder to meet."
+    : `The ticket's Done-when, for the last step (step ${of} of ${of}), as the ticket states it:\n\n${quoted}\n\n`
       + "Do not block this step on a whole-ticket line that only the last step can meet, unless this step makes that line harder to meet.";
-  return `${stepWords(step)}\n\n${forLast}`;
 }
 
 /**
