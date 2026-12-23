@@ -1,12 +1,4 @@
 // @ts-check
-// module: what the person's shell runs when they type `atomaut`, and whether that is the installed tool (A11-285)
-//
-// On 2026-10-25 `agent-org` was an alias in `~/.zshrc` to a checkout at v0.276.0, the installed tool was v0.304.1, and `atomaut update` run by hand ran the stale code. Doctor, `command:check`,
-// `install.sh` and `onboard` all ask the same question, so it is answered here once: READ what the login shell runs (`$SHELL -lic 'type atomaut'`: an alias, a function or a file on PATH),
-// find the copy of the tool that names, and JUDGE it. Reading is impure and judging is not, so a test drives every verdict with a value.
-//
-// THE INSTALLED TOOL COUNTS ONLY WHEN REACHED THROUGH `<tool>/current`. An alias that names `versions/v0.306.0` runs the right code today and the wrong code after the next update, so it fails.
-// A checkout used on purpose for development passes only when host.json names it (`devTool`) and it is at least as new as the installed tool.
 import { spawnSync } from "node:child_process";
 import { existsSync, readlinkSync } from "node:fs";
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
@@ -58,25 +50,42 @@ const readLink = (path: string): string | null => {
 
 const firstOnPath = (name: string, env: Env): string | null => (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "").map((dir) => join(dir, name)).find((path) => existsSync(path)) ?? null;
 
-/** Whether the shell accepts `file` as a script (`<shell> -n`): the check a fix makes of a start-up file it has edited. With no shell named there is nothing to ask, and a shell that cannot be run accepts nothing. */
+/**
+ * Whether the shell accepts `file` as a script (`<shell> -n`): the check a fix makes of a start-up file it has edited. With no shell named there is nothing to ask, and a shell that cannot be run accepts nothing.
+ * @param shell the shell to ask, such as `/bin/zsh`; empty means there is nothing to ask
+ * @param file the start-up file the shell is asked to check
+ */
 export function syntaxOk(shell: string, file: string): boolean {
   if (shell === "") return true;
   const result = spawnSync(shell, ["-n", file], { timeout: SHELL_TIMEOUT_MS, stdio: "ignore" });
   return result.error === undefined && result.status === 0;
 }
 
-/** The machine's own seams: the shell, the files, PATH, and the comparison with the installed tool of `tool`. */
+/**
+ * The machine's own seams: the shell, the files, PATH, and the comparison with the installed tool of `tool`.
+ * @param env the environment, which holds the shell and PATH
+ * @param home the person's home folder
+ * @param tool the tool's folder, whose installed copy the shell's command is compared with
+ */
 export function realShellDeps(env: Env, home: string, tool: string): ShellDeps {
   return { env, home, type: (shell) => typeInShell(shell, env), read: readOrNull, readlink: readLink, which: (name) => firstOnPath(name, env), compare: (copyRoot) => compareWithInstalled(copyRoot, { tool }), hasInstall: () => existsSync(join(currentLink(tool), "src", "bin.ts")) };
 }
 
-/** Runs the person's shell the way a terminal does, with no terminal: login and interactive start-up files are read, stdin is closed, and the answer is waited for ten seconds. */
+/**
+ * Runs the person's shell the way a terminal does, with no terminal: login and interactive start-up files are read, stdin is closed, and the answer is waited for ten seconds.
+ * @param shell the shell to run, such as `/bin/zsh`
+ * @param env the environment the shell runs in
+ */
 function typeInShell(shell: string, env: Env): string | null {
   const result = spawnSync(shell, ["-lic", "type atomaut"], { encoding: "utf8", timeout: SHELL_TIMEOUT_MS, env: { ...env, TERM: "dumb" }, stdio: ["ignore", "pipe", "ignore"] });
   return result.error !== undefined || result.stdout === "" ? null : result.stdout;
 }
 
-/** A path as a person writes it: under the home folder as `~/...`. */
+/**
+ * A path as a person writes it: under the home folder as `~/...`.
+ * @param path the absolute path to shorten
+ * @param home the person's home folder
+ */
 export const tilde = (path: string, home: string): string => (path === home ? "~" : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 
 type Said = Readonly<{ kind: "alias"; command: string } | { kind: "function"; body: string; from: string | null } | { kind: "file"; path: string }>;
@@ -89,6 +98,8 @@ const SOURCE_LINE = /^\s*(?:source|\.)\s+(["']?)([^"'\s;]+)\1/;
 
 /**
  * What `atomaut` runs in the person's login shell, or why that could not be read. With `SHELL` unset, the first `atomaut` on PATH.
+ * This is the only impure part: it runs the shell and reads files, so the judgement takes its answer as a value.
+ * @param deps the shell's answer, the files it reads and the PATH to search, the machine's own unless a test passes its own
  */
 export function readShellCommand(deps: ShellDeps): ShellReading {
   const shell = deps.env.SHELL ?? "";
@@ -115,7 +126,12 @@ function readingOf(said: Said, shell: string, deps: ShellDeps): ShellReading {
 /** What following a launcher needs: the files and links it reads, and what `~` and `$HOME` in it stand for. */
 type LauncherReads = Pick<ShellDeps, "read" | "readlink" | "home" | "env">;
 
-/** The `src/bin.ts` a launcher file runs: a symlink chain of at most `linksLeft` links that ends in one, else the `exec node '<path>/src/bin.ts'` line of a script. */
+/**
+ * The `src/bin.ts` a launcher file runs: a symlink chain of at most `linksLeft` links that ends in one, else the `exec node '<path>/src/bin.ts'` line of a script.
+ * @param path the launcher file or link
+ * @param deps what to read, the links to follow and the home folder
+ * @param linksLeft how many more links may be followed before the script's exec line is read
+ */
 function binOfLauncher(path: string, deps: LauncherReads, linksLeft = MAX_LINKS): string | null {
   if (linksLeft === 0) return binOfExecLine(path, deps);
   if (BIN_TS.test(path)) return path;
@@ -130,15 +146,24 @@ function binOfExecLine(script: string, deps: LauncherReads): string | null {
 }
 
 /**
- * Whether the launcher file or link at `path` is known to run a copy of the tool other than the one at `current` (A11-310). False when what it runs cannot be told, a file that is not there included.
+ * Whether the launcher file or link at `path` is known to run a copy of the tool other than the one at `current`. False when what it runs cannot be told, a file that is not there included.
  * `reads` gives the files and `home`; links are read from the disk.
+ * @param path the launcher file or link to follow
+ * @param current the installed tool's `current` folder, which the launcher should run
+ * @param reads the files to read and the home folder to expand `~` in
  */
 export function runsAnotherCopy(path: string, current: string, reads: Omit<LauncherReads, "readlink">): boolean {
   const bin = binOfLauncher(path, { ...reads, readlink: readLink });
   return bin !== null && resolve(bin) !== join(current, "src", "bin.ts");
 }
 
-/** `~`, `$HOME` and `$ATOMAUT_HOME` at the start of a path word, as the shell would expand them; other words are returned as they are. */
+/**
+ * `~`, `$HOME` and `$ATOMAUT_HOME` at the start of a path word, as the shell would expand them; other words are returned as they are.
+ * @param word the word from the command line, possibly quoted
+ * @param deps the home folder and the environment the words expand in
+ * @param deps.home the person's home folder
+ * @param deps.env the environment, which holds `ATOMAUT_HOME`
+ */
 export function expandHome(word: string, { home, env }: Pick<ShellDeps, "home" | "env">): string {
   const stripped = word.replace(/^["']|["']$/g, "");
   if (stripped === "~" || stripped.startsWith("~/")) return home + stripped.slice(1);
@@ -147,7 +172,11 @@ export function expandHome(word: string, { home, env }: Pick<ShellDeps, "home" |
   return (variable[1] === "HOME" ? home : agentOrgHome(env, home)) + (variable[2] ?? "");
 }
 
-/** The `src/bin.ts` a command line (an alias's words, a function's body) runs: a word that is one, else a word that is a launcher file. */
+/**
+ * The `src/bin.ts` a command line (an alias's words, a function's body) runs: a word that is one, else a word that is a launcher file.
+ * @param command the command line, as the alias or function text states it
+ * @param deps what to read and the home folder to expand `~` in
+ */
 function binOfCommand(command: string, deps: ShellDeps): { bin: string | null; launcher: string | null } {
   const words = command.split(/\s+/).filter((word) => word !== "").map((word) => expandHome(word, deps));
   const direct = words.find((word) => BIN_TS.test(word));
@@ -156,12 +185,23 @@ function binOfCommand(command: string, deps: ShellDeps): { bin: string | null; l
   return { bin: launcher === undefined ? null : binOfLauncher(launcher, deps), launcher: launcher ?? null };
 }
 
-/** The definition of an alias or function that wins: the last one the shell reads. Null when no start-up file defines it. */
+/**
+ * The definition of an alias or function that wins: the last one the shell reads. Null when no start-up file defines it.
+ * @param shell the shell whose start-up files are read
+ * @param kind whether the definition is an alias or a function
+ * @param deps what to read and the home folder the start-up files are in
+ */
 export function findDefinition(shell: string, kind: "alias" | "function", deps: ShellDeps): Definition | null {
   return startupFiles(shell, deps).flatMap((file) => definitionsIn(file, kind, deps)).at(-1) ?? null;
 }
 
-/** Every definition of `atomaut` of this kind in `file` and the files it sources (one level deep), in reading order. */
+/**
+ * Every definition of `atomaut` of this kind in `file` and the files it sources (one level deep), in reading order.
+ * @param file the start-up file to read
+ * @param kind whether the definition is an alias or a function
+ * @param deps what to read and the home folder that sourced paths expand in
+ * @param depth how many files deep the reading already is
+ */
 function definitionsIn(file: string, kind: "alias" | "function", deps: ShellDeps, depth = 0): Definition[] {
   const lines = (deps.read(file) ?? "").split("\n");
   const found: Definition[] = [];
@@ -174,7 +214,11 @@ function definitionsIn(file: string, kind: "alias" | "function", deps: ShellDeps
   return found;
 }
 
-/** The start-up files a login, interactive shell reads, in the order it reads them. */
+/**
+ * The start-up files a login, interactive shell reads, in the order it reads them.
+ * @param shell the shell whose start-up files are listed
+ * @param deps the home folder and the environment, which holds `ZDOTDIR`
+ */
 function startupFiles(shell: string, deps: ShellDeps): string[] {
   const zsh = basename(shell) === "zsh";
   const directory = zsh ? deps.env.ZDOTDIR ?? deps.home : deps.home;
@@ -182,7 +226,11 @@ function startupFiles(shell: string, deps: ShellDeps): string[] {
   return names.map((name) => `${directory}/${name}`);
 }
 
-/** The body of a function whose definition is at `defined`: its line, up to the closing line, for the words it runs. */
+/**
+ * The body of a function whose definition is at `defined`: its line, up to the closing line, for the words it runs.
+ * @param defined where the function is defined, or null when no file defines it
+ * @param deps what to read the start-up file with
+ */
 function bodyAt(defined: Definition | null, deps: ShellDeps): string {
   if (defined === null || defined.line === null) return "";
   const lines = (deps.read(defined.file) ?? "").split("\n").slice(defined.line - 1);
@@ -190,7 +238,10 @@ function bodyAt(defined: Definition | null, deps: ShellDeps): string {
   return lines.slice(0, end < 0 ? 1 : end + 1).join("\n");
 }
 
-/** The `atomaut is ...` line of `type`'s text, bash's wording and zsh's. Null when there is none (and `absent` when the shell says it found nothing). */
+/**
+ * The `atomaut is ...` line of `type`'s text, bash's wording and zsh's. Null when there is none (and `absent` when the shell says it found nothing).
+ * @param text the output of `type atomaut` in the shell
+ */
 function parseSaid(text: string): Said | "absent" | null {
   const lines = text.split("\n").map((line) => line.replace(/\r$/, ""));
   const at = lines.findLastIndex((line) => line.startsWith("atomaut is "));
@@ -215,7 +266,13 @@ const ARTICLE: Record<"alias" | "function" | "file", string> = { alias: "an alia
 
 const samePath = (a: string, b: string): boolean => resolve(a) === resolve(b);
 
-/** The row for the reading: ok when it runs the installed tool through `current` (or a newer development checkout host.json names), a warning when the shell cannot say, else failed. */
+/**
+ * The row for the reading: ok when it runs the installed tool through `current` (or a newer development checkout host.json names), a warning when the shell cannot say, else failed.
+ * The installed tool counts only when it is reached through `current`: an alias that names a version folder runs the right code today and the wrong code after the next update.
+ * Judging is pure, so a test drives every verdict with a value.
+ * @param reading what the shell runs, as `readShellCommand` read it
+ * @param context the tool's location, the shim's folder, host.json's development checkout and the home folder
+ */
 export function judgeShellCommand(reading: ShellReading, context: ShellContext): CommandCheck {
   const { tool, binDir, home, devTool } = context;
   const current = currentLink(tool);
@@ -252,7 +309,10 @@ function failureOf(reading: Extract<ShellReading, { copyRoot: string | null }>, 
   };
 }
 
-/** The versions a failing copy is set against, in words. */
+/**
+ * The versions a failing copy is set against, in words.
+ * @param comparison how the copy compares with the installed tool, or null when it was not compared
+ */
 function versionsOf(comparison: CopyComparison | null): string {
   if (comparison === null || comparison.kind === "no-install") return "";
   if (comparison.kind === "installed") return ", which `current` names today but will leave behind at the next update";
@@ -262,6 +322,9 @@ function versionsOf(comparison: CopyComparison | null): string {
 /**
  * The context for the judgement from the host file's text (null when there is none) and the environment: `devTool` is the host file's setting (an absolute path to a checkout used for
  * development), and `binDir` is `$ATOMAUT_BIN_DIR`, else the host file's `binDir`, else `~/.local/bin`. A host file that does not parse sets neither.
+ * @param env the environment, which may hold `ATOMAUT_BIN_DIR`
+ * @param home the person's home folder
+ * @param hostText the host file's text, or null when there is none
  */
 export function shellContext(env: Env, home: string, hostText: string | null): ShellContext {
   const host = hostRecordIn(hostText);

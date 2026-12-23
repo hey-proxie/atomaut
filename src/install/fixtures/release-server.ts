@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a static file server on 127.0.0.1 that stands in for github.com/<owner>/<repo>/releases/download; nothing reaches the network
-// module: the stand-in for GitHub's release downloads (A11-191) -- `install.sh` and `atomaut update` fetch a release's UI build, and the tests point `ATOMAUT_RELEASES_URL` here; and the stand-in for macOS's `tar` (A11-266)
-//
-// IT IS A CHILD PROCESS because `install-sh.test.ts` runs `install.sh` with `spawnSync`, which blocks the test's event loop: a server in that process would never answer. Run as a program it serves the
-// directory it is given (`<root>/<tag>/<file>`), answers 404 for anything absent, and appends each request's path to a log file; the test reads that log to say what was and was not asked for.
-//   node release-server.ts <root> <log>      prints `listening <port>` on its first line
 import { spawn, execFileSync } from "node:child_process";
 import { appendFileSync, createReadStream, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
@@ -40,7 +36,11 @@ export type ReleaseServer = Readonly<{ url: string; root: string; requests: () =
 const started = new Set<ReleaseServer>();
 afterEach(() => { for (const server of started) server.stop(); started.clear(); });
 
-/** Serve `<root>/<tag>/<file>` on a free port. The log file is `<root>.requests`. It is stopped after the test that started it. */
+/**
+ * Serve `<root>/<tag>/<file>` on a free port. The log file is `<root>.requests`. It is stopped after the test that started it.
+ * It runs as a child process, because install-sh.test.ts runs install.sh with spawnSync, which blocks the test's event loop: a server in that process would never answer.
+ * @param root the directory the server serves
+ */
 export async function startReleaseServer(root: string): Promise<ReleaseServer> {
   mkdirSync(root, { recursive: true });
   const log = `${root}.requests`;
@@ -56,7 +56,11 @@ export async function startReleaseServer(root: string): Promise<ReleaseServer> {
   return server;
 }
 
-/** Put a release's UI asset where the server serves it: `<root>/<tag>/agent-org-ui-<tag>.tar.gz` and its `.sha256`, packed from `dist` by the release's own `scripts/ui-asset.ts pack`. */
+/** Put a release's UI asset where the server serves it: `<root>/<tag>/agent-org-ui-<tag>.tar.gz` and its `.sha256`, packed from `dist` by the release's own `scripts/ui-asset.ts pack`.
+ * @param root the directory the server serves
+ * @param tag the release tag, which names the folder the asset goes in
+ * @param dist the built UI folder to pack
+ */
 export function publishUiAsset(root: string, tag: string, dist: string): { tarball: string; checksum: string } {
   const out = join(root, tag);
   const script = fileURLToPath(new URL("../../../scripts/ui-asset.ts", import.meta.url));

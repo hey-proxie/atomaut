@@ -1,7 +1,4 @@
 // @ts-check
-/**
- * REPORT HOW THE BOARD IS RUNNING: its health figures, its reliability tickets and its flaky tests.
- */
 
 import type { ServiceState } from "../service.ts";
 import type { TicketSettings } from "../../ticket-mode/settings.ts";
@@ -28,17 +25,24 @@ export async function boardFiguresWhenRunning(instanceState: ServiceState, setti
 /**
  * The `flaky tests` row (A11-300): green while no test has flaked three times in seven days, and otherwise a WARNING (not a failure: the install works) that names each test with how many times it flaked and the fix. The chairman's
  * session files a ticket for each from this list; a worker never does. An unreadable flake log FAILS the row: it is not "nothing flaked". Null where there is no host file to name the board's state.
+ * @param settings the board's settings, or null where there is no host file
+ * @param deps the reader of the flake log, and the repairs it can offer
  */
 export function flakyTestsCheck(settings: TicketSettings | null, deps: DoctorDeps): Check | null {
   if (settings === null) return null;
   const { limit, days, tests, unreadable } = deps.flakes(settings.stateDir);
-  // An unreadable log is not an empty one: no flake is recorded over it. The repair moves it aside, so the board starts a new one (A11-500).
   if (unreadable !== undefined) return unreadableFlakesCheck(flakesPath(settings.stateDir), unreadable, deps.repairs);
   if (tests.length === 0) return ok("flaky tests", `no test has flaked ${limit} times in ${days} days`);
   const detail = tests.map(({ test, count, check }) => `${test} (${check}) flaked ${count} times`).join("; ");
   return warned("flaky tests", detail, `a test that flakes ${limit} times in ${days} days needs a fix: the chairman's session files a ticket for each one listed (${flakesPath(settings.stateDir)} holds the runs)`);
 }
 
+/**
+ * An unreadable log is not an empty one: no flake is recorded over it.
+ * @param path the flake log that cannot be read
+ * @param unreadable why the log cannot be read, as the row shows it
+ * @param repairs the repairs the board can offer, when it has any
+ */
 function unreadableFlakesCheck(path: string, unreadable: string, repairs: RepairSeams | undefined): Check {
   return withRepair(failed("flaky tests", unreadable, `mend or move ${path}: the board records no flake while it cannot be read, and the list of flaky tests is unknown`),
     repairs === undefined ? undefined : guardedRepair(`move ${path} aside, so the board starts a new flake log`, () => `moved ${path} to ${repairs.moveAside(path)}`));
@@ -47,6 +51,9 @@ function unreadableFlakesCheck(path: string, unreadable: string, repairs: Repair
 /**
  * The board's health figures and the watchdog's record (A11-363): one WARN row for each thing `healthFlags` flags, or one `ok` row that says the figures read well. Asked only of a running instance, and nothing is said when it
  * serves no figures (a version from before them): the instance's own rows say it does not answer.
+ * @param settings the board's settings, or null where there is none
+ * @param figures the health figures of a running instance, or null when it serves none
+ * @param deps the reader of the watchdog's record
  */
 export function boardHealthChecks(settings: TicketSettings | null, figures: HealthFigures | null, deps: DoctorDeps): Check[] {
   const watchdog = settings === null ? null : deps.watchdog(settings.stateDir);
@@ -87,6 +94,9 @@ const HEALTH_FIXES: Readonly<Record<HealthFlag["figure"], string>> = {
 /**
  * The open board-reliability tickets with their current figures (A11-366): one row each, a warning for a ticket whose figure is at its threshold now, one the board owes a reopen, or one that names no figure. The figures are the ones the
  * board health rows read, asked once of a running instance.
+ * @param settings the board's settings, or null where there is none
+ * @param figures the health figures, or null when the instance serves none
+ * @param deps the reader of the board's reliability watches
  */
 export function reliabilityChecks(settings: TicketSettings | null, figures: HealthFigures | null, deps: DoctorDeps): Check[] {
   const watches = settings === null ? null : deps.reliabilityWatches(settings.stateDir);

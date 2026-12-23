@@ -1,19 +1,4 @@
 // @ts-check
-// module: the board UI's build, fetched from the release it belongs to (A11-191) -- the asset's address, its checksum, and the unpack into `versions/<tag>/ui-build/`
-//
-// CI BUILDS THE UI INTO EACH RELEASE (A11-187), so a machine never runs the UI's toolchain. `release.yml` attaches `atomaut-ui-<tag>.tar.gz` and its `.sha256` to the GitHub Release
-// (`scripts/ui-asset.ts pack`), and `install.sh` (in bash, the same rules) and `atomaut update` (here) fetch them: `<releases>/<tag>/atomaut-ui-<tag>.tar.gz`. `<releases>` is
-// `ATOMAUT_RELEASES_URL` when set (the tests set it), else `https://github.com/<owner>/<repo>/releases/download` from the repository's GitHub URL.
-//
-// WHICH RELEASES HAVE ONE: exactly those whose `package.json` says `"atomaut": { "shipsUiBuild": true }`. Every release before the marker installs as it always did, with no network call, and
-// `doctor` reads the same marker to know whether a build is missing. The `main` channel has no Release, so it has no asset.
-//
-// THE BUILD IS UNPACKED BESIDE ITS PLACE AND RENAMED INTO IT, so a folder only ever gains a whole `ui-build/`: the download is staged in `<folder>.ui.<id>.partial` (a name `pruneVersions` removes if a kill
-// leaves it), and the tarball is unpacked into `<folder>/ui-build.<id>.partial` first. A11-190's `/` looks `ui-build/` up on every request, so a build completed in place is served with no restart.
-//
-// TWO FETCHES NEVER SHARE A PATH, AND A WHOLE BUILD IS NEVER DELETED FOR ONE THAT IS NOT READY (2026-10-26). Each fetch stages under its own `<id>`, so one fetch's cleanup cannot remove another's half-
-// unpacked build; and a build that is already whole when a fetch comes to place its own is kept, so two fetches racing (the timer's update and the board's own) leave a build, not none. Before this, both
-// used one fixed path, and the chairman's Mac was seen with a release made `current` (which checks for the build) and its `ui-build/` gone afterwards.
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -33,6 +18,8 @@ export const hasUiBuild = (folder: string): boolean => existsSync(join(folder, U
 /**
  * The address releases' downloads start at: `ATOMAUT_RELEASES_URL` when it is set, else the one GitHub gives a repository (`https://github.com/<owner>/<repo>[.git]`, `git@github.com:<owner>/<repo>.git` or
  * `ssh://git@github.com/<owner>/<repo>.git`). Null for any other repository. `install.sh`'s `releases_url` is the same rule.
+ * @param repoUrl the repository's URL as git records it, or null when there is none
+ * @param env the environment, where `ATOMAUT_RELEASES_URL` may name the address instead
  */
 export function releasesUrl(repoUrl: string | null, env: Readonly<Record<string, string | undefined>>): string | null {
   const override = env.ATOMAUT_RELEASES_URL?.replace(/\/+$/, "") ?? "";
@@ -61,6 +48,8 @@ export type UiAttached = "attached" | "not-yet" | "unknown";
  * Whether `tag`'s UI build is attached (A11-284). The probe is a GET of the `.sha256`, which `release.yml` uploads after the tarball, so a checksum that answers 200 has its tarball. It is fetched to
  * `/dev/null` through the same `curl` as the download; a HEAD is not used, because GitHub redirects an asset to a signed CDN address that does not answer one reliably. Only a 404 is `not-yet`:
  * a failure of any other kind is `unknown`, so a broken network is never taken for a release that does not exist yet.
+ * @param source where releases are fetched from, and how `curl` is run
+ * @param tag the release whose build is looked for
  */
 export function uiBuildAttached(source: UiSource, tag: string): UiAttached {
   const releases = source.releases();
@@ -70,7 +59,12 @@ export function uiBuildAttached(source: UiSource, tag: string): UiAttached {
   return status === 404 ? "not-yet" : "unknown";
 }
 
-/** GET `url` into `file`, following redirects (GitHub serves an asset from a CDN), retrying what curl calls transient. */
+/**
+ * GET `url` into `file`, following redirects (GitHub serves an asset from a CDN), retrying what curl calls transient.
+ * @param source where the download runs, and how `curl` is run
+ * @param url the address to GET
+ * @param file where the body is written
+ */
 function download(source: UiSource, url: string, file: string): Answer {
   try {
     const printed = source.exec("curl", ["-sSL", "--retry", "3", "-o", file, "-w", "%{http_code}", url], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: DOWNLOAD_TIMEOUT_MS });
@@ -92,10 +86,14 @@ const countFiles = (directory: string): number => readdirSync(directory, { recur
 /**
  * Give the version folder `folder`, named `name`, the UI build its release ships, when it should have one and does not. A folder of a release before the marker, or one that has its build, is left alone
  * with no network call. The main channel's folder has no Release to fetch from, so it says so and succeeds: `doctor` fails on it until a release is installed.
+ * Every outcome says what it did, since an update log with no UI line could not tell a build in place from a step that never ran.
+ * @param version the version folder to give its build, and what it is called
+ * @param version.folder the version folder that should hold the build
+ * @param version.name the release tag the folder is named for
+ * @param version.source where releases are fetched from, and how they are run
  */
 export function ensureUiBuild({ folder, name, source }: { folder: string; name: string; source: UiSource }): UiStep {
   if (!declaresUiBuild(folder)) return { state: "ok" };
-  // Said, not silent (2026-10-26): an update log with no UI line could not tell a build in place from a step that never ran.
   if (hasUiBuild(folder)) return { state: "ok", said: `the UI build of ${name} is in place` };
   if (!isReleaseTag(name)) return { state: "ok", said: `${name} is not a release, so it has no UI build to fetch; / shows the missing-build page until a release is installed` };
   return fetchUiBuild(source, folder, name);
@@ -104,6 +102,10 @@ export function ensureUiBuild({ folder, name, source }: { folder: string; name: 
 /**
  * Fetch `tag`'s UI build into `folder/ui-build/`: its checksum and tarball downloaded, the tarball verified against the checksum, unpacked beside its place and renamed into it. Anything else is a
  * failure that names its step and leaves `folder` as it was. `folder` is the version folder, or its `.partial` while it is still being built.
+ * CI builds the UI into each release, so a machine never runs the UI's toolchain.
+ * @param source where releases are fetched from, and how they are run
+ * @param folder the version folder, or its `.partial` while it is still being built
+ * @param tag the release whose build is fetched
  */
 function fetchUiBuild(source: UiSource, folder: string, tag: string): UiStep {
   const releases = source.releases();
@@ -111,11 +113,13 @@ function fetchUiBuild(source: UiSource, folder: string, tag: string): UiStep {
   return fetchStaged(source, { releases, folder, tag });
 }
 
-/** One fetch of `tag`'s build into `folder`, and its two places of its own: `staging` for the download, `unpacked` for the build before it is renamed into place. */
+/**
+ * One fetch of `tag`'s build into `folder`, and its two places of its own: `staging` for the download, `unpacked` for the build before it is renamed into place.
+ * Each fetch has its own two places, so one fetch's cleanup cannot remove another's half-unpacked build.
+ */
 type FetchJob = { releases: string; folder: string; tag: string; id: string; staging: string; unpacked: string };
 
 function fetchStaged(source: UiSource, wanted: Pick<FetchJob, "releases" | "folder" | "tag">): UiStep {
-  // Each fetch has its own two places, so a fetch running beside it (the timer's update and the board's own) never clears or overwrites them.
   const id = `${process.pid}-${randomBytes(4).toString("hex")}`;
   const job: FetchJob = { ...wanted, id, staging: `${wanted.folder}.ui.${id}.partial`, unpacked: join(wanted.folder, `${UI_BUILD_DIR}.${id}.partial`) };
   try {
@@ -128,13 +132,19 @@ function fetchStaged(source: UiSource, wanted: Pick<FetchJob, "releases" | "fold
   }
 }
 
-// Best effort: a cleanup that fails must not hide the step that failed, and `pruneVersions` removes a `.partial` folder a kill leaves.
+/**
+ * Best effort: a cleanup that fails must not hide the step that failed, and `pruneVersions` removes a `.partial` folder a kill leaves.
+ * @param job the fetch whose two places are removed
+ * @param job.staging the download's place
+ * @param job.unpacked the build's place before it is renamed into place
+ */
 function removeLeftovers({ staging, unpacked }: FetchJob): void {
   for (const leftover of [staging, unpacked]) {
     try {
       rmSync(leftover, { recursive: true, force: true });
     } catch {
-      // left for the next fetch, and for `pruneVersions`, which removes `.partial` folders
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // left for the next fetch, and for `pruneVersions`
     }
   }
 }
@@ -160,13 +170,24 @@ function placeBuild({ folder, tag, unpacked, id }: FetchJob): UiStep {
   return { state: "ok", said: `✓ UI build for ${tag} installed (${files} files)` };
 }
 
-/** Whether the checksum file's first word is the tarball's SHA-256. A file that holds no digest is a mismatch. */
+/**
+ * Whether the checksum file's first word is the tarball's SHA-256. A file that holds no digest is a mismatch.
+ * @param tarball the downloaded tarball to hash
+ * @param checksum the `.sha256` file that holds the expected digest
+ */
 function matches(tarball: string, checksum: string): boolean {
   const want = readFileSync(checksum, "utf8").trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   return /^[0-9a-f]{64}$/.test(want) && want === sha256(tarball);
 }
 
-/** Download `tag`'s checksum and tarball into `staging`, and the reason when either is not there. */
+/**
+ * Download `tag`'s checksum and tarball into `staging`, and the reason when either is not there.
+ * @param source where the downloads run, and how `curl` is run
+ * @param request the release to download, and where to put it
+ * @param request.releases the address releases are downloaded from
+ * @param request.tag the release tag whose files are downloaded
+ * @param request.staging the folder the files are downloaded into
+ */
 function downloadAsset(source: UiSource, { releases, tag, staging }: { releases: string; tag: string; staging: string }): string | null {
   for (const file of [`${uiAssetName(tag)}.sha256`, uiAssetName(tag)]) {
     const missing = downloadFile(source, tag, { url: `${releases}/${tag}/${file}`, to: join(staging, file) });
@@ -180,13 +201,24 @@ function downloadFile(source: UiSource, tag: string, { url, to }: { url: string;
   return answer.status === 200 ? null : unavailable(tag, url, answer);
 }
 
-/** The reason a file is not there to download: nothing attached yet for a 404, else the status or curl's own words. */
+/**
+ * The reason a file is not there to download: nothing attached yet for a 404, else the status or curl's own words.
+ * @param tag the release tag the file belongs to
+ * @param url the address that was asked
+ * @param answer the HTTP status, or why there is none
+ */
 function unavailable(tag: string, url: string, answer: Answer): string {
   if (answer.status === 404) return `${tag} has not attached its UI build yet (CI attaches it a few minutes after the release), so it is not installed; the next update tries again`;
   return `${url} could not be downloaded (${answer.status === null ? answer.why : `HTTP ${answer.status}`})`;
 }
 
-/** Unpack `tarball` into `unpacked`, and the reason when it does not leave a build there: `tar` failing (bsdtar's words as it prints them) or no `index.html`. */
+/**
+ * Unpack `tarball` into `unpacked`, and the reason when it does not leave a build there: `tar` failing (bsdtar's words as it prints them) or no `index.html`.
+ * @param source where `tar` is run, and how
+ * @param paths the tarball and the folder to unpack it into
+ * @param paths.tarball the downloaded tarball
+ * @param paths.unpacked the folder the build is unpacked into
+ */
 function unpack(source: UiSource, { tarball, unpacked }: { tarball: string; unpacked: string }): string | null {
   const refused = untar(source, { tarball, unpacked });
   if (refused !== null) return refused;
@@ -202,15 +234,25 @@ function untar(source: UiSource, { tarball, unpacked }: { tarball: string; unpac
   }
 }
 
+/**
+ * Unpacks with only the short options bsdtar (macOS) and GNU tar share, since a GNU-only long option fails on a Mac.
+ * @param source where `tar` is run, and how
+ * @param paths the tarball and the folder to unpack it into
+ * @param paths.tarball the downloaded tarball
+ * @param paths.unpacked the folder the build is unpacked into
+ */
 function extractInto(source: UiSource, { tarball, unpacked }: { tarball: string; unpacked: string }): void {
   mkdirSync(unpacked, { recursive: true });
-  // Only the short options bsdtar (macOS) and GNU tar share: a GNU-only long option fails on a Mac.
   source.exec("tar", ["-xzf", tarball, "-C", unpacked], { stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /**
  * Rename `unpacked` into `folder/ui-build`, and the reason when the filesystem refuses. A whole build already there (another fetch placed it meanwhile) is kept and `unpacked` is left for the caller's
  * cleanup; a broken one is moved aside first and removed only once the new one is in place, so `folder` is never left without a build that it had.
+ * The board looks `ui-build/` up on every request, so a build placed here is served with no restart.
+ * @param folder the version folder that gains the build
+ * @param unpacked the build, unpacked beside its place
+ * @param id this fetch's id, which names the folder the broken build is moved aside to
  */
 function place(folder: string, unpacked: string, id: string): string | null {
   const target = join(folder, UI_BUILD_DIR);
@@ -237,7 +279,10 @@ function moveAsideAndRename(unpacked: string, { target, aside }: { target: strin
   renameSync(unpacked, target);
 }
 
-/** Whether the release unpacked in `folder` ships a UI build: its `package.json` says `atomaut.shipsUiBuild` is true. */
+/**
+ * Whether the release unpacked in `folder` ships a UI build: its `package.json` says `atomaut.shipsUiBuild` is true. A release before the marker has none and makes no network call, and `doctor` reads the same marker to know whether a build is missing.
+ * @param folder the version folder whose `package.json` is read
+ */
 export function declaresUiBuild(folder: string): boolean {
   try {
     return declaresUiBuildIn(readFileSync(join(folder, "package.json"), "utf8"));

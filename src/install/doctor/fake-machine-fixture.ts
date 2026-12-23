@@ -28,7 +28,9 @@ export const NOW = Date.parse("2026-10-18T10:00:00.000Z");
 const UNIT_PLACE: HerdrPlace = { kind: "unit", where: "/user.slice/atomaut-herdr.service" };
 export const HOUR = 3600e3;
 export const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
-// The provider blocks (A11-144): the tracker and the exposure named, each with its own settings, so no alias is read.
+/**
+ * The tracker and the exposure each have their own provider settings, so no alias is read.
+ */
 export const HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" },
   exposure: { provider: "local", port: 4800, uiPort: 4801, terminal: TERMINAL } } } });
 /** The same host file with a `primary` project, which is the host that installs the `gh` wrapper. */
@@ -41,7 +43,12 @@ export const GH_LISTING = "gh stack  github/gh-stack  v0.2.1\n";
 /** The repositories the organisation lists to the merge flow row (A11-274): the one the doctor tests' clone names. */
 const ORGANISATION = ["a11ign/nbl-ui-netbox"];
 type Answer = { status: number | null; stdout: string; stderr: string };
-/** The GitHub CLI as the doctor tests see it: the extension is `listing`, and a repository's stacks answer `stacks` (a function of the repository). */
+/**
+ * The GitHub CLI as the doctor tests see it: the extension is `listing`, and a repository's stacks answer `stacks` (a function of the repository).
+ * @param listing what `gh extension list` prints
+ * @param stacks the answer for a repository's stacks, given its owner/name
+ * @param mergeFlow the merge flow of a repository, or null when the organisation does not list it
+ */
 export const ghFake = (listing = GH_LISTING, stacks: (repo: string) => Answer = () => ({ status: 0, stdout: "[]", stderr: "" }), mergeFlow: MergeFlow = () => ({ autoMerge: true, workflow: true })) =>
   (args: readonly string[]): Answer => {
     if (args[0] === "extension") return { status: 0, stdout: listing, stderr: "" };
@@ -118,6 +125,7 @@ export function deps(over: Partial<DoctorDeps> = {}): DoctorDeps {
 /**
  * The Linear plugin's calls count (A11-359) is absent on these installs, as on a board that has not called Linear yet: a fake `readFile` that answers every path
  * with one text would hand the doctor a host file as the count, which it rightly fails as unknown.
+ * @param made the fake machine's readings, whose `readFile` is wrapped
  */
 function withoutCallsCount(made: DoctorDeps): DoctorDeps {
   const read = made.readFile;
@@ -127,9 +135,15 @@ function withoutCallsCount(made: DoctorDeps): DoctorDeps {
 /**
  * The programs the Linear plugin's checks run, as the doctor tests see them (A11-159): `security` prints `key` (or fails, for null), and `claude mcp list` prints `mcp` (or cannot run,
  * for null). Any other program cannot start.
+ * @param options the answers of the programs, each by its name
+ * @param options.key the key `security` prints, or null for one that cannot be found
+ * @param options.mcp the listing `claude mcp list` prints, or null for a claude that cannot run
+ * @param options.gh the answer to each `gh` call
+ * @param options.origin the clone's origin remote, or null for none
+ * @param options.codex where `which codex` finds Codex, or null for none
+ * @param options.codexStatus the exit status of `codex login status`, or null for a Codex that cannot run it
  */
 export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: { key?: string | null; mcp?: string | null; gh?: (args: readonly string[]) => Answer; origin?: string | null;
-  /** Where `which codex` finds Codex, or null for none; and the exit status of `codex login status`, or null for a Codex that cannot run it (A11-161: the atomic reviewer's checks run both). */
   codex?: string | null; codexStatus?: number | null } = {}): DoctorDeps["exec"] {
   return (file, args) => {
     if (file === "gh") return gh(args);
@@ -179,12 +193,23 @@ export const hostWith = (tickets: Record<string, unknown>) => JSON.stringify({ c
 
 export const loaded = (plugin: string): PluginState => ({ plugin, installs: [], loads: true, why: null, installPath: `/cache/${plugin}` });
 
-/** The plugins check, injected with what the install record says of each plugin, and the contract rows `pluginProblems` returns for them. */
+/**
+ * The plugins check, injected with what the install record says of each plugin, and the contract rows `pluginProblems` returns for them.
+ * @param plugins the install state of each plugin
+ * @param rows the contract rows for the plugins
+ * @param options the install record's readability
+ * @param options.readable whether the install record can be read, true by default
+ */
 export const pluginsAs = (plugins: PluginState[], rows: ContractRow[] = [], { readable = true }: { readable?: boolean } = {}): DoctorDeps["plugins"] => () => ({ states: { readable, plugins }, unreachable: [], rows, contracts: [] });
 
 export const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
 
-/** A row's verdict, and its detail and fix where the test names them (text must match whole, a pattern must match). */
+/**
+ * A row's verdict, and its detail and fix where the test names them (text must match whole, a pattern must match).
+ * @param checks the report's rows, by name
+ * @param name the row to check
+ * @param expected the verdict, and the detail and fix the test names, when it names them
+ */
 export function assertRow(checks: Record<string, Check>, name: string, expected: Readonly<{ ok: boolean; detail?: string | RegExp; fix?: string | RegExp }>): void {
   const row = checks[name];
   assert.ok(row !== undefined, `there is a row named ${name}`);
@@ -196,7 +221,10 @@ export function assertRow(checks: Record<string, Check>, name: string, expected:
   }
 }
 
-/** The report's lines. */
+/**
+ * The report's lines.
+ * @param checks the rows the report prints
+ */
 export const linesOf = (checks: Check[]): string[] => report(checks).split("\n");
 
 export const web = (ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/p/devswha.herdr-web-ui-1", source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234567890" } }]);
@@ -205,10 +233,8 @@ export const newestSeen = (newest: string, failed?: { command: string; tag: stri
   kind: "status", status: { checkedAt: "2026-10-25T09:50:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: "devswha/herdr-web-ui", newest, ...(failed === undefined ? {} : { failed }) }] },
 });
 
-// A11-285: the `agent-org` the person's shell runs is the installed tool. Every reading is injected; the row's logic is in shell-command.test.ts.
 export const OLD_ALIAS = { kind: "alias", said: "node ~/old/agent-org/src/bin.ts", launcher: null, copyRoot: "/home/me/old/agent-org", defined: { file: "/home/me/.zshrc", line: 42 }, comparison: { kind: "older", copy: "v0.276.0", installed: "v0.304.1" }, noInstall: false } as const satisfies ShellReading;
 
-// A11-500: each fixable row carries the repair that runs its fix, through the injected seams, and `repairAll` runs it. A row whose fix is a person's names its escalation item.
 const DONE = { status: 0, stdout: "", stderr: "" };
 
 /** The seams that run a program or fetch something, each recorded in `calls`. */
@@ -228,7 +254,10 @@ const fileSeams = (calls: string[], host: string) => ({
   editProjectFile: async () => { calls.push("edit project"); return "/repo/.agent-org/project.json.bak"; },
 }) satisfies Partial<RepairSeams>;
 
-/** Seams that record what each repair would run, as one line each, and answer that it worked. */
+/**
+ * Seams that record what each repair would run, as one line each, and answer that it worked.
+ * @param host the host file the edits apply to, as JSON text
+ */
 export function recordingSeams(host = HOST): { calls: string[]; seams: RepairSeams } {
   const calls: string[] = [];
   return { calls, seams: { ...commandSeams(calls), ...fileSeams(calls, host) } };

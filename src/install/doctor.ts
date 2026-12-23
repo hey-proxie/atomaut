@@ -1,21 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: doctor -- check an install: Node, the launcher on PATH, the host file, herdr, the tracker key, Linear's MCP and each service, each with its fix
-//
-// EACH CHECK SAYS WHAT IT FOUND AND, WHEN IT FAILED, THE ONE THING TO DO. `node` is the one on PATH, because that is the one the launcher runs, and
-// not the one running this. The tracker key is read to prove it is there, and never printed. A service is asked twice: whether it is registered,
-// and whether its port answers, because a registered service can still be a crashed one. A unit systemd refuses to load (`bad-setting`, A11-67)
-// is said with the line systemd refused, because `is-active` reads it only as stopped.
-//
-// THE WEB TERMINAL (A11-66) is checked as the board uses it: `tickets.terminal` is set and on this machine's loopback, the terminal service is
-// registered, and herdr web ui answers `/api/health` on the port that address names. A `tickets.terminal` served by another machine is that
-// machine's to check. Linear's MCP (A11-71) is read from `claude mcp list`, which connects to each server, so "connected" is a real answer.
-// The auto-update service is checked for being registered: it runs every ten minutes, so it has no port.
-// HERDR HAS A SERVICE OF ITS OWN (A11-169): "herdr scope" passes when the server of the tickets session runs in it, and fails when it is inside the instance's cgroup or the old transient scope, with `atomaut start herdr --move`.
-// Each live or parked run is listed with the version of atomaut it started on, beside the instance's.
-// EACH PLUGIN `tickets.plugins` NAMES (A11-140) is checked as a worker's session gets it: it loads, and its declared contract matches the host's keys.
-//
-// This file is the command. The rows are in `doctor/`, one file per thing checked, and `doctor/diagnose.ts` puts them in order.
 
 import { parseArgs } from "node:util";
 import { defaultDoctorDeps } from "./doctor/machine-deps.ts";

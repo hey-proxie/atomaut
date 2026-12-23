@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the manifest, the download, the writes and `herdr --version` are stubs; nothing reaches herdr.dev or GitHub, and no herdr runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,7 +33,11 @@ function setup(platform: NodeJS.Platform, arch: string, over: Partial<HerdrInsta
   return { deps, downloaded, written, placed, removed };
 }
 
-/** herdr.dev's manifest as it has been shaped since 0.9.x: the top level is the newest version, and `releases` holds each version's own assets and checksums. */
+/** herdr.dev's manifest as it has been shaped since 0.9.x: the top level is the newest version, and `releases` holds each version's own assets and checksums.
+ * @param asset the herdr build's file name for this machine, such as linux-x86_64
+ * @param over the options for the 0.9.3 entry
+ * @param over.pinned the 0.9.3 entry to write, and null to leave it out
+ */
 function manifest(asset: string, over: { pinned?: object | null } = {}): string {
   const pinned = over.pinned === undefined ? { assets: { [asset]: PINNED_URL(asset) }, sha256: { [asset]: sha(BINARY) } } : over.pinned;
   return JSON.stringify({

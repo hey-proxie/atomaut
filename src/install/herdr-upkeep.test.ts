@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, `git ls-remote`, herdr.dev and the service manager are stand-ins; the status file is written into a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -221,9 +222,6 @@ test("A11-184: the status file is written whole and read back as absent, unreada
   assert.deepEqual(readHerdrStatus(path, () => "{\"checkedAt\":\"x\",\"herdr\":{},\"plugins\":[]}"), { kind: "unreadable", why: "it is not a herdr status" });
   assert.deepEqual(readHerdrStatus(path, () => { throw new Error("EACCES"); }), { kind: "unreadable", why: "EACCES" });
 });
-
-// A11-287: the web UI's manifest id changed at v0.4.16, so an install ADDS an entry; plugins are read by their source repository, a stale copy is removed, and a step that does not take is said once.
-
 
 test("A11-287: an install that adds the renamed entry is read back at the new tag, the terminal restarts onto it, and then the stale entry is uninstalled", () => {
   const upkeep = world({ ref: "v0.4.12", rename: true });

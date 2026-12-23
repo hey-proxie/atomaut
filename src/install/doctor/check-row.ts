@@ -20,5 +20,10 @@ export const failed = (name: string, detail: string, fix: string): Check => ({ n
 /** `check` with `repair` attached, when it failed or warns and there is a repair (A11-500). A passing row carries none. */
 export const withRepair = (check: Check, repair: Repair | undefined): Check => (repair === undefined || !needsFix(check) ? check : { ...check, repair });
 
-/** A row that passes and is printed as `WARN` with its fix (A11-184). */
+/**
+ * A row that passes and is printed as `WARN` with its fix.
+ * @param name the check's name
+ * @param detail what the check found
+ * @param fix what a person should do about it
+ */
 export const warned = (name: string, detail: string, fix: string): Check => ({ name, ok: true, detail, fix, warning: true });

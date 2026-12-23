@@ -1,8 +1,4 @@
 // @ts-check
-/**
- * CHECK WHICH RELEASE IS INSTALLED AND RUNNING.
- */
-
 import type { TicketSettings } from "../../ticket-mode/settings.ts";
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { type Check, ok, failed, withRepair } from "./check-row.ts";
@@ -11,7 +7,12 @@ import { updateRepair } from "./atomaut-repairs.ts";
 import { isOldCheck, lastCheckOf, HOUR_MS, type UpdateStatus, checkedWords } from "../update-safety.ts";
 import { isReleaseTag, compareReleaseTags } from "../../lib/release-tag.ts";
 
-/** The versions of atomaut the live and parked runs started on, beside the instance's (A11-169): one row each, or one line when they all agree. Nothing when no run holds a workspace. */
+/**
+ * The versions of atomaut the live and parked runs started on, beside the instance's (A11-169): one row each, or one line when they all agree. Nothing when no run holds a workspace.
+ *
+ * @param settings the host's ticket settings, which name the plugins to look at; null when there are none
+ * @param deps the doctor's dependencies: the runs, the instance's version and the plugin copies
+ */
 export function runVersionChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
   const runs = deps.runs();
   if (runs === null || runs.length === 0) return [];
@@ -36,7 +37,12 @@ const rewroteInPlace = (copy: PluginCopy, current: PluginCopy | undefined): bool
   return current.commit !== copy.commit;
 };
 
-/** The runs whose plugin folder now holds another commit than the one they started with: the same install path, a new commit. */
+/**
+ * The runs whose plugin folder now holds another commit than the one they started with: the same install path, a new commit.
+ *
+ * @param runs the runs to check, each with the plugin copies it started with
+ * @param now the plugin copies as they are now
+ */
 function rewrittenCopies(runs: readonly RunVersion[], now: readonly PluginCopy[]): { key: string; path: string }[] {
   return runs.flatMap((run) => run.pluginCopy.flatMap((copy) => {
     const current = now.find((entry) => entry.plugin === copy.plugin && entry.path === copy.path);
@@ -44,7 +50,11 @@ function rewrittenCopies(runs: readonly RunVersion[], now: readonly PluginCopy[]
   }));
 }
 
-/** A breaking update waiting on live runs (A11-169): said as it is, since a wait is not a failure. A record that cannot be read fails, because the instance starts no run while it stands. */
+/**
+ * A breaking update waiting on live runs (A11-169): said as it is, since a wait is not a failure. A record that cannot be read fails, because the instance starts no run while it stands.
+ *
+ * @param deps the doctor's dependencies: the update drain record it reads
+ */
 export function drainChecks(deps: DoctorDeps): Check[] {
   const drain = deps.drain();
   if (drain.kind === "none") return [];
@@ -60,7 +70,11 @@ const UPDATE_GRACE_HOURS = 1;
 /**
  * How far behind the newest release the install is, and since when (A11-90). An update applies within minutes (A11-169), so it fails once the install has been behind past `updateMaxDeferHours` plus an
  * hour of grace while no breaking update is draining: the ten-minute update should have moved it by then. The status file is what the update last saw, and the local tags count the releases between.
+ * The newest release may not be among the tags this install holds yet, so it is counted in either way.
  * A last check older than an hour does not say what is newest (HEY-280), so it fails too, unless updates are off on purpose.
+ *
+ * @param maxDeferHours the hours a breaking update may wait, from `tickets.updateMaxDeferHours`
+ * @param deps the doctor's dependencies: the update status, the release tags, the drain and the clock
  */
 export function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   const name = "update lag";
@@ -76,7 +90,6 @@ export function updateLagCheck(maxDeferHours: number, deps: DoctorDeps): Check {
   }
   if (!isReleaseTag(latest)) return withRepair(failed(name, `latest is ${latest}, which is not a release`, "run `atomaut update` to check for the newest release again"), updateRepair(deps));
   if (compareReleaseTags(latest, installed) <= 0) return ok(name, `installed ${installed}, which is the latest release`);
-  // The newest release may not be among the tags this install holds yet, so it is counted in either way.
   const releases = new Set([...deps.releaseTags(), latest]);
   const behind = [...releases].filter((tag) => compareReleaseTags(tag, installed) > 0 && compareReleaseTags(tag, latest) <= 0).length;
   const detail = `installed ${installed}, latest ${latest}: ${behind} ${behind === 1 ? "release" : "releases"} behind, since ${status.latestSince}`;

@@ -1,31 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: update -- move this install to the newest release (or `--version vX.Y.Z`, or `--channel main`), and restart the instance and the ui; it applies within minutes, and a BREAKING release drains first unless `--force`
-//
-// EACH RELEASE IS ITS OWN FOLDER (A11-169, ADR 0001). `update` fetches the release tags into the bare mirror `<tool>/repo.git`, builds the target as `<tool>/versions/<tag>` (`git archive` and the pinned
-// pnpm install, renamed into place only when whole), points `<tool>/current` at it, and restarts the services that were RUNNING and run the tool's code (`TOOL_SERVICES`: the instance and the ui). The
-// terminal runs herdr web ui's code, herdr runs in its own service, and the auto-update timer is what runs this command, so none of them is restarted. Nothing under a live run changes: a run's hooks
-// and commands name the version folder it started on (`tool-versions.ts`), and the folder is pruned only once no run that still has a workspace names it.
-//
-// AN UPDATE APPLIES WHATEVER IS LIVE, because a restart of the instance reaches no worker: herdr holds every pane in a service of its own. The one exception is a BREAKING release, whose changeset's
-// first line starts `Breaking:` (`breaking-release.ts`): a run that started before it may not be resumable on it, so with runs live `update` builds the folder, writes the drain record
-// (`update-drain.ts`) and swaps nothing. The instance starts no run while the record exists, stops and re-queues the live runs once `tickets.updateMaxDeferHours` has passed, and runs this command
-// again; it applies when no run is live, and deletes the record. `--force` applies a breaking release at once, past the drain.
-//
-// THE FIRST UPDATE FROM A CHECKOUT INSTALL MIGRATES: the checkout `install.sh` made (or the agents host's clone) is not under `versions/`, so the mirror is seeded from its remote, the units, the
-// launcher and the host file's `tool` are rewritten once to run through `<tool>/current`, and the services restart on it. EVERY update rewrites a unit whose text the release changes, by the release's own code (HEY-179, `update-units.ts`). The checkout itself is left untouched: runs that started on it keep calling it.
-// Each run writes the status file `doctor` reads.
-//
-// EVERY RUN ENDS BY INSTALLING WHAT THE RELEASE SHIPS TO THE AGENTS HOST (A11-354, `host-install.ts`): the units, the launcher, the workers README and the reviewers' door, from `<tool>/current` and
-// never from a checkout. A person's `host:install` is refused inside a ticket run, and nothing else ran it, so a unit a release shipped sat uninstalled. The run that finds nothing newer does it too:
-// a file that was edited on the host, or a unit a failed run left, is put right within one ten-minute cycle.
-//
-// A RELEASE COUNTS AS RELEASED ONLY ONCE ITS UI BUILD IS ATTACHED (A11-284). The tag exists minutes before CI attaches `agent-org-ui-<tag>.tar.gz`, so following the newest release walks the tags newest first and skips
-// one that declares a UI build and answers 404 for its checksum: it is said in a line, `current` stays, nothing restarts, and the update exits 0. The walk stops at the installed version. A named version is not walked.
-//
-// THEN IT RUNS THE DOCTOR'S REPAIRS (A11-500, `doctor-repair.ts`): each failing doctor row that carries a repair has it run, as `doctor --fix` would, once the update's lock is released. A row whose fix is a person's
-// (`access`, `frozen`) is left and said, the update's own repair is not run again, a restart waits while a run is live, and a service that is not running is left as it is: it may be a person's choice. They wait for
-// the next cycle when `current` moved, since the code running is the old release, and they never run while another update holds the lock. A repair that fails is a log line.
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
@@ -150,6 +126,9 @@ async function updateFromArgv(args: string[]): Promise<number> {
  * `update` under `lock`, then the doctor's repairs (A11-500), and the exit status of the run: 1 when herdr's upkeep met a plugin step that failed for the first time (A11-287), so the person or the service manager
  * sees the update fail once. The move of the tool, if any, stays applied; the same failure on a later run is held and exits 0. The repairs run after a refused or failed move too, and a repair that fails is a line
  * in the log: it never fails the update. They do not run when another update holds the lock, nor when `current` moved: the code running now is the old release, and the next cycle runs them on the new one.
+ * @param options the version or channel to move to, and whether `--force` skips the drain
+ * @param deps what the move and its repairs run on
+ * @param lock takes the update's lock for the work it is given
  */
 export async function runUpdate(options: Parameters<typeof update>[0], deps: UpdateDeps, lock: UpdateLock = (work) => work()): Promise<number> {
   let newFailures = 0;
@@ -158,8 +137,13 @@ export async function runUpdate(options: Parameters<typeof update>[0], deps: Upd
   return newFailures > 0 ? 1 : 0;
 }
 
+/**
+ * Runs `move` under `lock`, then the doctor's repairs when the lock was taken: a refused lock means another update is moving the tool now, so nothing is repaired.
+ * @param deps what the repairs run on
+ * @param lock takes the update's lock for the work it is given
+ * @param move the move of the tool
+ */
 async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => void): Promise<void> {
-  // `held` stays false when the lock is refused: another update is moving the tool now.
   const locked = { held: false, current: null as string | null };
   try {
     lock(() => {
@@ -174,6 +158,11 @@ async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => vo
 /**
  * Move to the newest release and restart what ran, unless the release is breaking and a run is live and `force` is not given: then the folder is built, the drain record written, and nothing
  * else changes. What the plugins keep true is kept whatever the move did (the code host's stacking extension, A11-106), and the conventions plugins are refreshed: a failure to do either is said, never raised.
+ * @param options the version or channel to move to, and whether `--force` skips the drain
+ * @param options.version the release tag asked for, or undefined to follow the newest
+ * @param options.channel `release` or `main`
+ * @param options.force whether a breaking release applies without its drain
+ * @param deps what the move and its upkeep run on
  * @returns whether `current` moved
  */
 export function update(options: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
@@ -201,6 +190,8 @@ function runUpkeep(deps: UpdateDeps): void {
  * The repair each failing doctor row carries, run as `doctor --fix` runs it (A11-500), with the update's own rules: a row whose fix is a person's (`access`, `frozen`) is left and said, a repair that runs
  * `atomaut update` is not run again, a restart waits while a run is live, and a service that is not running is left as it is. One line in the log for each row it looked at. When `current` is no longer what
  * it was before the move, nothing runs: one line says the next update repairs. Never throws.
+ * @param deps what the repairs run on
+ * @param before the version `current` named before the move, or null
  */
 async function keepRepaired(deps: UpdateDeps, before: string | null): Promise<void> {
   const repaired = await attemptAsync(() => repairUnlessMoved(deps, before));
@@ -218,7 +209,10 @@ async function repairUnlessMoved(deps: UpdateDeps, before: string | null): Promi
   for (const line of lines) deps.out.log(`atomaut update: ${line}`);
 }
 
-/** What the plugins keep true, said as each says it: an error for one that failed, and nothing for one with nothing to say. */
+/**
+ * What the plugins keep true, said as each says it: an error for one that failed, and nothing for one with nothing to say.
+ * @param deps the upkeep and the output it is said to
+ */
 function keepPlugins(deps: UpdateDeps): void {
   for (const { ok, detail } of deps.upkeep()) {
     if (detail === "") continue;
@@ -226,12 +220,21 @@ function keepPlugins(deps: UpdateDeps): void {
   }
 }
 
-/** The conventions plugins, refreshed from their repositories at every update: a plugin that moved is said with its versions, and a step that failed is said as an error. Neither fails the update. */
+/**
+ * The conventions plugins, refreshed from their repositories at every update: a plugin that moved is said with its versions, and a step that failed is said as an error. Neither fails the update.
+ * @param deps the conventions refresh and the output it is said to
+ */
 function keepConventions(deps: UpdateDeps): void {
   sayUpkeep(deps, deps.conventions());
 }
 
-/** What an upkeep step did, in the update's log: a line for each change, an error line for each step that failed. */
+/**
+ * What an upkeep step did, in the update's log: a line for each change, an error line for each step that failed.
+ * @param deps the output the lines are said to
+ * @param upkeep what the step said and the steps that failed
+ * @param upkeep.said the lines for each change
+ * @param upkeep.failed the lines for each step that failed
+ */
 function sayUpkeep(deps: UpdateDeps, { said, failed }: ConventionsUpdate): void {
   for (const line of said) deps.out.log(`atomaut update: ${line}`);
   for (const line of failed) deps.out.error(`atomaut update: ${line}`);
@@ -240,6 +243,8 @@ function sayUpkeep(deps: UpdateDeps, { said, failed }: ConventionsUpdate): void 
 /**
  * What the release ships to the agents host, installed from the release that is `current` after the move, or kept (A11-354). Whatever the move did, a refused or failed one included: the host runs
  * what `current` names, and a unit that release ships is on the host or it is a finding. What it changed is said, and a step that failed is an error line that fails nothing.
+ * It installs from `current` and never from a checkout, on every run, since a person's `host:install` is refused inside a ticket run. A file edited on the host, or a unit a failed run left, is put right within one ten-minute cycle.
+ * @param deps the host install and the output it is said to
  */
 function keepHost(deps: UpdateDeps): void {
   sayUpkeep(deps, deps.hostInstall());
@@ -258,6 +263,7 @@ function keepHostCheck(deps: UpdateDeps, from: string | null): void {
  * herdr's integrations and plugins, kept current at every update (A11-184): what it changed is said, and a step that failed is an error. It runs whatever the move did, a drain included: none
  * of it reaches a live run (ADR 0004), and only the terminal service restarts, when the web UI moved or was reinstalled, or a refused restart is owed. A failure is an error line and does not fail the move; `runUpdate` turns a plugin step that failed
  * for the first time into exit 1.
+ * @param deps the herdr upkeep and the output it is said to
  */
 function keepHerdr(deps: UpdateDeps): void {
   sayUpkeep(deps, deps.herdr());
@@ -271,13 +277,26 @@ const refuseNoRelease = (tags: readonly string[], wanted: string): never => {
   throw new UpdateRefusal(`atomaut was not moved: ${why}. It stays where it is and does not fall back to main.`);
 };
 
-/** The version this install is at: the folder `current` names, else the version of the code running this (an install that has not migrated). */
+/**
+ * The version this install is at: the folder `current` names, else the version of the code running this (an install that has not migrated).
+ * @param deps what names the installed version
+ */
 const installedName = (deps: UpdateDeps): string | null => deps.current() ?? toolVersionAt(deps.root);
 
+/**
+ * Moves the tool to the release asked for, or builds it and writes the drain record when a live run and a breaking release make it wait.
+ * Services are read as running before the move, since a restart is for a service that ran the old version and nothing else. A drain for a release that cannot be built would hold the queue for nothing, so it is cleared.
+ * The live runs are read after the build, which can take minutes: a run that started meanwhile is live, and one that finished is not waited for.
+ * @param target the version or channel to move to, and whether `--force` skips the drain
+ * @param target.version the release tag asked for, or undefined to follow the newest
+ * @param target.channel `release` or `main`
+ * @param target.force whether a breaking release applies without its drain
+ * @param deps what the move runs on
+ * @returns whether `current` moved
+ */
 function moveTool({ version, channel, force = false }: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
   if (version !== undefined && channel === "main") throw new UpdateRefusal("--version picks a release, and --channel main follows main: give one of them");
   if (version !== undefined && !isReleaseTag(version)) throw new UpdateRefusal(`--version ${version} is not a release tag such as v0.3.0`);
-  // Read BEFORE the move: a restart is for a service that ran the old version, and nothing else.
   const running = TOOL_SERVICES.filter((name) => deps.state(name) === "running");
   deps.fetch(channel);
   const { target, latest, notReleased } = choose(deps, version, channel);
@@ -287,26 +306,34 @@ function moveTool({ version, channel, force = false }: { version: string | undef
   const breaking = breakingTo(deps, target, installed, channel);
   const built = deps.build(target.name, target.ref);
   if (built.state === "failed") {
-    // A drain for a release that cannot be built would hold the queue for nothing.
     deps.drain.clear();
     throw new UpdateRefusal(`atomaut stays at ${installed ?? "its current version"}, not moved to ${target.name}, because building it failed: ${built.reason}. Run \`atomaut doctor\`, then update again.`);
   }
   if (built.said !== undefined) deps.out.log(`atomaut update: ${built.said}`);
-  // Read after the build, which can take minutes: a run that started meanwhile is live, and one that finished is not waited for.
   const live = running.includes("instance") ? deps.liveRuns() : null;
   if (mustDrain({ breaking: breaking.length > 0, force, live })) return drain(deps, { target, latest, installed, channel, live: live ?? 0, lines: breaking.map((line) => `${line.release}: ${line.summary}`) });
   return apply(deps, { target, latest, installed, running, channel, holdForStarts: !force });
 }
 
+/**
+ * Nothing newer than the installed release: the UI build is completed, the units are pointed at `current`, and the running services restart if anything was rewritten.
+ * A drain record for a release already applied is over, since an update may have stopped between its swap and its cleanup. A unit that still names an earlier install's checkout is pointed at `current` now, since install.sh or the checkout's own timer may have run the first update.
+ * The missing UI build is refused after the status file and the restarts, so what the update keeps true is kept, and the update still does not report success with the build missing.
+ * @param deps what the update runs on
+ * @param facts the state the move is judged by
+ * @param facts.target the release the install is at
+ * @param facts.latest the newest release the status file reports
+ * @param facts.installed the version the install is at
+ * @param facts.running the services that ran before the move
+ * @param facts.channel `release` or `main`
+ * @returns false, since nothing moved
+ */
 function stayAt(deps: UpdateDeps, { target, latest, installed, running, channel }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel }): false {
-  // Nothing newer. A drain record for a release already applied is over (an update that stopped between its swap and its cleanup), and a unit that still names an earlier install's
-  // checkout (install.sh ran over it, or the checkout's own timer ran the first update) is pointed at `current` now.
   deps.drain.clear();
   deps.out.log(`atomaut is at ${target.name}: nothing newer`);
   const noBuild = completeCurrentUi(deps, target.name);
   migrateAndRestart(deps, running);
   finish(deps, channel, { latest, installed });
-  // After the status file and the restarts: what the update keeps true is kept, and the update still does not report success with the build missing.
   if (noBuild !== null) throw new UpdateRefusal(`atomaut is at ${target.name}, but it has no UI build, so the board shows "The UI build is missing": ${noBuild}`);
   return false;
 }
@@ -320,17 +347,28 @@ function migrateAndRestart(deps: UpdateDeps, running: readonly ServiceName[]): v
   }
 }
 
-/** The breaking lines between what is installed and `target`, read from the target tag's changelog; none on the main channel or when the changelog cannot be read. */
+/**
+ * The breaking lines between what is installed and `target`, read from the target tag's changelog; none on the main channel or when the changelog cannot be read.
+ * @param deps what reads the changelog
+ * @param target the release being moved to
+ * @param installed the installed release, or null when none is known
+ * @param channel `release` or `main`
+ */
 function breakingTo(deps: UpdateDeps, target: Target, installed: string | null, channel: Channel): ReturnType<typeof breakingLines> {
   if (channel === "main") return [];
   return changelogBreakingLines(deps, target, installed);
 }
 
+/**
+ * The breaking lines read from the target's changelog. A changelog that cannot be read is treated as breaking, since it is not known not to be: with runs live the move waits, and a wait is bounded.
+ * @param deps what reads the changelog
+ * @param target the release being moved to
+ * @param installed the installed release, or null when none is known
+ */
 function changelogBreakingLines(deps: UpdateDeps, target: Target, installed: string | null): ReturnType<typeof breakingLines> {
   try {
     return breakingLines(deps.git(["show", `${target.ref}:CHANGELOG.md`]), installed, target.name);
   } catch (err) {
-    // Not known not to be breaking, so it is treated as breaking: with runs live it waits, and a wait is bounded.
     return [{ release: target.name, summary: `Breaking: its changelog could not be read (${String((err as Error).message).split("\n")[0]})` }];
   }
 }
@@ -338,6 +376,9 @@ function changelogBreakingLines(deps: UpdateDeps, target: Target, installed: str
 /**
  * The release the move is to, or the main build. REFUSES when the mirror holds no such release: no fallback to `origin/main`, the host runs a release or the last one it ran. A named version (`--version`
  * or the host file's `toolVersion`) is the person's choice and is targeted as it is; following the newest targets the newest released one.
+ * @param deps what reads the mirror's tags and the pinned version
+ * @param version the release tag asked for, or undefined
+ * @param channel `release` or `main`
  */
 function choose(deps: UpdateDeps, version: string | undefined, channel: Channel): Choice {
   if (channel === "main") return { target: { name: mainVersionName(deps.git), ref: "refs/heads/main" }, latest: "main", notReleased: [] };
@@ -355,6 +396,9 @@ function choose(deps: UpdateDeps, version: string | undefined, channel: Channel)
  * The newest RELEASED release (A11-284). A tag exists minutes before CI attaches its UI build, and a release counts as released only once the build it declares is attached, so the tags are walked
  * newest first, each one that awaits its build is skipped, and the walk stops at the installed version, which is never asked about and never gone below. An installed version that is not one of the
  * tags (a main build, a checkout) gives the walk nothing to stop at, so it is not walked: the newest tag is the answer and the build reports why it cannot be had.
+ * @param deps what asks whether a release has its UI build
+ * @param newestFirst the release tags, newest first
+ * @param installed the installed version, or null when none is known
  */
 function newestReleased(deps: UpdateDeps, newestFirst: readonly string[], installed: string | null): Readonly<{ tag: string; notReleased: string[] }> {
   const [newest = ""] = newestFirst;
@@ -365,18 +409,39 @@ function newestReleased(deps: UpdateDeps, newestFirst: readonly string[], instal
 
 /**
  * Whether the release `tag` is yet to be released (A11-284): it declares a UI build (`atomaut.shipsUiBuild` in its `package.json`) and CI has not attached it. A manifest that cannot be read and a probe that cannot tell are not "not yet": the tag is targeted and the build reports the real failure.
+ * @param deps what reads the tag's manifest and its UI build
+ * @param tag the release tag
  */
 function awaitsUiBuild(deps: UpdateDeps, tag: string): boolean {
   const manifest = attempt(() => deps.git(["show", `refs/tags/${tag}:package.json`]));
   return manifest.ok && declaresUiBuildIn(manifest.value) && deps.released(tag) === "not-yet";
 }
 
-/** Whether a breaking release waits on live runs: it is breaking, `--force` is not given, and the instance has a live run (a queue that cannot be read has none to wait for). */
+/**
+ * Whether a breaking release waits on live runs: it is breaking, `--force` is not given, and the instance has a live run (a queue that cannot be read has none to wait for).
+ * A run that started before a breaking release may not be resumable on it, so the release waits for the live runs.
+ * @param facts what the move is judged by
+ * @param facts.breaking whether the move is breaking
+ * @param facts.force whether `--force` is given
+ * @param facts.live the live runs, or null when the queue cannot be read
+ */
 function mustDrain({ breaking, force, live }: { breaking: boolean; force: boolean; live: number | null }): boolean {
   return breaking && !force && (live ?? 0) > 0;
 }
 
-/** Write the drain record, keeping the start of an earlier one: a release that supersedes the one being waited for does not give the live runs a fresh wait. */
+/**
+ * Write the drain record, keeping the start of an earlier one: a release that supersedes the one being waited for does not give the live runs a fresh wait.
+ * The instance starts no run while the record exists, and stops and re-queues the live runs once `tickets.updateMaxDeferHours` has passed.
+ * @param deps what writes the record and the status file
+ * @param facts what the drain is for
+ * @param facts.target the release being waited for
+ * @param facts.latest the newest release the status file reports
+ * @param facts.installed the installed version, or null when none is known
+ * @param facts.channel `release` or `main`
+ * @param facts.live the live runs
+ * @param facts.lines the breaking changelog lines, as `release: summary`
+ * @returns false, since nothing moved
+ */
 function drain(deps: UpdateDeps, { target, latest, installed, channel, live, lines }: { target: Target; latest: string; installed: string | null; channel: Channel; live: number; lines: readonly string[] }): false {
   const earlier = deps.drain.read();
   const since = earlier.kind === "draining" ? earlier.record : null;
@@ -391,13 +456,25 @@ function drain(deps: UpdateDeps, { target, latest, installed, channel, live, lin
   return false;
 }
 
-/** Swap `current`, point the units at it (the first update from a checkout rewrites them once), restart what ran, and clean up. */
+/**
+ * Swap `current`, point the units at it (the first update from a checkout rewrites them once), restart what ran, and clean up.
+ * It applies whatever is live, since a restart of the instance reaches no worker: herdr holds every pane in a service of its own. The checkout itself is left untouched, since runs that started on it keep calling it.
+ * Restarts come before the status file, since a status that cannot be written must not leave a moved install's services on the old modules.
+ * @param deps what the move runs on
+ * @param facts what the move is to and from
+ * @param facts.target the release being moved to
+ * @param facts.latest the newest release the status file reports
+ * @param facts.installed the installed version, or null when none is known
+ * @param facts.running the services that ran before the move
+ * @param facts.channel `release` or `main`
+ * @param facts.holdForStarts whether the restart waits for runs that are starting
+ * @returns true, since `current` moved
+ */
 function apply(deps: UpdateDeps, { target, latest, installed, running, channel, holdForStarts }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel; holdForStarts: boolean }): boolean {
   swapTo(deps, target.name, installed);
   const migrated = deps.migrate();
   deps.out.log(`atomaut ${target.name} is current${installed !== null && installed !== target.name ? ` (it was ${installed})` : ""}`);
   sayMigrated(deps, migrated);
-  // Restarts come before the status file: a status that cannot be written must not leave a moved install's services on the old modules.
   if (holdForStarts) waitForStarts(deps, running);
   restartRunning(deps, running);
   deps.drain.clear();
@@ -409,6 +486,8 @@ function apply(deps: UpdateDeps, { target, latest, installed, running, channel, 
  * The folder `current` names, given the UI build its release declares when it has none (A11-191). The release that first ships the build is installed by the previous version's update, which does not
  * know of it, so this version's own update completes it. @returns why the build could not be had, or null when the folder has it (A11-266): the caller finishes the update and then refuses, because
  * an update that leaves the board without its UI build must not exit as a success.
+ * @param deps what completes the UI build
+ * @param name the version folder `current` names
  */
 function completeCurrentUi(deps: UpdateDeps, name: string): string | null {
   const done = deps.completeUi(name);
@@ -417,7 +496,11 @@ function completeCurrentUi(deps: UpdateDeps, name: string): string | null {
   return null;
 }
 
-/** Says what the migration rewrote. */
+/**
+ * Says what the migration rewrote.
+ * @param deps the output the lines are said to
+ * @param migrated the lines the migration answered
+ */
 function sayMigrated(deps: UpdateDeps, migrated: readonly string[]): void {
   for (const line of migrated) deps.out.log(`atomaut update: ${line}`);
 }
@@ -431,6 +514,8 @@ const MS_PER_SECOND = 1000;
 /**
  * Hold the restart of the instance until no run is `starting`, for at most {@link STARTING_WAIT_MS} (A11-294). A run still starting has no agent open, and the board that restarts puts it back on its queue, so this only
  * saves it the start. A queue that cannot be read waits for nothing, and the wait is said in a line.
+ * @param deps what counts the starting runs and pauses
+ * @param running the services that ran before the move
  */
 function waitForStarts(deps: UpdateDeps, running: readonly ServiceName[]): void {
   if (!running.includes("instance")) return;
@@ -446,7 +531,11 @@ function waitForStarts(deps: UpdateDeps, running: readonly ServiceName[]): void 
   if (starting > 0) deps.out.log(`atomaut update: ${runs(starting)} still starting after ${STARTING_WAIT_MS / MS_PER_SECOND} seconds, so the instance restarts and the board queues ${starting === 1 ? "it" : "them"} again`);
 }
 
-/** Restart the services that ran, so they run the version `current` names.  */
+/**
+ * Restart the services that ran, so they run the version `current` names. The terminal and herdr are not among them: the terminal runs herdr web UI's code, herdr runs in its own service, and the auto-update timer is what runs this command.
+ * @param deps what restarts the services
+ * @param running the services that ran before the move
+ */
 function restartRunning(deps: UpdateDeps, running: readonly ServiceName[]): void {
   for (const name of running) deps.out.log(restartOrLeave(deps, name));
 }
@@ -466,7 +555,15 @@ function swapTo(deps: UpdateDeps, name: string, installed: string | null): void 
   }
 }
 
-/** The status file, and the folders no run uses any more. A queue that cannot be read prunes nothing. */
+/**
+ * The status file, and the folders no run uses any more. A queue that cannot be read prunes nothing.
+ * A run's hooks and commands name the version folder it started on, so nothing under a live run changes, and a folder is pruned only once no run that still has a workspace names it.
+ * @param deps what prunes the folders and writes the status
+ * @param channel `release` or `main`
+ * @param facts the release the status file reports, and the version the install is at
+ * @param facts.latest the newest release the status file reports
+ * @param facts.installed the version the install is at
+ */
 function finish(deps: UpdateDeps, channel: Channel, { latest, installed }: { latest: string; installed: string | null }): void {
   const inUse = deps.inUse();
   if (inUse !== null) {
@@ -476,13 +573,25 @@ function finish(deps: UpdateDeps, channel: Channel, { latest, installed }: { lat
   recordStatus(deps, channel, { latest, installed: installed ?? latest });
 }
 
-/** Says each release this update left alone because CI has not attached its UI build yet (A11-284): not an error, it is how every release looks for a few minutes. */
+/**
+ * Says each release this update left alone because CI has not attached its UI build yet (A11-284): not an error, it is how every release looks for a few minutes.
+ * @param deps the output the lines are said to
+ * @param tags the releases left alone
+ * @param staysAt the version `current` stays at, or null when it moves
+ */
 function sayNotReleased(deps: UpdateDeps, tags: readonly string[], staysAt: string | null): void {
   const then = staysAt === null ? "the next update tries again" : `atomaut stays at ${staysAt} and the next update tries again`;
   for (const tag of tags) deps.out.log(`atomaut update: ${tag} has not attached its UI build yet, so it is not released until it has; ${then}`);
 }
 
-/** Writes what this run saw: the install, and the newest release that is released. `doctor` reads it, so an unreleased tag is never a version to be behind. */
+/**
+ * Writes what this run saw: the install, and the newest release that is released. `doctor` reads it, so an unreleased tag is never a version to be behind.
+ * @param deps what reads the tag's date and writes the status
+ * @param channel `release` or `main`
+ * @param facts the newest release and the version the install is at
+ * @param facts.latest the newest release that is released
+ * @param facts.installed the version the install is at
+ */
 function recordStatus(deps: UpdateDeps, channel: Channel, { latest, installed }: { latest: string; installed: string }): void {
   const date = (ref: string): string => {
     try {
@@ -494,8 +603,13 @@ function recordStatus(deps: UpdateDeps, channel: Channel, { latest, installed }:
   deps.status.write({ checkedAt: new Date(deps.now()).toISOString(), channel, installed, latest, latestSince: date(channel === "main" ? "refs/heads/main" : `refs/tags/${latest}`) });
 }
 
+/**
+ * The production wiring of the update: the real mirror, builds, services, queue and status. Corepack fetches the pinned pnpm the first time, and with no person at a prompt it must not ask.
+ * The first update from a checkout seeds the mirror from the checkout's own remote; an install made in version folders has its mirror already.
+ * @param upkeep what each enabled plugin keeps true
+ * @param newestHerdr herdr's newest version, read before the lock
+ */
 function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewest): UpdateDeps {
-  // Corepack fetches the pinned pnpm the first time; with no person at a prompt, it must not ask.
   process.env.COREPACK_ENABLE_DOWNLOAD_PROMPT = "0";
   const root = TOOL_ROOT;
   const home = homedir();
@@ -509,7 +623,6 @@ function defaultUpdateDeps(upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewes
   return {
     root, git,
     fetch: (channel) => {
-      // The first update from a checkout seeds the mirror from the checkout's own remote; an install made in version folders has its mirror already.
       if (!existsSync(join(tool, "repo.git", "HEAD"))) seedMirror(tool, execFileSync("git", ["-C", root, "remote", "get-url", "origin"], { encoding: "utf8", env: sandboxGitEnv() }).trim(), exec);
       fetchMirror(git, channel);
     },
@@ -572,7 +685,10 @@ function doctorRepairWiring(): UpdateDeps["repair"] {
   };
 }
 
-/** The `toolVersion` the host file pins, when it is a release tag (`latest` is no pin). */
+/**
+ * The `toolVersion` the host file pins, when it is a release tag (`latest` is no pin).
+ * @param env the environment, which names the host file
+ */
 export function pinnedVersion(env: NodeJS.ProcessEnv = process.env): string | undefined {
   const text = readOrNull(hostFilePath(env));
   if (text === null) return undefined;
@@ -634,6 +750,7 @@ export function herdrPluginWiring(services: ServiceDeps, seams: HerdrSeams = {})
 /**
  * The production wiring of the watchdog's upkeep (A11-363): a machine whose instance service is registered and whose watchdog service is not, gets the watchdog registered and started. A watchdog that is registered and stopped
  * is a person's `atomaut stop watchdog`, and is left stopped. Exported so the wiring is tested with stand-in services.
+ * @param services the service manager, files and env the wiring runs on
  */
 export function watchdogWiring(services: ServiceDeps): Pick<UpdateDeps, "watchdog"> {
   return {
@@ -671,6 +788,9 @@ function runsSliceUpkeep(services: ServiceDeps): ConventionsUpdate {
 /**
  * The production wiring of the conventions refresh (A11-145): the plugins of `settings` are refreshed through `claude`. It runs at every update (A11-169): a new run or round loads the new
  * copy, and a running session keeps the one it started with, since Claude Code keeps each version of a plugin in a folder of its own. Exported so the wiring is tested with a fake `claude`.
+ * @param settings the plugins the ticket settings name, or null when there are none
+ * @param home the user's home folder
+ * @param run runs a program, `claude` by default
  */
 export function conventionsWiring(settings: Pick<TicketSettings, "plugins"> | null, home: string, run: Run = runProgram): Pick<UpdateDeps, "conventions"> {
   return {

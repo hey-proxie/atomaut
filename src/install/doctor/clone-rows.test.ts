@@ -8,7 +8,6 @@ import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 import type { DoctorDeps } from "./doctor-deps.ts";
 
-// A11-355: every live repository of the organisation with no clone is listed, as a warning the board answers by cloning it
 test("A11-355: doctor lists every live organisation repository with no clone, as a warning that says the board clones them", async () => {
   const asked: string[][] = [];
   const checks = byName(await diagnose(deps({ unclonedRepositories: (clones) => { asked.push(Object.keys(clones)); return { uncloned: ["acme/corpus", "acme/.github"] }; } })));
@@ -31,8 +30,10 @@ test("A11-355: doctor says one repository in the singular, passes when none lack
   assert.equal(byName(await diagnose(deps()))["organisation clones"], undefined, "a doctor given no reading asks nothing of the organisation");
 });
 
-// A11-292: every repository the project declares must have a clone that a reviewer's label resolves to. A key the label cannot carry, or a clone the host lists under neither the key nor the name, is a repository nobody reviews.
 const withClones = (clones: Record<string, string>) => JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), clones });
+/**
+ * The repositories the project declares: each must have a clone that a reviewer's label resolves to. A key the label cannot carry, or a clone the host lists under neither the key nor the name, is a repository nobody reviews.
+ */
 const DECLARED: DoctorDeps["declaredRepositories"] = async () => [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }, { key: "github", repo: "a11ign/.github" }];
 const cloneRows = (checks: Awaited<ReturnType<typeof diagnose>>) => checks.filter((check) => check.name.startsWith("clone of "));
 

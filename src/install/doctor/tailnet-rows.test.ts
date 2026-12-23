@@ -20,7 +20,10 @@ import { defaultCatalog } from "../../plugins/registry.ts";
 const SERVED_HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, terminal: TERMINAL, serve: "tailscale" } });
 const NAME = "agents.tail1234.ts.net";
 
-/** A Tailscale that holds this board's entries on 9443 and 9444 (to the page on 4801 and the terminal on 7318), with Funnel off for both. */
+/**
+ * A Tailscale that holds this board's entries on 9443 and 9444 (to the page on 4801 and the terminal on 7318), with Funnel off for both.
+ * @param over the fields of the fresh state to override, such as the backend
+ */
 const servingHere = (over: Partial<TailscaleState> = {}): TailscaleState => {
   const state = freshState(over);
   state.web[`${NAME}:9443`] = { Handlers: { "/": { Proxy: "http://127.0.0.1:4801" } } };
@@ -28,7 +31,11 @@ const servingHere = (over: Partial<TailscaleState> = {}): TailscaleState => {
   return state;
 };
 
-/** This machine served on the tailnet (A11-162: by the Tailscale plugin, which runs its `tailscale` through the doctor's `exec`, here a stand-in over `state`), every port answering unless `probe` says otherwise. */
+/**
+ * This machine served on the tailnet: the Tailscale plugin runs `tailscale` through the doctor's `exec`, so this answers it from `state`. Every port answers unless `probe` says otherwise.
+ * @param state the tailnet's serve and Funnel entries
+ * @param over the doctor deps to replace, such as `probe`
+ */
 function tailnetDeps(state: TailscaleState, over: Partial<DoctorDeps> = {}): DoctorDeps {
   const programs = execOf();
   const tailscale = createTailscale(state);
@@ -99,8 +106,6 @@ test("A11-162: a loopback exposure that does not answer fails its ports row, and
   assert.deepEqual([exposure.ok, exposure.fix], [false, "run `atomaut start ui`"]);
 });
 
-// ---- A11-162 DONE-WHEN: switching exposure from tailscale to local is `atomaut plugin enable local` plus a restart, with doctor green
-
 test("A11-162 done-when: `atomaut plugin enable local` takes a served board off the tailnet through the real plugin, and doctor is green before and after, asking Tailscale nothing after", async () => {
   const dir = mkdtempSync(join(tmpdir(), "switch-"));
   try {
@@ -110,17 +115,19 @@ test("A11-162 done-when: `atomaut plugin enable local` takes a served board off 
   }
 });
 
+/**
+ * Runs the switch to local under the real plugin, with the stand-in `tailscale` first on PATH, which keeps its serve config in a file the command and this test both read.
+ * The real loader's `exec` refuses `tailscale` under the test runner, so this opts in.
+ * @param dir the temporary folder that holds the host file, the stand-in and its state
+ */
 async function assertSwitchToLocalIsGreen(dir: string): Promise<void> {
-  // A `tailscale` on PATH that holds its serve config in a file, so the command (a process of its own, for the real loader) and this test see one machine.
   const bin = join(dir, "bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "tailscale"), `#!/bin/sh\nexec "${process.execPath}" "${fileURLToPath(new URL("../../../plugins/tailscale/stub.ts", import.meta.url))}" "$@"\n`, { mode: 0o755 });
   const stateFile = join(dir, "tailscale.json");
-  // The real loader's `exec` refuses `tailscale` under the test runner (A11-279): this test opts in on purpose, for the stand-in first on PATH.
   const environment = { PATH: `${bin}:${process.env.PATH ?? ""}`, TAILSCALE_STUB_STATE: stateFile, [TAILSCALE_OPT_IN_ENV]: "1" };
   const tailscale = (...args: string[]) => spawnSync("tailscale", args, { env: { ...process.env, ...environment }, encoding: "utf8" });
   const held = () => Object.keys(JSON.parse(readFileSync(stateFile, "utf8")).web as Record<string, unknown>);
-  // The host: its exposure block names tailscale, over the ports and terminal the doctor tests use; the board is served as `atomaut start ui` and `start terminal` serve it.
   const hostPath = join(dir, "host.json");
   const served = JSON.parse(HOST);
   served.tickets.providers.exposure = { ...served.tickets.providers.exposure, provider: "tailscale" };
@@ -145,7 +152,6 @@ async function assertSwitchToLocalIsGreen(dir: string): Promise<void> {
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).tickets.providers.exposure.provider, "local");
   assert.match(lines.join("\n"), /run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`/, "the restart it names");
 
-  // The restart and the doctor ask Tailscale nothing: it is not the exposure now.
   const after = JSON.parse(readFileSync(stateFile, "utf8"));
   const calls = after.calls.length;
   const green = await doctorOver(readFileSync(hostPath, "utf8"), freshState(after));

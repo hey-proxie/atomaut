@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a git repository this file builds in a temporary directory stands for the remote; the services, `systemctl` and the dependency install are stand-ins
-// module: what the update tests share (A11-169) -- a remote that has cut releases, a throwaway home, and the real install steps wired to stand-in services
-//
-// The REAL steps run: the bare mirror, `git archive`, the rename into place, the `current` link, the prune and the migration. What is stubbed is what is machine-wide: `systemctl`/`launchctl` (a
-// recording `run`), the services' state, the pinned pnpm (a function that makes `node_modules`), and the queue the prune and the drain read.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,7 +24,14 @@ const OFFLINE: UiSource = { releases: () => null, exec: () => { throw new Error(
 export const NOW = Date.parse("2026-10-21T10:00:00.000Z");
 export const HOUR = 3600e3;
 
-/** Everything `update` is given, real where it touches files and git, with the machine-wide parts stubbed. */
+/**
+ * Everything `update` is given, real where it touches files and git, with the machine-wide parts stubbed.
+ * @param options the settings a test sets, all optional
+ * @param options.states the state each named service starts in
+ * @param options.live the number of live runs
+ * @param options.inUse the versions in use, or null for none known
+ * @param options.platform the platform whose service units are written
+ */
 export function updateFixture(options: { states?: Partial<Record<ServiceName, ServiceState>>; live?: number | null; inUse?: readonly string[] | null; platform?: "linux" | "darwin" } = {}) {
   const remote = releaseRemote();
   const home = join(remote.root, "home");
@@ -47,7 +51,6 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
   const hostPath = join(home, ".atomaut", "host.json");
   const binDir = join(home, ".local", "bin");
   const uiSource = (): { ui: UiSource } => ({ ui: state.ui });
-  /** Fetch UI builds from `releases`, a stand-in for GitHub's downloads (`fixtures/release-server.ts`), with the real `curl` and `tar` unless a test passes its own `exec`. */
   const fetchUiFrom = (releases: string, exec: UiSource["exec"] = execFileSync) => { state.ui = { releases: () => releases, exec }; };
   const deps = (over: Partial<UpdateDeps> = {}): UpdateDeps => ({
     root: state.root, git,
@@ -88,12 +91,16 @@ export function updateFixture(options: { states?: Partial<Record<ServiceName, Se
     out: { log: (line: string) => { said.push(line); }, error: (line: string) => { errors.push(line); } },
     ...over,
   });
-  /** Pretend the code now runs from a version folder, as the instance restarted on `current` does. */
   const runFromVersion = (name: string) => { state.root = join(tool, "versions", name); };
   return { ...remote, ...stub, home, tool, checkout, deps, restarted, said, errors, statuses, installs, state, drainFile, hostPath, binDir, env, runFromVersion, fetchUiFrom, mainName: () => mainVersionName(git), versionOf: toolVersionAt, versionNameOf };
 }
 
-/** The services as a machine has them: units on disk (a map), `systemctl` recorded, and a state for each service. */
+/**
+ * The services as a machine has them: units on disk (a map), `systemctl` recorded, and a state for each service. Machine-wide services are stood in for, so no test touches the real machine.
+ * @param home the test's throwaway home folder
+ * @param states the state each named service starts in
+ * @param platform the platform whose service units are written
+ */
 export function stubServices(home: string, states: Partial<Record<ServiceName, ServiceState>> = {}, platform: "linux" | "darwin" = "linux") {
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"], ["/opt/bin/herdr", ""]]);
   const calls: string[] = [];
@@ -118,7 +125,6 @@ export function releaseRemote() {
     git(["add", "-A"]);
     git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", message]);
   };
-  /** Cut `version`: a summary starting `Breaking: ` marks it breaking, `shipsUiBuild` declares that CI attaches a UI build to its Release (A11-191), and `files` are the other files it ships, by path (A11-354: the host's units). */
   const release = (version: string, summary = "a fix", { shipsUiBuild = false, files = {} }: { shipsUiBuild?: boolean; files?: Readonly<Record<string, string>> } = {}) => {
     mkdirSync(join(work, "src"), { recursive: true });
     for (const [path, text] of Object.entries(files)) {

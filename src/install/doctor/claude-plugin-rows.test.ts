@@ -11,7 +11,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { report } from "./report.ts";
 
-// A11-140: each plugin `tickets.plugins` enables is listed, ok or with the mismatch named; one that does not load fails, named.
 const PLUGINS_HOST = JSON.stringify({ ...JSON.parse(HOST), tickets: { ...JSON.parse(HOST).tickets, plugins: ["a@m", "b@m"] } });
 const WHY_NOT_INSTALLED = "a@m is not installed: install it for every folder with `claude plugin install a@m --scope user`.";
 const CONNECTOR_ROW: ContractRow = { plugin: "a@m", kind: "connector-need", why: "a@m needs the connector tools matched by ^mcp__linear__save_, which tickets.connectors does not allow: add the pattern to tickets.connectors." };

@@ -1,14 +1,6 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: command:check -- check that the `atomaut` your shell runs is the installed tool, and with `--fix` replace what is not (an alias, a function or a file on PATH) with the installed shim, keeping a backup of the file
-//
-// `install.sh` and `onboard` run this at the end of every install (A11-285): the install does not report success while the person's `atomaut` would run another copy. It is the same reading and
-// judgement as doctor's `atomaut command` row (`shell-command.ts`) and the same fix (`shell-command-fix.ts`). Exit 0 when the row is ok (or only a warning), 1 when it is not, 2 for a refused argument.
-//
-//   atomaut command:check              read and judge, change nothing
-//   atomaut command:check --fix        replace what is wrong, then read again
-//   atomaut command:check --fix --ask   ask first on /dev/tty; with no terminal to ask on, replace without asking and say so
-//
-// The fix is meant to be run as `node <tool>/current/src/bin.ts command:check --fix`: the `atomaut` a person types may be the very thing that is wrong.
 import { closeSync, openSync, readSync, realpathSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
@@ -24,7 +16,11 @@ const MAX_PASSES = 3;
 const ANSWERED_NO = /^\s*n/i;
 const PROMPT = "Replace it with the installed command? A backup is kept. [Y/n] ";
 
-/** Checks this machine as the command line asks, prints the outcome, and answers the exit code. */
+/**
+ * Checks this machine as the command line asks, prints the outcome, and answers the exit code.
+ * `install.sh` and `onboard` run this at the end of every install, and the install does not report success while the person's `atomaut` would run another copy.
+ * The fix is meant to be run as `node <tool>/current/src/bin.ts command:check --fix`, since the `atomaut` a person types may be the very thing that is wrong.
+ */
 async function checkFromCommandLine(): Promise<number> {
   const { values } = parseArgs({ args: process.argv.slice(2), strict: true, options: { fix: { type: "boolean" }, ask: { type: "boolean" } } });
   const home = homedir();
@@ -35,7 +31,12 @@ async function checkFromCommandLine(): Promise<number> {
   return outcome.after.ok ? OK : NOT_OK;
 }
 
-/** What the fix needs of this machine: the context's folders, the clock, and the person's shell to accept an edited start-up file. */
+/**
+ * What the fix needs of this machine: the context's folders, the clock, and the person's shell to accept an edited start-up file.
+ * @param context this machine's folders, installed tool and org host
+ * @param env the environment, whose `SHELL` names the person's shell
+ * @param now the clock the fix uses
+ */
 export const fixDepsFor = (context: ShellContext, env: Env, now: () => Date): FixDeps => ({
   home: context.home, binDir: context.binDir, tool: context.tool, now, orgHost: context.orgHost, accepts: (file) => syntaxOk(env.SHELL ?? "", file),
 });
@@ -95,6 +96,10 @@ const judged = (io: CheckIo): CommandCheck => judgeShellCommand(readShellCommand
 
 /**
  * Reads what the shell runs; with `fix`, replaces what is not the installed tool (asking first with `ask`) and reads again. A row that is a warning passes.
+ * @param options how the check runs
+ * @param options.fix whether to replace what is not the installed tool
+ * @param options.ask whether to ask the person before replacing it
+ * @param io the shell to read, its context, the fix's dependencies and the way to ask
  */
 export async function checkCommand({ fix, ask }: Readonly<{ fix: boolean; ask: boolean }>, io: CheckIo): Promise<CheckOutcome> {
   const before = judged(io);
@@ -105,7 +110,11 @@ export async function checkCommand({ fix, ask }: Readonly<{ fix: boolean; ask: b
   return { before, ...fixUntilOk(io, before), declined: false, unasked: ask && answer === null };
 }
 
-/** Fixes until the row is ok, a pass refuses, or the passes run out: an alias first, then the file on PATH it was hiding. */
+/**
+ * Fixes until the row is ok, a pass refuses, or the passes run out: an alias first, then the file on PATH it was hiding.
+ * @param io the shell, its context and the fix's dependencies
+ * @param first the row as the shell showed it before any fix
+ */
 function fixUntilOk(io: CheckIo, first: CommandCheck): FixProgress {
   let progress: FixProgress = { after: first, fixed: [], refused: null };
   for (let pass = 0; pass < MAX_PASSES && !progress.after.ok; pass += 1) {
@@ -124,7 +133,16 @@ function fixPass(io: CheckIo, progress: FixProgress): FixProgress {
   return { after: result.refused === null ? judged(io) : progress.after, fixed, refused: result.refused };
 }
 
-/** The lines the command prints for an outcome. */
+/**
+ * The lines the command prints for an outcome.
+ * @param outcome what a run found and did
+ * @param outcome.before the row as the shell showed it
+ * @param outcome.after the row once the fix was tried
+ * @param outcome.fixed one line for each change made
+ * @param outcome.refused why the fix stopped, or null
+ * @param outcome.declined whether the person was asked and said no
+ * @param outcome.unasked whether there was nobody to ask
+ */
 export function outcomeLines({ before, after, fixed, refused, declined, unasked }: CheckOutcome): string[] {
   return [
     ...rowLines(before),
@@ -136,7 +154,10 @@ export function outcomeLines({ before, after, fixed, refused, declined, unasked 
   ];
 }
 
-/** The row as lines a person (or `install.sh`) reads: a mark, the detail, and the fix under a failing one. */
+/**
+ * The row as lines a person (or `install.sh`) reads: a mark, the detail, and the fix under a failing one.
+ * @param row the check's own line
+ */
 function rowLines(row: CommandCheck): string[] {
   const mark = row.ok ? (row.warning === true ? "!" : "✓") : "✗";
   return [`${mark} ${row.name}: ${row.detail}`, ...(row.ok && row.warning !== true ? [] : [`    fix: ${row.fix ?? ""}`])];
