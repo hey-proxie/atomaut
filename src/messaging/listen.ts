@@ -1,26 +1,31 @@
-// `messaging:listen` (a11ign/a11ign#2907): THE LONG-RUNNING PROGRAM THE `chairman-listen` UNIT RUNS. It reads the ids and the token its provider
-// keeps in files, takes the single-instance lock, and hands what the provider hears to the inbound core until it is told to stop.
-// `poll.ts` is the loop; this file is everything that has to be true BEFORE the loop starts, and the exit code after it.
-//
-// **ONE LISTENER, AND TWO THINGS ENFORCE IT.** The lock file (`listener-lock.ts`) refuses a second instance on this host, naming the pid that holds it; a
-// `409 Conflict` from Telegram refuses one anywhere else (another host with the same token, a `messaging:pair` still running). Neither is
-// retried: a listener that waits for the other to stop is a second poller the moment it does.
-//
-// **NOTHING IS SENT TO A WORKER FROM HERE.** `handle` says `forward` for an accepted message and `createForwarder` hands it to `answers.ts`
-// (#2908), which checks it with `isAccepted` and writes the chairman-attributed comment and the labels; the chairman is told what happened.
-// What is NOT an answer (a message that replies to nothing the organisation asked) goes to row 10's `converse`, which queues it for the `liaison` and nobody else.
-//
-// **THE QUEUE LOADS ON THE FIRST MESSAGE, AND ONLY `converse.ts` NAMES IT.** `prompt-session.ts` and `wake.ts` read the project's declaration when they are
-// imported and REFUSE without it (the `chairman-listen` unit sets `$ATOMAUT_HOST`, #3064). A message `converse` could not queue for that reason is TOLD to the
-// chairman (a send) and ledgered `refused` by `tellingWhenUndelivered`, never dropped. When that send fails too, the notice is sent again every minute, up to
-// three times (`retryUndeliveredNotices`, A11-502), and a last failure is said on the journal.
-//
-// **THE GITHUB WRITES ARE THE UNIT'S ACCOUNT, NEVER THE PERSON'S (#1967).** This is the one program here that writes to GitHub, so it refuses to
-// start where no account is declared, as `watch.ts` does for its reads; a ticket-only host is the exception `listenerGithub` explains.
-//
-// EXIT CODES: 0 stopped when told to (or messaging is off, or `--help`), 1 failed while running, 2 REFUSED to start or told to stop by Telegram (a flag it
-// does not have, config, secrets, no chairman paired yet, the lock, a 409). The unit does not restart a 2: a refusal does not mend itself, and restarting one
-// that is a 409 makes this listener the second poller in a fight.
+/**
+ * `messaging:listen` (a11ign/a11ign#2907): THE LONG-RUNNING PROGRAM THE `chairman-listen` UNIT RUNS. It reads the ids and the token its provider
+ * keeps in files, takes the single-instance lock, and hands what the provider hears to the inbound core until it is told to stop.
+ * `poll.ts` is the loop; this file is everything that has to be true BEFORE the loop starts, and the exit code after it.
+ *
+ * **ONE LISTENER, AND TWO THINGS ENFORCE IT.** The lock file (`listener-lock.ts`) refuses a second instance on this host, naming the pid that holds it; a
+ * `409 Conflict` from Telegram refuses one anywhere else (another host with the same token, a `messaging:pair` still running). Neither is
+ * retried: a listener that waits for the other to stop is a second poller the moment it does.
+ *
+ * **NOTHING IS SENT TO A WORKER FROM HERE.** `handle` says `forward` for an accepted message and `createForwarder` hands it to `answers.ts`
+ * (#2908), which checks it with `isAccepted` and writes the chairman-attributed comment and the labels; the chairman is told what happened.
+ * What is NOT an answer (a message that replies to nothing the organisation asked) goes to row 10's `converse`, which queues it for the `liaison` and nobody else.
+ *
+ * **THE QUEUE LOADS ON THE FIRST MESSAGE, AND ONLY `converse.ts` NAMES IT.** `prompt-session.ts` and `wake.ts` read the project's declaration when they are
+ * imported and REFUSE without it (the `chairman-listen` unit sets `$ATOMAUT_HOST`, #3064). A message `converse` could not queue for that reason is TOLD to the
+ * chairman (a send) and ledgered `refused` by `tellingWhenUndelivered`, never dropped. When that send fails too, the notice is sent again every minute, up to
+ * three times (`retryUndeliveredNotices`, A11-502), and a last failure is said on the journal.
+ *
+ * **THE GITHUB WRITES ARE THE UNIT'S ACCOUNT, NEVER THE PERSON'S (#1967).** This is the one program here that writes to GitHub, so it refuses to
+ * start where no account is declared, as `watch.ts` does for its reads; a ticket-only host is the exception `listenerGithub` explains.
+ *
+ * EXIT CODES: 0 stopped when told to (or messaging is off, or `--help`), 1 failed while running, 2 REFUSED to start or told to stop by Telegram (a flag it
+ * does not have, config, secrets, no chairman paired yet, the lock, a 409). The unit does not restart a 2: a refusal does not mend itself, and restarting one
+ * that is a 409 makes this listener the second poller in a fight.
+ *
+ * #3443: THE LISTENER IS LONG-RUNNING AND HOLDS ITS MODULES, so its journal's first line says which atomaut version it loaded: the proof that a move of the tool
+ * checkout was followed by a restart, and the line `orchestrator`'s read-back after a move looks for.
+ */
 
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,7 +41,7 @@ import { createAnswers } from "./answers.ts";
 import type { Answered, GithubWriter } from "./answers.ts";
 import { interruptSession } from "../interrupt-session.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, TICKET_HOST_SETS_MESSAGING, ticketHostSetsMessaging } from "./config.ts";
-import { converseFor, createConverse, heardFrom, inboundRef, notReached, RECIPIENT, type QueuePort } from "./converse.ts";
+import { converseFor, createConverse, heardFrom, inboundRef, RECIPIENT, type QueuePort } from "./converse.ts";
 import { createGithubWriter } from "./github-writer.ts";
 import { createInbound } from "./inbound.ts";
 import { createIntentHandler } from "./intent.ts";
@@ -44,6 +49,7 @@ import { createLedger, describeError } from "./ledger.ts";
 import { acquireLock, ListenerLockHeld } from "./listener-lock.ts";
 import { createOffsetStore } from "./offsets.ts";
 import { listenUntilReplaced, loadedRoot } from "./release-watch.ts";
+import { type NoticeSend, sendNotice, startNoticeRetries } from "./listen/notice-retries.ts";
 import { messagingListener } from "./plugin.ts";
 import type { MessagingProvider } from "./provider-contract.ts";
 import { SecretFileRefusal } from "./secret.ts";
@@ -54,6 +60,7 @@ import { createWatchReaders, hostFiles } from "./watch-list.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 
 export { acquireLock, ListenerLockHeld, processStart } from "./listener-lock.ts";
+export { NOTICE_MAX_AGE_MS, NOTICE_MAX_TRIES, NOTICE_RETRY_EVERY_MS, retryUndeliveredNotices, startNoticeRetries, undeliveredNotices } from "./listen/notice-retries.ts";
 
 export const EXIT = Object.freeze({ ok: 0, failed: 1, refused: REFUSED_EXIT });
 
@@ -97,29 +104,13 @@ const DEFAULT_DEPS = () => ({
 /** A test's own queue for converse: the port, its file, and the roster that says who is idle. The listener leaves it out, and converse uses `prompt:session`'s queue and herdr. */
 type ConversePorts = { queue: QueuePort; queuePath: string; agents: () => { label: string; status: string; }[] | null; };
 
-type NoticeSend = (message: { text: string; replyTo?: string; }) => Promise<{ messageRef: string; }>;
-
-/** How often the listener looks for a notice it could not send (A11-502): about one poll, the "next tick" the chairman's message missed. */
-export const NOTICE_RETRY_EVERY_MS = 60_000;
-/** The tries one notice gets after the first, counted from its `converse-notice` lines, before the listener gives up on it and says so. */
-export const NOTICE_MAX_TRIES = 3;
-/** A refused message older than this is not told again: a ledger from long ago is not replayed when the listener starts. */
-export const NOTICE_MAX_AGE_MS = 24 * 60 * 60_000;
-const NOTICE_ORIGIN = "converse-notice";
-
-type NoticeLedger = { read: () => Record<string, any>[]; append: (entry: Record<string, unknown>) => unknown; };
-
-/** A refused message the chairman was not told about, and the tries made since: what `retryUndeliveredNotices` sends again. */
-type Unsent = { updateId: unknown; messageRef: string; tries: number; };
-
 async function listen(deps: Parameters<typeof main>[0], config: MessagingOn): Promise<void> {
   const resolved = { ...DEFAULT_DEPS(), ...deps };
   const paired = config.chairmanFile === null ? null : readChairman(config.chairmanFile);
-  const state = stateDirectory(resolved.home);
-  const lock = acquireLock(join(state, LOCK_FILE));
+  const lock = acquireLock(join(stateDirectory(resolved.home), LOCK_FILE));
   let stopRetries = async () => {};
   try {
-    await pollForMessages({ config, paired, state, keepStop: (stop) => { stopRetries = stop; } }, resolved);
+    await pollForMessages({ config, paired, state: stateDirectory(resolved.home), keepStop: (stop) => (stopRetries = stop) }, resolved);
   } finally {
     await stopRetries();
     lock.release();
@@ -210,11 +201,18 @@ function refusingGithub(): GithubWriter {
  *
  * `{{fleet.*}}` and `{{gate.*}}` read the files `hostFiles` names, so a `Verify:` over a worker power-on can be read (#3646). A ticket-only host ({@link TICKET_ONLY_CHECKOUT}) has no `project.json` and no
  * rows to walk, so it has none and says nothing.
+ * @param site the site to read: its `root` is the checkout the walk-through reads
  */
 export const verifyingReaders = async (site: Parameters<typeof projectReaders>[0]): Promise<Readers | undefined> => site.root === TICKET_ONLY_CHECKOUT ? undefined : projectReaders(site);
 
-/** The walk-through readers of the project checked out at `root`, or none when its tracker or its host files cannot be read, which is said on `err`. */
-async function projectReaders({ root, now, err }: { root: string; now: () => number; err: (line: string) => void; }): Promise<Readers | undefined> {
+type ProjectSite = { root: string; now: () => number; err: (line: string) => void; };
+
+/**
+ * The walk-through readers of the project checked out at `root`, or none when its tracker or its host files cannot be read, which is said on `err`.
+ * @param site the checkout to read, with `now` for the clock and `err` for the reads that failed
+ */
+async function projectReaders(site: ProjectSite): Promise<Readers | undefined> {
+  const { root, now, err } = site;
   try {
     return createWatchReaders(trackerRepo(root), now, await hostFiles({ root, err: (line) => err(`messaging:listen: ${line}`) }));
   } catch (error) {
@@ -234,23 +232,30 @@ async function projectReaders({ root, now, err }: { root: string; now: () => num
  * A reply that carries `actions` is sent with them, and `recordSent` is told the sent message's ref (a11ign/a11ign#3425: the walk's next step is a message the ledger must know to understand a press under it).
  *
  * `clearKeyboard` is the provider's; a caller with none draws no keyboards.
+ * @param answers the answers path, which answers each accepted value, with `send`, `converse`, `log` and `clearKeyboard` the listener's other ports
  */
-export function createForwarder({ answers, send, converse, log, clearKeyboard }: {
-        answers: { answer: (accepted: Readonly<Record<string, any>>) => Promise<Answered>; }; send: (message: { text: string; actions?: { label: string; data: string; }[]; }) => Promise<any>;
-        converse: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; log: (line: string) => void;
-        clearKeyboard?: (messageRef: string) => Promise<void>;
-    }): (accepted: Readonly<Record<string, any>>) => Promise<void> {
-  return async (accepted) => {
-    const answered = await attemptAsync(() => answers.answer(accepted));
-    if (!answered.ok) return tellNotWritten({ updateId: accepted.updateId, error: answered.error }, { send, log });
-    const result = answered.value;
-    if (result.action !== "reply") return converse(accepted);
-    if (result.clearKeyboard !== null && clearKeyboard !== undefined) {
-      await clearKeyboard(result.clearKeyboard).catch((error) => log(`messaging:listen: could not take the keyboard off message ${result.clearKeyboard}: ${error instanceof Error ? error.message : String(error)}`));
-    }
-    const sent = await send({ text: result.text, ...(result.actions === undefined ? {} : { actions: result.actions }) });
-    result.recordSent?.(String(sent?.messageRef));
-  };
+type ForwarderPorts = {
+  answers: { answer: (accepted: Readonly<Record<string, any>>) => Promise<Answered>; };
+  send: (message: { text: string; actions?: { label: string; data: string; }[]; }) => Promise<any>;
+  converse: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
+  log: (line: string) => void;
+  clearKeyboard?: (messageRef: string) => Promise<void>;
+};
+
+export function createForwarder(ports: ForwarderPorts): (accepted: Readonly<Record<string, any>>) => Promise<void> {
+  return (accepted) => forwardAccepted(accepted, ports);
+}
+
+async function forwardAccepted(accepted: Readonly<Record<string, any>>, ports: ForwarderPorts): Promise<void> {
+  const answered = await attemptAsync(() => ports.answers.answer(accepted));
+  if (!answered.ok) return tellNotWritten({ updateId: accepted.updateId, error: answered.error }, { send: ports.send, log: ports.log });
+  const result = answered.value;
+  if (result.action !== "reply") return ports.converse(accepted);
+  if (result.clearKeyboard !== null && ports.clearKeyboard !== undefined) {
+    await ports.clearKeyboard(result.clearKeyboard).catch((error) => ports.log(`messaging:listen: could not take the keyboard off message ${result.clearKeyboard}: ${error instanceof Error ? error.message : String(error)}`));
+  }
+  const sent = await ports.send({ text: result.text, ...(result.actions === undefined ? {} : { actions: result.actions }) });
+  result.recordSent?.(String(sent?.messageRef));
 }
 
 /** `failure` is the update that could not be answered. It is in the ledger already, so it will not come again; the chairman is told through `ports`, and the next press resumes from the last step recorded. */
@@ -259,121 +264,53 @@ async function tellNotWritten(failure: { updateId: unknown; error: unknown; }, p
   await ports.send({ text: WRITE_FAILED_TEXT });
 }
 
-/** The forwarder's `clearKeyboard` for a provider: the provider's own (messaging contract 1.1), and nothing to do for one without it, which draws no keyboards. */
+/**
+ * The forwarder's `clearKeyboard` for a provider: the provider's own (messaging contract 1.1), and nothing to do for one without it, which draws no keyboards.
+ * @param provider the provider whose `clearKeyboard` is called
+ */
 export function clearKeyboardOf(provider: Pick<MessagingProvider, "clearKeyboard">): (messageRef: string) => Promise<void> {
   return async (messageRef) => { await provider.clearKeyboard?.(messageRef); };
-}
-
-/**
- * Runs `retryUndeliveredNotices` now and every `NOTICE_RETRY_EVERY_MS` until `signal` aborts, one pass at a time. A pass that throws (the ledger could not be
- * read) is said on the journal and the next one runs. Returns the stop, which the listener awaits before it releases its lock: it clears the timer and
- * waits for a pass already under way, so no line is written after the lock is gone.
- */
-export function startNoticeRetries({ signal, every = NOTICE_RETRY_EVERY_MS, ...port }: Parameters<typeof retryUndeliveredNotices>[0] & { signal: AbortSignal; every?: number; }): () => Promise<void> {
-  let inFlight: Promise<void> | null = null;
-  const pass = async () => {
-    try {
-      const retried = await attemptAsync(() => retryUndeliveredNotices(port));
-      if (!retried.ok) port.log(`messaging:listen: the undelivered notices could not be read: ${describeError(retried.error)}`);
-    } finally {
-      inFlight = null;
-    }
-  };
-  const tick = () => { if (inFlight === null && !signal.aborted) inFlight = pass(); };
-  const timer = setInterval(tick, every);
-  signal.addEventListener("abort", () => clearInterval(timer), { once: true });
-  tick();
-  return async () => {
-    clearInterval(timer);
-    await inFlight;
-  };
-}
-
-/**
- * THE NOTICE A REFUSED MESSAGE OWED THE CHAIRMAN IS SENT AGAIN (A11-502). `tellingWhenUndelivered` tells him once, at the time; when that send fails too,
- * the ledger holds the `refused` line with no `ackRef` and nobody was told. Only the notice is sent again, as a reply to his message: the ledger never holds
- * his words, so the message itself cannot be. Each try is one `converse-notice` line; the last failure is said once on the journal, and nothing tries after it.
- */
-export async function retryUndeliveredNotices({ ledger, send, now, log }: {
-        ledger: NoticeLedger; send: NoticeSend; now: () => number; log: (line: string) => void;
-    }): Promise<void> {
-  for (const unsent of undeliveredNotices(ledger.read(), now())) await retryNotice(unsent, { ledger, send, log });
-}
-
-/** One more try at the notice `unsent` names, written to the ledger of `ports`; the last failed try is said on their journal. */
-async function retryNotice(unsent: Unsent, ports: { ledger: NoticeLedger; send: NoticeSend; log: (line: string) => void; }): Promise<void> {
-  const attemptNumber = unsent.tries + 1;
-  const ack = await sendNotice(ports.send, unsent.messageRef);
-  ports.ledger.append({
-    direction: "out", origin: NOTICE_ORIGIN, updateId: unsent.updateId, messageRef: unsent.messageRef, ackRef: ack.ref, attempt: attemptNumber,
-    error: ack.error === null ? null : describeError(ack.error),
-  });
-  if (ack.ref === null && attemptNumber >= NOTICE_MAX_TRIES) {
-    ports.log(`messaging:listen: the chairman's message ${String(unsent.updateId)} was not delivered and could not be acknowledged after ${NOTICE_MAX_TRIES} tries`);
-  }
-}
-
-/**
- * PURE. The refused messages whose notice was never sent (`isUntoldRefusal`), at most `NOTICE_MAX_AGE_MS` old, with no `converse-notice` line for its
- * `updateId` that has an `ackRef`, and fewer than `NOTICE_MAX_TRIES` tries of its own.
- */
-export function undeliveredNotices(lines: Record<string, any>[], nowMs: number): Unsent[] {
-  const notices = lines.filter((line) => line.origin === NOTICE_ORIGIN);
-  return lines
-    .filter((line) => isUntoldRefusal(line, nowMs))
-    .map((line) => ({ line, tries: notices.filter((notice) => notice.updateId === line.updateId) }))
-    .filter(({ tries }) => tries.length < NOTICE_MAX_TRIES && !tries.some((notice) => notice.ackRef !== null))
-    .map(({ line, tries }) => ({ updateId: line.updateId, messageRef: String(line.messageRef), tries: tries.length }));
-}
-
-/**
- * Whether `line` is the one `tellingWhenUndelivered` writes when its notice could not be sent. ONLY THAT ONE: `converse.ts` writes its own `refused` line,
- * always with a `delivery` field, and there `ackRef` is its "Got it" acknowledgement, sent apart from the "not delivered" notice; reading a null there as
- * "not told" would send the notice twice.
- */
-function isUntoldRefusal(line: Record<string, any>, nowMs: number): boolean {
-  return line.origin === "converse" && line.verdict === "refused" && !("delivery" in line) && line.ackRef === null && nowMs - Date.parse(String(line.ts)) <= NOTICE_MAX_AGE_MS;
-}
-
-/** Tells the chairman his message `replyTo` was not delivered. Never throws: a failed send is `ref: null` with its `error`. */
-async function sendNotice(send: NoticeSend, replyTo: string): Promise<{ ref: string | null; error: unknown; }> {
-  try {
-    return { ref: (await send({ text: notReached(), replyTo })).messageRef, error: null };
-  } catch (error) {
-    return { ref: null, error };
-  }
 }
 
 /**
  * A message `converse` could not take, because it threw before it wrote a ledger line of its own (the queue would not load, which is what a missing
  * `$ATOMAUT_HOST` looks like, or would not run), is TOLD to the chairman as not delivered and ledgered `refused`, then thrown. One `converse` did account
  * for keeps its own line, and its throw stands: a second line would say the same message was refused after it was queued.
+ * @param ledger the ledger the refusals are written to, with `send` and `converse` the listener's ports for the notice and the queue
  */
-export function tellingWhenUndelivered({ ledger, send, converse }: {
-        ledger: { read: () => Record<string, any>[]; append: (entry: Record<string, unknown>) => unknown; }; send: NoticeSend;
-        converse: (accepted: Readonly<Record<string, any>>) => Promise<unknown> | unknown;
-    }): (accepted: Readonly<Record<string, any>>) => Promise<void> {
-  async function refuse(accepted: Readonly<Record<string, any>>, cause: unknown): Promise<never> {
-    const ack = await sendNotice(send, inboundRef(accepted));
-    ledger.append({
-      direction: "in", origin: "converse", updateId: accepted.updateId, messageRef: inboundRef(accepted), ...heardFrom(accepted), verdict: "refused", handoff: null,
-      ackRef: ack.ref, error: describeError(cause),
-    });
-    if (ack.error !== null) throw new Error("the queue could not be reached and the chairman could not be told", { cause: ack.error });
-    throw new Error(`the queue could not be reached (message update ${accepted.updateId})`, { cause });
-  }
+type TellPorts = {
+  ledger: { read: () => Record<string, any>[]; append: (entry: Record<string, unknown>) => unknown; };
+  send: NoticeSend;
+  converse: (accepted: Readonly<Record<string, any>>) => Promise<unknown> | unknown;
+};
 
-  return async (accepted) => {
-    try {
-      await converse(accepted);
-    } catch (cause) {
-      if (ledger.read().some((line) => line.origin === "converse" && line.updateId === accepted.updateId)) throw cause;
-      await refuse(accepted, cause);
-    }
-  };
+export function tellingWhenUndelivered(ports: TellPorts): (accepted: Readonly<Record<string, any>>) => Promise<void> {
+  return (accepted) => deliverOrRefuse(accepted, ports);
 }
 
-/** One signal that also aborts on SIGTERM and SIGINT, so `systemctl stop` ends a long poll at once. */
+async function deliverOrRefuse(accepted: Readonly<Record<string, any>>, ports: TellPorts): Promise<void> {
+  try {
+    await ports.converse(accepted);
+  } catch (cause) {
+    if (ports.ledger.read().some((line) => line.origin === "converse" && line.updateId === accepted.updateId)) throw cause;
+    await refuse(accepted, cause, ports);
+  }
+}
+
+async function refuse(accepted: Readonly<Record<string, any>>, cause: unknown, ports: TellPorts): Promise<never> {
+  const ack = await sendNotice(ports.send, inboundRef(accepted));
+  ports.ledger.append({
+    direction: "in", origin: "converse", updateId: accepted.updateId, messageRef: inboundRef(accepted), ...heardFrom(accepted), verdict: "refused", handoff: null,
+    ackRef: ack.ref, error: describeError(cause),
+  });
+  if (ack.error !== null) throw new Error("the queue could not be reached and the chairman could not be told", { cause: ack.error });
+  throw new Error(`the queue could not be reached (message update ${accepted.updateId})`, { cause });
+}
+
+/**
+ * One signal that also aborts on SIGTERM and SIGINT, so `systemctl stop` ends a long poll at once.
+ * @param given the signal the caller gave, or none
+ */
 function stoppableBy(given: AbortSignal | undefined): AbortSignal {
   const controller = new AbortController();
   const stop = () => controller.abort();
@@ -384,20 +321,27 @@ function stoppableBy(given: AbortSignal | undefined): AbortSignal {
   return controller.signal;
 }
 
-/** Where the listener keeps its lock and offset: beside the ledger it shares with the watcher. */
+/**
+ * Where the listener keeps its lock and offset: beside the ledger it shares with the watcher.
+ * @param home the home directory the ledger is in
+ */
 export function stateDirectory(home: string): string {
   return dirname(defaultLedgerPath(home));
 }
 
-/** Returns the exit code. */
-export async function main(deps: {
-    root?: string; home?: string; now?: () => number; fetch?: typeof fetch; signal?: AbortSignal; sleep?: (ms: number) => Promise<void>;
-    out?: (line: string) => void; err?: (line: string) => void; onForward?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
-    converse?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; github?: GithubWriter; readers?: Readers;
-    env?: Record<string, string | undefined>; argv?: string[]; entry?: string; loaded?: string;
-} = {}): Promise<number> {
+/**
+ * Returns the exit code. THE FLAGS ARE READ BEFORE ANYTHING ELSE (a11ign/agent-org#513): `--help` once ran the poller, which Telegram answers with a 409 to the listener that is already running.
+ * @param deps what the listener is given: each field is optional, and a field left out takes its default
+ */
+type MainDeps = {
+  root?: string; home?: string; now?: () => number; fetch?: typeof fetch; signal?: AbortSignal; sleep?: (ms: number) => Promise<void>;
+  out?: (line: string) => void; err?: (line: string) => void; onForward?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
+  converse?: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; github?: GithubWriter; readers?: Readers;
+  env?: Record<string, string | undefined>; argv?: string[]; entry?: string; loaded?: string;
+};
+
+export async function main(deps: MainDeps = {}): Promise<number> {
   const resolved = { ...DEFAULT_DEPS(), ...deps };
-  // THE FLAGS ARE READ BEFORE ANYTHING ELSE (a11ign/agent-org#513): `--help` once ran the poller, which Telegram answers with a 409 to the listener that is already running.
   return exitForFlags(deps.argv ?? [], resolved) ?? await listenOrReport(deps, resolved);
 }
 
@@ -446,11 +390,13 @@ async function listenOrReport(deps: Parameters<typeof main>[0], resolved: Listen
   }
 }
 
-/** Listens when `resolved` says messaging is on and its writes have an account; `deps` are what `listen` is handed. */
+/**
+ * Listens when `resolved` says messaging is on and its writes have an account; `deps` are what `listen` is handed.
+ * OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
+ */
 async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: ListenerDeps): Promise<number> {
   const { env, github } = resolved;
   const config = configOrExit(resolved);
-  // OFF IS SILENT AND CONSTRUCTS NOTHING: no secret is read, no lock taken, no directory made.
   if (typeof config === "number") return config;
   if (github === undefined && !accountIsDeclared(env) && resolved.root !== TICKET_ONLY_CHECKOUT) {
     return exitRefusing(`messaging:listen: ${NO_ACCOUNT}`, resolved);
@@ -484,17 +430,18 @@ function reportFailure(error: unknown, streams: Streams): number {
   return exitSaying(EXIT.failed, streams.err, line);
 }
 
-/** The exit code: a refusal that restarting cannot mend is `refused`, anything else `failed`. */
+/**
+ * The exit code: a refusal that restarting cannot mend is `refused`, anything else `failed`.
+ * A provider says a failure restarting cannot mend with `refusal: true` (messaging contract 1.1): two pollers on one bot is one.
+ * @param error the failure
+ */
 function exitCodeFor(error: unknown): number {
-  // A provider says a failure restarting cannot mend with `refusal: true` (messaging contract 1.1): two pollers on one bot is one.
   const isRefusal = error instanceof MessagingConfigRefusal || error instanceof SecretFileRefusal || error instanceof ListenerLockHeld
     || (error as { refusal?: unknown } | null)?.refusal === true;
   return isRefusal ? EXIT.refused : EXIT.failed;
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  // #3443: THE LISTENER IS LONG-RUNNING AND HOLDS ITS MODULES, so its journal's first line says which atomaut version it loaded: the proof that a move of the tool
-  // checkout was followed by a restart, and the line `orchestrator`'s read-back after a move looks for.
   console.log(toolVersionLine());
   process.exitCode = await main({ argv: process.argv.slice(2) });
 }

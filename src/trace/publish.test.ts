@@ -141,12 +141,12 @@ test("recentClosedRows reads the issues LIST for rows closed in the window, newe
   const since = Date.parse("2026-09-28T12:00:00Z");
   const item = (number: number, closed_at: string|any[], extra = {}) => ({ number, closed_at, updated_at: `${closed_at.slice(0, 10)}T09:00:00Z`, ...extra });
   const { asked, read } = reading(() => [item(7, "2026-10-02T00:00:00Z"), item(9, "2026-10-04T00:00:00Z", { pull_request: {} }), item(8, "2026-10-03T00:00:00Z"), item(6, "2026-09-12T04:42:49Z", { updated_at: "2026-10-05T11:59:00Z" }), item(5, "2026-10-01T00:00:00Z")]);
-  assert.deepEqual(recentClosedRows("a11ign/a11ign", 4, since, read), [{ row: 8, input: "2026-10-03T09:00:00Z" }, { row: 7, input: "2026-10-02T09:00:00Z" }, { row: 5, input: "2026-10-01T09:00:00Z" }], "newest closing first, each with its updated_at; #9 is a pull request and #6, closed long before `since` and commented on all day, is not returned");
-  assert.deepEqual(recentClosedRows("a11ign/a11ign", 2, since, read).map(({ row }) => row), [8, 7], "at most `count`");
+  assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 4, since }, read), [{ row: 8, input: "2026-10-03T09:00:00Z" }, { row: 7, input: "2026-10-02T09:00:00Z" }, { row: 5, input: "2026-10-01T09:00:00Z" }], "newest closing first, each with its updated_at; #9 is a pull request and #6, closed long before `since` and commented on all day, is not returned");
+  assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 2, since }, read).map(({ row }) => row), [8, 7], "at most `count`");
   assert.ok(asked[0].startsWith("repos/a11ign/a11ign/issues?") && asked[0].includes("state=closed"), "the issues list, on the core pool");
   assert.ok(!asked.some((path) => /search/.test(path)), "no search call");
   const before = asked.length;
-  assert.deepEqual(recentClosedRows("a11ign/a11ign", 0, since, read), []);
+  assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 0, since }, read), []);
   assert.equal(asked.length, before, "--recent 0 asks nothing");
   assert.ok(before > 0, "POSITIVE CONTROL: the earlier calls asked, so the zero case asking nothing is the count and not an unwired seam");
 });
@@ -156,12 +156,12 @@ test("recentClosedRows reads newest-UPDATED first and stops once nothing unread 
   const hours = (n: number) => new Date(Date.parse("2026-10-05T12:00:00Z") - n * 60 * MINUTE).toISOString();
     const page = (first: number) => Array.from({ length: 100 }, (_, index) => ({ number: first + index, updated_at: hours(first + index - 1000), closed_at: hours(first + index - 1000 + 1 / 6) }));
   const first = reading((path: string) => (path.endsWith("page=1") ? page(1000) : page(1100)));
-  const rows = recentClosedRows("a11ign/a11ign", 3, since, first.read).map(({ row }) => row);
+  const rows = recentClosedRows("a11ign/a11ign", { count: 3, since }, first.read).map(({ row }) => row);
   assert.deepEqual(rows, [1000, 1001, 1002]);
   assert.equal(first.asked.length, 1, "three rows are in hand and the page ends on an issue updated long before the third closing: nothing further down can be newer, so one page");
   assert.ok(first.asked[0].includes("sort=updated") && first.asked[0].includes("direction=desc"));
   const more = reading((path: string) => (path.endsWith("page=1") ? page(1000) : [{ number: 5, updated_at: hours(2000), closed_at: hours(2000) }]));
-  recentClosedRows("a11ign/a11ign", 100, since, more.read);
+  recentClosedRows("a11ign/a11ign", { count: 100, since }, more.read);
   assert.equal(more.asked.length, 2, "NEGATIVE CONTROL: asking for 100 rows, the page's last issue is not older than the 100th closing, so the next page is read");
 });
 
@@ -194,7 +194,7 @@ function shapedList(next: () => number, since: number) {
 /** Asserts, as `label`, that the newest `count` closed since `since` read from `served` match all of `issues` read whole; returns the pages asked for. */
 function pagesAskedForTheSameAnswer({ issues, served }: { issues: any[]; served: any[] }, { since, count, label }: { since: number; count: number; label: string }) {
   const { asked, read } = reading((path: string) => { const at = Number(path.split("&page=")[1]); return served.slice((at - 1) * 100, at * 100); });
-  const got = recentClosedRows("a11ign/a11ign", count, since, read).map(({ row }) => row);
+  const got = recentClosedRows("a11ign/a11ign", { count, since }, read).map(({ row }) => row);
   const whole = issues.filter((one) => !one.pull_request && Date.parse(one.closed_at) >= since).sort((one, other) => Date.parse(other.closed_at) - Date.parse(one.closed_at)).slice(0, count).map(({ number }) => number);
   assert.deepEqual(got, whole, label);
   return asked.length;
@@ -204,12 +204,12 @@ test("recentClosedRows pages the list until a short page, and REFUSES a list it 
   const since = Date.parse("2026-09-28T12:00:00Z");
   const full = (from: number) => Array.from({ length: 100 }, (_, index) => ({ number: from + index, closed_at: "2026-10-01T00:00:00Z", updated_at: "2026-10-01T00:00:00Z" }));
   const twoPages = reading((path: string) => (path.endsWith("page=1") ? full(1000) : [{ number: 2000, closed_at: "2026-10-04T00:00:00Z", updated_at: "2026-10-04T00:00:00Z" }]));
-  assert.deepEqual(recentClosedRows("a11ign/a11ign", 2, since, twoPages.read).map(({ row }) => row), [2000, 1000], "a row on the second page is found, and ties keep list order");
+  assert.deepEqual(recentClosedRows("a11ign/a11ign", { count: 2, since }, twoPages.read).map(({ row }) => row), [2000, 1000], "a row on the second page is found, and ties keep list order");
   assert.deepEqual(twoPages.asked.map((path) => path.split("&").pop()), ["page=1", "page=2"]);
   const endless = reading(() => full(1));
-  assert.throws(() => recentClosedRows("a11ign/a11ign", 3, since, endless.read), /more than \d+ issues closed and updated since 2026-09-28T12:00:00.000Z/);
+  assert.throws(() => recentClosedRows("a11ign/a11ign", { count: 3, since }, endless.read), /more than \d+ issues closed and updated since 2026-09-28T12:00:00.000Z/);
   assert.equal(endless.asked.length, CLOSED_ROWS_MAX_PAGES, "the bound is the page limit, and every page up to it was read");
-  assert.throws(() => recentClosedRows("a11ign/a11ign", 3, since, reading(() => ({ items: [] })).read), /no list where one was expected/);
+  assert.throws(() => recentClosedRows("a11ign/a11ign", { count: 3, since }, reading(() => ({ items: [] })).read), /no list where one was expected/);
 });
 
 const issue = (number: number, closedAt: string, updatedAt = closedAt) => ({ number, closed_at: closedAt, updated_at: updatedAt, title: "x".repeat(400), body: "not kept" });

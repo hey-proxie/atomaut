@@ -1,13 +1,15 @@
-// a11ign/a11ign#3514 (slice 7 of #3494): `trace --map` -- THE ACROSS-ROWS PROCESS MAP. A directly-follows graph of the merged rows' phases, as ONE self-contained HTML page:
-// the picture of #3513's numbers.
-//
-// A PURE FUNCTION over what the store holds, like `aggregate.ts`: it opens no file and calls no `gh`. `processMap` builds the model from the store's events and the merged pull
-// requests; `renderMap` writes the page; `buildMap` is both. The page has no script, no stylesheet link and no URL: the SVG is inline, and the table under it says everything the
-// picture does, so a reader who cannot see the colours loses nothing.
-//
-// NEVER A NODE FROM NOTHING. `boarded` is a node of the chairman's ten, and the store holds no event for it (a board status change is a GraphQL project field, and the store is
-// REST only), so it is drawn marked `not held` with no edge and no figure. A row whose GitHub events were not read has only its merge, and is counted apart.
-// NEVER ZERO FOR UNKNOWN. A phase with no priced turn prints `n/a`, a figure with an unpriced turn in it is a FLOOR (`>=`), and a row with no turn in the store has no dollars.
+/**
+ * a11ign/a11ign#3514 (slice 7 of #3494): `trace --map` -- THE ACROSS-ROWS PROCESS MAP. A directly-follows graph of the merged rows' phases, as ONE self-contained HTML page:
+ * the picture of #3513's numbers.
+ *
+ * A PURE FUNCTION over what the store holds, like `aggregate.ts`: it opens no file and calls no `gh`. `processMap` builds the model from the store's events and the merged pull
+ * requests; `renderMap` writes the page; `buildMap` is both. The page has no script, no stylesheet link and no URL: the SVG is inline, and the table under it says everything the
+ * picture does, so a reader who cannot see the colours loses nothing.
+ *
+ * NEVER A NODE FROM NOTHING. `boarded` is a node of the chairman's ten, and the store holds no event for it (a board status change is a GraphQL project field, and the store is
+ * REST only), so it is drawn marked `not held` with no edge and no figure. A row whose GitHub events were not read has only its merge, and is counted apart.
+ * NEVER ZERO FOR UNKNOWN. A phase with no priced turn prints `n/a`, a figure with an unpriced turn in it is a FLOOR (`>=`), and a row with no turn in the store has no dollars.
+ */
 import { mergedRows, rowsClosedBy } from "../wakes-per-row.ts";
 import { nearestRank, weekStart } from "./aggregate.ts";
 import { costOf } from "./store.ts";
@@ -52,17 +54,16 @@ export const LOOPS = [
   { id: "compaction", label: "wake -> compaction", via: "compaction", from: "wake" },
 ];
 
-// Keys and placement: which rows an event is about. This repeats `aggregate.ts`'s placement, which is not exported; the test pins the two to the same dollars per row.
-
+/**
+ * The key of pull request `number` in `repo`, or in the row's own repository when `repo` is null (`keys` names it). This repeats `aggregate.ts`'s placement, which is not exported; the test pins the two to the same dollars per row.
+ */
 const prKey = (keys: Keys, repo: string | null, number: number) => `${repo === null ? keys.rowRepo : `${keys.org}/${repo}`}#${number}`;
 
 const isNumber = (value: unknown): value is number => typeof value === "number";
 
-// One row's steps
-
 const spendOf = (turns: TraceEvent[]): Spend => spendBetween(turns, -Infinity, Infinity);
 
-/** The priced dollars of `turns` in [from, to). */
+/** The priced dollars of `turns` at or after `from` and before `to`. */
 function spendBetween(turns: TraceEvent[], from: number, to: number): Spend {
   let dollars = 0;
   let floor = false;
@@ -73,28 +74,20 @@ function spendBetween(turns: TraceEvent[], from: number, to: number): Spend {
   return { dollars, floor };
 }
 
-// One row's loops
-
 const loopOf = (spends: Spend[]): Loop => ({ count: spends.length, dollars: spends.reduce((sum, spend) => sum + spend.dollars, 0), floor: spends.some((spend) => spend.floor) });
-
-// The population, and the filters over it
 
 /** @param ms the UTC day, as `YYYY-MM-DD` */
 const day = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DD".length);
-
-// The model
 
 const median = (values: number[]): number | null => nearestRank(values, MEDIAN);
 
 type RowPath = ReturnType<typeof rowPath>;
 
-// The page
-
 const esc = (text: unknown) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 const money = (value: number | null, { floor = false }: { floor?: boolean; } = {}) => (value === null ? "n/a" : `${floor ? ">= " : ""}$${value.toFixed(value >= SMALL_DOLLARS ? 2 : 4)}`);
 
-/** The dollars of a loop: `n/a` when no row of it had a priced turn. */
+/** The dollars of `loop`: `n/a` when no row of it had a priced turn. */
 const loopMoney = (loop: { count: number; priced: number; dollars: number; floor: boolean; }) => (loop.count === 0 ? "$0.00" : loop.priced === 0 ? "n/a" : money(loop.dollars, { floor: loop.floor }));
 
 const LAYOUT = { left: 80, gap: 150, width: 104, height: 76, steps: 230, loops: 410, pad: 70, canvas: 480 };
@@ -121,27 +114,41 @@ td.loop-row { color: #b3261e; font-weight: 700; }
 
 const options = (entries: { value: unknown; rows: number; }[], show: (value: any) => string) => (entries.length === 0 ? "none held" : entries.map((entry) => `${esc(show(entry.value))} (${entry.rows})`).join(", "));
 
-/** The page, from the store's events. */
+const EDGE_LEGEND = `<p class="note">Edge width and the number on an edge: rows that took the step. Node colour (darker is dearer), and its dollars: the median spent there. Node wait: the median time there. <strong>Red dashed loops are the waste</strong>, with their counts and dollars. Boarding is not held.</p>`;
+
+/** The page of `input` (the store's events and what `processMap` reads), as of `generatedAt`. */
 export function buildMap({ generatedAt, ...input }: Parameters<typeof processMap>[0] & { generatedAt: number; }) {
   return renderMap(processMap(input), { generatedAt });
 }
 
 /**
- * The model of the map: nodes, edges and loops over the rows the filters keep.
+ * The model of the map: nodes, edges and loops over the rows the filters keep. `events`, `pulls` and `rowRepo` are the store's; `window` bounds the merged rows, and `filter` keeps some of them.
  */
 export function processMap({ events, pulls, rowRepo, window, filter = {} }: { events: TraceEvent[]; pulls: PullRequest[]; rowRepo: string; window: { from: number; to: number; }; filter?: MapFilter; }) {
   const keys = keysOf(pulls, rowRepo);
   const index = indexEvents(events, keys);
   const population = mergedRows(pulls, window, rowRepo);
   const chosen = population.filter((entry) => kept(entry, filter, index.wakes));
-  const rows = chosen.map((entry) => rowPath({ entry, keys, index }));
+  return modelOf({ window, filter, population, chosen, index, rows: chosen.map((entry) => rowPath({ entry, keys, index })) });
+}
+
+type ModelParts = { window: { from: number; to: number; }; filter: MapFilter; population: ReturnType<typeof mergedRows>; chosen: ReturnType<typeof mergedRows>; index: ReturnType<typeof indexEvents>; rows: RowPath[] };
+
+function modelOf({ window, filter, population, chosen, index, rows }: ModelParts) {
   return {
-    window, filter, rows: rows.map(({ row, repo, mergedAt, steps, held, totalDollars, totalFloor }) => ({ row, repo, mergedAt, steps: steps.length, held, totalDollars, totalFloor })),
-    population: { rows: population.length, repos: tally(population.map((entry) => entry.repo)), weeks: tally(population.map((entry) => weekStart(entry.mergedAt))),
-      causes: causesOf(population, index.wakes) },
-    nodes: nodesOf(rows), edges: edgesOf(rows), loops: foldLoops(rows), wakes: chosen.reduce((sum, entry) => sum + (index.wakes.get(entry.row) ?? []).length, 0),
+    window, filter, rows: rows.map(summaryOf), population: populationOf(population, index.wakes),
+    nodes: nodesOf(rows), edges: edgesOf(rows), loops: foldLoops(rows),
+    wakes: chosen.reduce((sum, entry) => sum + (index.wakes.get(entry.row) ?? []).length, 0),
     unread: rows.filter((row) => row.steps.length < 2).length,
   };
+}
+
+function summaryOf({ row, repo, mergedAt, steps, held, totalDollars, totalFloor }: RowPath) {
+  return { row, repo, mergedAt, steps: steps.length, held, totalDollars, totalFloor };
+}
+
+function populationOf(population: ReturnType<typeof mergedRows>, wakes: Map<number, TraceEvent[]>) {
+  return { rows: population.length, repos: tally(population.map((entry) => entry.repo)), weeks: tally(population.map((entry) => weekStart(entry.mergedAt))), causes: causesOf(population, wakes) };
 }
 
 function foldLoops(rows: RowPath[]) {
@@ -154,10 +161,12 @@ function foldLoops(rows: RowPath[]) {
   });
 }
 
+/**
+ * The steps between phases over `rows`, each counted once per row that took it: a row enters a phase once, so its consecutive pairs are all different.
+ */
 function edgesOf(rows: RowPath[]): { from: string; to: string; rows: number; }[] {
   const counts: Map<string, number> = new Map();
   for (const row of rows) {
-    // A row enters a phase once, so its consecutive pairs are all different: a row is counted once per edge without asking.
     for (const [at, step] of row.steps.slice(1).entries()) {
       const key = `${row.steps[at].phase}>${step.phase}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
@@ -179,7 +188,7 @@ function nodesOf(rows: RowPath[]) {
 }
 
 /**
- * Every index the map reads, in one pass over the events, each list in time order.
+ * Every index the map reads, in one pass over `events`, each list in time order, with the rows of each event placed by `keys`.
  */
 function indexEvents(events: TraceEvent[], keys: Keys) {
   const sorted = [...events].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
@@ -213,24 +222,30 @@ function pushTo<T>(map: Map<number | string, T[]>, key: number | string, value: 
   map.set(key, [...(map.get(key) ?? []), value]);
 }
 
-/** One row: its steps, the dollars and wait in each, and the loops it went round. */
+/**
+ * One row, from `entry`, `keys` and `index`: its steps, the dollars and wait in each, and the loops it went round.
+ */
 function rowPath({ entry, keys, index }: { entry: { row: number; repo: string; mergedAt: number; }; keys: Keys; index: ReturnType<typeof indexEvents>; }) {
   const prEvents = (keys.rowPrs.get(entry.row) ?? []).flatMap((key) => index.ofPr.get(key) ?? []).sort((a, b) => a.at - b.at);
   const own = index.ofRow.get(entry.row) ?? [];
   const turns = index.turns.get(entry.row) ?? [];
   const steps = stepsOf(entryTimes({ entry, own, prEvents }));
   const held = turns.length > 0;
-  const visits = steps.map((step, at) => {
-    const next = steps[at + 1];
-    return { phase: step.phase, waitMs: next ? next.at - step.at : null, spend: held && next ? spendBetween(turns, step.at, next.at) : null };
-  });
+  const visits = visitsOf(steps, turns);
   const total = spendOf(turns);
   return { ...entry, steps, visits, held, totalDollars: held ? total.dollars : null, totalFloor: total.floor,
     loops: loopsOf({ prEvents, turns, compactions: index.compactions.get(entry.row) ?? [], bySession: index.bySession }) };
 }
 
+function visitsOf(steps: Step[], turns: TraceEvent[]) {
+  return steps.map((step, at) => {
+    const next = steps[at + 1];
+    return { phase: step.phase, waitMs: next ? next.at - step.at : null, spend: turns.length > 0 && next ? spendBetween(turns, step.at, next.at) : null };
+  });
+}
+
 /**
- * The time each phase the store holds an event for was first entered.
+ * The time each phase the store holds an event for was first entered, from `entry` (its merge), `own` and `prEvents`.
  */
 function entryTimes({ entry, own, prEvents }: { entry: { row: number; mergedAt: number; }; own: TraceEvent[]; prEvents: TraceEvent[]; }): Record<string, number | undefined> {
   const opened = earliest(prEvents, "opened");
@@ -251,14 +266,14 @@ function earliest(events: TraceEvent[], kind: string, timeOf: (event: TraceEvent
   return times.length === 0 ? undefined : Math.min(...times);
 }
 
-/** The steps in the order of their times; a tie keeps the order of the ten. */
+/** The steps of `times` in the order of their times; a tie keeps the order of the ten. */
 function stepsOf(times: Record<string, number | undefined>): Step[] {
   const held = PHASES.filter((phase) => !NOT_HELD_PHASES.has(phase.id) && times[phase.id] !== undefined);
   return held.map((phase) => ({ phase: phase.id, at: times[phase.id] as number })).sort((a, b) => a.at - b.at);
 }
 
 /**
- * Each loop the row went round, with its dollars from the row's turns. A row with no turn in the store has loops that are counted and not priced.
+ * Each loop the row went round, from `prEvents`, `turns`, `compactions` and `bySession`, with its dollars from the row's turns. A row with no turn in the store has loops that are counted and not priced.
  */
 function loopsOf({ prEvents, turns, compactions, bySession }: { prEvents: TraceEvent[]; turns: TraceEvent[]; compactions: TraceEvent[]; bySession: Map<string, TraceEvent[]>; }): Record<string, Loop> {
   const held = turns.length > 0;
@@ -269,14 +284,14 @@ function loopsOf({ prEvents, turns, compactions, bySession }: { prEvents: TraceE
   };
 }
 
-/** The input side of the first turn the session took after the compaction: what re-reading the window cost. A subagent's turn is its own context, not the session re-reading its window, so it is skipped (as `aggregate` does). */
+/** The input side of the first turn of `sessionTurns` the session took after `compaction`: what re-reading the window cost. A subagent's turn is its own context, not the session re-reading its window, so it is skipped (as `aggregate` does). */
 function compactionSpend(compaction: TraceEvent, sessionTurns: TraceEvent[]): Spend {
   const next = sessionTurns.find((turn) => !turn.sidechain && turn.at > compaction.at && turn.tokens);
   const cost = next?.tokens ? costOf(next.model, { ...next.tokens, output: 0 }) : null;
   return { dollars: cost ?? 0, floor: cost === null };
 }
 
-/** The windows from an exit that did not merge to the next entry. */
+/** The windows in `prEvents` from an exit that did not merge to the next entry. */
 function queueLoops(prEvents: TraceEvent[]): [number, number][] {
   const entries = prEvents.filter((event) => event.kind === "added_to_merge_queue").map((event) => event.at);
   const ejects = prEvents.filter((event) => event.kind === "removed_from_merge_queue" && event.outcome === "unmerged").map((event) => event.at);
@@ -286,20 +301,20 @@ function queueLoops(prEvents: TraceEvent[]): [number, number][] {
   });
 }
 
-/** The windows between a review and the next one. */
+/** The windows in `prEvents` between a review and the next one. */
 function reviewLoops(prEvents: TraceEvent[]): [number, number][] {
   const times = prEvents.filter((event) => event.kind === "reviewed").map((event) => event.at).sort((a, b) => a - b);
   return times.slice(1).map((time, index) => [times[index], time]);
 }
 
-/** What the unfiltered window holds, so a reader knows what to ask for. */
+/** What `values` holds across the unfiltered window, so a reader knows what to ask for. */
 function tally<T>(values: T[]): { value: T; rows: number; }[] {
   const counts = new Map();
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
   return [...counts].map(([value, rows]) => ({ value, rows })).sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : 0));
 }
 
-/** The causes the window's rows were woken by, each counted once per row. A wake with no cause cannot be asked for with `--cause`, so it is not listed. */
+/** The causes the window's rows were woken by, from `population` and `wakes`, each counted once per row. A wake with no cause cannot be asked for with `--cause`, so it is not listed. */
 function causesOf(population: { row: number; }[], wakes: Map<number, TraceEvent[]>) {
   const causes = population.flatMap((entry) => [...new Set((wakes.get(entry.row) ?? []).flatMap((wake) => (typeof wake.cause === "string" ? [wake.cause] : [])))]);
   return tally(causes);
@@ -325,53 +340,76 @@ function kept(entry: { mergedAt: number; repo: string; row: number; }, filter: M
 }
 
 /**
- * The page. `generatedAt` is printed, so the same model prints the same page.
+ * The page of `model`. `generatedAt` is printed, so the same model prints the same page.
  */
 export function renderMap(model: ReturnType<typeof processMap>, { generatedAt }: { generatedAt: number; }) {
-  const { window } = model;
-  const unfiltered = model.population;
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Across-rows process map</title><style>${STYLE}</style></head>
-<body><main>
+  return `${pageHead()}
 <h1>Across-rows process map</h1>
-<p class="note">${model.rows.length} merged rows (of ${unfiltered.rows} merged in the window), merged ${esc(new Date(window.from).toISOString())} to ${esc(new Date(window.to).toISOString())}. Filter: ${esc(filterLine(model.filter))}. Generated ${esc(new Date(generatedAt).toISOString())}. ${model.unread} of the rows have no GitHub events in the store beyond their merge, so they are in no edge.</p>
-<p class="note">Edge width and the number on an edge: rows that took the step. Node colour (darker is dearer), and its dollars: the median spent there. Node wait: the median time there. <strong>Red dashed loops are the waste</strong>, with their counts and dollars. Boarding is not held.</p>
+${rowsNote(model, generatedAt)}
+${EDGE_LEGEND}
 <div class="scroll">${svgOf(model)}</div>
 ${tables(model)}
-<h2>Filters</h2>
-<p class="note">Narrow with <code>trace --map --repo &lt;r&gt; --week &lt;n&gt; --cause &lt;c&gt;</code>. In the window: repos ${options(unfiltered.repos, String)}; weeks ${options(unfiltered.weeks, day)}; causes of a wake ${options(unfiltered.causes, String)}.</p>
-<h2>Definitions</h2>
-<ul>${MAP_DEFINITIONS.map((line) => `<li class="note">${esc(line.trim())}</li>`).join("")}</ul>
+${filtersNote(model.population)}
+${definitionsSection()}
 </main></body></html>
 `;
 }
 
+function pageHead() {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Across-rows process map</title><style>${STYLE}</style></head>
+<body><main>`;
+}
+
+function rowsNote(model: ReturnType<typeof processMap>, generatedAt: number) {
+  const { window } = model;
+  return `<p class="note">${model.rows.length} merged rows (of ${model.population.rows} merged in the window), merged ${esc(new Date(window.from).toISOString())} to ${esc(new Date(window.to).toISOString())}. Filter: ${esc(filterLine(model.filter))}. Generated ${esc(new Date(generatedAt).toISOString())}. ${model.unread} of the rows have no GitHub events in the store beyond their merge, so they are in no edge.</p>`;
+}
+
+function filtersNote(unfiltered: ReturnType<typeof populationOf>) {
+  return `<h2>Filters</h2>
+<p class="note">Narrow with <code>trace --map --repo &lt;r&gt; --week &lt;n&gt; --cause &lt;c&gt;</code>. In the window: repos ${options(unfiltered.repos, String)}; weeks ${options(unfiltered.weeks, day)}; causes of a wake ${options(unfiltered.causes, String)}.</p>`;
+}
+
+function definitionsSection() {
+  return `<h2>Definitions</h2>
+<ul>${MAP_DEFINITIONS.map((line) => `<li class="note">${esc(line.trim())}</li>`).join("")}</ul>`;
+}
+
 function svgOf(model: ReturnType<typeof processMap>) {
   const where = positions();
-  const shade = shadeOf(model.nodes);
   const widest = Math.max(1, ...model.edges.map((edge) => edge.rows));
-  const boxes = model.nodes.map((node) => nodeBox(where.get(node.id) as { x: number; y: number },
-    node.held ? [node.label, `${node.rows} rows`, node.id === "merged" ? "end" : `wait ${span(node.medianWaitMs)}`, money(node.medianDollars, { floor: node.floor })] : [node.label, "not held", "no event", "in the store"],
-    node.held ? shade(node.medianDollars) : "unheld", node.id));
-  const loopBoxes = model.loops.map((loop) => nodeBox(where.get(loop.via) as { x: number; y: number }, [loop.via, `${loop.count}×`, loopMoney(loop)], "loopnode", loop.via));
-  const wakeBox = nodeBox(where.get("wake") as { x: number; y: number }, ["wake", `${model.wakes} wakes`], "loopnode", "wake");
+  const boxes = nodeBoxesOf(model, where);
   const width = centreX(PHASES.length - 1) + LAYOUT.pad + LAYOUT.width / 2;
   const summary = `Process map of ${model.rows.length} merged rows: ${model.edges.length} steps between phases, ${model.loops.map((loop) => `${loop.count} ${loop.label}`).join(", ")}. The tables below give every figure.`;
   return `<svg role="img" aria-labelledby="map-title map-desc" viewBox="0 0 ${width} ${LAYOUT.canvas}" width="${width}" height="${LAYOUT.canvas}">`
     + `<title id="map-title">Across-rows process map</title><desc id="map-desc">${esc(summary)}</desc>`
     + `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#555"/></marker>`
     + `<marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" fill="#b3261e"/></marker></defs>`
-    + `${model.edges.map((edge) => stepEdge(edge, widest, where)).join("")}${model.loops.map((loop) => loopEdges(loop, where)).join("")}${boxes.join("")}${loopBoxes.join("")}${wakeBox}</svg>`;
+    + `${model.edges.map((edge) => stepEdge(edge, widest, where)).join("")}${model.loops.map((loop) => loopEdges(loop, where)).join("")}${boxes}</svg>`;
 }
 
-function nodeBox(spot: { x: number; y: number; }, lines: string[], classes: string, id: string) {
+function nodeBoxesOf(model: ReturnType<typeof processMap>, where: Map<string, { x: number; y: number; }>): string {
+  const shade = shadeOf(model.nodes);
+  const boxes = model.nodes.map((node) => nodeBox({
+    spot: where.get(node.id) as { x: number; y: number }, lines: node.held ? [node.label, `${node.rows} rows`, node.id === "merged" ? "end" : `wait ${span(node.medianWaitMs)}`, money(node.medianDollars, { floor: node.floor })] : [node.label, "not held", "no event", "in the store"],
+    classes: node.held ? shade(node.medianDollars) : "unheld", id: node.id,
+  }));
+  const loopBoxes = model.loops.map((loop) => nodeBox({ spot: where.get(loop.via) as { x: number; y: number }, lines: [loop.via, `${loop.count}×`, loopMoney(loop)], classes: "loopnode", id: loop.via }));
+  const wakeBox = nodeBox({ spot: where.get("wake") as { x: number; y: number }, lines: ["wake", `${model.wakes} wakes`], classes: "loopnode", id: "wake" });
+  return `${boxes.join("")}${loopBoxes.join("")}${wakeBox}`;
+}
+
+function nodeBox({ spot, lines, classes, id }: { spot: { x: number; y: number; }; lines: string[]; classes: string; id: string; }) {
   const left = spot.x - LAYOUT.width / 2;
   const top = spot.y - LAYOUT.height / 2;
   const text = lines.map((line, at) => `<text x="${spot.x}" y="${top + 17 + at * 15}" text-anchor="middle"${at === 0 ? ' class="name"' : ""}>${esc(line)}</text>`).join("");
   return `<g class="node ${classes}" data-phase="${esc(id)}"><rect x="${left}" y="${top}" width="${LAYOUT.width}" height="${LAYOUT.height}" rx="6"/>${text}</g>`;
 }
 
-/** The two red edges of a loop, one each way, beside each other, and the single one of the loop that has no way back. */
+/**
+ * The two red edges of `loop`, one each way, beside each other, and the single one of the loop that has no way back, drawn between the positions in `where`.
+ */
 function loopEdges(loop: ReturnType<typeof foldLoops>[number], where: Map<string, { x: number; y: number; }>) {
   const from = where.get(loop.from) as { x: number; y: number };
   const via = where.get(loop.via) as { x: number; y: number };
@@ -390,13 +428,12 @@ function stepEdge(edge: { from: string; to: string; rows: number; }, widest: num
   const to = where.get(edge.to) as { x: number; y: number };
   const stroke = (1.5 + (6.5 * edge.rows) / widest).toFixed(1);
   const columns = Math.round((to.x - from.x) / LAYOUT.gap);
-  const label = `${edge.rows}`;
   const title = `<title>${esc(edge.from)} to ${esc(edge.to)}: ${edge.rows} rows</title>`;
   const opening = `<g class="edge" data-from="${esc(edge.from)}" data-to="${esc(edge.to)}">${title}`;
-  if (Math.abs(columns) === 1) return neighbourEdge({ from, to, columns }, { opening, stroke, label });
+  if (Math.abs(columns) === 1) return neighbourEdge({ from, to, columns }, { opening, stroke, label: `${edge.rows}` });
   const curve = arc(from, to, columns);
   return `${opening}<path d="${curve.d}" fill="none" stroke-width="${stroke}" marker-end="url(#arrow)"/>`
-    + `<text x="${curve.labelX}" y="${curve.labelY}" text-anchor="middle">${label}</text></g>`;
+    + `<text x="${curve.labelX}" y="${curve.labelY}" text-anchor="middle">${edge.rows}</text></g>`;
 }
 
 function neighbourEdge({ from, to, columns }: { from: { x: number; y: number; }; to: { x: number; y: number; }; columns: number; }, { opening, stroke, label }: { opening: string; stroke: string; label: string; }) {
@@ -407,7 +444,7 @@ function neighbourEdge({ from, to, columns }: { from: { x: number; y: number; };
     + `<text x="${(x1 + x2) / 2}" y="${from.y - 8 + (sign < 0 ? 22 : 0)}" text-anchor="middle">${label}</text></g>`;
 }
 
-/** A step that skips columns: an arc over the row (forward) or under it (back), higher the further it goes. @param span columns apart, signed */
+/** A step from `from` to `to` that skips columns: an arc over the row (forward) or under it (back), higher the further it goes, by `span`, its columns apart, signed. */
 function arc(from: { x: number; y: number; }, to: { x: number; y: number; }, span: number) {
   const height = (span > 0 ? 24 : 20) + 14 * Math.abs(span);
   const lift = span > 0 ? -1 : 1;

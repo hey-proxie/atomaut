@@ -169,16 +169,24 @@ function readLabel(raw: unknown): { asked: Label; confidence: number } | undefin
  * @param fetchFn the seam's `fetch`, which each request is sent through
  */
 function counting(fetchFn: typeof fetch): { fetch: typeof fetch; usage: Usage; } {
-  const usage: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, unreported: 0 };
-  const tally = (tokens: ReportedTokens) => {
-    if (tokens === undefined) usage.unreported += 1;
-    else { usage.inputTokens += tokens.input; usage.outputTokens += tokens.output; }
-  };
+  const { usage, tally } = tokenTally();
   return { fetch: (async (url: string, init: RequestInit) => {
     usage.requests += 1;
     const response = await fetchFn(url, init);
     return { ok: response.ok, status: response.status, json: countedJson(response, tally) } as Response;
   }) as typeof fetch, usage };
+}
+
+function tokenTally(): { usage: Usage; tally: (tokens: ReportedTokens) => void } {
+  const usage: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, unreported: 0 };
+  const tally = (tokens: ReportedTokens) => {
+    if (tokens === undefined) usage.unreported += 1;
+    else {
+      usage.inputTokens += tokens.input;
+      usage.outputTokens += tokens.output;
+    }
+  };
+  return { usage, tally };
 }
 
 function countedJson(response: Response, tally: (tokens: ReportedTokens) => void) {

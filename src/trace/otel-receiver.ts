@@ -162,15 +162,18 @@ function jsonOfBody(text: string): unknown {
  */
 export function eventsOfOtlpLogs(payload: any): { events: OtelEvent[]; rejected: string[]; } {
   if (payload === null || typeof payload !== "object" || !Array.isArray(payload.resourceLogs)) throw new TypeError("not an OTLP logs export: no resourceLogs array");
-  const events: OtelEvent[] = [];
-  const rejected: string[] = [];
+  const sorted: { events: OtelEvent[]; rejected: string[] } = { events: [], rejected: [] };
   for (const resourceLog of payload.resourceLogs) {
     apiRequestsOf(resourceLog).forEach((record) => {
-      const made = eventOf(record, attributesOf(resourceLog?.resource?.attributes));
-      if ("event" in made) events.push(made.event); else rejected.push(made.rejected);
+      sortMade(eventOf(record, attributesOf(resourceLog?.resource?.attributes)), sorted);
     });
   }
-  return { events, rejected };
+  return sorted;
+}
+
+function sortMade(made: ReturnType<typeof eventOf>, sorted: { events: OtelEvent[]; rejected: string[] }): void {
+  if ("event" in made) sorted.events.push(made.event);
+  else sorted.rejected.push(made.rejected);
 }
 
 function apiRequestsOf(resourceLog: any): any[] {

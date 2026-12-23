@@ -1,7 +1,6 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,111 +8,13 @@ import { fileURLToPath } from "node:url";
 import { completionPath, writeCompletion } from "../lib/tick-completion.ts";
 import { testEach } from "../lib/test-each.ts";
 import { createFakeProvider } from "./fake-provider.ts";
-import { fakeRow, fakeRowPull, forgetActivation, messagingHost, noGh, type FakeRowsWorld } from "../plugins/fakes/messaging-world.test.support.ts";
+import { forgetActivation, type FakeRowsWorld } from "../plugins/fakes/messaging-world.test.support.ts";
 import { readLedgerLines } from "./ledger.ts";
-import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl, main } from "./reply-cli.ts";
-import { defaultLedgerPath } from "./state.ts";
-
-const NOW = Date.parse("2026-10-02T14:05:30Z");
-const STAMP = "as of 14:05Z";
-const REPO = "a11ign/a11ign";
-const TOKEN = "123456:fixture-token";
-const CHAT_ID = 4242;
-const PRIVATE_MODE = 0o600;
+import { EXIT, assertReadOnlyGh, assertReadOnlySystemctl } from "./reply-cli.ts";
+import { NOW, STAMP, REPO, project, run, scratch, seedWorld, closedRowWorld } from "./reply-cli-fixture.ts";
 const SOURCE = fileURLToPath(new URL("./reply-cli.ts", import.meta.url));
-
-const scratch = mkdtempSync(join(tmpdir(), "messaging-reply-cli-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
-let nextCase = 0;
-
-/**
- * Row #3542 is closed, and there is no pull request of that number: the pull request read of it is a 404, as GitHub answers for an issue.
- * @param world the fake GitHub, which is seeded in place
- */
-function closedRowWorld(world: FakeRowsWorld): void {
-  seedWorld(world);
-  world.rows.set(3542, fakeRow(world, 3542, { state: "CLOSED" }));
-}
-
-/**
- * What the fake GitHub holds: row 3071 (open, with comment 5), two rows waiting, pull request 2881 merged and approved, and run 36891064128 concluded in success.
- * @param world the fake GitHub, which is filled in place
- */
-function seedWorld(world: FakeRowsWorld): void {
-  world.rows.set(3071, fakeRow(world, 3071, { labels: ["lane:any"], comments: [{ id: 5, body: "Ruled: hold.", createdAt: "2026-10-02T09:00:00Z" }] }));
-  for (const number of [1, 2]) world.rows.set(number, fakeRow(world, number, { labels: ["ready"] }));
-  world.pulls.set(2881, fakeRowPull(2881, { merged: true, mergedAt: "2026-10-02T11:00:00Z", reviewDecision: "APPROVED" }));
-  world.reports.messaging.runs.set(36891064128, { status: "completed", conclusion: "success" });
-}
-
-/**
- * Runs the command with everything injected and collects what it said.
- * @param argv the arguments the command is run with
- * @param options the settings of the run, each optional
- * @param options.messaging whether the project declares messaging
- * @param options.env the environment the command sees
- * @param options.stdin the text the command reads from stdin
- * @param options.seed the function that seeds the fake GitHub
- * @param options.provider the fake provider the command is handed, when no `providers` are given
- * @param options.providers the providers the command is given, keyed by name; with `fetch` given and no `providers`, the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
- * @param options.fetch the fake `fetch`, with which the command builds the REAL Telegram provider, which is how the secret-file wiring is exercised
- * @param options.home the home directory of the run
- * @param options.root the project root of the run
- * @param options.wakeLedgerPath the function that names the wake ledger
- * @param options.inbound the refs of messages from the chairman the ledger starts with, which is what `--to` is checked against (`ledger` in the result is what the command wrote AFTER those)
- * @param options.spoken whether the provider is spoken
- */
-async function run(argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/workers/gh" }, stdin = "", seed = seedWorld, provider = createFakeProvider(), providers, fetch, inbound = [], spoken, ...where }: {
-    messaging?: boolean; env?: Record<string, string | undefined>; stdin?: string; seed?: (world: FakeRowsWorld) => void; provider?: ReturnType<typeof createFakeProvider>;
-    providers?: Record<string, any>; fetch?: typeof fetch; home?: string; root?: string; wakeLedgerPath?: () => Promise<string>; inbound?: string[]; spoken?: boolean;
-} = {}) {
-  const fixture = project({ messaging });
-  messagingHost(REPO, seed);
-  if (inbound.length > 0) writePrivate(fixture.ledgerPath, inbound.map((messageRef) => `${JSON.stringify({ direction: "in", origin: "converse", messageRef, ackRef: "0", ts: "2026-10-02T14:00:00.000Z" })}\n`).join(""));
-  const [root, home] = [where.root ?? fixture.root, where.home ?? fixture.home];
-  const [out, err] = [([]), ([])];
-  const code = await main(argv, {
-    root, home, env, now: () => NOW, gh: noGh, systemctl: fixtureSystemctl, readStdin: async () => stdin, ...(where.wakeLedgerPath === undefined ? {} : { wakeLedgerPath: where.wakeLedgerPath }),
-    ...(fetch === undefined ? { providers: providers ?? { telegram: () => provider } } : { fetch }),
-    out: (line) => out.push(line), err: (line) => err.push(line), ...(spoken === undefined ? {} : { isSpoken: () => spoken }),
-  });
-  return { code, out: out.join("\n"), err: err.join("\n"), provider, ledger: readLedgerLines(defaultLedgerPath(home)).slice(inbound.length), ledgerPath: defaultLedgerPath(home) };
-}
-
-/**
- * @param argv the arguments the command passes to `systemctl`
- */
-async function fixtureSystemctl(argv: string[]): Promise<string> {
-  assertReadOnlySystemctl(argv);
-  return "ActiveState=active\nLoadState=loaded\n";
-}
-
-/**
- * @param path the file to write
- * @param content the text to write to it
- */
-function writePrivate(path: string, content: string) {
-  mkdirSync(join(path, ".."), { recursive: true });
-  writeFileSync(path, content, { mode: PRIVATE_MODE });
-  chmodSync(path, PRIVATE_MODE);
-}
-
-/**
- * A project and a home, as the command finds them: `<root>/.agent-org/project.json` and the secret files under `<home>/.config/agent-org/`.
- * @param options the project's settings
- * @param options.messaging `false` is a project that declares none
- */
-function project({ messaging = true }: { messaging?: boolean; } = {}) {
-  const base = join(scratch, `case-${nextCase += 1}`);
-  const [root, home] = [join(base, "root"), join(base, "home")];
-  const declaration = { tracker: [{ key: "", repo: REPO }], ...(messaging ? { messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" } } : {}) };
-  writePrivate(join(root, ".agent-org", "project.json"), JSON.stringify(declaration));
-  writePrivate(join(home, ".config", "agent-org", "token"), `${TOKEN}\n`);
-  writePrivate(join(home, ".config", "agent-org", "chairman.json"), JSON.stringify({ userId: 7, chatId: CHAT_ID }));
-  return { root, home, ledgerPath: defaultLedgerPath(home) };
-}
-
 describe("done-when 2: with a fake provider and fixture readers it sends one message and exits 0", () => {
   test("the text argument, re-read at send time, goes out once with the stamp and the reply-to, exit 0", async () => {
     const { code, out, provider, ledger } = await run(["PR #{{pr:2881.number}} is {{pr:2881.state}}", "--to", "77"], { inbound: ["77"] });
@@ -334,47 +235,6 @@ function assertSentAsWritten(text: string, { code, provider, ledger }: CliRun) {
   assert.equal(ledger.length, 1);
 }
 
-describe("the real Telegram provider, built from the configured secret files, with a fake `fetch`", () => {
-  function fakeTelegram({ ok = true }: { ok?: boolean; } = {}): { fetch: typeof fetch; calls: { url: string; body: any; }[]; } {
-    const calls: { url: string; body: any; }[] = [];
-    const fetchImpl = (async (url: any, init: { body: any; }) => {
-      calls.push({ url: String(url), body: JSON.parse(String(init?.body)) });
-      return new Response(JSON.stringify(ok ? { ok: true, result: { message_id: 555 } } : { ok: false, error_code: 400, description: "bad request" }), { status: ok ? 200 : 400 });
-    });
-    return { fetch: fetchImpl, calls };
-  }
-
-  test("one sendMessage to the chairman's chat as a reply, carrying the token; exit 0 and the ledger holds Telegram's message id", async () => {
-    const telegram = fakeTelegram();
-    const { code, ledger } = await run(["Row {{issue:3071.state}}", "--to", "77"], { fetch: telegram.fetch, inbound: ["77"] });
-    assert.equal(code, EXIT.ok);
-    assert.equal(telegram.calls.length, 1);
-    assert.equal(telegram.calls[0].url, `https://api.telegram.org/bot${TOKEN}/sendMessage`);
-    assert.deepEqual(
-      { chat_id: telegram.calls[0].body.chat_id, text: telegram.calls[0].body.text, reply: telegram.calls[0].body.reply_parameters?.message_id },
-      { chat_id: CHAT_ID, text: `Row open\n\n${STAMP}`, reply: 77 },
-    );
-    assert.deepEqual(ledger.map(({ status, providerMessageId }) => ({ status, providerMessageId })), [{ status: "replied", providerMessageId: "555" }]);
-  });
-
-  test("Telegram refusing the send is `failed`: exit 1, the token is nowhere in what was printed", async () => {
-    const { code, err } = await run(["Row {{issue:3071.state}}"], { fetch: fakeTelegram({ ok: false }).fetch });
-    assert.equal(code, EXIT.failed);
-    assert.match(err, /400 bad request/);
-    assert.doesNotMatch(err, new RegExp(TOKEN));
-  });
-
-  test("a token file that is not private is refused (exit 2) before any request, and nothing is written", async () => {
-    const telegram = fakeTelegram();
-    const fixture = project();
-    chmodSync(join(fixture.home, ".config", "agent-org", "token"), 0o644);
-    const { code, err, ledgerPath } = await run(["Row {{issue:3071.state}}"], { fetch: telegram.fetch, ...fixture });
-    assert.equal(code, EXIT.refused);
-    assert.match(err, /mode 0644/);
-    assert.deepEqual(telegram.calls, []);
-    assert.equal(existsSync(ledgerPath), false);
-  });
-});
 
 describe("#3446 the fleet-watch files and the gate record reach the readers, so {{fleet.*}} and {{gate.*}} can be stated by the real command", () => {
   const MINUTE = 60_000;
@@ -550,41 +410,3 @@ describe("#3565 a refusal for a '#N' prints the corrected text with the row's va
   });
 });
 
-describe("HEY-68: `chairman:reply` over a spoken provider", () => {
-  const TEXT = "{{ready.count}} rows are ready, see https://example.test/board.";
-  const spokenProvider = (capabilities: Record<string, unknown> = {}) => createFakeProvider({ capabilities: { spoken: true, ...capabilities } });
-
-  test("is sent the spoken text, and a written provider today's", async () => {
-    const spoken = await run([TEXT], { provider: spokenProvider() });
-    assert.equal(spoken.code, EXIT.ok, spoken.err);
-    assert.equal(spoken.provider.sent[0].text, "2 rows are ready, see.");
-    const written = await run([TEXT]);
-    assert.equal(written.provider.sent[0].text, `2 rows are ready, see https://example.test/board.\n\n${STAMP}`);
-  });
-
-  test("is held to a spoken provider's maxText, and a written one's longer maxText does not lengthen a reply", async () => {
-    const short = await run([TEXT], { provider: spokenProvider({ maxText: 10 }) });
-    assert.equal(short.code, EXIT.refused);
-    assert.match(short.err, /over the 10 a spoken reply may be/);
-    const long = "a".repeat(5000);
-    const written = await run([long], { provider: createFakeProvider({ capabilities: { maxText: 20_000 } }) });
-    assert.equal(written.code, EXIT.refused);
-    assert.match(written.err, /over the 4096 the provider carries/);
-  });
-
-  test("`--dry-run` prints the spoken text for a provider its manifest says is spoken", async () => {
-    const provider = spokenProvider();
-    const { code, out } = await run(["--dry-run", TEXT], { provider, spoken: true });
-    assert.equal(code, EXIT.ok);
-    assert.match(out, /would send:\n2 rows are ready, see\.\n/);
-    assert.deepEqual(provider.sent, []);
-  });
-});
-
-describe("HEY-68: a provider that states no capabilities", () => {
-  test("is still sent to", async () => {
-    const provider = createFakeProvider();
-    const result = await run(["All quiet."], { provider: { ...provider, capabilities: undefined as unknown as typeof provider.capabilities } });
-    assert.equal(result.code, EXIT.ok, result.err);
-  });
-});

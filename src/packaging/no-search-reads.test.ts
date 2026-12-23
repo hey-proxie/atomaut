@@ -84,7 +84,7 @@ const COVERED = [
   "work-gate.ts", "queue-table.ts", "work-tick.ts",
   "wake.ts", "row-file.ts",
   "ready-label-audit.ts", "untiered-ready-rows.ts", "board-snapshot.ts", "board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts", "dora.ts",
-  "org-retro.ts", "provider-low-confidence.ts", "messaging/watch.ts", "trace/haiku-tier-report.ts",
+  "org-retro.ts", "provider-low-confidence.ts", "messaging/watch.ts", "messaging/gh-reader.ts", "trace/haiku-tier-report.ts",
   ...readdirSync(join(SRC, "work-gate"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `work-gate/${f}`),
   ...readdirSync(join(SRC, "row-claim"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `row-claim/${f}`),
   ...readdirSync(join(SRC, "ticket-port"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => `ticket-port/${f}`),
@@ -238,7 +238,7 @@ test("a label with MORE rows than one page of the connection is NOT answered fro
  * The files that read rows outside the gate, other than `wake.ts` and `row-file.ts`. `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not here.
  */
 const TWELVE = ["ready-label-audit.ts", "untiered-ready-rows.ts", "board-snapshot.ts", "board-data.ts", "close-rows-sweep.ts", "close-rows-for-merged-pr.ts", "hand-fix-ledger.ts",
-  "dora.ts", "org-retro.ts", "provider-low-confidence.ts", "messaging/watch.ts", "trace/haiku-tier-report.ts"];
+  "dora.ts", "org-retro.ts", "provider-low-confidence.ts", "messaging/gh-reader.ts", "trace/haiku-tier-report.ts"];
 
 /**
  * A file reads through the connection readers when it imports them, or when it asks the code host's rows, whose reads by label and by window are those readers.
