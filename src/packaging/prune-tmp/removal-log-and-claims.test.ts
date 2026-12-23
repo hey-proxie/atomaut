@@ -10,7 +10,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { homeProjectDeclaration } from "../../project-config.ts";
-import { age, DEAD_SESSION, makeRoot, pruneTmp, rootWithDeadScratchpad, scratchpad } from "./prune-tmp-fixture.ts";
+import { age, DEAD_SESSION, makeRoot, pruneTmp, rootWithDeadScratchpad, scratchpad } from "../fixtures/prune-tmp-fixture.ts";
 
 afterEach(() => forgetActivation());
 

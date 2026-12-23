@@ -1448,6 +1448,15 @@ export function failingRunStartedAt(blocking: any[]): string | null {
 }
 
 /**
+ * When the newest failing run among a pull request's blocking checks started, or null when none carries a time. PURE.
+ * @param pr the pull request, with its status checks
+ * @param required the required checks, or null when they were not read
+ */
+export function redStartedAt(pr: any, required: string[] | null): string | null {
+  return failingRunStartedAt(blockingChecks(newestPerName(pr?.statusCheckRollup ?? []), required));
+}
+
+/**
  * The one sentence of fact. Three unknowns stay UNKNOWN rather than collapsing to "has not moved": absence
  * of a start time or of a tip is not evidence that `main` stood still.
  * @param startedAt when the failing run started, or null when no check carried one
