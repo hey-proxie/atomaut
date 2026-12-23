@@ -104,7 +104,6 @@ function droppedText(dropped: readonly TicketComment[], url: string): string {
     : `\n\n${dropped.length} earlier comments, from ${dropped[0].createdAt} to ${dropped.at(-1)!.createdAt}, are left out of this brief to keep it short: read them at ${url}.`;
 }
 
-
 /**
  * What the plan or the pull request body must say of the comments. PURE.
  * @param audience who the section is for
