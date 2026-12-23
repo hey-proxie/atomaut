@@ -46,7 +46,7 @@ export function machineDeps(home: string, services: ServiceDeps): OnboardDeps {
 function processDeps(home: string) {
   return {
     env: process.env, home, platform: process.platform, arch: process.arch, interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
-    ask, askHidden, exec: realExec, catalog: defaultCatalog, loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), pluginDeps),
+    ask, askHidden, exec: realExec, catalog: defaultCatalog, loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), { deps: pluginDeps }),
   } satisfies Partial<OnboardDeps>;
 }
 

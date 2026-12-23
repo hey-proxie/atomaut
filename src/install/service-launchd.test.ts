@@ -148,10 +148,10 @@ test("a bootout that fails for another reason stops the registration, saying whi
 test("`atomaut start instance` run twice in a row exits 0 both times: registers, then restarts what it just registered", async () => {
   const { services, calls, plist } = mac({ lag: 1 });
   const out = { log: () => {}, error: (line: string) => assert.fail(line) };
-  assert.equal(await main(["start", "instance"], services, out), 0);
+  assert.equal(await main(["start", "instance"], services, { out }), 0);
   assert.deepEqual(verbs(calls), ["enable", "print", "bootstrap"]);
   calls.length = 0;
-  assert.equal(await main(["start", "instance"], services, out), 0);
+  assert.equal(await main(["start", "instance"], services, { out }), 0);
   assert.deepEqual(calls, [`launchctl enable ${TARGET}`, `launchctl print ${TARGET}`, `launchctl kickstart -k ${TARGET}`]);
   assert.ok(plist.endsWith(`${LABEL}.plist`));
 });
@@ -159,7 +159,7 @@ test("`atomaut start instance` run twice in a row exits 0 both times: registers,
 test("`atomaut start instance` after the plist changed replaces the loaded service and exits 0", async () => {
   const { services, files, plist } = mac({ loaded: true, lag: 2 });
   files.set(plist, "an older plist");
-  assert.equal(await main(["start", "instance"], services, { log: () => {}, error: (line: string) => assert.fail(line) }), 0);
+  assert.equal(await main(["start", "instance"], services, { out: { log: () => {}, error: (line: string) => assert.fail(line) } }), 0);
 });
 
 test("update's restart of a loaded service is a kickstart with -k and writes no plist", () => {

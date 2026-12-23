@@ -77,7 +77,7 @@ export function recordEmergencyPriority<Ignored extends { number: number; actor:
 export function recordTickFailures({ trunkRed, keyedTrunkReds, prs, stateDir, now, ownerOf, homeRepo, home = homedir(), say = sayOnStderr }: { trunkRed: TrunkReading; keyedTrunkReds: { repo: string | undefined; red: TrunkReading; }[]; prs: any[]; stateDir: string; now: number; ownerOf: Parameters<typeof unresolvedOwnerEvents>[1]; homeRepo: string; home?: string; say?: (line: string) => void; }): void {
   const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
   const trunk = readMainRedReadings({ episodesPath: mainRedEpisodesPath(logPath), readings: [{ repo: homeRepo, red: trunkRed }, ...keyedTrunkReds] });
-  const written = recordFailures({ logPath, events: [...trunk.events, ...unresolvedOwnerEvents(prs, ownerOf, homeRepo)], now });
+  const written = recordFailures({ logPath, events: [...trunk.events, ...unresolvedOwnerEvents(prs, ownerOf, { homeRepo: homeRepo })], now });
   if (written.refused === null) trunk.commit();
   recordHandReroutes({ logPath, markerPath: `${logPath}-hand-read`, now });
   runMessagingAudit({ home, logPath, stateDir, now, say });

@@ -170,7 +170,7 @@ testEach("#1311 (fork): a fork pull request is started READ-ONLY: codex sandboxe
   { name: "same repository, undeclared human: read-only too, the same as a fork", number: 7101, crossRepository: false, login: "mallory-human" },
 ], (scenario) => {
   const scene = world();
-  const out = deliver([reviewOrderFor(pullRequest(scenario.number, { crossRepository: scenario.crossRepository, login: scenario.login }))], agents({}), ROSTER, scene.deps);
+  const out = deliver([reviewOrderFor(pullRequest(scenario.number, { crossRepository: scenario.crossRepository, login: scenario.login }))], { agents: agents({}), roster: ROSTER }, scene.deps);
   assert.equal(out.sent.length, 1, `started; refused: ${JSON.stringify(out.refused)}`);
   assertOutsideStart(scene, `reviewer-${scenario.number}`, scenario.number);
 });
@@ -189,7 +189,7 @@ function assertOutsideStart(scene: ReturnType<typeof world>, session: string, pr
     assert.ok(!envNames(pane).includes(name), `${name} must not reach a read-only reviewer`);
   }
   const start = callWith(scene.h, "agent start");
-  const invocation = spawnInvocation({ cause: "draft-awaiting-verdict" }, session, "wB:p1", {});
+  const invocation = spawnInvocation({ cause: "draft-awaiting-verdict" }, session, { pane: "wB:p1", override: {} });
   assert.ok(!("refusal" in invocation));
   assert.deepEqual(start, outsideReviewArgs(invocation.args), "started with the read-only args of the same invocation");
   assert.ok(start.includes('sandbox_mode="read-only"'), start.join(" "));
@@ -269,13 +269,13 @@ function fakeCheckout(events: Events = []) {
 
 test("#1311 (inside): a declared author in the org's own repository is started EXACTLY as before -- the spawn args are the invocation's, byte for byte", () => {
   const scene = world();
-  const out = deliver([reviewOrderFor(pullRequest(7102, { crossRepository: false, login: "worker-1" }))], agents({}), ROSTER, scene.deps);
+  const out = deliver([reviewOrderFor(pullRequest(7102, { crossRepository: false, login: "worker-1" }))], { agents: agents({}), roster: ROSTER }, scene.deps);
   assert.equal(out.sent.length, 1, `started; refused: ${JSON.stringify(out.refused)}`);
   const pane = callWith(scene.h, "workspace create");
   assert.deepEqual(envNames(pane), ["DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "ATOMAUT_GH_ROLE", "A11Y_REVIEWER_SESSION", "npm_config_cache", "A11Y_APP_TOKEN_DIR"],
     "the reviewer's own account and its two caches: npm's, and since agent-org#1342 the App token's");
   assert.equal(envValue(pane, "GH_CONFIG_DIR"), REVIEWER_GH_CONFIG_DIR);
-  const expected = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", "wB:p1", {});
+  const expected = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", { pane: "wB:p1", override: {} });
   assert.ok(!("refusal" in expected));
   assert.deepEqual(callWith(scene.h, "agent start"), expected.args, "INSIDE spawn args are the invocation's own, unchanged");
   assert.ok(callWith(scene.h, "agent start").includes('sandbox_mode="workspace-write"'), "the inside profile keeps its own sandbox");
@@ -289,8 +289,8 @@ test("#1311 (inside): a declared author in the org's own repository is started E
 });
 
 test("a codex spawn with a claimed tree is the ENGINEER: danger-full-access, the measured posture that commits and pushes; a spawn with no claim -- the reviewer -- keeps its workspace-write bytes (PR review, 2026-12-06)", () => {
-  const reviewer = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", "wB:p1", {});
-  const engineer = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", "wB:p1", {}, null, "/clone/wt");
+  const reviewer = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", { pane: "wB:p1", override: {} });
+  const engineer = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", { pane: "wB:p1", override: {}, tier: null, claimedWorktree: "/clone/wt" });
   assert.ok(!("refusal" in reviewer) && !("refusal" in engineer));
   assert.ok(reviewer.args.join(" ").includes('sandbox_mode="workspace-write"'), "no claimed tree: today's bytes, byte for byte -- the reviewer reads and never commits");
   assert.ok(engineer.args.join(" ").includes('sandbox_mode="danger-full-access"'), "the claimed tree marks the engineer: workspace-write cannot git add ANYWHERE on codex-cli 0.163.0, writable_roots included (measured 2026-12-06, see agentArgs's codex branch)");
@@ -300,7 +300,7 @@ test("a codex spawn with a claimed tree is the ENGINEER: danger-full-access, the
 test("#1311: an order that does not say its trust is refused, and no checkout or pane is made for it", () => {
   const scene = world();
   const bare = { session: "reviewer-7105", cause: "draft-awaiting-verdict", causeKey: "reviewer-7105/draft-awaiting-verdict/pr-7105/abc", prompt: "Review #7105." };
-  const out = deliver([bare as Order], agents({}), ROSTER, scene.deps);
+  const out = deliver([bare as Order], { agents: agents({}), roster: ROSTER }, scene.deps);
   assert.deepEqual(out.sent, []);
   assert.match(out.refused[0], /does not say whether its pull request is inside the org/);
   assert.equal(scene.h.said("workspace create").length, 0);
@@ -309,14 +309,12 @@ test("#1311: an order that does not say its trust is refused, and no checkout or
 
 test("#1311: a LIVE reviewer keeps the trust it was started with: an outside pull request is not sent to an inside reviewer, and the reverse", () => {
   const scene = world();
-  const inside = deliver([reviewOrderFor(pullRequest(7103, { crossRepository: false, login: "mallory-human" }))], agents({ "reviewer-7103": "idle" }), ROSTER,
-    { ...scene.deps, registry: () => ({ "reviewer-7103": { spawnedAt: 1 } }) });
+  const inside = deliver([reviewOrderFor(pullRequest(7103, { crossRepository: false, login: "mallory-human" }))], { agents: agents({ "reviewer-7103": "idle" }), roster: ROSTER }, { ...scene.deps, registry: () => ({ "reviewer-7103": { spawnedAt: 1 } }) });
   assert.deepEqual(inside.sent, []);
   assert.match(inside.refused[0], /was started inside the org, and this pull request is outside: not sent/);
   assert.equal(scene.h.said("agent prompt").length, 0, "no prompt carries an outside pull request into the inside pane");
 
-  const reverse = deliver([reviewOrderFor(pullRequest(7104, { crossRepository: false, login: "worker-1" }))], agents({ "reviewer-7104": "idle" }), ROSTER,
-    { ...scene.deps, registry: () => ({ "reviewer-7104": { spawnedAt: 1, trust: OUTSIDE } }) });
+  const reverse = deliver([reviewOrderFor(pullRequest(7104, { crossRepository: false, login: "worker-1" }))], { agents: agents({ "reviewer-7104": "idle" }), roster: ROSTER }, { ...scene.deps, registry: () => ({ "reviewer-7104": { spawnedAt: 1, trust: OUTSIDE } }) });
   assert.deepEqual(reverse.sent, []);
   assert.match(reverse.refused[0], /was started outside the org, and this pull request is inside: not sent/);
 });

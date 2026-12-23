@@ -58,13 +58,13 @@ export const LOCKFILE = "pnpm-lock.yaml";
  * `before` is read before the checkout, since afterwards HEAD is the new commit and the old one is the only way to ask what the move changed.
  * The install runs before the build, because the build compiles against `node_modules`.
  * @param root the primary checkout to move
- * @param run runs a git command in `root` and returns its output
- * @param runAt runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
- * @param changed the paths a range touched
+ * @param options the git runner, the tool runner and the reader of the paths a range touched, each defaulted
+ * @param options.run runs a git command in `root` and returns its output
+ * @param options.runAt runs `argv` (its first element names the tool, always `pnpm`) in `root`; throws on a non-zero exit
+ * @param options.changed the paths a range touched
  */
-export function updatePrimary(root: string, run: (args: string[]) => string = (args) =>
-  execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt: (root: string, argv: string[]) => void = runTool,
-changed: (range: string[], pathspec: string[]) => string[] = (range, pathspec) => changedFiles(range, { repoRoot: root, pathspec })) {
+export function updatePrimary(root: string, options: { run?: (args: string[]) => string; runAt?: (root: string, argv: string[]) => void; changed?: (range: string[], pathspec: string[]) => string[]; } = {}) {
+  const { run = (args: string[]) => execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt = runTool, changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: root, pathspec }) } = options;
   projectRootOrRefuse(root, "`primary:update` (the primary checkout)");
   refuseWhenNotPrimary(root);
   const { before, sha } = detachAtOriginMain(run);

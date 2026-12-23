@@ -74,7 +74,7 @@ export type ReadBoard = Readonly<{
 }> & TrackerReads;
 
 /** How an answer is made: the route table of the thread that answers, by method, path, body and query. */
-export type Api = (method: string, path: string, body: Json, query: URLSearchParams) => Promise<[number, unknown]>;
+export type Api = (method: string, path: string, given: Readonly<{ body: Json; query?: URLSearchParams }>) => Promise<[number, unknown]>;
 
 /**
  * Answers one request as the instance does on either thread: a request from another host or origin is refused, one without the key is a 401, and a route that throws is a 400 with
@@ -98,7 +98,7 @@ function deniedAnswer(request: IncomingMessage, port: number, key: string): Read
 async function answerRoute(request: IncomingMessage, response: ServerResponse, { port, api }: Readonly<{ port: number; api: Api }>): Promise<void> {
   const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
   try {
-    const [status, value] = await api(request.method ?? "GET", url.pathname, await bodyOf(request), url.searchParams);
+    const [status, value] = await api(request.method ?? "GET", url.pathname, { body: await bodyOf(request), query: url.searchParams });
     sendJsonFor(request, response, { status, value });
   } catch (err) {
     sendJson(response, 400, { error: String((err as Error)?.message ?? err) });

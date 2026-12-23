@@ -47,7 +47,7 @@ const callsOf = (client: Client): LinearCalls => ({
   query: (text, variables) => query(client, text, variables),
   issue: (identifier, fields) => issue(client, identifier, fields),
   create: (creation) => createOnce(client, creation),
-  setState: (identifier, id, stateId, state) => setState(client, { identifier, id, stateId, state }),
+  setState: (identifier, id, { stateId, state }) => setState(client, { identifier, id, stateId, state }),
   noSuchTicket,
 });
 

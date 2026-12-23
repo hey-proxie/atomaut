@@ -297,7 +297,7 @@ test("A11-492: the requeue is a pure step: a live run is stopped where it was, a
   const withSession = { ...live, entries: live.entries.map((each) => ({ ...each, session: "s-old" })) };
   const fresh = find(requeueFreshPlanner(withSession, KEY, { copies: ["/p/a.md"], refusal: "why", at: 900 }), KEY)!;
   assert.deepEqual([fresh.phase, fresh.queuedAt, fresh.session, fresh.workspace, fresh.previousPlan, fresh.planRefused, fresh.fallbacks], ["queued", 900, undefined, undefined, ["/p/a.md"], "why", ["fresh-planner"]]);
-  const ended = finish({ ...live, entries: live.entries.map((each) => ({ ...each, batch: "b0-0" })) }, KEY, { kind: "needs-human", reason: "why" }, 500);
+  const ended = finish({ ...live, entries: live.entries.map((each) => ({ ...each, batch: "b0-0" })) }, KEY, { outcome: { kind: "needs-human", reason: "why" }, now: 500 });
   const retried = find(requeueFreshPlanner(ended, KEY, { copies: [], refusal: "why", at: 900 }), KEY)!;
   assert.deepEqual([retried.phase, retried.batch, retried.outcome, retried.fallbacks], ["queued", undefined, undefined, ["fresh-planner"]], "a batch member is planned alone");
   const spent = { ...live, entries: live.entries.map((each) => ({ ...each, fallbacks: ["fresh-planner" as const] })) };

@@ -57,10 +57,11 @@ const open = (page: Page, name: string) => page.getByRole("button", { name: new 
  * Opens a concern's card and presses the control that asks first, to reach the dialog of `heading`.
  * @param page the Plugins page
  * @param concern the concern whose card is opened, such as Publisher
- * @param control the control that asks first
- * @param heading the heading of the dialog it reaches
+ * @param options the control that asks first, and the heading of the dialog it reaches
+ * @param options.control the control that asks first
+ * @param options.heading the heading of the dialog it reaches
  */
-async function askedBy(page: Page, concern: string, control: ReturnType<Page["getByRole"]>, heading: string) {
+async function askedBy(page: Page, concern: string, { control, heading }: { control: ReturnType<Page["getByRole"]>; heading: string }) {
   await ready(page);
   await open(page, concern);
   await control.click();
@@ -106,11 +107,11 @@ const BOARDS: readonly Board[] = [
   },
   {
     name: "AtomautPluginsConfirm", file: "confirm",
-    drive: (page) => askedBy(page, "Publisher", page.getByRole("button", { name: "Uninstall slack" }), "Uninstall slack?"),
+    drive: (page) => askedBy(page, "Publisher", { control: page.getByRole("button", { name: "Uninstall slack" }), heading: "Uninstall slack?" }),
   },
   {
     name: "AtomautPluginsReplace", file: "replace",
-    drive: (page) => askedBy(page, "Exposure", page.getByRole("radio", { name: /^local/ }), "Switch the exposure to another plugin?"),
+    drive: (page) => askedBy(page, "Exposure", { control: page.getByRole("radio", { name: /^local/ }), heading: "Switch the exposure to another plugin?" }),
   },
   {
     name: "AtomautPluginsApplied", file: "applied",

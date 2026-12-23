@@ -217,7 +217,7 @@ async function updateFromCommandLine(): Promise<void> {
   const restartable = await longRunningUnits();
   const holders = await installedProgramHolders();
   const installer = recordingInstaller(root, run);
-  console.log(updateTool(root, run, homeHostConfig().toolVersion, (tag) => programsLostByMove({ tag, holders, root, run }), installer.installDeps));
+  console.log(updateTool(root, { run: run, toolVersion: homeHostConfig().toolVersion, lostByMove: (tag) => programsLostByMove({ tag, holders, root, run }), installDeps: installer.installDeps }));
   if (installer.state.installed || run(["rev-parse", "HEAD"]).trim() !== before) restartLongRunning(restartable);
 }
 
@@ -245,14 +245,17 @@ function recordingInstaller(root: string, run: (args: string[]) => string): { in
  * the remote moved is the remote's word and this clone has no tag of its own to protect.
  * The dependencies are installed BEFORE the checkout moves, and when it is already at the release too: what the new tree imports must be there before the new tree is.
  * @param [root] the tool's checkout; the one holding this file when left to default
- * @param [run] git, run in `root`
- * @param [toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
- * @param [lostByMove] what moving to `tag` would take from the installed units; none by default, so a caller that cannot read them moves as before
- * @param [installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
+ * @param [options] git, the release to hold the host at, what the move would take from the installed units, and the install; each defaulted
+ * @param [options.run] git, run in `root`
+ * @param [options.toolVersion] `"latest"`, or the release tag to hold the host at (`host.json`)
+ * @param [options.lostByMove] what moving to `tag` would take from the installed units; none by default, so a caller that cannot read them moves as before
+ * @param [options.installDeps] puts the dependencies `tag` declares into `node_modules` BEFORE the checkout moves; nothing by default, so a caller that cannot install moves as before
  * @returns
  */
-export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), run: (args: string[]) => string = gitIn(root), toolVersion: string = LATEST,
-  lostByMove: (tag: string) => LostPrograms[] = () => [], installDeps: (tag: string) => DependencyInstall = () => ({ state: "current" })): string {
+export function updateTool(root: string = gitIn(HERE)(["rev-parse", "--show-toplevel"]).trim(), options: {
+  run?: (args: string[]) => string; toolVersion?: string; lostByMove?: (tag: string) => LostPrograms[]; installDeps?: (tag: string) => DependencyInstall;
+} = {}): string {
+  const { run = gitIn(root), toolVersion = LATEST, lostByMove = () => [], installDeps = () => ({ state: "current" }) } = options;
   const tag = releaseToMove(root, run, toolVersion);
   const lost = lostByMove(tag);
   if (lost.length > 0) return heldRefusal(tag, run(["rev-parse", "HEAD"]).trim(), lost);

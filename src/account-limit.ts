@@ -31,6 +31,9 @@ export { pausedNow, accountLimitFlag, pauseRefusal } from "./ticket-mode/seat-pr
 /** One line per entering or leaving: the record the chairman's line is written from. */
 export const ACCOUNT_LIMIT_LOG = "account-limit.ndjson";
 export type LimitEvent = { kind: "enter" | "leave"; account: string; at: number; limitedUntil: number; seenOn: string; text: string; line: string; };
+type AccountLimitTick = { say: (line: string) => void; dir?: string; account?: string; };
+type NextLimitOptions = { now: number; account?: string; };
+type LimitStep = { next: AccountLimit | undefined; events: LimitEvent[]; };
 
 /**
  * The tick's part: the record is moved to what {@link nextLimit} holds, and each entering or leaving is said (`say`) and appended to the log, once.
@@ -38,16 +41,17 @@ export type LimitEvent = { kind: "enter" | "leave"; account: string; at: number;
  * cannot be read is written over only by a limit seen now; with none seen, the file is left as it is and the pause holds.
  * @param seen the limit a Claude session shows now, or `null` when none does
  * @param now the instant, in milliseconds, the tick is judged at
- * @param say receives the one line said for each entering or leaving
- * @param dir the state directory holding the record and its log
- * @param account the home directory whose record is read and written
+ * @param options what the tick says, and the state directory and home directory it reads and writes
+ * @param options.say receives the one line said for each entering or leaving
+ * @param options.dir the state directory holding the record and its log
+ * @param options.account the home directory whose record is read and written
  */
-export function tickAccountLimit(seen: AccountLimit | null, now: number, say: (line: string) => void, dir: string = REVIEWER_STATE_DIR,
-  account: string = homedir()): AccountLimit | null {
+export function tickAccountLimit(seen: AccountLimit | null, now: number, options: AccountLimitTick): AccountLimit | null {
+  const { say, dir = REVIEWER_STATE_DIR, account = homedir() } = options;
   const path = join(dir, ACCOUNT_LIMIT_FILE);
   const limits = readAccountLimits(path);
   const held = limits?.[account];
-  const { next, events } = nextLimit(held, seen, now, account);
+  const { next, events } = nextLimit(held, seen, { now, account });
   if (limits === null && next === undefined) return UNREADABLE_PAUSE;
   if (JSON.stringify(next) !== JSON.stringify(held)) writeAccountPause({ path, limits, account, next });
   logAndSayEvents(events, dir, say);
@@ -98,11 +102,12 @@ export function writeAccountLimits(path: string, limits: AccountLimits): void {
  * A limit whose reset has passed is no limit, so a session still showing the old message is not a new pause.
  * @param prev the record held for the account, or `undefined`
  * @param seen the limit a Claude session shows now, or `null`
- * @param now the instant, in milliseconds, the transition is judged at
- * @param account the account the record is for
+ * @param options the instant and the account the transition is judged for
+ * @param options.now the instant, in milliseconds, the transition is judged at
+ * @param options.account the account the record is for
  */
-export function nextLimit(prev: AccountLimit | undefined, seen: AccountLimit | null, now: number, account: string = homedir()):
-  { next: AccountLimit | undefined; events: LimitEvent[]; } {
+export function nextLimit(prev: AccountLimit | undefined, seen: AccountLimit | null, options: NextLimitOptions): LimitStep {
+  const { now, account = homedir() } = options;
   const holding = prev !== undefined && prev.limitedUntil > now;
   const live = seen !== null && seen.limitedUntil > now ? seen : null;
   if (live !== null) {

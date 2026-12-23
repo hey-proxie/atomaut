@@ -87,7 +87,7 @@ function spawnRefusedClaim(dir: string) {
   const herdr = fakeHerdr(host.events);
   const paths = sparePathsFrom(join(dir, "wake-ledger"));
   const recorded: string[] = [];
-  const got = deliver([ORDER], NOBODY, [ROLE], { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
+  const got = deliver([ORDER], { agents: NOBODY, roster: [ROLE] }, { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
     registerSpawn: (role: string) => registerSpawn(paths, role), record: (k: string) => { recorded.push(k); } });
   return { host, herdr, paths, recorded, got };
 }
@@ -118,7 +118,7 @@ function assertReusedTree({ name, over, moved }: { name: string; over: Parameter
 
 function spawn(host: ReturnType<typeof fakeHost>, herdr: ReturnType<typeof fakeHerdr>,
   extra: { registered?: string[]; recorded?: string[] } = {}) {
-  return deliver([ORDER], NOBODY, [ROLE], {
+  return deliver([ORDER], { agents: NOBODY, roster: [ROLE] }, {
     run: herdr.run,
     claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
     registerSpawn: (role: string) => { extra.registered?.push(role); },
@@ -330,7 +330,7 @@ test("#2405 an EXISTING role worktree is reused, and brought to origin/main only
 
 test("#2405 with no claimer a spawn is the pre-#2405 one: nothing claimed, no --cwd -- the seam is what turns it on", () => {
   const herdr = fakeHerdr([]);
-  const got = deliver([ORDER], NOBODY, [ROLE], { run: herdr.run });
+  const got = deliver([ORDER], { agents: NOBODY, roster: [ROLE] }, { run: herdr.run });
   assert.deepEqual(got.sent, [`${ROLE} <- ${ORDER.causeKey} (STARTED sonnet/high)`]);
   assert.doesNotMatch(herdr.said("workspace create")[0], /--cwd/);
 });
@@ -338,8 +338,7 @@ test("#2405 with no claimer a spawn is the pre-#2405 one: nothing claimed, no --
 test("#2405 an order whose row cannot be read opens no pane", () => {
   const host = fakeHost();
   const herdr = fakeHerdr(host.events);
-  const got = deliver([{ ...ORDER, causeKey: "engineers/ready-row-unclaimed/none" }], NOBODY, [ROLE],
-    { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }) });
+  const got = deliver([{ ...ORDER, causeKey: "engineers/ready-row-unclaimed/none" }], { agents: NOBODY, roster: [ROLE] }, { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }) });
   assert.match(got.refused.join("\n"), /cannot tell which row/);
   assert.deepEqual(herdr.calls, []);
 });
@@ -367,14 +366,14 @@ const KEYED_ROLE = "worker-agent-org-481";
 const CLONE = "/clones/agent-org";
 
 test("#4685 (a) ACCEPTANCE: with every roster address held, an agent-org#481 order is given a spare named for the KEYED row", () => {
-  const got = spawnableRole(KEYED, heldBy(STANDING), STANDING);
+  const got = spawnableRole(KEYED, heldBy(STANDING), { roster: STANDING });
   assert.deepEqual(got, { role: KEYED_ROLE });
   assert.equal(ATOMAUT_REPO, "a11ign/agent-org", "the fixture reads the declaration it claims to: the key IS declared");
   assert.deepEqual(rowRefOfOrder(KEYED), { key: "agent-org", number: 481 });
 });
 
 test("#4685 (b) the first tracker's order still yields the same spare name it always did", () => {
-  assert.deepEqual(spawnableRole(PRIMARY_ORDER, heldBy(STANDING), STANDING), { role: "worker-4568" });
+  assert.deepEqual(spawnableRole(PRIMARY_ORDER, heldBy(STANDING), { roster: STANDING }), { role: "worker-4568" });
   assert.equal(spareLabelForRow({ row: 4568 }), "worker-4568");
   assert.deepEqual(rowRefOfOrder(PRIMARY_ORDER), { key: "", number: 4568 });
 });
@@ -424,7 +423,7 @@ test("#4685 an order naming a key the project does not declare is refused by nam
   const why = check({ causeKey: "engineers/ready-row-unclaimed/nowhere#481" });
   assert.match(String(why), /declares no tracker with that key/);
   assert.deepEqual(host.rowsWorld.calls, [], "nothing was asked of any repository");
-  const named = spawnableRole({ ...KEYED, causeKey: "engineers/ready-row-unclaimed/nowhere#481" }, heldBy(STANDING), STANDING);
+  const named = spawnableRole({ ...KEYED, causeKey: "engineers/ready-row-unclaimed/nowhere#481" }, heldBy(STANDING), { roster: STANDING });
   assert.match((named as { refusal: string }).refusal, /names no row a spare could be named for/);
 });
 
@@ -443,7 +442,7 @@ test("#4685 SPAWN: a keyed row is claimed from ITS clone with --tracker, in a ke
   const host = fakeHost({ rowDir: KEYED_DIR });
   const herdr = fakeHerdr(host.events);
   const registered: string[] = [];
-  const got = deliver([KEYED], heldBy([ROLE]), [ROLE], { run: herdr.run,
+  const got = deliver([KEYED], { agents: heldBy([ROLE]), roster: [ROLE] }, { run: herdr.run,
     claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW, cloneOf: (key) => (key === "agent-org" ? { clone: CLONE } : { refusal: `no clone for ${key}` }) }),
     registerSpawn: (role: string) => { registered.push(role); }, record: () => {} });
 
@@ -469,7 +468,7 @@ test("#4685 SPAWN: a keyed row is claimed from ITS clone with --tracker, in a ke
 test("#4685 SPAWN: a keyed row with no clone on the host is refused by name, before any claim is made", () => {
   const host = fakeHost({ rowDir: KEYED_DIR });
   const herdr = fakeHerdr(host.events);
-  const got = deliver([KEYED], heldBy([ROLE]), [ROLE], { run: herdr.run,
+  const got = deliver([KEYED], { agents: heldBy([ROLE]), roster: [ROLE] }, { run: herdr.run,
     claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW, cloneOf: () => ({ refusal: "host.json names no clone for agent-org" }) }),
     registerSpawn: () => {}, record: () => {} });
   assert.deepEqual(got.sent, []);

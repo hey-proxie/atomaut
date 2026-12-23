@@ -53,7 +53,7 @@ async function openWriterRun(ctx: PoolContext, queued: WriterRun): Promise<void>
   const checkRun = isCheckRun(queued.mode);
   if (ctx.settings.writer === null && !checkRun) throw new Error("this machine names no tickets.writer");
   const { place, tail } = await writeWriterFiles(ctx, { queued, writer: ctx.settings.writer, checkRun });
-  const opened = await startAgent(ctx, place, checkRun ? checkRunEnv(ctx) : {}, tail, checkRun ? "the After-merge check run" : "the new-ticket run");
+  const opened = await startAgent(ctx, place, { env: checkRun ? checkRunEnv(ctx) : {}, tail, what: checkRun ? "the After-merge check run" : "the new-ticket run" });
   await markWriterOpened({ ctx, queued, place, opened });
 }
 
@@ -140,7 +140,7 @@ async function startPublishRun(ctx: PoolContext, queued: PublishRun): Promise<vo
 
 async function openPublishRun(ctx: PoolContext, queued: PublishRun): Promise<void> {
   const { place, tail } = writePublishRun(ctx, queued);
-  const { workspace, pane } = await startAgent(ctx, place, {}, tail, "the publish run");
+  const { workspace, pane } = await startAgent(ctx, place, { env: {}, tail, what: "the publish run" });
   update(ctx, (queue) => markPublishRunning(queue, workspace, pane));
   await settleStart(ctx, place);
 }

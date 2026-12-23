@@ -37,10 +37,10 @@ test("a set $ATOMAUT_HOST is the file it names, and an unreadable one is refused
 });
 
 test("A11-149: tickets.instance names this instance, and defaults to the machine's host name with the characters a claim may not hold made hyphens", () => {
-  assert.equal(parseTicketSettings({ clones, tickets: { instance: "work.mac_1-a" } }, "/home/me").instance, "work.mac_1-a");
-  assert.equal(parseTicketSettings({ clones }, "/home/me", "Anna's MacBook Pro").instance, "Anna-s-MacBook-Pro");
-  assert.equal(parseTicketSettings({ clones }, "/home/me", "x".repeat(60)).instance.length, 40, "a host name is cut to 40 characters");
-  assert.equal(parseTicketSettings({ clones }, "/home/me", "").instance, "machine", "a machine with no host name is named machine");
+  assert.equal(parseTicketSettings({ clones, tickets: { instance: "work.mac_1-a" } }, { home: "/home/me" }).instance, "work.mac_1-a");
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me", machine: "Anna's MacBook Pro" }).instance, "Anna-s-MacBook-Pro");
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me", machine: "x".repeat(60) }).instance.length, 40, "a host name is cut to 40 characters");
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me", machine: "" }).instance, "machine", "a machine with no host name is named machine");
 });
 
 /**
@@ -53,7 +53,7 @@ function assertOneIdPerInstall(first: string, second: string): void {
   assert.match(id, /^[0-9a-f]{8}$/);
   assert.equal(instanceIdOf(first), id, "the same install reads the same id again");
   assert.notEqual(instanceIdOf(second), id, "another install has its own");
-  const settings = parseTicketSettings({ clones, stateDir: first, tickets: { instance: "MacBook" } }, "/home/me");
+  const settings = parseTicketSettings({ clones, stateDir: first, tickets: { instance: "MacBook" } }, { home: "/home/me" });
   assert.equal(claimantOf(settings), `MacBook.${id}`, "the claimant is the name and the id");
 }
 

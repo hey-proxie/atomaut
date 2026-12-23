@@ -12,23 +12,23 @@ const redHead = (row: number, head: string) => JSON.stringify({ kind: "continuat
 test("#5110 DONE-WHEN 1: with the flag, three failing heads move a Haiku start to a fresh Sonnet session, and two do not; off, two do", () => {
   const two = [armLine("worker-1", 1), redHead(1, "a"), redHead(1, "b")].join("\n");
   const three = [two, redHead(1, "c")].join("\n");
-  assert.deepEqual(escalationsNow(two, ["worker-1"], () => null, { on: true }), [], "two failing heads are not three");
-  const moved = escalationsNow(three, ["worker-1"], () => null, { on: true });
+  assert.deepEqual(escalationsNow(two, ["worker-1"], { counts: () => null, haikuDefault: { on: true } }), [], "two failing heads are not three");
+  const moved = escalationsNow(three, ["worker-1"], { counts: () => null, haikuDefault: { on: true } });
   assert.deepEqual(moved.map((e) => [e.row, e.session]), [[1, "worker-1"]]);
   assert.match(moved[0].reason, /failed CI 3 times \(the cap is 3\)/);
-  assert.equal(escalationsNow(two, ["worker-1"], () => null).length, 1, "the control: with the flag off the cap stays 2");
+  assert.equal(escalationsNow(two, ["worker-1"], { counts: () => null }).length, 1, "the control: with the flag off the cap stays 2");
 });
 
 test("#5110 DONE-WHEN 1: with the flag, a refusal moves a Haiku start at once, once per row, and never a Sonnet one", () => {
   const record = armLine("worker-1", 1);
   const refused = () => true;
-  assert.match(escalationsNow(record, ["worker-1"], () => null, { on: true, refused })[0].reason, /refused/);
-  assert.deepEqual(escalationsNow(record, ["worker-1"], () => null, { on: false, refused }), [], "off, a refusal is not evidence");
-  assert.deepEqual(escalationsNow(record, ["worker-1"], () => null, { on: true, refused: () => false }), []);
+  assert.match(escalationsNow(record, ["worker-1"], { counts: () => null, haikuDefault: { on: true, refused } })[0].reason, /refused/);
+  assert.deepEqual(escalationsNow(record, ["worker-1"], { counts: () => null, haikuDefault: { on: false, refused } }), [], "off, a refusal is not evidence");
+  assert.deepEqual(escalationsNow(record, ["worker-1"], { counts: () => null, haikuDefault: { on: true, refused: () => false } }), []);
   const done = [record, JSON.stringify({ kind: "escalation", at: 3, row: 1, session: "worker-1", reason: "x" })].join("\n");
-  assert.deepEqual(escalationsNow(done, ["worker-1"], () => null, { on: true, refused }), [], "once per row");
+  assert.deepEqual(escalationsNow(done, ["worker-1"], { counts: () => null, haikuDefault: { on: true, refused } }), [], "once per row");
   const sonnet = JSON.stringify({ kind: "arm", at: 1, session: "worker-2", row: 2, model: "claude-sonnet-5-5" });
-  assert.deepEqual(escalationsNow(sonnet, ["worker-2"], () => null, { on: true, refused }), []);
+  assert.deepEqual(escalationsNow(sonnet, ["worker-2"], { counts: () => null, haikuDefault: { on: true, refused } }), []);
 });
 
 test("#5110 instanceRefused reads the named session's stop_reason: a refusal is true, an ordinary end is false, and another session's refusal is not this one's", () => {

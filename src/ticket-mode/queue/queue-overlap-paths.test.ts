@@ -18,7 +18,7 @@ test("A11-82: runs that share a path in one repository start in turn: the earlie
   const running = markRunning(markStarting(queue, "A", 2), "A", "w1", "w1:p1");
   assert.deepEqual(nextStarts(running, 0, 14).map((e) => e.ticket.key), ["C", "D"], "with A live, B is held, and the rest start");
   assert.equal(runStatus(running.entries.find((e) => e.ticket.key === "B")!, running.entries), "blocked", "B shows Blocked");
-  const reviewed = finish(running, "A", { kind: "draft-pr", prs: [pr] }, 3);
+  const reviewed = finish(running, "A", { outcome: { kind: "draft-pr", prs: [pr] }, now: 3 });
   const open = { ...reviewed, entries: reviewed.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "open" as const }, pullFiles: { [pr.url]: ["src/pool.ts", "src/queue.ts"] } } : e)) };
   assert.deepEqual(nextStarts(open, 0, 14).map((e) => e.ticket.key), ["C", "D"], "a finished run with a pull request open still holds its path");
   const merged = { ...open, entries: open.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "merged" as const } } : e)) };
@@ -28,7 +28,7 @@ test("A11-82: runs that share a path in one repository start in turn: the earlie
 test("A11-125: a finished run with a pull request whose files are not read yet holds its repository, and holds only its files once they are read", () => {
   const queued = resumeQueue(enqueue(emptyQueue(4), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], choice, 1));
   const queue = recordPaths(queued, new Map([["A", ["app:src/plan.ts"]], ["B", ["app:src/other.ts"]], ["C", ["lib:src/pool.ts"]], ["D", ["app:config/"]]]));
-  const ended = finish(markRunning(markStarting(queue, "A", 2), "A", "w1", "w1:p1"), "A", { kind: "draft-pr", prs: [pr] }, 3);
+  const ended = finish(markRunning(markStarting(queue, "A", 2), "A", "w1", "w1:p1"), "A", { outcome: { kind: "draft-pr", prs: [pr] }, now: 3 });
   const open = (fields: Record<string, unknown>) => ({ ...ended, entries: ended.entries.map((e) => (e.ticket.key === "A" ? { ...e, pullStates: { [pr.url]: "open" as const }, ...fields } : e)) });
   assert.deepEqual(nextStarts(open({}), 0, 14).map((e) => e.ticket.key), ["C"], "unread: B and D share its repository, and wait for the watch");
   assert.equal(runStatus(open({}).entries.find((e) => e.ticket.key === "D")!, open({}).entries), "blocked", "D shows Blocked");
@@ -56,12 +56,12 @@ test("A11-125: Start anyway passes a run's overlap and the record survives a sta
   assert.deepEqual(nextStarts(passed, 0, 14).map((e) => e.ticket.key), ["B"], "it starts now, beside A");
   const started = markRunning(markStarting(passed, "B", 6), "B", "w2", "w2:p2");
   assert.equal(started.entries.find((e) => e.ticket.key === "B")?.overlapOverride?.holder, "A", "a start keeps it");
-  const crashed = finish(started, "B", { kind: "crashed", reason: "x" }, 7);
+  const crashed = finish(started, "B", { outcome: { kind: "crashed", reason: "x" }, now: 7 });
   const retried = retry(crashed, "B", 8);
   assert.equal(retried.entries.find((e) => e.ticket.key === "B")?.overlapOverride, undefined, "a retry starts over: an overlap is checked again, and not passed silently");
-  assert.equal(feedbackRound(readyToMerge({ overlapOverride: { holder: "A", pull: null, path: "src/", at: 5 } }), "A", "f", 9).entries.find((e) => e.ticket.key === "A")?.overlapOverride?.holder,
+  assert.equal(feedbackRound(readyToMerge({ overlapOverride: { holder: "A", pull: null, path: "src/", at: 5 } }), "A", { feedback: "f", now: 9 }).entries.find((e) => e.ticket.key === "A")?.overlapOverride?.holder,
     "A", "a review round keeps it");
-  const reviewing = feedbackRound(readyToMerge(), "A", "f", 9);
+  const reviewing = feedbackRound(readyToMerge(), "A", { feedback: "f", now: 9 });
   assert.equal(reviewing.entries.find((e) => e.ticket.key === "A")?.pullFiles, undefined, "a review round whose files are not read yet");
   const withB = recordPaths(reviewing, new Map([["B", ["app:src/b.ts"]]]));
   assert.ok(nextStarts(resumeQueue(withB), 0, 14).some((e) => e.ticket.key === "B"), "a review round holds no repository until its parent is read: B starts");
@@ -98,12 +98,12 @@ test("A11-82: tickets of one batch whose plans share a path are held against eac
 });
 
 test("A11-82: a queued review round holds its pull requests' paths, so a run that shares one waits for the round, which starts", () => {
-  const queue = recordPaths(feedbackRound(readyToMerge({ paths: ["app:src/a.ts"] }), "A", "f", 9), new Map([["B", ["app:src/a.ts"]]]));
+  const queue = recordPaths(feedbackRound(readyToMerge({ paths: ["app:src/a.ts"] }), "A", { feedback: "f", now: 9 }), new Map([["B", ["app:src/a.ts"]]]));
   assert.deepEqual(nextStarts(resumeQueue(queue), 0, 14).map((e) => e.ticket.key), ["A"], "B, queued first, waits for the round A is");
 });
 
 test("A11-82: a run whose plan is not read yet, or is planning, starts by its own rules: it is not held by a path, and a review round keeps its run's footprint", () => {
-  const queue = feedbackRound(readyToMerge({ paths: ["app:src/a.ts"], plannedRepo: "app", pullFiles: { [pr.url]: ["src/b.ts"] } }), "A", "f", 9);
+  const queue = feedbackRound(readyToMerge({ paths: ["app:src/a.ts"], plannedRepo: "app", pullFiles: { [pr.url]: ["src/b.ts"] } }), "A", { feedback: "f", now: 9 });
   assert.deepEqual([entryOfA(queue).paths, entryOfA(queue).plannedRepo, entryOfA(queue).pullFiles], [["app:src/a.ts"], "app", { [pr.url]: ["src/b.ts"] }], "the round carries the footprint");
   const retried = retry(endedWith({ kind: "needs-human", reason: "x" }, { review: [pr], paths: ["app:src/a.ts"] }), "A", 9);
   assert.deepEqual(entryOfA(retried).paths, ["app:src/a.ts"], "a retried review round keeps its paths");

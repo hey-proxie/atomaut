@@ -74,9 +74,9 @@ test("A11-129: a waiting run that fails or files its tickets is no longer waitin
 
 test("A11-129: a run that ends keeps the terminal it was in once its workspace and pane are cleared, so a link to that terminal can say it ended", () => {
   const started = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1");
-  const ended = finish(started, "A", { kind: "done", reason: "shipped", evidence: [] }, 5).entries[0];
+  const ended = finish(started, "A", { outcome: { kind: "done", reason: "shipped", evidence: [] }, now: 5 }).entries[0];
   assert.deepEqual([ended.workspace, ended.pane, ended.lastTerminal], [undefined, undefined, { workspace: "w1", pane: "w1:p1" }]);
-  const parked = unpark(park(started, "A", { kind: "needs-human", reason: "a question" }, 5), "A").entries[0];
+  const parked = unpark(park(started, "A", { outcome: { kind: "needs-human", reason: "a question" }, now: 5 }), "A").entries[0];
   assert.deepEqual(parked.lastTerminal, { workspace: "w1", pane: "w1:p1" }, "a parked run that is unparked keeps it too");
 });
 

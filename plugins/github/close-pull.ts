@@ -16,7 +16,7 @@ export function closePull(url: string, comment: string, gh: Gh): void {
   const pull = pullAt(url);
   const repo = `${pull.owner}/${pull.repo}`;
   closeOrThrow(repo, pull.number, gh);
-  postComment(repo, pull.number, comment, gh);
+  postComment(repo, pull.number, { comment, gh });
 }
 
 /** Closes pull request `number` of `repo` through `gh`. THROWS, in GitHub's own first line, for a close GitHub refuses. */
@@ -101,10 +101,11 @@ export async function commentOnPullAsync(url: string, comment: string, gh: Async
  * Posts `comment` on the pull request that was just closed. A refusal is left unsaid: the pull request is closed, which is what was asked.
  * @param repo the repository as `owner/name`
  * @param number the number of the pull request that was just closed
- * @param comment the text to post
- * @param gh the `gh` runner the call goes through
+ * @param options the text to post and the runner the call goes through, each named below
+ * @param options.comment the text to post
+ * @param options.gh the `gh` runner the call goes through
  */
-function postComment(repo: string, number: number, comment: string, gh: Gh): void {
+function postComment(repo: string, number: number, { comment, gh }: { comment: string; gh: Gh }): void {
   try {
     gh(commentArgs(repo, number, comment));
   } catch (err) {

@@ -47,14 +47,16 @@ type Taking = Readonly<{ current: () => boolean; ends: () => Map<string, RoundEn
  * The ticket is queued again after this pass has decided, so a pass is asked for and the run starts at once, not at the next interval.
  * @param ctx the pool the run is on
  * @param entry the planning run whose plan is attached
- * @param found the plan the board takes
- * @param found.files the plan's files in its folder
- * @param found.moves the Before-merge lines the plan moves to After merge
- * @param taking what the caller asks of the attach
- * @param taking.current whether the run is still the one whose plan this is
- * @param taking.ends the record of the round that ends with the attach
+ * @param options the plan the board takes and what the caller asks of the attach
+ * @param options.found the plan the board takes
+ * @param options.found.files the plan's files in its folder
+ * @param options.found.moves the Before-merge lines the plan moves to After merge
+ * @param options.taking what the caller asks of the attach
+ * @param options.taking.current whether the run is still the one whose plan this is
+ * @param options.taking.ends the record of the round that ends with the attach
  */
-export async function attachTaken(ctx: PoolContext, entry: Entry, found: Readonly<{ files: string[]; moves: Move[] }>, { current, ends: endsOf }: Taking): Promise<void> {
+export async function attachTaken(ctx: PoolContext, entry: Entry, options: Readonly<{ found: Readonly<{ files: string[]; moves: Move[] }>; taking: Taking }>): Promise<void> {
+  const { found, taking: { current, ends: endsOf } } = options;
   if (!current()) return;
   const moving = { key: entry.ticket.key, moves: found.moves, briefed: entry.briefedAgainst };
   const stamped = found.moves.length === 0 ? moving.briefed : await writeMoves(ctx, moving);
@@ -70,7 +72,7 @@ function finishAttached(ctx: PoolContext, entry: Entry, { moving, stamped, stamp
   const { key } = moving;
   if (entry.workspace) closeWorkspaceLater(ctx, entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
-  update(ctx, (queue) => recordPlanBlockers(planDone(reportedUnread(recordedOf(moving, stamped, stamp)?.(queue) ?? queue, ends, key, ctx.now()), key, { now: ctx.now() }), key, blockers));
+  update(ctx, (queue) => recordPlanBlockers(planDone(reportedUnread(recordedOf(moving, stamped, stamp)?.(queue) ?? queue, { ends, key, at: ctx.now() }), key, { now: ctx.now() }), key, blockers));
   appendOutcomes(ctx, ends);
   ctx.wake.run();
 }

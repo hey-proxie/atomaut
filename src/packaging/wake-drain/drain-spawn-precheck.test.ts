@@ -14,9 +14,9 @@ after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
 test("#2324: a drained role is never SPAWNED INTO either, even when its own process is absent", () => {
-  const got = spawnableRole(ROW_ORDER, NOBODY, DRAINED_ROSTER, STANDING);
+  const got = spawnableRole(ROW_ORDER, NOBODY, { roster: DRAINED_ROSTER, drained: STANDING });
   assert.deepEqual(got, { role: "worker-2131" });
-  assert.deepEqual(spawnableRole(ROW_ORDER, NOBODY, DRAINED_ROSTER), { role: "worker-capture" },
+  assert.deepEqual(spawnableRole(ROW_ORDER, NOBODY, { roster: DRAINED_ROSTER }), { role: "worker-capture" },
     "control: without the drain the first absent role is the standing one, as it always was");
 });
 /**
@@ -62,7 +62,7 @@ function claimWorld({ edge = "OPEN", prFiles = ["packages/agent-org/src/wake.ts"
  */
 const SPAWNING = (claimable: (o: { causeKey: string }) => string | null) => {
   const herdr = recordingHerdr();
-  const got = deliver([ROW_ORDER], NOBODY, ["worker-4"], { run: herdr.run, claimable });
+  const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ["worker-4"] }, { run: herdr.run, claimable });
   return { herdr, got };
 };
 

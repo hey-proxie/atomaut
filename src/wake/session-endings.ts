@@ -206,7 +206,7 @@ function settleOrphan(order: { id: string; session: string; prompt: string; queu
   if (facts === null || facts.open) return null;
   const now = deps.now ?? Date.now();
   const author = authorOf(order.prompt);
-  recordDrop(deps.queuePath, order, { reason: `target has no workspace and its row #${row} is closed` }, { write: deps.write, now });
+  recordDrop(deps.queuePath, order, { reason: `target has no workspace and its row #${row} is closed`, write: deps.write, now });
   return { done: true, said: `DROPPED ${order.id}: "${order.session}" has no workspace and its row #${row} is closed, so order `
     + `${order.id}${author === null ? "" : ` from "${author}"`} (waited ${waitedFor(now - Number(order.queuedAt ?? now))}) has no `
     + "addressee and never will. It is retired with a record (`dropped`, carrying its text), not as a delivery.\n" };
@@ -248,13 +248,13 @@ function reroutedOrder({ order, outcome, gone, deps, now }: { order: Parameters<
     prompt: `${order.prompt}\n\n(Re-addressed by the tick: this was written for "${order.session}", which has ended. `
       + `You hold #${outcome.ref}, which it names.)`, now: Number(order.queuedAt ?? now), write: deps.write });
   recordDrop(deps.queuePath, order, { reason: `target ended; re-addressed to the holder of #${outcome.ref}`,
-    reroutedTo: outcome.to }, { write: deps.write, now });
+    reroutedTo: outcome.to, write: deps.write, now });
   return { done: true, said: `RE-ADDRESSED ${order.id}: ${gone}. #${outcome.ref} is held by live "${outcome.to}", `
     + `so it now waits there as ${entry.id}.\n` };
 }
 
 function droppedForAuthor({ order, outcome, gone, deps, now }: { order: Parameters<typeof settle>[0]; outcome: { author: string; ref: number; }; gone: string; deps: EndedDeps; now: number; }): ReturnType<typeof settle> {
-  recordDrop(deps.queuePath, order, { reason: `target ended; the only live holder of #${outcome.ref} is its own author "${outcome.author}"` }, { write: deps.write, now });
+  recordDrop(deps.queuePath, order, { reason: `target ended; the only live holder of #${outcome.ref} is its own author "${outcome.author}"`, write: deps.write, now });
   return { done: true, said: `DROPPED ${order.id}: ${gone}, and the only live holder of #${outcome.ref} is "${outcome.author}", `
     + "who wrote it. An author is not told what it wrote; it is retired with a record (`dropped`, carrying its text).\n" };
 }
@@ -262,7 +262,7 @@ function droppedForAuthor({ order, outcome, gone, deps, now }: { order: Paramete
 function droppedUnnamed({ order, outcome, gone, deps, now }: { order: Parameters<typeof settle>[0]; outcome: { looked: number[]; }; gone: string; deps: EndedDeps; now: number; }): ReturnType<typeof settle> {
   const named = outcome.looked.length === 0 ? "names no row or pull request"
     : `names ${outcome.looked.map((n) => `#${n}`).join(", ")}, none open and held by a live session`;
-  recordDrop(deps.queuePath, order, { reason: `target ended; the order ${named}` }, { write: deps.write, now });
+  recordDrop(deps.queuePath, order, { reason: `target ended; the order ${named}`, write: deps.write, now });
   return { done: true, said: `DROPPED ${order.id}: ${gone}, and it ${named}. It is retired with a record `
     + "(`dropped`, carrying its text), not as a delivery.\n" };
 }
@@ -351,8 +351,7 @@ export function deliverHandoffs(handoffs: { id: string; session: string; prompt:
     budget = HANDOFF_BATCH_BYTES, unavailable, sleep, contextRoot, checkout, clock, goneSeats, session }: DeliverDeps = {}): { sent: string[]; refused: string[]; settled: string[]; goneSeats: Map<string, string>; ids: string[]; busied: Set<string>; } {
   const batches = handoffBatches(handoffs, { now, budget, roster });
   const landed: string[] = [];
-  const { sent, refused, settled, goneSeats: gone } = deliver(batches, agents, roster,
-    { run, record: (key) => landed.push(key), unavailable, sleep, contextRoot, checkout, clock, goneSeats, session });
+  const { sent, refused, settled, goneSeats: gone } = deliver(batches, { agents, roster }, { run, record: (key) => landed.push(key), unavailable, sleep, contextRoot, checkout, clock, goneSeats, session });
   const delivered = deliveredBatches(batches, landed);
   const ids = delivered.flatMap((b) => b.ids);
   if (queuePath) drop(queuePath, ids);

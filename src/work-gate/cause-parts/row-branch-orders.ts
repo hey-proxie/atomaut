@@ -37,18 +37,21 @@ import { MAX_ROW_ORDERS_PER_TICK, labelsOf, laneOwnerOf, sessionOf } from "../vo
  * owner immediately.
  *
  * @param readyRows the `ready` rows (`readReadyRows`)
- * @param rowBranches `readRowBranches`'s answer. `null` (the default) is "not asked or refused" and emits NOTHING:
+ * @param options the reads the orders are made from; each field is optional
+ * @param options.rowBranches `readRowBranches`'s answer. `null` (the default) is "not asked or refused" and emits NOTHING:
  *        a tick that could not reach `origin` must not invent this condition, and must not report a
  *        false all-clear either -- it simply says nothing new, which is what it did before #2031.
- * @param [openPrs] the open pull requests the tick already
+ * @param options.openPrs the open pull requests the tick already
  *        read (#3010). A branch one of them is on is NOT unshipped, so its order names the PR and `--adopt` instead of
  *        advising "open its pull request". Absent is none, and the order is exactly what #2031 wrote.
- * @param [branchPrs] `readBranchPrs`'s answer (#3892). A row whose branches
+ * @param options.branchPrs `readBranchPrs`'s answer (#3892). A row whose branches
  *        are all closed-unmerged is OFFERED by `rowOrders` and gets no order here: asking `product-manager` to read a branch that was closed on purpose is the dead end this fixes.
  * Rows are walked oldest first, since a queue that hands out its newest rows first starves its oldest, and the number is a row number, so ascending is oldest.
  * Only unclaimed rows are the population: a claimed row already has a session that knows about its own branch, and `claimed-row-amended` is the cause that speaks to a holder. `CLAIM_LABEL` goes with `session:` because `row-claim.ts` writes the two together.
  */
-export function rowBranchOrders(readyRows: any[], rowBranches: { branch: string; head: string; row: number; }[] | null = null, openPrs: { number: number; headRefName?: string; labels?: any[]; }[] = [], branchPrs: { branch: string; number: number; state: string; }[] | null = null): {
+export function rowBranchOrders(readyRows: any[], { rowBranches = null, openPrs = [], branchPrs = null }: {
+    rowBranches?: { branch: string; head: string; row: number; }[] | null; openPrs?: { number: number; headRefName?: string; labels?: any[]; }[]; branchPrs?: { branch: string; number: number; state: string; }[] | null;
+} = {}): {
     session: string; cause: string; subject: string; discriminator: string;
     prompt: string; causeKey: string;
 }[] {

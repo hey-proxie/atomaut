@@ -27,13 +27,13 @@ test("retryRefusal names why a run cannot be retried, and null for one that can"
   const queued = resumeQueue(enqueue(emptyQueue(2), [ticket("A")], choice, 1));
   assert.equal(retryRefusal(entry(queued)), "A is queued, not finished");
   assert.equal(retryRefusal(entry(runningA())), "A is still running, not finished");
-  assert.equal(retryRefusal(entry(finish(runningA(), "A", { kind: "ready-pr", prs: [{ repo: "r", url: "u" }] }, 5))), "A ended with its result, ready-pr: retried, it would only make its pull requests again");
-  assert.equal(retryRefusal(entry(finish(runningA(), "A", { kind: "checked", reason: "x" }, 5))), "A concluded (checked) with nothing more to do");
-  assert.equal(retryRefusal(entry(park(runningA(), "A", wrong, 5))), "A still holds its workspace: close it first", "a wrong-repo run keeps its workspace until it is closed");
-  assert.equal(retryRefusal(entry(finish(runningA(), "A", wrong, 5))), null);
-  assert.equal(retryRefusal(entry(finish(runningA(), "A", { kind: "crashed", reason: "x" }, 5))), null);
+  assert.equal(retryRefusal(entry(finish(runningA(), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "r", url: "u" }] }, now: 5 }))), "A ended with its result, ready-pr: retried, it would only make its pull requests again");
+  assert.equal(retryRefusal(entry(finish(runningA(), "A", { outcome: { kind: "checked", reason: "x" }, now: 5 }))), "A concluded (checked) with nothing more to do");
+  assert.equal(retryRefusal(entry(park(runningA(), "A", { outcome: wrong, now: 5 }))), "A still holds its workspace: close it first", "a wrong-repo run keeps its workspace until it is closed");
+  assert.equal(retryRefusal(entry(finish(runningA(), "A", { outcome: wrong, now: 5 }))), null);
+  assert.equal(retryRefusal(entry(finish(runningA(), "A", { outcome: { kind: "crashed", reason: "x" }, now: 5 }))), null);
 });
 
 test("retry still changes nothing for the runs retryRefusal refuses", () => {
-  for (const queue of [runningA(), park(runningA(), "A", wrong, 5), finish(runningA(), "A", { kind: "checked", reason: "x" }, 5)]) assert.equal(retry(queue, "A", 9), queue);
+  for (const queue of [runningA(), park(runningA(), "A", { outcome: wrong, now: 5 }), finish(runningA(), "A", { outcome: { kind: "checked", reason: "x" }, now: 5 })]) assert.equal(retry(queue, "A", 9), queue);
 });

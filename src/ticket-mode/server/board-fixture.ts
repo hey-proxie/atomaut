@@ -22,8 +22,8 @@ export const KEY = "a".repeat(48);
  * Its pull requests read as ready to merge at their head, since a reviewed outcome alone does not make a run Ready to merge.
  */
 export async function queueFinished(served: ReturnType<typeof board>, outcome: Outcome): Promise<void> {
-  await served.api("GET", "/api/tickets", {});
-  await served.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
+  await served.api("GET", "/api/tickets", { body: {} });
+  await served.api("POST", "/api/queue", { body: { keys: ["NBF-1"], model: "sonnet", effort: "high" } });
   const pullHeads = Object.fromEntries(("prs" in outcome ? outcome.prs : []).map(({ url }) => [url, { head: "h1", approved: true, review: "approved" as const, red: [], pending: [] }]));
   served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, phase: "finished" as const, outcome, pullHeads })) });
 }

@@ -180,7 +180,7 @@ async function openBatch(ctx: PoolContext, batch: readonly Entry[]): Promise<voi
 async function openMembers(ctx: PoolContext, members: readonly Entry[]): Promise<void> {
   const [lead] = members;
   const { folder, dir } = await prepareBatch(ctx, members);
-  const { workspace, pane } = await start(ctx, lead, folder, dir);
+  const { workspace, pane } = await start(ctx, lead, { folder, dir });
   if (stoppedWhileStarting(ctx, lead.ticket.key, workspace)) return;
   updateEach(ctx, members, (queue, key) => markRunning(queue, key, workspace, pane));
   for (const member of members) claimTicket(ctx, member.ticket.key);
@@ -268,7 +268,7 @@ async function replannedRun(ctx: PoolContext, entry: Entry): Promise<Entry> {
 }
 
 function needsHuman(ctx: PoolContext, entry: Entry, reason: string): null {
-  update(ctx, (queue) => finish(queue, entry.ticket.key, { kind: "needs-human", reason }, ctx.now()));
+  update(ctx, (queue) => finish(queue, entry.ticket.key, { outcome: { kind: "needs-human", reason }, now: ctx.now() }));
   return null;
 }
 
@@ -307,7 +307,7 @@ function recordPlan(ctx: PoolContext, keys: readonly string[]): void {
  * @param given.members the runs that share the one pane
  */
 async function openRun({ ctx, entry, folder, dir, resume, members = [entry] }: Readonly<{ ctx: PoolContext; entry: Entry; folder: string; dir: string; resume?: string; members?: readonly Entry[] }>): Promise<boolean> {
-  const { workspace, pane } = await start(ctx, entry, folder, dir, resume);
+  const { workspace, pane } = await start(ctx, entry, { folder, dir, resume });
   if (stoppedWhileStarting(ctx, entry.ticket.key, workspace)) return false;
   updateEach(ctx, members, (queue, key) => markRunning(queue, key, workspace, pane));
   log(`start: ${members.map(({ ticket }) => ticket.key).join(", ")} started in ${workspace}`);
@@ -319,18 +319,20 @@ async function openRun({ ctx, entry, folder, dir, resume, members = [entry] }: R
  * prompt is not the one: the resume prompt of a run started again where it was (A11-279). The worker's shell carries its ticket, its branch and the host file, which `ticket:worktree` reads; a batch's run has no one ticket, and makes no worktree.
  * @param ctx the pool
  * @param entry the run being started
- * @param folder the folder the workspace opens in
- * @param dir the run's directory
- * @param resume the Claude session to resume, when the run has one
- * @param first the prompt Claude starts with, when it is not the run's first prompt
+ * @param options where the run's workspace opens and what Claude is started with
+ * @param options.folder the folder the workspace opens in
+ * @param options.dir the run's directory
+ * @param options.resume the Claude session to resume, when the run has one
+ * @param options.first the prompt Claude starts with, when it is not the run's first prompt
  */
-export async function start(ctx: PoolContext, entry: Entry, folder: string, dir: string, resume?: string, first?: string): Promise<{ workspace: string; pane: string }> {
+export async function start(ctx: PoolContext, entry: Entry, options: Readonly<{ folder: string; dir: string; resume?: string; first?: string }>): Promise<{ workspace: string; pane: string }> {
+  const { folder, dir, resume, first } = options;
   const runId = entry.batch ?? entry.ticket.key;
   const env = withRunTmpMade(ctx, runEnvOf(ctx, entry), runId);
   const { model, effort } = runChoice(ctx, entry);
   const cause = entry.asked ? "asked" : entry.feedback !== undefined ? "feedback" : entry.decisions ? "decisions" : "approved";
   const prompt = first ?? (entry.talk ? talkPrompt(dir) : entry.review === undefined ? firstPrompt(dir) : reviewPrompt(dir, cause));
-  return startAgent(ctx, { ...runPlace(ctx, entry), folder, dir, runId }, env, [prompt, ...workerFlags({ name: runId, model, effort, addDirs: [dir], resume, hostFile: ctx.hostFile })], runId);
+  return startAgent(ctx, { ...runPlace(ctx, entry), folder, dir, runId }, { env, tail: [prompt, ...workerFlags({ name: runId, model, effort, addDirs: [dir], resume, hostFile: ctx.hostFile })], what: runId });
 }
 
 /**

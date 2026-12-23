@@ -64,16 +64,20 @@ export const MINTER = fileURLToPath(new URL("./app-token.ts", import.meta.url));
 /** What an App's installation holds, as the minter prints it (A11-172): its permissions by name, the App's slug, and the page where the owner changes and accepts them. */
 export type InstallationPermissions = Readonly<{ permissions: Readonly<Record<string, string>>; appSlug: string | null; htmlUrl: string | null }>;
 
+/** What a probe of one role is asked besides the seams and the minter: the role, and the App its identity declares. */
+type ProbeRole = { role: string; app: Extract<RoleIdentity, { mode: "github-apps" }> };
+
 /**
  * What the role's App installation is granted, read by the minter's `permissions` mode with the same App `probeMint` mints for, or the reason it could not be read (the first line the minter printed). A dry
  * read: nothing is minted and nothing is written. The minter runs as a program, so the key is read there and never in this process.
  *
  * @param deps the exec and env seams the minter runs through
  * @param script the minter program to run
- * @param role the role whose installation is read
- * @param app the App the role's identity declares
+ * @param options the role and the App it is read for, each named below
+ * @param options.role the role whose installation is read
+ * @param options.app the App the role's identity declares
  */
-export function probePermissions(deps: Pick<PluginDeps, "exec" | "env">, script: string, role: string, app: Extract<RoleIdentity, { mode: "github-apps" }>): InstallationPermissions | Readonly<{ failure: string }> {
+export function probePermissions(deps: Pick<PluginDeps, "exec" | "env">, script: string, { role, app }: ProbeRole): InstallationPermissions | Readonly<{ failure: string }> {
   const result = deps.exec(deps.env.A11Y_APP_NODE ?? "node", [script, "permissions", role], { timeoutMs: MINT_PROBE_MS,
     env: { A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_INSTALLATION_ID: app.installationId ?? "" } });
   if (result.status !== 0) return { failure: minterReason(result) };
@@ -166,7 +170,7 @@ function mintFailureOf(input: { deps: Pick<PluginDeps, "exec" | "env">; file: (i
   const app = inputs.identity[role];
   if (app?.mode !== "github-apps") return null;
   const script = WRAPPER_MINT_SCRIPT.exec(file(inputs).expected ?? "")?.[1];
-  return script === undefined ? "the wrapper names no minter, so no App token can be minted" : probeMint(deps, script, role, app);
+  return script === undefined ? "the wrapper names no minter, so no App token can be minted" : probeMint(deps, script, { role, app });
 }
 
 /** The wrapper's template as `deps` read it, or null when it cannot be read. */
@@ -184,10 +188,11 @@ function readTemplate(deps: Pick<PluginDeps, "readFile">): string | null {
  *
  * @param deps the exec and env seams the minter runs through
  * @param script the minter the installed wrapper would run
- * @param role the role whose token is minted
- * @param app the App the role's identity declares
+ * @param options the role and the App it is minted for, each named below
+ * @param options.role the role whose token is minted
+ * @param options.app the App the role's identity declares
  */
-export function probeMint(deps: Pick<PluginDeps, "exec" | "env">, script: string, role: string, app: Extract<RoleIdentity, { mode: "github-apps" }>): string | null {
+export function probeMint(deps: Pick<PluginDeps, "exec" | "env">, script: string, { role, app }: ProbeRole): string | null {
   const dir = mkdtempSync(join(tmpdir(), "gh-mint-probe-"));
   try {
     return mintRefusal(deps, [script, role], { A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_INSTALLATION_ID: app.installationId ?? "", A11Y_APP_TOKEN_DIR: dir });

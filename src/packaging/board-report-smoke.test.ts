@@ -55,33 +55,33 @@ test("#1442 POSITIVE CONTROL: at 07:13Z both zones agree, and in GMT 23:30Z is s
 });
 
 const NOW = Date.parse("2026-09-24T12:00:00Z");
-const row = (number: number, createdAt: string, state: "OPEN" | "CLOSED", more: { labels?: string[]; closedAt?: string } = {}) =>
-  ({ number, createdAt, state, closedAt: more.closedAt ?? null, labels: (more.labels ?? []).map((name) => ({ name })) });
-const ev = (number: number, event: "labeled" | "unlabeled", label: string, at: string) => ({ number, event, label, at });
+const row = (number: number, createdAt: string, { state, labels, closedAt }: { state: "OPEN" | "CLOSED"; labels?: string[]; closedAt?: string; }) =>
+  ({ number, createdAt, state, closedAt: closedAt ?? null, labels: (labels ?? []).map((name) => ({ name })) });
+const ev = (number: number, event: "labeled" | "unlabeled", { label, at }: { label: string; at: string; }) => ({ number, event, label, at });
 
 const ROWS = [
-  row(1, "2026-09-23T10:00:00Z", "CLOSED", { closedAt: "2026-09-24T09:00:00Z" }),
-  row(2, "2026-09-23T11:00:00Z", "OPEN", { labels: ["in-progress"] }),
-  row(3, "2026-09-24T08:00:00Z", "OPEN", { labels: ["ready"] }),
-  row(4, "2026-09-20T08:00:00Z", "OPEN", { labels: ["backlog"] }),
-  row(5, "2026-09-10T08:00:00Z", "OPEN", { labels: ["backlog"] }),
-  row(6, "2026-09-24T09:00:00Z", "CLOSED", { closedAt: "2026-09-24T10:00:00Z" }),
-  row(7, "2026-09-01T08:00:00Z", "OPEN", { labels: ["meta"] }),
-  row(8, "2026-09-23T12:00:00Z", "OPEN", { labels: ["in-progress"] }),
-  row(9, "2026-09-01T08:00:00Z", "CLOSED", { closedAt: "2026-09-02T08:00:00Z" }),
+  row(1, "2026-09-23T10:00:00Z", { state: "CLOSED", closedAt: "2026-09-24T09:00:00Z" }),
+  row(2, "2026-09-23T11:00:00Z", { state: "OPEN", labels: ["in-progress"] }),
+  row(3, "2026-09-24T08:00:00Z", { state: "OPEN", labels: ["ready"] }),
+  row(4, "2026-09-20T08:00:00Z", { state: "OPEN", labels: ["backlog"] }),
+  row(5, "2026-09-10T08:00:00Z", { state: "OPEN", labels: ["backlog"] }),
+  row(6, "2026-09-24T09:00:00Z", { state: "CLOSED", closedAt: "2026-09-24T10:00:00Z" }),
+  row(7, "2026-09-01T08:00:00Z", { state: "OPEN", labels: ["meta"] }),
+  row(8, "2026-09-23T12:00:00Z", { state: "OPEN", labels: ["in-progress"] }),
+  row(9, "2026-09-01T08:00:00Z", { state: "CLOSED", closedAt: "2026-09-02T08:00:00Z" }),
 ];
 /** Claim events; #900 is a pull request, which is not in the issue listing, so its session label is no claim. */
 const CLAIMS = [
-  ev(1, "labeled", "session:worker-a", "2026-09-23T10:35:00Z"),
-  ev(2, "labeled", "session:worker-b", "2026-09-23T14:00:00Z"),
-  ev(8, "labeled", "session:worker-c", "2026-09-23T15:00:00Z"),
-  ev(9, "labeled", "session:worker-d", "2026-09-01T09:00:00Z"),
-  ev(900, "labeled", "session:reviewer", "2026-09-23T16:00:00Z"),
+  ev(1, "labeled", { label: "session:worker-a", at: "2026-09-23T10:35:00Z" }),
+  ev(2, "labeled", { label: "session:worker-b", at: "2026-09-23T14:00:00Z" }),
+  ev(8, "labeled", { label: "session:worker-c", at: "2026-09-23T15:00:00Z" }),
+  ev(9, "labeled", { label: "session:worker-d", at: "2026-09-01T09:00:00Z" }),
+  ev(900, "labeled", { label: "session:reviewer", at: "2026-09-23T16:00:00Z" }),
 ];
 const READY = [
-  ev(1, "labeled", "ready", "2026-09-23T10:05:00Z"),
-  ev(2, "labeled", "ready", "2026-09-23T11:00:00Z"),
-  ev(9, "labeled", "ready", "2026-09-01T08:30:00Z"),
+  ev(1, "labeled", { label: "ready", at: "2026-09-23T10:05:00Z" }),
+  ev(2, "labeled", { label: "ready", at: "2026-09-23T11:00:00Z" }),
+  ev(9, "labeled", { label: "ready", at: "2026-09-01T08:30:00Z" }),
 ];
 const eventMap = (events: ReturnType<typeof ev>[]) => {
   const byNumber = new Map<number, { event: string; label: string; at: string }[]>();
@@ -117,10 +117,10 @@ test("#2282 POSITIVE CONTROL: the same history with the `session:` events remove
 
 test("#2282: a claim after a release is timed from the release, not from the row's first ready", () => {
   const reclaimed = [
-    ev(2, "labeled", "ready", "2026-09-23T11:00:00Z"),
-    ev(2, "labeled", "session:worker-b", "2026-09-23T11:10:00Z"),
-    ev(2, "unlabeled", "session:worker-b", "2026-09-23T12:00:00Z"),
-    ev(2, "labeled", "session:worker-e", "2026-09-23T16:00:00Z"),
+    ev(2, "labeled", { label: "ready", at: "2026-09-23T11:00:00Z" }),
+    ev(2, "labeled", { label: "session:worker-b", at: "2026-09-23T11:10:00Z" }),
+    ev(2, "unlabeled", { label: "session:worker-b", at: "2026-09-23T12:00:00Z" }),
+    ev(2, "labeled", { label: "session:worker-e", at: "2026-09-23T16:00:00Z" }),
   ];
   const out = flowSection({ rows: ROWS, events: eventMap(reclaimed), now: NOW });
   assert.match(out, /\*\*2\*\* claims: median \*\*10 min\*\*, worst \*\*4\.0 h\*\*/);

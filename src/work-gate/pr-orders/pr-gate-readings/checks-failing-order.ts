@@ -51,13 +51,12 @@ const REPORTED_FAILURES = ["FAILURE", "TIMED_OUT"];
  * for a head that has failed once, so every key a head has today is byte for byte the same. OFF (the default, and every caller that does not pass it) never reads the
  * earlier runs at all. Only a check that can hold the pull request counts as red: a red job outside the required set is somebody's problem, not a block on this pull request. A review-gated red is a reviewer's question, never the author's.
  * @param pr the pull request whose checks are read
- * @param required the required check names, or null when unread
- * @param baseTip the base branch's tip when it was read, or null
- * @param options the switches the order is built with
+ * @param options the required check names, the base branch's tip and the switches the order is built with
+ * @param options.required the required check names, or null when unread
+ * @param options.baseTip the base branch's tip when it was read, or null
  * @param options.sameHeadRefail whether a re-fail at the same head is its own order
  */
-export function failingChecksOrder(pr: any, required: string[] | null = null, baseTip: { sha: string; date: string; } | null = null,
-  { sameHeadRefail = false }: { sameHeadRefail?: boolean } = {}) {
+export function failingChecksOrder(pr: any, { required = null, baseTip = null, sameHeadRefail = false }: { required?: string[] | null; baseTip?: { sha: string; date: string; } | null; sameHeadRefail?: boolean } = {}) {
   const bound = failingBoundOf({ pr, required, baseTip, sameHeadRefail });
   return bound === null ? null : failingChecksOrderOf(bound);
 }

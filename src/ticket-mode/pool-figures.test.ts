@@ -197,17 +197,17 @@ test("a pass held because the Claude allowance is spent says so in holding, with
 
 test("deliberateHold names the paused queue, the host's load and the spent allowance, in that order, and nothing else; none when nothing is queued or no slot is free (A11-472)", () => {
   const queue = poolFixture({ keys: ["NBF-1", "NBF-2"], max: 2 }).store.get();
-  assert.equal(deliberateHold(queue, UNDER, CORES, AT), null, "queued runs with free slots and no hold: whatever keeps them is not a hold on purpose");
-  assert.equal(deliberateHold({ ...queue, paused: true }, OVERLOADED, CORES, AT), "2 queued, and the queue is paused");
-  assert.equal(deliberateHold(queue, JUST_PAST, CORES, AT), "2 queued, and the host's load is past its 16 cores");
-  assert.equal(deliberateHold(queue, CORES, CORES, AT), null, "a load of exactly the cores is not past them");
+  assert.equal(deliberateHold(queue, { load: UNDER, cores: CORES, now: AT }), null, "queued runs with free slots and no hold: whatever keeps them is not a hold on purpose");
+  assert.equal(deliberateHold({ ...queue, paused: true }, { load: OVERLOADED, cores: CORES, now: AT }), "2 queued, and the queue is paused");
+  assert.equal(deliberateHold(queue, { load: JUST_PAST, cores: CORES, now: AT }), "2 queued, and the host's load is past its 16 cores");
+  assert.equal(deliberateHold(queue, { load: CORES, cores: CORES, now: AT }), null, "a load of exactly the cores is not past them");
   const spent = { ...queue, allowance: { text: "limit", until: RESET } };
-  assert.equal(deliberateHold(spent, UNDER, CORES, AT), "2 queued, and the Claude allowance is spent until 2026-12-04T22:00:00.000Z");
-  assert.equal(deliberateHold(spent, UNDER, CORES, RESET + ALLOWANCE_GRACE_MS), null, "an allowance whose reset and its grace have passed holds nothing");
+  assert.equal(deliberateHold(spent, { load: UNDER, cores: CORES, now: AT }), "2 queued, and the Claude allowance is spent until 2026-12-04T22:00:00.000Z");
+  assert.equal(deliberateHold(spent, { load: UNDER, cores: CORES, now: RESET + ALLOWANCE_GRACE_MS }), null, "an allowance whose reset and its grace have passed holds nothing");
   const empty = { ...queue, paused: true, entries: [] };
-  assert.equal(deliberateHold(empty, OVERLOADED, CORES, AT), null, "nothing queued");
+  assert.equal(deliberateHold(empty, { load: OVERLOADED, cores: CORES, now: AT }), null, "nothing queued");
   const full = { ...queue, paused: true, entries: queue.entries.map((entry, i) => ({ ...entry, phase: "running" as const, workspace: `w${i}`, pane: `w${i}:p1` })) };
-  assert.equal(deliberateHold(full, OVERLOADED, CORES, AT), null, "no slot is free");
+  assert.equal(deliberateHold(full, { load: OVERLOADED, cores: CORES, now: AT }), null, "no slot is free");
 });
 
 test("HEY-49: startableForMs is null with nothing startable, counts from the first reading that found a startable run, and is null again once none is", () => {

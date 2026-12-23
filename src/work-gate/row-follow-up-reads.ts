@@ -69,13 +69,14 @@ function claimedRowCommentsWhenHeld(openRows: any[], run: (args: string[]) => st
  * listing only for the live `gh`, as `batch` does: a test's `run` stands for `gh` alone and must not spawn `herdr`.
  * The dead man's switch reads the same listing, and `null` there means not asked, which counts every claim.
  * @param allOpen the open rows
- * @param run how commands run, `defaultRun` by default
- * @param batch the batch runner, `runBatch` for `gh` itself and none for a `run` handed in
- * @param listWorkspaces herdr's listing of live sessions, or none when a `run` is handed in
- * @param ended the labels of the sessions that have ended
+ * @param options the commands, the batch runner, herdr's listing and the ended sessions
+ * @param options.run how commands run, `defaultRun` by default
+ * @param options.batch the batch runner, `runBatch` for `gh` itself and none for a `run` handed in
+ * @param options.listWorkspaces herdr's listing of live sessions, or none when a `run` is handed in
+ * @param options.ended the labels of the sessions that have ended
  */
-export function readOpenRowFollowUps(allOpen: any[], run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined,
-  listWorkspaces: typeof readAgents | undefined = run === defaultRun ? readAgents : undefined, ended: () => Map<string, number> = endedSessionLabels) {
+export function readOpenRowFollowUps(allOpen: any[], { run = defaultRun, batch = run === defaultRun ? runBatch : undefined,
+  listWorkspaces = run === defaultRun ? readAgents : undefined, ended = endedSessionLabels }: { run?: (args: string[], repo?: string) => string; batch?: typeof runBatch | undefined; listWorkspaces?: typeof readAgents | undefined; ended?: () => Map<string, number> } = {}) {
   const agents = listWorkspaces === undefined ? [] : listWorkspaces();
   return readWithFirstWaveTogether((read) => ({
     claimedComments: claimedRowCommentsWhenHeld(allOpen, read),
@@ -84,5 +85,5 @@ export function readOpenRowFollowUps(allOpen: any[], run: (args: string[], repo?
     closedClaims: closedClaimsWhenWorkerListed(agents, read),
     closedClaimLabels: closedClaimLabelsWhenListed(listWorkspaces === undefined ? null : agents, read),
     agents: listWorkspaces === undefined ? null : agents,
-  }), run, batch);
+  }), { run, batch });
 }

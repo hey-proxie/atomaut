@@ -63,28 +63,27 @@ export const SCREENS: readonly Screen[] = [
  * Opens the screen named `name`, as `openScreenOf` does.
  * @param browser the browser to open the screen in
  * @param origin the site's origin
- * @param name the screen's name in `SCREENS`
- * @param size the viewport to open it at, the phone's by default
+ * @param options the screen's name, and the viewport to open it at
+ * @param options.name the screen's name in `SCREENS`
+ * @param options.size the viewport to open it at, the phone's by default
  */
-export function openScreen(browser: Browser, origin: string, name: string, size: Size = PHONE): Promise<Opened> {
+export function openScreen(browser: Browser, origin: string, { name, size = PHONE }: { name: string; size?: Size }): Promise<Opened> {
   const screen = SCREENS.find((candidate) => candidate.name === name);
   if (screen === undefined) throw new Error(`no screen is named ${name}`);
-  return openScreenOf(browser, origin, screen, size);
+  return openScreenOf(browser, origin, { screen, size });
 }
 
 /**
  * Opens `screen` at `size` on the site at `origin`, and does what it does before it is captured.
  * @param browser the browser to open the screen in
  * @param origin the site's origin
- * @param screen the screen to open
- * @param screen.route the page path it opens
- * @param screen.ready waits until the page has drawn what the check captures
- * @param screen.act what is done on the page before the capture, if anything
- * @param size the viewport to open it at
+ * @param options the screen to open, and the viewport to open it at
+ * @param options.screen the screen to open, with the page path it opens, what waits until it is drawn, and what is done on it before the capture
+ * @param options.size the viewport to open it at, the phone's by default
  */
-export async function openScreenOf(browser: Browser, origin: string, { route, ready, act }: Screen, size: Size = PHONE): Promise<Opened> {
-  const opened = await openAt(browser, origin, route, size, { ready });
-  await act?.(opened.page);
+export async function openScreenOf(browser: Browser, origin: string, { screen, size = PHONE }: { screen: Screen; size?: Size }): Promise<Opened> {
+  const opened = await openAt(browser, origin, screen.route, size, { ready: screen.ready });
+  await screen.act?.(opened.page);
   return opened;
 }
 

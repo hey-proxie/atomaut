@@ -99,8 +99,8 @@ describe("the skill a job names", () => {
   });
 
   it("changes only the skill: the writer's {request} and {dir} stay", () => {
-    expect(skillChange(WRITER, TEXT, a11ign(), "a11ign:other")).toEqual({ key: "tickets.writer.run", value: "Run the a11ign:other skill for this request: {request}, in {dir}." });
-    expect(skillChange(REVIEW, "x", a11ign(), "a11ign:clean-code-review")).toEqual({ key: "tickets.prReview", value: "a11ign:clean-code-review" });
+    expect(skillChange(WRITER, TEXT, { plugin: a11ign(), skill: "a11ign:other" })).toEqual({ key: "tickets.writer.run", value: "Run the a11ign:other skill for this request: {request}, in {dir}." });
+    expect(skillChange(REVIEW, "x", { plugin: a11ign(), skill: "a11ign:clean-code-review" })).toEqual({ key: "tickets.prReview", value: "a11ign:clean-code-review" });
   });
 });
 

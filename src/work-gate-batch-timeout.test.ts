@@ -81,8 +81,8 @@ test("through readWithFirstWaveTogether the cut call is a thrown refusal and its
       }
       return outcome;
     };
-    const seen = readWithFirstWaveTogether(read, () => assert.fail("a call the batch answered must not run on its own"),
-      (calls) => runBatch(calls, env, CALL_MS), () => undefined);
+    const seen = readWithFirstWaveTogether(read, { run: () => assert.fail("a call the batch answered must not run on its own"),
+      batch: (calls) => runBatch(calls, env, CALL_MS), log: () => undefined });
     assert.deepEqual(seen, ["refused:ETIMEDOUT", "fine\n"]);
   });
 });

@@ -96,7 +96,7 @@ const freshAgentAgain = (entry: Entry, now: number): Pick<Entry, "freshAgent"> =
 export function loseInRestart(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined) return queue;
-  const ended = finish(queue, key, LOST_IN_RESTART, now);
+  const ended = finish(queue, key, { outcome: LOST_IN_RESTART, now });
   if (requeuesOnLoss(entry)) return requeueLost(ended, { key, now, why: "retry", fallbacks: entry.fallbacks });
   if (requeuesOnSecondLoss(entry)) return requeueLost(ended, { key, now, why: "fallback", fallbacks: withFallback({ fallbacks: entry.fallbacks }, FAILED_RETRY).fallbacks });
   return ended;

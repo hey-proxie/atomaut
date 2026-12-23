@@ -71,7 +71,7 @@ function sweepUnknownOrder({ order, since, now, deps, sweep }: { order: { id: st
 
 function dropUnknownOrder({ order, ageMs, now, queuePath, post }: { order: { id: string; session: string; prompt: string; queuedAt?: number; }; ageMs: number; now: number; queuePath: string; post: (args: string[]) => string; }): string[] {
   const waited = waitedFor(ageMs);
-  recordDrop(queuePath, order, { reason: `session "${order.session}" is unknown to the org (no pane, not a standing seat) for ${waited}` }, { now });
+  recordDrop(queuePath, order, { reason: `session "${order.session}" is unknown to the org (no pane, not a standing seat) for ${waited}`, now });
   const row = namedRefs(order.prompt)[0];
   const said = unknownDropText(order, waited, row);
   return row === undefined ? [said] : [said, ...tellRowOfDrop({ order, waited, row, post })];
@@ -139,14 +139,13 @@ function sessionUnknown(session: string, deps: { agents: readonly { label: strin
  * @param order.session the seat the order was addressed to
  * @param order.prompt the order's text
  * @param order.queuedAt the instant the order was queued, in epoch milliseconds
- * @param outcome why it was dropped
+ * @param outcome why it was dropped, and where the record is written and stamped
  * @param outcome.reason the reason, in words
  * @param outcome.reroutedTo the session the order was re-addressed to, when it was
- * @param sink where the record is written, and the instant it is stamped with
- * @param sink.write the file writer, called in append mode
- * @param sink.now the instant, in epoch milliseconds
+ * @param outcome.write the file writer, called in append mode
+ * @param outcome.now the instant, in epoch milliseconds
  */
-export function recordDrop(path: string, order: { id: string; session: string; prompt: string; queuedAt?: number; }, { reason, reroutedTo }: { reason: string; reroutedTo?: string; }, { write = writeFileSync, now = Date.now() }: { write?: typeof writeFileSync; now?: number; } = {}) {
+export function recordDrop(path: string, order: { id: string; session: string; prompt: string; queuedAt?: number; }, { reason, reroutedTo, write = writeFileSync, now = Date.now() }: { reason: string; reroutedTo?: string; write?: typeof writeFileSync; now?: number; }) {
   const queuedAt = Number(order.queuedAt ?? now);
   const record = { dropped: order.id, session: order.session, author: authorOf(order.prompt), queuedAt,
     ageMs: Math.max(0, now - queuedAt), at: now, reason, reroutedTo: reroutedTo ?? null,

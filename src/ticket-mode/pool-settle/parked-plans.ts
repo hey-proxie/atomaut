@@ -108,7 +108,7 @@ async function resettle(ctx: PoolContext, entry: Entry, release: string): Promis
   const key = entry.ticket.key;
   update(ctx, (queue) => replace(queue, key, (each) => ({ ...each, resettledOn: release })));
   await whileHolding(ctx, entry, async () => {
-    const found = planFiles(planDirOf(ctx, key), checksFor(runPlace(ctx, entry).dir, key, entry.findingsGiven, entry.briefedAgainst, entry.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
+    const found = planFiles(planDirOf(ctx, key), checksFor(runPlace(ctx, entry).dir, key, { given: entry.findingsGiven, read: entry.briefedAgainst, ticket: entry.ticket, closed: closedWorkOf(ticketDir(ctx.settings, key)) }));
     if (!("refusal" in found)) return attachParked(ctx, entry, found);
     if (sentBackRefusal(entry, found) === null || !sendBacksLeft(ctx, entry)) return log(`${key}'s parked plan is still refused on ${release} (${found.refusal}), so its card stays as it is`);
     replanRefused(ctx, entry, { refusal: found.refusal, release });
@@ -125,7 +125,7 @@ async function attachParked(ctx: PoolContext, entry: Entry, found: Readonly<{ fi
   const key = entry.ticket.key;
   if (ctx.source.attachPlan === undefined) return log(`${key}'s parked plan passes the board's checks, but this tracker takes no plans: its card stays as it is`);
   const attached = await attemptAsync(async () => {
-    await attachTaken(ctx, entry, found, { current: () => stillParked(ctx, entry), ends: () => new Map() });
+    await attachTaken(ctx, entry, { found, taking: { current: () => stillParked(ctx, entry), ends: () => new Map() } });
     log(`${key}'s parked plan passes this release's checks: it is attached and the ticket queued to be worked`);
   });
   if (!attached.ok) log(`${key}'s parked plan could not be attached (${messageOf(attached.error)}), so its card stays as it is until the next release`);

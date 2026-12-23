@@ -196,7 +196,7 @@ test("a listed workspace whose pane herdr no longer has is lost, and its leftove
 test("a run already crashed with a live pane is re-adopted on the next watch pass, and the card says so", async () => {
   const made = poolFixture();
   await made.pool.tick();
-  made.store.set(replace(finish(made.store.get(), "NBF-1", RESTART_CRASH, 50), "NBF-1", (entry) => ({ ...entry, trackerState: "started", handedBack: "h" })));
+  made.store.set(replace(finish(made.store.get(), "NBF-1", { outcome: RESTART_CRASH, now: 50 }), "NBF-1", (entry) => ({ ...entry, trackerState: "started", handedBack: "h" })));
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").workspace], ["finished", undefined]);
   made.status.set(NAME, "working");
   made.herdr.calls.length = 0;
@@ -219,7 +219,7 @@ test("a crashed run whose pane is idle or done is left crashed: that worker may 
 async function crashedRunWithPane(seen: string): Promise<ReturnType<typeof poolFixture>> {
   const made = poolFixture();
   await made.pool.tick();
-  made.store.set(finish(made.store.get(), "NBF-1", RESTART_CRASH, 50));
+  made.store.set(finish(made.store.get(), "NBF-1", { outcome: RESTART_CRASH, now: 50 }));
   made.status.set(NAME, seen);
   await made.pool.tick();
   return made;
@@ -228,7 +228,7 @@ async function crashedRunWithPane(seen: string): Promise<ReturnType<typeof poolF
 test("a crashed batch whose run is working is re-adopted for every ticket", async () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"] });
   await made.pool.tick();
-  for (const key of ["NBF-1", "NBF-2"]) made.store.set(finish(replace(made.store.get(), key, (entry) => ({ ...entry, batch: "b1" })), key, RESTART_CRASH, 50));
+  for (const key of ["NBF-1", "NBF-2"]) made.store.set(finish(replace(made.store.get(), key, (entry) => ({ ...entry, batch: "b1" })), key, { outcome: RESTART_CRASH, now: 50 }));
   made.status.set(herdrName("b1"), "working");
   await made.pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).readopted?.from]), Array(2).fill(["running", "crashed"]));
@@ -237,7 +237,7 @@ test("a crashed batch whose run is working is re-adopted for every ticket", asyn
 test("a run re-adopted from crashed is lost for good if its worker goes: it ends crashed again, and nothing re-adopts an ended pane", async () => {
   const made = poolFixture();
   await made.pool.tick();
-  made.store.set(finish(made.store.get(), "NBF-1", RESTART_CRASH, 50));
+  made.store.set(finish(made.store.get(), "NBF-1", { outcome: RESTART_CRASH, now: 50 }));
   made.status.set(NAME, "working");
   await made.pool.tick();
   made.status.delete(NAME);

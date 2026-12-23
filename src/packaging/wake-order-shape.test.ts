@@ -44,7 +44,7 @@ const heldRow = (n: number, session: string, extra: Record<string, unknown> = {}
 const closed = (...numbers: number[]) => ({ blockedBy: { nodes: numbers.map((number) => ({ number, state: "CLOSED" })) } });
 const followUp = (text: string, label = "worker-3390") => addressed({ session: label, prompt: text }, label, { followUp: true });
 
-const BLOCKER_CLEARED = followUp(blockerClearedOrders([heldRow(3390, "worker-3390", closed(3384))], TODAY)[0].prompt);
+const BLOCKER_CLEARED = followUp(blockerClearedOrders([heldRow(3390, "worker-3390", closed(3384))], { today: TODAY })[0].prompt);
 const NUDGE = followUp(idleNudgePrompt({ row: 3390, branch: "agent/an-order-to-a-3444", idleMinutes: 50, releaseMinutes: 120, canRelease: true }));
 
 const QUOTED_INCIDENTS = ["#1908's last blocker closed", "twelve sessions waited correctly"];
@@ -165,11 +165,11 @@ const RENDERED: Record<string, Order[]> = {
   "primary-stale": primaryStaleOrders(PRIMARY),
   "blocked-unexaminable": blockedReferentOrders([{ number: 1, title: "row 1", labels: [{ name: "backlog" }, { name: "blocked" }] }], [], TODAY),
   "answer-owed": answerOrders([{ number: 914, labels: [{ name: "backlog" }, { name: "answer:product-manager" }] }]),
-  "blocker-cleared": blockerClearedOrders([heldRow(3390, "worker-3390", closed(3384))], TODAY),
+  "blocker-cleared": blockerClearedOrders([heldRow(3390, "worker-3390", closed(3384))], { today: TODAY }),
   "unclaimed-blocker-cleared": unclaimedBlockerClearedOrders([backlogRow(1998, { ...closed(1993), labels: [{ name: "backlog" }, { name: "blocked" }] })], TODAY),
   "claimed-row-amended": claimedRowAmendedOrders([heldRow(2099, "worker-capture")], CLAIMED_COMMENTS),
   "epic-finished": finishedEpicOrders([{ number: 1317, title: "epic", labels: [{ name: "backlog" }, { name: "epic" }], subIssuesSummary: { total: 10, completed: 10 } }]),
-  "row-branch-unshipped": rowBranchOrders([{ number: 2000, title: "row", labels: [{ name: "ready" }] }], [BRANCH]),
+  "row-branch-unshipped": rowBranchOrders([{ number: 2000, title: "row", labels: [{ name: "ready" }] }], { rowBranches: [BRANCH] }),
   "ready-row-incomplete": incompleteRowOrders([{ number: 7, title: "row", labels: [{ name: "ready" }], body: "## Region\n\nx.mjs\n" }]),
   "ready-queue-empty": decide({ prs: [], readyRows: [], promotableRows: TOO_MANY_ROWS }),
   "disk-headroom-low": diskHeadroomOrders(LOW_DISK),

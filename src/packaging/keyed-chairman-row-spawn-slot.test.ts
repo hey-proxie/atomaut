@@ -52,8 +52,8 @@ function offeredBy(labeller: (n: number) => string) {
     code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null, trunkRed: undefined }),
     tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null,
       chairmanRows: readChairmanPriorityOfOffer(rows, rows, history(labeller)).chairmanRows }),
-  } as unknown as Parameters<typeof scopeTick>[3];
-  const orders = scopeTick(keyed, { drain: false }, read, readings).orders as { cause: string; startFresh?: boolean; prompt: string; }[];
+  } as unknown as NonNullable<Parameters<typeof scopeTick>[1]>["readings"];
+  const orders = scopeTick(keyed, { drain: false, read, readings }).orders as { cause: string; startFresh?: boolean; prompt: string; }[];
   return orders.filter((order) => order.cause === "ready-row-unclaimed");
 }
 

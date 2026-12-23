@@ -29,7 +29,7 @@ export { ownerlessAskFlagOn, prOwnerRoutingFlagOn, recheckFlagOn, outsideSession
 export function ownerlessUnreached(prs: any[] | null, required: string[] | null): number[] | null {
   if (prs === null) return null;
   if (ownerlessAskFlagOn() && prOwnerRoutingFlagOn()) return [];
-  return ownerlessRedPrs(prs, required).map((pr) => pr.number);
+  return ownerlessRedPrs(prs, { required }).map((pr) => pr.number);
 }
 
 

@@ -95,11 +95,12 @@ const VAGUE_PHRASES: readonly { name: string; pattern: RegExp }[] = Object.freez
  *
  * @param body the row's body text, or null
  * @param issueNumber the row's number
- * @param deps the lint's three machine answers
- * @param options the caller's choices
+ * @param options the lint's three machine answers, and the caller's choices
+ * @param options.deps the lint's three machine answers
  * @param options.requireBlock whether a row with no `spec` block is refused
  */
-export function specLintRefusalReason(body: string | null, issueNumber: number, deps: LintDeps, { requireBlock = false }: { requireBlock?: boolean } = {}): string | null {
+export function specLintRefusalReason(body: string | null, issueNumber: number, options: { deps: LintDeps; requireBlock?: boolean }): string | null {
+  const { deps, requireBlock = false } = options;
   const result = lintRowBody(body ?? "", deps);
   if (result.status === "none") {
     return requireBlock ? `row-file: REFUSING to promote -- #${issueNumber} is a build row and carries no fenced \`spec\` block. Nothing was changed.` : null;

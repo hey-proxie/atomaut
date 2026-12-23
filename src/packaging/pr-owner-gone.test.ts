@@ -42,7 +42,7 @@ const redPrOrders = (pr: unknown, openRows: unknown[]) =>
 test("the #4626 shape is owned by product-manager, source owner-gone, and is not an owner-unresolved event", () => {
   const pr = owned(endedOwnerPr());
   assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 });
 
 test("CONTROL: the same PR with its label ALIVE keeps the label", () => {
@@ -64,7 +64,7 @@ test("the row open but UNCLAIMED (a released label with no `in-progress` is one 
 function assertOwnerGoneWhenUnclaimed(unclaimed: ReturnType<typeof row>) {
   const pr = owned(endedOwnerPr(), [...OPEN, unclaimed]);
   assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" }, JSON.stringify(unclaimed));
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 }
 
 test("CONTROL: a PR naming one row held by a live session and one open and UNCLAIMED keeps closing-row; two live holders stay a split and fall to ceo", () => {
@@ -78,7 +78,7 @@ test("CONTROL: a PR naming one row held by a live session and one open and UNCLA
 test("CONTROL: a PR with no label that names NO row still falls to ceo and IS recorded", () => {
   const pr = owned(endedOwnerPr({ labels: [], headRefName: "agent/fix-typo", closingIssuesReferences: [] }));
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "ceo" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#4626" }]);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#4626" }]);
 });
 
 /**
@@ -110,7 +110,7 @@ testEach("the #4805 shape: label ENDED, closing row OPEN with NO claim, is owned
   assert.equal(testCase.pr.closingRowsUnheld, true);
   assert.equal(testCase.pr[testCase.flag], undefined, testCase.flagMessage);
   assert.deepEqual(ownerOfPr(testCase.pr), { session: "product-manager", source: "owner-gone" });
-  assert.deepEqual(unresolvedOwnerEvents([testCase.pr], ownerOfPr, "a11ign/a11ign"), []);
+  assert.deepEqual(unresolvedOwnerEvents([testCase.pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 });
 
 test("#5201 CONTROL: the same PR whose branch row is HELD by a live session keeps branch-row", () => {
@@ -160,7 +160,7 @@ test("#5115: a label that ENDED on a PR closing no row is owned by product-manag
   const pr = owned(closesNonePr(), OPEN, NONE);
   assert.equal(pr.closingRowsNone, true);
   assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 });
 
 testEach("a red #4626 is ordered to product-manager in words that name the ended owner, not 'nobody could be named'", [
@@ -203,7 +203,7 @@ test("CONTROL: the same PR with the rows read EMPTY (the read was refused) still
 test("CONTROL: the same PR with NO label at all still falls to ceo and IS recorded", () => {
   const pr = owned(closesNonePr({ labels: [] }), OPEN, NONE);
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "ceo" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5115" }]);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5115" }]);
 });
 
 test("CONTROL: the same PR naming an open row a LIVE session holds keeps closing-row", () => {

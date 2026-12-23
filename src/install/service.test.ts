@@ -44,9 +44,9 @@ test("status tells registered-and-stopped from not registered, and exits 3 for b
   const { deps: serviceDeps, files } = deps("darwin", { "launchctl print": () => absent });
   const lines: string[] = [];
   const out = { log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };
-  assert.equal(await main(["status"], serviceDeps, out), 3);
+  assert.equal(await main(["status"], serviceDeps, { out }), 3);
   files.set(unitFor("instance", serviceDeps).path, "");
-  assert.equal(await main(["status", "instance"], serviceDeps, out), 3);
+  assert.equal(await main(["status", "instance"], serviceDeps, { out }), 3);
   assert.deepEqual(lines, ["instance: not registered (launchd io.github.atomaut.instance)", "instance: stopped (launchd io.github.atomaut.instance)"]);
 });
 
@@ -55,9 +55,9 @@ test("start refuses without a host file, and an unknown service or platform, wit
   files.delete(join(home, ".atomaut", "host.json"));
   const errors: string[] = [];
   const out = { log: () => {}, error: (line: string) => errors.push(line) };
-  assert.equal(await main(["start"], serviceDeps, out), 2);
-  assert.equal(await main(["start", "board"], serviceDeps, out), 2);
-  assert.equal(await main(["status"], { ...serviceDeps, platform: "win32" }, out), 2);
+  assert.equal(await main(["start"], serviceDeps, { out }), 2);
+  assert.equal(await main(["start", "board"], serviceDeps, { out }), 2);
+  assert.equal(await main(["status"], { ...serviceDeps, platform: "win32" }, { out }), 2);
   assert.match(errors[0], /Run `atomaut onboard` first/);
   assert.match(errors[1], /`board` is not a service/);
   assert.match(errors[2], /this machine is win32/);
@@ -81,10 +81,10 @@ test("start, stop and status take the terminal by name", async () => {
   const { deps: serviceDeps, calls } = withTerminal("linux", {}, { "systemctl --user": (args) => done(args[1] === "is-active" ? "active\n" : "") });
   const lines: string[] = [];
   const out = { log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) };
-  assert.equal(await main(["start", "terminal"], serviceDeps, out), 0);
+  assert.equal(await main(["start", "terminal"], serviceDeps, { out }), 0);
   assert.ok(calls.includes("systemctl --user restart atomaut-terminal.service"));
-  assert.equal(await main(["status", "terminal"], serviceDeps, out), 0);
-  assert.equal(await main(["stop", "terminal"], serviceDeps, out), 0);
+  assert.equal(await main(["status", "terminal"], serviceDeps, { out }), 0);
+  assert.equal(await main(["stop", "terminal"], serviceDeps, { out }), 0);
   assert.ok(calls.includes("systemctl --user disable --now atomaut-terminal.service"));
   assert.match(lines[1], /^terminal: running \(systemd atomaut-terminal.service\)$/);
 });
@@ -138,7 +138,7 @@ test("HEY-280: stop auto-update on a machine that has none marks it and says so,
   const { deps: serviceDeps, calls, home } = onDisk();
   const said: string[] = [];
   const out = { log: (line: string) => said.push(line), error: (line: string) => said.push(line) };
-  assert.equal(await main(["stop", "auto-update"], serviceDeps, out), 0);
+  assert.equal(await main(["stop", "auto-update"], serviceDeps, { out }), 0);
   assert.deepEqual(said, ["the auto-update service is not registered; it is marked as off on purpose until `atomaut start auto-update`"]);
   assert.deepEqual([existsSync(updatesOffPath(serviceDeps.env, home)), calls], [true, []]);
   await assert.rejects(stopService("watchdog", serviceDeps), /the watchdog service is not registered/);
@@ -235,7 +235,7 @@ test("a unit systemd reads as bad-setting is said with the line systemd-analyze 
   assert.ok(problem.includes("WorkingDirectory= path is not absolute"));
   assert.ok(!problem.includes("unrelated line"));
   const lines: string[] = [];
-  assert.equal(await main(["status"], serviceDeps, { log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) }), 3);
+  assert.equal(await main(["status"], serviceDeps, { out: { log: (line: string) => lines.push(line), error: (line: string) => lines.push(line) } }), 3);
   assert.match(lines[0], /^instance: stopped \(systemd atomaut-instance.service\)\. systemd reads .* as bad-setting: .*`atomaut start instance` writes the unit again$/);
 });
 
@@ -258,7 +258,7 @@ async function assertTerminalRefuses(made: ReturnType<typeof deps>, [text, reaso
   else made.files.set(hostFile, text);
   assert.throws(() => unitFor("terminal", made.deps), (err: Error) => reason.test(err.message) && err.message.includes(hostFile));
   const errors: string[] = [];
-  assert.equal(await main(["start", "terminal"], made.deps, { log: () => {}, error: (line: string) => errors.push(line) }), 2);
+  assert.equal(await main(["start", "terminal"], made.deps, { out: { log: () => {}, error: (line: string) => errors.push(line) } }), 2);
   assert.ok(!made.files.has(join(made.home, ".config", "systemd", "user", "atomaut-terminal.service")), "no unit is written on the defaults");
   assert.equal(serviceState("terminal", made.deps), "not-registered");
 }

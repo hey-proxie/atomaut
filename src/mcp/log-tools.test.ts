@@ -106,7 +106,7 @@ test("board_log is read-only", () => {
 
 /** `board_log {kind: "fill"}` over `served` answers the recorded journal's fill lines, asking only for `path`. */
 async function assertFillLinesAnswered(served: Awaited<ReturnType<typeof serveFakeBoard>>, path: string): Promise<void> {
-  const tool = boardTools(boardClientOf(served.port, KEY), () => NOW).find(({ name }) => name === "board_log")!;
+  const tool = boardTools(boardClientOf(served.port, KEY), { now: () => NOW }).find(({ name }) => name === "board_log")!;
   const answer = await tool.call({ kind: "fill", since: "1h" });
   assert.deepEqual(answer, { text: [
     `3 fill lines since 2026-12-04T20:01Z (${SOURCE}), newest last:`,

@@ -71,7 +71,7 @@ const COMMANDS: Record<string, string[]> = {
 function viaDeliver(scenario: Scenario) {
   const recording = recorder();
   const clock = clockWith(LEAD, scenario.ago);
-  const got = deliver([order(LEAD)], agents([LEAD]), ROSTER, { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock });
+  const got = deliver([order(LEAD)], { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock });
   return { recording, clock, got, typedOrder: recording.typed().at(-1) ?? "" };
 }
 
@@ -143,8 +143,7 @@ test("#3440 a kept lead's follow-up says its earlier readings are stale; a clear
 test("#3440 (3) a refused /compact is reported and the order still goes (mirrors #2483 and #2688)", () => {
   const scenario = SCENARIOS[2];
   const recording = recorder(["/compact"]);
-  const got = deliver([order(LEAD)], agents([LEAD]), ROSTER,
-    { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
+  const got = deliver([order(LEAD)], { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
   assert.deepEqual(got.refused, [], "one order, one status: delivered, so not also UNDELIVERED (#3546)");
   assert.equal(got.sent.length, 1, `reported on the delivered line: ${JSON.stringify(got)}`);
   assert.match(got.sent[0], /\[.*\/compact refused/);

@@ -69,7 +69,7 @@ function rerunFailedOrNote({ red, seat, gh }: { red: Parameters<typeof rerunRedO
 }
 
 function rerunLogged({ red, seat, decision, ledgerPath, now }: { red: Parameters<typeof rerunRedOnServerError>[0]; seat: NonNullable<ReturnType<typeof redRunOfHead>>; decision: ReturnType<typeof rerunRedOn5xx>; ledgerPath: string; now: number; }): void {
-  const line = rerunLedgerLine(red.repo, seat.runId, red.head8, decision);
+  const line = rerunLedgerLine(red.repo, seat.runId, { head8: red.head8, decision });
   process.stderr.write(`wake: ${line}\n`);
   writeRerunLedger({ ledgerPath, now, runId: seat.runId, line });
 }

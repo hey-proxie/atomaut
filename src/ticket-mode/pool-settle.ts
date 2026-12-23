@@ -241,7 +241,7 @@ const settleCapPlanner = (ctx: PoolContext, entry: Entry): Promise<void> =>
 function settleCyclePlanner(ctx: PoolContext, entry: Entry): void {
   const settled = settleCycleRound(ctx, entry);
   if ("refused" in settled) return end(ctx, entry, { kind: "needs-human", reason: `the planner's round for a wait cycle: ${settled.refused}` });
-  const ends = roundEndsAt(ctx, entry, [entry], () => "planned");
+  const ends = roundEndsAt(ctx, entry, { members: [entry], outcomeOf: () => "planned" });
   if (entry.workspace) closeWorkspaceLater(ctx, entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
   appendOutcomes(ctx, ends);

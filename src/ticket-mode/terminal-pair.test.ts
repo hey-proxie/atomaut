@@ -134,7 +134,7 @@ const linkTo = (workspace: string, pane: string) => terminalLink(TERMINAL, { tic
 test("A11-129: a terminal a run holds is live; a run that has ended says how and why, for a ticket, a new-ticket request or a publish; and a link no run holds is unknown", () => {
   let queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticketOf("NBF-1")], choice, 1), "NBF-1", 2), "NBF-1", "w1", "w1:p1");
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w1", "w1:p1")), { state: "live" });
-  queue = finish(queue, "NBF-1", { kind: "crashed", reason: "its herdr workspace is gone" }, 5);
+  queue = finish(queue, "NBF-1", { outcome: { kind: "crashed", reason: "its herdr workspace is gone" }, now: 5 });
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w1", "w1:p1")), { state: "ended", outcome: "failed", run: "NBF-1", kind: "ticket", reason: "its herdr workspace is gone" });
   assert.deepEqual(terminalRunOf(queue, TERMINAL, linkTo("w9", "w9:p1")), { state: "unknown" }, "a terminal no run holds");
   assert.deepEqual(terminalRunOf(queue, TERMINAL, "http://elsewhere.example/?ws=w1&pane=w1%3Ap1&view=terminal"), { state: "unknown" }, "not this machine's terminal");

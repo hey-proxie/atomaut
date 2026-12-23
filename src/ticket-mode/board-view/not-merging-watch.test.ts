@@ -29,7 +29,7 @@ function approvedPool({ files = ["README.md"], flow = NO_FLOW as MergeFlow | nul
   host.seedPull(REPO, 10, { head: HEAD, files, queue: { queued: false, removals: [] }, feedback: { reviewDecision: "approved", verdictAtHead: "approved", armed: false } });
   if (flow !== null) host.seedMergeFlow(REPO, flow);
   const fixture = poolFixture({ keys: ["A11-257"], now: () => clock.now() });
-  fixture.store.set(finish(fixture.store.get(), "A11-257", { kind, prs: PRS }, NOW - 5 * MINUTE));
+  fixture.store.set(finish(fixture.store.get(), "A11-257", { outcome: { kind, prs: PRS }, now: NOW - 5 * MINUTE }));
   const pool = fixture.restart({ codeHost: host });
   const entry = () => fixture.entry("A11-257") as Entry & ViewEntry;
   return { clock, host, pool, entry, store: fixture.store };

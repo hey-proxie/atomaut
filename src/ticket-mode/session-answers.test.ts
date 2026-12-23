@@ -53,7 +53,7 @@ function board(queue: Queue, port = 4747) {
   const queuePath = join(dir, "tickets", "queue.json");
   saveQueue(queuePath, queue);
   const made = createBoard({ settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), pool, now: () => clock.at, version: null, next: () => null });
-  const answer = (key: string, body: Record<string, unknown>) => made.api("POST", `/api/session-asks/${key}/answer`, body);
+  const answer = (key: string, body: Record<string, unknown>) => made.api("POST", `/api/session-asks/${key}/answer`, { body });
   return { ...made, dir, clock, answer, answers: () => loadAnswers(sessionAnswersPath(dir)) };
 }
 

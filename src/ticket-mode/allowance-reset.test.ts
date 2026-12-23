@@ -72,7 +72,7 @@ test("A11-434 AC2: with the allowance spent until 14:00 and two tickets queued, 
   for (let at = 0; at < 49; at += 1) await runs.advance(MIN);
   assert.ok(runs.now() < RESET);
   assert.deepEqual(["NBF-3", "NBF-4"].map((key) => runs.entry(key).phase), ["queued", "queued"], "before this NBF-3 started at 13:10, into a refusal");
-  assert.match(String(whyNothingStarts(runs.store.get(), 1, 14, runs.now())), /the Claude allowance is spent until 2026-11-13T14:00:00\.000Z/);
+  assert.match(String(whyNothingStarts(runs.store.get(), { load: 1, cores: 14, now: runs.now() })), /the Claude allowance is spent until 2026-11-13T14:00:00\.000Z/);
   await runs.advance(2 * MIN);
   assert.equal(runs.entry("NBF-3").phase, "queued", "14:01: inside the margin after the reset, still held");
   await runs.advance(DUE - runs.now());

@@ -178,11 +178,11 @@ test("A11-445: the place is the plugin's: a request never names a path, and the 
   const catalog = defaultCatalog();
   const linear = catalog.plugins.find(({ name }) => name === "linear")!;
   const report = resolveProviders({ tickets: { providers: { tracker: { provider: "linear", key: { keychain: "x" } }, codeHost: GITHUB } } }, catalog).blocks.tracker;
-  assert.deepEqual(secretPlace(linear, "key.path", report, "darwin"), { why: "linear reads its secret from key.keychain, not key.path" });
-  assert.deepEqual(secretPlace(linear, "key.keychain", report, "darwin"), { kind: "keychain", place: "x", held: true });
-  assert.deepEqual(secretPlace(linear, "workingState", report, "darwin"), { why: "linear has no secret named workingState" });
+  assert.deepEqual(secretPlace(linear, "key.path", { report, platform: "darwin" }), { why: "linear reads its secret from key.keychain, not key.path" });
+  assert.deepEqual(secretPlace(linear, "key.keychain", { report, platform: "darwin" }), { kind: "keychain", place: "x", held: true });
+  assert.deepEqual(secretPlace(linear, "workingState", { report, platform: "darwin" }), { why: "linear has no secret named workingState" });
   const telegram = catalog.plugins.find(({ name }) => name === "telegram")!;
-  assert.match((secretPlace(telegram, "chairmanFile", report, "linux") as { why: string }).why, /^chairmanFile of telegram is not typed on this page: set it with `atomaut messaging:pair`$/);
+  assert.match((secretPlace(telegram, "chairmanFile", { report, platform: "linux" }) as { why: string }).why, /^chairmanFile of telegram is not typed on this page: set it with `atomaut messaging:pair`$/);
 });
 
 test("A11-445: a store whose setting cannot then be pointed at the place says the secret is stored and the setting is not", async () => {

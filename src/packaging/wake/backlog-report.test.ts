@@ -27,8 +27,8 @@ test("ONE DIALECT FOR A WAIT: minutes under the hour, hours above it", () => {
 
 test("THE BACKLOG IS A READING PER TARGET: count, oldest, and how many are stale", () => {
   const now = 10 * 60 * 60 * 1000;
-  const got = handoffBacklog([...backlogOf("product-manager", 57, now),
-    ...backlogOf("ceo", 1, now, 1)], now);
+  const got = handoffBacklog([...backlogOf("product-manager", 57, { now }),
+    ...backlogOf("ceo", 1, { now, gap: 1 })], now);
 
   assert.equal(got.length, 2, "one row per target, never one per order");
   assert.deepEqual(got.map((b) => b.session), ["product-manager", "ceo"],
@@ -51,7 +51,7 @@ test("equal ages sort by NAME, so the same queue prints the same way twice", () 
 
 test("THE TICK REPORTS THE COUNT AND THE OLDEST AGE -- the row's own Acceptance", () => {
   const now = 10 * 60 * 60 * 1000;
-  const lines = backlogReport(handoffBacklog(backlogOf("product-manager", 57, now), now)).join("");
+  const lines = backlogReport(handoffBacklog(backlogOf("product-manager", 57, { now }), now)).join("");
 
   assert.match(lines, /QUEUE BACKLOG product-manager: 57 authored order\(s\) waiting/,
     "the count, per session, in the tick's own output rather than in a cache file read by hand");
@@ -71,7 +71,7 @@ test("THE CONTROL: A QUIET QUEUE REPORTS NOTHING", () => {
 
 test("a backlog with nothing stale is reported WITHOUT the stalled-inbox warning", () => {
   const now = 10 * 60 * 60 * 1000;
-  const fresh = backlogReport(handoffBacklog(backlogOf("reviewer", 2, now, 1), now)).join("");
+  const fresh = backlogReport(handoffBacklog(backlogOf("reviewer", 2, { now, gap: 1 }), now)).join("");
   assert.match(fresh, /QUEUE BACKLOG reviewer: 2 authored order\(s\) waiting/);
   assert.doesNotMatch(fresh, /over 2h/);
   assert.doesNotMatch(fresh, /BETWEEN TASKS/);
@@ -110,7 +110,7 @@ function runTickIn(dir: string, { queued, stdin, herdr }: { queued: { id: string
 test("THE TICK PRINTS THE BACKLOG -- the entry point, not the two functions it calls", () => {
   const now = Date.now();
   const ages = [9.5, 8.5, 7.5];
-  const queued = backlogOf("product-manager", ages.length, now)
+  const queued = backlogOf("product-manager", ages.length, { now })
     .map((h, i) => ({ ...h, queuedAt: now - ages[i] * 3_600_000 }));
   const ran = runTick({ queued });
 
@@ -138,7 +138,7 @@ test("THE CONTROL: A REAL TICK OVER A QUIET QUEUE SAYS NOTHING ABOUT A BACKLOG",
 
 test("A TICK THAT CANNOT REACH herdr STILL PRINTS THE BACKLOG -- the worst tick to be silent on", () => {
   const now = Date.now();
-  const queued = backlogOf("product-manager", 2, now, 10).map((h) => ({ ...h, queuedAt: now - 3_600_000 }));
+  const queued = backlogOf("product-manager", 2, { now, gap: 10 }).map((h) => ({ ...h, queuedAt: now - 3_600_000 }));
   const ran = runTick({ queued, herdr: null });
 
   assert.match(ran.stderr, /QUEUE BACKLOG product-manager: 2 authored order\(s\) waiting/);

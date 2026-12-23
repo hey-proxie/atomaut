@@ -150,7 +150,7 @@ async function change({ command, call, context, deps }: Readonly<{ command: stri
     uninstall: () => planUninstall(call.name, context),
   };
   const plan = plans[command]();
-  await writePlan(plan, deps, confirmedBy(plan, call));
+  await writePlan(plan, deps, { confirmed: confirmedBy(plan, call) });
 }
 
 /**
@@ -159,10 +159,12 @@ async function change({ command, call, context, deps }: Readonly<{ command: stri
  * and the file the save kept (null when the plan changed nothing, so nothing was saved).
  * @param plan the plan to write
  * @param deps the host file, catalog and output the command uses
- * @param confirmed the dangerous keys the caller confirmed by name
- * @param base the hash of the file as the caller last read it, when it has one
+ * @param options what the caller has confirmed and last read
+ * @param options.confirmed the dangerous keys the caller confirmed by name
+ * @param options.base the hash of the file as the caller last read it, when it has one
  */
-export async function writePlan(plan: Plan, deps: PluginCliDeps, confirmed: readonly string[], base?: string): Promise<Written> {
+export async function writePlan(plan: Plan, deps: PluginCliDeps, options: { confirmed: readonly string[]; base?: string }): Promise<Written> {
+  const { confirmed, base } = options;
   if (plan.changes.length === 0) {
     deps.log(plan.said);
     return { inForce: [], backup: null };
@@ -229,7 +231,7 @@ function sayWritten({ plan, changes }: PlanWrite, { released, saved }: Release, 
  */
 export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettings, importModule: ImportModule = (url) => import(url)): Promise<Outgoing> {
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
-  if (!readsConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract));
+  if (!readsConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
   const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
   const machineName = module.release === undefined ? null : await nameOfBuilt(module, settings, deps);
@@ -367,7 +369,7 @@ async function configure(call: Invocation, context: PlanContext, deps: PluginCli
     return;
   }
   const plan = planConfig(call.name, { sets, unsets: call.unsets }, context);
-  await writePlan(plan, deps, confirmedBy(plan, call));
+  await writePlan(plan, deps, { confirmed: confirmedBy(plan, call) });
 }
 
 /**

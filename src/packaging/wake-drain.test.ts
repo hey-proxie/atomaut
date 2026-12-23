@@ -37,7 +37,7 @@ test("#2324: a spare is never marked drained", () => {
 test("#2324 (1) ACCEPTANCE: all three standing engineers IDLE and drained -> `deliver` starts a spare, prompting no standing one", () => {
   const herdr = recordingHerdr();
   const drained = activeDrain({ cycles: "x", read: reading(""), sessions: DRAINED_SESSIONS });
-  const got = deliver([ROW_ORDER], ALL_IDLE, DRAINED_ROSTER, { run: herdr.run, ...drainDeps(drained) });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drained) });
 
   assert.deepEqual(got.sent, ["worker-2131 <- engineers/ready-row-unclaimed/2131 (STARTED sonnet/high)"]);
   assert.deepEqual(got.refused, []);
@@ -59,7 +59,7 @@ function assertUndrainedStandingPrompted(dir: string): void {
   const herdr = recordingHerdr();
   const drained = activeDrain({ cycles: "x", read: reading(""), sessions: withoutDrainField(dir) });
   assert.deepEqual(drained, [], "nothing else changed: the field is the only difference");
-  const got = deliver([ROW_ORDER], ALL_IDLE, DRAINED_ROSTER, { run: herdr.run, ...drainDeps(drained) });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drained) });
 
   assert.deepEqual(got.sent, ["worker-capture <- engineers/ready-row-unclaimed/2131"],
     "the first idle standing engineer takes it, exactly as before this row");
@@ -75,7 +75,7 @@ test("#2324: with every spare taken, the drained three are STILL not offered the
   assert.match(String((routed as { refusal: string }).refusal), /no engineer is idle and allowed to claim \(worker-capture=drained \(#2324\), worker-judge=drained \(#2324\), worker-tooling=drained \(#2324\), worker-4=working/);
   assert.ok(String((routed as { refusal: string }).refusal).includes(DRAINED_SEEN));
 
-  const got = deliver([ROW_ORDER], everyone, DRAINED_ROSTER, { run: herdr.run, ...drainDeps(drainedRoles(DRAINED_SESSIONS)) });
+  const got = deliver([ROW_ORDER], { agents: everyone, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drainedRoles(DRAINED_SESSIONS)) });
   assert.deepEqual(got.sent, ["worker-2131 <- engineers/ready-row-unclaimed/2131 (STARTED sonnet/high)"]);
   assert.ok(herdr.said("agent prompt").every((line) => line.includes("worker-2131")),
     "the row falls to the new instance, never to a drained engineer");
@@ -84,7 +84,7 @@ test("#2324 (2): a drained role holding a row still receives the orders about TH
   const herdr = recordingHerdr();
   const aboutItsRow = { session: "worker-judge", cause: "review-verdict", causeKey: "worker-judge/review-verdict/2100",
     prompt: "PR #2100 has CHANGES_REQUESTED." };
-  const got = deliver([aboutItsRow, ROW_ORDER], ALL_IDLE, DRAINED_ROSTER, { run: herdr.run, ...drainDeps(drainedRoles(DRAINED_SESSIONS)) });
+  const got = deliver([aboutItsRow, ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drainedRoles(DRAINED_SESSIONS)) });
 
   assert.deepEqual(got.sent, [
     "worker-judge <- worker-judge/review-verdict/2100",
@@ -104,7 +104,7 @@ test("#2324 (4) ACCEPTANCE: with the last ledger line `clean: false` the same fi
   const herdr = recordingHerdr();
   const lifted = activeDrain({ cycles: "x", read: reading(`${CLEAN_CYCLE}\n${FAILED}\n`), sessions: DRAINED_SESSIONS });
   assert.deepEqual(lifted, [], "the drain lifted itself: nobody edited sessions.json");
-  const got = deliver([ROW_ORDER], ALL_IDLE, DRAINED_ROSTER, { run: herdr.run, ...drainDeps(lifted) });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(lifted) });
 
   assert.deepEqual(got.sent, ["worker-capture <- engineers/ready-row-unclaimed/2131"]);
   assert.deepEqual(herdr.said("workspace create"), []);
@@ -121,7 +121,7 @@ test("#2324: rowOfOrder reads the row from the pool order's causeKey, and only f
 test("#2324: an order the standing path takes is never prechecked -- the precheck is the SPAWN's, not `route`'s", () => {
   const herdr = recordingHerdr();
   let asked = 0;
-  const got = deliver([ROW_ORDER], ALL_IDLE, DRAINED_ROSTER, { run: herdr.run, claimable: () => { asked += 1; return "no"; } });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, claimable: () => { asked += 1; return "no"; } });
   assert.deepEqual(got.sent, ["worker-capture <- engineers/ready-row-unclaimed/2131"]);
   assert.equal(asked, 0, "no lookup was paid for an order a standing engineer took");
 });

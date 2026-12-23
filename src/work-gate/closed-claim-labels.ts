@@ -29,6 +29,6 @@ export function stripClosedClaims(asked: ReturnType<typeof closedClaimLabelsWhen
   if (asked.rows === null) return 0;
   const { strip, kept } = closedClaimDebris(asked.rows, asked.agents, nowMs);
   for (const { number, holders, repo: at } of kept) say(`GATE: closed ${at === undefined ? "" : `${at}`}#${number} keeps its claim labels: ${holders.join(", ")} is listed by herdr, and releases it.`);
-  const results = strip.map(({ number, labels, repo: at }) => stripClaimLabelsVia(number, labels, at ?? repo, { gh, say, logPrefix: "GATE" }));
+  const results = strip.map(({ number, labels, repo: at }) => stripClaimLabelsVia(number, labels, { repo: at ?? repo, gh, say, logPrefix: "GATE" }));
   return results.filter((result) => result === "stripped").length;
 }

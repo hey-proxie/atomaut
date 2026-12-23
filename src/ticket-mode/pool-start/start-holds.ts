@@ -35,14 +35,16 @@ export function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
  * cores, the Claude allowance is spent until its reset (A11-434), or each queued run is held, with the reason the board shows on its card (`now` is the pool's clock, which the age of what was read is judged by, A11-364). The reasons leave out the time a retry is at, so a read that
  * keeps failing is said once. PURE.
  * @param queue the queue whose runs are read
- * @param load the host's load average
- * @param cores the cores of the host
- * @param now the pool's clock, in ms
+ * @param options the host's load and cores, and the pool's clock
+ * @param options.load the host's load average
+ * @param options.cores the cores of the host
+ * @param options.now the pool's clock, in ms
  */
-export function whyNothingStarts(queue: Queue, load: number, cores: number, now: number): string | null {
+export function whyNothingStarts(queue: Queue, options: { load: number; cores: number; now: number }): string | null {
+  const { load, cores, now } = options;
   const queued = queuedWithFreeSlots(queue);
   if (queued.length === 0) return null;
-  const deliberate = deliberateHold(queue, load, cores, now);
+  const deliberate = deliberateHold(queue, { load, cores, now });
   if (deliberate !== null) return deliberate;
   const held = queued.map((entry) => `${entry.ticket.key} (${heldNote(entry, queue, now)})`);
   return `${queued.length} queued with free slots, and none starts: ${held.slice(0, WHY_LISTED).join("; ")}${held.length > WHY_LISTED ? `; and ${held.length - WHY_LISTED} more` : ""}`;
@@ -53,11 +55,13 @@ export function whyNothingStarts(queue: Queue, load: number, cores: number, now:
  * records it in `holding` and the watchdog does not restart for `no-start` while it stands (A11-472). Null, like {@link whyNothingStarts}, when no run is queued or every slot is held. The load is left out of the text,
  * so a hold that lasts reads the same on every pass. PURE.
  * @param queue the queue whose hold is read
- * @param load the host's load average
- * @param cores the cores of the host
- * @param now the pool's clock, in ms
+ * @param options the host's load and cores, and the pool's clock
+ * @param options.load the host's load average
+ * @param options.cores the cores of the host
+ * @param options.now the pool's clock, in ms
  */
-export function deliberateHold(queue: Queue, load: number, cores: number, now: number): string | null {
+export function deliberateHold(queue: Queue, options: { load: number; cores: number; now: number }): string | null {
+  const { load, cores, now } = options;
   const queued = queuedWithFreeSlots(queue);
   if (queued.length === 0) return null;
   if (queue.paused) return `${queued.length} queued, and the queue is paused`;

@@ -161,7 +161,7 @@ function spawnFor({ order, refusal, live, roster, deps }: SpawnForArgs): PlacedT
   const pullRequest = isPullRequestSpawnOrder(order);
   const claimer = pullRequest ? undefined : isOneShotOrder(order) ? standInClaimer(deps.claimer, deps.oneShot, { rowOf: rowRefOfOrder, live }) : isCeoOneShotOrder(order) ? standInClaimer(deps.claimer, deps.ceoOneShot, { rowOf: rowRefOfOrder, live }) : deps.claimer;
   if (claimer !== undefined && "refusal" in claimer) return { refusal: `${refusal}; no spawn: ${claimer.refusal}` };
-  const spawn = spawnWorker(order, live, roster, { run: deps.run, env: deps.env, drained: deps.drained, claimable: pullRequest ? undefined : deps.claimable, claimer, memory: deps.memory, claimRefused: deps.claimRefused, toolchain: deps.toolchain });
+  const spawn = spawnWorker(order, { agents: live, roster: roster, run: deps.run, env: deps.env, drained: deps.drained, claimable: pullRequest ? undefined : deps.claimable, claimer, memory: deps.memory, claimRefused: deps.claimRefused, toolchain: deps.toolchain });
   if ("refusal" in spawn) return { refusal: `${refusal}; ${spawn.refusal}` };
   deps.registerSpawn?.(spawn.label);
   return { label: spawn.label, profile: spawn.profile, claimed: spawn.claimed, workspace: spawn.workspace };

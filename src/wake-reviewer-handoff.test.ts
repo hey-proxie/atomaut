@@ -61,8 +61,7 @@ test("#3031 deliverHandoffs: a handoff to an IDLE reviewer lands, re-points its 
 test("#3031 deliverHandoffs: POSITIVE CONTROL -- a handoff whose key is for ANOTHER reviewer is refused and touches no tree", () => {
   const co = fakeCheckout();
   const stray = { id: "h1", session: "reviewer-3013", prompt: "x", queuedAt: Date.now() };
-  const out = deliver([{ session: "reviewer-3013", causeKey: handoffId("reviewer-3028", "x"), prompt: stray.prompt }],
-    agents({ "reviewer-3013": "idle" }), [], { run: () => "{}", sleep: () => {}, checkout: co.seams });
+  const out = deliver([{ session: "reviewer-3013", causeKey: handoffId("reviewer-3028", "x"), prompt: stray.prompt }], { agents: agents({ "reviewer-3013": "idle" }), roster: [] }, { run: () => "{}", sleep: () => {}, checkout: co.seams });
   assert.match(out.refused.join(), /reviews PR #3013 and nothing else, and this order is about no pull request/);
   assert.deepEqual([...co.trees.keys()], []);
 });

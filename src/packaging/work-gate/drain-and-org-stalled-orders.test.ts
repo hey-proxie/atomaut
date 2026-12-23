@@ -70,7 +70,7 @@ testEach("an order names its session, cause, key and prompt", [
   {
     name: "#2027: the session holding a row whose blockers have ALL closed is named and woken",
     order: () => blockerClearedOrders([heldRow(1908, "worker-capture",
-      { blockedBy: { nodes: [{ number: 1948, state: "CLOSED" }, { number: 1926, state: "CLOSED" }] } })], TODAY)[0],
+      { blockedBy: { nodes: [{ number: 1948, state: "CLOSED" }, { number: 1926, state: "CLOSED" }] } })], { today: TODAY })[0],
     session: "worker-capture",
     sessionMessage: "the holder, not the pool -- nobody else can act on it",
     cause: "blocker-cleared",

@@ -19,12 +19,14 @@ import { find, type Entry, type Queue, replace, reviewRound } from "../queue-ent
  * ({@link isWatched}) is left alone. A finding the round answers that has had its rounds hands the run to a person, before the cap on all the board's rounds and its deciding agent are looked at.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param feedback what the feedback says
- * @param now the time of the round
- * @param heads what the board has answered the red checks at, by URL
- * @param options the round's findings, and whether it only changes the state
+ * @param given the round: what the feedback says, the time it is made, the heads the red checks were answered at, and the round's options
+ * @param given.feedback what the feedback says
+ * @param given.now the time of the round
+ * @param given.heads what the board has answered the red checks at, by URL
+ * @param given.options the round's findings, and whether it only changes the state
  */
-export function feedbackRound(queue: Queue, key: string, feedback: string, now: number, heads?: CheckHeads, options?: RoundOptions): Queue {
+export function feedbackRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; heads?: CheckHeads; options?: RoundOptions }>): Queue {
+  const { feedback, now, heads, options } = given;
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || !isWatched(entry)) return queue;
   const { findings = [], stateOnly = false } = options ?? {};
@@ -97,12 +99,14 @@ function handBack(queue: Queue, entry: Entry, { handedBack, now }: Readonly<{ ha
  * `heads` is recorded with the round, or with the hand-back, so the head is not answered twice.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param feedback the failing checks, as the round names them
- * @param now the time of the round
- * @param heads the heads the red checks were answered at, by URL
- * @param options the round's findings, and whether it only changes the state
+ * @param given the round: the failing checks, the time it is made, the heads the red checks were answered at, and the round's options
+ * @param given.feedback the failing checks, as the round names them
+ * @param given.now the time of the round
+ * @param given.heads the heads the red checks were answered at, by URL
+ * @param given.options the round's findings, and whether it only changes the state
  */
-export function checkRound(queue: Queue, key: string, feedback: string, now: number, heads: CheckHeads, options?: RoundOptions): Queue {
+export function checkRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; heads: CheckHeads; options?: RoundOptions }>): Queue {
+  const { feedback, now, heads, options } = given;
   const entry = find(queue, key);
   if (entry === undefined || entry.phase !== "finished" || !resumesOnConflict(entry)) return queue;
   return roundOrHandBack({ queue, entry: withHeads(entry, heads), feedback, now, cause: "checks", options });
@@ -191,11 +195,13 @@ function queuedFor(given: RoundAt & Readonly<{ fields: Pick<Entry, "feedback" | 
  * as {@link feedbackRound} does for a watched run. At the cap nothing is queued, and no `handedBack` is set: a parked run already reads Needs you.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param feedback the feedback the round answers
- * @param now the time of the round
- * @param on the conflict the round resolves
+ * @param given the round: the feedback it answers, the time it is made, and the conflict it resolves
+ * @param given.feedback the feedback the round answers
+ * @param given.now the time of the round
+ * @param given.on the conflict the round resolves
  */
-export function conflictRound(queue: Queue, key: string, feedback: string, now: number, on: ConflictOn): Queue {
+export function conflictRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; on: ConflictOn }>): Queue {
+  const { feedback, now, on } = given;
   const entry = find(queue, key);
   const cannotResume = entry === undefined || entry.phase !== "finished" || isWatched(entry) || !resumesOnConflict(entry) || !conflictRoundLeft(entry, on);
   if (cannotResume) return queue;

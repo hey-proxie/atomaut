@@ -28,6 +28,8 @@ export const REVIEWER_CAUSES = Object.freeze(["draft-awaiting-verdict", "verdict
  */
 export type ReviewerEntry = { spawnedAt: number; trust?: ReviewTrust; };
 
+type SpawnInvocationOptions = { pane: string; override?: { model?: string; effort?: string; }; tier?: TierProfile | null; claimedWorktree?: string; };
+
 /** The instances `wake.ts` STARTED and has not ended: `{ "reviewer-<n>": { spawnedAt } }`. `wake` writes, this reads. */
 export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
 
@@ -35,11 +37,12 @@ export const REVIEWER_REGISTRY_FILE = "reviewer-instances.json";
  * The environment the reviewer's pane opens with: the outside reviewer's own, or the inside one's with the checkout.
  * @param session the session the reviewer's pane belongs to
  * @param trust whether the reviewer is inside the org or outside it
- * @param env the environment the inside reviewer is given, if any
- * @param cwd the directory the pane opens in
+ * @param options the environment the inside reviewer is given, and the directory the pane opens in
+ * @param options.env the environment the inside reviewer is given, if any
+ * @param options.cwd the directory the pane opens in
  */
-export const paneEnvironment = (session: string, trust: ReviewTrust | undefined, env: Record<string, string> | undefined, cwd: string): Record<string, string> =>
-  (trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, env, cwd));
+export const paneEnvironment = (session: string, trust: ReviewTrust | undefined, options: { env: Record<string, string> | undefined; cwd: string; }): Record<string, string> =>
+  (trust === OUTSIDE ? outsideReviewerEnvironment(session, reviewedRepositoryOf(session)) : reviewerEnvironment(session, options.env, options.cwd));
 
 /**
  * The refusal when herdr would not start the agent, with codex's trust note when that is the cause.
@@ -123,7 +126,7 @@ function readCodexConfig() {
  */
 export function startInvocation(order: { cause?: string; reviewDepth?: Depth; model?: string; session: string; causeKey?: string; trust?: ReviewTrust; }, session: string, pane: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
   const effort = depthEffort(order.reviewDepth);
-  const invocation = spawnInvocation({ ...order, cause: String(order.cause) }, session, pane, { effort, model: order.model });
+  const invocation = spawnInvocation({ ...order, cause: String(order.cause) }, session, { pane, override: { effort, model: order.model } });
   if ("refusal" in invocation) return invocation;
   const sandboxed = invocation.args.some((arg) => arg.startsWith("sandbox_mode="));
   const outside = order.trust === OUTSIDE;
@@ -153,21 +156,23 @@ export function startInvocation(order: { cause?: string; reviewDepth?: Depth; mo
  * @param order the order being started
  * @param order.cause the order's cause, which chooses the worker's profile
  * @param name the worker's herdr name
- * @param pane an existing pane at an interactive shell prompt
+ * @param options the pane, and the optional profile, tier and claimed tree
+ * @param options.pane an existing pane at an interactive shell prompt
  *
- * @param [override] the profile's model and effort to start with, absent the cause's own
- * @param [override.model] the model to start the worker with, when given
- * @param [override.effort] the effort to start the worker with, when given
- * @param [tier] the Haiku profile of a `tier:haiku` row (a11ign/a11ign#4382), which replaces the cause's profile; the cause must still HAVE one
- * @param [claimedWorktree] the claimed row tree this spawn's pane starts in (`ClaimedRow`, `pull-request-spawn-orders.ts`), which marks a codex worker as an ENGINEER that commits, pushes and opens pull requests rather than a reviewer that reads -- see `AgentLaunch` in `worker-profile.ts`; a claude worker ignores it and a caller with no claim passes nothing
+ * @param [options.override] the profile's model and effort to start with, absent the cause's own
+ * @param [options.override.model] the model to start the worker with, when given
+ * @param [options.override.effort] the effort to start the worker with, when given
+ * @param [options.tier] the Haiku profile of a `tier:haiku` row (a11ign/a11ign#4382), which replaces the cause's profile; the cause must still HAVE one
+ * @param [options.claimedWorktree] the claimed row tree this spawn's pane starts in (`ClaimedRow`, `pull-request-spawn-orders.ts`), which marks a codex worker as an ENGINEER that commits, pushes and opens pull requests rather than a reviewer that reads -- see `AgentLaunch` in `worker-profile.ts`; a claude worker ignores it and a caller with no claim passes nothing
  */
-export function spawnInvocation(order: { cause: string; }, name: string, pane: string, override: { model?: string; effort?: string; } = {}, tier: TierProfile | null = null, claimedWorktree?: string): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
+export function spawnInvocation(order: { cause: string; }, name: string, options: SpawnInvocationOptions): { args: string[]; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; } {
+  const { pane, override = {}, tier = null, claimedWorktree } = options;
   const base = profileFor(order.cause, override);
   if ("refusal" in base) return { refusal: `cannot choose a worker for this order: ${base.refusal}` };
   const profile = tier ?? base;
   return {
     profile,
-    args: agentStartArgs(name, profile.kind, pane, agentArgs(profile, claimedWorktree === undefined ? {} : { claimedWorktree })),
+    args: agentStartArgs(name, profile.kind, { pane: pane, agentTail: agentArgs(profile, claimedWorktree === undefined ? {} : { claimedWorktree }) }),
   };
 }
 

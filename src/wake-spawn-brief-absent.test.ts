@@ -66,7 +66,7 @@ function assertSpawnedWithBrief() {
 function spawn() {
   const host = fakeHost();
   const herdr = fakeHerdr(host.events);
-  const got = deliver([ORDER], [], [ROLE], { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
+  const got = deliver([ORDER], { agents: [], roster: [ROLE] }, { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
     registerSpawn: () => {}, record: () => {} });
   const said = (needle: string) => host.events.filter((e) => e.includes(needle));
   return { got, events: host.events, said };

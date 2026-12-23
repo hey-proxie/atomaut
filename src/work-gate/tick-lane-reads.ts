@@ -26,7 +26,7 @@ let tickPool: Pacing | undefined;
  * @param batch the batch runner, `runBatch` for `gh` itself and none for a `run` handed in
  */
 export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined) {
-  return readWithFirstWaveTogether((read) => ({ ...primaryLanes(read, homeScopeOf(), () => readTrackerLanes(read), { promotableRows: null, chairmanBlocked: null, openRowsRead: null }), otherScopes: readOtherScopes(read) }), run, batch);
+  return readWithFirstWaveTogether((read) => ({ ...primaryLanes(read, homeScopeOf(), { read: () => readTrackerLanes(read), skipped: { promotableRows: null, chairmanBlocked: null, openRowsRead: null } }), otherScopes: readOtherScopes(read) }), { run, batch });
 }
 
 /**
@@ -39,8 +39,8 @@ export function readLanesAfterOutageCheck(run: (args: string[], repo?: string) =
  */
 export function readOtherScopes(run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined): { scope: Scope; read: ReturnType<typeof readLanes>; }[] {
   const scopes = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
-  const wanted = otherScopesForTick(run, scopes, tickPacing());
-  return readWithFirstWaveTogether((aimed) => wanted.map((scope) => ({ scope, read: readLanes(scope, aimed) })), run, batch);
+  const wanted = otherScopesForTick(run, { scopes, pacing: tickPacing() });
+  return readWithFirstWaveTogether((aimed) => wanted.map((scope) => ({ scope, read: readLanes(scope, aimed) })), { run, batch });
 }
 
 export function tickPacing(): Pacing {

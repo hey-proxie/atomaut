@@ -106,7 +106,7 @@ test("OFF (shipped): the tick is today's route byte for byte -- the same reads, 
   const world = host();
   const [order] = await tick(world, dir, { enabled: false });
   const today = host();
-  readCiFailure({ repo: REPO, number: 77, head8: "abcdef12" }, today.gh, NOW);
+  readCiFailure({ repo: REPO, number: 77, head8: "abcdef12" }, today.gh, { now: NOW });
   assert.deepEqual(world.asked, today.asked, "the calls are exactly `readCiFailure`'s and nothing else");
   assert.ok(!world.asked.some((line) => line.startsWith("run rerun")));
   assert.equal(order.prompt, ORDER.prompt);

@@ -52,11 +52,11 @@ export const NO_CLEAR_FIELD = "no-clear";
  * dedupe is untouched.
  * @param at the delivery's instant, in epoch milliseconds
  * @param key the cause key delivered
- * @param recipient the session the delivery went to, or empty when there is none
  * @param options the delivery's flags
+ * @param options.recipient the session the delivery went to, or empty when there is none
  * @param options.noClear whether the seat was not cleared before the prompt
  */
-export function ledgerLine(at: number, key: string, recipient?: string, { noClear = false }: { noClear?: boolean; } = {}): string {
+export function ledgerLine(at: number, key: string, { recipient, noClear = false }: { recipient?: string; noClear?: boolean; } = {}): string {
   const fields = noClear ? [recipient ?? "", NO_CLEAR_FIELD] : recipient ? [recipient] : [];
   return `${[at, key, ...fields].join("\t")}\n`;
 }
@@ -84,11 +84,12 @@ export function ledgerLine(at: number, key: string, recipient?: string, { noClea
  * retrying it silently for ever is the same defect as never retrying at all, only noisier.
  * A judgment cause's answer is durable, so it keeps a longer window than a delivery cause, but not an infinite one, because an answer that never expired silenced an idle queue for four hours.
  * @param path the delivery ledger's path
- * @param read how the file is read, the real reader by default
- * @param now the instant the window is measured from, in epoch milliseconds
- * @param judgment the causes whose answer is a judgment
+ * @param options the reader, the clock and the judgment causes
+ * @param options.read how the file is read, the real reader by default
+ * @param options.now the instant the window is measured from, in epoch milliseconds
+ * @param options.judgment the causes whose answer is a judgment
  */
-export function readLedger(path: string, read: (p: any, enc: any) => any = readFileSync, now: number = Date.now(), judgment = new Set()): Set<string> {
+export function readLedger(path: string, { read = readFileSync, now = Date.now(), judgment = new Set() }: { read?: (p: any, enc: any) => any; now?: number; judgment?: Set<unknown>; } = {}): Set<string> {
   const raw = readTextIfPresent(path, read);
   if (raw === null) return new Set();
   return liveCauses(deliveryTimes(raw), now, judgment);

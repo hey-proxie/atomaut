@@ -123,7 +123,7 @@ test("CONTROL: a run handed in is not batched -- its calls arrive one at a time,
 
 test("CONTROL: a plain run makes ONE pass over the reader -- no rehearsal runs it a second time", () => {
   let passes = 0;
-  readWithFirstWaveTogether((run) => { passes += 1; return [run([OPEN_LIST], "a"), run([OPEN_LIST], "b")]; }, sequentialRun([]));
+  readWithFirstWaveTogether((run) => { passes += 1; return [run([OPEN_LIST], "a"), run([OPEN_LIST], "b")]; }, { run: sequentialRun([]) });
   assert.equal(passes, 1);
 });
 
@@ -131,7 +131,7 @@ test("a refused call replays as the throw `execFileSync` made: its status, stder
   const seen: unknown[] = [];
   readWithFirstWaveTogether((run) => {
     try { return run([OPEN_LIST], "a") + run([OTHER_READ], "b"); } catch (err) { seen.push(err); return ""; }
-  }, sequentialRun([]), fakeBatch([], failingRepo("a")));
+  }, { run: sequentialRun([]), batch: fakeBatch([], failingRepo("a")) });
   const thrown = seen[0] as Error & { status: number, stderr: string };
   assert.equal(thrown.status, 1);
   assert.equal(thrown.stderr, "refused");
@@ -166,7 +166,7 @@ test("the merged lists of the other repositories go out together too, and the re
 test("each other repository's `main` is asked in the same wave -- the rehearsal's empty answer does not stop `readTrunkRed`", () => {
   const batches: Call[][] = [];
   const read = (run: (args: string[], repo?: string) => string) => OTHERS.map((scope) => readScopeTrunkRed(scope, run));
-  const batched = readWithFirstWaveTogether(read, sequentialRun([]), fakeBatch(batches));
+  const batched = readWithFirstWaveTogether(read, { run: sequentialRun([]), batch: fakeBatch(batches) });
   assert.equal(batches.length, 1);
   assert.equal(batches[0].filter((call) => call.args[0] === "fake:trunkRunsOf").length, OTHER_CODE.length * 2, "a push read and a schedule read each (agent-org#539)");
   assert.deepEqual(batched, read(sequentialRun([])));
@@ -189,7 +189,7 @@ test("a call the rehearsal did not foresee runs on its own, and an answer is han
     const first = asked.map(({ args, repo }) => run(args, repo));
     return [...first, run([OPEN_LIST], asked[0].repo), first[0] === "[]" ? "[]" : run(["fake:later"], asked[0].repo)];
   };
-  const answers = readWithFirstWaveTogether(read, sequentialRun(through), fakeBatch(batches));
+  const answers = readWithFirstWaveTogether(read, { run: sequentialRun(through), batch: fakeBatch(batches) });
   assert.equal(batches[0].length, 2);
   assert.deepEqual(through.map((call) => call.args.join(" ")), [OPEN_LIST, "fake:later"], "the repeat and the unforeseen call are new reads and reach the run");
   assert.deepEqual(answers, [answerOf(asked[0]), answerOf(asked[1]), answerOf(asked[0]), "[]"]);
@@ -199,11 +199,11 @@ test("a batch that fails, or a reader that throws on the rehearsal, falls back t
   const notes: string[] = [];
   const read = (run: (args: string[], repo?: string) => string) => [run([OPEN_LIST], "a"), run([OPEN_LIST], "b")];
   const brokenBatch = () => { throw new Error("no node"); };
-  assert.deepEqual(readWithFirstWaveTogether(read, sequentialRun([]), brokenBatch, (line) => notes.push(line)), read(sequentialRun([])));
+  assert.deepEqual(readWithFirstWaveTogether(read, { run: sequentialRun([]), batch: brokenBatch, log: (line) => notes.push(line) }), read(sequentialRun([])));
   assert.match(notes[0], /could not be batched.*no node/);
   const fussy = (run: (args: string[], repo?: string) => string) => { if (run([OPEN_LIST], "a") === "[]") throw new Error("empty is not allowed"); return "read"; };
   const batches: Call[][] = [];
-  assert.equal(readWithFirstWaveTogether(fussy, (args, repo) => answerOf({ args, repo }), fakeBatch(batches), (line) => notes.push(line)), "read");
+  assert.equal(readWithFirstWaveTogether(fussy, { run: (args, repo) => answerOf({ args, repo }), batch: fakeBatch(batches), log: (line) => notes.push(line) }), "read");
   assert.equal(batches.length, 0, "no batch went out for a rehearsal that failed");
   assert.match(notes[1], /threw on the rehearsal's empty answers.*empty is not allowed/);
 });

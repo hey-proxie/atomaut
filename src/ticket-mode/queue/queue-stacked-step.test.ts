@@ -111,7 +111,7 @@ test("A11-557: a stacked step that has not started when step 1 merges is the nex
   assert.deepEqual([kept.ticket.branch, kept.stepBase?.ended, kept.steps], [`${BRANCH}-step-2`, "merged", [{ step: 1, of: 2, prs: [STEP_ONE_PR] }]], "its branch and its base's branch stay: its pull request is moved off them by the retarget");
   assert.deepEqual(recordStepEnded(queueOf(kept), "NBF-1", "closed"), queueOf(kept), "an ended base is not recorded again");
   assert.equal(only(recordStepEnded(queueOf(running), "NBF-1", "closed")).stepBase?.ended, "closed");
-  const crashed = retry(finish(markStarting(queueOf(queued), "NBF-1", 210), "NBF-1", { kind: "crashed", reason: "gone" }, 220), "NBF-1", 230);
+  const crashed = retry(finish(markStarting(queueOf(queued), "NBF-1", 210), "NBF-1", { outcome: { kind: "crashed", reason: "gone" }, now: 220 }), "NBF-1", 230);
   assert.equal(only(crashed).stepBase?.started, true, "a step queued again after a crash has started: its worktree is on its own branch");
   assert.deepEqual(only(planDone(queueOf(queued), "NBF-1")).stepBase, queued.stepBase, "a plan written again for a queued step keeps what it is stacked on");
   const afterCrash = only(recordStepEnded(crashed, "NBF-1", "merged"));

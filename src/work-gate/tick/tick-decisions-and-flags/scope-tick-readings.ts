@@ -74,16 +74,16 @@ const NO_TRACKER_READINGS = { claimedComments: [], epics: [], closedRows: [], cl
  * Every NON-PRIMARY scope, ticked from lanes already read. Each is told the pull requests of every OTHER declared code repository -- the
  * primary's (`primaryPrs`) and its peers' -- for B4 (#3095).
  *
- * @param seams the org's drain state
+ * @param seams the org's drain state, and the primary tracker's rows
  * @param seams.drain whether the org is draining, which withholds the START causes
+ * @param [seams.home] #4386: the primary tracker's rows, which a scope without a tracker names its pull requests' owners from
  * @param others every non-primary scope, with the lanes read for it
  * @param primaryPrs the primary's open pull requests
- * @param [home] #4386: the primary tracker's rows, which a scope without a tracker names its pull requests' owners from
  */
-export function otherScopeTicks({ drain }: { drain: boolean; }, others: { scope: Scope; read: ReturnType<typeof readLanes>; }[], primaryPrs: any[], home?: HomeRows) {
+export function otherScopeTicks({ drain, home }: { drain: boolean; home?: HomeRows; }, others: { scope: Scope; read: ReturnType<typeof readLanes>; }[], primaryPrs: any[]) {
   const trunkReds = readWithFirstWaveTogether((through) => others.map(({ scope }) => readScopeTrunkRed(scope, through)));
-  return others.map(({ scope, read }, at) => scopeTick(scope, { drain }, { ...read, siblingPrs: [...primaryPrs, ...pullRequestsOfOthers(others, scope.key)], home },
-    { code: (openPrs, ticked) => codeReadings(openPrs, ticked, trunkReds[at]), tracker: trackerReadings }));
+  return others.map(({ scope, read }, at) => scopeTick(scope, { drain, read: { ...read, siblingPrs: [...primaryPrs, ...pullRequestsOfOthers(others, scope.key)], home },
+    readings: { code: (openPrs, ticked) => codeReadings(openPrs, ticked, trunkReds[at]), tracker: trackerReadings } }));
 }
 
 /**
@@ -169,18 +169,17 @@ export function withEjections(prs: any[], ejections: Map<number, unknown> | unde
  * The tracker readings are tagged here, not inside them: a row or epic with no key would otherwise read as the primary's.
  *
  * @param scope the declared project being ticked, from its own lanes
- * @param seams the org's drain state, bundled so it does not join the positional parameters
- * @param seams.drain whether the org is draining, which withholds the START causes from the orders
- * @param [read] the lanes, when the caller has already asked. #3095: `siblingPrs` are the open pull requests of the OTHER declared code repositories (already read, so the comparison costs no call), which B4 compares a row with too. #4386: `home` is the PRIMARY tracker's open rows and repository, which a scope with NO tracker of its own (agent-org's) takes its pull requests' owners from
- * @param [readings] the per-tick reads beyond the lanes; a test hands stubs, so no `gh` is spawned
- * @param readings.code the code-lane reading (`codeReadings`), or a test's stub
- * @param readings.tracker the tracker-lane reading (`trackerReadings`), or a test's stub
- * @param [identities] who the org declares, when the caller already has them; omitted reads the host
- * @param asked the machinery flag's reading, when a caller already has one
- * @param [asked.ownerlessAsk] the reading of `OWNERLESS_ASK_FLAG` (`prs.ownerlessAsk`), handed on to `decide`
+ * @param options the org's drain state and the reads of this scope, bundled so the function keeps at most three parameters
+ * @param options.drain whether the org is draining, which withholds the START causes from the orders
+ * @param [options.read] the lanes, when the caller has already asked. #3095: `siblingPrs` are the open pull requests of the OTHER declared code repositories (already read, so the comparison costs no call), which B4 compares a row with too. #4386: `home` is the PRIMARY tracker's open rows and repository, which a scope with NO tracker of its own (agent-org's) takes its pull requests' owners from
+ * @param [options.readings] the per-tick reads beyond the lanes; a test hands stubs, so no `gh` is spawned
+ * @param options.readings.code the code-lane reading (`codeReadings`), or a test's stub
+ * @param options.readings.tracker the tracker-lane reading (`trackerReadings`), or a test's stub
+ * @param [options.identities] who the org declares, when the caller already has them; omitted reads the host
+ * @param [options.ownerlessAsk] the reading of `OWNERLESS_ASK_FLAG` (`prs.ownerlessAsk`), handed on to `decide`
  * @returns `defects`: the pull requests the ladder could not own though they name a live claimant; `trunkRed`: the scope's `main` as read, for the failure ledger (#4475), and `repo`: the code repository it is the `main` of (agent-org#674: a green reading carries no repository of its own, and the ledger ends a standing red by it)
  */
-export function scopeTick(scope: Scope, { drain }: { drain: boolean; }, read: ReturnType<typeof readLanes> & { siblingPrs?: any[]; home?: HomeRows; } = readLanes(scope), readings: { code: typeof codeReadings; tracker: (lists: { allOpen: any[]; rows: any[]; }) => Omit<ReturnType<typeof trackerReadings>, "chairmanRows"> & { chairmanRows?: Set<number>; }; } = { code: codeReadings, tracker: trackerReadings }, identities?: DeclaredIdentities, { ownerlessAsk }: { ownerlessAsk?: boolean; } = {}): { orders: any[]; blocked: any[]; refused: string[]; defects: ResolverDefect[]; trunkRed: ReturnType<typeof readScopeTrunkRed>; repo: string | undefined; } {
+export function scopeTick(scope: Scope, { drain, read = readLanes(scope), readings = { code: codeReadings, tracker: trackerReadings }, identities, ownerlessAsk }: { drain: boolean; read?: ReturnType<typeof readLanes> & { siblingPrs?: any[]; home?: HomeRows; }; readings?: { code: typeof codeReadings; tracker: (lists: { allOpen: any[]; rows: any[]; }) => Omit<ReturnType<typeof trackerReadings>, "chairmanRows"> & { chairmanRows?: Set<number>; }; }; identities?: DeclaredIdentities; ownerlessAsk?: boolean; }): { orders: any[]; blocked: any[]; refused: string[]; defects: ResolverDefect[]; trunkRed: ReturnType<typeof readScopeTrunkRed>; repo: string | undefined; } {
   const ticked = tickedReadingsOf(scope, read, readings);
   const orders = decideOf({ scope, read, ticked, drain, identities, ownerlessAsk });
   return { orders: orders.map((order) => ({ ...order, prompt: `${order.prompt}${repositoryNote(scope)}` })),

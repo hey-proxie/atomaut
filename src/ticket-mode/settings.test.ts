@@ -13,7 +13,7 @@ import { defaultInstance, parseTicketSettings, plansInBatches, TicketSettingsRef
 import { clones } from "./settings-fixture.ts";
 
 test("only `clones` is required, every repository in it is offered, and every other setting has a default", () => {
-  const settings = parseTicketSettings({ clones }, "/home/me");
+  const settings = parseTicketSettings({ clones }, { home: "/home/me" });
   assert.deepEqual(Object.keys(settings.clones), ["nbl-ui-netbox", "nbl-ui-platform", "platform-monorepo"]);
   assert.equal(settings.max, 3);
   assert.equal(settings.port, 4747);
@@ -98,65 +98,65 @@ test("the page's port is its own: it can be moved, and is refused when it is the
 
 test("a machine can add notes to every brief and refuse commands of its own", () => {
   const deny = [{ pattern: "\\bnpm\\s+run\\s+dev\\b(?!:atomic)", reason: "a fixed port collides with other workers" }];
-  const settings = parseTicketSettings({ clones, tickets: { brief: "/work/.agent-org/worker-notes.md", deny } }, "/home/me");
+  const settings = parseTicketSettings({ clones, tickets: { brief: "/work/.agent-org/worker-notes.md", deny } }, { home: "/home/me" });
   assert.equal(settings.brief, "/work/.agent-org/worker-notes.md");
   assert.deepEqual(settings.deny, deny);
 });
 
 test("a machine can say how its pull requests are reviewed, in notes added to every review run's brief", () => {
-  assert.equal(parseTicketSettings({ clones, tickets: { review: "/work/.agent-org/review-notes.md" } }, "/home/me").review, "/work/.agent-org/review-notes.md");
+  assert.equal(parseTicketSettings({ clones, tickets: { review: "/work/.agent-org/review-notes.md" } }, { home: "/home/me" }).review, "/work/.agent-org/review-notes.md");
 });
 
 test("a machine names the plugins its workers run with, each as name@marketplace", () => {
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { plugins: ["nbl-ui@applied-ai"] } }, "/home/me").plugins, ["nbl-ui@applied-ai"]);
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").plugins, [], "none by default");
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { plugins: ["nbl-ui@applied-ai"] } }, { home: "/home/me" }).plugins, ["nbl-ui@applied-ai"]);
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).plugins, [], "none by default");
 });
 
 test("a machine names where it serves a run's terminal, as a web address naming the run's workspace or pane", () => {
   const terminal = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
-  assert.equal(parseTicketSettings({ clones, tickets: { terminal } }, "/home/me").terminal, terminal);
-  assert.equal(parseTicketSettings({ clones }, "/home/me").terminal, null, "none by default, so the board shows no link");
+  assert.equal(parseTicketSettings({ clones, tickets: { terminal } }, { home: "/home/me" }).terminal, terminal);
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).terminal, null, "none by default, so the board shows no link");
 });
 
 test("a machine names how the board recognises a ticket's plan among the files uploaded to it, as a regular expression", () => {
-  assert.equal(parseTicketSettings({ clones, tickets: { plan: "-plan-[^/]*\\.md$" } }, "/home/me").plan, "-plan-[^/]*\\.md$");
-  assert.equal(parseTicketSettings({ clones }, "/home/me").plan, null, "none by default, so the board marks no ticket");
+  assert.equal(parseTicketSettings({ clones, tickets: { plan: "-plan-[^/]*\\.md$" } }, { home: "/home/me" }).plan, "-plan-[^/]*\\.md$");
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).plan, null, "none by default, so the board marks no ticket");
 });
 
 test("a machine names the connector tools its workers may call, each a pattern anchored at the tool's name", () => {
   const connectors = ["^mcp__claude_ai_Linear__(get|list|search|extract)_"];
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { connectors } }, "/home/me").connectors, connectors);
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").connectors, [], "none by default, so every connector is refused");
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { connectors } }, { home: "/home/me" }).connectors, connectors);
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).connectors, [], "none by default, so every connector is refused");
 });
 
 test("a machine names how a ticket with no plan is planned first, and where the plan leaves the ticket", () => {
   const plan = "-plan-[^/]*\\.md$";
   const run = "Run the planning skill with: unattended: plan {key} into {dir}";
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { plan, planner: { run, state: "Planned" } } }, "/home/me").planner, { run, state: "Planned" });
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { plan, planner: { run } } }, "/home/me").planner, { run, state: null }, "no state leaves the ticket's alone");
-  assert.equal(parseTicketSettings({ clones, tickets: { plan } }, "/home/me").planner, null, "none by default, so the board plans nothing");
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { plan, planner: { run, state: "Planned" } } }, { home: "/home/me" }).planner, { run, state: "Planned" });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { plan, planner: { run } } }, { home: "/home/me" }).planner, { run, state: null }, "no state leaves the ticket's alone");
+  assert.equal(parseTicketSettings({ clones, tickets: { plan } }, { home: "/home/me" }).planner, null, "none by default, so the board plans nothing");
 });
 
 test("a planner that names {keys} plans the tickets queued together in one run, and one that names only {key} plans each alone", () => {
   const plan = "-plan-[^/]*\\.md$";
-  const planner = (run: string) => parseTicketSettings({ clones, tickets: { plan, planner: { run } } }, "/home/me").planner;
+  const planner = (run: string) => parseTicketSettings({ clones, tickets: { plan, planner: { run } } }, { home: "/home/me" }).planner;
   assert.equal(plansInBatches(planner("unattended: plan {keys} into {dir}")), true);
   assert.equal(plansInBatches(planner("unattended: plan {key} into {dir}")), false);
   assert.equal(plansInBatches(null), false, "a machine with no planner plans nothing, together or alone");
 });
 
 test("a machine names the state a ticket moves to as a worker starts it, and an empty name is refused", () => {
-  assert.equal(parseTicketSettings({ clones, tickets: { workingState: "In Progress" } }, "/home/me").workingState, "In Progress");
-  assert.equal(parseTicketSettings({ clones }, "/home/me").workingState, null, "none by default, so no ticket is moved");
-  assert.throws(() => parseTicketSettings({ clones, tickets: { workingState: " " } }, "/home/me"), /tickets\.workingState/);
-  assert.equal(parseTicketSettings({ clones, tickets: { workingState: " In Progress " } }, "/home/me").workingState, "In Progress", "spaces around the name are dropped");
+  assert.equal(parseTicketSettings({ clones, tickets: { workingState: "In Progress" } }, { home: "/home/me" }).workingState, "In Progress");
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).workingState, null, "none by default, so no ticket is moved");
+  assert.throws(() => parseTicketSettings({ clones, tickets: { workingState: " " } }, { home: "/home/me" }), /tickets\.workingState/);
+  assert.equal(parseTicketSettings({ clones, tickets: { workingState: " In Progress " } }, { home: "/home/me" }).workingState, "In Progress", "spaces around the name are dropped");
 });
 
 test("HEY-8: a machine names the dependency epic and the tool's repository, neither by default, and another shape is refused by its name", () => {
-  const named = parseTicketSettings({ clones, tickets: { dependencyEpic: "ENG-12", toolRepository: "acme/tool.kit" } }, "/home/me");
+  const named = parseTicketSettings({ clones, tickets: { dependencyEpic: "ENG-12", toolRepository: "acme/tool.kit" } }, { home: "/home/me" });
   assert.deepEqual([named.dependencyEpic, named.toolRepository], ["ENG-12", "acme/tool.kit"]);
-  for (const bad of ["", "ENG 12", 12, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { dependencyEpic: bad } }, "/home/me"), /tickets\.dependencyEpic/, String(bad));
-  for (const bad of ["", "tool", "a/b/c", "acme/ tool", 3, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { toolRepository: bad } }, "/home/me"), /tickets\.toolRepository/, String(bad));
+  for (const bad of ["", "ENG 12", 12, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { dependencyEpic: bad } }, { home: "/home/me" }), /tickets\.dependencyEpic/, String(bad));
+  for (const bad of ["", "tool", "a/b/c", "acme/ tool", 3, null]) assert.throws(() => parseTicketSettings({ clones, tickets: { toolRepository: bad } }, { home: "/home/me" }), /tickets\.toolRepository/, String(bad));
 });
 
 test("a machine names how a person's chosen pull requests are published, on haiku at low effort unless it says otherwise, with connectors of its own", () => {
@@ -218,7 +218,7 @@ test("A11-86: the pre-PR review skill is named by its name or plugin:name, is nu
   assert.equal(parseTicketSettings({ clones, tickets: { prReview: "clean-code-review" } }).prReview, "clean-code-review");
   const field = (prReview: unknown) => {
     try {
-      parseTicketSettings({ clones, tickets: { prReview } }, "/home/me");
+      parseTicketSettings({ clones, tickets: { prReview } }, { home: "/home/me" });
       return "accepted";
     } catch (err) {
       assert.ok(err instanceof TicketSettingsRefusal);
@@ -236,48 +236,48 @@ test("A11-69: the Pick view lists the key's own tickets unless tickets.pick name
 });
 
 test("A11-556: a machine names how long a queued run waits on overlap before it holds a reservation, 30 minutes by default", () => {
-  assert.equal(parseTicketSettings({ clones }, "/home/me").overlapReserveMinutes, 30);
-  assert.equal(parseTicketSettings({ clones, tickets: { overlapReserveMinutes: 5 } }, "/home/me").overlapReserveMinutes, 5);
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).overlapReserveMinutes, 30);
+  assert.equal(parseTicketSettings({ clones, tickets: { overlapReserveMinutes: 5 } }, { home: "/home/me" }).overlapReserveMinutes, 5);
   assert.throws(() => parseTicketSettings({ clones, tickets: { overlapReserveMinutes: 0 } }), /`tickets\.overlapReserveMinutes` in the host file must be a whole number of 1 or more, not 0/);
 });
 
 test("A11-80: a machine names how long a working run may sit idle before the board marks it stalled, 30 minutes by default", () => {
-  assert.equal(parseTicketSettings({ clones }, "/home/me").stallMinutes, 30);
-  assert.equal(parseTicketSettings({ clones, tickets: { stallMinutes: 90 } }, "/home/me").stallMinutes, 90);
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).stallMinutes, 30);
+  assert.equal(parseTicketSettings({ clones, tickets: { stallMinutes: 90 } }, { home: "/home/me" }).stallMinutes, 90);
   assert.throws(() => parseTicketSettings({ clones, tickets: { stallMinutes: 0 } }), /`tickets\.stallMinutes` in the host file must be a whole number of 1 or more, not 0/);
 });
 
 test("HEY-187: tickets.fleetCommand is the job service's client as a list: the bare fleet by default, a non-empty list of non-empty strings otherwise, refused by name", () => {
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").fleetCommand, ["fleet"]);
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).fleetCommand, ["fleet"]);
   const command = ["pnpm", "--silent", "--dir", "/root/control", "run", "fleet", "--"];
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { fleetCommand: command } }, "/home/me").fleetCommand, command);
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { fleetCommand: command } }, { home: "/home/me" }).fleetCommand, command);
   for (const fleetCommand of [[], "fleet", [""], ["pnpm", " "], ["pnpm", 3], null, {}]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { fleetCommand } }, "/home/me"), /`tickets\.fleetCommand` in the host file must be a non-empty list of non-empty strings/, JSON.stringify(fleetCommand));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { fleetCommand } }, { home: "/home/me" }), /`tickets\.fleetCommand` in the host file must be a non-empty list of non-empty strings/, JSON.stringify(fleetCommand));
   }
 });
 
 test("A11-552: tickets.stallTimeoutHours defaults to 3 hours for a run and for a pull request, and each kind is set on its own", () => {
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").stallTimeoutHours, { run: 3, pull: 3 });
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { stallTimeoutHours: { run: 6 } } }, "/home/me").stallTimeoutHours, { run: 6, pull: 3 });
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { stallTimeoutHours: { run: 1.5, pull: 12 } } }, "/home/me").stallTimeoutHours, { run: 1.5, pull: 12 }, "a fraction of an hour is a number of hours");
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).stallTimeoutHours, { run: 3, pull: 3 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { stallTimeoutHours: { run: 6 } } }, { home: "/home/me" }).stallTimeoutHours, { run: 6, pull: 3 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { stallTimeoutHours: { run: 1.5, pull: 12 } } }, { home: "/home/me" }).stallTimeoutHours, { run: 1.5, pull: 12 }, "a fraction of an hour is a number of hours");
 });
 
 test("A11-554: tickets.filing defaults to 6 hours and 10 tickets a day, and each is set on its own", () => {
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").filing, { afterHours: 6, dailyCap: 10 });
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { afterHours: 1.5 } } }, "/home/me").filing, { afterHours: 1.5, dailyCap: 10 }, "a fraction of an hour is a number of hours");
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { dailyCap: 0 } } }, "/home/me").filing, { afterHours: 6, dailyCap: 0 }, "0 is the cap that files nothing");
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).filing, { afterHours: 6, dailyCap: 10 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { afterHours: 1.5 } } }, { home: "/home/me" }).filing, { afterHours: 1.5, dailyCap: 10 }, "a fraction of an hour is a number of hours");
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { filing: { dailyCap: 0 } } }, { home: "/home/me" }).filing, { afterHours: 6, dailyCap: 0 }, "0 is the cap that files nothing");
 });
 
 test("A11-559: tickets.idleFill defaults to on and 10 runs a day, and each is set on its own", () => {
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").idleFill, { enabled: true, perDay: 10 });
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { idleFill: { enabled: false } } }, "/home/me").idleFill, { enabled: false, perDay: 10 }, "one setting turns it off");
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { idleFill: { perDay: 3 } } }, "/home/me").idleFill, { enabled: true, perDay: 3 });
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).idleFill, { enabled: true, perDay: 10 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { idleFill: { enabled: false } } }, { home: "/home/me" }).idleFill, { enabled: false, perDay: 10 }, "one setting turns it off");
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { idleFill: { perDay: 3 } } }, { home: "/home/me" }).idleFill, { enabled: true, perDay: 3 });
 });
 
 test("A11-555: tickets.operator defaults to on, 24 runs a day, 8 actions a run, haiku and 50 cents, and each is set on its own", () => {
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").operator, { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { enabled: false } } }, "/home/me").operator, { enabled: false, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
-  assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { runsPerDay: 0, actionsPerRun: 3, model: "sonnet", maxBudgetUsd: 1.25 } } }, "/home/me").operator,
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).operator, { enabled: true, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { enabled: false } } }, { home: "/home/me" }).operator, { enabled: false, runsPerDay: 24, actionsPerRun: 8, model: "haiku", maxBudgetUsd: 0.5 });
+  assert.deepEqual(parseTicketSettings({ clones, tickets: { operator: { runsPerDay: 0, actionsPerRun: 3, model: "sonnet", maxBudgetUsd: 1.25 } } }, { home: "/home/me" }).operator,
     { enabled: true, runsPerDay: 0, actionsPerRun: 3, model: "sonnet", maxBudgetUsd: 1.25 }, "0 runs a day is the cap that runs none");
 });
 
@@ -341,28 +341,28 @@ test("A11-124: the writer's instruction may name the board's mode with {mode}, w
 
 test("A11-84: the host's bin directory is read from `binDir`, and a host that names none gets the directory the installer uses", () => {
   assert.equal(parseTicketSettings({ clones: { a: "/r/a" }, binDir: "/opt/bin" }).binDir, "/opt/bin");
-  assert.equal(parseTicketSettings({ clones: { a: "/r/a" } }, "/home/me").binDir, join("/home/me", ".local", "bin"));
+  assert.equal(parseTicketSettings({ clones: { a: "/r/a" } }, { home: "/home/me" }).binDir, join("/home/me", ".local", "bin"));
   assert.throws(() => parseTicketSettings({ clones: { a: "/r/a" }, binDir: "relative/bin" }), /binDir/);
 });
 
 test("tickets.preflight: absent is none, and each command carries its name, its shell command and a time limit that defaults to two minutes", () => {
   const clones = { "nbl-ui-netbox": "/r/netbox" };
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").preflight, []);
-  const parsed = parseTicketSettings({ clones, tickets: { preflight: [{ name: "login", run: "check-login" }, { name: "disk", run: "df -h /", timeoutSeconds: 15 }] } }, "/home/me").preflight;
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).preflight, []);
+  const parsed = parseTicketSettings({ clones, tickets: { preflight: [{ name: "login", run: "check-login" }, { name: "disk", run: "df -h /", timeoutSeconds: 15 }] } }, { home: "/home/me" }).preflight;
   assert.deepEqual(parsed, [{ name: "login", run: "check-login", timeoutSeconds: 120 }, { name: "disk", run: "df -h /", timeoutSeconds: 15 }]);
 });
 
 test("A11-431: a machine names the tokens one worker eval run may spend, 300 million by default, and a cap that is not a whole number of 1 or more is refused by name", () => {
-  assert.equal(parseTicketSettings({ clones }, "/home/me").evalTokenCap, 300_000_000);
-  assert.equal(parseTicketSettings({ clones, tickets: { evalTokenCap: 5_000_000 } }, "/home/me").evalTokenCap, 5_000_000);
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).evalTokenCap, 300_000_000);
+  assert.equal(parseTicketSettings({ clones, tickets: { evalTokenCap: 5_000_000 } }, { home: "/home/me" }).evalTokenCap, 5_000_000);
   for (const evalTokenCap of [0, -1, 2.5, "300000000", null]) {
     assert.throws(() => parseTicketSettings({ clones, tickets: { evalTokenCap } }), /`tickets\.evalTokenCap` in the host file must be a whole number of 1 or more/, String(evalTokenCap));
   }
 });
 
 test("A11-435: a machine names how many past runs of a kind the queue footer needs before it suggests a model and effort, 20 by default", () => {
-  assert.equal(parseTicketSettings({ clones }, "/home/me").suggestMinSample, 20);
-  assert.equal(parseTicketSettings({ clones, tickets: { suggestMinSample: 31 } }, "/home/me").suggestMinSample, 31);
+  assert.equal(parseTicketSettings({ clones }, { home: "/home/me" }).suggestMinSample, 20);
+  assert.equal(parseTicketSettings({ clones, tickets: { suggestMinSample: 31 } }, { home: "/home/me" }).suggestMinSample, 31);
   for (const suggestMinSample of [0, 2.5, "20"]) {
     assert.throws(() => parseTicketSettings({ clones, tickets: { suggestMinSample } }), /`tickets\.suggestMinSample` in the host file must be a whole number of 1 or more/);
   }

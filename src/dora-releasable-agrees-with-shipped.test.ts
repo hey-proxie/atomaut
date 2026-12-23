@@ -36,7 +36,7 @@ function countedFor(pr: { paths: string[] | null, body?: string | null }): numbe
     regressions: () => [],
     range: () => ({ status: "ahead", commits: [] }),
   } as Any;
-  const reading = measureRepository(REPOSITORY, readers, NOW) as Any;
+  const reading = measureRepository(REPOSITORY, readers, { now: NOW }) as Any;
   return JSON.stringify(reading).includes("\"changes\":1") ? 1 : 0;
 }
 

@@ -65,7 +65,7 @@ export async function currentHost(path: string, deps: Session): Promise<Record<s
   const fix = await planHostFix(text, deps.catalog());
   if (fix.kind === "refused") throw new OnboardRefusal(`${path}: ${fix.reason}`);
   if (fix.kind === "nothing") return parsed;
-  const backup = writeHostFix(path, text, fix.text, 0o600, deps.now(), (file, body) => deps.writeFile(file, String(body)));
+  const backup = writeHostFix(path, text, { after: fix.text, mode: 0o600, now: deps.now(), write: (file, body) => deps.writeFile(file, String(body)) });
   deps.say.done(`Old settings in ${inHome(path, deps.home)} moved into its provider blocks (the old file is kept at ${inHome(backup, deps.home)})`, ...describeMoves(fix.moves));
   return JSON.parse(fix.text) as Record<string, unknown>;
 }

@@ -80,7 +80,7 @@ export async function queueFeedbackRound(ctx: PoolContext, entry: Entry, { lines
   }
   recordQueueAnswer(ctx, entry, removals.heads);
   if (blocks.length > 0) update(ctx, (queue) => recordBlockAsked(queue, entry.ticket.key, Object.fromEntries(blocks.map(({ url, head }) => [url, head]))));
-  update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, lines.join("\n"), ctx.now(), checks.heads, { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings, stateOnly: isNobodysWord(entry, { reviewer, blocks, readable }) }));
+  update(ctx, (queue) => feedbackRound(queue, entry.ticket.key, { feedback: lines.join("\n"), now: ctx.now(), heads: checks.heads, options: { ...conflictAware(ctx, checksRoundOptions(checks, lines), { readable, lines }), findings, stateOnly: isNobodysWord(entry, { reviewer, blocks, readable }) } }));
   return true;
 }
 
@@ -208,7 +208,7 @@ function roundNotQueued(ctx: PoolContext, entry: Entry, round: ResumeRound): boo
   if (round.red.length === 0) return recordedWithoutRound(ctx, entry, round);
   const { now } = ctx;
   recordQueueAnswer(ctx, entry, round.removals.heads);
-  update(ctx, (queue) => checkRound(queue, entry.ticket.key, round.feedback, now(), round.checks.heads));
+  update(ctx, (queue) => checkRound(queue, entry.ticket.key, { feedback: round.feedback, now: now(), heads: round.checks.heads }));
   return false;
 }
 
@@ -237,7 +237,7 @@ function stillFinishedAfterClose(ctx: PoolContext, entry: Entry, round: ResumeRo
 function queueClosedRound(ctx: PoolContext, entry: Entry, round: ResumeRound): boolean {
   const { now } = ctx;
   recordQueueAnswer(ctx, entry, round.removals.heads);
-  update(ctx, (queue) => checkRound(queue, entry.ticket.key, round.feedback, now(), round.checks.heads, { ...checksRoundOptions(round.checks, round.lines), ...(round.conflictOnly === undefined ? {} : { conflictOnly: round.conflictOnly }) }));
+  update(ctx, (queue) => checkRound(queue, entry.ticket.key, { feedback: round.feedback, now: now(), heads: round.checks.heads, options: { ...checksRoundOptions(round.checks, round.lines), ...(round.conflictOnly === undefined ? {} : { conflictOnly: round.conflictOnly }) } }));
   return true;
 }
 
@@ -247,12 +247,14 @@ function queueClosedRound(ctx: PoolContext, entry: Entry, round: ResumeRound): b
  * resumes on a conflict takes it as {@link conflictRound} does, which queues nothing at the cap. `on` is what each pull request conflicts with.
  * @param ctx the pool
  * @param key the ticket key of the run
- * @param feedback the conflict lines the round answers
- * @param on what each pull request conflicts with, by its URL
+ * @param options the conflict lines the round answers, and what each pull request conflicts with
+ * @param options.feedback the conflict lines the round answers
+ * @param options.on what each pull request conflicts with, by its URL
  */
-export function startStackConflictRound(ctx: PoolContext, key: string, feedback: string, on: ConflictOn): void {
+export function startStackConflictRound(ctx: PoolContext, key: string, options: Readonly<{ feedback: string; on: ConflictOn }>): void {
+  const { feedback, on } = options;
   const { now } = ctx;
   const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
   if (entry === undefined) return;
-  update(ctx, (queue) => (isWatched(entry) ? feedbackRound(queue, key, feedback, now(), undefined, { conflictOnly: on, stateOnly: true }) : conflictRound(queue, key, feedback, now(), on)));
+  update(ctx, (queue) => (isWatched(entry) ? feedbackRound(queue, key, { feedback, now: now(), heads: undefined, options: { conflictOnly: on, stateOnly: true } }) : conflictRound(queue, key, { feedback, now: now(), on })));
 }

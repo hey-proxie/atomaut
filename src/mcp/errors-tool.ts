@@ -29,7 +29,7 @@ async function errors(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const read = await askErrors(deps.board, { sinceMs, host: optionalText(args, "host"), unit: optionalText(args, "unit") });
   if (wantsDetail(args)) return { text: detailText(read) };
   const [head = "", ...lines] = errorsText(read).split("\n");
-  return { text: lines.length === 0 ? head : fitLines(head, lines, CONCISE_BYTES) };
+  return { text: lines.length === 0 ? head : fitLines(head, lines, { limit: CONCISE_BYTES }) };
 }
 
 /** The list since `sinceMs`, of `host` and `unit` when given, as `board` answers it. */

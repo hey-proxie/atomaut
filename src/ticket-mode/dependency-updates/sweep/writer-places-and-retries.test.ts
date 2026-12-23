@@ -1,0 +1,68 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the code host is the fake, the writer queue is the real pure one in memory, the tracker is a stub and the state directory is temporary
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { queueWriter } from "../../queue.ts";
+import { MAX_ATTEMPTS, RETRY_MS, SLOW_RETRY_MS } from "../sweep.ts";
+import { board } from "./board-fixture.ts";
+
+test("A11-255: a writer that is off, or full, records no request, so a later sweep asks", async () => {
+  const off = board({ writer: null });
+  off.major();
+  await off.sweep();
+  assert.equal(off.writers().length, 0);
+  assert.equal(existsSync(off.statePath), false, "no request recorded");
+  assert.ok(off.logs.some((line) => /names no tickets\.writer/.test(line)));
+
+  const full = board();
+  for (let at = 0; at < 2; at += 1) full.store.set(queueWriter(full.store.get(), { id: `busy${at}`, request: "x", mode: "quick", placement: "auto", form: {}, model: "opus", effort: "high" }, 1));
+  full.major();
+  await full.sweep();
+  assert.equal(existsSync(full.statePath), false, "no request recorded");
+  assert.ok(full.logs.some((line) => /2 new-ticket requests are unfinished, so the sweep leaves the last place for a person/.test(line)));
+  full.store.set({ ...full.store.get(), writers: full.store.get().writers!.slice(1) });
+  await full.sweep();
+  assert.equal(full.writers().length, 2, "a place is free: the next sweep asks");
+  assert.ok(Object.hasOwn(full.state().tickets, "o/r:@x/y@2"));
+});
+
+test("A11-255: the writer queue is asked in turn: the sweep leaves a place for a person, so a third major waits, and majors in one sweep get distinct runs", async () => {
+  const rig = board();
+  for (let at = 1; at <= 4; at += 1) rig.major({ number: at, title: `deps: bump pkg${at} from 1.0.0 to 2.0.0`, body: "", headRefName: `dependabot/npm_and_yarn/pkg${at}-2.0.0` });
+  await rig.sweep();
+  assert.equal(rig.writers().length, 2, "two of the three places; the last is a person's");
+  assert.equal(new Set(rig.writers().map(({ id }) => id)).size, 2, "distinct ids even within a millisecond");
+  assert.equal(Object.keys(rig.state().tickets).length, 2, "the rest are recorded nowhere");
+});
+
+async function assertRetriedAnHourOn(rig: ReturnType<typeof board>, attempt: number): Promise<void> {
+  rig.finish(attempt - 1, [], "the run stopped");
+  await rig.sweep();
+  assert.equal(rig.state().tickets["o/r:@x/y@2"]!.state, "failed");
+  await rig.sweep();
+  assert.equal(rig.writers().length, attempt, "not asked again at once");
+  rig.advance(RETRY_MS);
+  await rig.sweep();
+  assert.equal(rig.writers().length, attempt < MAX_ATTEMPTS ? attempt + 1 : attempt, attempt < MAX_ATTEMPTS ? "asked again an hour on" : "not asked again an hour after the third run");
+}
+
+test("A11-255, A11-462: a run that made no ticket is asked again after an hour, up to three runs, and then once a day", async () => {
+  const rig = board();
+  rig.major();
+  await rig.sweep();
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) await assertRetriedAnHourOn(rig, attempt);
+  rig.advance(SLOW_RETRY_MS);
+  await rig.sweep();
+  assert.equal(rig.writers().length, MAX_ATTEMPTS + 1, "after the third run it is asked again a day on, with no person left to look");
+});
+
+test("A11-255: a run the board no longer holds takes its request back, so the next sweep asks again", async () => {
+  const rig = board();
+  rig.major();
+  await rig.sweep();
+  rig.store.set({ ...rig.store.get(), writers: [] });
+  await rig.sweep();
+  assert.equal(rig.writers().length, 1);
+  assert.ok(rig.logs.some((line) => /is not on the board, so the next sweep asks again/.test(line)));
+});

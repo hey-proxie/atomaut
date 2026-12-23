@@ -37,7 +37,7 @@ function boardOf(over: (ticket: Ticket) => object = () => ({})) {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port: 4747 } });
   const { api } = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(dir, "choice.json"), pool, now: () => Date.UTC(2026, 11, 22, 12), version: "v0.1.0", next: () => null });
   const call = async (method: string, path: string, body: Record<string, unknown> = {}) => {
-    const [status, value] = await api(method, path, body);
+    const [status, value] = await api(method, path, { body });
     if (status >= 400) throw new BoardRefusal(status, String((value as { error?: unknown }).error));
     return value;
   };

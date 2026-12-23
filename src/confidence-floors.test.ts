@@ -24,38 +24,39 @@ const outcome = (id: string, label: string): Record<string, unknown> => ({ use: 
  * `n` routings at one confidence, each closed by `label`, named from `prefix`.
  * @param prefix the start of each routing's id
  * @param n how many routings to write
- * @param confidence the confidence each answer is given at
- * @param label the outcome that closes each routing
+ * @param options the confidence each answer is given at, and the outcome that closes each routing
+ * @param options.confidence the confidence each answer is given at
+ * @param options.label the outcome that closes each routing
  */
-const routings = (prefix: string, n: number, confidence: number, label: string): Record<string, unknown>[] =>
+const routings = (prefix: string, n: number, { confidence, label }: { confidence: number; label: string; }): Record<string, unknown>[] =>
   Array.from({ length: n }, (_, i) => [request(`${prefix}-${i}`, confidence), outcome(`${prefix}-${i}`, label)]).flat();
 
 test("a floor moves UP when the answers just above the flat floor were wrong", () => {
-  const lines = [...routings("wrong", 40, 0.75, "not-first-pass"), ...routings("right", 40, 0.95, FIRST_PASS_MERGED)];
+  const lines = [...routings("wrong", 40, { confidence: 0.75, label: "not-first-pass" }), ...routings("right", 40, { confidence: 0.95, label: FIRST_PASS_MERGED })];
   const reading = calibrateFloors(lines, { use: USE }).floors[QUESTION];
   assert.equal(reading?.calibrated, true);
   assert.equal(reading?.floor, 0.8, "0.75 keeps 50% right, so the floor is the first grid value above it that keeps only the 0.95 answers");
   assert.ok((reading?.floor ?? 0) > FLAT_FLOOR);
-  const control = [...routings("wrong", 40, 0.75, FIRST_PASS_MERGED), ...routings("right", 40, 0.95, FIRST_PASS_MERGED)];
+  const control = [...routings("wrong", 40, { confidence: 0.75, label: FIRST_PASS_MERGED }), ...routings("right", 40, { confidence: 0.95, label: FIRST_PASS_MERGED })];
   assert.equal(calibrateFloors(control, { use: USE }).floors[QUESTION]?.floor, 0.5, "all answers right: the floor drops to the bottom of the grid");
 });
 
 test("a floor moves DOWN when the answers below the flat floor were right", () => {
-  const lines = [...routings("low", 40, 0.6, FIRST_PASS_MERGED), ...routings("high", 40, 0.95, FIRST_PASS_MERGED)];
+  const lines = [...routings("low", 40, { confidence: 0.6, label: FIRST_PASS_MERGED }), ...routings("high", 40, { confidence: 0.95, label: FIRST_PASS_MERGED })];
   const reading = calibrateFloors(lines, { use: USE }).floors[QUESTION];
   assert.equal(reading?.calibrated, true);
   assert.equal(reading?.floor, 0.5);
   assert.ok((reading?.floor ?? 1) < FLAT_FLOOR);
-  const control = [...routings("low", 40, 0.6, "not-first-pass"), ...routings("high", 40, 0.95, FIRST_PASS_MERGED)];
+  const control = [...routings("low", 40, { confidence: 0.6, label: "not-first-pass" }), ...routings("high", 40, { confidence: 0.95, label: FIRST_PASS_MERGED })];
   assert.equal(calibrateFloors(control, { use: USE }).floors[QUESTION]?.floor, 0.65);
 });
 
 test("a sample under the minimum keeps the flat floor, and says so", () => {
-  const few = calibrateFloors(routings("few", MIN_SAMPLE - 1, 0.95, FIRST_PASS_MERGED), { use: USE }).floors[QUESTION];
+  const few = calibrateFloors(routings("few", MIN_SAMPLE - 1, { confidence: 0.95, label: FIRST_PASS_MERGED }), { use: USE }).floors[QUESTION];
   assert.equal(few?.calibrated, false);
   assert.equal(few?.floor, FLAT_FLOOR);
   assert.match(few?.reason ?? "", /under the minimum/);
-  const enough = calibrateFloors(routings("enough", MIN_SAMPLE, 0.95, FIRST_PASS_MERGED), { use: USE }).floors[QUESTION];
+  const enough = calibrateFloors(routings("enough", MIN_SAMPLE, { confidence: 0.95, label: FIRST_PASS_MERGED }), { use: USE }).floors[QUESTION];
   assert.equal(enough?.calibrated, true);
   assert.equal(enough?.floor, 0.5);
 });
@@ -90,7 +91,7 @@ test("a later request for an id starts a new routing, and only its own outcomes 
 
 test("a first-pass merge whose session compacted too often, or ran past the turn cap, is wrong, and a figure at the limit is not", () => {
   const compacted = new Map(Array.from({ length: 40 }, (_, i) => [`cmp-${i}`, { compactions: COMPACTIONS_TOO_MANY + 1 }] as const));
-  const lines = [...routings("cmp", 40, 0.75, FIRST_PASS_MERGED), ...routings("ok", 40, 0.95, FIRST_PASS_MERGED)];
+  const lines = [...routings("cmp", 40, { confidence: 0.75, label: FIRST_PASS_MERGED }), ...routings("ok", 40, { confidence: 0.95, label: FIRST_PASS_MERGED })];
   const reading = calibrateFloors(lines, { use: USE, measured: compacted }).floors[QUESTION];
   assert.equal(reading?.floor, 0.8, "the 0.75 merges compacted over the limit, so only the 0.95 answers are right");
   assert.equal(reading?.calibrated, true);

@@ -159,10 +159,12 @@ export function graphqlReadOf(args: string[]): boolean {
  * A `null` budget sends the whole batch as it always was.
  * @param calls the batch of calls, each with its `gh` arguments
  * @param budget the tick's budget, or null when the flag is off
- * @param send sends the calls it is given and returns their answers, in order
- * @param refused makes the answer of a call that was refused, from its message
+ * @param options the functions that send the calls and that answer a refused one
+ * @param options.send sends the calls it is given and returns their answers, in order
+ * @param options.refused makes the answer of a call that was refused, from its message
  */
-export function meteredBatch<T extends { args: string[]; }, A>(calls: T[], budget: Budget | null, send: (sent: T[]) => A[], refused: (message: string) => A): A[] {
+export function meteredBatch<T extends { args: string[]; }, A>(calls: T[], budget: Budget | null, options: { send: (sent: T[]) => A[]; refused: (message: string) => A; }): A[] {
+  const { send, refused } = options;
   if (budget === null) return send(calls);
   const refusals = calls.map(({ args }) => (graphqlReadOf(args) && !budget.spend(causeOf(args), POINTS_PER_GRAPHQL_READ) ? refusalOf(args, budget) : null));
   const sent = calls.filter((_, at) => refusals[at] === null);

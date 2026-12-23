@@ -39,7 +39,7 @@ async function runCommand(argv: readonly string[]): Promise<number> {
     console.error(plan.refusal);
     return REFUSED_EXIT;
   }
-  return runProgram(plan.run.program, plan.run.args, programEnv(argv[0] ?? "", process.env, () => hostFilePath(process.env, homedir()), (host) => hostGhConfigDir(readOrNull(host))));
+  return runProgram(plan.run.program, plan.run.args, programEnv(argv[0] ?? "", process.env, { hostFile: () => hostFilePath(process.env, homedir()), ghConfigDir: (host) => hostGhConfigDir(readOrNull(host)) }));
 }
 
 /**
@@ -63,10 +63,12 @@ function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Pr
  * to the host file `hostFile` resolves; a `ticket:*` command with no `GH_CONFIG_DIR` also gets the `gh` account `ghConfigDir` reads from that host file. Only those two get the host file, because every other program resolves a project from `ATOMAUT_HOST`, and setting it there would change which project it serves. PURE over its arguments.
  * @param name the command the caller ran
  * @param env the caller's environment
- * @param hostFile returns the host file's path, used when `ATOMAUT_HOST` is unset
- * @param ghConfigDir returns the workers' `gh` account folder that the host file at a path declares, or null
+ * @param options the host file and the `gh` account folder reader
+ * @param options.hostFile returns the host file's path, used when `ATOMAUT_HOST` is unset
+ * @param options.ghConfigDir returns the workers' `gh` account folder that the host file at a path declares, or null
  */
-export function programEnv(name: string, env: NodeJS.ProcessEnv, hostFile: () => string, ghConfigDir: (hostFile: string) => string | null = () => null): NodeJS.ProcessEnv {
+export function programEnv(name: string, env: NodeJS.ProcessEnv, options: { hostFile: () => string; ghConfigDir?: (hostFile: string) => string | null; }): NodeJS.ProcessEnv {
+  const { hostFile, ghConfigDir = () => null } = options;
   const inherited = withoutRefusedExit(env);
   const readsGitHub = name.startsWith("ticket:");
   if (!readsGitHub && name !== "state:path") return inherited;

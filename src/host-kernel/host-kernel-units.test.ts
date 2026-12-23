@@ -11,17 +11,28 @@ import { unitDrift, unitState } from "../host-units/host-drift-findings-and-note
 import { homeHostConfig } from "../host-config.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import { scratch } from "./host-kernel-fixture.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 /** These subtests assert the `a11ign-kernel-reboot` names, which only a11ign's unit prefix ships; the fixture's prefix is `fixture-`, so they are skipped there. */
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's units.prefix is fixture-, so the shipped pair is fixture-kernel-reboot.*: these subtests assert the a11ign-kernel-reboot.* names that only a11ign's prefix ships";
+
+/**
+ * A checkout that declares a project, for the hosts below. No hook runs in a file whose every test is skipped, so it is made only when one will run.
+ * @param dir the scratch directory it is made in
+ */
+function projectCheckoutUnder(dir: string): string {
+  const project = join(dir, "project");
+  mkdirSync(join(project, ".agent-org"), { recursive: true });
+  writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ schema: 1 }));
+  return project;
+}
+
 describe("the scheduled reboot: the shipped unit pair (#4053)", () => {
   const SERVICE = "a11ign-kernel-reboot.service";
   const TIMER = "a11ign-kernel-reboot.timer";
-  const project = join(scratch, "project");
-  mkdirSync(join(project, ".agent-org"), { recursive: true });
-  writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ schema: 1 }));
+  const scratch = SKIP_FIXTURE === false ? tmpDirForFile("host-kernel-units-") : "/not-made-when-skipped";
+  const project = SKIP_FIXTURE === false ? projectCheckoutUnder(scratch) : scratch;
   const home = homeHostConfig();
   const untooled = withoutKeys((home as unknown) as Record<string, unknown>, "tool");
   const plainHost = (untooled as any);

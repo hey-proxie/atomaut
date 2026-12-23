@@ -140,7 +140,7 @@ function firstOrder(tier: TierProfile | null, declaration: unknown) {
   const pane = startedPanes();
   const run = startRun(calls, pane);
   const claimer: SpawnClaimer = { claim: () => ({ row: 2131, branch: "agent/x-2131", worktree: "../wt-2131", launchDir: "/tmp/wt-2131" }), release: () => "", tier: () => tier };
-  const got = withHost(declaration, () => deliver([ROW_ORDER], [{ label: "ceo", status: "working" }], ["worker-capture"], { run, claimer, record: () => {}, sleep: () => {} }));
+  const got = withHost(declaration, () => deliver([ROW_ORDER], { agents: [{ label: "ceo", status: "working" }], roster: ["worker-capture"] }, { run, claimer, record: () => {}, sleep: () => {} }));
   const prompts = calls.filter((args) => args.slice(2, 4).join(" ") === "agent prompt");
   assert.equal(prompts.length, 1, `the started seat is prompted once (sent: ${JSON.stringify(got.sent)}, refused: ${JSON.stringify(got.refused)})`);
   return { sent: got.sent, text: prompts[0][5] };

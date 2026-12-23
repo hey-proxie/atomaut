@@ -93,7 +93,7 @@ test("A11-213: the stamp is set when a head is first read blocked, kept across r
  */
 const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { model: "sonnet", effort: "high" }, 0);
-  return finish(queue, "A11-203", outcome!, 100);
+  return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
 };
 const handedBackOf = (queue: Queue): string | undefined => queue.entries[0].handedBack;
 
@@ -151,7 +151,7 @@ function blockedPool(outcome: Entry["outcome"] = DRAFT, { paused = false }: { pa
   const host = createFakeCodeHost("worker-bot");
   host.seedPull("a11ign/control", 132, { head: "abcd1234ef56", feedback: { reviewDecision: "changes-requested", verdictAtHead: "changes-requested" } });
   const fixture = poolFixture({ keys: ["A11-203"], now: () => clock.now });
-  fixture.store.set({ ...finish(fixture.store.get(), "A11-203", outcome!, NOW - 5 * MINUTE), paused });
+  fixture.store.set({ ...finish(fixture.store.get(), "A11-203", { outcome: outcome!, now: NOW - 5 * MINUTE }), paused });
   const pool = fixture.restart({ codeHost: host });
   const entry = () => fixture.entry("A11-203") as Entry & ViewEntry;
   return { clock, host, pool, entry, store: fixture.store };
@@ -316,7 +316,7 @@ test("A11-352: the board asks for each head once: a worker that answers without 
   await pool.watchFeedback();
   assert.deepEqual([entry().phase, entry().rounds, entry().blockAsked], ["queued", 1, { [PR]: BLOCKED.head }]);
   await roundStarted();
-  store.set(finish(store.get(), "A11-203", REVIEWED, clock.now));
+  store.set(finish(store.get(), "A11-203", { outcome: REVIEWED, now: clock.now }));
   await pool.watchFeedback();
   clock.now += 31 * MINUTE;
   await pool.watchFeedback();

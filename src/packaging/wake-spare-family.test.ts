@@ -40,7 +40,7 @@ const noSettle = () => {};
  */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
 const deliver: typeof settlingDeliver = (...args) => {
-  const [orders, agents, roster, deps] = args;
+  const [orders, { agents, roster }, deps] = args;
   return settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 };
 
@@ -79,9 +79,9 @@ function recordingHerdr() {
 
 test("#2403 ACCEPTANCE (1): with all eight addresses busy the spare is named for the row, not refused", () => {
   const busy = agents(Object.fromEntries(ROSTER_OF_EIGHT.map((r) => [r, "working"])));
-  assert.deepEqual(spawnableRole(ROW_ORDER, busy, ROSTER_OF_EIGHT, STANDING), { role: "worker-2403" });
+  assert.deepEqual(spawnableRole(ROW_ORDER, busy, { roster: ROSTER_OF_EIGHT, drained: STANDING }), { role: "worker-2403" });
   const herdr = recordingHerdr();
-  const got = deliver([ROW_ORDER], busy, REAL_ROSTER, { run: herdr.run });
+  const got = deliver([ROW_ORDER], { agents: busy, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(got.sent, ["worker-2403 <- engineers/ready-row-unclaimed/2403 (STARTED sonnet/high)"]);
   assert.deepEqual(got.refused, []);
   assert.ok(herdr.said("workspace create")[0].includes("--label worker-2403 "));
@@ -91,18 +91,18 @@ test("#2403: a free counter number no longer decides the name -- worker-5 free, 
   const spec = Object.fromEntries(ROSTER_OF_EIGHT.map((r) => [r, "working"]));
   delete spec["worker-5"];
   const gap = agents({ ...spec, "worker-9": "working" });
-  assert.deepEqual(spawnableRole(ROW_ORDER, gap, ROSTER_OF_EIGHT, STANDING), { role: "worker-5" },
+  assert.deepEqual(spawnableRole(ROW_ORDER, gap, { roster: ROSTER_OF_EIGHT, drained: STANDING }), { role: "worker-5" },
     "a roster that LISTS an absent spare still offers it first (the fixture shape; the real file lists none)");
   const realShape = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "working",
     "worker-6": "working", "worker-9": "working" });
-  assert.deepEqual(spawnableRole(ROW_ORDER, realShape, REAL_ROSTER), { role: "worker-2403" },
+  assert.deepEqual(spawnableRole(ROW_ORDER, realShape, { roster: REAL_ROSTER }), { role: "worker-2403" },
     "the real roster lists no spare, so the gap at worker-5 is not filled");
 });
 
 test("#2403: no count appears -- twenty busy spares still spawn, and the `ceiling` refusal text is gone", () => {
   const spares = Array.from({ length: 20 }, (_, i) => `worker-${i + 4}`);
   const busy = agents(Object.fromEntries([...STANDING, ...spares].map((r) => [r, "working"])));
-  assert.deepEqual(spawnableRole(ROW_ORDER, busy, REAL_ROSTER), { role: "worker-2403" });
+  assert.deepEqual(spawnableRole(ROW_ORDER, busy, { roster: REAL_ROSTER }), { role: "worker-2403" });
   const source = moduleSource("wake.ts");
   assert.ok(!/that is the\s*"?\s*\+?\s*"?ceiling/.test(source) && !source.includes("adding one is `ceo`'s"),
     "the refusal that called the roster's size the ceiling no longer exists");
@@ -114,19 +114,19 @@ test("#2403: no count appears -- twenty busy spares still spawn, and the `ceilin
 test("#2403 (3): an order for a row that is NOT claimable still yields no instance", () => {
   const busy = agents(Object.fromEntries(ROSTER_OF_EIGHT.map((r) => [r, "working"])));
   const herdr = recordingHerdr();
-  const got = deliver([ROW_ORDER], busy, REAL_ROSTER, { run: herdr.run, claimable: () => "held (#2324)" });
+  const got = deliver([ROW_ORDER], { agents: busy, roster: REAL_ROSTER }, { run: herdr.run, claimable: () => "held (#2324)" });
   assert.deepEqual(herdr.said("workspace create"), [], "a held, blocked, lane-locked or fleet-gated row starts nothing");
   assert.deepEqual(got.sent, []);
   assert.match(got.refused[0], /held \(#2324\)/, "and the refusal says why");
   const control = recordingHerdr();
-  assert.equal(deliver([ROW_ORDER], busy, REAL_ROSTER, { run: control.run, claimable: () => null }).sent.length, 1);
+  assert.equal(deliver([ROW_ORDER], { agents: busy, roster: REAL_ROSTER }, { run: control.run, claimable: () => null }).sent.length, 1);
 });
 
 test("#2403: ONE spawn per tick still holds, and an instance that exists is OFFERED the order before another starts", () => {
   const busy = agents(Object.fromEntries(STANDING.map((r) => [r, "working"])));
   const herdr = recordingHerdr();
   const second = { ...ROW_ORDER, causeKey: "engineers/ready-row-unclaimed/2404" };
-  const got = deliver([ROW_ORDER, second], busy, REAL_ROSTER, { run: herdr.run });
+  const got = deliver([ROW_ORDER, second], { agents: busy, roster: REAL_ROSTER }, { run: herdr.run });
   assert.equal(herdr.said("agent start").length, 1, "MAX_SPAWNS_PER_TICK is untouched");
   assert.deepEqual(got.sent, ["worker-2403 <- engineers/ready-row-unclaimed/2403 (STARTED sonnet/high)"]);
 
@@ -135,11 +135,11 @@ test("#2403: ONE spawn per tick still holds, and an instance that exists is OFFE
   assert.deepEqual(route("engineers", idle, withSpareInstances(REAL_ROSTER, idle)), { label: "worker-12" });
   const refused = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" });
   const offered = recordingHerdr();
-  assert.deepEqual(deliver([ROW_ORDER], refused, REAL_ROSTER, { run: offered.run }).sent,
+  assert.deepEqual(deliver([ROW_ORDER], { agents: refused, roster: REAL_ROSTER }, { run: offered.run }).sent,
     ["worker-2403 <- engineers/ready-row-unclaimed/2403 (no clear)"]);
   assert.deepEqual(offered.said("workspace create"), []);
   const notNamedForIt = recordingHerdr();
-  assert.deepEqual(deliver([ROW_ORDER], idle, REAL_ROSTER, { run: notNamedForIt.run }).sent,
+  assert.deepEqual(deliver([ROW_ORDER], { agents: idle, roster: REAL_ROSTER }, { run: notNamedForIt.run }).sent,
     ["worker-2403 <- engineers/ready-row-unclaimed/2403 (STARTED sonnet/high)"]);
   assert.deepEqual(notNamedForIt.said("worker-12"), [], "and nothing was said to the instance that is for no row");
   assert.deepEqual(withSpareInstances([], agents({ "worker-10": "idle", "worker-9": "idle", ceo: "idle" })),
@@ -375,7 +375,7 @@ function overThresholdHome(): string {
 
 
 test("#3549 THE WRAPPER DOES NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS through the default", () => {
-  assert.equal(compactsFromHostTranscript((run) => deliver([ROW_ORDER], agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), REAL_ROSTER, { run })), false, "the wrapper's empty root: nothing to compact");
+  assert.equal(compactsFromHostTranscript((run) => deliver([ROW_ORDER], { agents: agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), roster: REAL_ROSTER }, { run })), false, "the wrapper's empty root: nothing to compact");
   assert.equal(compactsFromHostTranscript((run) => settlingDeliver([ROW_ORDER], { agents: agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2403": "idle" }), roster: REAL_ROSTER }, { run, sleep: noSettle })), true,
     "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 });

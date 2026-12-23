@@ -18,7 +18,7 @@ import { contextBefore, promptTarget } from "./prompt-delivery.ts";
 
 /** `deliver`'s options: the seams a caller may replace, on top of the reviewer's own (`Partial<ReviewerDeps>`). */
 type DeliverDeps = {
-  run?: (args: string[]) => string; record?: (key: string, recipient?: string, options?: { noClear?: boolean; }, at?: number) => void;
+  run?: (args: string[]) => string; record?: (key: string, delivery?: { recipient?: string; noClear?: boolean; at?: number; }) => void;
   /** agent-org#1392: writes the RESET that ends a capped cause's run when its absent seat is started again (see `isAbsentReviewerSeat`). */
   endRun?: (causeKey: string, at: number) => void;
   /** agent-org#1307: the account's pause for this tick; while it holds, no Claude seat is started, claimed for or prompted, and no `claude -p` run is served. */
@@ -102,8 +102,9 @@ type DeliveryTail = { order: GateOrder; gateOrder: GateOrder; target: RoutedTarg
  *   marked `outageNow`: several of THIS TICK's own reads were refused together, so several causes reaching the cap
  *   in the same run share ONE reason and must not each reach `escalateStuck` as if they were N unrelated stuck rows.
  * @param orders the orders this tick delivers
- * @param agents the live agents, each with its label and status
- * @param roster the sessions a pool order may be routed to
+ * @param targets the live agents, and the sessions a pool order may be routed to
+ * @param targets.agents the live agents, each with its label and status
+ * @param targets.roster the sessions a pool order may be routed to
  * @param seams the seams a caller may replace, on top of the reviewer's own
  * @param seams.run runs a herdr command and returns what it printed, `defaultRun` by default
  * @param seams.record records an order as sent under its cause key, with the recipient and the time
@@ -141,7 +142,7 @@ type DeliveryTail = { order: GateOrder; gateOrder: GateOrder; target: RoutedTarg
  * @param seams.endRun writes the reset that ends a capped cause's run
  * @param seams.session the herdr session a standing seat is cleared and prompted in
  */
-export function deliver(orders: readonly GateOrder[], agents: { label: string; status: string; }[], roster: string[], seams: DeliverDeps = {}): { sent: string[]; refused: string[]; stuck: string[]; outaged: string[]; settled: string[]; goneSeats: Map<string, string>; tokenFailures: string[]; } {
+export function deliver(orders: readonly GateOrder[], { agents, roster }: { agents: { label: string; status: string; }[]; roster: string[]; }, seams: DeliverDeps = {}): { sent: string[]; refused: string[]; stuck: string[]; outaged: string[]; settled: string[]; goneSeats: Map<string, string>; tokenFailures: string[]; } {
   const tokenFailures = seams.reviewerRefresh?.(agents) ?? [];
   const state = deliveryStateOf(seams, agents, roster);
   state.settled.push(...outsideVerdictLines(state.registry, state.run));
@@ -209,7 +210,7 @@ function routedOrderOf(gateOrder: GateOrder, state: DeliveryState): RoutedOrder 
 function serveByRunOrSay(order: GateOrder, state: DeliveryState): boolean {
   const served = state.accountPause ? null : (state.serve?.(order) ?? null);
   if (served === null) return false;
-  state.record?.(order.causeKey, undefined, undefined, state.now());
+  state.record?.(order.causeKey, { at: state.now() });
   state.sent.push(`${order.session} <- ${order.causeKey} (SERVED BY RUN ${served.runId} at ${served.tier})`);
   return true;
 }
@@ -285,7 +286,7 @@ function landOrder(tail: DeliveryTail, at: number): void {
   markWorking(state.live, target.label);
   if (!target.profile) state.clock?.recordOrder(target.label);
   if (restart) state.endRun?.(order.causeKey, at);
-  if (state.record) state.record(order.causeKey, target.label !== gateOrder.session ? target.label : undefined, { noClear: cleared.noClear }, at);
+  if (state.record) state.record(order.causeKey, { recipient: target.label !== gateOrder.session ? target.label : undefined, noClear: cleared.noClear, at });
   noteClaimOrders(state.claimOrders, { gateOrder, target, continuation, at });
   state.sent.push(sentLineOf(tail));
 }

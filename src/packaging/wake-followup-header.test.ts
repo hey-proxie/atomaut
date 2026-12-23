@@ -31,15 +31,15 @@ const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2538-no-transcripts");
 const FAKE_HEAD = "d".repeat(40);
 const FAKE_CHECKOUT = { git: () => `${FAKE_HEAD}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
 type DeliverCall = {
-  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1];
-  roster: Parameters<typeof settlingDeliver>[2]; deps: Parameters<typeof settlingDeliver>[3];
+  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"];
+  roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps: Parameters<typeof settlingDeliver>[2];
 };
 type ClearThenPromptCall = {
   run: Parameters<typeof settlingClearThenPrompt>[0]; label: Parameters<typeof settlingClearThenPrompt>[1];
   text: Parameters<typeof settlingClearThenPrompt>[2]; options: Parameters<typeof settlingClearThenPrompt>[3];
 };
 const deliver = (call: DeliverCall) =>
-  settlingDeliver(call.orders, call.agents, call.roster, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...call.deps, sleep: noSettle });
+  settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...call.deps, sleep: noSettle });
 const clearThenPrompt = (call: ClearThenPromptCall) =>
   settlingClearThenPrompt(call.run, call.label, call.text, { contextRoot: NO_TRANSCRIPTS, ...call.options, sleep: noSettle });
 

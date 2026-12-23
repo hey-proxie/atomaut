@@ -136,7 +136,7 @@ function setupOf(options: Readonly<{ hostPath: string; settings: TicketSettings;
   const catalog = seam.catalog ?? defaultCatalog();
   const scope = scopeOf(settings);
   const deps = seam.deps ?? pageDeps(scope);
-  const load = seam.load ?? ((providers, cat, pluginDeps) => loadEnabled(providers, cat, pluginDeps));
+  const load = seam.load ?? ((providers, cat, pluginDeps) => loadEnabled(providers, cat, { deps: pluginDeps }));
   const limitMs = seam.limitMs ?? CHECK_MS;
   const reach = reachOf({ hostPath, scope, seam, limitMs });
   const state = checkStateOf();
@@ -281,7 +281,7 @@ export function claudePluginsOf({ states, contracts, rows }: PluginProblems): Cl
  */
 function settingsOfText(text: string | null, started: TicketSettings, catalog: Catalog): TicketSettings {
   try {
-    return text === null ? started : parseTicketSettings(JSON.parse(text), undefined, undefined, catalog);
+    return text === null ? started : parseTicketSettings(JSON.parse(text), { home: undefined, machine: undefined, catalog });
   } catch {
     return started;
   }

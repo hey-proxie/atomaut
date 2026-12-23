@@ -35,7 +35,7 @@ const owned = (pr: Record<string, unknown>, rows: unknown[] = OPEN, io: typeof L
 test("a re-pin writer pull request on an automation/ branch with no label is named ceo by the automation-writer rung, and is not recorded", () => {
   const pr = owned(pr5283());
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "automation-writer" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), []);
 });
 
 test("every spelling of the writer's login is one author, and a lookalike is not", () => {
@@ -56,13 +56,13 @@ test("CONTROL: a writer pull request carrying a live session label still names t
 test("CONTROL: the same writer on a branch that is not automation/ still reaches ceo's last rung and IS recorded", () => {
   const pr = owned(pr5283({ headRefName: "agent/docs-pin-write" }));
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "ceo" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5283" }]);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5283" }]);
 });
 
 test("CONTROL: a worker account's pull request on an automation/ branch still reaches ceo's last rung and IS recorded", () => {
   const pr = owned(pr5283({ author: { login: WORKER_ACCOUNT } }));
   assert.deepEqual(ownerOfPr(pr), { session: "ceo", source: "ceo" });
-  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5283" }]);
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, { homeRepo: "a11ign/a11ign" }), [{ classKey: "owner-unresolved", ref: "a11ign/a11ign#5283" }]);
 });
 
 test("a red writer pull request is ordered to ceo in words that name the writer, not that nobody could be named", () => {

@@ -106,10 +106,10 @@ test("#1501: the verdict is the CLI's own -- `closesVerdictOf` prints exactly th
     resolved: () => resolved, claimed: { head: () => ({ branch: BRANCH, fork: false }), rows: () => [] }, acceptance: () => ({ text: "", named: "the body" }),
     consumerFile: () => null, recent: () => null,
   });
-  assert.deepEqual(closesVerdictOf("Closes #1", 7, REPO, facts([1])), { exit: 0, lines: ["CLOSES MISMATCH: ok -- declared and resolved agree"] });
-  const refused = closesVerdictOf("Closes #1", 7, REPO, facts([]));
+  assert.deepEqual(closesVerdictOf("Closes #1", 7, { prRepo: REPO, facts: facts([1]) }), { exit: 0, lines: ["CLOSES MISMATCH: ok -- declared and resolved agree"] });
+  const refused = closesVerdictOf("Closes #1", 7, { prRepo: REPO, facts: facts([]) });
   assert.equal(refused.exit, 1);
-  assert.equal(closesVerdictOf("Closes #1", 7, REPO, facts(null)).exit, 2);
+  assert.equal(closesVerdictOf("Closes #1", 7, { prRepo: REPO, facts: facts(null) }).exit, 2);
   const viaHost = host({ resolved: [] }).verdict();
   assert.equal(whyOf(viaHost).split("\n")[0], refused.lines[0]);
 });

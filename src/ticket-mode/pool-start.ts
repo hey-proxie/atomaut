@@ -102,10 +102,10 @@ async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: 
   const { starts, unfit } = await chooseRuns({ ctx, load, cores, at, short });
   recordFitWaits(ctx, unfit);
   const none = starts.length === 0 && !preflight;
-  noteFillHolding(ctx, none ? fitHold(unfit) ?? deliberateHold(ctx.store.get(), load, cores, at) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
+  noteFillHolding(ctx, none ? fitHold(unfit) ?? deliberateHold(ctx.store.get(), { load, cores, now: at }) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
   const held = preflight !== undefined ? preflight : await preflightOfStarts(ctx, starts);
   if (!none) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
-  saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(ctx.store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
+  saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(ctx.store.get(), { load, cores, now: at }) : held === null ? null : `${held}, so no ticket run starts`);
   await openStarts(ctx, starts, held);
 }
 

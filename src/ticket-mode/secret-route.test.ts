@@ -63,17 +63,17 @@ function captureStderrInto(written: string[]): () => void {
 
 test("A11-445: POST /api/plugins/secret stores the secret and answers the plugin's check, and neither the answer, the plugins read after it nor the instance's log carries it", async () => {
   const { made, keyFile } = board();
-  const { value: [status, answer], log } = await stderrOf(() => made.api("POST", "/api/plugins/secret", { name: "linear", setting: "key.path", value: TOKEN, base: "" }));
+  const { value: [status, answer], log } = await stderrOf(() => made.api("POST", "/api/plugins/secret", { body: { name: "linear", setting: "key.path", value: TOKEN, base: "" } }));
   assert.equal(status, 200);
   assert.equal(readFileSync(keyFile, "utf8"), `${TOKEN}\n`);
   assert.deepEqual((answer as { checks: unknown }).checks, [{ name: "tracker key", ok: true, detail: "a key is in the file" }]);
-  const [, read] = await made.api("GET", "/api/plugins", {});
+  const [, read] = await made.api("GET", "/api/plugins", { body: {} });
   for (const [what, text] of [["the answer", JSON.stringify(answer)], ["the plugins read", JSON.stringify(read)], ["the log", log]]) assert.equal(text.includes(TOKEN), false, `${what} does not carry it`);
 });
 
 test("A11-445: a refused secret is a 400 with the refusal, which names its shape and never the value", async () => {
   const { made } = board();
-  const [status, answer] = await made.api("POST", "/api/plugins/secret", { name: "linear", setting: "key.path", value: `${TOKEN} extra` });
+  const [status, answer] = await made.api("POST", "/api/plugins/secret", { body: { name: "linear", setting: "key.path", value: `${TOKEN} extra` } });
   assert.equal(status, 400);
   assert.match((answer as { error: string }).error, /one line with no space/);
   assert.equal(JSON.stringify(answer).includes(TOKEN), false);

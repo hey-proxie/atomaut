@@ -22,7 +22,7 @@ function io() {
 test("the macOS move, with launchctl and herdr stubbed, completes and reports each step in order, then a result line", async () => {
   const { deps, services, calls, unit } = mac({ from: { kind: "elsewhere", where: "process group of pid 4242" } });
   const said = io();
-  assert.equal(await main(["start", "herdr", "--move"], services, said.console, deps), 0);
+  assert.equal(await main(["start", "herdr", "--move"], services, { out: said.console, moveDeps: deps }), 0);
   assert.deepEqual(said.err, []);
   const [one, two, three, four, ...rest] = said.out;
   assert.equal(one, `step 1 of 4: registered the herdr unit (launchd io.github.atomaut.herdr, ${unit.path})`);
@@ -48,7 +48,7 @@ test("a move on a server already in the unit says it stopped nothing, and a unit
 test("a server that never comes up in the unit refuses at step 4, naming the log and the fix, after steps 1 to 3 were said", async () => {
   const { deps, services, unit } = mac({ from: { kind: "none" }, afterStart: { kind: "none" } });
   const said = io();
-  assert.equal(await main(["start", "herdr", "--move"], services, said.console, deps), 2);
+  assert.equal(await main(["start", "herdr", "--move"], services, { out: said.console, moveDeps: deps }), 2);
   assert.deepEqual(said.out.map((line) => line.slice(0, 11)), ["step 1 of 4", "step 2 of 4", "step 3 of 4"], "what was done stays on screen");
   assert.equal(said.err.length, 1);
   assert.ok(said.err[0].startsWith("atomaut: step 4 of 4 (waiting for the server in the unit) failed: the herdr server for session work is not running in the unit 10s after it started."), said.err[0]);

@@ -144,15 +144,19 @@ export type PullSnapshotDeps = Readonly<{ gh: AsyncGh; now?: () => number; ttlMs
 
 const holds = (file: unknown): boolean => file !== null && typeof file === "object";
 
+/** What {@link flowGateOf} is asked besides the repository's reader and name: the pull request and the repository's flow. */
+type FlowGateAsk = { node: PullNode; flow: RepoFlow };
+
 /**
  * The checks the pull request waits on where GitHub names none: `gate` in a repository whose flow is the merge bot, the default branch holding it or, for the pull request that adds it, the head (asked of `snapshots` once per head);
  * else none. The head is asked only where the answer can matter: a private repository without the bot on its default branch.
  * @param snapshots the reader of whether a head holds the merge bot
  * @param repository the repository, as `owner/name`
- * @param node the pull request, as GitHub answered it
- * @param flow the repository's flow, as it was read
+ * @param options the pull request and the repository's flow, each named below
+ * @param options.node the pull request, as GitHub answered it
+ * @param options.flow the repository's flow, as it was read
  */
-export async function flowGateOf(snapshots: Pick<PullSnapshots, "headHoldsMergeBot">, repository: string, node: PullNode, flow: RepoFlow): Promise<string[]> {
+export async function flowGateOf(snapshots: Pick<PullSnapshots, "headHoldsMergeBot">, repository: string, { node, flow }: FlowGateAsk): Promise<string[]> {
   if (!flow.private) return [];
   return flow.mergeBot || await snapshots.headHoldsMergeBot(repository, node.number, String(node.headRefOid ?? "")) ? [MERGE_BOT_GATE] : [];
 }

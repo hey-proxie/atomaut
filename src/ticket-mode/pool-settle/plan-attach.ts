@@ -71,10 +71,10 @@ async function attachHeldPlan(ctx: PoolContext, entry: Entry, name: string): Pro
 
 async function attachFoundPlan(ctx: PoolContext, entry: Entry, planDir: string): Promise<void> {
   const { source, settings } = ctx;
-  const found = planFiles(planDir, checksFor(runPlace(ctx, entry).dir, entry.ticket.key, entry.findingsGiven, entry.briefedAgainst, entry.ticket, closedWorkOf(ticketDir(settings, entry.ticket.key))));
+  const found = planFiles(planDir, checksFor(runPlace(ctx, entry).dir, entry.ticket.key, { given: entry.findingsGiven, read: entry.briefedAgainst, ticket: entry.ticket, closed: closedWorkOf(ticketDir(settings, entry.ticket.key)) }));
   if ("refusal" in found) return await settleRefusedPlan(ctx, entry, found);
   if (source.attachPlan === undefined) return end(ctx, entry, { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${planDir} by hand` });
-  await attachTaken(ctx, entry, found, { current: () => sameRun(ctx, entry), ends: () => roundEndsAt(ctx, entry, [entry], () => "planned") });
+  await attachTaken(ctx, entry, { found, taking: { current: () => sameRun(ctx, entry), ends: () => roundEndsAt(ctx, entry, { members: [entry], outcomeOf: () => "planned" }) } });
 }
 
 
@@ -177,7 +177,7 @@ export const replanThen = (reason: string): HandBack => ({ outcome: { kind: "nee
 export async function attachFiles(ctx: PoolContext, key: string, dir: string): Promise<HandBack | null> {
   const member = entryOf(ctx, key);
   const read = member === undefined ? undefined : planReadOf(member);
-  const found = planFiles(dir, member === undefined ? { key } : checksFor(runPlace(ctx, member).dir, key, member.findingsGiven, read, member.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
+  const found = planFiles(dir, member === undefined ? { key } : checksFor(runPlace(ctx, member).dir, key, { given: member.findingsGiven, read, ticket: member.ticket, closed: closedWorkOf(ticketDir(ctx.settings, key)) }));
   if ("refusal" in found) return found.contradicts === true ? { outcome: contradictsOutcome(found.refusal) } : replanThen(found.refusal);
   if (ctx.source.attachPlan === undefined) return { outcome: { kind: "needs-human", reason: `${NO_PLANS}: attach the files in ${dir} by hand` } };
   return attachMovedOrReplan(ctx, { key, dir, found, read });

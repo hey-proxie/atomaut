@@ -45,7 +45,7 @@ test("the loader loads the plugin for the default host, which names no code host
   const providers = resolveProviders({ tickets: {} });
   assert.deepEqual([providers.blocks.codeHost.provider, providers.blocks.codeHost.enabled], ["github", true], "a host file with no code host block is the bundled github, enabled");
   const started: string[] = [];
-  const result = await loadEnabled(providers, defaultCatalog(), fakePluginDeps({ exec: (file) => { started.push(file); return { status: 0, stdout: "", stderr: "" }; } }));
+  const result = await loadEnabled(providers, defaultCatalog(), { deps: fakePluginDeps({ exec: (file) => { started.push(file); return { status: 0, stdout: "", stderr: "" }; } }) });
   const github = result.loaded.find(({ plugin }) => plugin.name === "github");
   assert.ok(github !== undefined, "the loader loaded the code host");
   assert.equal(typeof (github.implementation as { readPullFeedback: unknown }).readPullFeedback, "function");

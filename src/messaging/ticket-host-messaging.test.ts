@@ -249,7 +249,7 @@ test("HEY-102 acceptance 5: a project host reads project.json exactly as before,
   const config = readMessagingConfig(checkout, { home: freshDirectory(), env: {} });
   assert.ok(config.enabled && config.liveDelivery.length === 1 && config.liveDelivery[0] === "liaison", "the project's key is the one read");
   const host = JSON.parse(readFileSync(hostPath, "utf8")) as Record<string, unknown>;
-  assert.throws(() => parseTicketSettings(host, "/home/a"), /`tickets\.messaging` in the host file is not read on a host that declares a project: messaging is set in its project\.json's messaging key/);
+  assert.throws(() => parseTicketSettings(host, { home: "/home/a" }), /`tickets\.messaging` in the host file is not read on a host that declares a project: messaging is set in its project\.json's messaging key/);
   assert.equal(await ticketHostMessagingRefusal(readFileSync(hostPath, "utf8"), hostPath), null, "the messaging judge leaves a host with a project to the tickets reader");
   const state = await messagingStateOf(host, join(checkout, ".agent-org", "project.json"));
   assert.deepEqual(state, { provider: "voice", enabled: true, settings: { liveDelivery: ["liaison"] } }, "a project host's state is its project's, with no place");

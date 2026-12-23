@@ -116,32 +116,32 @@ test("agent-org#1417: an ambient tick reads the other repositories above the res
   const below = { belowFloor: true };
   withScratch((dir) => {
     const due = webhookTick(dir, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - 20 * MINUTE } });
-    assert.deepEqual(otherScopesForTick(defaultRun, scopes, above, due).map((s) => s.key), ["a", "b"], "above the reserve: both read");
-    assert.deepEqual(otherScopesForTick(defaultRun, scopes, between, due).map((s) => s.key), ["a", "b"],
+    assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: above, facts: due }).map((s) => s.key), ["a", "b"], "above the reserve: both read");
+    assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: between, facts: due }).map((s) => s.key), ["a", "b"],
       "between the floor and the reserve: both still read, so the settled-green pull request in b gets its order (RED CONTROL: keyed on `paced` this is [])");
-    assert.deepEqual(otherScopesForTick(defaultRun, scopes, below, due), [], "below the floor: none read");
-    assert.deepEqual(eventUnreadForTick(below, defaultRun, scopes, due), [], "below the floor the paced skip names them, so nothing is reported twice");
+    assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: below, facts: due }), [], "below the floor: none read");
+    assert.deepEqual(eventUnreadForTick(below, { run: defaultRun, scopes, facts: due }), [], "below the floor the paced skip names them, so nothing is reported twice");
 
     const fresh = webhookTick(dir, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE } });
-    assert.deepEqual(otherScopesForTick(defaultRun, scopes, above, fresh).map((s) => s.key), ["a"]);
-    assert.deepEqual(otherScopesForTick(defaultRun, scopes, between, fresh).map((s) => s.key), ["a"]);
-    assert.deepEqual(eventUnreadForTick(between, defaultRun, scopes, fresh).length, 1, "between: b is reported unread by the event gate");
-    assert.match(eventUnreadForTick(between, defaultRun, scopes, fresh)[0], /org\/b-code.*no event named it/);
-    assert.deepEqual(otherScopesForTick(defaultRun, scopes, below, fresh), [], "below the floor none are read");
-    assert.deepEqual(eventUnreadForTick(below, defaultRun, scopes, fresh), []);
+    assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: above, facts: fresh }).map((s) => s.key), ["a"]);
+    assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: between, facts: fresh }).map((s) => s.key), ["a"]);
+    assert.deepEqual(eventUnreadForTick(between, { run: defaultRun, scopes, facts: fresh }).length, 1, "between: b is reported unread by the event gate");
+    assert.match(eventUnreadForTick(between, { run: defaultRun, scopes, facts: fresh })[0], /org\/b-code.*no event named it/);
+    assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: below, facts: fresh }), [], "below the floor none are read");
+    assert.deepEqual(eventUnreadForTick(below, { run: defaultRun, scopes, facts: fresh }), []);
 
     const off = webhookTick(dir, { named, memory: { a: NOW - 2 * MINUTE, b: NOW - MINUTE }, on: false });
-    assert.deepEqual(otherScopesForTick(defaultRun, scopes, above, off).map((s) => s.key), ["a", "b"], "flag off reads all: with the flag off the pool is never paced (belowFloor false)");
-    assert.deepEqual(eventUnreadForTick(above, defaultRun, scopes, off), []);
+    assert.deepEqual(otherScopesForTick(defaultRun, { scopes, pacing: above, facts: off }).map((s) => s.key), ["a", "b"], "flag off reads all: with the flag off the pool is never paced (belowFloor false)");
+    assert.deepEqual(eventUnreadForTick(above, { run: defaultRun, scopes, facts: off }), []);
   });
   const notAmbient = (_args: string[]) => "";
-  assert.deepEqual(otherScopesForTick(notAmbient, scopes, below).map((s) => s.key), ["a", "b"], "a run that is not the gate's own is never paced");
+  assert.deepEqual(otherScopesForTick(notAmbient, { scopes, pacing: below }).map((s) => s.key), ["a", "b"], "a run that is not the gate's own is never paced");
 });
 
 test("agent-org#1417: the call sites decide through the helpers, and orgHealth stays on the reserve", () => {
   const gate = workGateSource().replace(/\s+/g, " ");
-  assert.match(gate, /const wanted = otherScopesForTick\(run, scopes, tickPacing\(\)\)/);
-  assert.match(gate, /const eventUnread = eventUnreadForTick\(pacing, defaultRun, declaredOthers\)/);
+  assert.match(gate, /const wanted = otherScopesForTick\(run, \{ scopes, pacing: tickPacing\(\) \}\)/);
+  assert.match(gate, /const eventUnread = eventUnreadForTick\(pacing, \{ run: defaultRun, scopes: declaredOthers \}\)/);
   assert.match(gate, /orgHealthSkipped\(tick\.pacing, \{ primaryRead: tick\.primaryRead \}\) \? \[\] : orgHealthTogether/, "orgHealth stays on the reserve");
   assert.doesNotMatch(gate, /tickPacing\(\)\.paced \? \[\]/);
 });
@@ -271,13 +271,13 @@ test("an event-gated tick that named neither the primary nor its sweep skips the
     let reads = 0;
     const lanes = () => { reads += 1; return { promotableRows: [], chairmanBlocked: [], openRowsRead: [] }; };
     assert.equal(primaryDue(defaultRun, HOME, tick), false);
-    assert.deepEqual(primaryLanes(defaultRun, HOME, lanes, SKIPPED_PRIMARY, tick), SKIPPED_PRIMARY, "the lanes are refused, as a refused read is");
+    assert.deepEqual(primaryLanes(defaultRun, HOME, { read: lanes, skipped: SKIPPED_PRIMARY, facts: tick }), SKIPPED_PRIMARY, "the lanes are refused, as a refused read is");
     assert.equal(reads, 0, "the tracker lanes are not asked");
     assert.equal(orgHealthSkipped({ paced: false, belowFloor: false, remaining: null }, { primaryRead: false }), true, "orgHealth is skipped with them");
     assert.deepEqual(primaryUnread({ paced: false, belowFloor: false, remaining: null }, { primaryRead: false }), ["the primary's tracker lanes (promotable rows, chairman-blocked rows, open rows)", "the org-health reads"]);
     const named = webhookTick(dir, { named: [{ repo: "org/home-rows", kind: "issue", number: 3 }], memory: { "": NOW - MINUTE } });
     assert.equal(primaryDue(defaultRun, HOME, named), true);
-    assert.deepEqual(primaryLanes(defaultRun, HOME, lanes, SKIPPED_PRIMARY, named), { promotableRows: [], chairmanBlocked: [], openRowsRead: [] });
+    assert.deepEqual(primaryLanes(defaultRun, HOME, { read: lanes, skipped: SKIPPED_PRIMARY, facts: named }), { promotableRows: [], chairmanBlocked: [], openRowsRead: [] });
     assert.equal(reads, 1);
     assert.equal(orgHealthSkipped({ paced: false, belowFloor: false, remaining: null }, { primaryRead: true }), false);
     assert.deepEqual(primaryUnread({ paced: false, belowFloor: false, remaining: null }, { primaryRead: true }), []);

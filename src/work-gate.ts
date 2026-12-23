@@ -168,7 +168,7 @@ function readHomeLanes() {
   const declaredOthers = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "");
   const primaryRead = primaryDue(defaultRun, homeScopeOf());
   const { promotableRows, chairmanBlocked, openRowsRead, otherScopes } = readLanesAfterOutageCheck(); endGateSpan("readLanes");
-  const eventUnread = eventUnreadForTick(pacing, defaultRun, declaredOthers);
+  const eventUnread = eventUnreadForTick(pacing, { run: defaultRun, scopes: declaredOthers });
   rememberHomeRead({ primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes });
   return { pacing, declaredOthers, primaryRead, promotableRows, chairmanBlocked, openRowsRead, otherScopes, eventUnread };
 }
@@ -246,7 +246,7 @@ function decideHostArgs(lanes: DecideLanes) {
 
 function readOtherTicks(lanes: GateLanes & ReturnType<typeof decideTick>) {
   const { drain, otherScopes, openPrs, allOpen, decideArgs } = lanes;
-  const others = endGateSpan("otherScopes", otherScopeTicks({ drain }, otherScopes, openPrs, homeRowsOf(allOpen)));
+  const others = endGateSpan("otherScopes", otherScopeTicks({ drain, home: homeRowsOf(allOpen) }, otherScopes, openPrs));
   endGateSpan("tickFailures", recordTickFailures({ trunkRed: decideArgs.trunkRed, keyedTrunkReds: others.map((tick) => ({ repo: tick.repo, red: tick.trunkRed })), prs: decideArgs.prs }));
   endGateSpan("resolverDefects", fileResolverDefects([...resolverDefectsOf(decideArgs.prs, allOpen), ...others.flatMap((tick) => tick.defects)]));
   return others;

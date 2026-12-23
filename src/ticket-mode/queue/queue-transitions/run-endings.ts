@@ -16,17 +16,19 @@ export const lastTerminalOf = ({ workspace, pane }: Readonly<{ workspace?: strin
   workspace === undefined || pane === undefined ? {} : { lastTerminal: { workspace, pane } };
 
 /** What the pool learned of a run as it ended: the tokens it spent, the Claude session it ran in, and its outcome record with this round added. */
-type RunRecord = Readonly<{ tokens?: Entry["tokens"]; session?: string; outcomeRun?: Entry["outcomeRun"] }>;
+export type RunRecord = Readonly<{ tokens?: Entry["tokens"]; session?: string; outcomeRun?: Entry["outcomeRun"] }>;
 
 /**
  * The run has ended and its workspace is gone.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param outcome how the run ended
- * @param now the time it ended
- * @param record what the pool learned of the run as it ended
+ * @param given how the run ended, when it ended, and what the pool learned of it
+ * @param given.outcome how the run ended
+ * @param given.now the time it ended
+ * @param given.record what the pool learned of the run as it ended
  */
-export function finish(queue: Queue, key: string, outcome: Outcome, now: number, record: RunRecord = {}): Queue {
+export function finish(queue: Queue, key: string, given: Readonly<{ outcome: Outcome; now: number; record?: RunRecord }>): Queue {
+  const { outcome, now, record = {} } = given;
   const finished = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...lastTerminalOf(entry), workspace: undefined, pane: undefined }));
   return loggedEnd({ before: queue, finished, key, outcome, now });
 }
@@ -125,11 +127,13 @@ function loggedEnd(given: Readonly<{ before: Queue; finished: Queue; key: string
  * ends for good, or its workspace is closed ({@link unpark}).
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param outcome how the run ended
- * @param now the time it ended
- * @param record what the pool learned of the run as it ended
+ * @param given how the run ended, when it ended, and what the pool learned of it
+ * @param given.outcome how the run ended
+ * @param given.now the time it ended
+ * @param given.record what the pool learned of the run as it ended
  */
-export function park(queue: Queue, key: string, outcome: Outcome, now: number, record: RunRecord = {}): Queue {
+export function park(queue: Queue, key: string, given: Readonly<{ outcome: Outcome; now: number; record?: RunRecord }>): Queue {
+  const { outcome, now, record = {} } = given;
   const parked = replace(queue, key, (entry) => ({ ...ended({ entry, outcome, now, record }), ...(entry.talk === true ? { talk: true, ...(entry.talkFrom ? { talkFrom: entry.talkFrom } : {}) } : {}) }));
   return loggedEnd({ before: queue, finished: parked, key, outcome, now });
 }

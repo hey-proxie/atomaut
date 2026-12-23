@@ -45,7 +45,7 @@ test("A11-158: disabling the only tracker or code host refuses the host file at 
 test("A11-158: a plugin of an unsupported contract major is refused at start, by the catalog the reader is given", () => {
   const catalog = buildCatalog({ root: "/none", files: { directories: () => [], text: () => null, isFile: () => false } });
   const unread: Catalog = { ...catalog, plugins: catalog.plugins.map((plugin) => (plugin.name === "fake-tracker" ? { ...plugin, contract: "2.0" } : plugin)) };
-  assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { tracker: { provider: "fake-tracker" } } } }, "/home/me", "machine", unread),
+  assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { tracker: { provider: "fake-tracker" } } } }, { home: "/home/me", machine: "machine", catalog: unread }),
     (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.tracker.provider" && /plugin fake-tracker implements tracker contract 2\.0; this atomaut reads tracker 1\.x/.test(err.message));
 });
 

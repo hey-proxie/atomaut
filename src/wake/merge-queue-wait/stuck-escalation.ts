@@ -44,8 +44,8 @@ import { askOnce, reaskCleared } from "./row-label-reask.ts";
  *
  * @param stuck the stuck causes' lines, one per stuck cause.
  * @param run the seam `gh` calls run through, `guardedGh` by default.
- * @param log the seam each line is said through, stderr by default.
  * @param given the seams and the memory the escalations use.
+ * @param given.log the seam each line is said through, stderr by default.
  * @param given.escalated the cause keys already escalated.
  * @param given.record writes a cause key down as escalated.
  * @param given.unavailable the reason a session cannot answer now, or `null`.
@@ -53,9 +53,9 @@ import { askOnce, reaskCleared } from "./row-label-reask.ts";
  * @param given.ask the asker that posts the question, or `null` to opt out.
  * @param given.boardOf the board a filed row is put on, or `null`.
  */
-export function escalateStuck(stuck: string[], run: (args: string[]) => string = guardedGh, log: (line: string) => void = (line) => process.stderr.write(line),
-  { escalated = new Set(), record = () => {}, unavailable = () => null, repoOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: {
-      escalated?: Set<string>; record?: (key: string) => void; unavailable?: (label: string) => string | null; repoOf?: (repoKey: string) => string | null;
+export function escalateStuck(stuck: string[], run: (args: string[]) => string = guardedGh,
+  { log = (line: string) => process.stderr.write(line), escalated = new Set(), record = () => {}, unavailable = () => null, repoOf = codeRepositoryOf, ask = null, boardOf = primaryBoard }: {
+      log?: (line: string) => void; escalated?: Set<string>; record?: (key: string) => void; unavailable?: (label: string) => string | null; repoOf?: (repoKey: string) => string | null;
       ask?: Asker | null; boardOf?: () => Board | null;
   } = {}) {
   const labelled = [];

@@ -45,7 +45,7 @@ const release = (id: string) => ({ id, publishedAt: "2026-10-06T00:00:00Z", comm
 
 type Options = { distTags?: unknown; promotions?: unknown; calls?: string[]; releases?: unknown[] };
 const fromRegistry = (repository: Any) => DIST_TAGS[packageOf(repository)];
-const measure = (repository: Any, options: Options) => measureRepository(repository, readersOf(options), NOW) as Any;
+const measure = (repository: Any, options: Options) => measureRepository(repository, readersOf(options), { now: NOW }) as Any;
 function readersOf(options: Options) {
   return {
     releases: (repository: Any) => options.releases ?? [release(DIST_TAGS[packageOf(repository)]?.latest ?? "1.0.0")],

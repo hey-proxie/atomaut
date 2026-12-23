@@ -80,7 +80,7 @@ function keepMissing(ctx: PoolContext, entry: Entry, { who, place, note, why }: 
 async function closeAndStart(ctx: PoolContext, entry: Entry, run: RestartRun): Promise<void> {
   const closed = await attemptAsync(() => ctx.herdrCall(["--session", ctx.settings.herdrSession, "workspace", "close", run.workspace], HERDR_CALL_MS));
   if (!closed.ok) return keepMissing(ctx, entry, { who: run.who, place: run.place, note: run.note, why: `herdr would not close its workspace ${run.workspace} (${messageOf(closed.error).split("\n")[0]})` });
-  const started = await attemptAsync(() => start(ctx, entry, run.place.folder, run.place.dir, run.session, resumePrompt(entry)));
+  const started = await attemptAsync(() => start(ctx, entry, { folder: run.place.folder, dir: run.place.dir, resume: run.session, first: resumePrompt(entry) }));
   if (!started.ok) {
     log(`${run.who}: its workspace ${run.workspace} was closed, but Claude could not be started again in it (${messageOf(started.error).split("\n")[0]})`);
     return crashReseated(ctx, entry, started.error);

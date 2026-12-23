@@ -111,7 +111,7 @@ export function perPullRequestOrders(prs: any[], required: string[] | null, base
  */
 function draftOrder(pr: any, options: { required?: string[] | null; baseTip?: { sha: string; date: string; } | null; flags?: { rowReviewSkill?: boolean; sameHeadRefail?: boolean }; trust?: ReviewTrust }) {
   const { required = null, baseTip = null, flags = {}, trust = INSIDE } = options;
-  const red = failingChecksOrder(pr, required, baseTip, { sameHeadRefail: flags.sameHeadRefail });
+  const red = failingChecksOrder(pr, { required, baseTip, sameHeadRefail: flags.sameHeadRefail });
   if (red) return red;
   const waits = waitAndHeadOf(pr, required);
   if (waits === null) return null;

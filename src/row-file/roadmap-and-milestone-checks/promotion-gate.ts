@@ -177,7 +177,7 @@ function fileableBodyRefusal(body: string, issueNumber: number,
 function specLintPromotionReason(body: string, issueNumber: number, { enabled = readSpecLintFlag(), deps, record }: SpecLintAtPromotion): string | null {
   if (!enabled) return null;
   const lintDeps = deps ?? specLintDeps();
-  const reason = specLintRefusalReason(body, issueNumber, lintDeps, { requireBlock: requiresSpecBlock(body) });
+  const reason = specLintRefusalReason(body, issueNumber, { deps: lintDeps, requireBlock: requiresSpecBlock(body) });
   if (reason !== null) record?.(issueNumber, refusedFindings(body, lintDeps));
   return reason;
 }

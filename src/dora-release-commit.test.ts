@@ -35,7 +35,7 @@ function assertLeadTimeUnknown(repository: Any): void {
   const { commits } = readers({});
   const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
   assert.equal(releases[0].commit, null, repository.repo);
-  const reading = measureRepository(repository, world(releases, repository), NOW) as Any;
+  const reading = measureRepository(repository, world(releases, repository), { now: NOW }) as Any;
   assert.equal(reading.leadTime, null);
   assert.equal(reading.reasons.leadTime, "ancestry of #13 could not be read");
 }
@@ -43,7 +43,7 @@ function assertLeadTimeUnknown(repository: Any): void {
 function assertLeadTimeNumber(repository: Any): void {
   const { commits } = readers({ attestations: { "0.1.0": attestationsFor(ATTESTED) } });
   const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
-  const reading = measureRepository(repository, world(releases, repository), NOW) as Any;
+  const reading = measureRepository(repository, world(releases, repository), { now: NOW }) as Any;
   assert.equal(reading.status, "read");
   assert.equal(reading.leadTime.changes, 1);
   assert.ok(Math.abs(reading.leadTime.medianMinutes - 97.697) < 0.001, `merge 08:00:00Z to publish 09:37:41.806Z is 97.697 minutes, read ${reading.leadTime.medianMinutes}`);
@@ -134,7 +134,7 @@ test("(5) a name reservation is not a release for any metric, and is never looke
   const releases = npmReleasesFrom({ document: registryDocument({}), repository, since: SINCE, commits });
   assert.deepEqual(releases.map((release: Any) => release.id), ["0.1.0"], "two reservations and one release read as ONE release");
   assert.deepEqual(calls.tag, ["v0.1.0"]);
-  const reading = measureRepository(repository, world(releases, repository), NOW) as Any;
+  const reading = measureRepository(repository, world(releases, repository), { now: NOW }) as Any;
   assert.equal(reading.deploymentFrequency.value, 1);
   assert.deepEqual([isNameReservation("0.0.0-reserved.0"), isNameReservation("0.0.0-stage"), isNameReservation("0.1.0"), isNameReservation("0.0.1"), isNameReservation("1.0.0-rc.1")], [true, true, false, false, false]);
 });
@@ -144,7 +144,7 @@ test("(5b) a package that holds only reservations is `no release yet`, not a rel
   const document = { versions: { "0.0.0-reserved.0": {} }, time: { "0.0.0-reserved.0": PUBLISHED } };
   const releases = npmReleasesFrom({ document, repository, since: SINCE, commits: readers({}).commits });
   assert.deepEqual(releases, []);
-  assert.equal((measureRepository(repository, { ...world(releases, repository), mergedPrs: () => [] }, NOW) as Any).status, "no release yet");
+  assert.equal((measureRepository(repository, { ...world(releases, repository), mergedPrs: () => [] }, { now: NOW }) as Any).status, "no release yet");
 });
 
 test("(6) a release older than the window is not looked up at all", { skip: SKIP_FIXTURE }, () => {

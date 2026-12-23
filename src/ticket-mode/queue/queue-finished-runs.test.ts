@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enqueue, clearEdit, clearMove, recordMove, retry } from "./queue-entries-and-outcomes.ts";
+import { enqueue, clearEdit, clearMove, recordMove, retry, type Outcome } from "./queue-entries-and-outcomes.ts";
 import { approve, finish, markResumed, markRunning, markStarting, park, recordTrackerStates, unsettledKeys, recordRetargets, recordVerdictNotPosted, completableRuns } from "./queue-transitions.ts";
 import { emptyQueue } from "../queue.ts";
 import { moveOutcomeHeads, recordOutcomeBlocks, recordOutcomeHeads, recordPullHeads } from "./queue-pull-heads.ts";
@@ -13,9 +13,9 @@ import { choice, endedWith, entryOfA, keys, pr, queuedA, ticket } from "./queue-
 
 test("A11-153: the board completes the ticket of a merged run whatever kind its outcome was, except one declared partial or already closed by the board", () => {
   const merged = (fields: Record<string, unknown>) => ({ review: [pr], pullStates: { [pr.url]: "merged" as const }, trackerState: "started", ...fields });
-  const withOutcome = (outcome: Parameters<typeof finish>[2], fields: Record<string, unknown> = {}) => {
+  const withOutcome = (outcome: Outcome, fields: Record<string, unknown> = {}) => {
     const queue = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1");
-    const ended = finish(queue, "A", outcome, 3);
+    const ended = finish(queue, "A", { outcome, now: 3 });
     return { ...ended, entries: ended.entries.map((e) => ({ ...e, ...merged(fields) })) };
   };
   for (const outcome of [{ kind: "needs-human" as const, reason: "q" }, { kind: "crashed" as const, reason: "x" }, { kind: "stopped" as const }]) {
@@ -43,12 +43,12 @@ test("A11-153: a run's outcome heads are kept on top of each other, its current 
 
 test("A11-153: markResumed and a new end drop a run's heads, since the round that follows records its own", () => {
   const running = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1");
-  const parked = park(running, "A", { kind: "needs-human", reason: "q" }, 5);
+  const parked = park(running, "A", { outcome: { kind: "needs-human", reason: "q" }, now: 5 });
   const withHeads = recordPullHeads(recordOutcomeHeads(parked, "A", { [pr.url]: "h1" }), "A", { [pr.url]: { head: "h2", approved: false } });
   assert.deepEqual([withHeads.entries[0].outcomeHeads, withHeads.entries[0].pullHeads !== undefined], [{ [pr.url]: "h1" }, true]);
   const [resumed] = markResumed(withHeads, "A").entries;
   assert.deepEqual([resumed.outcomeHeads, resumed.pullHeads], [undefined, undefined]);
-  const [ended] = finish(withHeads, "A", { kind: "needs-human", reason: "again" }, 9).entries;
+  const [ended] = finish(withHeads, "A", { outcome: { kind: "needs-human", reason: "again" }, now: 9 }).entries;
   assert.deepEqual([ended.outcomeHeads, ended.pullHeads], [undefined, undefined]);
 });
 
@@ -58,9 +58,9 @@ test("A11-258: the pull requests a needs-human run ended with changes requested 
   assert.deepEqual(recordOutcomeBlocks(queue, "A", {}), queue, "a run that stopped on something else carries no record");
   const running = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("B")], choice, 1), "B", 2), "B", "w1", "w1:p1");
   assert.deepEqual(recordOutcomeBlocks(running, "B", { [pr.url]: "h1" }), running, "only a finished run records them");
-  const blocked = recordOutcomeBlocks(park(markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1"), "A", { kind: "needs-human", reason: "q" }, 5), "A", { [pr.url]: "h1" });
+  const blocked = recordOutcomeBlocks(park(markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1"), "A", { outcome: { kind: "needs-human", reason: "q" }, now: 5 }), "A", { [pr.url]: "h1" });
   assert.deepEqual(markResumed(blocked, "A").entries[0].outcomeBlocks, undefined, "a resumed run records its own at its next end");
-  assert.deepEqual(finish(blocked, "A", { kind: "needs-human", reason: "again" }, 9).entries[0].outcomeBlocks, undefined, "and so does a new end");
+  assert.deepEqual(finish(blocked, "A", { outcome: { kind: "needs-human", reason: "again" }, now: 9 }).entries[0].outcomeBlocks, undefined, "and so does a new end");
 });
 
 test("a run that ends records the Claude session its worker used, so a review run can resume it", () => {
@@ -90,14 +90,14 @@ test("a retried run that is not a review run starts a fresh worker, and an ended
   const handed = endedWith({ kind: "needs-human", reason: "?" });
   const retried = retry(handed, "A", 4);
   assert.equal(retried.entries.find((e) => e.ticket.key === "A")?.session, undefined);
-  const rerun = finish(markRunning(markStarting(handed, "A", 5), "A", "w2", "w2:p1"), "A", { kind: "draft-pr", prs: [pr] }, 6);
+  const rerun = finish(markRunning(markStarting(handed, "A", 5), "A", "w2", "w2:p1"), "A", { outcome: { kind: "draft-pr", prs: [pr] }, now: 6 });
   assert.equal(rerun.entries.find((e) => e.ticket.key === "A")?.session, undefined, "herdr never named run 2's session, and run 1's is not its");
 });
 
 test("approve leaves alone a run that is not an open result: live, handed back, parked, or settled", () => {
   const draft = endedWith({ kind: "draft-pr", prs: [pr] });
   const live = markRunning(markStarting(enqueue(emptyQueue(3), [ticket("A")], choice, 1), "A", 2), "A", "w1", "w1:p1");
-  const parked = park(live, "A", { kind: "needs-human", reason: "?" }, 3);
+  const parked = park(live, "A", { outcome: { kind: "needs-human", reason: "?" }, now: 3 });
   for (const [why, queue] of [
     ["live", live], ["handed back", endedWith({ kind: "needs-human", reason: "?" })], ["parked", parked],
     ["merged", { ...draft, entries: draft.entries.map((e) => ({ ...e, pullStates: { [pr.url]: "merged" as const } })) }],
@@ -107,7 +107,7 @@ test("approve leaves alone a run that is not an open result: live, handed back, 
 
 test("a review run that failed is retried as a review run, and a reviewed one is a result, not retried", () => {
   const review = approve(endedWith({ kind: "draft-pr", prs: [pr] }), "A", 9);
-  const crashed = finish(markRunning(markStarting(review, "A", 10), "A", "w2", "w2:p1"), "A", { kind: "crashed", reason: "x" }, 11);
+  const crashed = finish(markRunning(markStarting(review, "A", 10), "A", "w2", "w2:p1"), "A", { outcome: { kind: "crashed", reason: "x" }, now: 11 });
   const retried = retry(crashed, "A", 12).entries.find((e) => e.ticket.key === "A");
   assert.deepEqual([retried?.phase, retried?.review, retried?.session], ["queued", [pr], "s1"]);
   const reviewed = endedWith({ kind: "reviewed", prs: [pr] });
@@ -121,7 +121,7 @@ test("a move the board made is recorded on its run once, the first one kept, and
   assert.deepEqual(recorded.entries[0].movedFrom, moved);
   assert.deepEqual(recordMove(recorded, "A", { from: "Done", to: "In Progress" }).entries[0].movedFrom, moved, "a second move does not replace the record");
   assert.deepEqual(recordMove(started, "B", moved), started, "a run that is not on the queue records nothing");
-  const crashed = finish(recorded, "A", { kind: "crashed", reason: "x" }, 4);
+  const crashed = finish(recorded, "A", { outcome: { kind: "crashed", reason: "x" }, now: 4 });
   assert.deepEqual(retry(crashed, "A", 5).entries[0].movedFrom, moved, "a retried run finds its ticket started, so the record is all there is");
 });
 
@@ -152,13 +152,13 @@ test("a ready pull request run is not approved: approve changes nothing, since o
 test("a verdict that is not on a finished run's pull request is recorded on the run, and cleared once a review is on it", () => {
   const pr = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
   const finished = endedWith({ kind: "draft-pr", prs: [pr] });
-  const said = recordVerdictNotPosted(finished, "A", "verdict not posted: the reviewer ended without writing a verdict file");
+  const said = recordVerdictNotPosted(finished, "A", { reason: "verdict not posted: the reviewer ended without writing a verdict file" });
   assert.equal(entryOfA(said).verdictNotPosted, "verdict not posted: the reviewer ended without writing a verdict file");
-  const cleared = recordVerdictNotPosted(said, "A", undefined);
+  const cleared = recordVerdictNotPosted(said, "A", { reason: undefined });
   assert.equal("verdictNotPosted" in entryOfA(cleared), false, "cleared: the key is gone, not left undefined");
   assert.deepEqual(entryOfA(cleared), entryOfA(finished), "and the run is otherwise as it was");
   const queued = queuedA();
-  assert.equal("verdictNotPosted" in recordVerdictNotPosted(queued, "A", "x").entries[0], false, "a queued run has no pull request to say of");
+  assert.equal("verdictNotPosted" in recordVerdictNotPosted(queued, "A", { reason: "x" }).entries[0], false, "a queued run has no pull request to say of");
 });
 
 test("A11-106: what a finished run's stacked pull requests need said of their bases is recorded on the run, and cleared once none needs it", () => {

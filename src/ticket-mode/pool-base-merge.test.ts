@@ -1,59 +1,21 @@
-// no-token: gh -- the pool over the fake code host, and real git in repositories this file builds in its own temporary directories; nothing reaches a network remote
-// module: every open pull request of a ticket is watched in any phase, brought up to date with its base, or handed to a conflict round (A11-286)
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh
+/**
+ * module: every open pull request of a ticket is watched in any phase, brought up to date with its base, or handed to a conflict round (A11-286)
+ *
+ * The pool over the fake code host, and real git in repositories this file builds in its own temporary directories; nothing reaches a network remote.
+ */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { createFakeCodeHost, fakePullUrl, type FakePull } from "../plugins/fakes/code-host.ts";
-import { poolFixture } from "./pool-fixture.ts";
 import { wokenPassFinished } from "./pool-settled-fixture.ts";
-import { finishedWith, nextStepQueued } from "./kept-pulls-fixture.ts";
 import type { Git } from "./worktree.ts";
-import { find, replace, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
-import { finish, markRunning, markStarting, respond } from "./queue/queue-transitions.ts";
-import { conflictNote } from "./board-view/pull-conflict.ts";
-import { runStatus } from "./board-view/pull-status-and-notes.ts";
+import { replace, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { finish, markRunning, markStarting } from "./queue/queue-transitions.ts";
 import { logOf } from "./queue/run-log.ts";
-import { BEHIND_LINE, CONFLICT_LINE, KEY, LONE, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
+import { KEY, NOW } from "./pool-base-merge-unheld-fixture.ts";
+import { URL, CONFLICT_1, MERGE_WITH, nextStepQueue, finishedOnPull, logged, until, world } from "./fixtures/pool-base-merge-fixture.ts";
 
 afterEach(wokenPassFinished);
-
-const REPOSITORY = "a11ign/agent-org";
-const URL = fakePullUrl(REPOSITORY, 7);
-const CONFLICT_1 = "Conflict 1 on #7:";
-const MERGE_WITH = "Merge it with: git fetch origin main && git merge origin/main, resolve the files above, run the tests and push.";
-
-/** Real git with every `GIT_*` scrubbed, synchronous for the test's own setup. */
-const git = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
-const commit = (cwd: string, file: string, text: string, message: string) => {
-  writeFileSync(join(cwd, file), text);
-  git(cwd, ["add", file]);
-  git(cwd, [...IDENTITY, "commit", "-q", "-m", message]);
-  return git(cwd, ["rev-parse", "HEAD"]);
-};
-
-/** The ticket queued for its next plan step, step 1's pull request #7 open and in no entry: what happened to a11ign/agent-org#1921. Paused, so no run starts. */
-const nextStepQueue = (more: Partial<Entry> = {}): Queue => nextStepQueued(KEY, URL, NOW, more);
-
-/** The ticket finished on its own pull request #7. */
-const finishedOnPull = (): Queue => finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, NOW - 10);
-
-/** What the board said to the log while `run` ran. */
-async function logged(run: () => Promise<void>): Promise<string> {
-  const said: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
-  try {
-    await run();
-  } finally {
-    process.stderr.write = write;
-  }
-  return said.join("");
-}
 
 test("A11-286: a conflicting pull request of a ticket queued for its next step starts a conflict round that names the files, the base and the merge command, and the step waits until it has pushed", async () => {
   const { host, fixture, sweep, entry, events, asked } = world();
@@ -72,8 +34,7 @@ test("A11-286: a conflicting pull request of a ticket queued for its next step s
   assert.equal(asked(), 1, "a second sweep at the same head asks nothing");
   assert.equal(fixture.store.get(), before, "and starts no second round");
 
-  // The round runs and pushes: the step is queued again, ahead of nothing else, at the time of the push.
-  const pushed = finish(markRunning(markStarting(before, KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, NOW + 2);
+  const pushed = finish(markRunning(markStarting(before, KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
   fixture.store.set(pushed);
   host.pullAt(URL)!.feedback = {};
   await sweep();
@@ -88,7 +49,7 @@ test("A11-286: a round that ends asking a person keeps the next step waiting", a
   await sweep();
   const stash = entry().afterRound;
   assert.ok(stash !== undefined);
-  const asking = finish(markRunning(markStarting(fixture.store.get(), KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, NOW + 2);
+  const asking = finish(markRunning(markStarting(fixture.store.get(), KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW + 2 });
   fixture.store.set(asking);
   host.pullAt(URL)!.feedback = {};
   await sweep();
@@ -139,7 +100,7 @@ test("A11-286: a running run's kept pull request waits and is never pushed to, a
   await sweep();
   await sweep();
   assert.deepEqual([asked(), events()], [0, ["waiting"]], "no update asked of a branch whose worker holds a workspace, and the card says so once");
-  fixture.store.set(finish(fixture.store.get(), KEY, { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, NOW));
+  fixture.store.set(finish(fixture.store.get(), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW }));
   const parked = replace(fixture.store.get(), KEY, (e) => ({ ...e, workspace: "w1" }));
   fixture.store.set(parked);
   await sweep();
@@ -194,7 +155,7 @@ test("A11-286: a conflict whose files cannot be listed still starts the round, a
 });
 
 test("A11-286: a run that ended asking a person, whose outcome names no pull request, is handed the round over the pull request an earlier outcome opened", async () => {
-  const asking = finish(nextStepQueue(), KEY, { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, NOW);
+  const asking = finish(nextStepQueue(), KEY, { outcome: { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, now: NOW });
   const { host, sweep, entry } = world({ queue: asking });
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   await sweep();
@@ -294,202 +255,9 @@ test("A11-286: a ticket the tracker settled while its round ran does not get its
   const { host, fixture, sweep, entry } = world();
   host.branchUpdates.answers.set(URL, { kind: "conflict" });
   await sweep();
-  const pushed = finish(markRunning(markStarting(fixture.store.get(), KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, NOW + 2);
+  const pushed = finish(markRunning(markStarting(fixture.store.get(), KEY, NOW + 1), KEY, "w2", "w2:p1"), KEY, { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, now: NOW + 2 });
   fixture.store.set(replace(pushed, KEY, (e) => ({ ...e, trackerState: "completed" })));
   host.pullAt(URL)!.feedback = {};
   await sweep();
   assert.deepEqual([entry().phase, entry().afterRound !== undefined], ["finished", true]);
-});
-
-// A11-293: a run handed to a person is watched for its base as every finished run is.
-const HANDED = "The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped. Respond to review starts another. The latest: New review feedback on the pull request.";
-
-/** The ticket finished on a `reviewed` outcome for pull request #7, which the A11-213 stall flag then handed to a person (`handedBack`): the case of a11ign/agent-org#1933. */
-const reviewedHandedToAPerson = (more: Partial<Entry> = {}): Queue =>
-  replace(finishedWith(KEY, { kind: "reviewed", prs: [{ repo: "agent-org", url: URL }] }, NOW - 10), KEY, (entry) => ({ ...entry, handedBack: HANDED, ...more }));
-
-test("A11-293: a run handed to a person has the base merged into its conflicting pull request, with no round", async () => {
-  const { pool, entry, events, asked } = world({ queue: reviewedHandedToAPerson() });
-  assert.equal(runStatus(entry()), "needs-you", "the case: a reviewed outcome, handed to a person");
-  await pool.watchFeedback();
-  assert.deepEqual([asked(), entry().phase, entry().rounds, events()], [1, "finished", undefined, ["merging"]], "update-branch was asked, and no worker was woken");
-});
-
-test("A11-293: a run handed to a person has a behind pull request brought up to date, once for the head", async () => {
-  const { pool, asked, events } = world({ queue: reviewedHandedToAPerson(), pull: { behind: true } });
-  await pool.watchFeedback();
-  await pool.watchFeedback();
-  assert.deepEqual([asked(), events()], [1, ["behind"]]);
-});
-
-/** The world of a run handed to a person whose pull request has a real conflict, watched until the board has decided it (`held`, once the files are listed). */
-async function heldConflict() {
-  const held = world({ queue: reviewedHandedToAPerson() });
-  held.host.branchUpdates.answers.set(URL, { kind: "conflict" });
-  await held.pool.watchFeedback();
-  await until(() => held.events().includes("held"), "the conflict is decided once its files are listed");
-  return held;
-}
-
-/** The wait for something the board does after an await (the files of a conflict being listed), bounded. */
-async function until(check: () => boolean, what: string): Promise<void> {
-  for (let tries = 0; tries < 500 && !check(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.ok(check(), what);
-}
-
-/** The pool over a world with pull request #7 (`pull` is what the host says of it), the queue `queue`, and the real repository when `listable`; sweeps wait for the kept pull requests' sweep. */
-function world({ queue = nextStepQueue(), pull = { conflicting: true }, listable = true, git: listing, listingMs }: { queue?: Queue | ((head: string, base: string) => Queue); pull?: FakePull["feedback"]; listable?: boolean; git?: Git; listingMs?: number } = {}) {
-  const repository = conflictingRepository();
-  const host = createFakeCodeHost("worker-bot");
-  host.seedPull(REPOSITORY, 7, { head: repository.head, feedback: pull });
-  const clock = { at: NOW };
-  const fixture = poolFixture({ keys: [KEY], now: () => clock.at, ...(listable ? { clones: { "agent-org": repository.clone } } : {}) });
-  fixture.store.set(typeof queue === "function" ? queue(repository.head, repository.base) : queue);
-  const pool = fixture.restart({ codeHost: host, ...(listing === undefined ? {} : { git: listing }), ...(listingMs === undefined ? {} : { listingMs }) });
-  const sweep = async () => {
-    await pool.watchFeedback();
-    await pool.keptWatchDone();
-    // The sweep wakes a pass (`tick`), which lists herdr without holding the loop (A11-282) and so ends a few turns after the sweep: it is waited for, or its writes land between two reads of the store.
-    await pool.startReadsSettled();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  };
-  const entry = (): Entry => find(fixture.store.get(), KEY)!;
-  const events = () => logOf(fixture.store.get(), KEY).filter((event) => event.kind === "base-merge").map((event) => (event.kind === "base-merge" ? event.step : ""));
-  const asked = () => host.branchUpdates.asked.length;
-  return { host, fixture, pool, sweep, entry, events, asked, clock, head: repository.head, base: repository.base };
-}
-
-/**
- * A bare origin whose `main` moved to `a.txt: theirs` after a pull request (#7, at `refs/pull/7/head`, as the host keeps it) branched from it and changed the same line to `ours`, and a clone of it: merging `main` into the pull request conflicts in `a.txt`.
- * Returns the clone, the pull request's head and the commit `main` is at in the clone.
- */
-function conflictingRepository(): Readonly<{ clone: string; head: string; base: string }> {
-  const root = tmpDir("base-merge-");
-  const origin = join(root, "origin.git");
-  const seed = join(root, "seed");
-  git(root, ["init", "-q", "--bare", "-b", "main", origin]);
-  git(root, ["init", "-q", "-b", "main", seed]);
-  commit(seed, "a.txt", "base\n", "base");
-  git(seed, ["remote", "add", "origin", origin]);
-  git(seed, ["push", "-q", "origin", "main"]);
-  git(seed, ["checkout", "-q", "-b", "feature"]);
-  const head = commit(seed, "a.txt", "ours\n", "the pull request's change");
-  git(seed, ["push", "-q", "origin", `${head}:refs/pull/7/head`]);
-  git(seed, ["checkout", "-q", "main"]);
-  commit(seed, "a.txt", "theirs\n", "main moved");
-  git(seed, ["push", "-q", "origin", "main"]);
-  const clone = join(root, "clone");
-  git(root, ["clone", "-q", origin, clone]);
-  return { clone, head, base: git(clone, ["rev-parse", "origin/main"]) };
-}
-
-test("A11-293: a real conflict on a run handed to a person is held for it: the card says it, the log says it, and Respond carries it into the round", async () => {
-  const { fixture, entry, events, asked } = await heldConflict();
-  assert.deepEqual([asked(), entry().phase, entry().rounds, events()], [1, "finished", undefined, ["held"]], "no round was started for a run a person holds");
-  assert.deepEqual(entry().pullHeads?.[URL]?.conflict, { base: "main" }, "the watch recorded the conflict");
-  assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main", "the card says it");
-  const answered = find(respond(fixture.store.get(), KEY, NOW + 1), KEY)!;
-  assert.equal(answered.conflict, `${URL} conflicts with its base branch main.`, "Respond starts the round with the conflict");
-  assert.equal(answered.phase, "queued");
-});
-
-test("A11-293: a conflict on a run that asked a person, at the board's cap and at the base it was last asked about, is not dropped: the card says it and Respond carries it", async () => {
-  // A needs-human outcome names no pull request: the run's review round does.
-  const asking = replace(finishedWith(KEY, { kind: "needs-human", reason: "which side wins?", escalation: "reserved" }, NOW - 10), KEY, (entry) => ({ ...entry, rounds: 3, review: [{ repo: "agent-org", url: URL }] }));
-  const { host, pool, fixture, entry, events } = world({ queue: (_head, base) => replace(asking, KEY, (each) => ({ ...each, conflictBase: { [URL]: base } })) });
-  host.branchUpdates.answers.set(URL, { kind: "conflict" });
-  await pool.watchFeedback();
-  await until(() => events().includes("capped"), "the conflict is decided");
-  assert.equal(entry().phase, "finished", "no round is left to queue");
-  assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main");
-  assert.equal(find(respond(fixture.store.get(), KEY, NOW + 1), KEY)!.conflict, `${URL} conflicts with its base branch main.`);
-});
-
-test("A11-293: a run the tracker completed or a person stopped is left alone, and so is one whose pull request needs nothing", async () => {
-  const settled = world({ queue: reviewedHandedToAPerson({ trackerState: "completed" }) });
-  await settled.pool.watchFeedback();
-  const stopped = world({ queue: replace(finishedWith(KEY, { kind: "stopped" } as never, NOW - 10), KEY, (entry) => ({ ...entry, review: [{ repo: "agent-org", url: URL }] })) });
-  await stopped.pool.watchFeedback();
-  const clear = world({ queue: reviewedHandedToAPerson(), pull: {} });
-  await clear.pool.watchFeedback();
-  // A run that concluded with nothing to do, as `resumesOnConflict` leaves it, and a ticket the tracker completed while a later step is open (Needs you, not Completed).
-  const concluded = world({ queue: replace(finishedWith(KEY, { kind: "checked", reason: "nothing to change" }, NOW - 10), KEY, (entry) => ({ ...entry, review: [{ repo: "agent-org", url: URL }] })) });
-  await concluded.pool.watchFeedback();
-  const doneEarly = world({ queue: reviewedHandedToAPerson({ trackerState: "completed", steps: [{ step: 1, of: 2, prs: [] }] as never }) });
-  assert.equal(runStatus(doneEarly.entry()), "needs-you", "the case: the tracker completed it, yet it reads Needs you");
-  await doneEarly.pool.watchFeedback();
-  assert.deepEqual([settled.asked(), stopped.asked(), clear.asked(), concluded.asked(), doneEarly.asked()], [0, 0, 0, 0, 0]);
-  assert.equal(conflictNote(clear.entry()), null, "a pull request that does not conflict says nothing");
-});
-
-/** The world of a run handed to a person, watched once. */
-async function handedAndWatched() {
-  const watched = world({ queue: reviewedHandedToAPerson() });
-  await watched.pool.watchFeedback();
-  return watched;
-}
-
-test("A11-293: the conflict leaves the card once the pull request reads clear", async () => {
-  const { host, pool, entry } = await handedAndWatched();
-  assert.equal(conflictNote(entry()), "a11ign/agent-org #7 conflicts with main");
-  host.pullAt(URL)!.feedback = {};
-  await pool.watchFeedback();
-  assert.equal(conflictNote(entry()), null);
-});
-
-test("A11-293: a conflict held for a person is decided again, with its files, once the run is one the board answers", async () => {
-  const { pool, fixture, entry, events, asked } = await heldConflict();
-  await pool.watchFeedback();
-  assert.equal(asked(), 1, "held for the same head, nothing is asked again");
-  fixture.store.set(replace(fixture.store.get(), KEY, (e) => ({ ...e, handedBack: undefined })));
-  await pool.watchFeedback();
-  await until(() => entry().phase === "queued", "a watched run gets its round");
-  assert.deepEqual([asked(), events()], [2, ["held", "round"]]);
-  assert.match(entry().feedback ?? "", /Merging main into it conflicted in a\.txt\./, "the round names the files");
-});
-
-test("A11-293: a pull request closed unmerged that the host still reads conflicting is not recorded as a conflict", async () => {
-  const { host, pool, entry } = world({ queue: reviewedHandedToAPerson() });
-  host.pullAt(URL)!.state = "closed";
-  await pool.watchFeedback();
-  assert.equal(entry().pullHeads?.[URL]?.conflict, undefined);
-});
-
-test("HEY-31: a behind pull request no ticket holds is brought up to date", async () => {
-  const { sweep, host } = await loneWorld();
-  assert.deepEqual(await sweep(), [BEHIND_LINE], "one line, and nothing for the repositories the host cannot list");
-  assert.deepEqual(host.branchUpdates.asked, [{ url: LONE, expectedHead: "head-1" }]);
-});
-
-test("HEY-31: a real conflict on a pull request no ticket holds is said, not answered with a round", async () => {
-  const { sweep, host, fixture } = await loneWorld({ pull: { conflicting: true }, queue: queuedWithNoPull() });
-  host.branchUpdates.answers.set(LONE, { kind: "conflict" });
-  const before = queuedWithNoPull().entries;
-  assert.deepEqual(await sweep(), [CONFLICT_LINE]);
-  assert.deepEqual(fixture.store.get().entries, before, "no review round is queued and no ticket's entry changes");
-});
-
-test("HEY-31: a head is told once", async () => {
-  const { sweep, host, asked } = await loneWorld({ pull: { conflicting: true } });
-  host.branchUpdates.answers.set(LONE, { kind: "conflict" });
-  await sweep();
-  assert.deepEqual([await sweep(), asked()], [[], 1]);
-});
-
-test("HEY-31: a new head is told again", async () => {
-  const { sweep, host, asked } = await loneWorld({ pull: { conflicting: true } });
-  host.branchUpdates.answers.set(LONE, { kind: "conflict" });
-  await sweep();
-  host.pullAt(LONE)!.head = "another-commit";
-  assert.deepEqual([await sweep(), asked()], [[CONFLICT_LINE], 2]);
-});
-
-test("HEY-31: a pull request of an author outside the org is left alone", async () => {
-  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, seed: { trust: "outside" } });
-  assert.deepEqual([await sweep(), asked()], [[], 0]);
-});
-
-test("HEY-31: a pull request a ticket holds is not handled twice", async () => {
-  const { sweep, asked } = await loneWorld({ pull: { conflicting: true }, queue: nextStepQueued(KEY, LONE, NOW) });
-  assert.deepEqual([await sweep(), asked()], [[`${KEY}: a11ign/auth-capture-check #1 conflicts with main: merging main in`], 1]);
 });

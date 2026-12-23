@@ -123,8 +123,8 @@ test("a closed PR on a branch ends the shelving for that row only", () => {
 });
 
 test("the replaced row gets NO `row-branch-unshipped` order; the control still does", () => {
-  assert.deepEqual(rowBranchOrders([row()], onOrigin(BRANCH), [], closedUnmerged), []);
-  assert.equal(rowBranchOrders([row()], onOrigin(BRANCH), [], []).length, 1, "the same row with no PR is asked about, so an empty answer above is not the harness's default");
+  assert.deepEqual(rowBranchOrders([row()], { rowBranches: onOrigin(BRANCH), openPrs: [], branchPrs: closedUnmerged }), []);
+  assert.equal(rowBranchOrders([row()], { rowBranches: onOrigin(BRANCH), openPrs: [], branchPrs: [] }).length, 1, "the same row with no PR is asked about, so an empty answer above is not the harness's default");
 });
 
 type Order = { session: string; cause: string; causeKey: string; prompt: string; replaces?: { branch: string; head: string }[] };
@@ -155,7 +155,7 @@ test("positive control: with no PR in the answer the pool is offered nothing and
 
 test("`spawnableRole` accepts that order for the engineer pool", () => {
   const [order] = decided(closedUnmerged).filter((o) => o.cause === "ready-row-unclaimed");
-  assert.deepEqual(spawnableRole(order, [], ["worker-capture"]), { role: "worker-capture" });
+  assert.deepEqual(spawnableRole(order, [], { roster: ["worker-capture"] }), { role: "worker-capture" });
 });
 
 test("readBranchPrs reads every pull request of each branch in any state, and a refused read is `null`, not `[]`", () => {

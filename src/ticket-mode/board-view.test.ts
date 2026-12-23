@@ -24,9 +24,9 @@ test("the search narrows within the chosen projects, matching key, title or proj
 const PLAN = /-plan-[^/]*\.md$/;
 
 const PLANNED = [
-  planned(viewTicket("NBF-1", "Backlog", 0, 3, "Visual Explorer - GA"), "NBF-1-0001-plan-fit-to-view.md", "NBF-1-adr-0001-zoom.md"),
-  planned(viewTicket("NBF-2", "Backlog", 0, 1, "Visual Explorer - GA"), "NBF-2-adr-0001-explanation.md", "screenshot.png"),
-  viewTicket("NBF-3", "Backlog", 0, 0, null),
+  planned(viewTicket("NBF-1", { status: "Backlog", statusOrder: 0, priority: 3, project: "Visual Explorer - GA" }), "NBF-1-0001-plan-fit-to-view.md", "NBF-1-adr-0001-zoom.md"),
+  planned(viewTicket("NBF-2", { status: "Backlog", statusOrder: 0, priority: 1, project: "Visual Explorer - GA" }), "NBF-2-adr-0001-explanation.md", "screenshot.png"),
+  viewTicket("NBF-3", { status: "Backlog", statusOrder: 0, priority: 0, project: null }),
 ];
 
 test("a ticket has a plan when a file uploaded to it is named like one, and an ADR, a screenshot or no uploads at all is not one", () => {
@@ -41,11 +41,11 @@ test("the plan filter keeps the tickets with a plan, or those without, within th
 });
 
 const EPICS = [
-  planned(viewTicket("E-1", "Backlog", 0, 2, null), "E-1-0001-plan-epic.md"),
-  { ...planned(viewTicket("E-2", "Backlog", 0, 2, null), "E-2-0001-plan-part.md"), parent: "E-1" },
-  { ...viewTicket("E-3", "Backlog", 0, 2, null), parent: "E-1" },
-  viewTicket("E-4", "Backlog", 0, 2, null),
-  { ...viewTicket("E-5", "Backlog", 0, 2, null), parent: "E-4" },
+  planned(viewTicket("E-1", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), "E-1-0001-plan-epic.md"),
+  { ...planned(viewTicket("E-2", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), "E-2-0001-plan-part.md"), parent: "E-1" },
+  { ...viewTicket("E-3", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: "E-1" },
+  viewTicket("E-4", { status: "Backlog", statusOrder: 0, priority: 2, project: null }),
+  { ...viewTicket("E-5", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: "E-4" },
 ];
 
 test("an epic is never work for a worker: only the tickets under none count, and the filter keeps an epic only for a ticket it keeps under it", () => {
@@ -64,16 +64,16 @@ test("chosen priorities show only their tickets, several at once, and No priorit
 });
 
 test("a priority keeps the epic above a ticket it keeps, whatever the epic's own priority", () => {
-  const tree = [viewTicket("P-1", "Backlog", 0, 4, null), { ...viewTicket("P-2", "Backlog", 0, 1, null), parent: "P-1" }, { ...viewTicket("P-3", "Backlog", 0, 3, null), parent: "P-1" }];
+  const tree = [viewTicket("P-1", { status: "Backlog", statusOrder: 0, priority: 4, project: null }), { ...viewTicket("P-2", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "P-1" }, { ...viewTicket("P-3", { status: "Backlog", statusOrder: 0, priority: 3, project: null }), parent: "P-1" }];
   assert.deepEqual(keys(visibleTickets(tree, { priorities: new Set([1]) })), ["P-1", "P-2"]);
   assert.deepEqual(keys(visibleTickets(tree, { priorities: new Set([4]) })), [], "the epic's own Low is not a ticket of that priority");
 });
 
 test("the plan and priority filters are met by one ticket together, so an epic is not kept for two tickets that each meet one", () => {
   const tree = [
-    viewTicket("E", "Backlog", 0, 2, null),
-    { ...planned(viewTicket("A", "Backlog", 0, 4, null), "A-0001-plan-a.md"), parent: "E" },
-    { ...viewTicket("B", "Backlog", 0, 1, null), parent: "E" },
+    viewTicket("E", { status: "Backlog", statusOrder: 0, priority: 2, project: null }),
+    { ...planned(viewTicket("A", { status: "Backlog", statusOrder: 0, priority: 4, project: null }), "A-0001-plan-a.md"), parent: "E" },
+    { ...viewTicket("B", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "E" },
   ];
   assert.deepEqual(keys(visibleTickets(tree, { plan: { pattern: PLAN, choice: "with" }, priorities: new Set([1]) })), []);
   assert.deepEqual(keys(visibleTickets(tree, { plan: { pattern: PLAN, choice: "without" }, priorities: new Set([1]) })), ["E", "B"]);
@@ -81,7 +81,7 @@ test("the plan and priority filters are met by one ticket together, so an epic i
 
 test("the priority chips count the tickets a worker can be given, most urgent first and none last, and leave out a priority no ticket has", () => {
   assert.deepEqual(priorityCounts(TICKETS), [[1, 1], [2, 1], [3, 1], [0, 2]]);
-  assert.deepEqual(priorityCounts([viewTicket("P-1", "Backlog", 0, 4, null), { ...viewTicket("P-2", "Backlog", 0, 1, null), parent: "P-1" }]), [[1, 1]], "an epic is not counted");
+  assert.deepEqual(priorityCounts([viewTicket("P-1", { status: "Backlog", statusOrder: 0, priority: 4, project: null }), { ...viewTicket("P-2", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "P-1" }]), [[1, 1]], "an epic is not counted");
   assert.deepEqual([1, 2, 3, 4, 0].map((p) => PRIORITY_NAMES[p]), ["Urgent", "High", "Medium", "Low", "No priority"]);
 });
 
@@ -101,9 +101,9 @@ test("only a remembered with or without is a plan filter; anything else the brow
 });
 
 test("a ticket with no plan says so, and says when its parent's plan is what a worker reads instead", () => {
-  const epic = planned(viewTicket("NBF-10", "Backlog", 0, 2, null), "NBF-10-0001-plan-epic.md");
-  const bare = { ...viewTicket("NBF-11", "Backlog", 0, 2, null), parent: "NBF-10" };
-  const orphan = { ...viewTicket("NBF-12", "Backlog", 0, 2, null), parent: "NBF-3" };
+  const epic = planned(viewTicket("NBF-10", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), "NBF-10-0001-plan-epic.md");
+  const bare = { ...viewTicket("NBF-11", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: "NBF-10" };
+  const orphan = { ...viewTicket("NBF-12", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: "NBF-3" };
   const known = [...PLANNED, epic, bare, orphan];
   assert.equal(missingPlan(PLANNED[0], PLAN, known), null, "it has its own");
   assert.deepEqual(missingPlan(bare, PLAN, known), { note: "No plan of its own. A worker reads its parent NBF-10's plan.", covered: true });
@@ -144,11 +144,11 @@ test("groups follow the workflow's order, and within a group urgent comes first 
 
 test("a ticket sits under its shown parent whatever its own status, and one whose parent is not shown stands in its own status", () => {
   const nested = [
-    { ...viewTicket("NBF-1917", "In Progress", 2, 2, null, "Lint rules across the fleet"), parent: null },
-    { ...viewTicket("NBF-1936", "Todo", 1, 2, null, "Shared config"), parent: "NBF-1917" },
-    { ...viewTicket("NBF-1999", "Backlog", 0, 2, null, "A part of a part"), parent: "NBF-1936" },
-    { ...viewTicket("VE-65", "Backlog", 0, 1, null, "Visual Explorer"), parent: "NBF-1917" },
-    { ...viewTicket("VAL-11", "Backlog", 0, 2, null, "Validation"), parent: "NBF-1000" },
+    { ...viewTicket("NBF-1917", { status: "In Progress", statusOrder: 2, priority: 2, project: null, title: "Lint rules across the fleet" }), parent: null },
+    { ...viewTicket("NBF-1936", { status: "Todo", statusOrder: 1, priority: 2, project: null, title: "Shared config" }), parent: "NBF-1917" },
+    { ...viewTicket("NBF-1999", { status: "Backlog", statusOrder: 0, priority: 2, project: null, title: "A part of a part" }), parent: "NBF-1936" },
+    { ...viewTicket("VE-65", { status: "Backlog", statusOrder: 0, priority: 1, project: null, title: "Visual Explorer" }), parent: "NBF-1917" },
+    { ...viewTicket("VAL-11", { status: "Backlog", statusOrder: 0, priority: 2, project: null, title: "Validation" }), parent: "NBF-1000" },
   ];
   const groups = groupByStatus(nested);
   assert.deepEqual(groups.map(([status, nodes]) => [status, nodes.map((n) => n.ticket.key)]), [["Backlog", ["VAL-11"]], ["In Progress", ["NBF-1917"]]],
@@ -161,11 +161,11 @@ test("a ticket sits under its shown parent whatever its own status, and one whos
 
 test("a tree counts every ticket in it and names every parent, at any depth", () => {
   const nested = [
-    { ...viewTicket("NBF-1917", "In Progress", 2, 2, null), parent: null },
-    { ...viewTicket("NBF-1936", "Todo", 1, 2, null), parent: "NBF-1917" },
-    { ...viewTicket("NBF-1999", "Backlog", 0, 2, null), parent: "NBF-1936" },
-    { ...viewTicket("VE-65", "Backlog", 0, 1, null), parent: "NBF-1917" },
-    { ...viewTicket("NBF-1", "Backlog", 0, 2, null), parent: null },
+    { ...viewTicket("NBF-1917", { status: "In Progress", statusOrder: 2, priority: 2, project: null }), parent: null },
+    { ...viewTicket("NBF-1936", { status: "Todo", statusOrder: 1, priority: 2, project: null }), parent: "NBF-1917" },
+    { ...viewTicket("NBF-1999", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: "NBF-1936" },
+    { ...viewTicket("VE-65", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "NBF-1917" },
+    { ...viewTicket("NBF-1", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: null },
   ];
   const heads = groupByStatus(nested).flatMap(([, nodes]) => nodes);
   assert.equal(ticketCount(heads), 5);
@@ -175,11 +175,11 @@ test("a tree counts every ticket in it and names every parent, at any depth", ()
 
 test("a parent's checkbox takes the tickets under it that can still be picked, ticked when all are selected and part ticked when some are", () => {
   const nested = [
-    { ...viewTicket("NBF-1917", "In Progress", 2, 2, null), parent: null },
-    { ...viewTicket("NBF-1936", "Todo", 1, 2, null), parent: "NBF-1917" },
-    { ...viewTicket("NBF-1999", "Backlog", 0, 2, null), parent: "NBF-1936" },
-    { ...viewTicket("VE-65", "Backlog", 0, 1, null), parent: "NBF-1917" },
-    { ...viewTicket("VE-66", "Backlog", 0, 1, null), parent: "NBF-1917" },
+    { ...viewTicket("NBF-1917", { status: "In Progress", statusOrder: 2, priority: 2, project: null }), parent: null },
+    { ...viewTicket("NBF-1936", { status: "Todo", statusOrder: 1, priority: 2, project: null }), parent: "NBF-1917" },
+    { ...viewTicket("NBF-1999", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: "NBF-1936" },
+    { ...viewTicket("VE-65", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "NBF-1917" },
+    { ...viewTicket("VE-66", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "NBF-1917" },
   ];
   const [[, [epic]]] = groupByStatus(nested);
   const queued: ViewEntry[] = [{ ticket: { key: "VE-66" }, phase: "queued" }];
@@ -193,20 +193,20 @@ test("a parent's checkbox takes the tickets under it that can still be picked, t
 
 test("a parent that is not the person's heads its shown children in its own status, and is not one of the person's tickets", () => {
   const mine = [
-    { ...viewTicket("VE-65", "Backlog", 0, 1, null), parent: "NBF-1917" },
-    { ...viewTicket("NBF-1936", "In Progress", 2, 2, null), parent: "NBF-1917" },
-    { ...viewTicket("NBF-1", "Backlog", 0, 2, null), parent: null },
+    { ...viewTicket("VE-65", { status: "Backlog", statusOrder: 0, priority: 1, project: null }), parent: "NBF-1917" },
+    { ...viewTicket("NBF-1936", { status: "In Progress", statusOrder: 2, priority: 2, project: null }), parent: "NBF-1917" },
+    { ...viewTicket("NBF-1", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: null },
   ];
   const parents = [
-    { ...viewTicket("NBF-1917", "Todo", 1, 2, null, "Lint rules across the fleet"), parent: null },
-    { ...viewTicket("NBF-1000", "Todo", 1, 2, null, "No shown child"), parent: null },
+    { ...viewTicket("NBF-1917", { status: "Todo", statusOrder: 1, priority: 2, project: null, title: "Lint rules across the fleet" }), parent: null },
+    { ...viewTicket("NBF-1000", { status: "Todo", statusOrder: 1, priority: 2, project: null, title: "No shown child" }), parent: null },
   ];
   const groups = groupByStatus(mine, parents);
   assert.deepEqual(groups.map(([status, nodes]) => [status, nodes.map((n) => `${n.ticket.key}${n.context ? " (context)" : ""}`)]),
     [["Backlog", ["NBF-1"]], ["Todo", ["NBF-1917 (context)"]]], "a parent with no shown child is left out");
   assert.deepEqual(groups[1][1][0].children.map((n) => n.ticket.key), ["VE-65", "NBF-1936"]);
   assert.deepEqual(keys(flatten(groups[1][1])), ["VE-65", "NBF-1936"], "the context parent cannot be picked");
-  assert.deepEqual(groupByStatus(mine, [{ ...viewTicket("NBF-1", "Backlog", 0, 2, null), parent: null }]).flatMap(([, nodes]) => nodes.filter((n) => n.context)), [],
+  assert.deepEqual(groupByStatus(mine, [{ ...viewTicket("NBF-1", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), parent: null }]).flatMap(([, nodes]) => nodes.filter((n) => n.context)), [],
     "a parent that is the person's own is never a context node");
 });
 

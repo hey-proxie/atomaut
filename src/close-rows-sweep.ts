@@ -314,7 +314,7 @@ function settleAlreadyClosedRow({ rowNumber, labels, repo, strip, settle }: { ro
 }
 
 function stripAndSettle({ rowNumber, labels, repo, strip, settle }: { rowNumber: number; labels: string[]; repo: string; strip: typeof stripClaimLabels; settle: (n: number) => SettleOutcome; }): Refusal[] {
-  strip(rowNumber, labels, repo, "SWEEP");
+  strip(rowNumber, labels, { repo, logPrefix: "SWEEP" });
   return settle(rowNumber).refused;
 }
 

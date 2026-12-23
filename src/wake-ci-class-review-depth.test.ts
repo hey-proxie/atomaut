@@ -76,26 +76,26 @@ const run = (over: Record<string, unknown>) => ({ name: "CI", conclusion: "failu
 
 test("readCiFailure: the facts are CODE's reading of GitHub, each with its own control", () => {
   const pr = { repo: REPO, number: 77, head8: "abcdef12" };
-  const plain = readCiFailure(pr, fakeGh(redWorld()), NOW)!;
+  const plain = readCiFailure(pr, fakeGh(redWorld()), { now: NOW })!;
   assert.deepEqual([plain.redOnMain, plain.redOnOtherPrs, plain.rateLimitOrRunnerLost, plain.readsOutsideRepository, plain.rerunAlready], [false, false, false, false, false]);
   assert.deepEqual(plain.errorLines, ["AssertionError: expected 1 to equal 2"], "the log's noise is not quoted");
 
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({})] })), NOW)!.redOnMain, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ conclusion: "success" }), run({})] })), NOW)!.redOnMain, false, "the newest run on main decides: a green run since is a repair");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ updated_at: "2026-10-01T00:00:00Z" })] })), NOW)!.redOnMain, false, "a week-old red is not 'at the same time'");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/y-78" })] })), NOW)!.redOnOtherPrs, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/x-77" })] })), NOW)!.redOnOtherPrs, false, "its own branch is not 'another pull request'");
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: API rate limit exceeded for user\n" })), NOW)!.rateLimitOrRunnerLost, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: getaddrinfo ENOTFOUND registry.npmjs.org\n" })), NOW)!.readsOutsideRepository, true);
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ attempt: 2 })), NOW)!.rerunAlready, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({})] })), { now: NOW })!.redOnMain, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ conclusion: "success" }), run({})] })), { now: NOW })!.redOnMain, false, "the newest run on main decides: a green run since is a repair");
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ main: [run({ updated_at: "2026-10-01T00:00:00Z" })] })), { now: NOW })!.redOnMain, false, "a week-old red is not 'at the same time'");
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/y-78" })] })), { now: NOW })!.redOnOtherPrs, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ others: [run({ head_branch: "agent/x-77" })] })), { now: NOW })!.redOnOtherPrs, false, "its own branch is not 'another pull request'");
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: API rate limit exceeded for user\n" })), { now: NOW })!.rateLimitOrRunnerLost, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ log: "Error: getaddrinfo ENOTFOUND registry.npmjs.org\n" })), { now: NOW })!.readsOutsideRepository, true);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ attempt: 2 })), { now: NOW })!.rerunAlready, true);
 });
 
 test("readCiFailure: a head that moved, or a red check that is not an Actions job, is `null` (could not determine), and an unreadable GitHub throws for the caller to name", () => {
   const pr = { repo: REPO, number: 77, head8: "abcdef12" };
-  assert.equal(readCiFailure(pr, fakeGh(redWorld({ sha: "99999999".padEnd(40, "0") })), NOW), null);
+  assert.equal(readCiFailure(pr, fakeGh(redWorld({ sha: "99999999".padEnd(40, "0") })), { now: NOW }), null);
   const external = { ...redWorld(), [`commits/${SHA}/check-runs`]: { check_runs: [{ name: "vercel", conclusion: "failure", details_url: "https://vercel.com/x" }] } };
-  assert.equal(readCiFailure(pr, fakeGh(external), NOW), null);
-  assert.throws(() => readCiFailure(pr, fakeGh({}), NOW), /unexpected gh/);
+  assert.equal(readCiFailure(pr, fakeGh(external), { now: NOW }), null);
+  assert.throws(() => readCiFailure(pr, fakeGh({}), { now: NOW }), /unexpected gh/);
 });
 
 afterEach(() => forgetActivation());

@@ -9,6 +9,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { closedWorkOf } from "../closed-work-account.ts";
 import { type FormatRefusal, sendBack, toSendBack } from "../pool-plan-send-back.ts";
 import { batchPlanDone, finish, park } from "../queue/queue-transitions.ts";
+import type { RunRecord } from "../queue/queue-transitions/run-endings.ts";
 import { QUESTION_CHARS } from "../pool-outcome.ts";
 import { escalationItem, escalationReason, questionEscalation, questionText } from "../escalation.ts";
 import { ticketDir } from "../ticket-paths.ts";
@@ -79,7 +80,7 @@ function endMembers(ctx: PoolContext, entry: Entry, settling: Settling): void {
   if (entry.workspace && !parks) closeWorkspaceLater(ctx, entry.workspace);
   forgetRun(ctx, settling.name);
   const id = entry.workspace === undefined ? undefined : ctx.claudeSessions.get(entry.workspace);
-  const ends = roundEndsAt(ctx, entry, settling.members, (key) => (fresh.has(key) ? "replaced" : settling.handedBack.get(key)?.outcome.kind ?? (settling.misplaced.has(key) ? "needs-human" : "planned")));
+  const ends = roundEndsAt(ctx, entry, { members: settling.members, outcomeOf: (key) => (fresh.has(key) ? "replaced" : settling.handedBack.get(key)?.outcome.kind ?? (settling.misplaced.has(key) ? "needs-human" : "planned")) });
   updateEach(ctx, settling.still, (queue, key) => batchMemberEnded(queue, key, { ctx, settling, fresh, parks, id, ends }));
   appendOutcomes(ctx, new Map([...ends].filter(([key]) => settling.still.some((member) => member.ticket.key === key))));
   if (settling.still.some(({ ticket: { key } }) => (!settling.handedBack.has(key) && !settling.misplaced.has(key)) || fresh.has(key))) ctx.wake.run();
@@ -89,9 +90,9 @@ function batchMemberEnded(queue: Queue, key: string, { ctx, settling, fresh, par
   const { now } = ctx;
   const handBack = settling.handedBack.get(key);
   const refused = settling.misplaced.get(key);
-  const reported = reportedUnread(queue, ends, key, now());
+  const reported = reportedUnread(queue, { ends, key, at: now() });
   if (handBack !== undefined) return handBackMember(reported, key, { outcome: handBack.outcome, fresh: fresh.get(key), parks, at: now(), record: memberRecord(id, ends, key) });
-  if (refused !== undefined) return finish(batchPlanDone(reported, key, null, [], now()), key, { kind: "needs-human", reason: refused }, now(), recordedRound(ends, key));
+  if (refused !== undefined) return finish(batchPlanDone(reported, key, null, [], now()), key, { outcome: { kind: "needs-human", reason: refused }, now: now(), record: recordedRound(ends, key) });
   const place = settling.order.get(key);
   return batchPlanDone(reported, key, settling.placed.get(key) ?? place?.repo ?? null, mergeWaits(place), now());
 }
@@ -153,7 +154,7 @@ function holdsPersonsWord(ctx: PoolContext, member: Entry, dir: string): boolean
   if (existsSync(join(dir, QUESTION_FILE))) return true;
   if (!holdsPlan(dir)) return false;
   const { key } = member.ticket;
-  const found = planFiles(dir, checksFor(runPlace(ctx, member).dir, key, member.findingsGiven, member.briefedAgainst, member.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
+  const found = planFiles(dir, checksFor(runPlace(ctx, member).dir, key, { given: member.findingsGiven, read: member.briefedAgainst, ticket: member.ticket, closed: closedWorkOf(ticketDir(ctx.settings, key)) }));
   return "refusal" in found && found.contradicts === true;
 }
 
@@ -175,7 +176,7 @@ function freshPlanners(ctx: PoolContext, choice: FreshChoice): Map<string, strin
  * How a batch member is handed back: on its `outcome`, at `at`, with the run's `record`, parked when the run `parks`; with `fresh`, the copies of its plan, it is queued again at once as a fresh planning run of its own,
  * briefed with the outcome's reason and keeping the round's record, with no hand-back logged (A11-492).
  */
-type MemberHandBack = Readonly<{ outcome: HandedBackOutcome; fresh?: readonly string[]; parks: boolean; at: number; record: Parameters<typeof finish>[4] }>;
+type MemberHandBack = Readonly<{ outcome: HandedBackOutcome; fresh?: readonly string[]; parks: boolean; at: number; record: RunRecord | undefined }>;
 
 /** What a batch member handed back records of the run's round: the run's Claude session `id`, when herdr reported one, and its share of the round's `ends` for ticket `key`. PURE. */
 const memberRecord = (id: string | undefined, ends: ReadonlyMap<string, RoundEnd>, key: string): MemberHandBack["record"] => ({ ...(id === undefined ? {} : { session: id }), ...recordedRound(ends, key) });
@@ -183,7 +184,7 @@ const memberRecord = (id: string | undefined, ends: ReadonlyMap<string, RoundEnd
 /** `queue` with batch member `key` handed back as `handBack` says. PURE. */
 function handBackMember(queue: Queue, key: string, handBack: MemberHandBack): Queue {
   const { outcome, fresh, parks, at, record } = handBack;
-  if (fresh === undefined) return (parks ? park : finish)(queue, key, outcome, at, record);
+  if (fresh === undefined) return (parks ? park : finish)(queue, key, { outcome, now: at, record });
   return requeueFreshPlanner(replace(queue, key, (each) => (record?.outcomeRun === undefined ? each : { ...each, outcomeRun: record.outcomeRun })), key, { copies: fresh, refusal: outcome.reason, at });
 }
 
@@ -209,10 +210,10 @@ type GivenUpSettling = BatchGivenUp & Readonly<{ fresh: ReadonlyMap<string, read
 /** Record in the pool `ctx` how each member of the batch run `entry` ends, as `settling` says, with the round each ends, and ask for a pass: a member given a fresh planner is a start to decide. */
 function settleGivenUp(ctx: PoolContext, entry: Entry, settling: GivenUpSettling): void {
   const id = entry.workspace === undefined ? undefined : ctx.claudeSessions.get(entry.workspace);
-  const ends = roundEndsAt(ctx, entry, settling.still, (key) => (settling.fresh.has(key) ? "replaced" : "needs-human"));
+  const ends = roundEndsAt(ctx, entry, { members: settling.still, outcomeOf: (key) => (settling.fresh.has(key) ? "replaced" : "needs-human") });
   forgetRun(ctx, runPlace(ctx, entry).name);
   const at = ctx.now();
-  updateEach(ctx, settling.still, (queue, key) => givenUpMember(reportedUnread(queue, ends, key, at), key, { ...settling, at, record: memberRecord(id, ends, key) }));
+  updateEach(ctx, settling.still, (queue, key) => givenUpMember(reportedUnread(queue, { ends, key, at }), key, { ...settling, at, record: memberRecord(id, ends, key) }));
   appendOutcomes(ctx, ends);
   ctx.wake.run();
 }
@@ -271,7 +272,7 @@ async function placeNamed(ctx: PoolContext, { key, named, refused, placed }: Rea
 function formatRefusalIn(ctx: PoolContext, member: Entry, dir: string): FormatRefusal | null {
   if (!holdsPlan(dir)) return null;
   const { key } = member.ticket;
-  const found = planFiles(dir, checksFor(runPlace(ctx, member).dir, key, member.findingsGiven, member.briefedAgainst, member.ticket, closedWorkOf(ticketDir(ctx.settings, key))));
+  const found = planFiles(dir, checksFor(runPlace(ctx, member).dir, key, { given: member.findingsGiven, read: member.briefedAgainst, ticket: member.ticket, closed: closedWorkOf(ticketDir(ctx.settings, key)) }));
   return "refusal" in found ? sentBackRefusal(member, found) : null;
 }
 

@@ -40,10 +40,11 @@ export function expiredFyiLine(fyi: { id: string; session: string; prompt: strin
  * argument, #3568's re-route) did not receive what was written to the addressed one, so those FYIs stay held.
  * @param ids the ids of the FYIs the order carried
  * @param recipient the seat the order reached, when it was not the addressed seat
- * @param queuePath the queue file the FYIs are retired from
- * @param drop retires the FYIs from the queue
+ * @param options the queue file the FYIs are retired from, and what retires them
+ * @param options.queuePath the queue file the FYIs are retired from
+ * @param options.drop retires the FYIs from the queue
  */
-export function retireRiddenFyis(ids: readonly string[] | undefined, recipient: string | undefined, queuePath: string, drop: typeof dropHandoffs = dropHandoffs) {
+export function retireRiddenFyis(ids: readonly string[] | undefined, recipient: string | undefined, { queuePath, drop = dropHandoffs }: { queuePath: string; drop?: typeof dropHandoffs; }) {
   if (ids === undefined || recipient !== undefined) return;
   drop(queuePath, [...ids]);
 }

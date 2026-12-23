@@ -120,7 +120,7 @@ function fakeHerdr() {
 }
 
 function spawn(host: ReturnType<typeof fakeHost>, herdr: ReturnType<typeof fakeHerdr>, toolchain?: ToolchainGate) {
-  return deliver([ORDER], NOBODY, [ROLE], {
+  return deliver([ORDER], { agents: NOBODY, roster: [ROLE] }, {
     run: herdr.run,
     claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
     toolchain,

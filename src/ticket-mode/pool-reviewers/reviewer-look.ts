@@ -152,7 +152,7 @@ async function firstStartOf(on: ReviewedHead, { startable, early }: Readonly<{ s
   const { ctx, reviewer, url, state } = on;
   const key = `${url}@${state.head}`;
   if (!startable || (await ctx.codeHost.readPullState(url)) !== "OPEN") return null;
-  const first = await (early === true ? startEarlyFor(on) : startFor(ctx, reviewer, url, state));
+  const first = await (early === true ? startEarlyFor(on) : startFor(ctx, reviewer, { url, state }));
   if (first !== null && !state.settled && ctx.reviewerStarted.has(key)) log(startedOnApprovalRedWords(url, state.head));
   return first;
 }
@@ -291,11 +291,12 @@ function forgetGreen(ctx: PoolContext, url: string, kept: string | null): void {
  * The first review of a head, whose refusals of herdr's count toward asking a person (A11-241). `how` says whether it replaces a retired reviewer, for the reviewer figures (A11-519).
  * @param ctx the pool
  * @param reviewer the reviewer port it starts the reviewer with
- * @param url the pull request's address
- * @param state the pull request's review state at the head
- * @param how whether the start replaces a retired reviewer (`restarts`)
+ * @param options the pull request, its review state at the head, and whether the start replaces a retired reviewer
+ * @param options.url the pull request's address
+ * @param options.state the pull request's review state at the head
+ * @param options.how whether the start replaces a retired reviewer (`restarts`)
  */
-export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, how: Readonly<{ restarts?: true }> = {}): Promise<StartAnswer> {
+export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, { url, state, how = {} }: Readonly<{ url: string; state: ReviewState; how?: Readonly<{ restarts?: true }> }>): Promise<StartAnswer> {
   if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
   return startWith({ ctx, reviewer, url, head: state.head, kind: { ...await firstReviewKind(ctx, url, state), ...how, counts: true } });
 }

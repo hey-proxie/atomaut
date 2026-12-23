@@ -44,7 +44,7 @@ function herdr(dead: string[] = []) {
  * @param herdrRun the herdr runner the deliveries call
  */
 const send = (herdrRun: (args: string[]) => string) => (orders: object[], agents: object[], deps: object = {}) =>
-  deliver(orders as never, agents as never, ROSTER, { run: herdrRun, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps } as never);
+  deliver(orders as never, { agents: agents as never, roster: ROSTER }, { run: herdrRun, sleep: noSettle, contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps } as never);
 
 /**
  * A pool order is for one row and is typed to the spare of that row (#459: one instance, one row).

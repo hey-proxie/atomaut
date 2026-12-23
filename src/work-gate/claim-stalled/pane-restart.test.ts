@@ -167,7 +167,7 @@ test("#2470 (9) a RESUME is never behind a `/clear`, even to a standing seat; th
   const sent: string[][] = [];
   const run = (args: string[]) => { sent.push(args); return ""; };
   const order = { session: "worker-capture", causeKey: "handoff/worker-capture/ab", prompt: "You were interrupted." };
-  deliver([{ ...order, resume: true }], [{ label: "worker-capture", status: "idle" }], ["worker-capture"], { run });
+  deliver([{ ...order, resume: true }], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run });
   assert.equal(sent.some((a) => a.includes("/clear")), false, "the resume goes straight in: the context is what it is for");
   assert.equal(sent.filter((a) => a.includes("prompt")).length, 1);
 });
@@ -258,7 +258,7 @@ test("#2470 (11d) a VOIDED delivery is not live and does not spend MAX_DELIVERIE
   const killedAt = NOW - 60_000;
   const fired = Array.from({ length: MAX_DELIVERIES }, (_v, i) => `${killedAt - (MAX_DELIVERIES - 1 - i) * 25 * 60_000}\t${key}`);
   const before = ledgerOf(...fired);
-  const read = (text: string) => readLedger("/l", (() => text) as never, NOW, new Set());
+  const read = (text: string) => readLedger("/l", { read: (() => text) as never, now: NOW, judgment: new Set() });
   assert.equal(read(before).has(key), true, "delivered, so the ordinary path would drop the gate's order for the window");
   assert.equal(deliveryCounts("/l", (() => before) as never).get(key), MAX_DELIVERIES, "and the run is AT the cap");
   const voided = ledgerOf(...fired, `${NOW}\t${VOIDED}\t${key}\t${killedAt}`);
@@ -266,9 +266,9 @@ test("#2470 (11d) a VOIDED delivery is not live and does not spend MAX_DELIVERIE
   assert.equal(deliveryCounts("/l", (() => voided) as never).get(key), MAX_DELIVERIES - 1, "and the count is where it was before the killed delivery");
   const agents = [{ label: "worker-9", status: "idle" }];
   const order = { session: "worker-9", causeKey: key, prompt: "p", resume: true };
-  const stuck = deliver([order], agents, ["worker-9"], { run: () => "", counts: deliveryCounts("/l", (() => before) as never) });
+  const stuck = deliver([order], { agents, roster: ["worker-9"] }, { run: () => "", counts: deliveryCounts("/l", (() => before) as never) });
   assert.deepEqual([stuck.sent.length, stuck.stuck.length], [0, 1], "control: without the void the breaker holds it");
-  const freed = deliver([order], agents, ["worker-9"], { run: () => "", counts: deliveryCounts("/l", (() => voided) as never) });
+  const freed = deliver([order], { agents, roster: ["worker-9"] }, { run: () => "", counts: deliveryCounts("/l", (() => voided) as never) });
   assert.deepEqual([freed.sent.length, freed.stuck.length], [1, 0], "with it the order goes out");
   const two = ledgerOf(`${NOW - 30 * 60_000}\t${key}`, `${NOW - 60_000}\t${key}`, `${NOW}\t${VOIDED}\t${key}\t${NOW - 60_000}`);
   assert.equal(read(two).has(key), false, "the older one is past its window, so it is not live either");
@@ -282,7 +282,7 @@ test("#2470 (11) a killed CAUSE delivery is re-sent once, as a resume, and the r
       run: herdrReading({ "worker-9": pane("● Done.") }) };
     const first = recoverInterruptedWork({ ...args, moved: () => false });
     assert.deepEqual(first, [`RE-SENDING ${key} to worker-9: delivered 2026-09-25T12:00:45.000Z and the target made no move before the interruption (VOIDED on the ledger)`]);
-    assert.equal(readLedger(ledger, readFileSync as never, args.now, new Set()).has(key), false, "no longer live: the gate's order is offered again");
+    assert.equal(readLedger(ledger, { read: readFileSync as never, now: args.now, judgment: new Set() }).has(key), false, "no longer live: the gate's order is offered again");
     assert.deepEqual([...recentlyVoidedKeys(ledger, args.now - WAKE_TTL_MS)], [key], "and wake marks exactly that key as a resume");
     assert.equal(readLedgerDeliveries(ledger).some((d) => d.key === key), false, "a voided delivery is not a delivery");
     assert.deepEqual(recoverInterruptedWork({ ...args, now: args.now + 2 * MIN, moved: () => false }), []);
@@ -326,8 +326,8 @@ test("#2470 (11b) an INTERRUPTED pane with NO restart in view marks its own rece
     const lines = recoverInterruptedWork({ agents, ledgerPath: ledger, now: NOW, restartAt: null, moved: () => false, lastActive: () => NOW - 30 * MIN, log: () => {}, run });
     assert.deepEqual(lines.filter((line) => line.startsWith("RE-SENDING")).map((line) => line.split(" ")[1]), [mine],
       "the interrupted session's delivery inside the window is voided; an older one is not, and neither is the ordinary idle session's");
-    assert.equal(readLedger(ledger, readFileSync as never, NOW, new Set()).has(mine), false, "so the gate's order is offered again");
-    assert.equal(readLedger(ledger, readFileSync as never, NOW, new Set()).has("worker-9/answer-owed/row-2/y"), true, "and the other session's delivery still holds");
+    assert.equal(readLedger(ledger, { read: readFileSync as never, now: NOW, judgment: new Set() }).has(mine), false, "so the gate's order is offered again");
+    assert.equal(readLedger(ledger, { read: readFileSync as never, now: NOW, judgment: new Set() }).has("worker-9/answer-owed/row-2/y"), true, "and the other session's delivery still holds");
     assert.ok(lines.some((line) => line.startsWith("RESUMING worker-7")), "and it is resumed as well");
   });
 });

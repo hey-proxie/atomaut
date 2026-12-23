@@ -297,7 +297,7 @@ test("it fails open and says so: unreadable declarations, an unreadable board, a
   mkdirSync(`${corrupt}/${STOP_HOOK_DIR}`, { recursive: true });
   writeFileSync(countFile(corrupt), "{not json");
   assert.equal(runHook(OFF, seams(corrupt)).code, 0, "a count that cannot be read cannot bound a refusal, so none is issued");
-  const garbled = await main("not json", [], {}, async () => { throw new Error("the seams must not be asked for"); });
+  const garbled = await main("not json", [], { env: {}, seams: async () => { throw new Error("the seams must not be asked for"); } });
   assert.equal(garbled.code, 0);
   assert.match(garbled.say.join("\n"), /payload could not be read/);
 });
@@ -305,10 +305,10 @@ test("it fails open and says so: unreadable declarations, an unreadable board, a
 test("driven through the entry with the hook payload as stdin text: refused, then allowed on stop_hook_active without reading anything", async () => {
   const dir = stateDir();
   const live = async () => seams(dir);
-  const refused = await main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false, session_id: "x" }), [], {}, live);
+  const refused = await main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: false, session_id: "x" }), [], { env: {}, seams: live });
   assert.equal(refused.code, 2);
   assert.match(refused.say.join("\n"), /atomaut pr:open/);
-  const continuing = await main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }), [], {}, async () => { throw new Error("must not be read"); });
+  const continuing = await main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }), [], { env: {}, seams: async () => { throw new Error("must not be read"); } });
   assert.deepEqual(continuing, { code: 0, say: [] });
 });
 

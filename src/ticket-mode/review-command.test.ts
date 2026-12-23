@@ -53,7 +53,7 @@ const asked = (state: ReviewState | null, extra: Partial<Parameters<typeof revie
 test("starts the reviewer at the pull request's current head, names the seat it started, and records it for the pool", async () => {
   const { fakePort, calls } = port({ label: "reviewer-control-119" });
   const recorded: string[][] = [];
-  const answer = await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(HEAD), started: new Set(), record: (label, key, head) => { recorded.push([label, key, head]); } });
+  const answer = await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(HEAD), started: new Set(), record: (label, key, { head }) => { recorded.push([label, key, head]); } });
   assert.equal(answer.code, 0);
   assert.match(answer.out, /started reviewer-control-119 for .*pull\/119 at 3aeaba9b/);
   assert.deepEqual(calls, [`live ${URL}@${HEAD}`, `start ${URL}@${HEAD}`]);
@@ -64,10 +64,10 @@ test("A11-235: a start is recorded with its look: the time of the start and the 
   const { fakePort } = port({ label: "reviewer-control-119" });
   const looks: unknown[] = [];
   const withBody = { ...stateAt(HEAD), view: { body: "Closes A11-1\n" } } as unknown as ReviewState;
-  await reviewOnDemand({ url: URL, port: fakePort, readState: () => withBody, started: new Set(), now: () => 1234, record: (_label, _key, _head, _unclaimed, look) => { looks.push(look); } });
+  await reviewOnDemand({ url: URL, port: fakePort, readState: () => withBody, started: new Set(), now: () => 1234, record: (_label, _key, { look }) => { looks.push(look); } });
   assert.deepEqual(looks, [{ at: 1234, body: "Closes A11-1\n" }]);
   const bare: unknown[] = [];
-  await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(HEAD), started: new Set(), now: () => 5, record: (_label, _key, _head, _unclaimed, look) => { bare.push(look); } });
+  await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(HEAD), started: new Set(), now: () => 5, record: (_label, _key, { look }) => { bare.push(look); } });
   assert.deepEqual(bare, [{ at: 5, body: "" }], "a host that gives no body has an empty one; a start with no brief has no decisions on its look, so none are compared (A11-250)");
 });
 

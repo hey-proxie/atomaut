@@ -42,7 +42,7 @@ writeFileSync(join(process.env.A11Y_APP_TOKEN_DIR, "reviewer.token"), \`\${Math.
 test("#1348 (1): a reviewer's spawn gets its token BEFORE the pane opens, and its environment names the token directory and NOT the key", () => {
   const scene = world();
   const minted: string[] = [];
-  const out = deliver([reviewOrder(2398)], agents({}), ROSTER, { ...scene.deps, reviewerToken: (tree) => { minted.push(tree); return null; } });
+  const out = deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, { ...scene.deps, reviewerToken: (tree) => { minted.push(tree); return null; } });
   assert.match(out.sent[0], /\(STARTED /);
   assert.deepEqual(minted, [`${REVIEW_ROOT}/reviewer-2398`], "the token is made for the instance's own tree");
   const [create] = scene.herdr.said("workspace create");
@@ -54,7 +54,7 @@ test("#1348 (1): a reviewer's spawn gets its token BEFORE the pane opens, and it
 
 test("#1348 (1b): a refused token refuses the spawn -- no pane, no prompt, the reason said", () => {
   const scene = world();
-  const out = deliver([reviewOrder(2398)], agents({}), ROSTER, { ...scene.deps, reviewerToken: () => "the reviewer's app token could not be minted: stub refusal" });
+  const out = deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, { ...scene.deps, reviewerToken: () => "the reviewer's app token could not be minted: stub refusal" });
   assert.deepEqual(out.sent, []);
   assert.match(out.refused[0], /stub refusal/);
   assert.equal(scene.herdr.said("workspace create").length, 0, "no pane was opened");
@@ -178,7 +178,7 @@ test("#1348 (4a): a host that declares the reviewer on user accounts has NO app,
 test("#1348 (5): THE TICK REFRESHES: `deliver` asks for the live reviewers' tokens every tick, even with no order in it, and returns what they could not get", () => {
   const scene = world();
   const seen: string[][] = [];
-  const out = deliver([], [{ label: "reviewer-1", status: "idle" }], ROSTER, { ...scene.deps, reviewerRefresh: (live) => { seen.push(live.map((a) => a.label)); return ["reviewer-1: stub refusal"]; } });
+  const out = deliver([], { agents: [{ label: "reviewer-1", status: "idle" }], roster: ROSTER }, { ...scene.deps, reviewerRefresh: (live) => { seen.push(live.map((a) => a.label)); return ["reviewer-1: stub refusal"]; } });
   assert.deepEqual(seen, [["reviewer-1"]], "one refresh, for the live reviewer");
   assert.deepEqual(out.tokenFailures, ["reviewer-1: stub refusal"]);
 });

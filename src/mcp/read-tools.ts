@@ -153,7 +153,7 @@ async function runLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const events = read.runLog.filter(({ at }) => (since === undefined || at > since) && (until === undefined || at <= until));
   if (wantsDetail(args)) return { text: detailText(events, [runLogList(key, [])], "run_log with a later since or an earlier until") };
   const head = `${key}: ${events.length} event${events.length === 1 ? "" : "s"}${windowWords(since, until)}, newest last:`;
-  return { text: fitLines(head, events.map(eventLine), CONCISE_BYTES, { fromEnd: true }) };
+  return { text: fitLines(head, events.map(eventLine), { limit: CONCISE_BYTES, fromEnd: true }) };
 }
 
 /**
@@ -289,7 +289,7 @@ async function runOrNone(board: BoardClient, key: string): Promise<EntryRead | n
 function ticketText(read: EntryRead, now: number): string {
   const { runLog } = read;
   const head = [...runLines(read, now), `Run log (last ${Math.min(LOG_TAIL, runLog.length)} of ${runLog.length}):`];
-  return fitLines(head.join("\n"), runLog.slice(-LOG_TAIL).map((event) => `  ${eventLine(event)}`), CONCISE_BYTES, { fromEnd: true });
+  return fitLines(head.join("\n"), runLog.slice(-LOG_TAIL).map((event) => `  ${eventLine(event)}`), { limit: CONCISE_BYTES, fromEnd: true });
 }
 
 /**

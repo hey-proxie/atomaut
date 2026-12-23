@@ -60,7 +60,7 @@ export const { fakePull } = await import("../../plugins/fakes/code-host-pulls.ts
 export const { substituteCodeHost, forgetActivation } = await import("../../plugins/active.ts");
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-export const deliver: typeof settlingDeliver = (...[orders, agents, roster, deps]) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
+export const deliver: typeof settlingDeliver = (...[orders, targets, deps]) => settlingDeliver(orders, targets, { ...deps, sleep: noSettle });
 
 
 export const agents = (spec: Record<string, string>) =>

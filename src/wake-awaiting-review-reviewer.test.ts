@@ -95,7 +95,7 @@ test("the start is a reviewer start: delivered at load 98 on 16 cores (#3560's p
     return args.includes("workspace") && args.includes("create")
       ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } }) : "{}";
   };
-  const got = deliver(orders as never, agents({ "product-manager": "working" }), [], { run, checkout, hostLoad: () => ({ load: 98, cores: 16 }) } as never);
+  const got = deliver(orders as never, { agents: agents({ "product-manager": "working" }), roster: [] }, { run, checkout, hostLoad: () => ({ load: 98, cores: 16 }) } as never);
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1);
   assert.match(got.sent[0], new RegExp(`^${seat} <- ${seat}/draft-awaiting-verdict/pr-${pr.number}/`));

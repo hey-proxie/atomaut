@@ -1,0 +1,40 @@
+/**
+ * The seams a run of herdr's upkeep is given, and the record of the lines a run says: the types the upkeep modules share, with nothing that runs.
+ */
+import type { HerdrNewest, HerdrRun, PluginActionRun } from "../herdr-program.ts";
+import type { HerdrStatus, HerdrStatusFile } from "../herdr-status.ts";
+import type { ServiceState } from "../service.ts";
+import type { PluginFiles } from "../terminal-release.ts";
+
+export type HerdrUpkeepDeps = Readonly<{
+  herdr: HerdrRun;
+  /** The text of herdr's `plugins.json`, or null. */
+  pluginsJson: () => string | null;
+  /** `git ls-remote --tags` of a GitHub repository (`owner/repo`); throws when git fails. */
+  remoteTags: (repo: string) => string;
+  /** The directory of the `bun` this machine has (`~/.bun/bin` or on PATH), or null: a plugin's build runs `bun install`. */
+  bunDir: () => string | null;
+  /** The PATH a plugin's build would otherwise run with. */
+  path: string;
+  /** Whether a path exists: a plugin's root is looked in for its release, the folders its build leaves and its install step. */
+  exists: (path: string) => boolean;
+  /** The real path of a path, which says what a plugin's `bin` link names; the default is this machine's. */
+  realpath?: PluginFiles["realpath"];
+  /** Run a plugin's own step in its folder: the repair of a plugin that has one. */
+  pluginAction: PluginActionRun;
+  /** The status file the last run wrote: what keeps a failed step's retry quiet when it fails the same way, and what says a terminal restart is owed. */
+  lastStatus: () => HerdrStatusFile;
+  terminalState: () => ServiceState;
+  /** Write the terminal's unit again and restart it, so it runs the `plugin_root` now in `plugins.json`. Throws when the service manager refuses. */
+  restartTerminal: () => void;
+  /** herdr's newest version, read before the run. */
+  newestHerdr: HerdrNewest;
+  writeStatus: (status: HerdrStatus) => void;
+  now: () => number;
+}>;
+
+/** What reinstalling one plugin needs: upkeep's seams but those that read and write the status file. */
+export type PluginReinstallDeps = Omit<HerdrUpkeepDeps, "lastStatus" | "newestHerdr" | "writeStatus">;
+
+/** What a run says as it goes: `newlyFailed` holds the lines of `failed` that are plugin steps failing for the first time in this run. */
+export type Lines = { said: string[]; failed: string[]; newlyFailed: string[] };

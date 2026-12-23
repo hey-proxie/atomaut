@@ -52,7 +52,7 @@ export function accountPauseTick(labels: readonly string[], { now = Date.now(), 
     const allowance = sessionAllowance(label, { now, run, home, session });
     return allowance.state === "limited" ? { limitedUntil: allowance.until, seenOn: label, text: allowance.text } : null;
   }).find((limit) => limit !== null) ?? null;
-  return tickAccountLimit(seen, now, say, dir, home);
+  return tickAccountLimit(seen, now, { say, dir, account: home });
 }
 
 /**
@@ -156,16 +156,20 @@ export function transcriptOf(sessionId: string, home: string): string | null {
   return null;
 }
 
+type PausedNowOptions = { dir?: string; state?: CanaryState; account?: string; };
+
 /**
  * The gate's pause for the tick that asks, or `null`. A flag that reads OFF holds nothing whatever the record says, so switching it off is the revert.
  * Otherwise (on, or unknown) the record for `account` decides, and a record that cannot be read holds {@link UNREADABLE_PAUSE}.
  * `dir` is the state directory the canary is read from, so a test points it at a fixture; `state` is given by a test to skip that read.
  * @param now the time of the tick, in milliseconds
- * @param dir the state directory the canary is read from
- * @param state the canary state a test gives, in place of reading it
- * @param account the account whose record is read, the home directory by default
+ * @param options the state directory and the account the tick reads, each defaulted as in production
+ * @param options.dir the state directory the canary is read from
+ * @param options.state the canary state a test gives, in place of reading it
+ * @param options.account the account whose record is read, the home directory by default
  */
-export function pausedNow(now: number, dir: string = REVIEWER_STATE_DIR, state?: CanaryState, account: string = homedir()): AccountLimit | null {
+export function pausedNow(now: number, options: PausedNowOptions = {}): AccountLimit | null {
+  const { dir = REVIEWER_STATE_DIR, state, account = homedir() } = options;
   if (accountLimitFlag(dir, state) === "off") return null;
   return pauseRecorded(now, dir, account);
 }

@@ -16,7 +16,7 @@ const FRESH_BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost:
  * What the page reads of the plugins, and what it sends an action.
  * @param b the board the page reads its plugins from
  */
-const readPlugins = async (b: ReturnType<typeof pluginsBoard>) => (await b.api("GET", "/api/plugins", {}) as [number, PluginsView])[1];
+const readPlugins = async (b: ReturnType<typeof pluginsBoard>) => (await b.api("GET", "/api/plugins", { body: {} }) as [number, PluginsView])[1];
 /**
  * A board over a scratch host file, with the plugins' seam replaced so no plugin module is imported and no program runs.
  * @param providers the blocks the scratch host file declares under tickets.providers
@@ -35,7 +35,7 @@ function pluginsBoard(providers: Record<string, unknown>) {
   };
   return { ...board({ port: 4747, ticketSettings: {}, extra: { hostPath, plugins } }), hostPath, released, text, plugins };
 }
-const actOn = async <T = Acted>(b: ReturnType<typeof pluginsBoard>, body: Record<string, unknown>) => await b.api("POST", "/api/plugins/action", body) as [number, T];
+const actOn = async <T = Acted>(b: ReturnType<typeof pluginsBoard>, body: Record<string, unknown>) => await b.api("POST", "/api/plugins/action", { body }) as [number, T];
 /**
  * What an action the instance refuses answers: a 400, and the sentence.
  * @param served the board the action is sent to
@@ -66,7 +66,7 @@ const entryOf = (view: PluginsView, name: string) => view.concerns.flatMap((conc
 
 test("A11-163: GET /api/plugins answers every concern in order with each plugin's name, version, contract and state, from the block that names it", async () => {
   const served = pluginsBoard(FRESH_BLOCKS);
-  const [status, view] = await served.api("GET", "/api/plugins", {}) as [number, PluginsView];
+  const [status, view] = await served.api("GET", "/api/plugins", { body: {} }) as [number, PluginsView];
   assert.equal(status, 200);
   assert.deepEqual(view.concerns.map(({ concern }) => concern), ["tracker", "codeHost", "publisher", "reviewer", "exposure", "messaging"]);
   assert.deepEqual(["linear", "github", "tailscale", "local", "slack"].map((name) => { const e = entryOf(view, name); return [name, e.version, e.contract, e.state]; }),
@@ -82,14 +82,14 @@ test("A11-163: the Plugins call does not wait on the rest of the page: /api/sett
   let release: () => void = () => undefined;
   const gate = new Promise<void>((done) => { release = done; });
   const stuck = board({ port: 4747, ticketSettings: {}, extra: { hostPath: served.hostPath, plugins: { ...served.plugins, load: async () => { await gate; return { loaded: [], unbuilt: [], refusals: [] }; } } } });
-  const pending = stuck.api("GET", "/api/plugins", {});
-  const [status] = await stuck.api("GET", "/api/settings", {}) as [number, unknown];
+  const pending = stuck.api("GET", "/api/plugins", { body: {} });
+  const [status] = await stuck.api("GET", "/api/settings", { body: {} }) as [number, unknown];
   assert.equal(status, 200, "the settings are read while the plugins are not");
   release();
   assert.equal((await pending)[0], 200);
   const broken = board({ port: 4747, ticketSettings: {}, extra: { hostPath: served.hostPath, plugins: { ...served.plugins, load: async () => { throw new Error("loader down"); } } } });
-  await assert.rejects(broken.api("GET", "/api/plugins", {}), /loader down/);
-  assert.equal((await broken.api("GET", "/api/settings", {}))[0], 200, "a failed Plugins call leaves the settings readable");
+  await assert.rejects(broken.api("GET", "/api/plugins", { body: {} }), /loader down/);
+  assert.equal((await broken.api("GET", "/api/settings", { body: {} }))[0], 200, "a failed Plugins call leaves the settings readable");
 });
 
 test("A11-163: Disable and Enable round trip through the host file, keep the person's notes, and say the change is in force when the board restarts", async () => {
@@ -185,6 +185,6 @@ test("A11-163: a host file the reader refuses is said in the plugins' answer, wh
   const refusing = await readPlugins(served);
   assert.match(refusing.note ?? "", /^the host file is refused, so the plugins are shown as their defaults: /);
   const pasted = board({ port: 4747, ticketSettings: {}, extra: { hostPath: served.hostPath, plugins: { ...served.plugins, messaging: { state: async () => ({ provider: "telegram", enabled: true, settings: { pasted: "123:SECRET-TOKEN" } }), checks: async () => [] } } } });
-  const [, answer] = await pasted.api("GET", "/api/plugins", {}) as [number, PluginsView];
+  const [, answer] = await pasted.api("GET", "/api/plugins", { body: {} }) as [number, PluginsView];
   assert.doesNotMatch(JSON.stringify(answer), /SECRET-TOKEN/, "a key pasted into the messaging key is never sent to the page");
 });

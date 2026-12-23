@@ -58,8 +58,8 @@ test("the shipped switch is ON, and a tier:haiku row gets a claude-haiku-5-5 lau
 
 test("a Haiku launch and an ordinary launch for the same cause carry the SAME --effort value, so changing one moves the other or fails", () => {
   const effortOf = (args: string[]) => args[args.indexOf("--effort") + 1];
-  const ordinary = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", "p1");
-  const haiku = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", "p1", {}, tiered().profile);
+  const ordinary = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1" });
+  const haiku = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1", override: {}, tier: tiered().profile });
   assert.ok(!("refusal" in ordinary) && !("refusal" in haiku));
   assert.equal(effortOf(haiku.args), effortOf(ordinary.args));
   assert.equal(effortOf(haiku.args), DECLARED_CLAUDE_MODELS.sonnet.effortLevel);
@@ -70,12 +70,12 @@ test("the same row WITHOUT the label carries the ordinary Sonnet profile byte fo
   const { profile, logs } = tiered({ ...ROW, labels: ["ready"] });
   assert.equal(profile, null);
   assert.deepEqual(logs, [], "an unlabelled row is the common case and must not log");
-  const ordinary = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", "p1");
+  const ordinary = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1" });
   assert.ok(!("refusal" in ordinary));
-  assert.deepEqual(spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", "p1", {}, null), ordinary);
+  assert.deepEqual(spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1", override: {}, tier: null }), ordinary);
   assert.ok(ordinary.args.includes(String(AUTOCOMPACT_WINDOW_TOKENS)));
   assert.ok(!ordinary.args.includes(HAIKU_MODEL_ID));
-  const haiku = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", "p1", {}, tiered().profile);
+  const haiku = spawnInvocation({ cause: "ready-row-unclaimed" }, "worker-1", { pane: "p1", override: {}, tier: tiered().profile });
   assert.ok(!("refusal" in haiku));
   assert.ok(haiku.args.includes(HAIKU_MODEL_ID) && !haiku.args.includes(String(AUTOCOMPACT_WINDOW_TOKENS)));
 });

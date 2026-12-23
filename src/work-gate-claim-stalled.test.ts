@@ -127,7 +127,7 @@ test("#2470 the nudge key has ONE spelling, and the ledger's delivery of it is r
   const voided = `${ledgerLine(456, key)}${NOW}\t${VOIDED}\t${key}\t456\n`;
   assert.equal(nudgeDeliveredAt(voided, key), null, "a delivery a restart killed was NOT delivered");
   assert.equal(nudgeDeliveredAt(`${ledgerLine(100, key)}${voided}`, key), 100, "and it takes back ONE delivery, the one it names");
-  assert.equal(nudgeDeliveredAt(`${ledgerLine(456, key, "worker-9")}`, key), 456, "a recorded recipient does not hide the key");
+  assert.equal(nudgeDeliveredAt(`${ledgerLine(456, key, { recipient: "worker-9" })}`, key), 456, "a recorded recipient does not hide the key");
 });
 
 test("#2470 the claim record round-trips through the REAL writer, and a RELEASE record is not a claim", () => {

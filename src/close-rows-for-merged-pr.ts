@@ -353,7 +353,7 @@ function closeAndFinish(rowNumber: number, labels: string[], step: ClosureStep):
 
 function finishRow(rowNumber: number, labels: string[], step: ClosureStep): void {
   reportOwed(rowNumber, step.owed);
-  step.effects.strip(rowNumber, labels, step.ctx.repo);
+  step.effects.strip(rowNumber, labels, { repo: step.ctx.repo });
   step.unsettled.push(...step.effects.settle(rowNumber).refused);
 }
 
@@ -414,15 +414,17 @@ function closeAndSay({ rowNumber, prNumber, sha, repo, sentence, basis }: { rowN
  * so this never throws -- it only reports. EXPORTED so `close-rows-sweep.ts`'s backstop path can call
  * the identical decision rather than re-deriving it -- that file's own header names the rule this follows:
  * "a second copy of that decision is the exact 'fact stated twice' shape this repo keeps paying for."
- * @param n the row whose claim labels are stripped
+ * @param rowNumber the row whose claim labels are stripped
  * @param labels the labels the row carries
- * @param repo the repository the row is claimed in
- * @param [logPrefix] the immediate path logs `CLOSE-ROWS:`, the sweep logs `SWEEP:` -- callers
+ * @param options the repository the row is claimed in, and the log prefix
+ * @param options.repo the repository the row is claimed in
+ * @param options.logPrefix the immediate path logs `CLOSE-ROWS:`, the sweep logs `SWEEP:` -- callers
  *   must stay distinguishable in the log, the same reason close-rows-sweep.ts's own header gives for
  *   never reusing `CLOSE-ROWS:` itself: which path did the work is a fact about the pipeline's health.
  */
-export function stripClaimLabels(n: number, labels: string[], repo: string, logPrefix: string = "CLOSE-ROWS") {
-  stripClaimLabelsVia(n, labels, repo, { gh, say: (line) => console.log(line), logPrefix });
+export function stripClaimLabels(rowNumber: number, labels: string[], options: { repo: string; logPrefix?: string; }) {
+  const { repo, logPrefix = "CLOSE-ROWS" } = options;
+  stripClaimLabelsVia(rowNumber, labels, { repo, gh, say: (line) => console.log(line), logPrefix });
 }
 
 

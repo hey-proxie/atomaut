@@ -44,11 +44,13 @@ type Parts = Readonly<{
 /**
  * The settings, from the host file's parsed JSON. A wrong price table refuses the start, naming its field. The table is not kept: `/api/outcomes` reads the host file again on each request, so a change is in force at the next read. The tracker plugins' patterns in `tickets.connectors` belong to the tracker's block, whichever key holds them, so only the rest is read here.
  * @param host the host file's parsed JSON
- * @param home the user's home directory, for the default state and bin directories
- * @param machine the machine's host name, which `tickets.instance` defaults to
- * @param catalog the plugin catalog the providers are resolved against
+ * @param given the home directory, the machine's host name and the plugin catalog the settings are read with, each one a default when it is not given
+ * @param given.home the user's home directory, for the default state and bin directories
+ * @param given.machine the machine's host name, which `tickets.instance` defaults to
+ * @param given.catalog the plugin catalog the providers are resolved against
  */
-export function parseTicketSettings(host: unknown, home: string = homedir(), machine: string = hostname(), catalog: Catalog = defaultCatalog()): TicketSettings {
+export function parseTicketSettings(host: unknown, given: Readonly<{ home?: string; machine?: string; catalog?: Catalog }> = {}): TicketSettings {
+  const { home = homedir(), machine = hostname(), catalog = defaultCatalog() } = given;
   if (!isObject(host)) throw new TicketSettingsRefusal("(root)", "must be a JSON object");
   const head = headOf(host, home, machine);
   const parts = partsOf(head, catalog);

@@ -102,15 +102,14 @@ test("#2226: eligibility is read ONCE per session per tick, and for the session 
 
 test("#2226: `deliver` skips the refused engineer, wakes the eligible one, and names the skip when none", () => {
   const herdr = recordingHerdr();
-  const got = deliver([ROW_ORDER], ALL_IDLE, ROSTER, { run: herdr.run, ineligibleReason: (label) => VERDICTS[label] });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: ROSTER }, { run: herdr.run, ineligibleReason: (label) => VERDICTS[label] });
   assert.deepEqual(got.sent, ["worker-tooling <- engineers/ready-row-unclaimed/2131"]);
   assert.equal(herdr.said("agent prompt").length, 2, "one /clear and one order, both to the ELIGIBLE session");
   assert.ok(herdr.said("agent prompt").every((line) => line.includes("worker-tooling")), "never to a refused one");
 
   const none = recordingHerdr();
   const idle = agents({ "worker-capture": "idle", "worker-judge": "idle", "worker-tooling": "idle" });
-  const refused = deliver([ROW_ORDER], idle, ROSTER,
-    { run: none.run, ineligibleReason: () => "CHANGES_REQUESTED on #2213", claimable: () => "held" });
+  const refused = deliver([ROW_ORDER], { agents: idle, roster: ROSTER }, { run: none.run, ineligibleReason: () => "CHANGES_REQUESTED on #2213", claimable: () => "held" });
   assert.deepEqual(none.said("agent prompt"), [], "no order reaches a session that will refuse it");
   assert.match(refused.refused[0], /CHANGES_REQUESTED on #2213/, "and the undelivered line says why, not silence");
   assert.deepEqual(refused.sent, []);
@@ -119,25 +118,23 @@ test("#2226: `deliver` skips the refused engineer, wakes the eligible one, and n
 test("#2226 (5): a POOL delivery records its RECIPIENT; a named one records nothing extra", () => {
   const recorded: [string, string | undefined][] = [];
   const herdr = recordingHerdr();
-  deliver([ROW_ORDER, { ...ROW_ORDER, session: "orchestrator", causeKey: "orchestrator/x/1" }],
-    agents({ "worker-judge": "idle", orchestrator: "idle" }), ROSTER,
-    { run: herdr.run, record: (key, recipient) => recorded.push([key, recipient]) });
+  deliver([ROW_ORDER, { ...ROW_ORDER, session: "orchestrator", causeKey: "orchestrator/x/1" }], { agents: agents({ "worker-judge": "idle", orchestrator: "idle" }), roster: ROSTER }, { run: herdr.run, record: (key, { recipient } = {}) => recorded.push([key, recipient]) });
   assert.deepEqual(recorded, [["engineers/ready-row-unclaimed/2131", "worker-judge"], ["orchestrator/x/1", undefined]]);
 });
 
 test("#2226 (5): the recipient rides AFTER the key, so no reader counts it as a different cause", () => {
   const now = Date.now();
   const key = "engineers/ready-row-unclaimed/2155";
-  assert.equal(ledgerLine(now, key, "worker-judge"), `${now}\t${key}\tworker-judge\n`);
+  assert.equal(ledgerLine(now, key, { recipient: "worker-judge" }), `${now}\t${key}\tworker-judge\n`);
   assert.equal(ledgerLine(now, key), `${now}\t${key}\n`, "the line older readers wrote is unchanged");
   assert.equal(ledgerKeyOf(`${key}\tworker-judge`), key);
   assert.equal(ledgerKeyOf(`${RESET}\t${key}`), `${RESET}\t${key}`, "a RESET marker keeps its own shape");
-  const raw = [ledgerLine(now - 3000, key, "worker-judge"), ledgerLine(now - 2000, key, "worker-tooling"),
+  const raw = [ledgerLine(now - 3000, key, { recipient: "worker-judge" }), ledgerLine(now - 2000, key, { recipient: "worker-tooling" }),
     ledgerLine(now - 1000, "other/key")].join("");
-  assert.deepEqual([...readLedger("x", () => raw)].sort(), [key, "other/key"],
+  assert.deepEqual([...readLedger("x", { read: () => raw })].sort(), [key, "other/key"],
     "two recipients of ONE cause are one cause: the dedupe must not change");
   assert.equal(deliveryCounts("x", () => raw).get(key), 2, "and the breaker counts them together");
-  const reset = raw + `${now}\t${RESET}\t${key}\n` + ledgerLine(now, key, "worker-judge");
+  const reset = raw + `${now}\t${RESET}\t${key}\n` + ledgerLine(now, key, { recipient: "worker-judge" });
   assert.equal(deliveryCounts("x", () => reset).get(key), 1, "a RESET still ends the run when lines carry recipients");
 });
 
@@ -155,8 +152,7 @@ test("#2226: `deliver` handed the DEFAULT eligibility refuses the engineer that 
   holdsRowInBuild();
   const herdr = recordingHerdr();
   const recorded: string[] = [];
-  const got = deliver([{ ...ROW_ORDER, session: "engineers" }], agents({ "worker-judge": "idle" }), ["worker-judge"],
-    { run: herdr.run, record: (key) => recorded.push(key), ineligibleReason: engineerEligibility({ warn: () => {} }), claimable: () => "held" });
+  const got = deliver([{ ...ROW_ORDER, session: "engineers" }], { agents: agents({ "worker-judge": "idle" }), roster: ["worker-judge"] }, { run: herdr.run, record: (key) => recorded.push(key), ineligibleReason: engineerEligibility({ warn: () => {} }), claimable: () => "held" });
   assert.match(got.refused.join("\n"), /engineers\/ready-row-unclaimed\/2131: no engineer is idle and allowed to claim \(worker-judge=holds #1926 in build\)/,
     `the refusal must carry B2's verdict; got ${JSON.stringify(got.refused)}`);
   assert.deepEqual(got.sent, []);
@@ -167,7 +163,6 @@ test("#2226: `deliver` handed the DEFAULT eligibility refuses the engineer that 
 test("#2226: the same default eligibility OFFERS the order to an engineer that holds nothing", () => {
   forge();
   const herdr = recordingHerdr();
-  const got = deliver([{ ...ROW_ORDER, session: "engineers" }], agents({ "worker-judge": "idle" }), ["worker-judge"],
-    { run: herdr.run, ineligibleReason: engineerEligibility({ warn: () => {} }) });
+  const got = deliver([{ ...ROW_ORDER, session: "engineers" }], { agents: agents({ "worker-judge": "idle" }), roster: ["worker-judge"] }, { run: herdr.run, ineligibleReason: engineerEligibility({ warn: () => {} }) });
   assert.deepEqual(got.sent, ["worker-judge <- engineers/ready-row-unclaimed/2131"], "positive control: the verdict above is the held row's, not a refusal of everything");
 });

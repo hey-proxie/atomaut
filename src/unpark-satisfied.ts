@@ -230,7 +230,7 @@ export function unparkSatisfied({ rows, facts, now }: { rows: any[]; facts: impo
 
 function unparkOneRow(result: UnparkResult, { row, facts, now, io, defer }: { row: ParkedRow; facts: WaitFacts; now: number; io: UnparkIo; defer: Deferral | undefined; }): void {
   const number = Number(row.number);
-  const satisfaction = readSatisfaction(row, facts, now, io.closedAt);
+  const satisfaction = readSatisfaction(row, facts, { now: now, closedAt: io.closedAt });
   if (satisfaction.verdict === "unread") result.unread.push({ number, reason: satisfaction.reason });
   if (satisfaction.verdict !== "satisfied") return;
   if ((defer?.until(number) ?? 0) > now) return;
@@ -278,11 +278,13 @@ function unparkFailure({ error, number, now, defer }: { error: unknown; number: 
  * An unreadable condition is never true, so the row stays parked and is listed as unread. A row that declares no condition stays parked, since un-parking it would hide a park with no reason. Only the other wait fields keep a row parked, because the parked field is the one this module lifts.
  * @param row the parked row, with its body and its declared waits
  * @param facts the facts the tick read
- * @param now the clock, epoch ms
- * @param closedAt the close time of an issue by its number, used only for the comment; null when it is not known
+ * @param options the clock, and the close time of an issue by its number
+ * @param options.now the clock, epoch ms
+ * @param options.closedAt the close time of an issue by its number, used only for the comment; null when it is not known
  * @returns the verdict: satisfied with its conditions, untouched with a reason, or unread
  */
-export function readSatisfaction(row: any, facts: import("./wait-condition.ts").WaitFacts, now: number, closedAt: (number: number) => number | null = () => null): Satisfaction {
+export function readSatisfaction(row: any, facts: import("./wait-condition.ts").WaitFacts, options: { now: number; closedAt?: (number: number) => number | null; }): Satisfaction {
+  const { now, closedAt = () => null } = options;
   const skipped = notOurs(labelsOf(row));
   if (skipped !== null) return untouched(skipped);
   const item = waitItemOf(row, "row");

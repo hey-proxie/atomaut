@@ -31,17 +31,17 @@ test("the order's own text survives intact -- the prefix adds, never replaces", 
 
 test("a wake older than the window is offered again", () => {
   const old = `${Date.now() - WAKE_TTL_MS - 1}\tengineers/ready-row-unclaimed/1433`;
-  assert.deepEqual([...readLedger("x", () => old)], [],
+  assert.deepEqual([...readLedger("x", { read: () => old })], [],
     "a stale wake must not keep a live cause silent -- that is how #1433 sat Ready overnight");
 });
 
 test("a wake inside the window still suppresses, so a tick does not spam", () => {
   const fresh = `${Date.now() - 1000}\tengineers/ready-row-unclaimed/1433`;
-  assert.deepEqual([...readLedger("x", () => fresh)], ["engineers/ready-row-unclaimed/1433"]);
+  assert.deepEqual([...readLedger("x", { read: () => fresh })], ["engineers/ready-row-unclaimed/1433"]);
 });
 
 test("a PRE-TTL line has unknown age, so it expires rather than silencing a cause for ever", () => {
-  assert.deepEqual([...readLedger("x", () => "engineers/ready-row-unclaimed/1433")], [],
+  assert.deepEqual([...readLedger("x", { read: () => "engineers/ready-row-unclaimed/1433" })], [],
     "the old format carried no time; keeping those live is the bug, discarding them re-wakes everything "
     + "at once, and expiring them is the honest reading of a wake whose age cannot be known");
 });

@@ -114,7 +114,7 @@ test("isReleasable and isShipped answer the SAME for README.md with and without 
       releases: () => [], regressions: () => [], range: () => ({ status: "ahead", commits: [] }),
       mergedPrs: () => [{ number: 13, mergedAt: "2026-10-09T03:27:00Z", mergeCommit: "a".repeat(40), paths }],
     } as Any;
-    return JSON.stringify(measureRepository(repo, readers, NOW)).includes("\"changes\":1") ? 1 : 0;
+    return JSON.stringify(measureRepository(repo, readers, { now: NOW })).includes("\"changes\":1") ? 1 : 0;
   };
   for (const adopterDocs of [undefined, DOCS]) assertDocsNeverReleasable(adopterDocs, { repo: repository(adopterDocs), countedFor });
 });

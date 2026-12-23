@@ -27,22 +27,22 @@ const hostText = (providers: Record<string, unknown>): string => JSON.stringify(
 test("the GitHub plugin's module graph can be required, because it has no top-level `await`, and its rows are the ones a delegate calls", () => {
   const module = createRequire(import.meta.url)(join(SRC, "..", "plugins", "github", "index.ts"));
   assert.deepEqual(Object.keys(module).sort(), ["create", "doctorChecks", "keep", "onboardSteps"], "a graph with a top-level await is refused by require, and the load below would throw");
-  const host = loadCodeHostSync(null, {}, DEPS);
+  const host = loadCodeHostSync(null, { env: {}, depsFor: DEPS });
   assert.equal(host.rows?.tracker, "github", "no host file names the default, which is the bundled GitHub plugin, built with its rows");
   assert.equal(typeof host.rows?.readRowsByLabel, "function");
 });
 
 test("a checkout with no bundled plugin says its plugins folder is missing, and not that the host file names the wrong plugin", () => {
-  assert.throws(() => loadCodeHostSync(null, {}, DEPS, { plugins: [], refusals: [] }), /this tool's checkout holds no bundled plugin: its plugins\/ folder is missing/);
+  assert.throws(() => loadCodeHostSync(null, { env: {}, depsFor: DEPS, catalog: { plugins: [], refusals: [] } }), /this tool's checkout holds no bundled plugin: its plugins\/ folder is missing/);
 });
 
 test("a code host that is a fake, or a plugin of a contract major this atomaut does not read, is refused by name", () => {
-  assert.throws(() => loadCodeHostSync(hostText({ codeHost: { provider: "fake-codeHost" } }), {}, DEPS), /the code host is fake-codeHost, which has no code to run on a host: name a bundled code host plugin in tickets\.providers\.codeHost/);
+  assert.throws(() => loadCodeHostSync(hostText({ codeHost: { provider: "fake-codeHost" } }), { env: {}, depsFor: DEPS }), /the code host is fake-codeHost, which has no code to run on a host: name a bundled code host plugin in tickets\.providers\.codeHost/);
   const github = pluginNamed(defaultCatalog(), "github")!;
   const catalog = { plugins: [{ ...github, contract: "1.0" }], refusals: [] };
-  assert.throws(() => loadCodeHostSync(null, {}, DEPS, catalog), /the code host plugin github was refused: .*1\.0/);
+  assert.throws(() => loadCodeHostSync(null, { env: {}, depsFor: DEPS, catalog }), /the code host plugin github was refused: .*1\.0/);
   const broken = { plugins: [{ ...github, entry: "package.json" }], refusals: [] };
-  assert.throws(() => loadCodeHostSync(null, {}, DEPS, broken), /the code host plugin github was refused/, "an entry that is not a plugin's module is refused too, and by name");
+  assert.throws(() => loadCodeHostSync(null, { env: {}, depsFor: DEPS, catalog: broken }), /the code host plugin github was refused/, "an entry that is not a plugin's module is refused too, and by name");
 });
 
 test("row mode uses the substituted code host, then the activated one, then the host file's, each once, and forgetting starts over", () => {

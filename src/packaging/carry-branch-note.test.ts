@@ -22,32 +22,32 @@ const world = () => host.rowsWorld;
 test("the note names the carrier and the reason, and lands on the branch's open pull request", () => {
   fakePull(world(), 41, { headRefName: "agent/other" });
   fakePull(world(), 42, { headRefName: BRANCH });
-  assert.deepEqual(noteCarryOnPr(BRANCH, "worker-9", "past the escalation window"), { commented: true, prNumber: 42 });
+  assert.deepEqual(noteCarryOnPr(BRANCH, "worker-9", { reason: "past the escalation window" }), { commented: true, prNumber: 42 });
   assert.deepEqual(world().pulls.get(42)?.comments, ["Carried by `worker-9` from a detached checkout: past the escalation window"]);
   assert.deepEqual(world().pulls.get(41)?.comments, [], "no other pull request is written to");
 });
 
 test("a branch with no open pull request is a said reason, not a throw: a closed one is not the branch's open one", () => {
   fakePull(world(), 42, { headRefName: BRANCH, closedAt: "2026-09-09T11:00:00Z" });
-  assert.deepEqual(noteCarryOnPr(BRANCH, "worker-9", "r"), { commented: false, reason: `no open PR found for ${BRANCH} -- nothing to comment on` });
+  assert.deepEqual(noteCarryOnPr(BRANCH, "worker-9", { reason: "r" }), { commented: false, reason: `no open PR found for ${BRANCH} -- nothing to comment on` });
   assert.deepEqual(world().pulls.get(42)?.comments, []);
 });
 
 test("#1477: a lookup the code host refuses, and a note it refuses, are reported with the cause and never thrown (this runs after the push landed)", () => {
   fakePull(world(), 42, { headRefName: BRANCH });
   world().failures.set("openPullNumberOfBranch", new Error("Command failed: gh pr list\nHTTP 502"));
-  const lookup = noteCarryOnPr(BRANCH, "worker-9", "r");
+  const lookup = noteCarryOnPr(BRANCH, "worker-9", { reason: "r" });
   assert.equal(lookup.commented, false);
   assert.match(lookup.commented ? "" : lookup.reason, /^could not look up the open PR for agent\/held-branch-test -- Command failed: gh pr list\nHTTP 502$/);
   world().failures.delete("openPullNumberOfBranch");
   world().failures.set("commentOnPull", new Error("HTTP 403"));
-  const note = noteCarryOnPr(BRANCH, "worker-9", "r");
+  const note = noteCarryOnPr(BRANCH, "worker-9", { reason: "r" });
   assert.deepEqual(note, { commented: false, reason: `found PR #42 for ${BRANCH}, but could not post the note on it -- HTTP 403` });
 });
 
 test("a code host that cannot be reached at all is the same said reason: the runner is made inside the guarded step", () => {
   substituteCodeHost({ ...host, rows: undefined });
-  const note = noteCarryOnPr(BRANCH, "worker-9", "r");
+  const note = noteCarryOnPr(BRANCH, "worker-9", { reason: "r" });
   assert.equal(note.commented, false);
   assert.match(note.commented ? "" : note.reason, /^could not look up the open PR for agent\/held-branch-test -- .*implements rows/);
 });

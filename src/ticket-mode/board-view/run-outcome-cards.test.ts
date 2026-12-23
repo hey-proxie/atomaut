@@ -102,7 +102,7 @@ test("a run planning its ticket is Planning, with its own filter after In progre
 
 test("the tickets to be planned first are those with no plan of their own", () => {
   const plan = /-plan-[^/]*\.md$/;
-  const tickets = [{ ...viewTicket("A", "Backlog", 0, 2, null), uploads: ["A-0001-plan-x.md"] }, viewTicket("B", "Backlog", 0, 2, null), { ...viewTicket("C", "Backlog", 0, 2, null), uploads: ["screenshot.png"] }];
+  const tickets = [{ ...viewTicket("A", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), uploads: ["A-0001-plan-x.md"] }, viewTicket("B", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), { ...viewTicket("C", { status: "Backlog", statusOrder: 0, priority: 2, project: null }), uploads: ["screenshot.png"] }];
   assert.equal(unplannedCount(tickets, plan), 2);
 });
 

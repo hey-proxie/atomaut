@@ -253,7 +253,7 @@ async function sweepBases(ctx: PoolContext, listed: Entry, { urls, members, defa
 async function decideAndRecord(ctx: PoolContext, entry: Entry, { urls, found, bases, previous, sayCannotRestack }: { urls: readonly string[]; found: readonly FoundMember[]; bases: Notes; previous: Notes; sayCannotRestack: () => void }): Promise<void> {
   const decision = await decideNotes(ctx, entry, { urls, found, bases, sayCannotRestack });
   recordNotes(ctx, entry, { notes: decision.notes, previous });
-  if (decision.feedback.length > 0) startStackConflictRound(ctx, entry.ticket.key, decision.feedback.join("\n"), decision.conflicts);
+  if (decision.feedback.length > 0) startStackConflictRound(ctx, entry.ticket.key, { feedback: decision.feedback.join("\n"), on: decision.conflicts });
 }
 
 /**

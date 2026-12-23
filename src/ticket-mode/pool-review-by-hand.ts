@@ -376,7 +376,7 @@ function unfitWords(named: string, asked: Asked): string {
  */
 async function startKind(ask: Ask, state: ReviewState, asked: Asked): ReturnType<typeof startFor> {
   const { ctx, reviewer, url, byBoard, summoned } = ask;
-  if (asked !== "restart-decision" && asked !== "restart-block") return startFor(ctx, reviewer, url, state, byBoard === true ? { restarts: true } : {});
+  if (asked !== "restart-decision" && asked !== "restart-block") return startFor(ctx, reviewer, { url, state, how: byBoard === true ? { restarts: true } : {} });
   return summoned === undefined ? rereviewOnAsk({ ...ask, state }) : rereviewAgain({ ...ask, state }, summoned);
 }
 

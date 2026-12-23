@@ -92,7 +92,7 @@ function readOpenPrsAt({ openPrsOf, trackerRepo, run, warn, repos }: { openPrsOf
   const at = trackerRepo ?? "";
   if (!openPrsOf.has(at)) {
     const read = (r: typeof run) => lookupOpenPrFiles({ run: r, log: warn, repos, ...(trackerRepo === undefined ? {} : { trackerRepo }) });
-    openPrsOf.set(at, readWithFirstWaveTogether(read, run, run === defaultGh ? runBatch : undefined) as ReturnType<typeof lookupOpenPrFiles>);
+    openPrsOf.set(at, readWithFirstWaveTogether(read, { run, batch: run === defaultGh ? runBatch : undefined }) as ReturnType<typeof lookupOpenPrFiles>);
   }
   return openPrsOf.get(at) as ReturnType<typeof lookupOpenPrFiles>;
 }

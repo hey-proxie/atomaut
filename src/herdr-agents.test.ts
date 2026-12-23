@@ -203,8 +203,8 @@ for (const [name, answer] of OPEN_CASES) {
     const sync = scripted(answer);
     const later = scripted(answer);
     const env = { A11Y_REVIEWER_SESSION: "reviewer-1" };
-    const expected = openPane(sync.sync, "reviewer-1", env, "/tree", { session: "tickets" });
-    const actual = await openPaneAsync(later.later, "reviewer-1", env, "/tree", { session: "tickets" });
+    const expected = openPane(sync.sync, "reviewer-1", { env: env, cwd: "/tree", session: "tickets" });
+    const actual = await openPaneAsync(later.later, "reviewer-1", { env: env, cwd: "/tree", session: "tickets" });
     assert.deepEqual(actual, expected);
     assert.deepEqual(later.calls, sync.calls);
   });

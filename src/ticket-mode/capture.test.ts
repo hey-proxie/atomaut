@@ -10,7 +10,7 @@ const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir:
 
 test("the throwaway host file loads through the settings reader, with the two ports, a local exposure and the state folder it names", () => {
   const host = captureHost(FACTS);
-  const settings = parseTicketSettings(host, "/home/me");
+  const settings = parseTicketSettings(host, { home: "/home/me" });
   assert.equal(settings.port, 47901);
   assert.equal(settings.uiPort, 47902);
   assert.equal(settings.stateDir, "/tmp/cap/state");
@@ -28,7 +28,7 @@ test("the throwaway host file is read by readTicketSettings from the path the en
 });
 
 test("the two ports the throwaway host uses must differ, and the reader refuses the host file when they do not", () => {
-  assert.throws(() => parseTicketSettings(captureHost({ ...FACTS, uiPort: FACTS.port }), "/home/me"), /must differ/);
+  assert.throws(() => parseTicketSettings(captureHost({ ...FACTS, uiPort: FACTS.port }), { home: "/home/me" }), /must differ/);
 });
 
 test("a size is WIDTHxHEIGHT in whole pixels, and anything else is refused by name", () => {

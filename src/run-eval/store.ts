@@ -47,10 +47,11 @@ export const runFileName = ({ sha, dirty }: Revision, key: KeySetting | null): s
  *
  * @param resultsDir the folder that holds every stored run
  * @param set the set the run was of, by name or by path
- * @param revision the commit the run came from, and whether its checkout was dirty
- * @param key the config key setting the run set, or null
+ * @param options what the run was of
+ * @param options.revision the commit the run came from, and whether its checkout was dirty
+ * @param options.key the config key setting the run set, or null
  */
-export const runPath = (resultsDir: string, set: string, revision: Revision, key: KeySetting | null): string => join(resultsDir, setNameOf(set), runFileName(revision, key));
+export const runPath = (resultsDir: string, set: string, options: { revision: Revision; key: KeySetting | null }): string => join(resultsDir, setNameOf(set), runFileName(options.revision, options.key));
 
 /**
  * Store `run`, replacing a run stored under the same name. Returns the path written. The file is written whole, then moved into place, so a reader never sees half of it.
@@ -59,7 +60,7 @@ export const runPath = (resultsDir: string, set: string, revision: Revision, key
  * @param run the run to store, with its set, revision and key
  */
 export function storeRun(resultsDir: string, run: StoredRun): string {
-  const path = runPath(resultsDir, run.set, run, run.key);
+  const path = runPath(resultsDir, run.set, { revision: run, key: run.key });
   mkdirSync(join(resultsDir, setNameOf(run.set)), { recursive: true });
   writeFileSync(`${path}.partial`, `${JSON.stringify(run, null, 2)}\n`);
   renameSync(`${path}.partial`, path);

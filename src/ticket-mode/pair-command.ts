@@ -69,7 +69,7 @@ function runFromCommandLine(): void {
 
 async function runPairFromCli(mode: PairMode): Promise<number> {
   const settings = readTicketSettings();
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
   return runPair(mode, settings, defaultPairDeps(settings, active.exposure()));
 }
 

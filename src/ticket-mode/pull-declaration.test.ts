@@ -302,7 +302,7 @@ test("A11-181: what a declaration does to a run's partial, and when it is a disa
 
 test("A11-181: what the merged pull requests declared goes with the partial it decided: a round that ends on reviewed keeps both, and a new pull request outcome or a done sets them afresh", () => {
   const held = queueOf({ partial: undefined, declared: { kind: "closes", urls: [PR] }, partialOverruled: { outcome: "all of it", pull: "Closes NBF-1", urls: [PR] } });
-  const ended = (outcome: Outcome) => finish(held, "NBF-1", outcome, 20).entries[0];
+  const ended = (outcome: Outcome) => finish(held, "NBF-1", { outcome, now: 20 }).entries[0];
   assert.deepEqual([ended({ kind: "reviewed", prs: [{ repo: "r", url: PR }] }).declared?.kind, ended({ kind: "reviewed", prs: [{ repo: "r", url: PR }] }).partialOverruled?.pull], ["closes", "Closes NBF-1"]);
   for (const outcome of [{ kind: "ready-pr", prs: [{ repo: "r", url: PR }] }, { kind: "done", reason: "nothing to build", evidence: ["e"] }] as Outcome[]) {
     assert.deepEqual([ended(outcome).declared, ended(outcome).partialOverruled], [undefined, undefined], outcome.kind);

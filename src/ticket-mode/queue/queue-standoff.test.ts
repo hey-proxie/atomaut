@@ -81,22 +81,22 @@ test("A11-290: a stand-off ends with no person when the pull request moves to a 
 
 function assertStandoffRoundStops(open: Queue, stage: "planner" | "worker"): void {
   const round = standoffRound(open, "A11-270", stage, "x", 200);
-  const stopped = finish(round, "A11-270", { kind: "needs-human", reason: "the fix needs a licence", escalation: "legal" }, 300);
+  const stopped = finish(round, "A11-270", { outcome: { kind: "needs-human", reason: "the fix needs a licence", escalation: "legal" }, now: 300 });
   assert.equal(entryOf(stopped).standoff?.stage, "done", stage);
-  const later = checkRound(stopped, "A11-270", "a check is red", 400, {});
+  const later = checkRound(stopped, "A11-270", { feedback: "a check is red", now: 400, heads: {} });
   assert.equal(entryOf(later).standoff?.stage, "done", `a red-check round after a ${stage} round that stopped is a plain round`);
 }
 
 test("A11-290: a stand-off round that ends on anything but reviewed has ended its route, so a later round of the run is no stand-off round", () => {
   const open = recordRereview(run(), "A11-270", RESULT, 100);
   for (const stage of ["planner", "worker"] as const) assertStandoffRoundStops(open, stage);
-  const reviewed = finish(standoffRound(open, "A11-270", "worker", "x", 200), "A11-270", { kind: "reviewed", prs: [] }, 300);
+  const reviewed = finish(standoffRound(open, "A11-270", "worker", "x", 200), "A11-270", { outcome: { kind: "reviewed", prs: [] }, now: 300 });
   assert.equal(entryOf(reviewed).standoff?.stage, "worker", "a worker round that reviewed is ended by the pool, which says so (workerRoundEnded)");
 });
 
 test("A11-290: a retry of a crashed stand-off round keeps the stand-off, which its card and its flag read", () => {
   const open = recordRereview(run(), "A11-270", RESULT, 100);
-  const crashed = finish(standoffRound(open, "A11-270", "worker", "x", 200), "A11-270", { kind: "crashed", reason: "herdr died" }, 300);
+  const crashed = finish(standoffRound(open, "A11-270", "worker", "x", 200), "A11-270", { outcome: { kind: "crashed", reason: "herdr died" }, now: 300 });
   const retried = retry(crashed, "A11-270", 400);
   assert.equal(entryOf(retried).standoff?.url, URL);
   assert.equal(entryOf(retried).standoff?.stage, "done");

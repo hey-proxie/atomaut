@@ -10,7 +10,7 @@ test("a planner is refused without the ticket and folder it is given, without a 
   const plan = "-plan-[^/]*\\.md$";
   const refused = (tickets: Record<string, unknown>) => {
     try {
-      parseTicketSettings({ clones, tickets }, "/home/me");
+      parseTicketSettings({ clones, tickets }, { home: "/home/me" });
       return "accepted";
     } catch (err) {
       assert.ok(err instanceof TicketSettingsRefusal);
@@ -27,14 +27,14 @@ test("a planner is refused without the ticket and folder it is given, without a 
 
 test("a capture value that is not true or false is refused by name", () => {
   for (const capture of ["true", 1]) {
-    assert.throws(() => parseTicketSettings({ clones, tickets: { capture } }, "/home/me"), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.capture", String(capture));
+    assert.throws(() => parseTicketSettings({ clones, tickets: { capture } }, { home: "/home/me" }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.capture", String(capture));
   }
 });
 
 test("a drafts or reviewer value of the wrong shape is refused by its name", () => {
   const field = (tickets: Record<string, unknown>) => {
     try {
-      parseTicketSettings({ clones, tickets }, "/home/me");
+      parseTicketSettings({ clones, tickets }, { home: "/home/me" });
       return "accepted";
     } catch (err) {
       assert.ok(err instanceof TicketSettingsRefusal);
@@ -52,7 +52,7 @@ test("a drafts or reviewer value of the wrong shape is refused by its name", () 
 test("a bad field is refused by its name", () => {
   const field = (host: unknown) => {
     try {
-      parseTicketSettings(host, "/home/me");
+      parseTicketSettings(host, { home: "/home/me" });
       return "accepted";
     } catch (err) {
       assert.ok(err instanceof TicketSettingsRefusal);
@@ -105,7 +105,7 @@ test("A11-69: a tickets.pick of any other shape is refused by its name", () => {
 test("A11-552: tickets.stallTimeoutHours refuses 0, a negative number, a value that is not a number, and a shape that is no { run, pull }, each by its name", () => {
   const refusedAt = (stallTimeoutHours: unknown): string | null => {
     try {
-      parseTicketSettings({ clones, tickets: { stallTimeoutHours } }, "/home/me");
+      parseTicketSettings({ clones, tickets: { stallTimeoutHours } }, { home: "/home/me" });
       return null;
     } catch (err) {
       return err instanceof TicketSettingsRefusal ? err.field : String(err);
@@ -121,7 +121,7 @@ test("A11-552: tickets.stallTimeoutHours refuses 0, a negative number, a value t
 test("A11-554: tickets.filing refuses 0 hours, a cap that is no whole number of 0 or more, and a shape that is no { afterHours, dailyCap }, each by its name", () => {
   const refusedAt = (filing: unknown): string | null => {
     try {
-      parseTicketSettings({ clones, tickets: { filing } }, "/home/me");
+      parseTicketSettings({ clones, tickets: { filing } }, { home: "/home/me" });
       return null;
     } catch (err) {
       return err instanceof TicketSettingsRefusal ? err.field : String(err);
@@ -135,7 +135,7 @@ test("A11-554: tickets.filing refuses 0 hours, a cap that is no whole number of 
 test("A11-559: tickets.idleFill refuses a perDay of 0 or 1.5, an enabled of \"yes\", and a shape that is no { enabled, perDay }, each by its name", () => {
   const refusedAt = (idleFill: unknown): string | null => {
     try {
-      parseTicketSettings({ clones, tickets: { idleFill } }, "/home/me");
+      parseTicketSettings({ clones, tickets: { idleFill } }, { home: "/home/me" });
       return null;
     } catch (err) {
       return err instanceof TicketSettingsRefusal ? err.field : String(err);
@@ -149,7 +149,7 @@ test("A11-559: tickets.idleFill refuses a perDay of 0 or 1.5, an enabled of \"ye
 test("A11-555: tickets.operator refuses a value of the wrong kind, and a shape that is no operator object, each by its name", () => {
   const refusedAt = (operator: unknown): string | null => {
     try {
-      parseTicketSettings({ clones, tickets: { operator } }, "/home/me");
+      parseTicketSettings({ clones, tickets: { operator } }, { home: "/home/me" });
       return null;
     } catch (err) {
       return err instanceof TicketSettingsRefusal ? err.field : String(err);
@@ -179,7 +179,7 @@ test("a serve setting that is not valid is refused by name: another value, ports
 
 test("tickets.preflight: anything else is refused by name and place", () => {
   const clones = { "nbl-ui-netbox": "/r/netbox" };
-  const refused = (preflight: unknown) => { try { parseTicketSettings({ clones, tickets: { preflight } }, "/home/me"); return null; } catch (err) { return (err as Error).message; } };
+  const refused = (preflight: unknown) => { try { parseTicketSettings({ clones, tickets: { preflight } }, { home: "/home/me" }); return null; } catch (err) { return (err as Error).message; } };
   assert.match(refused("check-login") ?? "", /tickets\.preflight/);
   assert.match(refused([{ run: "x" }]) ?? "", /tickets\.preflight\[0\]\.name/);
   assert.match(refused([{ name: "x" }]) ?? "", /tickets\.preflight\[0\]\.run/);

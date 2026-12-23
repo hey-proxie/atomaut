@@ -95,7 +95,7 @@ function startSeat(run: (args: string[]) => string, { name, brief, refusal, ...l
   if (brief === undefined) return `SEAT NOT STARTED ${name}: its roster entry names no brief, and a seat is started from its brief.`;
   const absentNow = presentRefusal({ run, name });
   if (absentNow !== null) return absentNow;
-  const pane = openPane(run, name, env, checkout);
+  const pane = openPane(run, name, { env: env, cwd: checkout });
   if ("refusal" in pane) return `SEAT NOT STARTED ${name}: ${pane.refusal}`;
   const failed = startAgentOf({ run, name, brief, launch, paneId: pane.pane, workspace: pane.workspace });
   if (failed !== null) return failed;
@@ -117,7 +117,7 @@ function presentRefusal({ run, name }: { run: (args: string[]) => string; name: 
 
 function startAgentOf({ run, name, brief, launch, paneId, workspace }: { run: (args: string[]) => string; name: string; brief: string; launch: Parameters<typeof seatStartFlags>[0]; paneId: string; workspace: string; }): string | null {
   try {
-    run(agentStartArgs(name, "claude", paneId, [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)]));
+    run(agentStartArgs(name, "claude", { pane: paneId, agentTail: [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)] }));
     return null;
   } catch (err) {
     return `SEAT NOT STARTED ${name}: herdr refused to start it (${herdrReason(err)})${closedNote(run, workspace)}`;

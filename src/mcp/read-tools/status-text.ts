@@ -35,7 +35,7 @@ export function statusText(reads: StatusReads, now: number): string {
   const runs = health?.figures?.runs;
   const free = runs?.freeSlots ?? Math.max(0, queue.max - live);
   const head = [...summaryLines({ reads, live, free, queued: queued.length, runs, now }), ...detailLines({ reads, queued: queued.length, now })].join("\n");
-  return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason({ entry, queue, health, free }), 140)}`), CONCISE_BYTES);
+  return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason({ entry, queue, health, free }), 140)}`), { limit: CONCISE_BYTES });
 }
 
 /**

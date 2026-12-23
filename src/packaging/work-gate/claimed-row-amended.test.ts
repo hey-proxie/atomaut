@@ -157,7 +157,7 @@ test("#2182: the UNCHANGED marker set goes quiet past the action clock, and a CH
   const at = Date.parse("2026-09-23T15:29:26Z");
   const ledger = `${at}\t${key}\n`;
   const read = () => ledger;
-  const live = (now: number) => readLedger("/ledger", read as never, now, new Set(JUDGMENT_CAUSES));
+  const live = (now: number) => readLedger("/ledger", { read: read as never, now, judgment: new Set(JUDGMENT_CAUSES) });
 
   assert.ok(live(at + WAKE_TTL_MS + 60_000).has(key),
     "31 minutes on, an unchanged wait must not buy another model turn to reach the same conclusion");

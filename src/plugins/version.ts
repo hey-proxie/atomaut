@@ -32,9 +32,11 @@ export const readsConcernContract = (concern: Concern, version: string): boolean
  * the majors, so a test that reads others gets its own words.
  * @param plugin the plugin's name
  * @param concern the concern the plugin implements
- * @param version the contract version the plugin declares
- * @param reads the majors to name, which defaults to the ones this atomaut reads for the concern
+ * @param options the version declared, and the majors it is held against
+ * @param options.version the contract version the plugin declares
+ * @param options.reads the majors to name, which defaults to the ones this atomaut reads for the concern
  */
-export function unreadMajorRefusal(plugin: string, concern: Concern, version: string, reads: readonly number[] = READ_MAJORS[concern]): string {
+export function unreadMajorRefusal(plugin: string, concern: Concern, options: { version: string; reads?: readonly number[] }): string {
+  const { version, reads = READ_MAJORS[concern] } = options;
   return `plugin ${plugin} implements ${concern} contract ${version}; this atomaut reads ${concern} ${reads.map((major) => `${major}.x`).join(" and ")}: update atomaut, or use a plugin of a major it reads`;
 }

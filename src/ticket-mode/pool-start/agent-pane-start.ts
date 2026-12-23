@@ -33,11 +33,13 @@ const SHELL_TRIES = 30;
  * trusted in Claude Code's config first ({@link pretrust}): when they are not, it throws before opening anything. A run queued again at once opens its workspace after the close of the one it replaces, as when that close held the loop. A start can outlast its timeout and still succeed, so the listing is asked before a start is called a failure. herdr's failure is the cause, so a herdr that never answered is transient, and the board starts the run again by itself.
  * @param ctx the pool
  * @param place the run's place: its name, its folder and its directory
- * @param env the environment of the workspace's shell
- * @param tail the arguments after the command that starts Claude
- * @param what the run's name, for the log and the error
+ * @param options what the start is made of
+ * @param options.env the environment of the workspace's shell
+ * @param options.tail the arguments after the command that starts Claude
+ * @param options.what the run's name, for the log and the error
  */
-export async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, env: Record<string, string>, tail: readonly string[], what: string): Promise<{ workspace: string; pane: string }> {
+export async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, options: Readonly<{ env: Record<string, string>; tail: readonly string[]; what: string }>): Promise<{ workspace: string; pane: string }> {
+  const { env, tail, what } = options;
   refuseDoomedStart(ctx, place, what);
   if (closesOut(ctx)) await closesSettled(ctx);
   const opened = await openCappedPane(ctx, place, { env, label: what });
@@ -51,7 +53,7 @@ async function launchClaude({ ctx, place, opened, tail, what }: Readonly<{ ctx: 
   const { session } = ctx;
   const run = readRunner(ctx);
   try {
-    await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", opened.pane, [...tail], session));
+    await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", { pane: opened.pane, agentTail: [...tail], ...session }));
   } catch (err) {
     const listed = (await readAgentsAsync(run, session))?.find((agent) => agent.label === place.name);
     if (listed === undefined || listed.status === "unknown") {
@@ -68,7 +70,7 @@ async function openCappedPane(ctx: PoolContext, place: RunPlace & Readonly<{ run
   const { env, label } = shell;
   const unit = runUnitName(place.runId ?? place.name);
   const paneEnv = ctx.deps.runScopes === undefined ? env : { ...env, [RUN_UNIT_ENV]: unit };
-  const opened = await openPaneAsync(readRunner(ctx), place.name, paneEnv, place.folder, { ...ctx.session, tmpBase: ctx.runTmpBase });
+  const opened = await openPaneAsync(readRunner(ctx), place.name, { env: paneEnv, cwd: place.folder, ...ctx.session, tmpBase: ctx.runTmpBase });
   if ("refusal" in opened) throw new Error(opened.refusal, { cause: opened.cause });
   await capPane(ctx, { label, unit, pane: opened.pane });
   return opened;

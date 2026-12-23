@@ -15,7 +15,7 @@ import { startRequestHealth, type RequestHealthDeps } from "./health-route.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs, type LoopRecorder } from "./loop-minutes.ts";
 import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { cachedWatchdogView, watchdogPath } from "./watchdog-record.ts";
-import { sendJson, type Json } from "./local-http.ts";
+import { sendJson } from "./local-http.ts";
 import { pluginsApi } from "./plugins-api.ts";
 import type { ProblemOptions } from "./plugins.ts";
 import { type Api, answerKeyed, plansOf, type ReadBoard, readinessAnswer, readRoute, terminalRunFor, trackerReads } from "./read-routes.ts";
@@ -135,7 +135,7 @@ async function answerTimed(request: IncomingMessage, response: ServerResponse,
  */
 function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
   return async (...call) => {
-    const [method, path, , query] = call;
+    const [method, path, { query = new URLSearchParams() }] = call;
     const isPageRead = method === "GET" && path !== "/api/health";
     const name = timedAs(path, query);
     if (isPageRead) noted({ name, by: "read" });
@@ -162,7 +162,7 @@ function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: Snap
 function sendOver(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: SnapshotPost) => void): Sender {
   const waiting = answersWaitingOn(board, port, onSnapshot);
   let calls = 0;
-  return (...[method, path, body, query]) => new Promise<[number, unknown]>((done) => {
+  return (method, path, { body, query = new URLSearchParams() }) => new Promise<[number, unknown]>((done) => {
     calls += 1;
     waiting.set(calls, done);
     port.postMessage({ kind: "call", id: calls, method, path, body, query: query.toString(), known: copiesOf(board.known, namedKeys(body, board.known)) });
@@ -192,12 +192,10 @@ async function forwardedCall(board: ReadBoard, send: Sender, call: Parameters<Ap
  * The requests this thread answers itself: the GET routes of `read-routes.ts` and `POST /api/terminal-run`, which reads only the queue and the terminal address. `undefined` for the rest.
  *
  * @param board the board the requests are answered from
- * @param method the request's method
- * @param path the request's path
- * @param body the request's body, read for the terminal run
- * @param query the request's query string
+ * @param call the request: its method, its path, and its body and query string
  */
-export async function localRoute(board: ReadBoard, method: string, path: string, body: Json, query: URLSearchParams): Promise<[number, unknown] | undefined> {
+export async function localRoute(board: ReadBoard, ...call: Parameters<Api>): Promise<[number, unknown] | undefined> {
+  const [method, path, { body, query = new URLSearchParams() }] = call;
   if (method === "POST" && path === "/api/terminal-run") return [200, await terminalRunFor(board, body)];
   const readiness = readinessAnswer(board, method, path, body);
   if (readiness !== undefined) return readiness;
@@ -250,7 +248,7 @@ function terminalAddressOf(parts: { latest: () => BoardSnapshot; terminalRead: (
  */
 async function trackerOf(settings: TicketSettings): Promise<TicketSource> {
   const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
-  return (await loadActive(settings.providers, defaultCatalog(), deps, undefined, ["tracker"])).tracker();
+  return (await loadActive(settings.providers, defaultCatalog(), { deps, blocks: ["tracker"] })).tracker();
 }
 
 if (!isMainThread && parentPort !== null && (workerData as Partial<RequestThreadData> | null)?.role === REQUEST_THREAD) {

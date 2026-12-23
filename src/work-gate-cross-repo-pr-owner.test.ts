@@ -64,7 +64,7 @@ const nameless = (over: Fixture = {}) => pr436({ headRefName: "agent/agent-org-a
 const readings = {
   code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }),
-} as unknown as NonNullable<Parameters<typeof scopeTick>[3]>;
+} as unknown as NonNullable<NonNullable<Parameters<typeof scopeTick>[1]>["readings"]>;
 
 const ownerOf = (prs: Fixture[], rows: Fixture[]) => failingOrders(prs, rows).orders.map((order: Fixture) => order.session);
 
@@ -75,8 +75,8 @@ const ownerOf = (prs: Fixture[], rows: Fixture[]) => failingOrders(prs, rows).or
  */
 function failingOrders(prs: Fixture[], rows: Fixture[]) {
   const read = { prs, readyRows: [], promotableRows: [], chairmanBlocked: [], openRows: [], codeRepo: AGENT_ORG, trackerRepo: undefined,
-    home: { rows, repo: HOME } } as unknown as Parameters<typeof scopeTick>[2];
-  const tick = scopeTick(scope, { drain: false }, read, readings, DECLARED, { ownerlessAsk: false });
+    home: { rows, repo: HOME } } as unknown as NonNullable<Parameters<typeof scopeTick>[1]>["read"];
+  const tick = scopeTick(scope, { drain: false, read, readings, identities: DECLARED, ownerlessAsk: false });
   return { orders: tick.orders.filter((order: Fixture) => order.cause === "pr-checks-failing"), defects: tick.defects };
 }
 
@@ -137,8 +137,8 @@ test("(6) two different claimants across the lines are a split, not a guess", ()
 });
 
 test("(7) a scope that declares no primary rows is returned as it was: nothing is invented from rows nobody read", () => {
-  const read = { prs: [pr436()], readyRows: [], promotableRows: [], chairmanBlocked: [], openRows: [], codeRepo: AGENT_ORG, trackerRepo: undefined } as unknown as Parameters<typeof scopeTick>[2];
-  const [order] = scopeTick(scope, { drain: false }, read, readings, DECLARED, { ownerlessAsk: false }).orders.filter((o: Fixture) => o.cause === "pr-checks-failing");
+  const read = { prs: [pr436()], readyRows: [], promotableRows: [], chairmanBlocked: [], openRows: [], codeRepo: AGENT_ORG, trackerRepo: undefined } as unknown as NonNullable<Parameters<typeof scopeTick>[1]>["read"];
+  const [order] = scopeTick(scope, { drain: false, read, readings, identities: DECLARED, ownerlessAsk: false }).orders.filter((o: Fixture) => o.cause === "pr-checks-failing");
   assert.equal(order.session, "ceo");
 });
 

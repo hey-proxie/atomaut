@@ -165,7 +165,7 @@ test("(c) metered batch: the reads past the cap are answered as refused and neve
     { args: ["issue", "list", "--limit", "500"] },
     { args: ["pr", "list", "--state", "merged"] },
     { args: ["pr", "merge", "5", "--squash"] },
-  ], budget, send, refused);
+  ], budget, { send: send, refused: refused });
 
   assert.deepEqual(answers, ["ok", "ok", "refused: gate-budget: refused `gh pr list` at 2/2 points", "ok"]);
   assert.deepEqual(sent.map((args) => args.slice(0, 2).join(" ")), ["pr list", "issue list", "pr merge"], "the refused read is never sent");
@@ -175,7 +175,7 @@ test("(c) metered batch: the reads past the cap are answered as refused and neve
 test("(c) metered batch: a batch with nothing admitted sends nothing at all", () => {
   let sends = 0;
   const budget = budgetOf({ cap: 0 });
-  const answers = meteredBatch([{ args: ["pr", "list"] }], budget, (calls) => { sends += 1; return calls.map(() => "ok"); }, (message) => message);
+  const answers = meteredBatch([{ args: ["pr", "list"] }], budget, { send: (calls) => { sends += 1; return calls.map(() => "ok"); }, refused: (message) => message });
   assert.equal(sends, 0);
   assert.equal(answers[0], "gate-budget: refused `gh pr list` at 0/0 points");
 });
@@ -183,7 +183,7 @@ test("(c) metered batch: a batch with nothing admitted sends nothing at all", ()
 test("(c) metered batch: a null budget sends the batch whole, as it always was", () => {
   const calls = [{ args: ["pr", "list"] }, { args: ["issue", "list"] }];
   const seen: unknown[] = [];
-  const answers = meteredBatch(calls, null, (sent) => { seen.push(sent); return sent.map(() => "ok"); }, () => "refused");
+  const answers = meteredBatch(calls, null, { send: (sent) => { seen.push(sent); return sent.map(() => "ok"); }, refused: () => "refused" });
   assert.equal(seen.length, 1);
   assert.equal(seen[0], calls, "the same calls, the same array, handed to send");
   assert.deepEqual(answers, ["ok", "ok"]);
@@ -363,19 +363,19 @@ test("(d) THE PRODUCTION PATH: a run that stands for gh is read conditionally th
   const gh = standingFor(defaultRun, (args: string[]) => world.run(args));
   const wave = aWave(world.run);
 
-  const first = withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), gh, wave.batch as never));
+  const first = withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never }));
   assert.equal((first as any[]).length, 25);
   assert.ok(world.asked.length > 0, "the REST list was asked through the wrappers");
   assert.ok(existsSync(join(dir, "kept-reads.json")), "and what it read was kept");
 
   world.calls.length = 0;
-  const again = withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), gh, wave.batch as never));
+  const again = withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never }));
   assert.deepEqual(again, first);
   assert.equal(world.calls.length, 0, "an unchanged tick makes no GraphQL call, rehearsal included");
 
   const elsewhere = github(worldOf(25));
   const plain = (args: string[]) => elsewhere.run(args);
-  withGateOn(elsewhere, dir, () => readWithFirstWaveTogether((read) => readPrs(read), plain, aWave(elsewhere.run).batch as never));
+  withGateOn(elsewhere, dir, () => readWithFirstWaveTogether((read) => readPrs(read), { run: plain, batch: aWave(elsewhere.run).batch as never }));
   assert.equal(elsewhere.asked.length, 0, "a test's run is never given a REST read it did not make");
 }));
 
@@ -383,12 +383,12 @@ test("(d) THE PRODUCTION PATH: a changed pull request is named in the rehearsal 
   const world = github(worldOf(25));
   const gh = standingFor(defaultRun, (args: string[]) => world.run(args));
   const wave = aWave(world.run);
-  withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), gh, wave.batch as never));
+  withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never }));
   world.calls.length = 0;
   world.prs[3].updated = "2026-10-12T05:09:00Z";
   world.prs[8].sha = "sha9-moved";
 
-  const { result, said } = capturingStderr(() => withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), gh, wave.batch as never)));
+  const { result, said } = capturingStderr(() => withGateOn(world, dir, () => readWithFirstWaveTogether((read) => readPrs(read), { run: gh, batch: wave.batch as never })));
   const next = result as any[];
   assert.deepEqual(viewed(world.calls).sort(), [4, 9], "exactly the two that moved");
   assert.equal(world.calls.filter((call) => call[1] === "list").length, 0, "the rehearsal's stand-in answers did not turn into a whole list");

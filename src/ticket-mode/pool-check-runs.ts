@@ -365,7 +365,7 @@ function dismissOldCheckRuns(ctx: PoolContext): void {
 
 /**
  * The file with `check` closed failed by the board, with `why` as its evidence. PURE.
- * @param args the fields below
+ * @param args the check, and how its run ended
  * @param args.file the checks file
  * @param args.check the check to close
  * @param args.why how its verifier run ended

@@ -375,7 +375,7 @@ async function serveWhileLeased(input: LeasedInput & Readonly<{ leaseId: string 
 
 function leaseOrNull(input: Readonly<{ stateDir: string; ref: ItemRef; leaseId: string; now: () => number }>): LeaseResult | null {
   try {
-    return leaseItem(input.stateDir, input.ref, input.leaseId, input.now());
+    return leaseItem(input.stateDir, input.ref, { runId: input.leaseId, nowMs: input.now() });
   } catch {
     return null;
   }

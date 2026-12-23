@@ -57,19 +57,19 @@ const closedAt1756 = new Map([[1931, T2741], [1959, T2741]]);
 const FIRST_1756_KEY = "ceo/blocker-cleared/row-1756/1931.1959";
 
 test("#2741: a fresh clearing is asked at once under the pre-backoff key, then falls silent inside the window", () => {
-  const [first] = blockerClearedOrders([row1756()], TODAY, T2741 + 20 * 60_000, { closings: closedAt1756 });
+  const [first] = blockerClearedOrders([row1756()], { today: TODAY, nowMs: T2741 + 20 * 60_000, closings: closedAt1756 });
   assert.equal(first?.causeKey, FIRST_1756_KEY,
     "POSITIVE CONTROL: shipping this does not re-fire every key already in the ledger");
-  assert.deepEqual(blockerClearedOrders([row1756()], TODAY, T2741 + 3 * HOUR_MS, { closings: closedAt1756 }), [],
+  assert.deepEqual(blockerClearedOrders([row1756()], { today: TODAY, nowMs: T2741 + 3 * HOUR_MS, closings: closedAt1756 }), [],
     "an unanswered clearing is NOT re-asked on the old twenty-minute or two-hour TTL");
-  const [second] = blockerClearedOrders([row1756()], TODAY, T2741 + 6 * HOUR_MS + 60_000, { closings: closedAt1756 });
+  const [second] = blockerClearedOrders([row1756()], { today: TODAY, nowMs: T2741 + 6 * HOUR_MS + 60_000, closings: closedAt1756 });
   assert.equal(second?.causeKey, `${FIRST_1756_KEY}@6h`,
     "the same row IS asked again at the schedule's next horizon, under a NEW key");
 });
 
 test("#2741: with no closing times (an old caller, or a refused read), every ask is the unstaged first one", () => {
   for (const now of [T2741 + 20 * 60_000, T2741 + 3 * HOUR_MS, T2741 + 40 * HOUR_MS]) {
-    assert.deepEqual(blockerClearedOrders([row1756()], TODAY, now).map((o) => o.causeKey), [FIRST_1756_KEY],
+    assert.deepEqual(blockerClearedOrders([row1756()], { today: TODAY, nowMs: now }).map((o) => o.causeKey), [FIRST_1756_KEY],
       `now=${now}`);
   }
 });
@@ -91,8 +91,8 @@ test("#2741: THROUGH wake's ledger, no window's causeKey is delivered enough tim
   const judgment = new Set(JUDGMENT_CAUSES);
   let ledger = "";
   for (let now = T2741 + TICK; now <= T2741 + 30 * HOUR_MS; now += TICK) {
-    const live = readLedger("ledger", () => ledger, now, judgment);
-    for (const o of undelivered(blockerClearedOrders([row1756()], TODAY, now, { closings: closedAt1756 }), live)) ledger += `${now}\t${o.causeKey}\n`;
+    const live = readLedger("ledger", { read: () => ledger, now, judgment });
+    for (const o of undelivered(blockerClearedOrders([row1756()], { today: TODAY, nowMs: now, closings: closedAt1756 }), live)) ledger += `${now}\t${o.causeKey}\n`;
   }
   const counts = deliveryCounts("ledger", () => ledger);
   assert.deepEqual([...counts.keys()].sort(), [FIRST_1756_KEY, `${FIRST_1756_KEY}@24h`, `${FIRST_1756_KEY}@6h`],
@@ -108,8 +108,8 @@ test("#2741: the SAME replay on the pre-#2741 key (no backoff) is what actually 
   const judgment = new Set(JUDGMENT_CAUSES);
   let ledger = "";
   for (let now = T2741 + TICK; now <= T2741 + 30 * HOUR_MS; now += TICK) {
-    const live = readLedger("ledger", () => ledger, now, judgment);
-    for (const o of undelivered(blockerClearedOrders([row1756()], TODAY, now), live)) ledger += `${now}\t${o.causeKey}\n`;
+    const live = readLedger("ledger", { read: () => ledger, now, judgment });
+    for (const o of undelivered(blockerClearedOrders([row1756()], { today: TODAY, nowMs: now }), live)) ledger += `${now}\t${o.causeKey}\n`;
   }
   const counts = deliveryCounts("ledger", () => ledger);
   assert.deepEqual([...counts.keys()], [FIRST_1756_KEY], "one key for the whole span, with no closing times");
@@ -143,7 +143,7 @@ testEach("#2780: a CLAIMED row that is WAITING, so its cleared blockers order no
     candidateMessage: "`main` pays `readRecentlyClosed` on this predicate, so it must not count the row either",
     control: () => heldRow(2623, "worker-2623", blockedByClosed),
     check: (_row: Row, control: Row) => {
-      assert.equal(blockerClearedOrders([control], TODAY).length, 1,
+      assert.equal(blockerClearedOrders([control], { today: TODAY }).length, 1,
         "POSITIVE CONTROL: without `needs:chairman` the same claimed row still reaches its holder");
       assert.equal(anyBlockerClearingCandidate([control], TODAY), true, "and is still a candidate");
     },
@@ -156,15 +156,15 @@ testEach("#2780: a CLAIMED row that is WAITING, so its cleared blockers order no
     candidateMessage: "nor is it a candidate for the closings read",
     control: () => heldRow(2568, "worker-2568", blockedByClosed),
     check: (parked: Row, control: Row) => {
-      assert.equal(blockerClearedOrders([control], TODAY).length, 1,
+      assert.equal(blockerClearedOrders([control], { today: TODAY }).length, 1,
         "POSITIVE CONTROL: without `parked` the same claimed row still reaches its holder");
-      assert.equal(blockerClearedOrders([parked, heldRow(2569, "worker-2569", blockedByClosed)], TODAY)
+      assert.equal(blockerClearedOrders([parked, heldRow(2569, "worker-2569", blockedByClosed)], { today: TODAY })
         .map((o) => o.session).join(), "worker-2569", "only the labelled row of a mixed set is dropped");
     },
   },
 ], (scenario) => {
   const row = scenario.row();
-  assert.deepEqual(blockerClearedOrders([row], TODAY), [], scenario.deepMessage);
+  assert.deepEqual(blockerClearedOrders([row], { today: TODAY }), [], scenario.deepMessage);
   assert.equal(anyBlockerClearingCandidate([row], TODAY), false, scenario.candidateMessage);
   scenario.check(row, scenario.control());
 });
@@ -209,7 +209,7 @@ test("#2139: a CLAIMED row is `blocker-cleared`'s, and a `ready` row is already 
   assert.deepEqual(unclaimedBlockerClearedOrders([claimed], TODAY), [],
     "the two causes address different populations and must not be collapsed: this one would tell "
     + "`product-manager` to promote a row somebody is already building");
-  assert.equal(blockerClearedOrders([claimed], TODAY).length, 1,
+  assert.equal(blockerClearedOrders([claimed], { today: TODAY }).length, 1,
     "POSITIVE CONTROL on that exclusion -- the claimed row is not dropped, it is the other cause's");
   assert.deepEqual(unclaimedBlockerClearedOrders([{ ...backlogRow(1998), ...blockedByClosed,
     labels: [{ name: "ready" }, { name: "lane:any" }] }], TODAY), [],
@@ -388,7 +388,7 @@ test("#2286: THROUGH wake's ledger, ten hours of an unanswered row is 2 deliveri
     let ledger = "";
     let delivered = 0;
     for (let now = T0 + TICK; now <= T0 + 10 * HOUR; now += TICK) {
-      const live = readLedger("ledger", () => ledger, now, judgment);
+      const live = readLedger("ledger", { read: () => ledger, now, judgment });
       for (const order of undelivered(unclaimedBlockerClearedOrders(row, TODAY, { closings, now }), live)) {
         ledger += `${now}\t${order.causeKey}\n`;
         delivered += 1;

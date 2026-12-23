@@ -40,8 +40,7 @@ const noWait = () => {};
 const spawnInto = (agentPane: ReturnType<typeof pane>, extra = {}) => {
   const claims = claimer();
   const record: string[] = [];
-  const got = deliver([ORDER], BUSY, ROSTER,
-    { run: agentPane.run, sleep: noWait, claimer: claims, record: (key: string) => { record.push(key); }, ...extra });
+  const got = deliver([ORDER], { agents: BUSY, roster: ROSTER }, { run: agentPane.run, sleep: noWait, claimer: claims, record: (key: string) => { record.push(key); }, ...extra });
   return { got, record, released: claims.released };
 };
 
@@ -131,7 +130,7 @@ test("the bounds are the ones the row names: 30 s to be ready, 30 s to start a t
   assert.ok(ENTER_BOUND_MS > 0 && ENTER_BOUND_MS <= SUBMIT_BOUND_MS);
   const slept: number[] = [];
   const agentPane = pane({ promptStartsTurn: false });
-  deliver([ORDER], BUSY, ROSTER, { run: agentPane.run, sleep: (ms: number) => { slept.push(ms); }, claimer: claimer() });
+  deliver([ORDER], { agents: BUSY, roster: ROSTER }, { run: agentPane.run, sleep: (ms: number) => { slept.push(ms); }, claimer: claimer() });
   const total = slept.reduce((a, b) => a + b, 0);
   assert.ok(total >= SUBMIT_BOUND_MS + ENTER_BOUND_MS && total < SUBMIT_BOUND_MS + ENTER_BOUND_MS + 2_000,
     `the gate waited ${total} ms in all, not unbounded and not short`);
@@ -159,7 +158,7 @@ function refusingClear(code: string) {
 
 test("(c) a context command answered `agent_not_found` is UNDELIVERED with herdr's words, and the order is not typed", () => {
   const herdr = refusingClear("agent_not_found");
-  const got = deliver([TO_PM], STANDING, ROSTER, { run: herdr.run, sleep: noWait, record: () => {} });
+  const got = deliver([TO_PM], { agents: STANDING, roster: ROSTER }, { run: herdr.run, sleep: noWait, record: () => {} });
   assert.deepEqual(got.sent, []);
   assert.equal(got.refused.length, 1);
   assert.match(got.refused[0], /agent_not_found/);
@@ -168,7 +167,7 @@ test("(c) a context command answered `agent_not_found` is UNDELIVERED with herdr
 
 test("(c) CONTROL: a refusal that leaves the session reachable still delivers, on the DELIVERED line, and says so without 'delivered anyway'", () => {
   const herdr = refusingClear("agent_blocked");
-  const got = deliver([TO_PM], STANDING, ROSTER, { run: herdr.run, sleep: noWait, record: () => {} });
+  const got = deliver([TO_PM], { agents: STANDING, roster: ROSTER }, { run: herdr.run, sleep: noWait, record: () => {} });
   assert.equal(herdr.typedOrder(), true);
   assert.deepEqual(got.refused, [], "one order, one status: delivered, so not also UNDELIVERED");
   assert.equal(got.sent.length, 1);
@@ -179,8 +178,8 @@ test("no outcome above says 'delivered anyway': the phrase claimed a delivery no
   const lines = [
     ...spawnInto(pane({ promptStartsTurn: false })).got.refused,
     ...spawnInto(pane({ promptStartsTurn: true })).got.sent,
-    ...deliver([TO_PM], STANDING, ROSTER, { run: refusingClear("agent_not_found").run, sleep: noWait }).refused,
-    ...deliver([TO_PM], STANDING, ROSTER, { run: refusingClear("agent_blocked").run, sleep: noWait }).sent,
+    ...deliver([TO_PM], { agents: STANDING, roster: ROSTER }, { run: refusingClear("agent_not_found").run, sleep: noWait }).refused,
+    ...deliver([TO_PM], { agents: STANDING, roster: ROSTER }, { run: refusingClear("agent_blocked").run, sleep: noWait }).sent,
   ];
   assert.ok(lines.length >= 4, "the positive control: the loop above read four outcomes");
   for (const line of lines) assert.doesNotMatch(line, /delivered anyway/);

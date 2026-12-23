@@ -81,7 +81,7 @@ type HandoffsTick = ReturnType<typeof deliverHandoffsNow>;
 type RoutedTick = Awaited<ReturnType<typeof routeTick>>;
 type ReadyTick = Awaited<ReturnType<typeof readyOrders>>;
 type ReviewerTick = ReturnType<typeof reviewerTokensOf>;
-type DeliverOptions = NonNullable<Parameters<typeof deliver>[3]>;
+type DeliverOptions = NonNullable<Parameters<typeof deliver>[2]>;
 type TickWiring = { paths: TickPaths; gate: GateTick; handoffs: HandoffsTick; routed: RoutedTick; ready: ReadyTick; reviewer: ReviewerTick; };
 
 function startTick(argv: string[]) {
@@ -135,7 +135,7 @@ function deliverHandoffsNow({ paths, agents, queued, gate }: { paths: TickPaths;
 }
 
 async function routeTick({ paths, digestFile, fyis, withStalls, ordersCount }: { paths: TickPaths; digestFile: string; fyis: QueuedTick["fyis"]; withStalls: WithStalls; ordersCount: number; }) {
-  const delivered = readLedger(paths.ledgerPath, readFileSync, Date.now(), new Set(JUDGMENT_CAUSES));
+  const delivered = readLedger(paths.ledgerPath, { read: readFileSync, now: Date.now(), judgment: new Set(JUDGMENT_CAUSES) });
   const voided = recentlyVoidedKeys(paths.ledgerPath, Date.now() - WAKE_TTL_MS);
   mkdirSync(dirname(paths.ledgerPath), { recursive: true });
   const routed = await routedTodo({
@@ -169,7 +169,7 @@ async function servedOrdersOf({ paths, ready, host, accountPause }: { paths: Tic
 
 function deliverAndFinish(base: Omit<TickWiring, "reviewer">): void {
   const wiring: TickWiring = { ...base, reviewer: reviewerTokensOf(base.paths.ledgerPath) };
-  const { sent, refused: gateRefused, stuck, outaged, settled, tokenFailures } = deliver(wiring.ready.ready, wiring.handoffs.free, wiring.paths.roster, {
+  const { sent, refused: gateRefused, stuck, outaged, settled, tokenFailures } = deliver(wiring.ready.ready, { agents: wiring.handoffs.free, roster: wiring.paths.roster }, {
     ...deliveryTools(wiring), ...deliverySpawning(wiring), ...deliveryRuntime(), ...deliveryClaims(wiring),
   });
   for (const why of tokenFailures) process.stderr.write(`wake: ${why}\n`);
@@ -234,9 +234,9 @@ function deliveryRecorder({ ledgerPath, queuePath, digestFile, rides, digestRide
   ledgerPath: string; queuePath: string; digestFile: string;
   rides: Awaited<ReturnType<typeof routedTodo>>["rides"]; digestRides: Awaited<ReturnType<typeof routedTodo>>["digestRides"];
 }) {
-  return (key: string, recipient?: string, { noClear = false }: { noClear?: boolean; } = {}, at: number = Date.now()) => {
-    writeFileSync(ledgerPath, ledgerLine(at, key, recipient, { noClear }), { flag: "a" });
-    retireRiddenFyis(rides.get(key), recipient, queuePath);
+  return (key: string, { recipient, noClear = false, at = Date.now() }: { recipient?: string; noClear?: boolean; at?: number; } = {}) => {
+    writeFileSync(ledgerPath, ledgerLine(at, key, { recipient, noClear }), { flag: "a" });
+    retireRiddenFyis(rides.get(key), recipient, { queuePath });
     if (recipient === undefined) {
       settleRidden(key, digestRides.get(key), { digestPath: digestFile, ledgerAppend: (causeKey) => writeFileSync(ledgerPath, ledgerLine(at, causeKey), { flag: "a" }) });
     }
@@ -347,7 +347,7 @@ function reportWoken(handed: ReturnType<typeof deliverHandoffs>, sent: string[],
 
 function escalateStuckCauses(stuck: string[], ledgerPath: string, unavailable: (label: string) => string | null): void {
   for (const line of stuck) process.stderr.write(`STUCK ${line}\n`);
-  escalateStuck(stuck, undefined, undefined, escalationMemory(ledgerPath, unavailable));
+  escalateStuck(stuck, undefined, { ...escalationMemory(ledgerPath, unavailable) });
 }
 
 function exitIfStuck(stuck: string[]): void {

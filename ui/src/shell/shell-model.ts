@@ -175,10 +175,11 @@ export function ticketsInScope(tickets: readonly TicketView[], config: ConfigVie
  * names (`/api/parents`). On an instance that names no viewer there is no scope to be outside of. PURE.
  * @param all every ticket read.
  * @param parents the parents the instance names for the listed tickets.
- * @param config the instance's config, or null until it is read.
- * @param scope the Assignee scope shown.
+ * @param options the instance's config, or null until it is read, and the Assignee scope shown.
+ * @param options.config the instance's config, or null until it is read.
+ * @param options.scope the Assignee scope shown.
  */
-export function contextParentsOf(all: readonly TicketView[], parents: readonly Ticket[], config: ConfigView | null, scope: string): TicketView[] {
+export function contextParentsOf(all: readonly TicketView[], parents: readonly Ticket[], { config, scope }: { config: ConfigView | null; scope: string }): TicketView[] {
   const outside = config === null || config.viewer === undefined ? [] : all.filter((ticket) => !inScope(ticket, scope, config.viewer));
   return [...outside, ...parents];
 }
@@ -258,10 +259,11 @@ export function pickedProject(names: readonly string[] | null, remembered: strin
  * tickets are in the scope shown once it has been read, and no count before. PURE.
  * @param names the projects the tracker lists.
  * @param shown the tickets in the scope shown.
- * @param mine how many of the person's own tickets are listed.
- * @param read the reads made on demand so far.
+ * @param options how many of the person's own tickets are listed, and the reads made on demand so far.
+ * @param options.mine how many of the person's own tickets are listed.
+ * @param options.read the reads made on demand so far.
  */
-export function pickerEntries(names: readonly string[], shown: readonly TicketView[], mine: number, read: ReadonlySet<string>): [string, number | null][] {
+export function pickerEntries(names: readonly string[], shown: readonly TicketView[], { mine, read }: { mine: number; read: ReadonlySet<string> }): [string, number | null][] {
   return [[MY_TICKETS, mine], ...names.map((name): [string, number | null] => [name, read.has(projectRead(name)) ? shown.filter((ticket) => ticket.project === name).length : null])];
 }
 

@@ -24,7 +24,7 @@ afterAll(async () => {
 
 describe("notifications", () => {
   it("fill the screen at 390px, with 44px clear buttons and ticket rows, and a Close button", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "notifications");
+    const { page, context } = await openScreen(browser, site.origin, { name: "notifications" });
     const panel = page.getByRole("dialog", { name: "Notifications" });
     await expectFullScreen(panel);
     const clears = await panel.locator(".notification-clear").evaluateAll((buttons) => buttons.map((button) => [Math.round(button.getBoundingClientRect().width), Math.round(button.getBoundingClientRect().height)]));
@@ -39,7 +39,7 @@ describe("notifications", () => {
   });
 
   it("open a 420px panel under the top bar, at its right, at 820px", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "notifications", TABLET);
+    const { page, context } = await openScreen(browser, site.origin, { name: "notifications", size: TABLET });
     const box = await boxOf(page.getByRole("dialog", { name: "Notifications" }));
     expect([box.width, box.y, box.x + box.width]).toEqual([NOTIFICATIONS_WIDTH, NOTIFICATIONS_TOP, TABLET.width - NOTIFICATIONS_INSET]);
     expect(await drawn(page.getByRole("button", { name: "Close notifications" }))).toBe(false);
@@ -49,7 +49,7 @@ describe("notifications", () => {
 
 describe("the search palette at 390px on a touch screen", () => {
   it("fills the screen, reads Close for Esc, leaves out the footer of keys, and keeps the arrow keys, Enter and Shift+Enter", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "search");
+    const { page, context } = await openScreen(browser, site.origin, { name: "search" });
     const palette = page.getByRole("dialog", { name: "Search tickets" });
     await expectFullScreen(palette);
     expect(await palette.getByRole("button", { name: "Close search" }).innerText()).toBe("Close");
@@ -75,7 +75,7 @@ describe("the search palette at 390px on a touch screen", () => {
 describe("New ticket", () => {
   it("is a full-screen sheet at 390px: a body longer than the screen scrolls over a footer pinned to the bottom, Cancel and Write ticket as wide, the cards stacked", async () => {
     const short = { width: PHONE.width, height: 560 };
-    const { page, context } = await openScreen(browser, site.origin, "new-ticket", short);
+    const { page, context } = await openScreen(browser, site.origin, { name: "new-ticket", size: short });
     const dialog = page.getByRole("dialog", { name: "New ticket" });
     const box = await boxOf(dialog);
     expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, short.width, short.height]);
@@ -100,7 +100,7 @@ describe("New ticket", () => {
   });
 
   it("is a centred modal 32px from the screen's edges at 820px", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "new-ticket", TABLET);
+    const { page, context } = await openScreen(browser, site.origin, { name: "new-ticket", size: TABLET });
     const box = await boxOf(page.getByRole("dialog", { name: "New ticket" }));
     expect([box.x, TABLET.width - (box.x + box.width)]).toEqual([MODAL_EDGE, MODAL_EDGE]);
     expect(box.y).toBeGreaterThanOrEqual(MODAL_EDGE);
@@ -130,7 +130,7 @@ describe("Runs and a run's detail at 390px", () => {
   });
 
   it("draws a run's detail with 44px buttons and its properties full width beneath", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "run-detail");
+    const { page, context } = await openScreen(browser, site.origin, { name: "run-detail" });
     const buttons = await page.locator(".run-buttons button").evaluateAll((all) => all.map((button) => Math.round(button.getBoundingClientRect().height)));
     expect(buttons.length).toBeGreaterThan(0);
     for (const height of buttons) expect(height).toBe(HIT_TARGET);
@@ -144,7 +144,7 @@ describe("Runs and a run's detail at 390px", () => {
 
 describe("Settings at 390px", () => {
   it("draws the sections as a sticky strip of pills, 36px with a 44px tap, and its inputs, selects and buttons 44px", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "settings");
+    const { page, context } = await openScreen(browser, site.origin, { name: "settings" });
     const strip = page.getByRole("navigation", { name: "Settings sections" });
     expect(await strip.getByRole("link").allTextContents()).toEqual(["Models", "Workers", "Machine", "Plugins"]);
     expect((await boxOf(strip)).y).toBe(TOP_BAR);
@@ -159,7 +159,7 @@ describe("Settings at 390px", () => {
   });
 
   it("stands the unsaved-changes bar over the tab bar, and opens Review changes as a full-width bottom sheet", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "settings");
+    const { page, context } = await openScreen(browser, site.origin, { name: "settings" });
     await page.getByLabel("tickets.writer.model", { exact: true }).fill("sonnet");
     const bar = page.getByRole("region", { name: "Unsaved changes" });
     await bar.waitFor();
@@ -172,7 +172,7 @@ describe("Settings at 390px", () => {
   });
 
   it("opens Uninstall's confirm on Plugins as a full-width bottom sheet", async () => {
-    const { page, context } = await openScreen(browser, site.origin, "plugins");
+    const { page, context } = await openScreen(browser, site.origin, { name: "plugins" });
     await page.getByRole("button", { name: /^Publisher/ }).click();
     await page.getByRole("button", { name: "Uninstall slack" }).click();
     await expectBottomSheet(page.getByRole("dialog", { name: "Uninstall slack?" }));

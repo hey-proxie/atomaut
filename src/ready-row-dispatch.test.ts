@@ -15,8 +15,8 @@ import { splitRefusals } from "./wake/merge-queue-wait.ts";
 import { spareLabelForRow } from "./wake/pull-request-spawn-orders.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 
-type DeliverArgs = { orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]; roster: Parameters<typeof settlingDeliver>[2]; deps?: Parameters<typeof settlingDeliver>[3] };
-const deliver = ({ orders, agents, roster, deps }: DeliverArgs) => settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
+type DeliverArgs = { orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"]; roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps?: Parameters<typeof settlingDeliver>[2] };
+const deliver = ({ orders, agents, roster, deps }: DeliverArgs) => settlingDeliver(orders, { agents, roster }, { ...deps, sleep: () => {} });
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 
 const orderFor = (row: number, extra: Record<string, unknown> = {}) => ({

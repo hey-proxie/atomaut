@@ -352,9 +352,9 @@ test("HEY-138: the board's server sends file_ticket's repo and the move to the b
   const owner = await serveFakeBoard({ "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9" } }, key);
   const { api, tracker, removed } = servedBoard();
   await withConnectionTo(owner.port, key, async () => {
-    assert.deepEqual(await api("POST", "/api/tracker/tickets", { title: "t", description: "d", repo: "agent-org", confirm: true }),
+    assert.deepEqual(await api("POST", "/api/tracker/tickets", { body: { title: "t", description: "d", repo: "agent-org", confirm: true } }),
       [200, { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut", movedTo: MOVED_TO }]);
-    const [status, answer] = await api("POST", "/api/tracker/X-1/move", { confirm: true });
+    const [status, answer] = await api("POST", "/api/tracker/X-1/move", { body: { confirm: true } });
     assert.deepEqual([status, (answer as { done: string[] }).done], [200, DONE]);
   }).finally(owner.close);
   assert.deepEqual(owner.calls.map(({ path, body }) => `${path} ${String(body?.title)}`), ["/api/tracker/tickets t", "/api/tracker/tickets Fix the red test"]);
@@ -367,9 +367,9 @@ test("HEY-318: the board's server keeps an unfinished move in its state director
   const owner = await serveFakeBoard({ "POST /api/tracker/tickets": { key: "B-9", url: "https://tracker.example.invalid/B-9" } }, key);
   const { api, removed, dir } = servedBoard(PARKED);
   await withConnectionTo(owner.port, key, async () => {
-    await api("POST", "/api/tracker/X-1/move", { confirm: true, repo: MOVED_TO, state: "Moved away" });
+    await api("POST", "/api/tracker/X-1/move", { body: { confirm: true, repo: MOVED_TO, state: "Moved away" } });
     assert.match(readFileSync(join(dir, "moved-tickets.json"), "utf8"), /"B-9"/);
-    const [status, answer] = await api("POST", "/api/tracker/X-1/move", { confirm: true });
+    const [status, answer] = await api("POST", "/api/tracker/X-1/move", { body: { confirm: true } });
     assert.deepEqual([status, (answer as { done: string[] }).done], [200, DONE]);
   }).finally(owner.close);
   assert.deepEqual(removed, ["dismissed X-1"]);

@@ -119,7 +119,7 @@ async function mergeMoved({ ctx, entry, found, record, head, worktree }: { ctx: 
   const round = recordMergeOutcome({ ctx, entry, found, head, current, result });
   if (result.ok) return;
   if (result.conflict === undefined) return sayMergeRefused(key, found, result.reason);
-  if (round.roundable) startStackConflictRound(ctx, key, conflictFeedback(round.urls, found, { files: result.conflict, generated: generatedOf(ctx, found.repo) }), round.conflictOn);
+  if (round.roundable) startStackConflictRound(ctx, key, { feedback: conflictFeedback(round.urls, found, { files: result.conflict, generated: generatedOf(ctx, found.repo) }), on: round.conflictOn });
 }
 
 function sayMergeRefused(key: string, found: StackBaseRecord, reason: string): void {

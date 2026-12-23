@@ -23,6 +23,6 @@ process.on("SIGTERM", () => process.exit(143));
 board.store.set(board.store.get());
 if (mode === "answered") board.queueTickets([ticketOf("NBF-2")], { model: "opus", effort: "high" }, { plan: false });
 board.store.set(withFields(board.store.get(), "NBF-1", { trackerState: "completed" }));
-if (mode === "answered") await board.api("POST", "/api/no-such-route", {});
+if (mode === "answered") await board.api("POST", "/api/no-such-route", { body: {} });
 process.stdout.write(`${mode}\n`);
 setInterval(() => undefined, 1_000);

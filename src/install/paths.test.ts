@@ -47,10 +47,10 @@ test("the instance unit's ATOMAUT_HOST is read back exactly as service.ts wrote 
 
 test("a ticket:* program is handed the resolved host file when ATOMAUT_HOST is unset, and no other program is", () => {
   const resolve = () => "/srv/pointer.json";
-  assert.equal(programEnv("ticket:remote-info", {}, resolve).ATOMAUT_HOST, "/srv/pointer.json");
-  assert.equal(programEnv("ticket:serve", { ATOMAUT_HOST: "" }, resolve).ATOMAUT_HOST, "/srv/pointer.json");
-  assert.equal(programEnv("ticket:serve", { ATOMAUT_HOST: "/srv/env.json" }, resolve).ATOMAUT_HOST, "/srv/env.json");
-  assert.equal(programEnv("row-claim", {}, resolve).ATOMAUT_HOST, undefined, "a project command resolves its project from that variable");
+  assert.equal(programEnv("ticket:remote-info", {}, { hostFile: resolve }).ATOMAUT_HOST, "/srv/pointer.json");
+  assert.equal(programEnv("ticket:serve", { ATOMAUT_HOST: "" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/pointer.json");
+  assert.equal(programEnv("ticket:serve", { ATOMAUT_HOST: "/srv/env.json" }, { hostFile: resolve }).ATOMAUT_HOST, "/srv/env.json");
+  assert.equal(programEnv("row-claim", {}, { hostFile: resolve }).ATOMAUT_HOST, undefined, "a project command resolves its project from that variable");
 });
 
 const BIN = join(dirname(fileURLToPath(import.meta.url)), "..", "bin.ts");
@@ -88,9 +88,9 @@ test("a ticket:* program gets the workers' GH_CONFIG_DIR the host file declares,
   assert.equal(hostGhConfigDir(JSON.stringify({ tickets: { providers: { codeHost: { provider: "github", gh: { workers: "/home/agent/workers" } } } } })), "/home/agent/workers/gh",
     "the workers' account is read where doctor --fix moved gh to (A11-144)");
   const read = (path: string) => (path === "/srv/h.json" ? hostGhConfigDir(host) : null);
-  assert.equal(programEnv("ticket:review", {}, () => "/srv/h.json", read).GH_CONFIG_DIR, "/home/agent/workers/gh");
-  assert.equal(programEnv("ticket:review", { ATOMAUT_HOST: "/srv/h.json", GH_CONFIG_DIR: "/mine/gh" }, () => "/x", read).GH_CONFIG_DIR, "/mine/gh");
-  assert.equal(programEnv("pr:open", {}, () => "/srv/h.json", read).GH_CONFIG_DIR, undefined);
+  assert.equal(programEnv("ticket:review", {}, { hostFile: () => "/srv/h.json", ghConfigDir: read }).GH_CONFIG_DIR, "/home/agent/workers/gh");
+  assert.equal(programEnv("ticket:review", { ATOMAUT_HOST: "/srv/h.json", GH_CONFIG_DIR: "/mine/gh" }, { hostFile: () => "/x", ghConfigDir: read }).GH_CONFIG_DIR, "/mine/gh");
+  assert.equal(programEnv("pr:open", {}, { hostFile: () => "/srv/h.json", ghConfigDir: read }).GH_CONFIG_DIR, undefined);
 });
 
 test("the instance unit carries the host file's GH_CONFIG_DIR, and none when neither the host file nor the caller names one", () => {

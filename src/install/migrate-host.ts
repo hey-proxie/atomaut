@@ -71,7 +71,7 @@ async function differences(before: string, after: string, catalog: Catalog): Pro
  */
 function settingsOf(text: string, catalog: Catalog): string {
   try {
-    const flat = withoutKeys(parseTicketSettings(JSON.parse(text), undefined, undefined, catalog), "providers");
+    const flat = withoutKeys(parseTicketSettings(JSON.parse(text), { home: undefined, machine: undefined, catalog }), "providers");
     return canonicalJson({ ...flat, connectors: [...flat.connectors].sort() });
   } catch (err) {
     return `refused: ${(err as Error).message}`;
@@ -239,12 +239,13 @@ export function describeMoves(moves: readonly AliasRead[]): string[] {
  * The host file keeps its mode. `writeFile` is injected, so a test writes nothing.
  * @param path the host file's path
  * @param before the host file's text before the move, kept as the backup
- * @param after the migrated text the host file is replaced with
- * @param mode the file mode the host file keeps
- * @param now the time the backup's name is stamped with
- * @param write writes a file with its mode; `writeAtomic` by default
+ * @param options the migrated text, the mode, the time and the writer
+ * @param options.after the migrated text the host file is replaced with
+ * @param options.mode the file mode the host file keeps
+ * @param options.now the time the backup's name is stamped with
+ * @param options.write writes a file with its mode; `writeAtomic` by default
  */
-export function writeHostFix(path: string, before: string, after: string, mode: number, now: Date, write: typeof writeAtomic = writeAtomic): string {
+export function writeHostFix(path: string, before: string, { after, mode, now, write = writeAtomic }: { after: string; mode: number; now: Date; write?: typeof writeAtomic }): string {
   const stamp = now.toISOString().replace(/[:.]/g, "-");
   const backup = `${path}.before-providers-${stamp}`;
   write(backup, before, 0o600);

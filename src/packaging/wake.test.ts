@@ -78,17 +78,17 @@ test("a causeKey repeated WITHIN one tick wakes once, not twice", () => {
 
 test("a missing ledger is an empty ledger; an unreadable one is NOT", () => {
   const enoent = Object.assign(new Error("nope"), { code: "ENOENT" });
-  assert.deepEqual(readLedger("/nonexistent", () => { throw enoent; }), new Set());
+  assert.deepEqual(readLedger("/nonexistent", { read: () => { throw enoent; } }), new Set());
   const eacces = Object.assign(new Error("denied"), { code: "EACCES" });
-  assert.throws(() => readLedger("/unreadable", () => { throw eacces; }), /denied/,
+  assert.throws(() => readLedger("/unreadable", { read: () => { throw eacces; } }), /denied/,
     "a ledger that cannot be read must not read as 'nothing has been delivered' -- that re-wakes everything");
 });
 
 test("readLedger ignores blank lines rather than storing an empty causeKey", () => {
   const now = Date.now();
   const raw = `${now}\ta\n\n  \n${now}\tb\n`;
-  assert.deepEqual(readLedger("x", () => raw), new Set(["a", "b"]));
-  assert.deepEqual(readLedger("x", () => `${now}\t\n`), new Set(),
+  assert.deepEqual(readLedger("x", { read: () => raw }), new Set(["a", "b"]));
+  assert.deepEqual(readLedger("x", { read: () => `${now}\t\n` }), new Set(),
     "a timestamp with no key is malformed, not an empty causeKey");
 });
 
@@ -109,10 +109,7 @@ test("readAgents: herdr not answering is null, and an empty org is [] -- they ar
 test("deliver sends the prompt to the routed agent and records only what herdr accepted", () => {
   const calls: string[][] = [];
   const recorded: string[] = [];
-  const { sent, refused } = deliver(
-    [{ session: "reviewer", causeKey: "k1", prompt: "review pr 7" }],
-    agents({ reviewer: "idle" }), ROSTER,
-    { run: (args: string[]) => { calls.push(args); return ""; }, record: (k: string) => recorded.push(k) });
+  const { sent, refused } = deliver([{ session: "reviewer", causeKey: "k1", prompt: "review pr 7" }], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run: (args: string[]) => { calls.push(args); return ""; }, record: (k: string) => recorded.push(k) });
   assert.deepEqual(refused, []);
   assert.deepEqual(sent, ["reviewer <- k1"]);
   assert.deepEqual(recorded, ["k1"]);
@@ -128,10 +125,7 @@ test("deliver sends the prompt to the routed agent and records only what herdr a
 
 test("a prompt herdr REFUSES is not recorded, so the next tick retries it", () => {
   const recorded: string[] = [];
-  const { sent, refused } = deliver(
-    [{ session: "reviewer", causeKey: "k1", prompt: "p" }],
-    agents({ reviewer: "idle" }), ROSTER,
-    { run: () => { throw new Error("agent_blocked"); }, record: (k: string) => recorded.push(k) });
+  const { sent, refused } = deliver([{ session: "reviewer", causeKey: "k1", prompt: "p" }], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run: () => { throw new Error("agent_blocked"); }, record: (k: string) => recorded.push(k) });
   assert.deepEqual(sent, []);
   assert.deepEqual(recorded, [], "recording a wake that never landed loses it for good");
   assert.ok(refused.some((r: string) => /k1: herdr refused the prompt to "reviewer" \(agent_blocked/.test(r)),
@@ -139,11 +133,8 @@ test("a prompt herdr REFUSES is not recorded, so the next tick retries it", () =
 });
 
 test("an agent woken THIS tick is working, so a second order goes to the next engineer", () => {
-  const { sent, refused } = deliver(
-    [{ session: "engineers", causeKey: "k1", prompt: "row 1" },
-     { session: "engineers", causeKey: "k2", prompt: "row 2" }],
-    agents({ "worker-capture": "idle", "worker-judge": "idle", "worker-tooling": "working" }), ROSTER,
-    { run: () => "", record: () => {} });
+  const { sent, refused } = deliver([{ session: "engineers", causeKey: "k1", prompt: "row 1" },
+     { session: "engineers", causeKey: "k2", prompt: "row 2" }], { agents: agents({ "worker-capture": "idle", "worker-judge": "idle", "worker-tooling": "working" }), roster: ROSTER }, { run: () => "", record: () => {} });
   assert.deepEqual(refused, []);
   assert.deepEqual(sent, ["worker-capture <- k1", "worker-judge <- k2"],
     "the second order must not be typed into the terminal of an agent woken a moment earlier");
@@ -151,8 +142,7 @@ test("an agent woken THIS tick is working, so a second order goes to the next en
 
 test("deliver never mutates the agent list it was handed", () => {
   const live = agents({ reviewer: "idle" });
-  deliver([{ session: "reviewer", causeKey: "k", prompt: "p" }], live, ROSTER,
-    { run: () => "", record: () => {} });
+  deliver([{ session: "reviewer", causeKey: "k", prompt: "p" }], { agents: live, roster: ROSTER }, { run: () => "", record: () => {} });
   assert.deepEqual(live, [{ label: "reviewer", status: "idle" }]);
 });
 

@@ -80,8 +80,7 @@ function reviewerAtFirstHead(pr: number, co: ReturnType<typeof fakeCheckout>) {
   const sent: string[][] = [];
   const pane = startedPanes();
   const out = deliver([{ session: `reviewer-${pr}`, cause: "draft-awaiting-verdict",
-    causeKey: `reviewer-${pr}/draft-awaiting-verdict/pr-${pr}/abc12345`, prompt: `Draft #${pr} is green.`, trust: INSIDE }],
-    agents({}), [], { run: (args) => { sent.push(args); return pane(args) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
+    causeKey: `reviewer-${pr}/draft-awaiting-verdict/pr-${pr}/abc12345`, prompt: `Draft #${pr} is green.`, trust: INSIDE }], { agents: agents({}), roster: [] }, { run: (args) => { sent.push(args); return pane(args) ?? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" },
       workspace: { workspace_id: "wB" } } }); }, checkout: co.seams, reviewerEnv: {}, registerReviewer: () => {} });
   assert.equal(out.refused.length, 0, out.refused.join(";"));
   assert.equal(treeOf(co, pr), headOf(pr, 1), "the spawn is the one path that already pointed the tree");
@@ -100,8 +99,7 @@ test("#2771 (1a): a tick-delivered order about an ALREADY-LIVE reviewer's own pu
 function assertRepointsOnPush(co: ReturnType<typeof fakeCheckout>, prompts: string[], push: number) {
   co.push(2754);
   const out = deliver([{ session: "reviewer-2754", cause: "pr-checks-failing", causeKey: `reviewer-2754/pr-checks-failing/pr-2754/push${push}`,
-    prompt: "Re-review at the new head.", trust: INSIDE }], agents({ "reviewer-2754": "idle" }), [],
-    { run: (args) => { prompts.push(args[args.length - 1]); return "{}"; }, checkout: co.seams });
+    prompt: "Re-review at the new head.", trust: INSIDE }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: (args) => { prompts.push(args[args.length - 1]); return "{}"; }, checkout: co.seams });
   assert.deepEqual(out.refused, []);
   assert.equal(treeOf(co, 2754), headOf(2754, push), `after push ${push} the tree is at that head, not the first`);
 }
@@ -170,7 +168,7 @@ test("#2771 (2): NEGATIVE CONTROL -- an order for another pull request's reviewe
   const co = checkoutAtFirstHead(2754);
   const before = co.events.length;
   const out = deliver([{ session: "reviewer-2754", cause: "draft-awaiting-verdict", causeKey: "reviewer-2754/draft-awaiting-verdict/pr-2755/abc12345",
-    prompt: "wrong PR" }], agents({ "reviewer-2754": "idle" }), [], { run: () => "{}", checkout: co.seams });
+    prompt: "wrong PR" }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: () => "{}", checkout: co.seams });
   assert.equal(out.refused.length, 1);
   assert.deepEqual(repointedForReviewer({ session: "ceo", prompt: "p" }, co.seams), { prompt: "p" });
   assert.deepEqual(repointedForReviewer({ session: "reviewer-undeclared-9", prompt: "p" }, co.seams), { prompt: "p" });

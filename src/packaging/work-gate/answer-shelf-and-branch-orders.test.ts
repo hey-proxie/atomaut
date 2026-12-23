@@ -172,7 +172,7 @@ test("#3010: a branch an OPEN PR is on gets the order that names the PR and --ad
   assert.ok(mine[0].prompt.includes("OPEN pull request #2987"), "it names the PR");
   assert.ok(mine[0].prompt.includes(`--branch=${BRANCH_2000}`) && mine[0].prompt.includes("--adopt=worker-2000"),
     "it names --adopt, the one route that resumes the tree, with the holder off the PR's session label");
-  assert.notEqual(mine[0].causeKey, rowBranchOrders(rows, branches)[0].causeKey,
+  assert.notEqual(mine[0].causeKey, rowBranchOrders(rows, { rowBranches: branches })[0].causeKey,
     "the PR is in the key, so an order already spent for the bare branch does not suppress this one");
 });
 
@@ -183,12 +183,12 @@ test("#3010: POSITIVE CONTROL -- a branch with NO open PR (or one on another bra
   for (const prs of [[], [elsewhere]]) assertStillNamesTheExits(rows, branches, prs);
 });
 
-function assertStillNamesTheExits(rows: Parameters<typeof rowBranchOrders>[0], branches: Parameters<typeof rowBranchOrders>[1],
-  prs: Parameters<typeof rowBranchOrders>[2]) {
-  const [order] = rowBranchOrders(rows, branches, prs);
+function assertStillNamesTheExits(rows: Parameters<typeof rowBranchOrders>[0], branches: NonNullable<Parameters<typeof rowBranchOrders>[1]>["rowBranches"],
+  prs: NonNullable<Parameters<typeof rowBranchOrders>[1]>["openPrs"]) {
+  const [order] = rowBranchOrders(rows, { rowBranches: branches, openPrs: prs });
   assert.ok(/open its pull request/.test(order.prompt), "the three exits are still named");
   assert.ok(!order.prompt.includes("--adopt"), "and --adopt is not");
-  assert.equal(order.causeKey, rowBranchOrders(rows, branches)[0].causeKey, "the key is #2031's");
+  assert.equal(order.causeKey, rowBranchOrders(rows, { rowBranches: branches })[0].causeKey, "the key is #2031's");
 }
 
 test("#2031: the withheld row is SHELVED with its reason, never silently dropped", () => {
@@ -250,23 +250,23 @@ test("#2031: a refused listing is `null`, and the gate then behaves exactly as i
       ["ready-row-unclaimed"],
       "not asked and refused are the same thing here: no cause invented, and no row withheld");
   }
-  assert.deepEqual(rowBranchOrders(rows, null), [], "and the emitter says nothing on its own");
+  assert.deepEqual(rowBranchOrders(rows, { rowBranches: null }), [], "and the emitter says nothing on its own");
 });
 
 test("#2031: a CLAIMED row is not this cause's business -- `claimed-row-amended` speaks to a holder", () => {
   const branches = [{ branch: BRANCH_2000, head: SHA_2000, row: 2000 }];
   const claimed = readyRow(2000, { labels: [{ name: "ready" }, { name: "in-progress" },
     { name: "session:worker-capture" }] });
-  assert.deepEqual(rowBranchOrders([claimed], branches), [],
+  assert.deepEqual(rowBranchOrders([claimed], { rowBranches: branches }), [],
     "a row somebody holds is not offered as a fresh start either, so there is nothing to withhold");
   const sessionOnly = readyRow(2000, { labels: [{ name: "ready" }, { name: "session:worker-capture" }] });
-  assert.deepEqual(rowBranchOrders([sessionOnly], branches), [],
+  assert.deepEqual(rowBranchOrders([sessionOnly], { rowBranches: branches }), [],
     "`session:` is the label the done-when names, and it holds on its own");
 });
 
 test("#2031: the order is keyed on the SHA, so a push is a new question and a re-read is not", () => {
   const rows = [readyRow(2000)];
-  const at = (head: string) => rowBranchOrders(rows, [{ branch: BRANCH_2000, head, row: 2000 }])[0];
+  const at = (head: string) => rowBranchOrders(rows, { rowBranches: [{ branch: BRANCH_2000, head, row: 2000 }] })[0];
   const first = at(SHA_2000);
   assert.equal(first.causeKey, at(SHA_2000).causeKey,
     "an unchanged branch mints the identical key on every tick and the wake ledger drops it -- this is "
@@ -278,15 +278,15 @@ test("#2031: the order is keyed on the SHA, so a push is a new question and a re
 
 test("#2031: it routes to the lane owner, else `product-manager` -- never to the engineer pool", () => {
   const branches = [{ branch: BRANCH_2000, head: SHA_2000, row: 2000 }];
-  assert.equal(rowBranchOrders([readyRow(2000)], branches)[0].session, "product-manager");
+  assert.equal(rowBranchOrders([readyRow(2000)], { rowBranches: branches })[0].session, "product-manager");
   const laned = readyRow(2000, { labels: [{ name: "ready" }, { name: "lane:ceo" }] });
-  assert.equal(rowBranchOrders([laned], branches)[0].session, "ceo",
+  assert.equal(rowBranchOrders([laned], { rowBranches: branches })[0].session, "ceo",
     "a laned row's owner is the one who can act on it");
 });
 
 test("#2031: a branch whose trailing number is a COINCIDENCE is named as one, not asserted as work", () => {
   const order = rowBranchOrders([readyRow(2000)],
-    [{ branch: "release-v1-2000", head: SHA_2000, row: 2000 }])[0];
+    { rowBranches: [{ branch: "release-v1-2000", head: SHA_2000, row: 2000 }] })[0];
   assert.ok(order.prompt.includes("NOT a claim that the work is finished"),
     "it must never assert the row is done -- #2031's own 'what this will NOT fix'");
   for (const exit of ["FINISHED", "ABANDONED", "COINCIDENCE"]) {

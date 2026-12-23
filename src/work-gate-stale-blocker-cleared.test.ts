@@ -27,7 +27,7 @@ const KEY = "worker-3390/blocker-cleared/row-3390/3384";
 
 type Comment = { body: string; createdAt: string; author: { login: string } };
 type Pr = { number: number; headRefName: string; title?: string; createdAt?: string; mergedAt?: string; labels?: { name: string }[]; repoKey?: string };
-type Facts = Parameters<typeof blockerClearedReading>[3] extends infer R ? (R extends { claimFacts?: infer F } ? F : never) : never;
+type Facts = Parameters<typeof blockerClearedReading>[1] extends infer R ? (R extends { claimFacts?: infer F } ? F : never) : never;
 
 const heldRow = () => ({ number: ROW, title: "a row", body: "", labels: [{ name: "in-progress" }, { name: `session:${SESSION}` }],
   blockedBy: { nodes: [{ number: 3384, state: "CLOSED" }] } });
@@ -72,7 +72,7 @@ function read({ claimed = oct4At("10:30:00"), comments, openElsewhere = [], merg
     elsewhere: { open: openElsewhere, merged: mergedElsewhere } as never, io, repo: "/home/agent/repos/a11y-witness", now: oct4At("12:00:00"), restartAt: null, agents: null,
     stateDir: "/state", ledger: () => "", log: (line: string) => log.push(line), read: () => ({}), write: () => {},
     onFacts: (f: unknown) => { claimFacts = f as Facts; } });
-  return blockerClearedReading([heldRow()], TODAY, now, { openPrs: [], closings, ...(facts ? { claimFacts } : {}) });
+  return blockerClearedReading([heldRow()], { today: TODAY, nowMs: now, openPrs: [], closings, ...(facts ? { claimFacts } : {}) });
 }
 
 const only = <T,>(items: T[]): T => {
@@ -86,7 +86,7 @@ test("#3451 (5) THE POSITIVE CONTROL: claimed BEFORE the clearing, nothing done 
   assert.equal(order.causeKey, KEY);
   assert.deepEqual(reading.drops, []);
   assert.deepEqual(reading.log, []);
-  assert.deepEqual(reading.orders, blockerClearedOrders([heldRow()], TODAY, oct4At("12:00:00"), { closings: new Map([[3384, CLEARED]]) }),
+  assert.deepEqual(reading.orders, blockerClearedOrders([heldRow()], { today: TODAY, nowMs: oct4At("12:00:00"), closings: new Map([[3384, CLEARED]]) }),
     "the order is byte-for-byte what a caller without the facts gets");
   assert.match(order.prompt, /PICK IT BACK UP; you already hold the claim/);
 });
@@ -148,7 +148,7 @@ test("#3451 (6) EACH REFUSED READ FAILS TOWARD TELLING THE HOLDER: the order is 
     ["a blocker absent from closings", unknownBlocker, /order KEPT -- the closing time of #3384 was not read/],
   ];
   for (const [name, reading, line] of cases) assertOrderKeptWithLog(name, reading, line);
-  const noTick = blockerClearedReading([heldRow()], TODAY, oct4At("12:00:00"), { closings: new Map([[3384, CLEARED]]), claimFacts: null });
+  const noTick = blockerClearedReading([heldRow()], { today: TODAY, nowMs: oct4At("12:00:00"), closings: new Map([[3384, CLEARED]]), claimFacts: null });
   assert.equal(only(noTick.orders).causeKey, KEY, "a tick that read no claim keeps the order");
   assert.match(only(noTick.log), /the claim-stall tick read no claim/);
   assert.equal(read({ claimed: claimedAfter }).orders.length, 0, "CONTROL: with every read made, the first three DO drop");
@@ -245,7 +245,7 @@ function readBounded({ blockers, claimed, closings, now }: { blockers: number[];
   claimStallTick({ rows: [rowOf(blockers)], claimedComments: [{ number: NUMBER, comments: [comment] }], openPrs: [], mergedPrs: [], elsewhere: { open: [], merged: [] } as never, io,
     repo: "/home/agent/repos/a11y-witness", now, restartAt: null, agents: null, stateDir: "/state", ledger: () => "", log: () => {}, read: () => ({}), write: () => {},
     onFacts: (f: unknown) => { claimFacts = f as Facts; } });
-  return blockerClearedReading([rowOf(blockers)], "2026-10-05", now, { openPrs: [], closings, claimFacts });
+  return blockerClearedReading([rowOf(blockers)], { today: "2026-10-05", nowMs: now, openPrs: [], closings, claimFacts });
 }
 
 const T3534 = { blockers: [3509, 3532, 3667], now: oct5At("18:38:49") };
@@ -375,8 +375,8 @@ function populationOf(placement: Placement, { withPr, red = false }: { withPr: b
     typed.push(...tick.map((o) => ({ cause: o.cause, causeKey: o.causeKey })));
   }
   const reading = otherRow
-    ? blockerClearedReading([{ ...popRow(row), repoKey: "agent-org", repo: "a11ign/agent-org" }], TODAY, oct4At("12:00:00"), { openPrs: elsewhereOpen, closings: new Map([[3384, CLEARED]]) })
-    : blockerClearedReading([popRow(row)], TODAY, oct4At("12:00:00"), { openPrs: homeOpen, closings: new Map([[3384, CLEARED]]), claimFacts });
+    ? blockerClearedReading([{ ...popRow(row), repoKey: "agent-org", repo: "a11ign/agent-org" }], { today: TODAY, nowMs: oct4At("12:00:00"), openPrs: elsewhereOpen, closings: new Map([[3384, CLEARED]]) })
+    : blockerClearedReading([popRow(row)], { today: TODAY, nowMs: oct4At("12:00:00"), openPrs: homeOpen, closings: new Map([[3384, CLEARED]]), claimFacts });
   typed.push(...reading.orders.map((o) => ({ cause: "blocker-cleared", causeKey: o.causeKey })));
   return typed;
 }
@@ -405,7 +405,7 @@ const otherRowOf = (number: number) => ({ ...popRow(number), repoKey: "agent-org
  */
 const otherPrOf = (body: string, extra: Record<string, unknown> = {}) => ({ number: 906, headRefName: "agent/x-806", title: "row 806", createdAt: "2026-10-04T10:45:00Z",
   body, labels: [], statusCheckRollup: [], repoKey: "agent-org", repo: "a11ign/agent-org", ...extra });
-const clearedFor = (pr: Record<string, unknown>) => blockerClearedReading([otherRowOf(806)], TODAY, oct4At("12:00:00"), { openPrs: [pr], closings: new Map([[3384, CLEARED]]) }).orders;
+const clearedFor = (pr: Record<string, unknown>) => blockerClearedReading([otherRowOf(806)], { today: TODAY, nowMs: oct4At("12:00:00"), openPrs: [pr], closings: new Map([[3384, CLEARED]]) }).orders;
 
 test("agent-org#1162 an other-tracker row whose open pull request closes it is NOT re-offered, however the reference is written", () => {
   assert.equal(clearedFor(otherPrOf("Closes a11ign/agent-org#806")).length, 0, "the tracker-qualified reference resumes the row");

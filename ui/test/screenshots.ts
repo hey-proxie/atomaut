@@ -40,7 +40,7 @@ export async function captureScreens(browser: Browser, { origin, route, prepare 
 }
 
 async function captureAtScreen(browser: Browser, { origin, route, prepare }: Target, { screen, outDir }: Readonly<{ screen: Size; outDir: string }>): Promise<string> {
-  const { fit, png } = await look(browser, { route, url: `${origin}${route}` }, screen, prepare);
+  const { fit, png } = await look(browser, { route, url: `${origin}${route}` }, { screen, prepare });
   const problem = overflowProblem(fit);
   if (problem !== null) throw new Error(problem);
   const made = pngSize(png);
@@ -56,10 +56,11 @@ async function captureAtScreen(browser: Browser, { origin, route, prepare }: Tar
  * @param page the route and the address to open
  * @param page.route how the route is named in a file and in a failure
  * @param page.url the address that is opened
- * @param screen the width and height of the screen
- * @param prepare what runs on the new context before the page opens, if anything
+ * @param options the width and height of the screen, and what runs on the new context before the page opens
+ * @param options.screen the width and height of the screen
+ * @param options.prepare what runs on the new context before the page opens, if anything
  */
-export async function look(browser: Browser, { route, url }: Page, screen: Size, prepare?: Prepare): Promise<{ fit: Fit; png: Buffer }> {
+export async function look(browser: Browser, { route, url }: Page, { screen, prepare }: { screen: Size; prepare?: Prepare }): Promise<{ fit: Fit; png: Buffer }> {
   const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
   try {
     await prepare?.(context);

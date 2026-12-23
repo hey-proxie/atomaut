@@ -248,13 +248,13 @@ const CAPPED_CAUSES = [
 const bothAtCap = () => new Map(CAPPED_CAUSES.map((o) => [o.causeKey, MAX_DELIVERIES]));
 
 test("#2685 BEFORE: two causes capped for a shared reason still escalate as two, absent an outage reading", () => {
-  const { stuck, outaged } = deliver(CAPPED_CAUSES, [], [], { counts: bothAtCap() });
+  const { stuck, outaged } = deliver(CAPPED_CAUSES, { agents: [], roster: [] }, { counts: bothAtCap() });
   assert.equal(stuck.length, 2, "TODAY's shape: every capped cause is its own stuck entry");
   assert.deepEqual(outaged, [], "nothing here recognises them as sharing one cause");
 
   const world = seedWorld();
   for (const number of [101, 102]) world.rows.set(number, fakeRow(world, number));
-  const labelled = escalateStuck(stuck, noGh, () => {});
+  const labelled = escalateStuck(stuck, noGh, { log: () => {} });
   assert.deepEqual(labelled, [101, 102], "TWO rows labelled answer:ceo for what may be one shared outage");
   assert.deepEqual([...world.rows.values()].map((row) => row.labels), [["answer:ceo"], ["answer:ceo"]]);
 });
@@ -263,13 +263,13 @@ test("#2685 AFTER: work-gate's shared-outage reading collapses the SAME two caus
   const outageNow = sharedReadOutage(refusedReadCount([null, [], null, null]));
   assert.equal(outageNow, true, "three of four reads refused the same tick is GitHub's own outage, not one lane's");
 
-  const { stuck, outaged } = deliver(markOutageReads(CAPPED_CAUSES, { outage: outageNow }), [], [], { counts: bothAtCap() });
+  const { stuck, outaged } = deliver(markOutageReads(CAPPED_CAUSES, { outage: outageNow }), { agents: [], roster: [] }, { counts: bothAtCap() });
   assert.deepEqual(stuck, [], "NEITHER cause reaches escalateStuck's input -- the fix this row is about");
   assert.deepEqual(outaged, CAPPED_CAUSES.map((o) => o.causeKey), "named together, as ONE outage");
 
   const world = seedWorld();
   for (const number of [101, 102]) world.rows.set(number, fakeRow(world, number));
-  const labelled = escalateStuck(stuck, noGh, () => {});
+  const labelled = escalateStuck(stuck, noGh, { log: () => {} });
   assert.deepEqual(labelled, [], "ZERO rows labelled -- collapsed to one outage signal, not two stuck rows");
   assert.deepEqual([...world.rows.values()].map((row) => row.labels), [[], []], "no label was even attempted for either row");
 });

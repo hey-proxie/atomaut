@@ -125,7 +125,7 @@ async function serve(): Promise<void> {
   refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:ui" });
   const loop = startLoopMonitor();
   const settings = readTicketSettings();
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), undefined, ["exposure"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
   const log = (line: string) => process.stderr.write(`ticket:ui: ${line}\n`);
   const board = openBoard({ settings, loop, active, log });
   process.on("exit", () => board.connections.close());

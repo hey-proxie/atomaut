@@ -223,7 +223,7 @@ function writeRowLabels(issueNumber: number, { mySession, extraLabels }: { mySes
 
   const { drained, instance, adoptedBranch, blockedBy, testsFirst } = settings;
   const facts = { issueNumber, mySession, before: gate.before, drained, instance, adoptedBranch, blockedBy, repo, testsFirst };
-  const checked = readWithFirstWaveTogether((together) => preWriteChecks(facts, readsOnce(leakGuarded(together))), claimGh, settings.batch);
+  const checked = readWithFirstWaveTogether((together) => preWriteChecks(facts, readsOnce(leakGuarded(together))), { run: claimGh, batch: settings.batch });
   if (checked.refusal) return checked.refusal;
   return labelAndComplete(issueNumber, { ...settings, ...checked, mySession, extraLabels, repo });
 }

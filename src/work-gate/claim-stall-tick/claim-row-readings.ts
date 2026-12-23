@@ -30,6 +30,17 @@ export type ClaimMoves = { claimedAt: number, comment: number | null, commit: nu
  * built the reason (`skipped`): a row in neither is one this tick did not evaluate at all
  */
 export type ClaimFactsOfTick = { moves: Map<number, ClaimMoves>, skipped: Map<number, string> };
+type ReadClaimsOptions = {
+  held: any[]; byRow: Map<number, any[]>; openPrs: any[]; mergedPrs: any[] | null;
+  elsewhere?: import("../../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; io: import("../../claim-stall/stall-causes-and-claim-readings.ts").HostReads; repo: string; now: number; restart: number | null;
+  agents: { label: string; status: string; }[] | null;
+  before: import("../../claim-stall/stall-causes-and-claim-readings.ts").StallState; log: (line: string) => void; ledger: () => string; declarations: ReturnType<typeof readDeclarations>;
+  key: string; trackerRepo: string; heldBy: Map<string, number>;
+  waitFacts: WaitFacts | null;
+  watching: ReadonlySet<string> | null;
+};
+type ClaimReadings = { readings: { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../../claims/claim-stall.ts").StallOrder[]; };
+type HeldRowsScan = ReadClaimsOptions & { where: string; mention: (row: number) => string; sink: ClaimReadings };
 /**
  * The readings of one tracker's held rows: each row's facts and its reading from the memory, the rows whose facts could not be built with the reason, and the verified closes.
  * @param options what one tracker's held rows are read with
@@ -53,41 +64,48 @@ export type ClaimFactsOfTick = { moves: Map<number, ClaimMoves>, skipped: Map<nu
  * @param options.waitFacts the home repository's wait facts, `null` for another tracker, whose bare row numbers are not these
  * @param options.watching the machinery flags the canary is still watching, `null` when its file could not be read
  */
-export function readClaims({ held, byRow, openPrs, mergedPrs, elsewhere, io, repo, now, restart, agents, before, log, ledger, declarations, key, trackerRepo, heldBy, waitFacts, watching }: {
-        held: any[]; byRow: Map<number, any[]>; openPrs: any[]; mergedPrs: any[] | null;
-        elsewhere?: import("../../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; io: import("../../claim-stall/stall-causes-and-claim-readings.ts").HostReads; repo: string; now: number; restart: number | null;
-        agents: { label: string; status: string; }[] | null;
-        before: import("../../claim-stall/stall-causes-and-claim-readings.ts").StallState; log: (line: string) => void; ledger: () => string; declarations: ReturnType<typeof readDeclarations>;
-        key: string; trackerRepo: string; heldBy: Map<string, number>;
-        waitFacts: WaitFacts | null;
-        watching: ReadonlySet<string> | null;
-    }): { readings: { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../../claims/claim-stall.ts").StallOrder[]; } {
-  const readings: { facts: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[] = [];
-  const skipped: Map<number, string> = new Map();
-  const closes: import("../../claims/claim-stall.ts").StallOrder[] = [];
-  const where = key === "" ? "" : `[${key}] `;
-  const mention = (row: number) => subjectMention({ repoKey: key, number: row });
-  for (const row of held) {
-    const sessions = labelsOf(row).filter((n: string) => n.startsWith(SESSION_PREFIX));
-    if (sessions.length !== 1) {
-      log(`claim-stall: ${where}${mention(row.number)} carries ${sessions.length} session labels -- not evaluated.\n`);
-      continue;
-    }
-    const session = sessions[0].slice(SESSION_PREFIX.length);
-    const built = claimFactsFrom({ row: row.number, title: row.title, session, waiting: declaredWait({ row, holder: session, waitFacts, watching }),
-      waitKind: declaredWaitOf({ row, holder: session, waitFacts, watching })?.kind ?? null, blockedBy: openBlockers(row), comments: byRow.get(Number(row.number)) ?? [], openPrs: withChecksPending(openPrs), mergedPrs,
-      trackerRepo, sessionRows: heldBy.get(session), now,
-      ...(elsewhere === undefined ? {} : { elsewhere: { ...elsewhere, open: elsewhere.open === null ? null : withChecksPending(elsewhere.open) } }), repo }, io);
-    if ("skip" in built) {
-      log(`claim-stall: ${where}${built.skip} -- not evaluated.\n`);
-      skipped.set(Number(row.number), built.skip);
-      continue;
-    }
-    const one = readOneClaim({ built, row, session, declarations, ledger, before, trackerRepo, now, agents, byRow, where, mention, restart, key, log });
-    readings.push({ facts: one.facts, reading: one.reading });
-    if (one.closed !== null) closes.push(verifiedCloseOrderOf(one.closed, { session, subject: mention(one.facts.row), now }));
+export function readClaims(options: ReadClaimsOptions): ClaimReadings {
+  const where = options.key === "" ? "" : `[${options.key}] `;
+  const mention = (row: number) => subjectMention({ repoKey: options.key, number: row });
+  const sink: ClaimReadings = { readings: [], skipped: new Map(), closes: [] };
+  const scan: HeldRowsScan = { ...options, where, mention, sink };
+  for (const row of options.held) {
+    readHeldRow(row, scan);
   }
-  return { readings, skipped, closes };
+  return sink;
+}
+function readHeldRow(row: any, scan: HeldRowsScan): void {
+  const session = sessionOfHeldRow(row, scan);
+  if (session === null) return;
+  const built = claimFactsOfHeldRow(row, session, scan);
+  if ("skip" in built) {
+    skipHeldRow(row, built.skip, scan);
+    return;
+  }
+  recordHeldRow({ built, row, session }, scan);
+}
+function sessionOfHeldRow(row: any, scan: HeldRowsScan): string | null {
+  const sessions = labelsOf(row).filter((n: string) => n.startsWith(SESSION_PREFIX));
+  if (sessions.length === 1) return sessions[0].slice(SESSION_PREFIX.length);
+  scan.log(`claim-stall: ${scan.where}${scan.mention(row.number)} carries ${sessions.length} session labels -- not evaluated.\n`);
+  return null;
+}
+function claimFactsOfHeldRow(row: any, session: string, scan: HeldRowsScan) {
+  return claimFactsFrom({ row: row.number, title: row.title, session, waiting: declaredWait({ row, holder: session, waitFacts: scan.waitFacts, watching: scan.watching }),
+    waitKind: declaredWaitOf({ row, holder: session, waitFacts: scan.waitFacts, watching: scan.watching })?.kind ?? null, blockedBy: openBlockers(row),
+    comments: scan.byRow.get(Number(row.number)) ?? [], openPrs: withChecksPending(scan.openPrs), mergedPrs: scan.mergedPrs,
+    trackerRepo: scan.trackerRepo, sessionRows: scan.heldBy.get(session), now: scan.now,
+    ...(scan.elsewhere === undefined ? {} : { elsewhere: { ...scan.elsewhere, open: scan.elsewhere.open === null ? null : withChecksPending(scan.elsewhere.open) } }), repo: scan.repo }, scan.io);
+}
+function skipHeldRow(row: any, reason: string, scan: HeldRowsScan): void {
+  scan.log(`claim-stall: ${scan.where}${reason} -- not evaluated.\n`);
+  scan.sink.skipped.set(Number(row.number), reason);
+}
+function recordHeldRow({ built, row, session }: { built: import("../../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; row: any; session: string }, scan: HeldRowsScan): void {
+  const one = readOneClaim({ built, row, session, declarations: scan.declarations, ledger: scan.ledger, before: scan.before, trackerRepo: scan.trackerRepo,
+    now: scan.now, agents: scan.agents, byRow: scan.byRow, where: scan.where, mention: scan.mention, restart: scan.restart, key: scan.key, log: scan.log });
+  scan.sink.readings.push({ facts: one.facts, reading: one.reading });
+  if (one.closed !== null) scan.sink.closes.push(verifiedCloseOrderOf(one.closed, { session, subject: scan.mention(one.facts.row), now: scan.now }));
 }
 /**
  * The reading `one` stands for, of one held row: the declaration read against it, the claim's reading from the memory, the two readings said where they

@@ -73,15 +73,15 @@ import { MAX_ROW_ORDERS_PER_TICK, declaredBlockers, labelsOf, sessionOf } from "
  * nothing to `worker-capture`, and six rows sat behind it until a label meant for something else was applied by hand.
  *
  * @param rows every open row
- * @param [today] the ISO date the declared-field waits are read against
- * @param [nowMs] the clock a timestamped hold is read against, injected so a test moves time
- * @param seams the reads this cause takes BEYOND `rows` itself, bundled so a 5th positional parameter does not join `nowMs` (`max-params`)
- * @param [seams.openPrs] `readPrs`'s open pull requests. OMITTED MEANS "NOT ASKED", and the cause then behaves exactly as before #2161: it fails toward telling the holder, never toward silence
- * @param [seams.closings] `readRecentlyClosed`'s map, or `null` for "not asked or refused" -- see this function's own header for what that falls back to
- * @param [seams.claimFacts] (#3451) the claim-stall tick's reading of every claimed row (`onFacts`). OMITTED MEANS NOT ASKED (no drop, no line); `null` is a tick that read no claim, which keeps every order and says so
+ * @param options the dates, the clock and the reads this cause takes BEYOND `rows` itself, bundled so the function keeps at most three parameters (`max-params`)
+ * @param [options.today] the ISO date the declared-field waits are read against
+ * @param [options.nowMs] the clock a timestamped hold is read against, injected so a test moves time
+ * @param [options.openPrs] `readPrs`'s open pull requests. OMITTED MEANS "NOT ASKED", and the cause then behaves exactly as before #2161: it fails toward telling the holder, never toward silence
+ * @param [options.closings] `readRecentlyClosed`'s map, or `null` for "not asked or refused" -- see this function's own header for what that falls back to
+ * @param [options.claimFacts] (#3451) the claim-stall tick's reading of every claimed row (`onFacts`). OMITTED MEANS NOT ASKED (no drop, no line); `null` is a tick that read no claim, which keeps every order and says so
  * @returns `drops` are the orders NOT emitted and why; `log` is every line the tick prints about them
  */
-export function blockerClearedReading(rows: any[], today: string = todayIso(), nowMs: number = Date.now(), { openPrs = [], closings = null, claimFacts }: BlockerClearedSeams = {}): BlockerClearedReadingResult {
+export function blockerClearedReading(rows: any[], { today = todayIso(), nowMs = Date.now(), openPrs = [], closings = null, claimFacts }: BlockerClearedOptions = {}): BlockerClearedReadingResult {
   const reading: BlockerClearedReadingResult = { orders: [], drops: [], log: [] };
   const seams: ClearedSeams = { resumed: rowsWithOpenPr(openPrs), today, nowMs, closings, claimFacts };
   for (const row of rows ?? []) {
@@ -91,6 +91,8 @@ export function blockerClearedReading(rows: any[], today: string = todayIso(), n
 }
 
 type BlockerClearedSeams = { openPrs?: any[]; closings?: Map<number, number> | null; claimFacts?: import("../../claim-stall-tick.ts").ClaimFactsOfTick | null; };
+
+type BlockerClearedOptions = BlockerClearedSeams & { today?: string; nowMs?: number; };
 
 type BlockerClearedReadingResult = {
   orders: { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[];

@@ -61,7 +61,7 @@ function choiceOf(named: NamedSet, store: StoreOptions): Asked | string {
   const only = options.get("only")?.split(",").filter(Boolean);
   const chosen = chosenOf(set, only);
   if (chosen.length === 0) return `REFUSED: --only names no ticket of ${name}`;
-  const storedAt = runPath(store.resultsDir, name, store.revision, key);
+  const storedAt = runPath(store.resultsDir, name, { revision: store.revision, key });
   if (only === undefined && existsSync(storedAt) && !options.has("replace")) return `REFUSED: a run of ${name} at this sha is stored at ${storedAt}; pass --replace to run it again`;
   return { options, name, key, only, chosen };
 }

@@ -120,7 +120,7 @@ test("pane is read-only", () => {
 
 /** `pane {key: "A11-467"}` over `served` answers the run's status, its pane, the trust prompt and the newest lines. */
 async function assertTrustPromptAnswered(served: Awaited<ReturnType<typeof serveFakeBoard>>): Promise<void> {
-  const tool = boardTools(boardClientOf(served.port, KEY), () => NOW).find(({ name }) => name === "pane")!;
+  const tool = boardTools(boardClientOf(served.port, KEY), { now: () => NOW }).find(({ name }) => name === "pane")!;
   const { text } = await tool.call({ key: "A11-467" });
   const lines = text.split("\n");
   assert.equal(lines[0], "A11-467: needs-you, pane w7-1 in workspace w7; last 19 lines, newest last, read at 21:01:10Z:");

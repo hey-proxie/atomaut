@@ -19,7 +19,7 @@ import { fakeRow, type FakeRowsWorld } from "../../plugins/fakes/code-host-rows.
  */
 export const noSettle = () => {};
 
-export const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
+export const deliver: typeof settlingDeliver = (orders, targets, seams) => settlingDeliver(orders, targets, { ...seams, sleep: noSettle });
 
 export const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, agents, roster, deps) =>
   settlingDeliverHandoffs(handoffs, agents, roster, { ...deps, sleep: noSettle });
@@ -91,11 +91,12 @@ export function recorder(): { run: (a: string[]) => string; calls: string[][] } 
 /** `count` orders for one session, `gap` minutes apart, oldest first.
  * @param session the session every order is addressed to
  * @param count how many orders to make
- * @param now the clock the orders' ages are measured from, in milliseconds
+ * @param options the clock the orders' ages are measured from, and the gap between them
  * Orders for one session go out as one delivery, because `deliver` marks a session working once it accepts a prompt, so one order per tick would starve the rest.
- * @param gap minutes between consecutive orders, the newest being one gap old
+ * @param options.now the clock the orders' ages are measured from, in milliseconds
+ * @param options.gap minutes between consecutive orders, the newest being one gap old
  */
-export function backlogOf(session: string, count: number, now: number, gap = 10): {
+export function backlogOf(session: string, count: number, { now, gap = 10 }: { now: number; gap?: number; }): {
   id: string; session: string; prompt: string; queuedAt: number;
 }[] {
   return Array.from({ length: count }, (_, index) => ({

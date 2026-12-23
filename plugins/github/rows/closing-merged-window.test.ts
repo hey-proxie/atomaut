@@ -18,10 +18,14 @@ const DEPS = { pool: POOL, WindowCutShort: CutShort };
  * A merged pull request as the connection returns it.
  * @param number the pull request's number
  * @param mergedAt when it merged, as an ISO time
- * @param base the branch it merged into
- * @param updatedAt when it last changed, never before `mergedAt`
+ * @param options the branch it merged into and when it last changed, never before `mergedAt`
+ * @param options.base the branch it merged into
+ * @param options.updatedAt when it last changed, never before `mergedAt`
  */
-const merged = (number: number, mergedAt: string, base = "main", updatedAt = mergedAt) => ({ number, mergedAt, updatedAt, baseRefName: base });
+const merged = (number: number, mergedAt: string, options: { base?: string; updatedAt?: string } = {}) => {
+  const { base = "main", updatedAt = mergedAt } = options;
+  return { number, mergedAt, updatedAt, baseRefName: base };
+};
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 /**
  * The request `mergedPrsInWindow` makes for a window of `minutes`.
@@ -42,13 +46,13 @@ test("the sweep's merged list is the MERGED pull requests of the repository as a
 });
 
 test("the window is read by each pull request's own `mergedAt`: a merge before it is not returned, one inside it is, and a row only UPDATED inside it is not", () => {
-  const rows = [merged(3, ago(5)), merged(2, ago(40)), merged(9, ago(600), "main", ago(1)), merged(1, ago(50), "main", ago(30))];
+  const rows = [merged(3, ago(5)), merged(2, ago(40)), merged(9, ago(600), { base: "main", updatedAt: ago(1) }), merged(1, ago(50), { base: "main", updatedAt: ago(30) })];
   assert.deepEqual(sweepRead(45, (args) => sinceAnswer(args, rows)).map((pr) => pr.number), [3, 2],
     "#9 was merged ten hours ago and updated a minute ago (a comment): read, and dropped by its own mergedAt; #1 merged 50 minutes ago is outside a 45 minute window");
 });
 
 test("only pull requests merged into `main` are returned (the base filter is kept)", () => {
-  const rows = [merged(5, ago(2), "main"), merged(6, ago(3), "release"), merged(7, ago(4), "main")];
+  const rows = [merged(5, ago(2), { base: "main" }), merged(6, ago(3), { base: "release" }), merged(7, ago(4), { base: "main" })];
   assert.deepEqual(sweepRead(45, (args) => sinceAnswer(args, rows)).map((pr) => pr.number), [5, 7]);
 });
 

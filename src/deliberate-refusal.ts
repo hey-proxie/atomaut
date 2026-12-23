@@ -97,7 +97,7 @@ function verdictOf(need: { number: number | string; repo: string; run: (args: st
   const safety = safetyVerdictOf(need);
   if (safety.code !== 0) return { kind: safety.code === 1 ? "refused" : "cannot-ask", why: safety.reasons.join("\n") };
   const pullFacts: PullFacts = { number: Number(number), repo, headSha, headRef, author };
-  const closes = closesVerdictOf(body, Number(number), repo, (reads.facts ?? ((text, facts) => hostFacts(run, text, facts)))(body, pullFacts));
+  const closes = closesVerdictOf(body, Number(number), { prRepo: repo, facts: (reads.facts ?? ((text, facts) => hostFacts(run, text, facts)))(body, pullFacts) });
   if (closes.exit === 0) return { kind: "clear" };
   return { kind: closes.exit === 1 ? "refused" : "cannot-ask", why: closes.lines.join("\n") };
 }

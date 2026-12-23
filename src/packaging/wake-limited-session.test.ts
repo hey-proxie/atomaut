@@ -24,15 +24,15 @@ const noSettle = () => {};
  * is the host's real `~/.claude/projects` (3.5 GB on this one): seconds of reading per delivery, and a verdict that depends on who has been working on the host. */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
 type DeliverCall = {
-  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1];
-  roster: Parameters<typeof settlingDeliver>[2]; deps: Parameters<typeof settlingDeliver>[3];
+  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"];
+  roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps: Parameters<typeof settlingDeliver>[2];
 };
 type DeliverHandoffsCall = {
   handoffs: Parameters<typeof settlingDeliverHandoffs>[0]; agents: Parameters<typeof settlingDeliverHandoffs>[1];
   roster: Parameters<typeof settlingDeliverHandoffs>[2]; deps: Parameters<typeof settlingDeliverHandoffs>[3];
 };
 const deliver = (call: DeliverCall) =>
-  settlingDeliver(call.orders, call.agents, call.roster, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+  settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 const deliverHandoffs = (call: DeliverHandoffsCall) =>
   settlingDeliverHandoffs(call.handoffs, call.agents, call.roster, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 
@@ -242,7 +242,7 @@ function restoreHomeAfter(realHome: string | undefined, body: () => void) {
 
 function assertWrappersReadNoHostTranscript() {
   assert.equal(compactSentTo(deliver, {}), false, "the wrapper's empty root: nothing to compact");
-  assert.equal(compactSentTo((call) => settlingDeliver(call.orders, call.agents, call.roster, call.deps), { sleep: noSettle }), true,
+  assert.equal(compactSentTo((call) => settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, call.deps), { sleep: noSettle }), true,
     "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 }
 
@@ -337,14 +337,13 @@ test("escalateStuck does not label a row whose session is out of allowance, and 
   const log: string[] = [];
   const recorded: string[] = [];
   const memory = (unavailable: (label: string) => string | null) => ({ unavailable, record: (k: string) => { recorded.push(k); } });
-  const labelled = escalateStuck(stuck, run, (label) => log.push(label),
-    memory((label) => (label === "worker-capture" ? `"${label}" is out of usage allowance until 07:00` : null)));
+  const labelled = escalateStuck(stuck, run, { log: (label) => log.push(label), ...memory((label) => (label === "worker-capture" ? `"${label}" is out of usage allowance until 07:00` : null)) });
   assert.deepEqual(labelled, []);
   assert.deepEqual(world.rows.get(2253)!.labels, [], "no `answer:ceo` on the row");
   assert.equal(recorded.length, 0, "and no memory of having escalated, so it can escalate once the session is back");
   assert.match(log.join(""), /^NOT ESCALATED #2253 \(worker-capture\/verdict-not-convinced\/pr-2253\/a308b8b6\) -- "worker-capture" is out of usage allowance until 07:00; a session that cannot answer is not a stuck row\n$/);
 
-  const healthy = escalateStuck(stuck, run, () => {}, memory(() => null));
+  const healthy = escalateStuck(stuck, run, { log: () => {}, ...memory(() => null) });
   assert.deepEqual(healthy, [2253], "POSITIVE CONTROL: a healthy session's stuck cause is still escalated");
   assert.deepEqual(world.rows.get(2253)!.labels, ["answer:ceo"]);
   assert.deepEqual(recorded, [CAUSE]);
@@ -353,12 +352,11 @@ test("escalateStuck does not label a row whose session is out of allowance, and 
 test("a stuck cause addressed to the POOL is not asked about", () => {
   const asked: string[] = [];
   const { world, run } = hostHolding(1433);
-  const labelled = escalateStuck(["engineers/ready-row-unclaimed/1433: x"], run, () => {},
-    { unavailable: (label) => { asked.push(label); return "never"; } });
+  const labelled = escalateStuck(["engineers/ready-row-unclaimed/1433: x"], run, { log: () => {}, unavailable: (label) => { asked.push(label); return "never"; } });
   assert.equal(asked.length, 0, "`engineers` is not a session");
   assert.deepEqual(labelled, [], "and a row-less cause is skipped as before (the key names no row)");
   assert.deepEqual(world.rows.get(1433)!.labels, [], "nothing was labelled");
-  const pooled = escalateStuck(["engineers/ready-row-unclaimed/row-1433: x"], run, () => {}, { unavailable: (label) => { asked.push(label); return "never"; } });
+  const pooled = escalateStuck(["engineers/ready-row-unclaimed/row-1433: x"], run, { log: () => {}, unavailable: (label) => { asked.push(label); return "never"; } });
   assert.equal(asked.length, 0, "even when it names a row");
   assert.deepEqual(pooled, [1433], "the pool cause escalates as it always did");
   assert.deepEqual(world.rows.get(1433)!.labels, ["answer:ceo"], "and the row carries the label");

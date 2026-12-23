@@ -30,7 +30,7 @@ import { hostConfigPath } from "../host-config.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver = (...[orders, present, roster, deps]: Parameters<typeof settlingDeliver>) => settlingDeliver(orders, present, roster, { ...deps, sleep: noSettle });
+const deliver = (...[orders, { agents: present, roster }, deps]: Parameters<typeof settlingDeliver>) => settlingDeliver(orders, { agents: present, roster }, { ...deps, sleep: noSettle });
 /**
  * Runs `body` in a new temporary folder, which is removed after it, even when `body` throws.
  * @param prefix the start of the folder's name
@@ -317,23 +317,22 @@ test("#2323 (4): the spawn's workspace carries GH_CONFIG_DIR=/home/agent/workers
   assert.deepEqual(spawnEnvironment({ GH_CONFIG_DIR: "/home/agent/leads/gh" }), { GH_CONFIG_DIR: "/home/agent/leads/gh", ATOMAUT_HOST: hostConfigPath() });
 
   const herdr = recordingHerdr();
-  deliver([ROW_ORDER], NOBODY, ROSTER, { run: herdr.run });
+  deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: herdr.run });
   assert.deepEqual(herdr.said("workspace create"),
     [`--session org workspace create --label worker-capture --no-focus --env DBUS_SESSION_BUS_ADDRESS=disabled: --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`],
     "through the production entry: the env is on the call that creates the shell the agent starts in");
   const over = recordingHerdr();
-  deliver([ROW_ORDER], NOBODY, ROSTER, { run: over.run, env: spawnEnvironment({ GH_CONFIG_DIR: "/elsewhere" }) });
+  deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: over.run, env: spawnEnvironment({ GH_CONFIG_DIR: "/elsewhere" }) });
   assert.match(over.said("workspace create")[0], / --env GH_CONFIG_DIR=\/elsewhere /);
   assert.ok(!over.said("workspace create")[0].includes("workers/gh"));
 });
 
 test("#2323: deliver tells `registerSpawn` about a process it STARTED, and about no other", () => {
   const told: string[] = [];
-  deliver([ROW_ORDER], NOBODY, ROSTER, { run: recordingHerdr().run, registerSpawn: (r) => told.push(r) });
+  deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: recordingHerdr().run, registerSpawn: (r) => told.push(r) });
   assert.deepEqual(told, ["worker-capture"]);
   const standing: string[] = [];
-  deliver([ROW_ORDER], agents({ "worker-judge": "idle" }), ROSTER,
-    { run: recordingHerdr().run, registerSpawn: (r) => standing.push(r) });
+  deliver([ROW_ORDER], { agents: agents({ "worker-judge": "idle" }), roster: ROSTER }, { run: recordingHerdr().run, registerSpawn: (r) => standing.push(r) });
   assert.deepEqual(standing, [], "a prompt to a standing session starts nothing");
 });
 

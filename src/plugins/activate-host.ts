@@ -14,5 +14,5 @@ import { gateHelpers } from "./reviewing-gate.ts";
  */
 export async function activateCodeHost(env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const read = attempt(() => readFileSync(hostConfigPath({ env }), "utf8"));
-  await activatePlugins(providersOfText(read.ok ? read.value : null), defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env, stateDir: "", pick: "assigned" }), undefined, ["codeHost"]);
+  await activatePlugins(providersOfText(read.ok ? read.value : null), defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env, stateDir: "", pick: "assigned" }), blocks: ["codeHost"] });
 }

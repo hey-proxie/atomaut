@@ -361,7 +361,7 @@ type PaneSpawn = { order: SpawnOrder; session: string; run: (args: string[]) => 
 async function spawnPaneAsync({ order, session, run, env, cwd, tmpBase, codexConfig, token }: PaneSpawn): Promise<SpawnAnswer> {
   const minted = order.trust === OUTSIDE || token === undefined ? null : await token(cwd);
   if (minted !== null) return mintedRefusal(session, minted);
-  const pane = await openPaneAsync(run, session, paneEnvironment(session, order.trust, env, cwd), cwd, { tmpBase });
+  const pane = await openPaneAsync(run, session, { env: paneEnvironment(session, order.trust, { env, cwd }), cwd: cwd, tmpBase });
   if ("refusal" in pane) return pane;
   return startPaneAgentAsync({ order, session, run, codexConfig, pane: pane.pane, workspace: pane.workspace });
 }

@@ -182,10 +182,12 @@ export function doraReport({ readings, now }: { readings: ReturnType<typeof meas
  * not hide a deployment frequency that was read, and none of them is ever a 0 made of an absence.
  * @param repository the repository to measure
  * @param readers the readers that fetch each source
- * @param now the time the window ends, in ms
- * @param clones where each repository is cloned
+ * @param options the time the window ends, and where each repository is cloned
+ * @param options.now the time the window ends, in ms
+ * @param options.clones where each repository is cloned
  */
-export function measureRepository(repository: Repository, readers: Readers, now: number, clones: DeclaredClones = { clones: {} }) {
+export function measureRepository(repository: Repository, readers: Readers, options: { now: number; clones?: DeclaredClones; }) {
+  const { now, clones = { clones: {} } } = options;
   const windowStart = now - LOOKBACK_DAYS * MS_PER_DAY;
   const clone = cloneReader({ repository, clones });
   const sources = readSources({ repository, readers, windowStart, clone });
@@ -385,7 +387,7 @@ function namedByLimit(reading: ReturnType<typeof measureOrUnknown>): ReturnType<
  */
 function measureOrUnknown({ repository, readers, now, clones }: { repository: Repository; readers: Readers; now: number; clones: DeclaredClones; }): ReturnType<typeof measureRepository> {
   try {
-    return measureRepository(repository, readers, now, clones);
+    return measureRepository(repository, readers, { now: now, clones: clones });
   } catch (err: any) {
     return unknownRepository(repository, `the measurement failed (${String(err?.message ?? err).split("\n")[0]})`);
   }

@@ -86,7 +86,7 @@ export function finishRun(ctx: PoolContext, entry: Entry, { outcome, movedTo }: 
   const { name } = runPlace(ctx, entry);
   const record = sessionRecordOf(ctx, entry);
   const members = runMembers(ctx, entry);
-  const ends = roundEndsAt(ctx, entry, members, () => outcome.kind, urlsOf(outcome));
+  const ends = roundEndsAt(ctx, entry, { members, outcomeOf: () => outcome.kind, pulls: urlsOf(outcome) });
   updateEach(ctx, members, (queue, key) => endedMember(queue, key, { ctx, ends, record, ending: { outcome, movedTo, parks } }));
   afterEnding(ctx, entry, { outcome, movedTo, ends, name });
 }
@@ -103,9 +103,9 @@ function sessionRecordOf(ctx: PoolContext, entry: Entry): Readonly<{ session?: s
 function endedMember(queue: Queue, key: string, { ctx, ends, record, ending }: Readonly<{ ctx: PoolContext; ends: ReadonlyMap<string, RoundEnd>; record: Readonly<{ session?: string }>; ending: Ending & Readonly<{ parks: boolean }> }>): Queue {
   const { now } = ctx;
   const recorded = { ...record, ...recordedRound(ends, key) };
-  const reported = reportedUnread(queue, ends, key, now());
+  const reported = reportedUnread(queue, { ends, key, at: now() });
   const { outcome, movedTo, parks } = ending;
-  return movedTo === undefined ? (parks ? park : finish)(reported, key, outcome, now(), recorded) : reroute(reported, key, { outcome, repo: movedTo }, now(), recorded);
+  return movedTo === undefined ? (parks ? park : finish)(reported, key, { outcome, now: now(), record: recorded }) : reroute(reported, key, { outcome, repo: movedTo }, now(), recorded);
 }
 
 function afterEnding(ctx: PoolContext, entry: Entry, { outcome, movedTo, ends, name }: Readonly<{ outcome: Outcome; movedTo: string | undefined; ends: ReadonlyMap<string, RoundEnd>; name: string }>): void {
@@ -223,22 +223,27 @@ async function restoredNote(restore: (key: string, move: StateMove) => Promise<s
  * @param key the ticket's key
  */
 export async function close(ctx: PoolContext, key: string): Promise<void> {
-  const { misses, store } = ctx;
+  const { herdrCall, settings, store } = ctx;
   const entry = store.get().entries.find((e) => e.ticket.key === key && isParked(e));
   if (entry?.workspace === undefined) return;
-  await closeParkedWorkspace(ctx, key, entry.workspace);
+  const closed = herdrCall(["--session", settings.herdrSession, "workspace", "close", entry.workspace], HERDR_CALL_MS);
+  await closed.then(() => unparkClosed(ctx, key), (err: unknown) => refuseStillParked(ctx, key, err));
+}
+
+/**
+ * Unparks the run in the same turn herdr's answer arrives in: a turn later, a second close asked beside this one is refused by herdr and still reads the run as parked.
+ * @param ctx the pool
+ * @param key the ticket's key
+ */
+function unparkClosed(ctx: PoolContext, key: string): void {
+  const { misses, store } = ctx;
   const parked = store.get().entries.find((e) => e.ticket.key === key && isParked(e));
   if (parked === undefined) return;
   misses.delete(runPlace(ctx, parked).name);
   updateEach(ctx, runMembers(ctx, parked), unpark);
 }
 
-async function closeParkedWorkspace(ctx: PoolContext, key: string, workspace: string): Promise<void> {
-  const { herdrCall, settings, store } = ctx;
-  try {
-    await herdrCall(["--session", settings.herdrSession, "workspace", "close", workspace], HERDR_CALL_MS);
-  } catch (err) {
-    if (!store.get().entries.some((e) => e.ticket.key === key && isParked(e))) return;
-    throw new Error(`herdr could not close ${key}'s workspace (${herdrRefusal(err)})`);
-  }
+function refuseStillParked(ctx: PoolContext, key: string, err: unknown): void {
+  if (!ctx.store.get().entries.some((e) => e.ticket.key === key && isParked(e))) return;
+  throw new Error(`herdr could not close ${key}'s workspace (${herdrRefusal(err)})`);
 }

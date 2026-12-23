@@ -116,7 +116,7 @@ function assertSameArm(respawn: ReturnType<typeof spawnFor>, calmTyped: unknown)
  */
 function spawnFor(row: any, dir: any) {
   const fakeHerdr = herdr();
-  const got = deliver([readyOrder(row)], [], [], { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
+  const got = deliver([readyOrder(row)], { agents: [], roster: [] }, { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
     now: () => AT, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
   return { got, typed: fakeHerdr.typed(`worker-${row}`)[0], lines: recordLines(join(dir, "claim-orders")) };
 }
@@ -185,7 +185,7 @@ function assertThirdOrderEscalates(path: string) {
  */
 function tick(orders: any, path: any, extra = {}) {
   const fakeHerdr = herdr();
-  const got = deliver(orders, AGENTS, ["worker-capture"], { run: fakeHerdr.run, claimOrders: claimOrdersIn(path), now: () => AT, sleep: () => {},
+  const got = deliver(orders, { agents: AGENTS, roster: ["worker-capture"] }, { run: fakeHerdr.run, claimOrders: claimOrdersIn(path), now: () => AT, sleep: () => {},
     contextRoot: NO_TRANSCRIPTS, record: () => {}, ...extra });
   return { got, fakeHerdr };
 }
@@ -297,7 +297,7 @@ function assertUnreadableLineWarns(path: string) {
 
 function assertWithoutRecordNothingIsCapped() {
   const fakeHerdr = herdr();
-  for (let i = 0; i < 4; i++) deliver([gateOrder("worker-4070", "pr-checks-failing")], AGENTS, [], { run: fakeHerdr.run, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
+  for (let i = 0; i < 4; i++) deliver([gateOrder("worker-4070", "pr-checks-failing")], { agents: AGENTS, roster: [] }, { run: fakeHerdr.run, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
   assert.equal(fakeHerdr.typed("worker-4070").length, 4, "without a record, nothing is counted or capped (callers that predate it are unchanged)");
   assert.equal(claimOrdersPath("/x/wake-ledger"), "/x/claim-orders", "the record sits beside the ledger");
   assert.ok(ledgerLine(AT, "k").split("\t").length === 2, "and the ledger's own line format is untouched");

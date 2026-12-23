@@ -207,7 +207,7 @@ function heldOrdersOf(input: DecideInput): DecidedOrders {
   const { prs, required = null, baseTip, openRows = [], claimedComments = [], trunkRed, primaryDrift, answerOwed = [], closings, claimFacts, claimStalls, bareAnswerLabels, answerGiven, labJobs, nowMs, recheck, rowReviewSkill, sameHeadRefail, identities } = input;
   const orders = [...trunkRedOrders(trunkRed), ...primaryStaleOrders(primaryDrift), ...answerOrders(answerOwed)];
   orders.push(...claimedRowAmendedOrders(openRows, claimedComments));
-  orders.push(...blockerClearedOrders(openRows, todayIso(), Date.now(), { openPrs: prs, closings, claimFacts }));
+  orders.push(...blockerClearedOrders(openRows, { today: todayIso(), nowMs: Date.now(), openPrs: prs, closings, claimFacts }));
   orders.push(...stallOrdersOrNone(claimStalls), ...bareAnswerOrdersOrNone(bareAnswerLabels), ...answerGivenOrdersOrNone(answerGiven), ...labJobFinishedOrders(openRows, labJobs, Date.now()));
   orders.push(...perPullRequestOrders(prs, required, baseTip, { nowMs, recheck: recheckFlagOn({ asked: recheck }), rowReviewSkill: rowReviewSkillFlagOn({ asked: rowReviewSkill }), sameHeadRefail: sameHeadRefailFlagOn({ asked: sameHeadRefail }), identities }), ...closesUnresolvedOrders(prs));
   return orders;
@@ -221,7 +221,7 @@ function offerOf(input: DecideInput) {
 function offerOrdersOf(input: DecideInput, offer: ReturnType<typeof offerOf>): DecidedOrders {
   const { readyRows, rowBranches, branchPrs, prs, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced = false, claimRefusals, openRows = [], closings, primaryDrift } = input;
   return [
-    ...rowBranchOrders(readyRows, rowBranches, prs, branchPrs), ...incompleteRowOrders(readyRows),
+    ...rowBranchOrders(readyRows, { rowBranches, openPrs: prs, branchPrs }), ...incompleteRowOrders(readyRows),
     ...rowOfferOrders({ offerable: offer.offerable, offerHierarchy, engineerStarts, projectDeclaration, shareLog, shareMemory, primaryPaced, rowBranches, branchPrs, claimRefusals }),
     ...hierarchyOrders(offerHierarchy, { yielding: offer.yielding, openRows, prs }),
     ...unclaimedClearedOrdersOf({ openRows, closings, primaryDrift }),
@@ -279,7 +279,7 @@ function routingReads({ prs, required, nowMs, identities, prOwnerRouting, ownerl
 }): { ownerRouting: boolean; wakes: Set<string>; asks: ReturnType<typeof ownerlessAsks>; } {
   const ownerRouting = prOwnerRoutingFlagOn({ asked: prOwnerRouting });
   const wakes = ownerRouting && outsideSessionPrFlagOn({ asked: outsideSessionPr }) ? sessionPrVerdictWakes(prs, identities ?? declaredIdentities()) : new Set<string>();
-  const asks = ownerRouting && ownerlessAskFlagOn({ asked: ownerlessAsk }) ? ownerlessAsks(prs, required, nowMs, identities ?? declaredIdentities()) : new Map();
+  const asks = ownerRouting && ownerlessAskFlagOn({ asked: ownerlessAsk }) ? ownerlessAsks(prs, { required, nowMs, declared: identities ?? declaredIdentities() }) : new Map();
   return { ownerRouting, wakes, asks };
 }
 

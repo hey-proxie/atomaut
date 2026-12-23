@@ -110,7 +110,7 @@ export async function storeSecret(request: SecretRequest, deps: SecretDeps): Pro
 function secretTargetOf(request: SecretRequest, context: PlanContext, deps: SecretDeps) {
   const { plugin, report } = targetOf(request.name, context);
   if (report.provider !== plugin.name || report.from !== "block") refuse(`${plugin.name} is not installed: install it first, then set its secret`);
-  const found = secretPlace(plugin, request.setting, report, deps.platform);
+  const found = secretPlace(plugin, request.setting, { report, platform: deps.platform });
   if (!isPlace(found)) return refuse(found.why);
   return { plugin, found, place: found.kind === "path" ? absolutePlace(found.place, deps.home) : found.place };
 }
@@ -127,7 +127,7 @@ function secretTargetOf(request: SecretRequest, context: PlanContext, deps: Secr
 async function writePointer(options: { plan: Plan; key: string; base: string; deps: SecretDeps; failure: string; }) {
   const { plan, key, base, deps, failure } = options;
   try {
-    return await writePlan(plan, { ...deps, log: () => undefined, error: () => undefined }, [key], base);
+    return await writePlan(plan, { ...deps, log: () => undefined, error: () => undefined }, { confirmed: [key], base });
   } catch (error) {
     return refuse(`${failure}: ${error instanceof Error ? error.message : String(error)}`);
   }

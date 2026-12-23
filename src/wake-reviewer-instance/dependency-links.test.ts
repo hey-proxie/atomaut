@@ -56,13 +56,12 @@ function depsWorld() {
 type DepsLayout = ReturnType<typeof depsWorld>;
 test("#2498 (1a): the dependency step runs AFTER the tree exists and BEFORE the pane opens, and again on a re-point", () => {
   const scene = world();
-  deliver([reviewOrder(2398)], agents({}), ROSTER, scene.deps);
+  deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
   const at = (needle: string) => scene.events.findIndex((e) => e.includes(needle));
   assert.ok(at("worktree add") < at("link /reviews-root/reviewer-2398"), "the tree first: there is nothing to link into before it");
   assert.ok(at("link /reviews-root/reviewer-2398") < at("workspace create"), "and the pane opens on a tree whose Acceptance can run");
   scene.co.push(2398);
-  deliver([{ ...reviewOrder(2398), causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/eeee5555" }],
-    agents({ "reviewer-2398": "idle" }), ROSTER, scene.deps);
+  deliver([{ ...reviewOrder(2398), causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/eeee5555" }], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, scene.deps);
   assert.equal(scene.events.filter((e) => e.startsWith("link ")).length, 2, "every head-changing push re-links: the PR may add a package");
 });
 
@@ -90,15 +89,15 @@ const UNPREPARED_TREE_CHECKS: { name: string; check: (s: UnpreparedTree) => void
   },
   {
     name: "the same order is placed when they can",
-    check: ({ control }) => assert.equal(deliver([reviewOrder(2398)], agents({}), ROSTER, control.deps).sent.length, 1, "CONTROL: the same order is placed when they can"),
+    check: ({ control }) => assert.equal(deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, control.deps).sent.length, 1, "CONTROL: the same order is placed when they can"),
   },
 ];
 
 testEach("#2498 (1b): a tree whose dependencies could NOT be prepared REFUSES the order -- no pane, no prompt, the reason said", UNPREPARED_TREE_CHECKS, (testCase) => {
   const scene = world({ failLink: true });
-  const out = deliver([reviewOrder(2398)], agents({}), ROSTER, scene.deps);
+  const out = deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
   const idle = world({ failLink: true });
-  const again = deliver([reviewOrder(2398)], agents({ "reviewer-2398": "idle" }), ROSTER, idle.deps);
+  const again = deliver([reviewOrder(2398)], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, idle.deps);
   const control = world();
   testCase.check({ scene, out, idle, again, control });
 });

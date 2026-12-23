@@ -123,7 +123,7 @@ function loadExposurePlugin(host: Record<string, unknown>, deps: ServiceDeps) {
   const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
   const exec: PluginDeps["exec"] = (file, args) => deps.run(file, [...args]);
   const env = { ...deps.env, USER: deps.user };
-  return loadActive(resolveProviders(host), defaultCatalog(), { ...realPluginDeps({ reviewing: gateHelpers(), env, stateDir, pick: "assigned" }), exec }, undefined, ["exposure"]);
+  return loadActive(resolveProviders(host), defaultCatalog(), { deps: { ...realPluginDeps({ reviewing: gateHelpers(), env, stateDir, pick: "assigned" }), exec }, blocks: ["exposure"] });
 }
 
 /**

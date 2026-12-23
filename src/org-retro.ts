@@ -166,39 +166,86 @@ export function readWhenDoraIsRead(where: { now: number; stateDir: string; memor
  * @param options.clock the time, in epoch ms
  */
 export function readRetroClasses(where: Parameters<typeof retroClasses>[0], { budgetMs = RETRO_TICK_BUDGET_MS, clock = Date.now }: { budgetMs?: number; clock?: () => number; } = {}): Parameters<typeof buildReport>[0] | { classPending: ClassPending; } {
+  const day = dayOf(where, { budgetMs, clock });
+  const tick = new ClassTick(day);
+  for (const cls of day.classes) {
+    const pending = tick.readNext(cls);
+    if (pending) return { classPending: pending };
+  }
+  return Object.assign({}, ...day.classes.map((cls) => day.kept.classes[cls.name])) as Parameters<typeof buildReport>[0];
+}
+
+type RetroClass = ReturnType<typeof retroClasses>[number];
+
+type DayClasses = {
+  path: string; date: string; kept: { classes: Record<string, any>; used: string[]; }; memory: RetroReads; stateDir: string;
+  classes: ReturnType<typeof retroClasses>; budgetMs: number; clock: () => number;
+};
+
+function dayOf(where: Parameters<typeof retroClasses>[0], { budgetMs, clock }: { budgetMs: number; clock: () => number; }): DayClasses {
   const memory = where.memory ?? freshRetroReads();
   const path = join(where.stateDir, RETRO_CLASSES_FILE);
   const date = utcDate(where.now);
   const kept = keptClasses(path, date);
   for (const key of kept.used) memory.used.add(key);
   const classes = retroClasses({ ...where, memory });
-  const began = clock();
-  let readThisTick = 0;
-  for (const cls of classes) {
-    if (Object.hasOwn(kept.classes, cls.name)) continue;
-    if (readThisTick > 0 && clock() - began >= budgetMs) {
-      keepReadings(path, { date, classes: kept.classes, used: [...memory.used] });
-      keepRetroReads(where.stateDir, memory);
-      return { classPending: { stopped: cls.name, read: classes.filter((other) => Object.hasOwn(kept.classes, other.name)).length, of: classes.length, elapsedMs: clock() - began } };
-    }
-    const budget: ClassBudget = { past: () => clock() - began >= budgetMs, items: 0, refused: 0 };
-    memory.budget = budget;
-    let reading: ReturnType<typeof cls.read>;
-    try {
-      reading = cls.read();
-    } finally {
-      memory.budget = undefined;
-    }
-    if (budget.refused > 0) {
-      keepReadings(path, { date, classes: kept.classes, used: [...memory.used] });
-      keepRetroReads(where.stateDir, memory);
-      const files = { read: budget.items - budget.refused, of: budget.items };
-      return { classPending: { stopped: cls.name, read: classes.filter((other) => Object.hasOwn(kept.classes, other.name)).length, of: classes.length, elapsedMs: clock() - began, files } };
-    }
-    kept.classes[cls.name] = reading;
-    readThisTick += 1;
+  return { path, date, kept, memory, stateDir: where.stateDir, classes, budgetMs, clock };
+}
+
+class ClassTick {
+  private readonly day: DayClasses;
+  private readonly began: number;
+  private readThisTick = 0;
+
+  constructor(day: DayClasses) {
+    this.day = day;
+    this.began = day.clock();
   }
-  return Object.assign({}, ...classes.map((cls) => kept.classes[cls.name])) as Parameters<typeof buildReport>[0];
+
+  readNext(cls: RetroClass): ClassPending | undefined {
+    const { kept, budgetMs } = this.day;
+    if (Object.hasOwn(kept.classes, cls.name)) return undefined;
+    if (this.readThisTick > 0 && this.elapsed() >= budgetMs) return this.stopBefore(cls.name);
+    const budget: ClassBudget = { past: () => this.elapsed() >= budgetMs, items: 0, refused: 0 };
+    this.day.memory.budget = budget;
+    const reading = this.readClass(cls);
+    if (budget.refused > 0) return this.stopInside(cls.name, budget);
+    kept.classes[cls.name] = reading;
+    this.readThisTick += 1;
+    return undefined;
+  }
+
+  private readClass(cls: RetroClass): ReturnType<RetroClass["read"]> {
+    try {
+      return cls.read();
+    } finally {
+      this.day.memory.budget = undefined;
+    }
+  }
+
+  private stopBefore(stopped: string): ClassPending {
+    this.keep();
+    return { stopped, read: this.readCount(), of: this.day.classes.length, elapsedMs: this.elapsed() };
+  }
+
+  private stopInside(stopped: string, budget: ClassBudget): ClassPending {
+    this.keep();
+    const files = { read: budget.items - budget.refused, of: budget.items };
+    return { stopped, read: this.readCount(), of: this.day.classes.length, elapsedMs: this.elapsed(), files };
+  }
+
+  private keep() {
+    keepReadings(this.day.path, { date: this.day.date, classes: this.day.kept.classes, used: [...this.day.memory.used] });
+    keepRetroReads(this.day.stateDir, this.day.memory);
+  }
+
+  private readCount(): number {
+    return this.day.classes.filter((other) => Object.hasOwn(this.day.kept.classes, other.name)).length;
+  }
+
+  private elapsed(): number {
+    return this.day.clock() - this.began;
+  }
 }
 
 /**
@@ -210,15 +257,6 @@ function keptClasses(path: string, date: string): { classes: Record<string, any>
   const kept = attemptDora(() => JSON.parse(readFileSync(path, "utf8")));
   const usable = kept?.date === date && kept.classes !== null && typeof kept.classes === "object" && Array.isArray(kept.used);
   return usable ? { classes: kept.classes, used: kept.used } : { classes: {}, used: [] };
-}
-
-/** Writes what THIS tick has used so far, and nothing else: a repository or file no longer read is dropped, so the state entry is bounded by the window. Only the daily pass calls it (through `keep`).
- * @param stateDir the state directory the reads file is kept in
- * @param memory the reads this tick has made
- */
-export function keepRetroReads(stateDir: string, memory: RetroReads) {
-  const usedOnly = <T>(entries: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(entries).filter(([key]) => memory.used.has(key)));
-  keepReadings(join(stateDir, RETRO_READS_FILE), { marks: usedOnly(memory.marks), contents: usedOnly(memory.contents) });
 }
 
 /**
@@ -333,6 +371,15 @@ function offerRetrospective({ seams, date, memory, inputs }: { seams: DailyRetro
   recordEpisodes({ stateDir, now, log, inputs, report });
   keepReading(record, { stateDir, date, numbers: report.numbers, mergedRepositories: report.mergedRepositories?.map((r) => r.repo) }, log);
   return retrospectiveOrder(date, text);
+}
+
+/** Writes what THIS tick has used so far, and nothing else: a repository or file no longer read is dropped, so the state entry is bounded by the window. Only the daily pass calls it (through `keep`).
+ * @param stateDir the state directory the reads file is kept in
+ * @param memory the reads this tick has made
+ */
+export function keepRetroReads(stateDir: string, memory: RetroReads) {
+  const usedOnly = <T>(entries: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(entries).filter(([key]) => memory.used.has(key)));
+  keepReadings(join(stateDir, RETRO_READS_FILE), { marks: usedOnly(memory.marks), contents: usedOnly(memory.contents) });
 }
 
 function recordEpisodes({ stateDir, now, log, inputs, report }: { stateDir: string; now: number; log: (line: string) => void; inputs: Parameters<typeof buildReport>[0]; report: ReturnType<typeof buildReport>; }) {

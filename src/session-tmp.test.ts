@@ -65,17 +65,17 @@ test("A11-303: privateTmpEnv makes the session's directory under the base and na
 test("A11-303: openPane opens the pane with TMPDIR naming a directory it made for the label, and a TMPDIR the caller named is left as it is", () => {
   const base = tmpDir("session-tmp-");
   const herdr = recordingHerdr();
-  assert.ok("pane" in openPane(herdr.run, "reviewer-7", { A: "1" }, "/work/tree", { tmpBase: base }));
+  assert.ok("pane" in openPane(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: "/work/tree", tmpBase: base }));
   assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1", TMPDIR: join(base, "run-t-reviewer-7"), NODE_COMPILE_CACHE: join(base, "run-t-reviewer-7", "node-compile-cache") }], "HEY-320: and a compile cache of its own inside it");
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-7"]);
 
   const named = recordingHerdr();
-  openPane(named.run, "NBF-1", { TMPDIR: "/the/runs/own" }, undefined, { tmpBase: base });
+  openPane(named.run, "NBF-1", { env: { TMPDIR: "/the/runs/own" }, cwd: undefined, tmpBase: base });
   assert.deepEqual(createdWith(named.calls), [{ ...BUS_OFF, TMPDIR: "/the/runs/own" }], "a ticket's run carries the one runEnvOf built, made before this");
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-7"], "and no second directory is made for it");
 
   const bare = recordingHerdr();
-  openPane(bare.run, "reviewer-7", { A: "1" }, undefined, {});
+  openPane(bare.run, "reviewer-7", { env: { A: "1" }, cwd: undefined });
   assert.deepEqual(createdWith(bare.calls), [{ ...BUS_OFF, A: "1" }], "no base: no TMPDIR, as every caller that does not give one");
 });
 
@@ -83,7 +83,7 @@ test("A11-303: a pane whose directory cannot be made is still opened, without a 
   const base = tmpDir("session-tmp-");
   writeFileSync(join(base, "a-file"), "");
   const herdr = recordingHerdr();
-  assert.ok("pane" in openPane(herdr.run, "reviewer-7", { A: "1" }, undefined, { tmpBase: join(base, "a-file") }));
+  assert.ok("pane" in openPane(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: undefined, tmpBase: join(base, "a-file") }));
   assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1" }]);
 });
 
@@ -152,6 +152,6 @@ test("A11-303: the board's instance and the on-demand review command give their 
 
 test("HEY-294: a session bus the caller names is left as it is", () => {
   const herdr = recordingHerdr();
-  openPane(herdr.run, "reviewer-7", { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }, undefined, {});
+  openPane(herdr.run, "reviewer-7", { env: { DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }, cwd: undefined });
   assert.deepEqual(createdWith(herdr.calls), [{ DBUS_SESSION_BUS_ADDRESS: "unix:path=/own" }]);
 });

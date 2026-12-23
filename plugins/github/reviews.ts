@@ -186,7 +186,7 @@ export function pullOf(url: string): { repository: string; number: number } | nu
  */
 async function waitedOnChecksOf({ node, flow, repository, snapshots }: { node: PullNode; flow: RepoFlow; repository: string; snapshots: PullSnapshots }): Promise<string[]> {
   const required = [...new Set<string>(rollupOf(node).checks.filter((check) => check?.isRequired === true).map((check) => String(check.name ?? check.context ?? "")).filter((name) => name !== ""))];
-  return required.length > 0 ? required : await flowGateOf(snapshots, repository, node, flow);
+  return required.length > 0 ? required : await flowGateOf(snapshots, repository, { node, flow });
 }
 
 /**

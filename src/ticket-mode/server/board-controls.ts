@@ -36,7 +36,7 @@ export async function terminalPairRoute(board: Board): Promise<[number, unknown]
 export async function publishRoute(board: Board, body: Json): Promise<[number, unknown]> {
   const { settings, store, now, wake } = board;
   if (settings.publish === null) throw new Error("this machine names no tickets.publish (or its publisher is disabled), so it publishes nothing");
-  store.set(queuePublish(store.get(), Array.isArray(body.keys) ? body.keys.map(String) : [], now(), settings.publishWhen));
+  store.set(queuePublish(store.get(), Array.isArray(body.keys) ? body.keys.map(String) : [], { now: now(), when: settings.publishWhen }));
   wake();
   return [200, queueView(board)];
 }

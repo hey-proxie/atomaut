@@ -89,7 +89,7 @@ test("flag OFF: the order is byte-identical to the order at origin/main, and so 
   const orders = [GATE_ORDER];
   assert.equal(withOrchestratorOneShot(orders, { enabled: () => false }), orders, "the very array comes back");
   withScratch((scratchHandle) => {
-    const before = deliver([GATE_ORDER] as never, held, STANDING, { sleep: () => {}, run: herdr().run });
+    const before = deliver([GATE_ORDER] as never, { agents: held, roster: STANDING }, { sleep: () => {}, run: herdr().run });
     const after = drive([GATE_ORDER], { path: scratchHandle.path, enabled: false });
     assert.deepEqual(after.got, before, "the outcome is what it was before this change");
     assert.equal(after.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "nothing was started");
@@ -146,7 +146,7 @@ function drive(orders: readonly object[], { path, body = PLAIN_BODY, live = [], 
   };
   const oneShot = createOrchestratorOneShot({ readRow: () => ({ body }), path, write });
   const ready = withOrchestratorOneShot(orders as { session: string; cause?: string }[], { enabled: () => enabled, rowOf: ROW_OF, rootFiles: ROOT_FILES, readRow: () => ({ body }) });
-  const got = deliver(ready as never, [...held, ...live], STANDING, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
+  const got = deliver(ready as never, { agents: [...held, ...live], roster: STANDING }, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
   return { ...fakeHerdr, got, ready, heldAtClaim };
 }
 
@@ -205,11 +205,11 @@ test("flag ON: an IDLE standing engineer is never given the one-shot order; the 
     const claimer: SpawnClaimer = { claim: () => ({ row: 832, key: "agent-org", branch: "agent/b", worktree: "/tmp/wt-agent-org-832", launchDir: "/tmp" }), release: () => "", tier: () => null };
     const oneShot = createOrchestratorOneShot({ readRow: () => ({ body: PLAIN_BODY }), path: scratchHandle.path });
     const ready = withOrchestratorOneShot([GATE_ORDER], LANE(PLAIN_BODY));
-    const got = deliver(ready as never, [{ label: "worker-capture", status: "idle" }, ...held.slice(1)], STANDING, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
+    const got = deliver(ready as never, { agents: [{ label: "worker-capture", status: "idle" }, ...held.slice(1)], roster: STANDING }, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
     assert.deepEqual(got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(got));
     assert.equal(fakeHerdr.prompt("worker-capture"), undefined, "the idle standing seat was not typed into");
     const plain = herdr();
-    const control = deliver([{ ...GATE_ORDER, session: "engineers" }] as never, idle, STANDING, { sleep: () => {}, run: plain.run });
+    const control = deliver([{ ...GATE_ORDER, session: "engineers" }] as never, { agents: idle, roster: STANDING }, { sleep: () => {}, run: plain.run });
     assert.match(control.sent.join("\n"), /^worker-capture <- /);
   });
 });
@@ -237,10 +237,10 @@ test("SPAWN_CAUSES is still exactly [\"ready-row-unclaimed\"], and a fixture cop
   const widened = source.replace('Object.freeze(["ready-row-unclaimed"])', `Object.freeze(["ready-row-unclaimed", "${ONE_SHOT_SPAWN_CAUSES[0]}"])`);
   assert.notEqual(widened, source, "the negative control's fixture really differs");
   assert.deepEqual(problems(widened), ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"]);
-  assert.match(String((spawnableRole({ ...GATE_ORDER, cause: ONE_SHOT_SPAWN_CAUSES[0], session: "orchestrator" }, [], STANDING) as { refusal: string }).refusal), /pilot covers the engineer pool/);
-  const role = spawnableRole({ session: "engineers", causeKey: KEY, cause: ONE_SHOT_SPAWN_CAUSES[0] }, [], STANDING);
+  assert.match(String((spawnableRole({ ...GATE_ORDER, cause: ONE_SHOT_SPAWN_CAUSES[0], session: "orchestrator" }, [], { roster: STANDING }) as { refusal: string }).refusal), /pilot covers the engineer pool/);
+  const role = spawnableRole({ session: "engineers", causeKey: KEY, cause: ONE_SHOT_SPAWN_CAUSES[0] }, [], { roster: STANDING });
   assert.deepEqual(role, { role: SEAT }, "a one-shot run takes the spare named for its row even when a standing address is free");
-  assert.notDeepEqual(spawnableRole({ session: "engineers", causeKey: KEY, cause: "ready-row-unclaimed" }, [], STANDING), { role: SEAT }, "the control: an engineer order takes the free standing address");
+  assert.notDeepEqual(spawnableRole({ session: "engineers", causeKey: KEY, cause: "ready-row-unclaimed" }, [], { roster: STANDING }), { role: SEAT }, "the control: an engineer order takes the free standing address");
 });
 
 test("flag ON: the spawn path writes a record naming the seat, the row and orchestrator BEFORE the claim, and the REAL laneReason honours that record", { skip: SKIP_FIXTURE }, () => {

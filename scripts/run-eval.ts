@@ -89,7 +89,7 @@ async function realDeps(settings: TicketSettings): Promise<RunEvalDeps> {
 }
 
 async function activeTracker(settings: TicketSettings) {
-  return (await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), undefined, ["tracker"])).tracker();
+  return (await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), blocks: ["tracker"] })).tracker();
 }
 
 type ActiveTracker = Awaited<ReturnType<typeof activeTracker>>;

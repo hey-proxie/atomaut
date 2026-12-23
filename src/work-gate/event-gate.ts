@@ -14,11 +14,12 @@ import type { Scope } from "./vocabulary.ts";
  * `readOtherScopes` reads exactly this list, so the rule and the read are one.
  *
  * @param run the run asking; only an ambient run is paced
- * @param scopes the repositories the tick could read
- * @param pacing the tick's pacing, read for `belowFloor`
- * @param facts the event gate's facts; omitted, they are read from this host
+ * @param tick what the tick could read, and how it is paced
+ * @param tick.scopes the repositories the tick could read
+ * @param tick.pacing the tick's pacing, read for `belowFloor`
+ * @param tick.facts the event gate's facts; omitted, they are read from this host
  */
-export function otherScopesForTick(run: object, scopes: readonly Scope[], pacing: Pick<Pacing, "belowFloor">, facts?: GateFacts): Scope[] {
+export function otherScopesForTick(run: object, { scopes, pacing, facts }: { scopes: readonly Scope[]; pacing: Pick<Pacing, "belowFloor">; facts?: GateFacts }): Scope[] {
   return isAmbientRun(run) && pacing.belowFloor ? [] : otherScopesToRead(run, scopes, facts);
 }
 
@@ -78,11 +79,12 @@ function liveGateFacts(): GateFacts {
  * paced skip names them (`pacedUnread`), so they are not reported twice: nothing here. Between the floor and the reserve, the gate's own report.
  *
  * @param pacing the tick's pacing, read for `belowFloor`
- * @param run the run asking
- * @param scopes the repositories the tick could read
- * @param facts the event gate's facts; omitted, they are read from this host
+ * @param asked who is asking, and about which repositories
+ * @param asked.run the run asking
+ * @param asked.scopes the repositories the tick could read
+ * @param asked.facts the event gate's facts; omitted, they are read from this host
  */
-export function eventUnreadForTick(pacing: Pick<Pacing, "belowFloor">, run: object, scopes: readonly Scope[], facts?: GateFacts): string[] {
+export function eventUnreadForTick(pacing: Pick<Pacing, "belowFloor">, { run, scopes, facts }: { run: object; scopes: readonly Scope[]; facts?: GateFacts }): string[] {
   return pacing.belowFloor ? [] : unreadScopes(run, scopes, facts);
 }
 
@@ -106,11 +108,12 @@ export function unreadScopes(run: object, scopes: readonly Scope[], facts?: Gate
  *
  * @param run the run asking
  * @param home the primary repository's scope, `undefined` when there is none
- * @param read reads the primary's lanes
- * @param skipped the lanes answered when the read is skipped
- * @param facts the event gate's facts; omitted, they are read from this host
+ * @param options the primary's lane read, the answer when it is skipped, and the event gate's facts
+ * @param options.read reads the primary's lanes
+ * @param options.skipped the lanes answered when the read is skipped
+ * @param options.facts the event gate's facts; omitted, they are read from this host
  */
-export function primaryLanes<T extends object>(run: object, home: Scope | undefined, read: () => T, skipped: { [K in keyof T]: null }, facts?: GateFacts): T | { [K in keyof T]: null } {
+export function primaryLanes<T extends object>(run: object, home: Scope | undefined, { read, skipped, facts }: { read: () => T; skipped: { [K in keyof T]: null }; facts?: GateFacts }): T | { [K in keyof T]: null } {
   return primaryDue(run, home, facts) ? read() : skipped;
 }
 

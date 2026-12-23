@@ -40,7 +40,7 @@ async function devServer(readRemoteInfo: ReadRemoteInfo): Promise<{ server: Serv
   return { server, port: (server.address() as AddressInfo).port, proxy };
 }
 
-function call(port: number, method: string, path: string, { headers = {}, body }: { headers?: Record<string, string>; body?: string } = {}): Promise<{ status: number; text: string }> {
+function call(port: number, { method, path, headers = {}, body }: { method: string; path: string; headers?: Record<string, string>; body?: string }): Promise<{ status: number; text: string }> {
   return new Promise((done, fail) => {
     const outgoing = request({ host: "127.0.0.1", port, method, path, headers }, (response) => {
       let text = "";
@@ -64,7 +64,7 @@ describe("the dev proxy's call to the instance", () => {
   it("sends the key and the instance's own host, and nothing of the browser's", async () => {
     const instance = track(await fakeInstance(200, { ok: true }));
     const dev = track(await devServer(remoteInfoFor(instance.port)));
-    const answer = await call(dev.port, "GET", "/api/config?x=1", { headers: { cookie: "session=secret", authorization: "Bearer browser" } });
+    const answer = await call(dev.port, { method: "GET", path: "/api/config?x=1", headers: { cookie: "session=secret", authorization: "Bearer browser" } });
     expect(answer).toEqual({ status: 200, text: JSON.stringify({ ok: true }) });
     expect(instance.seen).toHaveLength(1);
     expect(instance.seen[0].url).toBe("/api/config?x=1");
@@ -77,7 +77,7 @@ describe("the dev proxy's call to the instance", () => {
   it("passes a POST body on with its type, and the instance's status back", async () => {
     const instance = track(await fakeInstance(409, { error: "no" }));
     const dev = track(await devServer(remoteInfoFor(instance.port)));
-    const answer = await call(dev.port, "POST", "/api/queue", { headers: { "content-type": "application/json" }, body: '{"a":1}' });
+    const answer = await call(dev.port, { method: "POST", path: "/api/queue", headers: { "content-type": "application/json" }, body: '{"a":1}' });
     expect(answer).toEqual({ status: 409, text: JSON.stringify({ error: "no" }) });
     expect(instance.seen[0].method).toBe("POST");
     expect(instance.seen[0].body).toBe('{"a":1}');
@@ -86,8 +86,8 @@ describe("the dev proxy's call to the instance", () => {
 
   it("leaves a path outside /api to the dev server", async () => {
     const dev = track(await devServer(async () => { throw new Error("must not be read"); }));
-    expect(await call(dev.port, "GET", "/")).toEqual({ status: 200, text: "next" });
-    expect(await call(dev.port, "GET", "/apiary")).toEqual({ status: 200, text: "next" });
+    expect(await call(dev.port, { method: "GET", path: "/" })).toEqual({ status: 200, text: "next" });
+    expect(await call(dev.port, { method: "GET", path: "/apiary" })).toEqual({ status: 200, text: "next" });
   });
 });
 
@@ -100,10 +100,10 @@ describe("the dev proxy with no instance", () => {
       if (reads === 1) throw new Error("ticket:remote-info: /state/tickets/board.key does not exist: start the instance once with atomaut ticket:serve, which makes it");
       return JSON.stringify({ port: instance.port, key: KEY });
     }));
-    const refused = await call(dev.port, "GET", "/api/config");
+    const refused = await call(dev.port, { method: "GET", path: "/api/config" });
     expect(refused.status).toBe(502);
     expect(JSON.parse(refused.text).error).toBe("cannot reach the instance: ticket:remote-info: /state/tickets/board.key does not exist: start the instance once with atomaut ticket:serve, which makes it");
-    expect((await call(dev.port, "GET", "/api/config")).status).toBe(200);
+    expect((await call(dev.port, { method: "GET", path: "/api/config" })).status).toBe(200);
     expect(reads).toBe(2);
   });
 
@@ -118,7 +118,7 @@ describe("the dev proxy with no instance", () => {
     const { port } = gone;
     gone.server.close();
     const dev = track(await devServer(remoteInfoFor(port)));
-    const answer = await call(dev.port, "GET", "/api/config");
+    const answer = await call(dev.port, { method: "GET", path: "/api/config" });
     expect(answer.status).toBe(502);
     expect(JSON.parse(answer.text).error).toContain(`cannot reach the instance at 127.0.0.1:${port}`);
     expect(answer.text).not.toContain(KEY);
@@ -132,8 +132,8 @@ describe("the dev proxy with no instance", () => {
     const ports = [deadPort, restarted.port];
     let reads = 0;
     const dev = track(await devServer(async () => JSON.stringify({ port: ports[reads++], key: KEY })));
-    expect((await call(dev.port, "GET", "/api/config")).status).toBe(502);
-    expect(await call(dev.port, "GET", "/api/config")).toEqual({ status: 200, text: JSON.stringify({ ok: true }) });
+    expect((await call(dev.port, { method: "GET", path: "/api/config" })).status).toBe(502);
+    expect(await call(dev.port, { method: "GET", path: "/api/config" })).toEqual({ status: 200, text: JSON.stringify({ ok: true }) });
     expect(reads).toBe(2);
     expect(restarted.seen).toHaveLength(1);
   });
@@ -142,10 +142,10 @@ describe("the dev proxy with no instance", () => {
     const refusing = track(await fakeInstance(401, { error: "unauthorized" }));
     let reads = 0;
     const dev = track(await devServer(async () => { reads += 1; return JSON.stringify({ port: refusing.port, key: KEY }); }));
-    const answer = await call(dev.port, "GET", "/api/config");
+    const answer = await call(dev.port, { method: "GET", path: "/api/config" });
     expect(answer.status).toBe(502);
     expect(answer.text).not.toContain(KEY);
-    await call(dev.port, "GET", "/api/config");
+    await call(dev.port, { method: "GET", path: "/api/config" });
     expect(reads).toBe(2);
   });
 });

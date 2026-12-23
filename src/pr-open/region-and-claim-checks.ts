@@ -405,7 +405,7 @@ export function claimedRowStep(body: string, rest: string[], { git = defaultGit,
   const branch = branchOfHead(rest, git);
   const head = branch ? { branch, fork: false } : null;
   const prRepo = flagAfter(rest, "--repo") ?? originRepoOf(git, code ?? homeProjectDeclaration().code) ?? REPO;
-  return claimedReportStep(claimedBranchReport(declaration, head, claimedRows(prRepo), prRepo), { out, err });
+  return claimedReportStep(claimedBranchReport(declaration, head, { rows: claimedRows(prRepo), prRepo: prRepo }), { out, err });
 }
 
 function branchOfHead(rest: string[], git: (args: string[]) => string): string | null {

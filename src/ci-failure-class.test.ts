@@ -200,21 +200,21 @@ test("a coloured job log is read, and its coloured `##[error]` line matches as t
     `${ESC}[31mAssertionError${ESC}[0m [ERR_ASSERTION]: expected 3, got 4`,
     "",
   ].join("\n");
-  const out = readCiFailure(PR, redLog(log), NOW);
+  const out = readCiFailure(PR, redLog(log), { now: NOW });
   assert.ok(out !== null);
   assert.deepEqual(out.errorLines, ["Error: cursor-hidden line", "##[error]Process completed with exit code 1.", "AssertionError [ERR_ASSERTION]: expected 3, got 4"]);
   assert.ok(out.errorLines.every((line) => !line.includes(ESC)));
 });
 
 test("escape bytes inside a phrase do not hide it from the fact that reads the whole log", () => {
-  const out = readCiFailure(PR, redLog(`API rate ${ESC}[1mlimit${ESC}[0m exceeded for user\n`), NOW);
+  const out = readCiFailure(PR, redLog(`API rate ${ESC}[1mlimit${ESC}[0m exceeded for user\n`), { now: NOW });
   assert.ok(out !== null);
   assert.equal(out.rateLimitOrRunnerLost, true);
-  assert.equal(readCiFailure(PR, redLog(`${ESC}[1mAssertionError${ESC}[0m: nope\n`), NOW)!.rateLimitOrRunnerLost, false);
+  assert.equal(readCiFailure(PR, redLog(`${ESC}[1mAssertionError${ESC}[0m: nope\n`), { now: NOW })!.rateLimitOrRunnerLost, false);
 });
 
 test("a log with no escape bytes is read as before: the same lines, nothing stripped or lost", () => {
-  const out = readCiFailure(PR, redLog("setup\nAssertionError: expected 1 to equal 2\nnot ok 1 - the thing\n"), NOW);
+  const out = readCiFailure(PR, redLog("setup\nAssertionError: expected 1 to equal 2\nnot ok 1 - the thing\n"), { now: NOW });
   assert.ok(out !== null);
   assert.deepEqual(out.errorLines, ["AssertionError: expected 1 to equal 2", "not ok 1 - the thing"]);
   assert.equal(out.rateLimitOrRunnerLost, false);
@@ -225,26 +225,26 @@ test("a red check is read to its facts: the rerun count, and the same failure re
   world.tail.classes.failingChecksOf.set("o/r#77", { headSha: SHA, read: { branch: "agent/x-77", workflow: "CI", runAttempt: 2, log: "AssertionError: nope\n" } });
   const iso = (ago: number) => new Date(NOW - ago).toISOString();
   const HOUR = 3_600_000;
-  const quiet = readCiFailure(PR, NO_GH, NOW)!;
+  const quiet = readCiFailure(PR, NO_GH, { now: NOW })!;
   assert.deepEqual([quiet.rerunAlready, quiet.redOnMain, quiet.redOnOtherPrs], [true, false, false], "a second attempt was already rerun; nothing else is red");
   world.tail.classes.recentRuns.onMain = [{ name: "CI", conclusion: "failure", headBranch: "main", updatedAt: iso(HOUR) }, { name: "CI", conclusion: "success", headBranch: "main", updatedAt: iso(2 * HOUR) }];
   world.tail.classes.recentRuns.failingForPullRequests = [{ name: "CI", conclusion: "failure", headBranch: "agent/y-78", updatedAt: iso(HOUR) }];
-  const red = readCiFailure(PR, NO_GH, NOW)!;
+  const red = readCiFailure(PR, NO_GH, { now: NOW })!;
   assert.deepEqual([red.redOnMain, red.redOnOtherPrs], [true, true]);
   world.tail.classes.recentRuns.onMain = [{ name: "CI", conclusion: "success", headBranch: "main", updatedAt: iso(HOUR) }, { name: "CI", conclusion: "failure", headBranch: "main", updatedAt: iso(2 * HOUR) }];
   world.tail.classes.recentRuns.failingForPullRequests = [{ name: "CI", conclusion: "failure", headBranch: "agent/y-78", updatedAt: iso(7 * HOUR) }, { name: "CI", conclusion: "failure", headBranch: "agent/x-77", updatedAt: iso(HOUR) }];
-  const repaired = readCiFailure(PR, NO_GH, NOW)!;
+  const repaired = readCiFailure(PR, NO_GH, { now: NOW })!;
   assert.deepEqual([repaired.redOnMain, repaired.redOnOtherPrs], [false, false], "a green run since is a repair; a stale run and the pull request's own branch are not 'other pull requests'");
 });
 
 test("a head that moved, or a red check that is not a workflow job, is no failure to classify, and a refused read is not 'not red'", () => {
   const world = codeHost();
   world.tail.classes.failingChecksOf.set("o/r#77", { headSha: "f".repeat(40), read: { branch: "b", workflow: "CI", runAttempt: 1, log: "x" } });
-  assert.equal(readCiFailure(PR, NO_GH, NOW), null, "the order names another head");
+  assert.equal(readCiFailure(PR, NO_GH, { now: NOW }), null, "the order names another head");
   world.tail.classes.failingChecksOf.set("o/r#77", { headSha: SHA, read: null });
-  assert.equal(readCiFailure(PR, NO_GH, NOW), null, "nothing red at the head the order names");
+  assert.equal(readCiFailure(PR, NO_GH, { now: NOW }), null, "nothing red at the head the order names");
   world.tail.classes.failingChecksOf.set("o/r#77", new Error("HTTP 502"));
-  assert.throws(() => readCiFailure(PR, NO_GH, NOW), /HTTP 502/);
+  assert.throws(() => readCiFailure(PR, NO_GH, { now: NOW }), /HTTP 502/);
 });
 
 const INSTALL_ERROR = "2026-10-11T09:42:11.123Z ##[error]npm ERR! 404 Not Found - GET https://registry/agent-org-0.155.4.tgz";
@@ -468,7 +468,7 @@ const STALE_LOG = [
 ].join("\n");
 
 test("#1524 POSITIVE: an acceptance that could not read the diff is stale-merge-ref, routed to a push or an update of the branch, and the order says a rerun cannot clear it", async () => {
-  const out = readCiFailure(PR, redLog(STALE_LOG), NOW);
+  const out = readCiFailure(PR, redLog(STALE_LOG), { now: NOW });
   assert.equal(out?.staleMergeRef, true);
   assert.equal(fallbackClass(out!), "stale-merge-ref");
   assert.equal(routeFor("stale-merge-ref", { rerunAlready: false }), "push-or-update-branch");
@@ -478,7 +478,7 @@ test("#1524 POSITIVE: an acceptance that could not read the diff is stale-merge-
 });
 
 test("#1524 NEGATIVE: a diff that was read and a test that failed is still the pull request's own defect, routed to its owner", () => {
-  const out = readCiFailure(PR, redLog("FAIL  src/x.test.ts > adds\nAssertionError: expected 3, got 4\n"), NOW);
+  const out = readCiFailure(PR, redLog("FAIL  src/x.test.ts > adds\nAssertionError: expected 3, got 4\n"), { now: NOW });
   assert.equal(out?.staleMergeRef, undefined, "absent, not false: the object is the one it was before #1524");
   assert.equal(fallbackClass(out!), "own-defect");
   assert.equal(routeFor("own-defect", { rerunAlready: false }), "owner");

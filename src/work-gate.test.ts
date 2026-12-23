@@ -97,7 +97,7 @@ test("(1b) a FULL open list may have been cut, so nothing is made from it: the l
   const direct: string[][] = [];
   const answeringAlone = (args: string[]) => { direct.push(args); return server(args); };
   const { asked, batch } = countingBatch(server);
-  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), answeringAlone, batch);
+  const folded = readWithFirstWaveTogether((read) => ({ promotableRows: readPromotableRows(read), chairmanBlocked: readChairmanBlocked(read), openRowsRead: readOpenRows(read) }), { run: answeringAlone, batch });
   assert.deepEqual(folded, unfolded);
   assert.ok((folded.promotableRows ?? []).some((r: any) => r.number === 2000), "the backlog row beyond the 500 is in the lane");
   assert.equal(readsRowsByLabel(asked[0]), null, "the batch sent the whole list first");
@@ -116,7 +116,7 @@ test("(1c) a read that asks for a field the open list does not carry is not fold
     narrower: byLabel("number assignees", read),
     same: byLabel("number", read),
   });
-  const answered = readWithFirstWaveTogether(wave, server, batch);
+  const answered = readWithFirstWaveTogether(wave, { run: server, batch });
   assert.equal(asked.length, 2, `the open list and the read with the extra field; the read of \`number\` alone is made from the list: ${asked.map((a) => a.join(" ")).join(" | ")}`);
   assert.deepEqual(asked.map((a) => readsRowsByLabel(a) !== null), [false, true], "the one by-label read sent is the one the list could not answer");
   assert.ok((answered.narrower ?? []).length > 0 && answered.narrower!.every((r: any) => Array.isArray(r.assignees)), "POSITIVE CONTROL: the sent read has the field the list lacks");
@@ -137,7 +137,7 @@ test("(1d) each repository's tracker is folded into its OWN open list: two track
     return { readyRows: readReadyRows(aim), promotableRows: readPromotableRows(aim), chairmanBlocked: readChairmanBlocked(aim), openRows: readOpenRows(aim) };
   });
   const run = (args: string[], repo?: string) => bySide(repo)(args);
-  const folded = readWithFirstWaveTogether(lanes, run, batch);
+  const folded = readWithFirstWaveTogether(lanes, { run, batch });
   const unfolded = lanes(run);
   assert.deepEqual(folded, unfolded);
   assert.deepEqual(asked.map((c) => c.repo).sort(), ["o/a", "o/b"], "one call per repository");

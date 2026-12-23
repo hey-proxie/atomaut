@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { MINE } from "../tickets/tickets-model.ts";
 import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/assignee-filter.ts";
 import type { QueueView } from "../api/types.ts";
@@ -24,7 +24,7 @@ type TrapKey = ReturnType<typeof useModalFocus>["onKeyDown"];
 
 /** Everything the palette's parts read: the shell, the focus trap, the typed words, the results and the openers. */
 type PaletteState = Readonly<{
-  shell: ShellValue; dialog: ReturnType<typeof useModalFocus>["dialog"]; trapKey: TrapKey; input: ReturnType<typeof useRef<HTMLInputElement>>;
+  shell: ShellValue; dialog: RefObject<HTMLDivElement | null>; trapKey: TrapKey; input: RefObject<HTMLInputElement | null>;
   text: string; setText: (text: string) => void; chosen: number; setChosen: (index: number) => void; results: Results; openers: Openers; onClose: () => void;
 }>;
 

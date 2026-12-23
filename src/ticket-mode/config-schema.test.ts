@@ -137,7 +137,7 @@ function hostReads(): Set<string> {
   const text = JSON.stringify(HOST);
   const quiet = { path: "/host.json", log: () => {} };
   readsOf(reads, () => parseHostConfig(text, "host.json"));
-  parseTicketSettings(recording(HOST, "", reads) as typeof HOST, "/home/a");
+  parseTicketSettings(recording(HOST, "", reads) as typeof HOST, { home: "/home/a" });
   keySource(recording(HOST.tickets.providers.tracker.key, "tickets.providers.tracker.key", reads));
   issuesSettings(recording(GITHUB_ISSUES_TRACKER, "tickets.providers.tracker", reads) as typeof GITHUB_ISSUES_TRACKER);
   fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as { fallbackModel: string });

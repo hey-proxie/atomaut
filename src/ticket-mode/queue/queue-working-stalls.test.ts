@@ -26,7 +26,7 @@ test("A11-80: a working note keeps a running run running; only a newer one repla
   assert.deepEqual([firstEntry(noted).phase, firstEntry(noted).working], ["running", { reason: "the roll is still running", at: 50, idleSince: 60 }]);
   assert.deepEqual(firstEntry(noteWorking(noted, "A", "again", 50, 99)).working, firstEntry(noted).working, "the same file read again changes nothing");
   assert.deepEqual(firstEntry(noteWorking(noted, "A", "the second play is running", 70, 80)).working, { reason: "the second play is running", at: 70, idleSince: 80 });
-  const ended = finish(noted, "A", { kind: "draft-pr", prs: [] }, 90);
+  const ended = finish(noted, "A", { outcome: { kind: "draft-pr", prs: [] }, now: 90 });
   assert.deepEqual([firstEntry(ended).phase, firstEntry(ended).working], ["finished", undefined], "the outcome it ended on replaces the note");
   assert.equal(firstEntry(noteWorking(ended, "A", "late", 95, 96)).working, undefined, "a working outcome never touches a run that is not running");
 });
@@ -216,6 +216,6 @@ test("A11-174: a declined safety prompt is counted, is not waiting, and is told 
   assert.deepEqual(declined.entries[0].declined, { ...prompt, at: 20, count: 2, told: false });
   assert.deepEqual([declined.entries[0].waiting, declined.entries[0].prompt], [false, undefined]);
   assert.equal(toldDeclined(declined, "A").entries[0].declined?.told, true);
-  assert.equal(finish(toldDeclined(declined, "A"), "A", { kind: "no-outcome" }, 30).entries[0].declined, undefined);
+  assert.equal(finish(toldDeclined(declined, "A"), "A", { outcome: { kind: "no-outcome" }, now: 30 }).entries[0].declined, undefined);
   assert.equal(requeueForUpdate(declined, "A", "v1", 40).entries[0].declined, undefined);
 });

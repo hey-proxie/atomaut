@@ -37,7 +37,7 @@ function main() {
 }
 
 function unexplainedOnBranch(parents: { p1: string; p2: string; }, deleted: string[]): string[] {
-  const touched = branchTouchedPaths(parents.p1, parents.p2, deleted);
+  const touched = branchTouchedPaths(parents.p1, parents.p2, { paths: deleted });
   return unexplainedDeletions({ deletedPaths: deleted, branchTouchedPaths: touched });
 }
 
@@ -120,10 +120,12 @@ function printRemedy(merge: string) {
  * Paths any NON-MERGE commit unique to the branch (reachable from `p2`, not from `p1`) actually touched. Merge commits are left out on purpose: a sync merge proves nothing about intent, and counting it would let the incident explain itself.
  * @param p1 the merge's first parent
  * @param p2 the merge's second parent, the branch
- * @param paths the deleted paths to look up
- * @param git_ runs a git command and returns its output, `git` by default
+ * @param options the deleted paths to look up, and the git runner
+ * @param options.paths the deleted paths to look up
+ * @param options.git_ runs a git command and returns its output, `git` by default
  */
-export function branchTouchedPaths(p1: string, p2: string, paths: string[], git_ = git) {
+export function branchTouchedPaths(p1: string, p2: string, options: { paths: string[]; git_?: typeof git; }) {
+  const { paths, git_ = git } = options;
   const touched = new Set<string>();
   for (const path of paths) {
     const log = git_(["log", "--no-merges", "--oneline", `${p1}..${p2}`, "--", path]);

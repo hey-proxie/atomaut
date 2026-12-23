@@ -143,10 +143,11 @@ export type PortState = Readonly<{ kind: "free" | "ours" | "foreign"; proxy: str
  * The state of `port` on `name`'s tailnet, against the loopback service the board serves there on `local`. It reads what a port carries, so a caller can refuse a port that is public or taken. Funnel is on unless its flag is absent or exactly false, so a flag of some other value is read as on and a port is never taken for private by mistake.
  * @param status the serve config, as `parseServeStatus` reads it
  * @param name the tailnet's MagicDNS name
- * @param port the tailnet HTTPS port
- * @param local the loopback port the board serves there
+ * @param request the tailnet HTTPS port and the loopback port the board serves there
+ * @param request.port the tailnet HTTPS port
+ * @param request.local the loopback port the board serves there
  */
-export function portState(status: ServeStatus, name: string, port: number, local: number): PortState {
+export function portState(status: ServeStatus, name: string, { port, local }: { port: number; local: number }): PortState {
   const key = `${name}:${port}`;
   const flag = status.funnel[key];
   const funnel = flag !== undefined && flag !== false;
@@ -179,11 +180,12 @@ function handlersOf(entry: unknown): Record<string, unknown> {
  * whether Funnel is on for the PORT (Funnel is per host and port, not per path).
  * @param status the serve config, as `parseServeStatus` reads it
  * @param name the tailnet's MagicDNS name
- * @param port the tailnet HTTPS port
- * @param local the loopback port the board serves there
- * @param path the path under the port
+ * @param request the tailnet HTTPS port, the loopback port the board serves there, and the path under the port
+ * @param request.port the tailnet HTTPS port
+ * @param request.local the loopback port the board serves there
+ * @param request.path the path under the port
  */
-export function pathState(status: ServeStatus, name: string, port: number, local: number, path: string): PortState {
+export function pathState(status: ServeStatus, name: string, { port, local, path }: { port: number; local: number; path: string }): PortState {
   const key = `${name}:${port}`;
   const flag = status.funnel[key];
   const funnel = flag !== undefined && flag !== false;

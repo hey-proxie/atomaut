@@ -55,10 +55,12 @@ type Count = { row: string; refusals: number };
  * does not block, so a crash here fails open and a throw is turned into a said allowance below rather than left to be one.
  * @param stdin the hook's payload, as read from stdin
  * @param argv the command-line arguments
- * @param env the environment
- * @param seams the seams to run with, the live ones when omitted
+ * @param options the environment and the seams to run with
+ * @param options.env the environment
+ * @param options.seams the seams to run with, the live ones when omitted
  */
-export async function main(stdin: string, argv: string[] = process.argv.slice(2), env: NodeJS.ProcessEnv = process.env, seams: (argv: string[], env: NodeJS.ProcessEnv) => Promise<Seams> = liveSeams): Promise<HookResult> {
+export async function main(stdin: string, argv: string[] = process.argv.slice(2), options: { env?: NodeJS.ProcessEnv; seams?: (argv: string[], env: NodeJS.ProcessEnv) => Promise<Seams>; } = {}): Promise<HookResult> {
+  const { env = process.env, seams = liveSeams } = options;
   const parsed = parsePayload(stdin);
   if ("unreadable" in parsed) return { code: 0, say: [`worker:stop-hook: the hook payload could not be read (${parsed.unreadable}), so the stop is ALLOWED.`] };
   if (isContinuing(parsed.payload)) return { code: 0, say: [] };

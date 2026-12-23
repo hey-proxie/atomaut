@@ -17,8 +17,8 @@ import { type PoolContext } from "../pool-context.ts";
  */
 export function recordReplacedRound(ctx: PoolContext, entry: Entry): void {
   const key = entry.ticket.key;
-  const ends = roundEndsAt(ctx, entry, [entry], () => "replaced");
-  update(ctx, (queue) => replace(reportedUnread(queue, ends, key, ctx.now()), key, (each) => ({ ...each, ...recordedRound(ends, key) })));
+  const ends = roundEndsAt(ctx, entry, { members: [entry], outcomeOf: () => "replaced" });
+  update(ctx, (queue) => replace(reportedUnread(queue, { ends, key, at: ctx.now() }), key, (each) => ({ ...each, ...recordedRound(ends, key) })));
   appendOutcomes(ctx, ends);
 }
 
@@ -28,11 +28,13 @@ export function recordReplacedRound(ctx: PoolContext, entry: Entry): void {
  * The run's tokens are split across every ticket it planned or asked about, so the shares add up to what it spent.
  * @param ctx the pool the run is on
  * @param entry the run that ended
- * @param members the tickets the run holds
- * @param outcomeOf how the run ended, by ticket key
- * @param pulls the URLs of the pull requests the run ends with
+ * @param options the tickets the run holds, how it ended and its pull requests
+ * @param options.members the tickets the run holds
+ * @param options.outcomeOf how the run ended, by ticket key
+ * @param options.pulls the URLs of the pull requests the run ends with
  */
-export function roundEndsAt(ctx: PoolContext, entry: Entry, members: readonly Entry[], outcomeOf: (key: string) => string, pulls: readonly string[] = []): Map<string, RoundEnd> {
+export function roundEndsAt(ctx: PoolContext, entry: Entry, options: { members: readonly Entry[]; outcomeOf: (key: string) => string; pulls?: readonly string[] }): Map<string, RoundEnd> {
+  const { members, outcomeOf, pulls = [] } = options;
   if (entry.workspace === undefined) return new Map();
   const id = ctx.claudeSessions.get(entry.workspace);
   const read = id === undefined ? { unreadable: `herdr reported no Claude session for its workspace ${entry.workspace}` } : readTurns(findTranscript(ctx.transcripts, id));
@@ -52,11 +54,13 @@ export const recordedRound = (ends: ReadonlyMap<string, RoundEnd>, key: string):
 /**
  * `queue` with the board's report on `key`'s run when its round's transcript could not be read, so no outcome record was written (A11-430). PURE.
  * @param queue the queue the change is made on
- * @param ends the round ends, by ticket key
- * @param key the ticket's key
- * @param at when the report is made, in milliseconds
+ * @param options the round ends, the ticket and the time of the report
+ * @param options.ends the round ends, by ticket key
+ * @param options.key the ticket's key
+ * @param options.at when the report is made, in milliseconds
  */
-export function reportedUnread(queue: Queue, ends: ReadonlyMap<string, RoundEnd>, key: string, at: number): Queue {
+export function reportedUnread(queue: Queue, options: { ends: ReadonlyMap<string, RoundEnd>; key: string; at: number }): Queue {
+  const { ends, key, at } = options;
   const roundEnd = ends.get(key);
   return roundEnd !== undefined && "unread" in roundEnd ? logEvent(queue, key, at, { kind: "outcome-unread", reason: shortReason(roundEnd.unread) ?? roundEnd.unread }) : queue;
 }

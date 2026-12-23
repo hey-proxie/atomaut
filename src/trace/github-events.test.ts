@@ -32,15 +32,15 @@ const PR_TIMELINE = [
   { id: 32447042712, event: "head_ref_deleted", created_at: "2026-10-04T14:20:03Z", commit_id: null, actor: { login: "a11ign-ci" } },
   { id: 9, event: "cross-referenced", created_at: "2026-10-04T15:00:00Z", actor: { login: "someone" } },
 ];
-const run = (id: number, name: string, status: string, conclusion: string|null, started: string, completed: string|null, sha = HEAD) => ({ id, name, status, conclusion, started_at: started, completed_at: completed, head_sha: sha });
+const run = (id: number, name: string, { status, conclusion, started, completed, sha = HEAD }: { status: string; conclusion: string|null; started: string; completed: string|null; sha?: string }) => ({ id, name, status, conclusion, started_at: started, completed_at: completed, head_sha: sha });
 const RUNS = {
   [HEAD]: [
-    run(111453737726, "comment", "completed", "success", "2026-10-04T14:10:13Z", "2026-10-04T14:10:18Z"),
-    run(111453637082, "mutate", "completed", "success", "2026-10-04T14:08:50Z", "2026-10-04T14:09:09Z"),
-    run(111453637025, "arm", "completed", "success", "2026-10-04T14:10:46Z", "2026-10-04T14:11:08Z"),
-    run(111453637082 + 1, "gate", "completed", "failure", "2026-10-04T11:51:18Z", "2026-10-04T11:51:22Z"),
+    run(111453737726, "comment", { status: "completed", conclusion: "success", started: "2026-10-04T14:10:13Z", completed: "2026-10-04T14:10:18Z" }),
+    run(111453637082, "mutate", { status: "completed", conclusion: "success", started: "2026-10-04T14:08:50Z", completed: "2026-10-04T14:09:09Z" }),
+    run(111453637025, "arm", { status: "completed", conclusion: "success", started: "2026-10-04T14:10:46Z", completed: "2026-10-04T14:11:08Z" }),
+    run(111453637082 + 1, "gate", { status: "completed", conclusion: "failure", started: "2026-10-04T11:51:18Z", completed: "2026-10-04T11:51:22Z" }),
   ],
-  [FORCED]: [run(5, "gate", "in_progress", null, "2026-10-04T13:01:00Z", null, FORCED)],
+  [FORCED]: [run(5, "gate", { status: "in_progress", conclusion: null, started: "2026-10-04T13:01:00Z", completed: null, sha: FORCED })],
 };
 const ROW_TIMELINE = [
   { id: 20, event: "milestoned", created_at: "2026-10-04T17:54:45Z", actor: { login: "a11ign-ai-leads" } },

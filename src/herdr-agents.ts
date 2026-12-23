@@ -22,6 +22,12 @@ export type SessionOption = { session?: string };
 /** The options of {@link openPane}: the session, and the base the pane's private `TMPDIR` is made under (`session-tmp.ts`), when the caller gives its panes one. */
 export type PaneOption = SessionOption & { tmpBase?: string };
 
+/** The options of {@link agentStartArgs}: the pane it starts in, what reaches the agent, and the session. */
+type AgentStartOptions = SessionOption & { pane: string; agentTail: string[]; };
+
+/** The options of {@link openPane} and {@link openPaneAsync}: the pane's environment and directory, then {@link PaneOption}. */
+type OpenPaneOptions = PaneOption & { env: Record<string, string>; cwd?: string; };
+
 
 /**
  * Where the paneless line goes by default: the stderr the gate's own `GATE:` lines go to.
@@ -218,12 +224,13 @@ export const HERDR_AGENT_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
  *
  * @param name the agent's label, which is named through {@link herdrAgentName}
  * @param kind the agent's kind
- * @param pane the existing pane to start it in
- * @param agentTail what reaches the agent, after herdr's `--`
- * @param options the session the agent is started in
+ * @param options the existing pane to start it in, what reaches the agent, and the session it is started in
+ * @param options.pane the existing pane to start it in
+ * @param options.agentTail what reaches the agent, after herdr's `--`
  * @param options.session the herdr session, the org's by default
  */
-export function agentStartArgs(name: string, kind: string, pane: string, agentTail: string[], { session = ORG_SESSION }: SessionOption = {}): string[] {
+export function agentStartArgs(name: string, kind: string, options: AgentStartOptions): string[] {
+  const { pane, agentTail, session = ORG_SESSION } = options;
   return ["--session", session, "agent", "start", herdrAgentName(name), "--kind", kind, "--pane", pane, "--", ...agentTail];
 }
 
@@ -265,13 +272,14 @@ export function herdrAgentName(full: string): string {
  *
  * @param run the herdr call, the real one unless a test hands it another
  * @param label the label the new workspace is made for
- * @param env the pane's environment, which decides who the spawn acts as
- * @param cwd the directory the pane's shell starts in
- * @param options the pane's options: the session and the private `TMPDIR` base
+ * @param options the pane's environment, the directory it starts in, and its options: the session and the private `TMPDIR` base
+ * @param options.env the pane's environment, which decides who the spawn acts as
+ * @param options.cwd the directory the pane's shell starts in
  * @param options.session the session the pane is opened under, the org's by default
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
-export function openPane(run: (args: string[]) => string, label: string, env: Record<string, string>, cwd?: string, { session = ORG_SESSION, tmpBase }: PaneOption = {}): { pane: string; workspace: string; } | { refusal: string; } {
+export function openPane(run: (args: string[]) => string, label: string, options: OpenPaneOptions): { pane: string; workspace: string; } | { refusal: string; } {
+  const { env, cwd, session = ORG_SESSION, tmpBase } = options;
   const create = paneCreateArgs({ label, env, cwd, session, tmpBase });
   const answer = createAnswer(run, create);
   if (!answer.ok) return paneRefusal(label, answer.err);
@@ -285,13 +293,14 @@ export function openPane(run: (args: string[]) => string, label: string, env: Re
  *
  * @param run the herdr call, over an async runner
  * @param label the label the new workspace is made for
- * @param env the pane's environment, which decides who the spawn acts as
- * @param cwd the directory the pane's shell starts in
- * @param options the pane's options: the session and the private `TMPDIR` base
+ * @param options the pane's environment, the directory it starts in, and its options: the session and the private `TMPDIR` base
+ * @param options.env the pane's environment, which decides who the spawn acts as
+ * @param options.cwd the directory the pane's shell starts in
  * @param options.session the session the pane is opened under, the org's by default
  * @param options.tmpBase the base of the pane's private `TMPDIR`, when given
  */
-export async function openPaneAsync(run: (args: string[]) => Promise<string>, label: string, env: Record<string, string>, cwd?: string, { session = ORG_SESSION, tmpBase }: PaneOption = {}): Promise<{ pane: string; workspace: string; } | { refusal: string; cause?: unknown; }> {
+export async function openPaneAsync(run: (args: string[]) => Promise<string>, label: string, options: OpenPaneOptions): Promise<{ pane: string; workspace: string; } | { refusal: string; cause?: unknown; }> {
+  const { env, cwd, session = ORG_SESSION, tmpBase } = options;
   const create = paneCreateArgs({ label, env, cwd, session, tmpBase });
   const answer = await createAnswerAsync(run, create);
   if (!answer.ok) return paneRefusal(label, answer.err);

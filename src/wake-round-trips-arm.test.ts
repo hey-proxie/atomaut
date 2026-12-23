@@ -123,7 +123,7 @@ function assertArmsForRow(name: string, row: number) {
 
 function assertDeliveredArms({ dir, name, row }: { dir: string; name: string; row: number }) {
   const fakeHerdr = herdr();
-  const got = deliver([readyOrder(row)], [], [], { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
+  const got = deliver([readyOrder(row)], { agents: [], roster: [] }, { run: fakeHerdr.run, claimer: fakeClaimer, claimOrders: claimOrdersIn(join(dir, "claim-orders")),
     now: () => AT, sleep: () => {}, contextRoot: NO_TRANSCRIPTS, record: () => {} });
   assert.deepEqual(got.refused, [], name);
   const typed = fakeHerdr.typed(`worker-${row}`)[0];

@@ -177,7 +177,7 @@ test("#2470 a NUDGE is a plain prompt: it carries `resume`, and a standing seat 
   const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, ["in-progress", "session:worker-capture"])] });
   assert.equal(orders[0].resume, true);
   const sent: string[][] = [];
-  deliver([orders[0] as never], [{ label: "worker-capture", status: "idle" }], ["worker-capture"], { run: (args: string[]) => { sent.push(args); return ""; } });
+  deliver([orders[0] as never], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run: (args: string[]) => { sent.push(args); return ""; } });
   assert.equal(sent.some((a) => a.includes("/clear")), false, "a standing seat mid-build keeps the context the nudge is ABOUT");
   assert.equal(sent.filter((a) => a.includes("prompt")).length, 1);
 });

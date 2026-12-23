@@ -33,10 +33,12 @@ const siblingsOf = (plugin: CatalogPlugin, setting: string): readonly string[] =
  * read is never trusted. A setting whose sibling holds the plugin's source is not taken, since the plugin would never read it there.
  * @param plugin the plugin the setting belongs to
  * @param setting the setting the secret is typed for
- * @param report the place the plugin is configured in as the reader found it; a setting is held only while it names this plugin
- * @param platform the platform the machine runs on, `darwin` for a Mac
+ * @param options the configuration read and the machine it is on
+ * @param options.report the place the plugin is configured in as the reader found it; a setting is held only while it names this plugin
+ * @param options.platform the platform the machine runs on, `darwin` for a Mac
  */
-export function secretPlace(plugin: CatalogPlugin, setting: string, report: BlockReport, platform: string): SecretPlace | NotEntered {
+export function secretPlace(plugin: CatalogPlugin, setting: string, options: { report: BlockReport; platform: string }): SecretPlace | NotEntered {
+  const { report, platform } = options;
   const entry = plugin.settings[setting];
   const command = entry?.setCommand === undefined ? "" : `: set it with \`${entry.setCommand}\``;
   if (entry?.secret === undefined) return { why: `${plugin.name} has no secret named ${setting}` };

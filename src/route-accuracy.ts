@@ -106,7 +106,7 @@ async function main(): Promise<void> {
   if (decisions.length === 0) reportNoDecisions(unreadable);
   const criteria = await criteriaFromEngineerRoute();
   const merges = mergesOrExit({ decisions, repos });
-  process.stdout.write(`${formatRouteAccuracy(routeAccuracy(decisions, merges, criteria, unreadable))}\n`);
+  process.stdout.write(`${formatRouteAccuracy(routeAccuracy(decisions, merges, { criteria: criteria, unreadable: unreadable }))}\n`);
   process.exit(EXIT.REPORTED);
 }
 
@@ -130,7 +130,7 @@ function requireReposFor({ decisions, repos }: { decisions: RoutingDecision[]; r
 
 function reportNoDecisions(unreadable: number): void {
   const nothing: Criteria = { scoreExamples: [], exampleRows: new Set() };
-  process.stdout.write(`${formatRouteAccuracy(routeAccuracy([], new Map(), nothing, unreadable))}\n`);
+  process.stdout.write(`${formatRouteAccuracy(routeAccuracy([], new Map(), { criteria: nothing, unreadable: unreadable }))}\n`);
   process.exit(EXIT.REPORTED);
 }
 
@@ -279,10 +279,12 @@ function unmeasuredRows(reading: AccuracyReading): string[] {
  * A merged diff is the ground truth that already exists, since the criteria were themselves written from the merge that settled each answer.
  * @param decisions the provider's routing decisions, one per ask
  * @param merges the merged diff of each row that has one
- * @param criteria the criteria's view from {@link criteriaOf}
- * @param unreadable the count of log lines that could not be read
+ * @param options the criteria's view from {@link criteriaOf}, and the count of log lines that could not be read
+ * @param options.criteria the criteria's view from {@link criteriaOf}
+ * @param options.unreadable the count of log lines that could not be read
  */
-export function routeAccuracy(decisions: readonly RoutingDecision[], merges: ReadonlyMap<number, MergedDiff>, criteria: Criteria, unreadable = 0): AccuracyReading {
+export function routeAccuracy(decisions: readonly RoutingDecision[], merges: ReadonlyMap<number, MergedDiff>, options: { criteria: Criteria; unreadable?: number; }): AccuracyReading {
+  const { criteria, unreadable = 0 } = options;
   const { latest, asks } = latestOf(decisions);
   const joined = joinRows({ latest, merges, criteria });
   const questions = SCORED.map((question): QuestionReading => readQuestion({ question, measured: joined.measured, latest, merges, criteria }));

@@ -131,7 +131,7 @@ function followChange({ changed, importers, sources, declarations }: SelectionIn
   const seeds = declarationSeeds(changed, sources, declarations);
   const builders = builtUsers(sources, unitsOfSource);
   const whole = withBuiltImporters(importers, builders);
-  const reached = filesReaching(whole, sources, changed.filter((path) => !seeds.has(path)), follow);
+  const reached = filesReaching(whole, sources, { changed: changed.filter((path) => !seeds.has(path)), ...follow });
   const byDeclaration = declarations === undefined ? new Map<string, Origin>() : filesReachingDeclarations({ root: declarations.root, sources, importers, builders, seeds });
   return { reached, byDeclaration };
 }

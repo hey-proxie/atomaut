@@ -158,7 +158,7 @@ function reportInCheckout(run: ReportRun): OrgSideVerdict {
 function reportOrNotRun({ body, author, head, cwd, prepare, report, rowLabels }: ReportRun): OrgSideVerdict {
   const failure = preparationFailure(prepare, cwd);
   if (failure !== null) return { kind: "not-run", head, lines: [], why: `not run: the checkout at ${head.slice(0, 8)} could not be prepared (${failure})` };
-  const result = report(thisPullRequestInput(body, cwd, author, { run: (command) => runAcceptanceCommand(command, { cwd }), ...rowLabelsPart(rowLabels) }), cwd);
+  const result = report(thisPullRequestInput(body, cwd, { author, run: (command) => runAcceptanceCommand(command, { cwd }), ...rowLabelsPart(rowLabels) }), cwd);
   return runVerdict(result, head);
 }
 

@@ -28,11 +28,12 @@ export type OwnerlessAsk = { reason: string; source: string; minutes: number | n
 /**
  * The open pull requests the ask reaches (`ownerlessAskOf` is not `null`). This is the population `ownerless-pr-unreached` counts. PURE.
  * @param prs the open pull requests
- * @param required the required checks, or `null`
- * @param nowMs the clock, in milliseconds
- * @param declared the identities the org declares
+ * @param options the required checks, the clock and the identities the org declares
+ * @param options.required the required checks, or `null`
+ * @param options.nowMs the clock, in milliseconds
+ * @param options.declared the identities the org declares
  */
-export function ownerlessRedPrs(prs: any[], required: string[] | null = null, nowMs: number = Date.now(), declared: DeclaredIdentities = declaredIdentities()): any[] {
+export function ownerlessRedPrs(prs: any[], { required = null, nowMs = Date.now(), declared = declaredIdentities() }: { required?: string[] | null; nowMs?: number; declared?: DeclaredIdentities } = {}): any[] {
   return (prs ?? []).filter((pr) => ownerlessAskOf({ pr, required, nowMs, declared }) !== null);
 }
 
@@ -118,11 +119,12 @@ function stalledSinceMs(options: { pr: any; reason: string; required: string[] |
  * The asks of one tick, keyed by the subject each order carries (`pr-<ref>`), so `withholdOutsideFollowUps` can re-address the order and
  * say why. PURE.
  * @param prs the open pull requests
- * @param required the required checks, or `null`
- * @param nowMs the clock, in milliseconds
- * @param declared the identities the org declares
+ * @param options the required checks, the clock and the identities the org declares
+ * @param options.required the required checks, or `null`
+ * @param options.nowMs the clock, in milliseconds
+ * @param options.declared the identities the org declares
  */
-export function ownerlessAsks(prs: any[], required: string[] | null = null, nowMs: number = Date.now(), declared: DeclaredIdentities = declaredIdentities()): Map<string, OwnerlessAsk> {
+export function ownerlessAsks(prs: any[], { required = null, nowMs = Date.now(), declared = declaredIdentities() }: { required?: string[] | null; nowMs?: number; declared?: DeclaredIdentities } = {}): Map<string, OwnerlessAsk> {
   return new Map((prs ?? []).flatMap((pr) => {
     const ask = ownerlessAskOf({ pr, required, nowMs, declared });
     return ask ? [[`pr-${subjectRef(pr.repoKey, pr.number)}`, ask] as const] : [];

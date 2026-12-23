@@ -349,9 +349,9 @@ test("one answer is one order: the next tick re-builds the same key, and the led
   const read = (at: number) => answerGivenOrders({ openRows: [claimedRow(3566, "worker-3566")], run: ndjson(answeredTimeline) as never, nowMs: at, agents: live("worker-3566") }) as { causeKey: string }[];
   const first = read(T0 + 60_000), next = read(T0 + 25 * 60_000);
   assert.deepEqual(next.map((o) => o.causeKey), first.map((o) => o.causeKey), "byte-identical, which is what lets the ledger dedupe");
-  const delivered = readLedger("/ledger", (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, T0 + 25 * 60_000, new Set(JUDGMENT_CAUSES));
+  const delivered = readLedger("/ledger", { read: (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, now: T0 + 25 * 60_000, judgment: new Set(JUDGMENT_CAUSES) });
   assert.ok(delivered.has(first[0].causeKey), "25 minutes on, past a plain action cause's TTL: only the judgment TTL keeps it quiet");
-  assert.ok(!readLedger("/ledger", (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, T0 + 25 * 60_000, new Set()).has(first[0].causeKey),
+  assert.ok(!readLedger("/ledger", { read: (() => `${T0 + 61_000}\t${first[0].causeKey}\n`) as never, now: T0 + 25 * 60_000, judgment: new Set() }).has(first[0].causeKey),
     "as an ACTION cause it would be re-sent: the group is what makes this ONE order");
 });
 

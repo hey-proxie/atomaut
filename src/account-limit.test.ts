@@ -21,8 +21,8 @@ import { moduleSource } from "./lib/source-text-reads.ts";
 /** A test that is not ABOUT the clear's five-second settle does not wait it. */
 const noSettle = () => {};
 type DeliverParams = Parameters<typeof settlingDeliver>;
-const deliver = (request: { orders: DeliverParams[0]; agents: DeliverParams[1]; roster: DeliverParams[2]; deps: DeliverParams[3] }) =>
-  settlingDeliver(request.orders, request.agents, request.roster, { ...request.deps, sleep: noSettle });
+const deliver = (request: { orders: DeliverParams[0]; agents: DeliverParams[1]["agents"]; roster: DeliverParams[1]["roster"]; deps: DeliverParams[2] }) =>
+  settlingDeliver(request.orders, { agents: request.agents, roster: request.roster }, { ...request.deps, sleep: noSettle });
 
 /** The account the seats share in these tests; the production key is the home directory, which a test does not depend on. */
 const ACCOUNT = "account-a";
@@ -57,14 +57,14 @@ function recordingHerdr() {
 }
 
 test("entering: a limit seen with no pause holding is said once, and the record holds until its reset", () => {
-  const { next, events } = nextLimit(undefined, LIMIT, NOW, ACCOUNT);
+  const { next, events } = nextLimit(undefined, LIMIT, { now: NOW, account: ACCOUNT });
   assert.deepEqual(next, LIMIT);
   assert.deepEqual(events.map((e) => e.kind), ["enter"]);
   assert.match(events[0].line, /^Claude allowance spent on "ceo" until 2026-10-13T11:00:00\.000Z: Claude work is paused account-wide/);
 });
 
 function assertHeldAt(prev: AccountLimit | undefined, at: number): AccountLimit | undefined {
-  const step = nextLimit(prev, LIMIT, at, ACCOUNT);
+  const step = nextLimit(prev, LIMIT, { now: at, account: ACCOUNT });
   assert.deepEqual(step.events, [], `no line at ${new Date(at).toISOString()}`);
   return step.next;
 }
@@ -76,21 +76,21 @@ test("holding: the next ticks with the same limit say nothing, and the pause is 
 });
 
 test("leaving: at its reset, with no limit seen, the pause is said once as ended and its record is dropped", () => {
-  const { next, events } = nextLimit(LIMIT, null, RESET, ACCOUNT);
+  const { next, events } = nextLimit(LIMIT, null, { now: RESET, account: ACCOUNT });
   assert.equal(next, undefined);
   assert.deepEqual(events.map((e) => e.kind), ["leave"]);
-  assert.deepEqual(nextLimit(undefined, null, RESET + 60_000, ACCOUNT), { next: undefined, events: [] }, "and not said again");
+  assert.deepEqual(nextLimit(undefined, null, { now: RESET + 60_000, account: ACCOUNT }), { next: undefined, events: [] }, "and not said again");
 });
 
 test("a session still showing the old message after its reset is not a new limit: the pause is left once", () => {
-  const { next, events } = nextLimit(LIMIT, LIMIT, RESET, ACCOUNT);
+  const { next, events } = nextLimit(LIMIT, LIMIT, { now: RESET, account: ACCOUNT });
   assert.equal(next, undefined);
   assert.deepEqual(events.map((e) => e.kind), ["leave"]);
 });
 
 test("refused again after the reset: the old pause is left and the new one entered, with the new reset time", () => {
   const again: AccountLimit = { limitedUntil: RESET + 3_600_000, seenOn: "worker-7", text: "You've hit your session limit · resets 12pm (UTC)" };
-  const { next, events } = nextLimit(LIMIT, again, RESET + 60_000, ACCOUNT);
+  const { next, events } = nextLimit(LIMIT, again, { now: RESET + 60_000, account: ACCOUNT });
   assert.deepEqual(next, again);
   assert.deepEqual(events.map((e) => e.kind), ["leave", "enter"]);
   assert.match(events[1].line, /until 2026-10-13T12:00:00\.000Z/);
@@ -98,7 +98,7 @@ test("refused again after the reset: the old pause is left and the new one enter
 
 test("a newer reset while holding extends the pause silently", () => {
   const later: AccountLimit = { ...LIMIT, limitedUntil: RESET + 1_800_000 };
-  const { next, events } = nextLimit(LIMIT, later, NOW, ACCOUNT);
+  const { next, events } = nextLimit(LIMIT, later, { now: NOW, account: ACCOUNT });
   assert.deepEqual(next, later);
   assert.deepEqual(events, []);
 });
@@ -133,18 +133,18 @@ test("the record is written whole and read back by account; no file is no record
 test("the flag is default off: a limited record holds nothing until `gate.accountLimitPause` is on", () => {
   withStateDir((dir) => {
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [ACCOUNT]: LIMIT });
-    assert.equal(pausedNow(NOW, dir, flagOff(), ACCOUNT), null, "flag off");
-    assert.equal(pausedNow(NOW, dir, { flags: {}, samples: [], memo: {} }, ACCOUNT), null, "flag absent");
-    assert.deepEqual(pausedNow(NOW, dir, flagOn(), ACCOUNT), LIMIT, "flag on");
-    assert.equal(pausedNow(RESET, dir, flagOn(), ACCOUNT), null, "and it ends by itself at the reset");
+    assert.equal(pausedNow(NOW, { dir, state: flagOff(), account: ACCOUNT }), null, "flag off");
+    assert.equal(pausedNow(NOW, { dir, state: { flags: {}, samples: [], memo: {} }, account: ACCOUNT }), null, "flag absent");
+    assert.deepEqual(pausedNow(NOW, { dir, state: flagOn(), account: ACCOUNT }), LIMIT, "flag on");
+    assert.equal(pausedNow(RESET, { dir, state: flagOn(), account: ACCOUNT }), null, "and it ends by itself at the reset");
   });
 });
 
 test("the record is kept per account: another account's pause holds nothing for this one", () => {
   withStateDir((dir) => {
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { "account-b": LIMIT });
-    assert.equal(pausedNow(NOW, dir, flagOn(), ACCOUNT), null);
-    assert.deepEqual(pausedNow(NOW, dir, flagOn(), "account-b"), LIMIT);
+    assert.equal(pausedNow(NOW, { dir, state: flagOn(), account: ACCOUNT }), null);
+    assert.deepEqual(pausedNow(NOW, { dir, state: flagOn(), account: "account-b" }), LIMIT);
   });
 });
 
@@ -152,16 +152,16 @@ test("an unreadable record holds Claude work with no end, until the file is repa
   withStateDir((dir) => {
     const path = join(dir, ACCOUNT_LIMIT_FILE);
     writeFileSync(path, "{ not json");
-    const held = pausedNow(RESET + 86_400_000, dir, flagOn(), ACCOUNT);
+    const held = pausedNow(RESET + 86_400_000, { dir, state: flagOn(), account: ACCOUNT });
     assert.ok(held !== null, "held, whatever the time");
     assert.equal(held?.seenOn, UNREADABLE_RECORD);
     assert.match(pauseRefusal(held!), /account-limit\.json cannot be read/);
     writeFileSync(path, JSON.stringify({ [ACCOUNT]: { limitedUntil: "soon" } }));
-    assert.ok(pausedNow(NOW, dir, flagOn(), ACCOUNT) !== null, "a file that is not a record holds too");
+    assert.ok(pausedNow(NOW, { dir, state: flagOn(), account: ACCOUNT }) !== null, "a file that is not a record holds too");
     writeAccountLimits(path, {});
-    assert.equal(pausedNow(NOW, dir, flagOn(), ACCOUNT), null, "repaired: no limit recorded, so no pause");
+    assert.equal(pausedNow(NOW, { dir, state: flagOn(), account: ACCOUNT }), null, "repaired: no limit recorded, so no pause");
     writeFileSync(path, "{ not json");
-    assert.equal(pausedNow(NOW, dir, flagOff(), ACCOUNT), null, "flag off releases it");
+    assert.equal(pausedNow(NOW, { dir, state: flagOff(), account: ACCOUNT }), null, "flag off releases it");
   });
 });
 
@@ -170,9 +170,9 @@ test("an unknown flag (its canary state cannot be read) is not off: a recorded p
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [ACCOUNT]: LIMIT });
     writeFileSync(join(dir, CANARY_STATE_FILE), "{ not json");
     assert.equal(accountLimitFlag(dir), "unknown");
-    assert.deepEqual(pausedNow(NOW, dir, undefined, ACCOUNT), LIMIT, "unknown: the recorded pause holds");
+    assert.deepEqual(pausedNow(NOW, { dir, state: undefined, account: ACCOUNT }), LIMIT, "unknown: the recorded pause holds");
     assert.equal(accountLimitFlag(dir, flagOff()), "off");
-    assert.equal(pausedNow(NOW, dir, flagOff(), ACCOUNT), null, "read OFF: released");
+    assert.equal(pausedNow(NOW, { dir, state: flagOff(), account: ACCOUNT }), null, "read OFF: released");
   });
 });
 
@@ -180,14 +180,14 @@ test("the tick says a limit once, writes its record under the account, and an un
   withStateDir((dir) => {
     const said: string[] = [];
     const say = (line: string) => said.push(line);
-    assert.equal(tickAccountLimit(null, NOW, say, dir, ACCOUNT), null, "nothing seen, nothing held");
-    assert.equal(tickAccountLimit(LIMIT, NOW, say, dir, ACCOUNT)?.limitedUntil, RESET);
-    assert.equal(tickAccountLimit(LIMIT, NOW + 60_000, say, dir, ACCOUNT)?.limitedUntil, RESET);
+    assert.equal(tickAccountLimit(null, NOW, { say, dir, account: ACCOUNT }), null, "nothing seen, nothing held");
+    assert.equal(tickAccountLimit(LIMIT, NOW, { say, dir, account: ACCOUNT })?.limitedUntil, RESET);
+    assert.equal(tickAccountLimit(LIMIT, NOW + 60_000, { say, dir, account: ACCOUNT })?.limitedUntil, RESET);
     assert.equal(said.length, 1, "said once, on entering");
     assert.deepEqual(readAccountLimits(join(dir, ACCOUNT_LIMIT_FILE)), { [ACCOUNT]: LIMIT });
     assert.equal(readFileSync(accountLimitLogPath(dir), "utf8").trim().split("\n").length, 1, "logged once");
     writeFileSync(join(dir, ACCOUNT_LIMIT_FILE), "{ not json");
-    assert.equal(tickAccountLimit(null, NOW, say, dir, ACCOUNT)?.seenOn, UNREADABLE_RECORD);
+    assert.equal(tickAccountLimit(null, NOW, { say, dir, account: ACCOUNT })?.seenOn, UNREADABLE_RECORD);
     assert.equal(readFileSync(join(dir, ACCOUNT_LIMIT_FILE), "utf8"), "{ not json", "the unreadable file is left as it is");
     assert.equal(said.length, 1, "no line for the unreadable record");
   });
@@ -221,11 +221,11 @@ test("after `limitedUntil` the same tick claims and starts again, from the recor
     writeAccountLimits(join(dir, ACCOUNT_LIMIT_FILE), { [ACCOUNT]: LIMIT });
     const herdr = recordingHerdr();
     const before = deliver({ orders: [engineerOrder], agents: agents({ ceo: "working" }), roster: [], deps: {
-      run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }), accountPause: pausedNow(RESET - 1, dir, flagOn(), ACCOUNT),
+      run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }), accountPause: pausedNow(RESET - 1, { dir, state: flagOn(), account: ACCOUNT }),
     } as never });
     assert.equal(before.sent.length, 0, "one millisecond before the reset the engineer is still refused");
     const after = deliver({ orders: [engineerOrder], agents: agents({ ceo: "working" }), roster: [], deps: {
-      run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }), accountPause: pausedNow(RESET, dir, flagOn(), ACCOUNT),
+      run: herdr.run, checkout, hostLoad: () => ({ load: 4, cores: 16 }), accountPause: pausedNow(RESET, { dir, state: flagOn(), account: ACCOUNT }),
     } as never });
     assert.equal(after.sent.length, 1, "at the reset the pause is gone, so the engineer is started: " + after.refused.join(" | "));
     assert.equal(herdr.started().length, 1);

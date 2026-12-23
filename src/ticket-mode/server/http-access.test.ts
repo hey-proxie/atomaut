@@ -75,5 +75,5 @@ test("the instance mints a worker terminal's code for its key only, and says why
     assert.deepEqual(await minted.json(), { code: "123456" });
   }, { mintTerminal: async () => ({ code: "123456" }) });
   const unset = board();
-  assert.deepEqual(await unset.api("POST", "/api/terminal-pair", {}), [200, { code: null, note: "tickets.terminal is not set" }]);
+  assert.deepEqual(await unset.api("POST", "/api/terminal-pair", { body: {} }), [200, { code: null, note: "tickets.terminal is not set" }]);
 });

@@ -20,10 +20,12 @@ const NOT_PUBLISHABLE: Readonly<Record<PublishWhen, string>> = {
  * the queue or that the board would not offer for Publish (`publishable`, by the machine's `when`: Ready to merge by default).
  * @param queue the board's queue
  * @param keys the tickets of the runs ticked
- * @param now the time Publish is pressed
- * @param when the state a run must be in to be published
+ * @param given the time Publish is pressed, and the state a run must be in to be published
+ * @param given.now the time Publish is pressed
+ * @param given.when the state a run must be in to be published
  */
-export function queuePublish(queue: Queue, keys: readonly string[], now: number, when: PublishWhen = DEFAULT_PUBLISH_WHEN): Queue {
+export function queuePublish(queue: Queue, keys: readonly string[], given: Readonly<{ now: number; when?: PublishWhen }>): Queue {
+  const { now, when = DEFAULT_PUBLISH_WHEN } = given;
   if (isPublishing(queue.publish)) throw new Error("a publish run is under way: wait for it to finish");
   const ticked = [...new Set(keys)];
   if (ticked.length === 0) throw new Error("tick at least one run to publish");

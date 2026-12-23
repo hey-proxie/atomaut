@@ -40,7 +40,7 @@ export function answerGivenOrders({ openRows, run = defaultRun, nowMs = Date.now
   if (touched.length === 0) return [];
   const live = agents();
   const askable = touched.filter((row) => live === null || live.includes((sessionOf(row) as string)));
-  return readWithFirstWaveTogether((read) => answerGivenOrdersFromTimelines(askable, read, nowMs), run, batch);
+  return readWithFirstWaveTogether((read) => answerGivenOrdersFromTimelines(askable, read, nowMs), { run, batch });
 }
 
 /**

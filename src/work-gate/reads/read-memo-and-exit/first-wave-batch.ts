@@ -90,11 +90,12 @@ function wholeOpenListOf(args: string[]): OpenRowsList | null {
  * Only for `defaultRun` unless a `batch` is handed in: a test's `run` stands for `gh` and must see its calls one at a time, and `batch` is the seam
  * that shows them arriving together.
  * @param read the reader, run against the `run` it is given
- * @param run the `gh` stand-in the reader calls, `defaultRun` by default
- * @param batch the seam that asks the first wave together, `runBatch` for the gate's own `gh` and none otherwise
- * @param log writes the notes on what could not be batched, to stderr by default
+ * @param options the `gh` stand-in, the batch seam and where the notes go
+ * @param options.run the `gh` stand-in the reader calls, `defaultRun` by default
+ * @param options.batch the seam that asks the first wave together, `runBatch` for the gate's own `gh` and none otherwise
+ * @param options.log writes the notes on what could not be batched, to stderr by default
  */
-export function readWithFirstWaveTogether<T>(read: (run: (args: string[], repo?: string) => string) => T, run: (args: string[], repo?: string) => string = defaultRun, batch: typeof runBatch | undefined = run === defaultRun ? runBatch : undefined, log: (line: string) => void = (line) => process.stderr.write(line)): T {
+export function readWithFirstWaveTogether<T>(read: (run: (args: string[], repo?: string) => string) => T, { run = defaultRun, batch = run === defaultRun ? runBatch : undefined, log = (line: string) => process.stderr.write(line) }: { run?: (args: string[], repo?: string) => string; batch?: typeof runBatch | undefined; log?: (line: string) => void } = {}): T {
   if (batch === undefined) return read(run);
   const calls = rehearsedCallsOrNull(read, run, log);
   if (calls === undefined || calls.length < 2) return read(run);
@@ -199,7 +200,7 @@ function answerFromOpenRows(whole: string, { label, limit, fields }: OpenRowsLis
  * @returns one answer per call, in order
  */
 export function runBatch(calls: ReadCall[], env: NodeJS.ProcessEnv = process.env, callMs: number = GH_READ_TIMEOUT_MS): ({ stdout: string; } | { failed: true; stdout: string; stderr: string; status: number | null; code?: string; })[] {
-  const send = (sent: typeof calls) => meteredBatch(sent, heldBudgetNow(), (live) => runUnmetered(live, env, callMs), (stderr) => ({ failed: true as const, stdout: "", stderr, status: null }));
+  const send = (sent: typeof calls) => meteredBatch(sent, heldBudgetNow(), { send: (live) => runUnmetered(live, env, callMs), refused: (stderr) => ({ failed: true as const, stdout: "", stderr, status: null }) });
   return readMemo.on ? memoisedBatch(calls, send) : send(calls);
 }
 

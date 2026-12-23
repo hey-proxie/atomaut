@@ -363,7 +363,7 @@ export function readElsewherePrs(scopes: readonly Scope[] = scopesOf([homeProjec
     const aimed = (args: string[]) => through(args, repo);
     const already = known.find((entry) => entry.scope.key === scope.key);
     return { open: already === undefined ? tagged(readPrs(aimed), scope.key, repo) : already.read.prs, merged: tagged(readMergedPrs(aimed), scope.key, repo) };
-  }), run, batch);
+  }), { run, batch });
   if (lanes.length === 0) return undefined;
   return { open: lanes.some((lane) => lane.open === null) ? null : lanes.flatMap((lane) => lane.open ?? []),
     merged: lanes.every((lane) => lane.merged === null) ? null : lanes.flatMap((lane) => lane.merged ?? []) };

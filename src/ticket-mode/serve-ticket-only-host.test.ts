@@ -420,7 +420,7 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   const board = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: "k".repeat(48), queuePath: join(root, "state", "tickets", "queue.json"), choicePath: join(root, "state", "tickets", "choice.json"),
     poolDeps: { herdr: herdrWith(status), wait: async () => {}, now: () => 100, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"),
       pluginRecord: join(root, "no-plugin-record.json"), hostFile: hostPath } });
-  const [, asked] = await board.api("POST", "/api/writer", { request: "Show the requests a person made" }) as [number, any];
+  const [, asked] = await board.api("POST", "/api/writer", { body: { request: "Show the requests a person made" } }) as [number, any];
   const id = asked.runs[0].id as string;
   assert.equal(asked.runs[0].status, "queued");
   await waitFor(() => board.store.get().writers?.[0].phase === "running");
@@ -434,7 +434,7 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
   await board.pool.tick();
   await waitFor(() => board.store.get().writers?.[0].phase === "finished");
   assert.equal(board.store.get().entries.length, 0, "and queued nothing: the person queues it from Pick, if they want it queued");
-  const [, ready] = await board.api("GET", "/api/writer", {}) as [number, any];
+  const [, ready] = await board.api("GET", "/api/writer", { body: {} }) as [number, any];
   assert.deepEqual([ready.runs[0].status, ready.runs[0].tickets.map(({ key }: { key: string }) => key)], ["done", ["NBF-101"]]);
 });
 

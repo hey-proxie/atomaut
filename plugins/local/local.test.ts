@@ -50,7 +50,7 @@ test("a host that names no exposure, or switches it off, runs this plugin: an ex
  * @param host the host file's settings that resolve the exposure
  */
 async function assertRunsLocal(host: Parameters<typeof resolveProviders>[0]): Promise<void> {
-  const active = await loadActive(resolveProviders(host), defaultCatalog(), fakePluginDeps(), undefined, ["exposure"]);
+  const active = await loadActive(resolveProviders(host), defaultCatalog(), { deps: fakePluginDeps(), blocks: ["exposure"] });
   assert.equal(active.exposure().ports(), null, JSON.stringify(host));
   assert.equal(await active.exposure().machineName(), null);
 }

@@ -37,7 +37,7 @@ const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 export class MessagingConfigRefusal extends Error {
   field: string;
 
-  constructor(field: string, reason: string, source: string = PROJECT_FILE, options: { cause?: unknown; } = {}) {
+  constructor(field: string, reason: string, { source = PROJECT_FILE, options = {} }: { source?: string; options?: { cause?: unknown; } } = {}) {
     super(`${source}: ${field}: ${reason}`, options);
     this.name = "MessagingConfigRefusal";
     this.field = field;
@@ -72,7 +72,7 @@ export const TICKET_HOST_NO_TRACKER_TO_POST = `this is a ticket-only host: it ha
 
 /** The refusal of `field` of the key at `place` for `reason`; `field` is the path below the key (empty for the key itself). */
 const refusalAt = (place: Place, field: string, reason: string): MessagingConfigRefusal =>
-  new MessagingConfigRefusal(field === "" ? place.key : `${place.key}.${field}`, reason, place.source);
+  new MessagingConfigRefusal(field === "" ? place.key : `${place.key}.${field}`, reason, { source: place.source });
 
 /**
  * THE ONE CHOICE OF WHERE THIS HOST HOLDS ITS MESSAGING (HEY-104), for the commands that run on a host and read what it set: `messaging:listen` and `chairman:reply`.
@@ -154,8 +154,8 @@ export function ticketHostSetsMessaging(hostPath: string, { read = readFileSync 
  * A host with a project has no such source: it reads its project's key, so a `host` that declares one is refused.
  */
 export function parseTicketHostMessaging(host: unknown, hostPath: string, home?: string): MessagingOff | MessagingOn {
-  if (!isObject(host)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", hostPath);
-  if (!hasTicketOnlyShape(host)) throw new MessagingConfigRefusal(TICKET_HOST_KEY, "this host declares a project: messaging is set in its project.json's messaging key", hostPath);
+  if (!isObject(host)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", { source: hostPath });
+  if (!hasTicketOnlyShape(host)) throw new MessagingConfigRefusal(TICKET_HOST_KEY, "this host declares a project: messaging is set in its project.json's messaging key", { source: hostPath });
   return parseMessagingConfig(host.tickets, { home, source: hostPath, key: TICKET_HOST_KEY, projectless: true });
 }
 
@@ -173,7 +173,7 @@ function declarationText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
   } catch (cause) {
-    throw new MessagingConfigRefusal("(file)", "the declaration cannot be read", path, { cause });
+    throw new MessagingConfigRefusal("(file)", "the declaration cannot be read", { source: path, options: { cause } });
   }
 }
 
@@ -181,7 +181,7 @@ function parsedDeclaration(text: string, path: string): unknown {
   try {
     return JSON.parse(text);
   } catch (cause) {
-    throw new MessagingConfigRefusal("(file)", "it is not valid JSON", path, { cause });
+    throw new MessagingConfigRefusal("(file)", "it is not valid JSON", { source: path, options: { cause } });
   }
 }
 
@@ -209,7 +209,7 @@ type KeyContext = Readonly<{ place: Place; home: string; folders: Readonly<Decla
  */
 export function parseMessagingConfig(parsed: unknown, options: ParseOptions = {}): MessagingOff | MessagingOn {
   const { home = homedir(), source = PROJECT_FILE, key = KEY_NAME, root = process.cwd(), settings = root, projectless = false } = options;
-  if (!isObject(parsed)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", source);
+  if (!isObject(parsed)) throw new MessagingConfigRefusal("(file)", "it must be a JSON object", { source });
   if (!Object.hasOwn(parsed, KEY_NAME)) return { enabled: false };
   return readKey(parsed[KEY_NAME], { place: { source, key }, home, folders: projectless ? null : { checkout: root, settings } });
 }
@@ -365,7 +365,7 @@ function refuseUnknownTimezone(timezone: string, place: Place): void {
   try {
     new Intl.DateTimeFormat("en-GB", { timeZone: timezone });
   } catch (cause) {
-    throw new MessagingConfigRefusal(`${place.key}.summary.timezone`, `\`${timezone}\` is not a timezone this runtime knows`, place.source, { cause });
+    throw new MessagingConfigRefusal(`${place.key}.summary.timezone`, `\`${timezone}\` is not a timezone this runtime knows`, { source: place.source, options: { cause } });
   }
 }
 

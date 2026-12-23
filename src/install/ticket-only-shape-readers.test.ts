@@ -155,7 +155,7 @@ async function onboardedWith(host: object): Promise<{ shim: string; wrote: boole
       if (file === "which" && args[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
       return done;
     },
-    catalog: defaultCatalog, loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), pluginDeps),
+    catalog: defaultCatalog, loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), { deps: pluginDeps }),
     readFile: (path) => readFileSync(path, "utf8"),
     writeFile: (path, text) => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, text, { mode: 0o600 }); },
     exists: (path) => existsSync(path), now: () => new Date("2026-10-20T10:00:00.000Z"),

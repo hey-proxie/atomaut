@@ -211,7 +211,7 @@ function fakeAnswers(seen: Seen, answers: string[]): Fake<"ask" | "askHidden" | 
 function fakeCatalog(seen: Seen): Fake<"catalog" | "loadPlugins" | "herdrPlugins" | "newestPluginTag"> {
   return {
     catalog: defaultCatalog,
-    loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), pluginDeps),
+    loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), { deps: pluginDeps }),
     herdrPlugins: () => seen.currentPlugins(),
     newestPluginTag: () => "v0.4.13",
   };

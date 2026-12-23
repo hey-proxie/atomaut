@@ -90,7 +90,7 @@ export function claimOrdersText(ledgerPath: string): string {
 function restartEscalations(recordText: string, live: readonly string[], deps: Parameters<typeof performEscalations>[1]): { lines: string[]; busied: string[]; } {
   const lines: string[] = [];
   const busied: string[] = [];
-  escalationsNow(recordText, live, deps.counts ?? ((label) => instanceCounts(label)), deps.haikuDefault).forEach((escalation) => {
+  escalationsNow(recordText, live, { counts: deps.counts ?? ((label) => instanceCounts(label)), haikuDefault: deps.haikuDefault }).forEach((escalation) => {
     const { line, restarted } = restartOrReport(escalation, deps);
     lines.push(line);
     if (restarted) busied.push(escalation.session);
@@ -139,7 +139,7 @@ function startOnSonnet({ escalation, claim, said, deps, env }: { escalation: Esc
   if (claim === null) return notRestarted(`ESCALATED #${row}: ${said} NOT RESTARTED -- the claim record is unreadable, so the gate's release-and-respawn starts it on Sonnet`);
   const { run, launch, sleep, now = Date.now } = deps;
   const { order, claimer } = escalatedWorkerOf({ escalation, claim, worktreesDir: deps.worktreesDir });
-  const spawn = spawnWorker(order, [], [], { run, env, claimer });
+  const spawn = spawnWorker(order, { agents: [], roster: [], run, env, claimer });
   if ("refusal" in spawn) return notRestarted(`ESCALATED #${row}: ${said} NOT RESTARTED -- ${spawn.refusal}; the gate's release-and-respawn starts it on Sonnet`);
   const failure = promptTarget(order, { label: spawn.label, profile: spawn.profile, claimed: spawn.claimed, workspace: spawn.workspace },
     { run, sleep, launch, context: CONTEXT_ACTION.CLEARED, claimer, env, orderId: wakeIdOf(session, now()) });
@@ -224,10 +224,11 @@ function recordTierEscalation({ row, session, reason }: Escalation, { ledgerPath
  * A Haiku start is the default under the `routing.haikuDefault` setting, so it is given more failing heads (`HAIKU_DEFAULT_CI_FAILURES`) before it moves, and a refusal moves it at once.
  * @param recordText the claim-orders record's text
  * @param live the labels of the live agents
- * @param counts the turns and compactions of a session's transcript, or null when no transcript names it
- * @param haikuDefault the evidence a Haiku-default start moves up on
+ * @param deps the transcript counts and the Haiku-default evidence
+ * @param deps.counts the turns and compactions of a session's transcript, or null when no transcript names it
+ * @param deps.haikuDefault the evidence a Haiku-default start moves up on
  */
-export function escalationsNow(recordText: string, live: readonly string[], counts: (label: string) => { turns: number | null; compactions: number | null; } | null, haikuDefault: HaikuDefaultEvidence = {}): Escalation[] {
+export function escalationsNow(recordText: string, live: readonly string[], { counts, haikuDefault = {} }: { counts: (label: string) => { turns: number | null; compactions: number | null; } | null; haikuDefault?: HaikuDefaultEvidence; }): Escalation[] {
   const caps = haikuDefault.on === true ? { ...DEFAULT_CAPS, ciFailures: HAIKU_DEFAULT_CI_FAILURES } : DEFAULT_CAPS;
   const found: Escalation[] = [];
   for (const { session, row } of haikuStarts(recordText, live)) {

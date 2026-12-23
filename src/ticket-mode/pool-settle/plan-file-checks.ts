@@ -49,17 +49,20 @@ const fixableByPlanner = (refusal: string): Refused => ({ refusal, planner: {} }
 export const sentBackRefusal = (entry: Entry, { refusal, planner }: Refused): FormatRefusal | null => (planner === undefined ? null : formatRefusalOf(entry, refusal, planner.moves));
 
 /**
- * What the plan of the ticket `key`, written by the run whose files are in `runDir`, is checked against; `given` are the pull requests its entry was briefed with.
+ * What the plan of the ticket `key`, written by the run whose files are in `runDir`, is checked against; `options.given` are the pull requests its entry was briefed with.
  * @param runDir the folder of the planning run's files
  * @param key the ticket's key
- * @param given the pull requests its entry was briefed with
- * @param read the ticket's text the planner read, when it was recorded
- * @param ticket the ticket as the board holds it
- * @param closed the work its closed pull requests held
+ * @param options what the plan is checked against
+ * @param options.given the pull requests its entry was briefed with
+ * @param options.read the ticket's text the planner read, when it was recorded
+ * @param options.ticket the ticket as the board holds it
+ * @param options.closed the work its closed pull requests held
  */
-export const checksFor = (runDir: string, key: string, given: readonly string[] | undefined, read: TicketRead | undefined, ticket: Ticket, closed: readonly KeptClosedWork[]): PlanChecks =>
-  ({ key, closed, ...(given === undefined ? {} : { given }), retried: retriedFor(runDir, key), ...claimsFor(runDir), claimsRetried: existsSync(join(runDir, CLAIMS_RETRIED_FILE)), ...(read === undefined ? {} : { description: read.description }),
+export const checksFor = (runDir: string, key: string, options: Readonly<{ given: readonly string[] | undefined; read: TicketRead | undefined; ticket: Ticket; closed: readonly KeptClosedWork[] }>): PlanChecks => {
+  const { given, read, ticket, closed } = options;
+  return ({ key, closed, ...(given === undefined ? {} : { given }), retried: retriedFor(runDir, key), ...claimsFor(runDir), claimsRetried: existsSync(join(runDir, CLAIMS_RETRIED_FILE)), ...(read === undefined ? {} : { description: read.description }),
     screen: { description: read?.description ?? ticket.description, labels: ticket.labels } });
+};
 
 /**
  * The paths other tickets held when the run's brief was written (A11-212), from the list beside its outcome file in `runDir`. None when the file is missing: a run briefed before it, or one that was not a planning

@@ -164,11 +164,12 @@ const NOT_RUNNING = 3;
  * It is called from `service-cli.ts`, never by a top-level `await` in this file: `herdr-move.ts` imports this file and is imported by `main`, so each would wait on the other and Node would exit 13 on `start herdr`.
  * @param argv the arguments after the program name
  * @param deps the machine
- * @param out where the lines go
- * @param moveDeps a test's seams for the move of herdr
+ * @param options the lines' writer and a test's seams for the move of herdr
+ * @param options.out where the lines go
+ * @param options.moveDeps a test's seams for the move of herdr
  * @returns the exit code
  */
-export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), out: Pick<Console, "log" | "error"> = console, moveDeps?: MoveDeps): Promise<number> {
+export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), { out = console, moveDeps }: { out?: Pick<Console, "log" | "error">; moveDeps?: MoveDeps } = {}): Promise<number> {
   try {
     return await runAction(argv, { deps, out, moveDeps });
   } catch (err) {

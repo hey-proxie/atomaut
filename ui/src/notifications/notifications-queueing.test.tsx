@@ -1,5 +1,5 @@
 import { fireEvent, waitFor } from "@testing-library/react";
-import type { QueueView } from "../api/types.ts";
+import type { ConfigView, QueueView } from "../api/types.ts";
 import type { InstanceAnswers } from "../../test/fixtures.ts";
 import { writingConfig } from "../new-ticket/new-ticket-fixtures.ts";
 import { finished, items, keeping, panelOver, readAgain, textOf } from "./notifications-harness.tsx";
@@ -21,11 +21,12 @@ const queueThem = () => item().querySelector(".notification-queue-them") as HTML
  * The panel open over one finished request, with `queue` as the live queue and `more` as what else the instance answers.
  * @param run the finished request, as `finished` takes it.
  * @param queue the live queue the instance answers with.
- * @param more what else the instance answers.
- * @param config the instance's writing config.
+ * @param options what else the instance answers, and the instance's writing config.
+ * @param options.more what else the instance answers.
+ * @param options.config the instance's writing config.
  */
-function panelWith(run: Parameters<typeof finished>[0], queue: QueueView, more: InstanceAnswers = {}, config = writingConfig()) {
-  return panelOver([finished(run)], (view) => ({ post: keeping(view), queue, ...more }), "tickets", undefined, config);
+function panelWith(run: Parameters<typeof finished>[0], queue: QueueView, { more = {}, config = writingConfig() }: { more?: InstanceAnswers; config?: ConfigView } = {}) {
+  return panelOver([finished(run)], { more: (view) => ({ post: keeping(view), queue, ...more }), config });
 }
 
 describe("the Done notification of a request that queued its tickets", () => {
@@ -37,7 +38,7 @@ describe("the Done notification of a request that queued its tickets", () => {
   });
 
   it("names no plan first on a board with no planner", async () => {
-    await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { queued: 2 } }, queueHolding("A11-143", "A11-144"), {}, writingConfig({ planner: false }));
+    await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { queued: 2 } }, queueHolding("A11-143", "A11-144"), { more: {}, config: writingConfig({ planner: false }) });
     await waitFor(() => expect(textOf(item().querySelector(".notification-queued"))).toBe("2 tickets queued with sonnet · high."));
   });
 
@@ -61,7 +62,7 @@ describe("the Done notification of a request whose tickets were not queued", () 
         return instance.queue;
       },
     });
-    const opened = await panelOver([finished({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } })], more);
+    const opened = await panelOver([finished({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } })], { more });
     instance = opened.board.instance;
     await waitFor(() => expect(textOf(note()?.querySelector(".notification-not-queued-text"))).toBe(SENTENCE));
     expect(chips()).toEqual([["A11-143", ""], ["A11-144", ""]]);
@@ -83,7 +84,7 @@ describe("the Done notification of a request whose tickets were not queued", () 
 
   it("says the queue's refusal in the note, and keeps the button", async () => {
     const refusal = { status: 409, error: "A11-144 is In Progress in the tracker and desk.99999999 claimed it, so another instance holds it" };
-    await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } }, queueHolding(), { post: (path) => (path === "/api/queue" ? refusal : { runs: [] }) });
+    await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } }, queueHolding(), { more: { post: (path) => (path === "/api/queue" ? refusal : { runs: [] }) } });
     await waitFor(() => expect(queueThem()).not.toBeNull());
     fireEvent.click(queueThem() as HTMLButtonElement);
     await waitFor(() => expect(textOf(note()?.querySelector("[role=alert]"))).toBe(` Not queued: ${refusal.error}`));
@@ -92,7 +93,7 @@ describe("the Done notification of a request whose tickets were not queued", () 
 
   it("sends only the keys the queue does not hold yet", async () => {
     const posts: unknown[] = [];
-    await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } }, queueHolding("A11-143"), { post: (path, body) => { if (path === "/api/queue") posts.push(body); return queueHolding("A11-143"); } });
+    await panelWith({ tickets: TWO, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: SENTENCE } }, queueHolding("A11-143"), { more: { post: (path, body) => { if (path === "/api/queue") posts.push(body); return queueHolding("A11-143"); } } });
     await waitFor(() => expect(chips()).toEqual([["A11-143", "Queued"], ["A11-144", ""]]));
     fireEvent.click(queueThem() as HTMLButtonElement);
     await waitFor(() => expect(posts).toEqual([{ keys: ["A11-144"], model: "sonnet", effort: "high", plan: true }]));

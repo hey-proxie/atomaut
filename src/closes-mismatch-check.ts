@@ -134,7 +134,7 @@ function main() {
   const prNumber = prNumberArgument();
   const body = process.env.PR_BODY ?? "";
   const prRepo = process.argv[3] ?? REPO;
-  const { exit, lines } = closesVerdictOf(body, prNumber, prRepo, cliFacts(body, prNumber, prRepo));
+  const { exit, lines } = closesVerdictOf(body, prNumber, { prRepo: prRepo, facts: cliFacts(body, prNumber, prRepo) });
   for (const line of lines) console.log(line);
   process.exit(exit);
 }
@@ -159,7 +159,7 @@ function cliFacts(body: string, prNumber: number, prRepo: string): ClosesFacts {
     resolved: () => lookupClosingIssues(prNumber, prRepo),
     claimed: { head: lookupPrHead, rows: (repo) => lookupClaimedRowsOfTrackers(trackerReposFor(repo)) },
     acceptance: () => {
-      const source = acceptanceSourceOfThisPullRequest(body, process.cwd(), prAuthorFromEnv(process.env));
+      const source = acceptanceSourceOfThisPullRequest(body, process.cwd(), { author: prAuthorFromEnv(process.env) });
       return { text: source.kind === "file" || source.kind === "body" ? source.text : null, named: sourceLine(source) };
     },
     consumerFile: lookupConsumerFile,
@@ -174,16 +174,18 @@ function cliFacts(body: string, prNumber: number, prRepo: string): ClosesFacts {
  * A pass or a named skip is printed after the verdict, so the verdict line stays first. A failed lookup fails closed: "could not ask" must never read as "they matched", at the price of blocking every merge during a GraphQL blip.
  * @param body the pull request's body
  * @param prNumber the pull request's number
- * @param prRepo the repository the pull request is in
- * @param facts the reads the comparison makes
+ * @param options the repository the pull request is in, and the reads the comparison makes
+ * @param options.prRepo the repository the pull request is in
+ * @param options.facts the reads the comparison makes
  */
-export function closesVerdictOf(body: string, prNumber: number, prRepo: string, facts: ClosesFacts): { exit: 0 | 1 | 2; lines: string[]; } {
+export function closesVerdictOf(body: string, prNumber: number, options: { prRepo: string; facts: ClosesFacts; }): { exit: 0 | 1 | 2; lines: string[]; } {
+  const { prRepo, facts } = options;
   const declaration = extractClosesDeclaration(body);
   if (declaration.kind === "missing" || declaration.kind === "malformed") return skippedMissingDeclaration();
   const earlier = earlierDirectionsOf({ declaration, prNumber, prRepo, facts });
   if (earlier.exit === 1) return { exit: 1, lines: earlier.lines };
   const resolved = facts.resolved();
-  const report = closesMismatchReport(declaration, resolved, body, prRepo);
+  const report = closesMismatchReport(declaration, resolved, { body, prRepo });
   if (report.ok === null) return { exit: 2, lines: [...earlier.lines, `CLOSES MISMATCH: CANNOT ASK -- ${report.reason}`, ...earlier.heldNotes] };
   if (!report.ok) return mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, lines: earlier.lines, heldNotes: earlier.heldNotes });
   return { exit: 0, lines: [...earlier.lines, "CLOSES MISMATCH: ok -- declared and resolved agree", ...earlier.heldNotes] };
@@ -245,10 +247,12 @@ function mismatchOf({ declaration, resolved, prRepo, prNumber, facts, report, li
  * A bare `#N` in a PR of any other repository is refused even when GitHub resolved it: it names an issue of THAT repository, never the row.
  * @param declaration the Closes declaration the body wrote
  * @param resolved the issues GitHub resolved, or `null` when the lookup failed
- * @param body the pull request's body
- * @param prRepo the repository a bare `#N` takes
+ * @param options the pull request's body, and the repository a bare `#N` takes
+ * @param options.body the pull request's body
+ * @param options.prRepo the repository a bare `#N` takes
  */
-export function closesMismatchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, resolved: ResolvedIssue[] | null, body: string, prRepo: string = REPO): MismatchReport {
+export function closesMismatchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, resolved: ResolvedIssue[] | null, options: { body: string; prRepo?: string; }): MismatchReport {
+  const { body, prRepo = REPO } = options;
   if (resolved === null) return { ok: null, reason: "could not ask GitHub which issues this PR would close (the closingIssuesReferences lookup failed)" };
   const declared = declaredRefsOf(declaration, prRepo);
   const got = resolvedRefsOf(resolved, prRepo);
@@ -404,7 +408,7 @@ export function isRepoWideResolutionFault(underTest: { declared: number[]; resol
 export function claimedBranchStep(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, pr: { prNumber: number; prRepo: string; },
   reads: ClaimedBranchReads = { head: lookupPrHead, rows: (prRepo) => lookupClaimedRowsOfTrackers(trackerReposFor(prRepo)) }): { exit: 0 | 1; lines: string[]; } | null {
   if (declaration.kind !== "none") return null;
-  return claimedBranchVerdict(claimedBranchReport(declaration, reads.head(pr.prNumber, pr.prRepo), reads.rows(pr.prRepo), pr.prRepo));
+  return claimedBranchVerdict(claimedBranchReport(declaration, reads.head(pr.prNumber, pr.prRepo), { rows: reads.rows(pr.prRepo), prRepo: pr.prRepo }));
 }
 
 /**
@@ -431,14 +435,20 @@ export function claimedBranchVerdict(report: ClaimedBranchReport): { exit: 0 | 1
  * other repository names THAT repository's issue (#2995), which is not what the refusal asks the author to write.
  * @param declaration the Closes declaration the body wrote
  * @param head the pull request's head branch and whether it is a fork's, or `null` when it could not be read
- * @param rows the open claimed rows, with the trackers that could not be read named, or `null` when they could not be read
- * @param prRepo the repository the pull request is in, which a bare `Closes #n` names
+ * @param options the open claimed rows, and the repository the pull request is in
+ * @param options.rows the open claimed rows, with the trackers that could not be read named, or `null` when they could not be read
+ * @param options.prRepo the repository the pull request is in, which a bare `Closes #n` names
  */
-export function claimedBranchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, head: PrHead | null, rows: ClaimedRow[] | ClaimedRows | null, prRepo: string = REPO): ClaimedBranchReport {
+export function claimedBranchReport(declaration: import("./acceptance-commands/command-classes-and-declarations.ts").ClosesDeclaration, head: PrHead | null, options: { rows: ClaimedRow[] | ClaimedRows | null; prRepo?: string; }): ClaimedBranchReport {
+  const { rows, prRepo = REPO } = options;
   if (declaration.kind !== "none") return { ok: true, note: null };
   if (head === null) return { ok: null, reason: "could not read the PR's head branch, so cannot say whether it is a claimed row's" };
   if (rows === null) return { ok: null, reason: "could not read the open claimed rows' claim records" };
   if (head.fork) return { ok: true, note: `${head.branch} comes from a fork, which no claim names` };
+  return headClaimVerdict({ rows, head, prRepo });
+}
+
+function headClaimVerdict({ rows, head, prRepo }: { rows: ClaimedRow[] | ClaimedRows; head: PrHead; prRepo: string; }): ClaimedBranchReport {
   const { rows: list, unreadTrackers } = Array.isArray(rows) ? { rows, unreadTrackers: [] as string[] } : rows;
   const holders = list.filter((row) => claimRecordOf(row.comments)?.branch === head.branch);
   if (holders.length > 0) return holderRefusal({ holders, branch: head.branch, prRepo });

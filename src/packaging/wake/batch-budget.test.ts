@@ -12,7 +12,7 @@ afterEach(() => forgetActivation());
 test("57 ORDERS FOR ONE SESSION ARE ONE DELIVERY, NOT 57 -- and all 57 are retired", () => {
   const { run, calls } = recorder();
   const now = 10 * 60 * 60 * 1000;
-  const out = deliverHandoffs(backlogOf("product-manager", 57, now),
+  const out = deliverHandoffs(backlogOf("product-manager", 57, { now }),
     agents({ "product-manager": "idle" }), ROSTER, { run, now, queuePath: undefined });
 
   assert.equal(out.sent.length, 1, "one wake");
@@ -43,7 +43,7 @@ test("A BATCH IS BOUNDED BY BYTES, AND THE KERNEL IS WHY", () => {
     "and the budget leaves the ceiling above it, because a single oversized order is taken anyway");
 
   const now = 10 * 60 * 60 * 1000;
-  const big = backlogOf("product-manager", 40, now).map((h) => ({ ...h, prompt: "x".repeat(4_000) }));
+  const big = backlogOf("product-manager", 40, { now }).map((h) => ({ ...h, prompt: "x".repeat(4_000) }));
   const [batch] = handoffBatches(big, { now, budget: HANDOFF_BATCH_BYTES });
   assert.equal(batch.ids.length, 15, "64 KiB of 4,000-byte reports, less what the framing costs");
   assert.ok(Buffer.byteLength(addressed(batch, "product-manager"), "utf8") < PROMPT_ARG_MAX,
@@ -54,7 +54,7 @@ test("A BATCH IS BOUNDED BY BYTES, AND THE KERNEL IS WHY", () => {
 
 test("MANY TINY ORDERS OVERFLOW TOO, AND THE AUTHORED TEXT IS NOT WHAT THE KERNEL COUNTS", () => {
   const now = 10 * 60 * 60 * 1000;
-  const tiny = backlogOf("product-manager", 3_000, now, 1).map((h) => ({ ...h, prompt: "x" }));
+  const tiny = backlogOf("product-manager", 3_000, { now, gap: 1 }).map((h) => ({ ...h, prompt: "x" }));
   const [batch] = handoffBatches(tiny, { now, budget: HANDOFF_BATCH_BYTES });
 
   assert.equal(batch.ids.length, 1_280,
@@ -77,7 +77,7 @@ test("MANY TINY ORDERS OVERFLOW TOO, AND THE AUTHORED TEXT IS NOT WHAT THE KERNE
 
 test("A BATCH RESERVES MORE THAN THE WRAPPER IT ACTUALLY RENDERS", () => {
   const now = 10 * 60 * 60 * 1000;
-  const three = backlogOf("product-manager", 3, now);
+  const three = backlogOf("product-manager", 3, { now });
   const [batch] = handoffBatches(three, { now });
   const rendered = addressed(batch, "product-manager");
   const orders = batch.ids.length;
@@ -94,7 +94,7 @@ test("A BATCH RESERVES MORE THAN THE WRAPPER IT ACTUALLY RENDERS", () => {
 
 test("THE BUDGET COUNTS BYTES, AND AN EM DASH COSTS THREE OF THEM", () => {
   const now = 10 * 60 * 60 * 1000;
-  const wide = backlogOf("product-manager", 60, now).map((h) => ({ ...h, prompt: "\u2014".repeat(4_000) }));
+  const wide = backlogOf("product-manager", 60, { now }).map((h) => ({ ...h, prompt: "\u2014".repeat(4_000) }));
   assert.equal(Buffer.byteLength(wide[0].prompt, "utf8"), 12_000, "4,000 characters, 12,000 bytes");
 
   const [batch] = handoffBatches(wide, { now, budget: HANDOFF_BATCH_BYTES });
@@ -106,7 +106,7 @@ test("THE BUDGET COUNTS BYTES, AND AN EM DASH COSTS THREE OF THEM", () => {
 
 test("THE NAME IS SUBSTITUTED AFTER THE BUDGET, SO THE BUDGET HAS TO KNOW HOW WIDE IT IS", () => {
   const now = 10 * 60 * 60 * 1000;
-  const withPlaceholder = backlogOf("engineers", 3_000, now, 1)
+  const withPlaceholder = backlogOf("engineers", 3_000, { now, gap: 1 })
     .map((h) => ({ ...h, prompt: "<you>".repeat(100) }));
   const [batch] = handoffBatches(withPlaceholder, { now, budget: HANDOFF_BATCH_BYTES, roster: ROSTER });
 
@@ -152,7 +152,7 @@ test("A NAMED TARGET IS CHARGED EXACTLY; THE ENGINEER POOL IS CHARGED AT ITS WID
 
 test("THE CALL SITE IS CHARGED TOO -- deliverHandoffs budgets against the roster it routes to", () => {
   const now = 10 * 60 * 60 * 1000;
-  const queued = backlogOf("engineers", 3_000, now, 1)
+  const queued = backlogOf("engineers", 3_000, { now, gap: 1 })
     .map((h) => ({ ...h, prompt: "<you>".repeat(100) }));
   const { run, calls } = recorder();
 
@@ -175,7 +175,7 @@ test("THE CALL SITE IS CHARGED TOO -- deliverHandoffs budgets against the roster
 
 test("WHAT DID NOT FIT STAYS QUEUED -- a bound must never be a drop", () => {
   const now = 10 * 60 * 60 * 1000;
-  const big = backlogOf("product-manager", 40, now).map((h) => ({ ...h, prompt: "x".repeat(4_000) }));
+  const big = backlogOf("product-manager", 40, { now }).map((h) => ({ ...h, prompt: "x".repeat(4_000) }));
   const { run } = recorder();
   const dropped: string[][] = [];
   const out = deliverHandoffs(big, agents({ "product-manager": "idle" }), ROSTER,
@@ -202,7 +202,7 @@ test("FIFO: the oldest order is in the batch, whatever it costs", () => {
 test("each target gets its OWN delivery, and a busy one blocks only its own", () => {
   const { run } = recorder();
   const now = 10 * 60 * 60 * 1000;
-  const out = deliverHandoffs([...backlogOf("product-manager", 3, now), ...backlogOf("reviewer-2", 2, now)],
+  const out = deliverHandoffs([...backlogOf("product-manager", 3, { now }), ...backlogOf("reviewer-2", 2, { now })],
     agents({ "product-manager": "working", "reviewer-2": "idle" }), ROSTER, { run, now });
 
   assert.deepEqual([...out.busied], ["reviewer-2"]);
@@ -215,7 +215,7 @@ test("a refused BATCH retires nothing at all, not even part of it", () => {
   const { run, calls } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const dropped: string[][] = [];
-  const out = deliverHandoffs(backlogOf("product-manager", 20, now),
+  const out = deliverHandoffs(backlogOf("product-manager", 20, { now }),
     agents({ "product-manager": "working" }), ROSTER,
     { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
 
@@ -227,7 +227,7 @@ test("a refused BATCH retires nothing at all, not even part of it", () => {
 test("AN ORDER JUST DELIVERED IS NOT ANNOUNCED AS 'still not delivered'", () => {
   const { run } = recorder();
   const now = 10 * 60 * 60 * 1000;
-  const queued = backlogOf("product-manager", 30, now);
+  const queued = backlogOf("product-manager", 30, { now });
   const out = deliverHandoffs(queued, agents({ "product-manager": "idle" }), ROSTER, { run, now });
 
   const pretendNothingLanded = staleReport(queued, [], now);
@@ -241,7 +241,7 @@ test("AN ORDER JUST DELIVERED IS NOT ANNOUNCED AS 'still not delivered'", () => 
 
 test("stale lines survive for what the delivery did NOT carry", () => {
   const now = 10 * 60 * 60 * 1000;
-  const queued = backlogOf("product-manager", 30, now);
+  const queued = backlogOf("product-manager", 30, { now });
   const carried = queued.slice(0, 10).map((h) => h.id);
   const lines = staleReport(queued, carried, now).join("");
   assert.doesNotMatch(lines, new RegExp(queued[0].id.replace("/", "\\/")), "carried: not announced");

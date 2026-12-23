@@ -110,7 +110,7 @@ test("the source adapters: a red main, an unowned pull request, a hand fix", () 
   assert.deepEqual(mainRedEvents(undefined).events, [], "an unreadable main records nothing");
   const sourceOf = (pr: any) => ({ source: pr.labelled ? "label" : "ceo" });
   const prs = [{ number: 1, labelled: true }, { number: 2 }, { number: 3, repo: "a11ign/agent-org" }];
-  assert.deepEqual(unresolvedOwnerEvents(prs, sourceOf, "a11ign/a11ign"), [
+  assert.deepEqual(unresolvedOwnerEvents(prs, sourceOf, { homeRepo: "a11ign/a11ign" }), [
     { classKey: "owner-unresolved", ref: "a11ign/a11ign#2" }, { classKey: "owner-unresolved", ref: "a11ign/agent-org#3" }]);
   const reading: any = { status: "read", current: { entries: [{ key: "pr-7", at: "2026-10-08T00:00:00Z" }] } };
   assert.deepEqual(handRerouteEvents(reading), [{ classKey: "hand-reroute", ref: "pr-7", at: Date.parse("2026-10-08T00:00:00Z") }]);

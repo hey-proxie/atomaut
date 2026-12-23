@@ -10,15 +10,15 @@ import { type PullRead } from "./pull-review-state.ts";
 /** A pull request head the watch read as ready to merge: approved at it, no required check red or running (A11-179). */
 export const GREEN_HEAD: PullHead = { head: "1a2b3c4d5e6f", approved: true, review: "approved", red: [], pending: [] };
 
-export const viewTicket = (key: string, status: string, statusOrder: number, priority: number, project: string | null, title = key): ViewTicket =>
+export const viewTicket = (key: string, { status, statusOrder, priority, project, title = key }: Readonly<{ status: string; statusOrder: number; priority: number; project: string | null; title?: string }>): ViewTicket =>
   ({ key, title, status, statusOrder, priority, project });
 
 export const TICKETS = [
-  viewTicket("NBF-1", "Backlog", 0, 3, "Visual Explorer - GA", "Fit to View does nothing"),
-  viewTicket("NBF-2", "Backlog", 0, 1, "Visual Explorer - GA", "Racks removed on Save"),
-  viewTicket("NBF-3", "Backlog", 0, 0, null, "Favicon"),
-  viewTicket("NBCA-4", "In Progress", 2, 2, "Billing", "Stripe card"),
-  viewTicket("NBCA-5", "Todo", 1, 0, "Billing", "Plan picker"),
+  viewTicket("NBF-1", { status: "Backlog", statusOrder: 0, priority: 3, project: "Visual Explorer - GA", title: "Fit to View does nothing" }),
+  viewTicket("NBF-2", { status: "Backlog", statusOrder: 0, priority: 1, project: "Visual Explorer - GA", title: "Racks removed on Save" }),
+  viewTicket("NBF-3", { status: "Backlog", statusOrder: 0, priority: 0, project: null, title: "Favicon" }),
+  viewTicket("NBCA-4", { status: "In Progress", statusOrder: 2, priority: 2, project: "Billing", title: "Stripe card" }),
+  viewTicket("NBCA-5", { status: "Todo", statusOrder: 1, priority: 0, project: "Billing", title: "Plan picker" }),
 ];
 
 export const planned = (ticket: ViewTicket, ...uploads: string[]): ViewTicket => ({ ...ticket, uploads });

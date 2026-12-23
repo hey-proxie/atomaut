@@ -52,13 +52,13 @@ async function reviewFromSettings({ url, head }: { url: string; head: string | u
 
 async function activateForReview(settings: TicketSettings, memory: ReviewerMemory) {
   const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase() });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), undefined, ["codeHost", "reviewer"]);
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), blocks: ["codeHost", "reviewer"] });
   activated(active);
   return active;
 }
 
 function recordStartTo(path: string, memory: ReviewerMemory): OnDemandGiven["record"] {
-  return (label, key, at, unclaimed, look) => {
+  return (label, key, { head: at, unclaimed, look }) => {
     const latest = readReviewerMemory(path).memory;
     latest.started.add(key);
     latest.heads.set(label, at);
@@ -87,7 +87,7 @@ export async function reviewerToStart(active: Pick<Awaited<ReturnType<typeof act
 type OnDemandGiven = {
   url: string; head?: string; port: ReviewerPort; readState: (url: string) => ReviewState | null;
   started: ReadonlySet<string>;
-  record: (label: string, key: string, head: string, unclaimed: string | undefined, look: Look) => void;
+  record: (label: string, key: string, start: Readonly<{ head: string; unclaimed: string | undefined; look: Look }>) => void;
   now?: () => number;
 };
 
@@ -140,7 +140,7 @@ async function heldAnswer({ url, at, port, started }: { url: string; at: string;
 async function startAnswer({ url, at, state, port, record, now }: { url: string; at: string; state: ReviewState | null; port: ReviewerPort; record: OnDemandGiven["record"]; now: () => number }): Promise<{ code: number; out: string }> {
   const launched = await port.start({ pr: url, head: at });
   if ("refusal" in launched) return { code: 1, out: `ticket:review: ${launched.refusal}` };
-  record(launched.label, `${url}@${at}`, at, launched.unclaimed, { at: now(), body: String(state?.view.body ?? "") });
+  record(launched.label, `${url}@${at}`, { head: at, unclaimed: launched.unclaimed, look: { at: now(), body: String(state?.view.body ?? "") } });
   return { code: 0, out: `ticket:review: ${startedWords(launched, url, at)}` };
 }
 

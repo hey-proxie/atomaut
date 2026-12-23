@@ -24,7 +24,7 @@ const orders = () => answerOrders([row3566]) as { session: string, cause: string
  * @param orderList the orders the gate emits, defaulting to `orders()`
  */
 const handedOut = (now: number, ledger: string, orderList = orders()) =>
-  undelivered(orderList, readLedger("x", () => ledger, now, new Set(JUDGMENT_CAUSES))).map((o) => o.causeKey);
+  undelivered(orderList, readLedger("x", { read: () => ledger, now, judgment: new Set(JUDGMENT_CAUSES) })).map((o) => o.causeKey);
 
 test("#3652: the order for a row owing an answer is the same key whenever its label was applied", () => {
   const [order] = orders();

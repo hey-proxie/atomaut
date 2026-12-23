@@ -248,8 +248,8 @@ const rowBody = (block: string) => `## What it is\n\nprose\n\n\`\`\`spec\n${bloc
 
 test("a row with no block is `none`, and is refused only when the CALLER says it is a build row", () => {
   assert.deepEqual(lintRowBody("## Region\nsrc/a.ts", deps()), { status: "none" });
-  assert.equal(specLintRefusalReason("## Region\nsrc/a.ts", 7, deps()), null, "a decomposition row is exempt by saying nothing");
-  assert.match(specLintRefusalReason("## Region\nsrc/a.ts", 7, deps(), { requireBlock: true }) ?? "", /build row and carries no fenced `spec` block/);
+  assert.equal(specLintRefusalReason("## Region\nsrc/a.ts", 7, { deps: deps() }), null, "a decomposition row is exempt by saying nothing");
+  assert.match(specLintRefusalReason("## Region\nsrc/a.ts", 7, { deps: deps(), requireBlock: true }) ?? "", /build row and carries no fenced `spec` block/);
 });
 
 test("two blocks, and a block the reader cannot read, are refused on `spec` with the reader's line", () => {
@@ -262,9 +262,9 @@ test("two blocks, and a block the reader cannot read, are refused on `spec` with
 });
 
 test("the refusal reads as row-file's own, names every field, and says nothing was changed; a clean row is `null`", () => {
-  assert.equal(specLintRefusalReason(rowBody(GOOD), 5117, deps()), null);
+  assert.equal(specLintRefusalReason(rowBody(GOOD), 5117, { deps: deps() }), null);
   const reason = specLintRefusalReason(rowBody(GOOD.replace("out_of_scope:\n  - wiring the lint into row-file", "")
-    .replace("then: it returns a finding with rule `no-assertion` on `tests.cases[0].then`", "then: it works")), 5117, deps()) ?? "";
+    .replace("then: it returns a finding with rule `no-assertion` on `tests.cases[0].then`", "then: it works")), 5117, { deps: deps() }) ?? "";
   assert.match(reason, /^row-file: REFUSING to promote -- #5117's `spec` block fails the spec lint \(rows\.specLint\), 2 finding\(s\):/);
   assert.match(reason, /- tests\.cases\[0\]\.then \(no-assertion\)/);
   assert.match(reason, /- out_of_scope \(empty-out-of-scope\)/);

@@ -178,7 +178,7 @@ test("agent-org#757 a listing with no instance at all asks nothing, as before", 
 test("agent-org#757 the read is made in the follow-ups' wave, so a keyed pane's closed row is among the follow-ups' reads", () => {
   const open = [{ number: 41, title: "open row", labels: [{ name: "ready" }], body: "", blockedBy: { nodes: [] }, updatedAt: "2026-10-06T05:00:00Z" }];
   const { run, asked } = trackers([issueRow({ number: 730, state: "CLOSED", session: KEYED, repo: AGENT_ORG })]);
-  const got = readOpenRowFollowUps(open, run as never, undefined as never, () => [{ label: KEYED, status: "idle" }]) as unknown as
+  const got = readOpenRowFollowUps(open, { run: run as never, listWorkspaces: () => [{ label: KEYED, status: "idle" }] }) as unknown as
     { closedClaims: ReturnType<typeof closedClaimsWhenWorkerListed> };
   assert.deepEqual(got.closedClaims?.rows?.map((r) => [r.number, r.tracker?.key]), [[730, "agent-org"]]);
   assert.deepEqual(asked, [{ aim: AGENT_ORG, numbers: [730] }], "and it is the one read aimed at agent-org");

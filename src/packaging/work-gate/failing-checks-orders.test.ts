@@ -288,9 +288,9 @@ test("#3005 the conflicted key differs from the mergeable key, and the mergeable
 test("#3005 through deliver: an order sent at the mergeable key is sent again once the PR conflicts at the same head", () => {
   const atCap = new Map([[MERGEABLE_KEY, MAX_DELIVERIES]]);
   const quiet = () => { throw new Error("nothing may be typed into a session in this test"); };
-  const before = deliver([redOrder(null, MERGEABLE_2087)], [], [], { counts: atCap, run: quiet });
+  const before = deliver([redOrder(null, MERGEABLE_2087)], { agents: [], roster: [] }, { counts: atCap, run: quiet });
   assert.equal(before.stuck.length, 1, "POSITIVE CONTROL: at the cap the mergeable key is stuck, as in #2990");
-  const after = deliver([redOrder(null, CONFLICTING_2087)], [], [], { counts: atCap, run: quiet });
+  const after = deliver([redOrder(null, CONFLICTING_2087)], { agents: [], roster: [] }, { counts: atCap, run: quiet });
   assert.deepEqual(after.stuck, [], "the same head, now conflicted, is a fresh key with a fresh count");
 });
 

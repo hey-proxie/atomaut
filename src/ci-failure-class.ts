@@ -221,11 +221,13 @@ const recent = (run: WorkflowRun, now: number): boolean => now - Date.parse(Stri
  * @param pr.number its number
  * @param pr.head8 its head's first 8 characters
  * @param gh the `gh` the log and run reads go through
- * @param now an injected clock, so "at the same time" is testable
- * @param flags {@link CI_CLASS}: the rate-limit read of the failing assertions (#1166); the default is today's read of the whole log
- * @param flags.assertionsOnly whether only a named failing assertion's lines are read for the rate-limit text
+ * @param options the injected clock and the rate-limit read, both optional
+ * @param options.now an injected clock, so "at the same time" is testable
+ * @param options.flags {@link CI_CLASS}: the rate-limit read of the failing assertions (#1166); the default is today's read of the whole log
+ * @param options.flags.assertionsOnly whether only a named failing assertion's lines are read for the rate-limit text
  */
-export function readCiFailure({ repo, number, head8 }: RedPullRequest, gh: Gh, now: number = Date.now(), flags: { assertionsOnly: boolean } = CI_CLASS): CiFailure | null {
+export function readCiFailure({ repo, number, head8 }: RedPullRequest, gh: Gh, options: { now?: number; flags?: { assertionsOnly: boolean } } = {}): CiFailure | null {
+  const { now = Date.now(), flags = CI_CLASS } = options;
   const red = rows().redCheckOf({ repo, number, head8, run: gh });
   if (red === null) return null;
   return failureOf(red, { repo, gh, now, flags });

@@ -239,7 +239,7 @@ export async function answerCall(board: Pick<ThreadBoard, "api" | "known">, call
 
 async function routedAnswer(board: Pick<ThreadBoard, "api">, call: CallMessage): Promise<[number, unknown]> {
   try {
-    return await board.api(call.method, call.path, call.body, new URLSearchParams(call.query));
+    return await board.api(call.method, call.path, { body: call.body, query: new URLSearchParams(call.query) });
   } catch (err) {
     return [400, { error: String((err as Error)?.message ?? err) }];
   }

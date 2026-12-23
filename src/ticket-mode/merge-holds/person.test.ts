@@ -185,7 +185,7 @@ test("HEY-305: the watch puts the line on the card of a held pull request, marks
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPO, 2603, { head: HEAD, queue: { queued: false, removals: [] }, feedback: { reviewDecision: "approved", verdictAtHead: "approved", armed: false, behind: true }, record: { holdEvents: AT_2328 } });
   const fixture = poolFixture({ keys: ["HEY-299"] });
-  fixture.store.set(finish(fixture.store.get(), "HEY-299", { kind: "ready-pr", prs: [PR] }, 0));
+  fixture.store.set(finish(fixture.store.get(), "HEY-299", { outcome: { kind: "ready-pr", prs: [PR] }, now: 0 }));
   await fixture.restart({ codeHost: host }).watchFeedback();
   const entry = fixture.entry("HEY-299") as Entry;
   assert.equal(entry.queueHeads?.[URL]?.note, LINE);

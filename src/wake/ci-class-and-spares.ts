@@ -53,7 +53,7 @@ async function readBeyondCapInto({ notes, reds, gh, read, now }: { notes: Map<st
   const beyondCap = reds.slice(ENRICH_AHEAD).filter((o) => redPullRequestOf(o)!.refail);
   await Promise.all(beyondCap.map(async (order) => {
     try {
-      const named = refailNote(read(redPullRequestOf(order)!, gh, now)?.errorLines ?? []);
+      const named = refailNote(read(redPullRequestOf(order)!, gh, { now })?.errorLines ?? []);
       if (named !== null) notes.set(order.causeKey, named);
     } catch (err) {
       process.stderr.write(`wake: could not read the log of ${order.causeKey} (${firstLine(err)}) -- the order as the gate wrote it.\n`);
@@ -99,7 +99,7 @@ async function classifyLeadingInto({ notes, reds, deps, gh, now, read, classify,
  */
 async function classifyOrderInto({ notes, order, deps, gh, now, read, classify, rerunFlags }: { notes: Map<string, string>; order: Enrichable; deps: EnrichDeps; gh: Gh; now: number; read: typeof readCiFailure; classify: typeof classifyCiFailure; rerunFlags: { readonly enabled: boolean }; }): Promise<void> {
   const red = redPullRequestOf(order)!;
-  const failure = read(red, gh, now);
+  const failure = read(red, gh, { now });
   if (failure === null) return;
   const rerunning = rerunRedOnServerError(red, failure, { gh, flags: rerunFlags, ledgerPath: deps.ledgerPath, now });
   if (rerunning?.rerun) {

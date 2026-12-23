@@ -16,7 +16,7 @@ import type { Events } from "./reviewer-instance-fixture.ts";
 
 test("#2401 (7a): the checkout is prepared BEFORE the pane opens, the pane opens IN it, and the order names that path", () => {
   const scene = world();
-  deliver([reviewOrder(2398)], agents({}), ROSTER, scene.deps);
+  deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
   const path = `${REVIEW_ROOT}/reviewer-2398`;
   const at = (needle: string) => scene.events.findIndex((e) => e.includes(needle));
   assert.ok(at("worktree add") >= 0 && at("worktree add") < at("workspace create"), "tree first, pane second");
@@ -32,10 +32,9 @@ test("#2401 (7a): the checkout is prepared BEFORE the pane opens, the pane opens
 
 test("#2401 (7b): a HEAD-CHANGING PUSH re-points the SAME tree and the same instance -- the order names the new head", () => {
   const scene = world();
-  deliver([reviewOrder(2398)], agents({}), ROSTER, scene.deps);
+  deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
   scene.co.push(2398);
-  const out = deliver([{ ...reviewOrder(2398), causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/eeee5555" }],
-    agents({ "reviewer-2398": "idle" }), ROSTER, scene.deps);
+  const out = deliver([{ ...reviewOrder(2398), causeKey: "reviewer-2398/draft-awaiting-verdict/pr-2398/eeee5555" }], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, scene.deps);
   assert.equal(out.sent.length, 1);
   assert.equal(scene.co.trees.get(`${REVIEW_ROOT}/reviewer-2398`), headOf(2398, 2), "the tree is at the NEW head");
   assert.equal(scene.events.filter((e) => e.includes("worktree add")).length, 1, "re-pointed, not re-created");
@@ -48,13 +47,13 @@ test("#2401 (7b): a HEAD-CHANGING PUSH re-points the SAME tree and the same inst
 
 test("#2401 (7c): a checkout that CANNOT be made refuses the order -- no pane, no prompt, no path named", () => {
   const scene = world({ failFetch: true });
-  const out = deliver([reviewOrder(2398)], agents({}), ROSTER, scene.deps);
+  const out = deliver([reviewOrder(2398)], { agents: agents({}), roster: ROSTER }, scene.deps);
   assert.deepEqual(out.sent, []);
   assert.match(out.refused[0], /no review checkout for PR #2398 at \/reviews-root\/reviewer-2398 \(fatal: couldn't find remote ref/);
   assert.equal(scene.herdr.said("workspace create").length, 0);
   assert.equal(scene.herdr.said("agent prompt").length, 0, "an order naming a missing path is a review of nothing");
   const idle = world({ failFetch: true });
-  const again = deliver([reviewOrder(2398)], agents({ "reviewer-2398": "idle" }), ROSTER, idle.deps);
+  const again = deliver([reviewOrder(2398)], { agents: agents({ "reviewer-2398": "idle" }), roster: ROSTER }, idle.deps);
   assert.deepEqual([again.sent, idle.herdr.said("agent prompt")], [[], []], "an EXISTING instance is not prompted either");
 });
 

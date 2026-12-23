@@ -153,7 +153,7 @@ function ticketPlaceOf({ key, branch, host, tree, region }: { key: string; branc
  * @param host the host settings the run reads
  */
 const trackerOf = async (host: TicketSettings): Promise<TicketSource> =>
-  (await activatePlugins(host.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), undefined, ["tracker"])).tracker();
+  (await activatePlugins(host.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), blocks: ["tracker"] })).tracker();
 
 /**
  * A downloaded file's name without the `attachment-<n>-` the download puts before the title the file was uploaded under.

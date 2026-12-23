@@ -67,7 +67,7 @@ test("#2469 (1): the name does not depend on WHICH counter numbers are busy -- i
   const crowded = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])),
     ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`worker-${i + 4}`, "working"])) });
   for (const tick of [STANDING_BUSY, crowded]) {
-    assert.deepEqual(spawnableRole(orderFor(2469), tick, REAL_ROSTER), { role: "worker-2469" });
+    assert.deepEqual(spawnableRole(orderFor(2469), tick, { roster: REAL_ROSTER }), { role: "worker-2469" });
   }
 });
 
@@ -84,7 +84,7 @@ test("#2469 (1): the pure naming -- row in, address out, and none where the fami
 test("#2469 (1): an order that names no row gets a refusal that says so, and starts nothing", () => {
   const unrowed = { ...orderFor(1), causeKey: "engineers/ready-row-unclaimed/none" };
   assert.equal(rowOfOrder(unrowed), null, "the fixture really is unparseable");
-  const got = spawnableRole(unrowed, STANDING_BUSY, REAL_ROSTER);
+  const got = spawnableRole(unrowed, STANDING_BUSY, { roster: REAL_ROSTER });
   assert.match((got as { refusal: string }).refusal, /names no row a spare could be named for/);
   const herdr = recordingHerdr();
   deliver([unrowed], { agents: STANDING_BUSY, roster: REAL_ROSTER }, { run: herdr.run });
@@ -193,13 +193,13 @@ test("#2469 ACCEPTANCE (4): a taken address is refused with the reason, for ever
     assertTakenAddressRefuses(status);
   }
   const counterBusy = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "working" });
-  assert.deepEqual(spawnableRole(orderFor(2469), counterBusy, REAL_ROSTER), { role: "worker-2469" });
-  assert.deepEqual(spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER), { role: "worker-2469" });
+  assert.deepEqual(spawnableRole(orderFor(2469), counterBusy, { roster: REAL_ROSTER }), { role: "worker-2469" });
+  assert.deepEqual(spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER }), { role: "worker-2469" });
 });
 
 function assertTakenAddressRefuses(status: string) {
   const taken = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2469": status });
-  const got = spawnableRole(orderFor(2469), taken, REAL_ROSTER) as { refusal?: string; role?: string };
+  const got = spawnableRole(orderFor(2469), taken, { roster: REAL_ROSTER }) as { refusal?: string; role?: string };
   assert.equal(got.role, undefined, `a ${status} worker-2469 is not spawned into`);
   assert.match(String(got.refusal), /"worker-2469" is the address row #2469 would be named/);
   assert.ok(String(got.refusal).includes(`already holds a process (${status})`), "and it says which status holds it");
@@ -233,7 +233,7 @@ function recordingHerdr() {
 
 
 test("#2469 (4b): a drained address is not spawned into either, and an IDLE holder is offered the order instead", () => {
-  const got = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER, ["worker-2469"]) as { refusal?: string };
+  const got = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER, drained: ["worker-2469"] }) as { refusal?: string };
   assert.match(String(got.refusal), /is drained/);
   const idle = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2469": "idle" });
   const herdr = recordingHerdr();
@@ -254,7 +254,7 @@ test("#2469 ACCEPTANCE (7): a row reopened after its instance ended is given wor
 
 function assertFirstLifeRegistersRow(dir: string) {
   const paths = sparePathsFrom(join(dir, "ledger"));
-  const first = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER) as { role: string };
+  const first = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER }) as { role: string };
   registerSpawn(paths, first.role, T0);
   assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0, rows: [] });
   writeFileSync(paths.registry, "{}\n");
@@ -263,7 +263,7 @@ function assertFirstLifeRegistersRow(dir: string) {
 
 function assertSecondLifeStartsClean(dir: string, firstRole: string) {
   const paths = sparePathsFrom(join(dir, "ledger"));
-  const second = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER) as { role: string };
+  const second = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER }) as { role: string };
   assert.equal(second.role, firstRole);
   registerSpawn(paths, second.role, T0 + HOUR);
   assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0 + HOUR, rows: [] },

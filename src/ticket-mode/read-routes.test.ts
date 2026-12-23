@@ -30,7 +30,7 @@ const statusAsHost = (port: number, host: string) => new Promise<number>((done, 
 
 test("a request is let in only from this server's host and with the key, and its route's answer, or its route's sentence as a 400, is sent", async () => {
   const asked: string[] = [];
-  const { port, server } = await serving(async (method, path, body, query) => {
+  const { port, server } = await serving(async (method, path, { body, query = new URLSearchParams() }) => {
     asked.push(`${method} ${path} ${JSON.stringify(body)} ${query.toString()}`);
     if (path === "/api/fails") throw new Error("the route refused");
     return [201, { ok: true }];

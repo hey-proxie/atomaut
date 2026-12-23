@@ -107,7 +107,7 @@ function reportNotCarried(result: { reason: string; diffstat?: string; }, err: (
 }
 
 function reportNote(args: { branch: string; carrier: string; reason: string; }, out: (text: string) => void, err: (text: string) => void): number {
-  const note = noteCarryOnPr(args.branch, args.carrier, args.reason);
+  const note = noteCarryOnPr(args.branch, args.carrier, { reason: args.reason });
   if (note.commented) {
     out(`Noted on PR #${note.prNumber}.\n`);
     return EXIT.CARRIED;
@@ -277,11 +277,12 @@ function logRemoved(entry: { path: string; caller: string; reason: string; event
  * The code host is reached inside each guarded step: a failure is reported as a lookup that failed, never thrown after the push landed, since a throw would exit 1, which means NOT_CARRIED.
  * @param branch the branch whose open PR gets the note
  * @param carrier this session's own name
- * @param reason why the carry happened, the escalation window named
- * @param deps the injected dependencies, all optional
- * @param deps.gh the code host's runner; when absent, one is made when first needed
+ * @param options the reason, and the injected dependencies, all optional
+ * @param options.reason why the carry happened, the escalation window named
+ * @param options.gh the code host's runner; when absent, one is made when first needed
  */
-export function noteCarryOnPr(branch: string, carrier: string, reason: string, { gh }: { gh?: RowsRun; } = {}): { commented: true; prNumber: number; } | { commented: false; reason: string; } {
+export function noteCarryOnPr(branch: string, carrier: string, options: { reason: string; gh?: RowsRun; }): { commented: true; prNumber: number; } | { commented: false; reason: string; } {
+  const { reason, gh } = options;
   const lookup = lookupPullNumber(branch, gh);
   if ("failure" in lookup) return { commented: false, reason: lookup.failure };
   const { prNumber } = lookup;

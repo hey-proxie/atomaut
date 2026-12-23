@@ -7,12 +7,12 @@ import { poolFixture } from "../pool-fixture.ts";
 import { parseTicketSettings } from "../settings.ts";
 
 const clones = { "agent-org": "/repos/agent-org" };
-const read = (neverHold: unknown) => parseTicketSettings({ clones, tickets: { neverHold } }, "/home/me").neverHold;
+const read = (neverHold: unknown) => parseTicketSettings({ clones, tickets: { neverHold } }, { home: "/home/me" }).neverHold;
 
 test("HEY-319: a folder and everything under it, one file, and either for one repository are accepted", () => {
   const entries = ["middleware/results/**", "data/a.json", "agent-org:results/**"];
   assert.deepEqual(read(entries), entries);
-  assert.deepEqual(parseTicketSettings({ clones }, "/home/me").neverHold, [], "none by default");
+  assert.deepEqual(parseTicketSettings({ clones }, { home: "/home/me" }).neverHold, [], "none by default");
 });
 
 test("HEY-319: any other form refuses the start, naming the setting", () => {

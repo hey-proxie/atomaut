@@ -41,7 +41,7 @@ const WORLD = {
 };
 
 const measure = (promotions: unknown, repository: Any = WIDGETS, extra: { releases?: unknown[]; calls?: string[] } = {}) =>
-  measureRepository(repository, readersOf({ promotions, ...extra }), NOW) as Any;
+  measureRepository(repository, readersOf({ promotions, ...extra }), { now: NOW }) as Any;
 function readersOf(options: { releases?: unknown[]; promotions?: unknown; calls?: string[] }) {
   return {
     releases: () => options.releases ?? VERSIONS,
@@ -123,7 +123,7 @@ test("(4) a record that cannot be read is `unknown`, never 0 and never the reada
 });
 
 test("(4b) a reader with no `promotions` leaves the channels `unknown` and costs the rest of the reading nothing", () => {
-  const reading = measureRepository(WIDGETS as Any, readersOf({}), NOW) as Any;
+  const reading = measureRepository(WIDGETS as Any, readersOf({}), { now: NOW }) as Any;
   assert.equal(reading.qualified, null);
   assert.equal(reading.reasons.qualified, "its promotion records could not be read");
   assert.equal(reading.deploymentFrequency.value, 3, "the unrelated metrics are still read");

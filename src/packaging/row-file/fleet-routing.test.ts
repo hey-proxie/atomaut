@@ -6,7 +6,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { testEach } from "../../lib/test-each.ts";
+import { testEachWith } from "../../lib/test-each.ts";
 import { regionRefusalReason } from "../../row-file/issue-body-and-region-checks.ts";
 import { NOT_A_COMMIT } from "../../region-paths.ts";
 import { startability, subjectAndRegionFacts } from "../../row-reachability.ts";
@@ -232,7 +232,7 @@ test("#1988: createIssue on a disclaimer-only systemd mention files lane:any and
   assert.doesNotMatch(stderr, /lane:orchestrator added/);
 });
 
-testEach("#1912: createIssue files a fleet-Acceptance row with lane:orchestrator and without lane:any, and says why", [
+testEachWith({ title: "#1912: createIssue files a fleet-Acceptance row with lane:orchestrator and without lane:any, and says why", skip: SKIP_NO_PACKAGES, cases: [
   {
     name: "#1912: a fleet Acceptance replaces lane:any with lane:orchestrator",
     from: "npx tsx --test x",
@@ -262,7 +262,7 @@ testEach("#1912: createIssue files a fleet-Acceptance row with lane:orchestrator
     ],
     notSays: [{ pattern: /lane:orchestrator added/ }],
   },
-], (scenario) => {
+], body: (scenario) => {
   const body = COMPLETE_BODY.replace(scenario.from, scenario.to);
   assert.notEqual(body, COMPLETE_BODY, "the Acceptance replacement landed");
   const { code, stderr, ensured } = fileCapturingStderr(body, scenario.labels);
@@ -270,7 +270,7 @@ testEach("#1912: createIssue files a fleet-Acceptance row with lane:orchestrator
   assert.deepEqual(ensured, scenario.expected, scenario.expectedMessage);
   for (const s of scenario.says) assert.match(stderr, s.pattern, s.message);
   for (const s of scenario.notSays) assert.doesNotMatch(stderr, s.pattern);
-}, { skip: SKIP_NO_PACKAGES });
+} });
 
 const ROW_2174_NUMBERED = "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
   + "Offline; no fleet, no host, no lab. The run passes and includes:\n\n"

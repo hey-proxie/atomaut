@@ -228,9 +228,8 @@ function baseline() {
   const result = deliverWith([ORDER], { run: rec.run, record: (key) => recorded.push(key) });
   return { typed: rec.ordered("ceo"), calls: rec.calls, recorded, sent: result.sent };
 }
-function deliverWith(orders: ServeOrder[], deps: Partial<Parameters<typeof settlingDeliver>[3]>) {
-  return settlingDeliver(orders as never, [{ label: "ceo", status: "idle" }], ["ceo"],
-    { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, now: () => DELIVERED_AT, ...deps, sleep: noSettle });
+function deliverWith(orders: ServeOrder[], deps: Partial<Parameters<typeof settlingDeliver>[2]>) {
+  return settlingDeliver(orders as never, { agents: [{ label: "ceo", status: "idle" }], roster: ["ceo"] }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, now: () => DELIVERED_AT, ...deps, sleep: noSettle });
 }
 
 function recorder() {
@@ -256,7 +255,7 @@ async function tick(scenario: Scenario = {}, orders: ServeOrder[] = [ORDER]) {
     mkdirSync(join(projectDir, ".agent-org"));
     writeFileSync(join(projectDir, ".agent-org", "seats.json"), scenario.seats ?? JSON.stringify({ "answer-owed": "run" }));
   }
-  if (scenario.heldBy !== undefined) leaseItem(stateDir, REF, scenario.heldBy, NOW);
+  if (scenario.heldBy !== undefined) leaseItem(stateDir, REF, { runId: scenario.heldBy, nowMs: NOW });
   const { port, log } = stubPort(scenario.item === undefined ? ITEM : scenario.item);
   const replying = execReplying(RUN_REPLY);
   const said: string[] = [];

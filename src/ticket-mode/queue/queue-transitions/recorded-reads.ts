@@ -142,10 +142,12 @@ export function recordPullFiles(queue: Queue, key: string, files: Readonly<Recor
  * it is cleared with the reason.
  * @param queue the board's queue
  * @param key the ticket of the run
- * @param reason why the verdict is not on the pull request, or undefined once it is
- * @param retryAt the time the pool next starts a fresh reviewer for the run
+ * @param given why the verdict is not on the pull request, and when the pool next starts a fresh reviewer for the run
+ * @param given.reason why the verdict is not on the pull request, or undefined once it is
+ * @param given.retryAt the time the pool next starts a fresh reviewer for the run
  */
-export function recordVerdictNotPosted(queue: Queue, key: string, reason: string | undefined, retryAt?: number): Queue {
+export function recordVerdictNotPosted(queue: Queue, key: string, given: Readonly<{ reason: string | undefined; retryAt?: number }>): Queue {
+  const { reason, retryAt } = given;
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished") return entry;
     const rest = withoutKeys(entry, "verdictNotPosted", "verdictRetryAt");

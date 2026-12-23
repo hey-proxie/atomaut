@@ -52,7 +52,7 @@ const MIXED_TAGS = ["v0.7.9", "v0.7.10", "v0.8.0-rc1", "latest", "v0.7.8"];
 test("#3443 (1): `latest` selects the newest release by NUMERIC order, ignoring a pre-release and a name that is no version", () => {
   withPrimaryDirectory((root: any) => {
     const git = fakeGit({ tags: MIXED_TAGS });
-    assert.equal(updateTool(root, git.run, "latest"), "atomaut v0.7.10 (0123abc)", "it prints and returns the version and the commit");
+    assert.equal(updateTool(root, { run: git.run, toolVersion: "latest" }), "atomaut v0.7.10 (0123abc)", "it prints and returns the version and the commit");
     assert.deepEqual(git.checkouts(), [["checkout", "--detach", "refs/tags/v0.7.10", "--quiet"]],
       "v0.7.10 beats v0.7.9 (a lexical sort picks v0.7.9), v0.8.0-rc1 is no release, `latest` is no version");
   });
@@ -61,7 +61,7 @@ test("#3443 (1): `latest` selects the newest release by NUMERIC order, ignoring 
 test("#3443 (1) control: with the pre-release alone, `latest` still refuses -- the list above is what kills the mutants", () => {
   withPrimaryDirectory((root: any) => {
     const git = fakeGit({ tags: ["v0.8.0-rc1", "latest"] });
-    assert.throws(() => updateTool(root, git.run, "latest"), /no release tag/);
+    assert.throws(() => updateTool(root, { run: git.run, toolVersion: "latest" }), /no release tag/);
     assert.deepEqual(git.checkouts(), []);
   });
 });
@@ -69,24 +69,24 @@ test("#3443 (1) control: with the pre-release alone, `latest` still refuses -- t
 test("#3443 (2): a pin selects exactly that tag; an absent pin refuses BY NAME and moves nothing", () => {
   withPrimaryDirectory((root: any) => {
     const pinned = fakeGit({ tags: MIXED_TAGS });
-    assert.match(updateTool(root, pinned.run, "v0.7.8"), /^atomaut v0\.7\.8 \(/);
+    assert.match(updateTool(root, { run: pinned.run, toolVersion: "v0.7.8" }), /^atomaut v0\.7\.8 \(/);
     assert.deepEqual(pinned.checkouts(), [["checkout", "--detach", "refs/tags/v0.7.8", "--quiet"]], "the pin is chosen although v0.7.10 is newer");
     const absent = fakeGit({ tags: MIXED_TAGS });
-    assert.throws(() => updateTool(root, absent.run, "v0.7.7"), /pins v0\.7\.7 and no such release tag exists/);
+    assert.throws(() => updateTool(root, { run: absent.run, toolVersion: "v0.7.7" }), /pins v0\.7\.7 and no such release tag exists/);
     assert.deepEqual(absent.checkouts(), [], "nothing moved");
-    assert.throws(() => updateTool(root, fakeGit({ tags: MIXED_TAGS }).run, "v0.8.0-rc1"), /pins v0\.8\.0-rc1/, "a pre-release is no pin either");
+    assert.throws(() => updateTool(root, { run: fakeGit({ tags: MIXED_TAGS }).run, toolVersion: "v0.8.0-rc1" }), /pins v0\.8\.0-rc1/, "a pre-release is no pin either");
   });
 });
 
 test("#3443 (3): the fetch NAMES TAGS, and a dirty tree is still refused with the file named before any fetch", () => {
   withPrimaryDirectory((root: any) => {
     const git = fakeGit({ tags: ["v1.0.0"] });
-    updateTool(root, git.run);
+    updateTool(root, { run: git.run });
     const fetches = git.calls.filter((call) => call[0] === "fetch");
     assert.equal(fetches.length, 1);
     assert.ok(fetches[0].includes("--tags"), `a plain fetch never brings a release tag down (its commit is on no branch); this one was ${fetches[0].join(" ")}`);
     const dirty = fakeGit({ tags: ["v1.0.0"], dirty: " M src/work-tick.ts\n" });
-    assert.throws(() => updateTool(root, dirty.run), /uncommitted changes[\s\S]*src\/work-tick\.ts/);
+    assert.throws(() => updateTool(root, { run: dirty.run }), /uncommitted changes[\s\S]*src\/work-tick\.ts/);
     assert.deepEqual(dirty.calls.filter((call) => call[0] === "fetch" || call[0] === "checkout"), [], "refused before it fetched or moved");
   });
 });
@@ -94,11 +94,11 @@ test("#3443 (3): the fetch NAMES TAGS, and a dirty tree is still refused with th
 test("#3443 (4): NO TAGS refuses and issues no checkout of origin/main; the same run with one tag does check out", () => {
   withPrimaryDirectory((root: any) => {
     const none = fakeGit({ tags: [] });
-    assert.throws(() => updateTool(root, none.run), /does NOT fall back to origin\/main/);
+    assert.throws(() => updateTool(root, { run: none.run }), /does NOT fall back to origin\/main/);
     assert.deepEqual(none.checkouts(), [], "no checkout of any kind");
     assert.ok(!none.calls.flat().some((arg) => arg.includes("origin/main")), "and no call names origin/main");
     const one = fakeGit({ tags: ["v0.1.0"] });
-    updateTool(root, one.run);
+    updateTool(root, { run: one.run });
     assert.equal(one.checkouts().length, 1, "POSITIVE CONTROL: the identical run with one tag checks out");
   });
 });
@@ -181,16 +181,16 @@ function assertNewestReleaseFound({ tool, git, ten }: ReturnType<typeof releases
   git(["fetch", "-q", "origin"]);
   assert.equal(git(["tag", "--list"]).trim(), "", "POSITIVE CONTROL: a plain `git fetch origin` brings no tag down, the release commits being on no branch");
   assert.throws(() => git(["cat-file", "-e", `${ten}^{commit}`]), "and the release commit itself is not in the clone");
-  assert.equal(updateTool(tool, git), `atomaut v1.2.10 (${ten})`);
+  assert.equal(updateTool(tool, { run: git }), `atomaut v1.2.10 (${ten})`);
   assert.equal(git(["rev-parse", "HEAD"]).trim(), ten, "the tool is at the newest release, not at origin/main");
   assert.notEqual(git(["rev-parse", "HEAD"]).trim(), git(["rev-parse", "origin/main"]).trim());
   assert.equal(liveToolVersion(git), "v1.2.10", "and the reader says so from the checkout");
 }
 
 function assertRollbackPinsPrevious({ tool, project, git, projectHead, nine }: ReturnType<typeof releasesOnTheClone>): void {
-  assert.equal(updateTool(tool, git, "v1.2.9"), `atomaut v1.2.9 (${nine})`, "pinning the previous tag is the whole rollback");
+  assert.equal(updateTool(tool, { run: git, toolVersion: "v1.2.9" }), `atomaut v1.2.9 (${nine})`, "pinning the previous tag is the whole rollback");
   assert.equal(git(["rev-parse", "HEAD"]).trim(), nine);
-  assert.throws(() => updateTool(tool, git, "v1.2.8"), /pins v1\.2\.8/);
+  assert.throws(() => updateTool(tool, { run: git, toolVersion: "v1.2.8" }), /pins v1\.2\.8/);
   assert.equal(git(["rev-parse", "HEAD"]).trim(), nine, "an absent pin moved nothing");
   assert.equal(gitAt(project)(["rev-parse", "HEAD"]), projectHead, "the project checkout beside the tool was never moved");
   assert.equal(gitAt(project)(["tag", "--list"]).trim(), "", "and never fetched from");
@@ -292,7 +292,7 @@ type PnpmCall = { file: string; args: string[]; cwd: string; path: string; toolH
  * @param toolVersion the release to move to, `latest` by default
  */
 const moveWith = (host: DependencyHost, pnpm: ReturnType<typeof stubbedPnpm>, toolVersion = "latest") =>
-  updateTool(host.tool, host.git, toolVersion, () => [], (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: pnpm.exec, pnpm: pnpm.pnpm }));
+  updateTool(host.tool, { run: host.git, toolVersion: toolVersion, lostByMove: () => [], installDeps: (tag) => installDependencies({ root: host.tool, tag, run: host.git, exec: pnpm.exec, pnpm: pnpm.pnpm }) });
 
 /**
  * `pnpm` as the move runs it, replaced: it records WHERE the checkout and the fresh tree are the moment it is called, and what a real install leaves (a `node_modules` in the cwd holding each
@@ -442,6 +442,6 @@ test("#714: the move asks for the install, and `main` hands it the real one and 
   assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function longRunningUnits")), /installDeps\(tag\)[\s\S]*?run\(\["checkout"/,
     "the install is asked for before the checkout call, in that order");
   assert.match(main, /installDependencies\(\{ root, tag, run \}\)/, "main installs through the real installer");
-  assert.match(main, /updateTool\(root, run, homeHostConfig\(\)\.toolVersion, [^;]*installDeps\)/, "and passes it to the move, which would otherwise default to installing nothing");
+  assert.match(main, /updateTool\(root, \{ run: run, toolVersion: homeHostConfig\(\)\.toolVersion, [^;]*installDeps: installer\.installDeps \}\)/, "and passes it to the move, which would otherwise default to installing nothing");
   assert.match(main, /installed \|\| run\(\["rev-parse", "HEAD"\]\)/, "and a swapped node_modules restarts the long-running units though HEAD did not change");
 });
