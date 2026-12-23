@@ -89,18 +89,23 @@ function graphOf(entries: readonly ViewEntry[]): Graph {
 
 /** The keys among `waits` (each key to the keys it waits on) that lie on a cycle: a key that its own waits lead back to. `wait-cycles.ts` reports such a cycle, and its runs are on no path. */
 function onCycles(waits: ReadonlyMap<string, readonly string[]>): ReadonlySet<string> {
-  const leadsBack = (start: string): boolean => {
-    const seen = new Set<string>();
-    const next = [...(waits.get(start) ?? [])];
-    for (let key = next.pop(); key !== undefined; key = next.pop()) {
-      if (key === start) return true;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      next.push(...(waits.get(key) ?? []));
-    }
-    return false;
-  };
-  return new Set([...waits.keys()].filter(leadsBack));
+  return new Set([...waits.keys()].filter((key) => leadsBackTo(waits, key)));
+}
+
+function leadsBackTo(waits: ReadonlyMap<string, readonly string[]>, start: string): boolean {
+  const seen = new Set<string>();
+  const next = [...(waits.get(start) ?? [])];
+  for (let key = next.pop(); key !== undefined; key = next.pop()) {
+    if (key === start) return true;
+    next.push(...unseenWaits(waits, seen, key));
+  }
+  return false;
+}
+
+function unseenWaits(waits: ReadonlyMap<string, readonly string[]>, seen: Set<string>, key: string): readonly string[] {
+  if (seen.has(key)) return [];
+  seen.add(key);
+  return waits.get(key) ?? [];
 }
 
 /**
@@ -128,20 +133,21 @@ function blockersIn(entry: ViewEntry, entries: readonly ViewEntry[], open: Reado
  */
 function longestChains(keys: readonly string[], next: ReadonlyMap<string, readonly string[]>): ReadonlyMap<string, readonly string[]> {
   const chains = new Map<string, readonly string[]>();
-  const chainOf = (key: string): readonly string[] => {
-    const known = chains.get(key);
-    if (known !== undefined) return known;
-    let best: readonly string[] = [];
-    for (const other of next.get(key) ?? []) {
-      const chain = chainOf(other);
-      if (chain.length > best.length) best = chain;
-    }
-    const chain = [...best, key];
-    chains.set(key, chain);
-    return chain;
-  };
-  for (const key of keys) chainOf(key);
+  for (const key of keys) chainEndingAt(key, next, chains);
   return chains;
+}
+
+function chainEndingAt(key: string, next: ReadonlyMap<string, readonly string[]>, chains: Map<string, readonly string[]>): readonly string[] {
+  const known = chains.get(key);
+  if (known !== undefined) return known;
+  let best: readonly string[] = [];
+  for (const other of next.get(key) ?? []) {
+    const chain = chainEndingAt(other, next, chains);
+    if (chain.length > best.length) best = chain;
+  }
+  const chain = [...best, key];
+  chains.set(key, chain);
+  return chain;
 }
 
 /**
@@ -154,11 +160,14 @@ function longestBySet(graph: Graph, longest: (key: string) => number): ReadonlyM
   const sizes = new Map<string, number>();
   for (const start of graph.keys) {
     if (sizes.has(start)) continue;
-    const members = closureOf(graph, start);
-    const size = Math.max(...[...members].map(longest));
-    for (const key of members) sizes.set(key, size);
+    sizeSet(sizes, closureOf(graph, start), longest);
   }
   return sizes;
+}
+
+function sizeSet(sizes: Map<string, number>, members: ReadonlySet<string>, longest: (key: string) => number): void {
+  const size = Math.max(...[...members].map(longest));
+  for (const key of members) sizes.set(key, size);
 }
 
 function closureOf(graph: Graph, start: string): Set<string> {

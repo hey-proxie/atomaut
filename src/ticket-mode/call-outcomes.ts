@@ -45,29 +45,42 @@ export const per100 = (failures: number, calls: number): number => (calls === 0 
 
 /** A ledger of calls over the last CALL_WINDOW_MS as `now` says. */
 export function createCallLedger(now: () => number = Date.now): CallLedger {
-  const counts = Object.fromEntries(CALL_SERVICES.map((service) => [service, { calls: rollingCount(CALL_WINDOW_MS, now), failures: rollingCount(CALL_WINDOW_MS, now) }])) as Record<CallService, { calls: RollingCount; failures: RollingCount }>;
-  const last = Object.fromEntries(CALL_SERVICES.map((service) => [service, {} as { ok?: number; failed?: number }])) as Record<CallService, { ok?: number; failed?: number }>;
-  const inWindow = (at: number | undefined): number | undefined => (at !== undefined && at > now() - CALL_WINDOW_MS ? at : undefined);
+  const counts = countsByService(now);
+  const last = lastByService();
   const ledger: CallLedger = {
-    record: (service, failed) => {
-      ledger.count(service, failed);
-      ledger.observe(service, failed);
-    },
-    observe: (service, failed) => {
-      last[service][failed ? "failed" : "ok"] = now();
-    },
-    count: (service, failed) => {
-      counts[service].calls.add();
-      if (failed) counts[service].failures.add();
-    },
-    lastCalls: (service) => ({ ok: inWindow(last[service].ok), failed: inWindow(last[service].failed) }),
-    figures: () => Object.fromEntries(CALL_SERVICES.map((service) => {
-      const calls = counts[service].calls.total();
-      const failures = counts[service].failures.total();
-      return [service, { calls, failures, failuresPer100: per100(failures, calls) }];
-    })) as CallFigures,
+    record: (service, failed) => { ledger.count(service, failed); ledger.observe(service, failed); },
+    observe: (service, failed) => { last[service][failed ? "failed" : "ok"] = now(); },
+    count: (service, failed) => { counts[service].calls.add(); if (failed) counts[service].failures.add(); },
+    lastCalls: (service) => lastCallsWithin(last[service], now),
+    figures: () => figuresOf(counts),
   };
   return ledger;
+}
+
+type ServiceCounts = Record<CallService, { calls: RollingCount; failures: RollingCount }>;
+
+function countsByService(now: () => number): ServiceCounts {
+  return Object.fromEntries(CALL_SERVICES.map((service) => [service, { calls: rollingCount(CALL_WINDOW_MS, now), failures: rollingCount(CALL_WINDOW_MS, now) }])) as ServiceCounts;
+}
+
+function lastByService(): Record<CallService, { ok?: number; failed?: number }> {
+  return Object.fromEntries(CALL_SERVICES.map((service) => [service, {} as { ok?: number; failed?: number }])) as Record<CallService, { ok?: number; failed?: number }>;
+}
+
+function lastCallsWithin(last: { ok?: number; failed?: number }, now: () => number): LastCalls {
+  return { ok: inWindowAt(last.ok, now), failed: inWindowAt(last.failed, now) };
+}
+
+function inWindowAt(at: number | undefined, now: () => number): number | undefined {
+  return at !== undefined && at > now() - CALL_WINDOW_MS ? at : undefined;
+}
+
+function figuresOf(counts: ServiceCounts): CallFigures {
+  return Object.fromEntries(CALL_SERVICES.map((service) => {
+    const calls = counts[service].calls.total();
+    const failures = counts[service].failures.total();
+    return [service, { calls, failures, failuresPer100: per100(failures, calls) }];
+  })) as CallFigures;
 }
 
 /**
@@ -89,15 +102,22 @@ export function countedFetch<F extends typeof fetch>(fetchImpl: F, ledger: CallL
   return (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
     const service = as ?? serviceOfUrl(input);
     if (service === null) return fetchImpl(input, init);
-    try {
-      const response = await fetchImpl(input, init);
-      ledger.record(service, statusFailed(response.status));
-      return response;
-    } catch (err) {
-      ledger.record(service, true);
-      throw err;
-    }
+    return countAttempt(ledger, service, () => fetchImpl(input, init));
   }) as F;
+}
+
+async function countAttempt(ledger: CallLedger, service: CallService, attempt: () => Promise<Response>): Promise<Response> {
+  try {
+    return recordStatus(ledger, service, await attempt());
+  } catch (err) {
+    ledger.record(service, true);
+    throw err;
+  }
+}
+
+function recordStatus(ledger: CallLedger, service: CallService, response: Response): Response {
+  ledger.record(service, statusFailed(response.status));
+  return response;
 }
 
 /**
@@ -106,13 +126,15 @@ export function countedFetch<F extends typeof fetch>(fetchImpl: F, ledger: CallL
  * @param input the request's address, as a string, a URL or a request
  */
 export function serviceOfUrl(input: string | URL | Request): CallService | null {
-  let host: string;
+  return hostnameOf(input) === "api.github.com" ? "github" : null;
+}
+
+function hostnameOf(input: string | URL | Request): string | undefined {
   try {
-    host = new URL(typeof input === "string" || input instanceof URL ? input : input.url).hostname;
+    return new URL(typeof input === "string" || input instanceof URL ? input : input.url).hostname;
   } catch {
-    return null;
+    return undefined;
   }
-  return host === "api.github.com" ? "github" : null;
 }
 
 /**
