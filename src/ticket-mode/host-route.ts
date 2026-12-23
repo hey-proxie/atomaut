@@ -1,5 +1,5 @@
 // @ts-check
-// module: the host's health for a person (A11-478) -- `GET /api/host`: its load against its cores, each atomaut service's state, what the last auto-update saw, and its pressure with what waits to fit it and what is frozen (HEY-143)
+// module: the host's health for a person (A11-478) -- `GET /api/host`: its load against its cores, each atomaut service's state, what the last auto-update saw, the compile cache's figures (HEY-320), and its pressure with what waits to fit it and what is frozen (HEY-143)
 //
 // READ ONLY, AND APART FROM `/api/health`. `/api/health` is the watchdog's probe, and a `systemctl` call per service there would slow the probe that decides restarts; `board_status` reads this route beside it. The load and
 // cores are the figures `fill` judges a hold by (`pool-start.ts`), each service's state is `serviceState`'s (`atomaut service status`), and the update is the status file `doctor`'s `update lag` reads. A service whose
@@ -9,6 +9,7 @@
 // calls would hold the board's loop on every read. The ticket hook refuses this path to every run (`BOARD_HOST_ROUTE_REFUSAL`).
 import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
+import { type CompileCacheRead, readCompileCache } from "../compile-cache/status.ts";
 import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../install/update-safety.ts";
 import type { BoardShare } from "./board-load/share.ts";
@@ -46,11 +47,11 @@ export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readon
   state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead; board?: BoardPart;
 }>);
 
-/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, and the pressure. A board with no jobserver serves no `pressure`. */
-export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; pressure?: PressureRead }>;
+/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), and the pressure. A board with no jobserver serves no `pressure`. */
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead }>;
 
 /** What the read reads through. `pressure` is absent on a board with no jobserver. */
-export type HostDeps = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; pressure?: () => PressureRead }>;
+export type HostDeps = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: () => PressureRead }>;
 
 /** What the pressure is made of: the last sample and its state, what waits to fit, and what is frozen. */
 export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; share?: BoardShare | null; held: readonly (Readonly<{ run: string; wait: string; brief: string }>)[]; frozen: readonly Readonly<{ unit: string; since: number; bytes: number }>[] }>;
@@ -83,8 +84,8 @@ export async function hostRoute(deps: HostRouteDeps, method: string, path: strin
 
 /** The host as it stands, through `deps`, every service's state read at once. */
 export async function readHost(deps: HostDeps = defaultHostDeps()): Promise<HostRead> {
-  const services = await Promise.all(SERVICE_NAMES.map((name) => serviceRow(deps, name)));
-  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), ...(deps.pressure === undefined ? {} : { pressure: deps.pressure() }) };
+  const [services, compileCache] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(deps, name))), deps.compileCache()]);
+  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), compileCache, ...(deps.pressure === undefined ? {} : { pressure: deps.pressure() }) };
 }
 
 /** The state of the service `name` as `deps` read it, or `unknown` with why. */
@@ -96,10 +97,10 @@ async function serviceRow(deps: HostDeps, name: ServiceName): Promise<ServiceRow
   }
 }
 
-/** This machine's load, cores, services and update status file, with the `pressure` the board's jobserver reads. */
+/** This machine's load, cores, services, update and compile cache status files, with the `pressure` the board's jobserver reads. */
 export function defaultHostDeps(pressure?: () => PressureRead): HostDeps {
   const service = defaultServiceDeps();
-  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), ...(pressure === undefined ? {} : { pressure }) };
+  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure === undefined ? {} : { pressure }) };
 }
 
 /** `launchctl` or `systemctl` run asynchronously within {@link STATE_MS}; a call that cannot start, or does not finish, THROWS. Each command is named literally. */

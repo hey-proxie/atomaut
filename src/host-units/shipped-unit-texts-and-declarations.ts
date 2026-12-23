@@ -82,6 +82,7 @@ export const TOOL_ENTRIES = Object.freeze([
   "trace-ingest.service.in", "trace-ingest.timer.in",
   // a11ign/a11ign#3849: the /tmp fixture janitor's pair, and the user-level tmpfiles rule that ages the private tmp root out (not a unit: `installTmpfiles` copies it).
   "tmp-prune.service.in", "tmp-prune.timer.in", "a11ign-tmp.tmpfiles.conf.in",
+  "compile-cache-prune.service.in", "compile-cache-prune.timer.in",
   // a11ign/a11ign#4071: the OTel receiver's service, a long-running one (`LONG_RUNNING_TEMPLATES`) with no timer, as the chairman listener's is.
   "otel-receiver.service.in",
   // agent-org#980: the GitHub event receiver's service, long-running with no timer, and OPTIONAL on the HOST's declaration (`HOST_OPTIONAL_UNITS`): shipped only for `events.source: webhook`, or for a `poll` host that opens the funnel (the feed is proven before the gate reads it, a11ign/a11ign#5197).
@@ -214,6 +215,9 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
   // THE /TMP FIXTURE JANITOR (a11ign/a11ign#3849): run from the tool's checkout, like the prune above it.
   "tmp-prune.service.in": [
     [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/prune-tmp\.ts --apply --timer$/m, "ExecStart=%h/.local/bin/node src/prune-tmp.ts --apply --timer"],
+  ],
+  "compile-cache-prune.service.in": [
+    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/compile-cache\/command\.ts --timer$/m, "ExecStart=%h/.local/bin/node src/compile-cache/command.ts --timer"],
   ],
   // THE TRACE PAGES (a11ign/a11ign#3515): run from the tool's checkout as the shadow window's script is, and told where the host's declaration is (added for every tool form).
   "trace-publish.service.in": [

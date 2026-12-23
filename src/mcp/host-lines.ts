@@ -1,9 +1,11 @@
 // @ts-check
-// module: `board_status`'s host lines (A11-478) -- the host's load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran -- PURE
+// module: `board_status`'s host lines (A11-478) -- the host's load against its cores, the compile cache's figures, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran -- PURE
 //
 // They come from the board's `GET /api/host` (`host-route.ts`). A load past the cores is said with what it does (`fill` starts nothing while it lasts, `pool-start.ts`), and a service that is not running is listed
 // first, in capitals, so it is seen. The version and the last check are the update status file's, as `doctor`'s `update lag` reads it. A route that fails is one line that says so; the rest of `board_status` stands.
 import type { ServiceRow, HostRead, PressureRead } from "../ticket-mode/host-route.ts";
+import { gigabytes } from "../compile-cache/report.ts";
+import type { CompileCacheRead, CompileCacheStatus } from "../compile-cache/status.ts";
 import { checkedWords, isOldCheck, lastCheckOf, type StatusFile, type UpdateStatus } from "../install/update-safety.ts";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 import { shareWords } from "../ticket-mode/board-load/words.ts";
@@ -16,7 +18,7 @@ type Said = Readonly<{ now: number }>;
 /** `board_status`'s host lines from `host`, or the one line that says `/api/host` could not be read and why (`failure`), as at `now`. PURE. */
 export function hostLines(host: HostRead | null, failure: string | null, { now }: Said): string[] {
   if (host === null) return [`Host: unknown (/api/host: ${failure ?? "not served"})`];
-  return [loadLine(host), ...pressureLines(host, now), servicesLine(host.services), versionLine(host.update, now), autoUpdateLine(host.update, now)];
+  return [loadLine(host), ...pressureLines(host, now), ...compileCacheLines(host, now), servicesLine(host.services), versionLine(host.update, now), autoUpdateLine(host.update, now)];
 }
 
 /** The pressure line of a host read: its `pressure` as the state with what stalls, the memory and swap free and the load, with what waits to fit and what is frozen, as at `now`. None from a board that serves none. PURE. */
@@ -25,6 +27,38 @@ function pressureLines({ pressure }: HostRead, now: number): string[] {
   const figures = "unavailable" in pressure ? [`not read on this host (${pressure.unavailable})`] : [figureWords(pressure), ...boardWords(pressure), ...heavyServiceWords(pressure), ...tokenWords(pressure)];
   return [`Pressure: ${[...figures, ...heldWords(pressure), ...frozenWords(pressure, now)].join("; ")}`];
 }
+
+/** The compile cache line of a host read's `compileCache` (HEY-320), as at `now`. None from a board that serves no figure. PURE. */
+function compileCacheLines({ compileCache }: HostRead, now: number): string[] {
+  return compileCache === undefined ? [] : [`Compile cache: ${compileCacheWords(compileCache, now)}`];
+}
+
+/** What `read` says of the cache at `now`: not read before a run has finished. PURE. */
+function compileCacheWords(read: CompileCacheRead, now: number): string {
+  if (read.kind === "unreadable") return `unknown (${read.why.split("\n")[0].slice(0, 80)})`;
+  if (read.kind === "absent") return "not read yet";
+  const run = finishedRun(read.status);
+  if (run === null) return "not read yet";
+  const { endedAt, removed, left, waiting } = run;
+  const atLeast = run.complete === false ? "at least " : "";
+  const taken = `removed ${grouped(removed.entries)} (${gigabytes(removed)}) ${agoWords(Date.parse(endedAt), now)} ago`;
+  const pile = waiting.entries === 0 ? "" : `; ${atLeast}${grouped(waiting.entries)} entries (${gigabytes(waiting)}) ${read.clearingAllowed ? PILE_ALLOWED : PILE_WAITS}`;
+  return `${atLeast}${grouped(left.entries)} entries, ${gigabytes(left)} left; ${taken}${pile}`;
+}
+
+const PILE_WAITS = "wait for: atomaut prune-compile-cache --allow-clearing";
+const PILE_ALLOWED = "are to be cleared by the coming runs";
+
+type FinishedRun = CompileCacheStatus & Required<Pick<CompileCacheStatus, "endedAt" | "removed" | "left" | "waiting">>;
+
+/** `status` when a run has written its figures into it, else null: the first run dates the file before it has any. PURE. */
+function finishedRun(status: CompileCacheStatus): FinishedRun | null {
+  const { endedAt, removed, left, waiting } = status;
+  const figured = [endedAt, removed, left, waiting].every((figure) => figure !== undefined);
+  return figured ? (status as FinishedRun) : null;
+}
+
+const grouped = (count: number): string => count.toLocaleString("en-US");
 
 /** The figures in `pressure`, of a host that was read. PURE. */
 function figureWords(pressure: Extract<PressureRead, Readonly<{ state: string }>>): string {

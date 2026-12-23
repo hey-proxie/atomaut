@@ -37,4 +37,5 @@ function logfmtLine(tally: Tally): string {
     + `waiting=${waiting.entries} waiting_bytes=${waiting.bytes} complete=${tally.complete()}`;
 }
 
-const gigabytes = ({ bytes }: Figure): string => `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;
+/** `bytes` as the janitor says them, in GB. PURE. */
+export const gigabytes = ({ bytes }: Figure): string => `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;

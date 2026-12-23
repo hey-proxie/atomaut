@@ -20,7 +20,7 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 const PREFIX = "a11ign-";
 const UNITS = { prefix: PREFIX, boardReportWorkflow: "board-report.yml", own: [] as string[] };
 const unit = (name: string) => `${PREFIX}${name}`;
-const TICKET_UNITS = ["chairman-listen.service", "crash-recover.service", "kernel-reboot.service", "kernel-reboot.timer", "tmp-prune.service", "tmp-prune.timer", "worktree-prune.service", "worktree-prune.timer"].map(unit);
+const TICKET_UNITS = ["chairman-listen.service", "compile-cache-prune.service", "compile-cache-prune.timer", "crash-recover.service", "kernel-reboot.service", "kernel-reboot.timer", "tmp-prune.service", "tmp-prune.timer", "worktree-prune.service", "worktree-prune.timer"].map(unit);
 
 const hostWith = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")), ...extra }), "unit-removal test host.json");
 
