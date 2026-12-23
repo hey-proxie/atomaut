@@ -1,14 +1,17 @@
-// a11ign/a11ign#5043, agent-org#1093: THE GATE'S SIDE OF THE DUE-INDEX (`due-index.ts` says what the file is). One repository's open rows become the instants
-// their dated waits come due, and `writeDueIndex` replaces that repository's entries with them.
-//
-// `readOpenRows` (`reads.ts`) calls `recordDueInstants` on the rows it has just read, in `webhook` mode only; `poll` writes no index.
 import { type DueEntry, writeDueIndex } from "../due-index.ts";
 import { BACKLOG_LABEL } from "../project-vocabulary.ts";
 import { fleetHoldUntil, notBeforeDate } from "../waiting-condition.ts";
 import { AGED_BACKLOG_MS } from "./causes/rows-backlog.ts";
 import { labelsOf } from "./vocabulary.ts";
 
-/** Writes `repo`'s due instants from its open rows, replacing what an earlier pass wrote for it. Other repositories' entries are kept. */
+/**
+ * Writes `repo`'s due instants from its open rows, replacing what an earlier pass wrote for it. Other repositories' entries are kept.
+ * `readOpenRows` calls this only in webhook mode; poll writes no index.
+ * @param options the index file, the repository and its open rows
+ * @param options.path the due-index file to update
+ * @param options.repo the repository whose entries are replaced
+ * @param options.rows the open rows read from that repository
+ */
 export function recordDueInstants({ path, repo, rows }: { path: string; repo: string; rows: any[]; }): void {
   writeDueIndex({ path, repo, entries: dueEntriesOf(rows) });
 }
@@ -17,6 +20,7 @@ export function recordDueInstants({ path, repo, rows }: { path: string; repo: st
  * Each dated wait a row carries, as the instant it comes due. `Not-before:` and `Fleet-hold-until:` come due at the date they name; a backlog row comes
  * due once it is OLDER than `AGED_BACKLOG_MS`, which `rows-backlog.ts` compares strictly, so the instant is one millisecond past that. A row with no
  * parsable date contributes nothing: there is no instant to wait for.
+ * @param rows the open rows to scan for dated waits
  */
 export function dueEntriesOf(rows: any[]): DueEntry[] {
   return rows.flatMap((row): DueEntry[] => {

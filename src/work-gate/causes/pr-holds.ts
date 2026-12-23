@@ -13,6 +13,12 @@ export const HOLD_HOLDERS_FILE = "hold-holders.json";
  * no workspace carries, is woken ONCE; 30 minutes later, still idle or gone, `orchestrator` is asked to decide (`pr-hold-state.ts`'s `holderStep` is the reading). It COSTS NO `gh` CALL
  * (the pull requests are in hand) and makes one `herdr` listing when something is held. NEVER LIFTS A HOLD, and never throws: a refused pull-request list, a listing that is not the
  * whole org or declarations that cannot be read are silence, and the memory stays as it was.
+ * @param options the tick's inputs, one field each below
+ * @param options.prs the open pull requests the tick read, or null when that read was refused
+ * @param options.now the clock in milliseconds, Date.now() by default
+ * @param options.stateDir the reviewer state directory that holds the memory file
+ * @param options.agents lists the agents running now, readAgents by default
+ * @param options.log writes one line of trouble to stderr, by default
  */
 export function holdHolderOrdersNow({ prs, now = Date.now(), stateDir = REVIEWER_STATE_DIR, agents = readAgents, log = (line: string) => process.stderr.write(line) }:
   { prs: any[] | null; now?: number; stateDir?: string; agents?: typeof readAgents; log?: (line: string) => void; }): any[] {

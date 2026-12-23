@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code hosts here are in-memory stand-ins whose `gateRun` records the call; no gh is started
-/**
- * A11-160 (step 6): THE GATE'S EXECUTOR ASKS THE CODE HOST FOR ITS `gh` WHEN A CALL IS MADE, and for the host that is there THEN. `defaultRun` is built as `read-memo-and-exit.ts` loads, before any host is activated,
- * and a runner kept for the life of the process would keep running through a host that was replaced (a test that substitutes one, an activation that came after the first read).
- * Also: a process with no code host to ask (one that serves no row mode) refuses the read, and the readers that never throw say so (`readRequiredContexts` reports it, a label fact is unread).
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";

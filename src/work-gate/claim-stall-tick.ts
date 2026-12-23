@@ -1,14 +1,8 @@
-// module: the claim-stall tick -- what the gate says to a session whose claim has stopped moving (#2898)
-//
-// MOVED OUT OF `work-gate.ts`, NOT REWRITTEN (#2898, the fifth split of #928's lever 2a): `claimStallTick`, the
-// claim evaluation it runs, the declared-wait reading that excuses a quiet claim, and the helpers only they use.
-// Measured on #2898: a row waited behind three pull requests in a day for edits to exactly these definitions.
-//
-// THE BOUNDARY, as `work-gate/pr-orders.ts` states it: what only this family uses lives here; what a family that
-// stayed behind also uses (`readPrs`, `readClaimedRowComments`, `readMergedPrs`, `gitRun`) is IMPORTED from
-// `work-gate.ts`, the cycle that module documents, safe while nothing here reads an imported binding at load time.
-// `withChecksPending` STAYED: it reads the PR rollup, and `org-health.test.ts`'s #2956 guard enlists any file that does.
-// `work-gate.ts` re-exports every name this file exports that it exported before.
+/**
+ * This file imports from `work-gate.ts`, a cycle that is safe while nothing here reads an imported binding at load time.
+ * `work-gate.ts` re-exports every name this file exports that it exported before.
+ * `withChecksPending` stayed in `work-gate.ts`: it reads the PR rollup, and `org-health.test.ts` enlists any file that does.
+ */
 import { labelsOf, REVIEWER_STATE_DIR } from "./vocabulary.ts";
 import { REPO_CHECKOUT, systemctlRun, readMergedPrs, readElsewherePrs } from "./reads.ts";
 import { openBlockers } from "./causes/rows-amended.ts";
@@ -95,8 +89,6 @@ type TrackerUnit = { tracker: TrackerClaims; held: any[]; unread: string | null 
 /** One declared tracker's read: the unit and what its claims read gave. */
 type TrackerClaimsRead = { unit: TrackerUnit } & ClaimsRead;
 
-// --- AGENT-ORG#747: THE OTHER TRACKERS' ROWS ARE KEPT IN THE SAME FILES, UNDER `<key>#<row>`
-
 /** What joins a tracker's key to a row number in a memory slot and an order subject: `agent-org#476`, the spelling `subjectRef` gives a pull request. */
 const SCOPE_MARK = "#";
 
@@ -107,12 +99,23 @@ export const stallOrdersOrNone = (orders: import("../claims/claim-stall.ts").Sta
  * claimed (`GH_READS.conditionalOnClaimedBranches`). THE OPEN ROWS AND THE OPEN PULL REQUESTS ARE PASSED RAW, `null` for a refusal: with either
  * missing nothing is evaluated and nothing is written. A refused pull-request read coalesced to "none open" would read a holder whose PR is in
  * review as one with no PR at all (nudged, or, with a `blockedBy` edge, released), and a refused row read would empty the nudge memory.
+ * @param rows the open rows, or `null` for a refused read
+ * @param claimedComments the comments on the claimed rows, or `null` when they were not read
+ * @param prs the open pull requests, or `null` for a refused read
+ * @param options the seams the tick reads with, each defaulted
+ * @param options.tick the tick to run, `claimStallTick` by default
+ * @param options.merged reads the merged pull requests, paid only when some row is claimed
+ * @param options.elsewhere reads the open pull requests of the other repositories
+ * @param options.log where the tick's lines go
+ * @param options.onFacts told the facts this tick built, `null` when none were evaluated
+ * @param options.trackers the other declared trackers' claimed rows
+ * @param options.waitFacts the facts a body `Waiting-for:` is read against
+ * @param options.openRowsPaced true when pacing skipped the open rows, so their `null` is a skip and not a refusal
  */
 export function claimStallsNow(rows: any[] | null, claimedComments: any[] | null, prs: any[] | null, { tick = claimStallTick, merged = readMergedPrs, elsewhere = readElsewherePrs,
   log = (line) => process.stderr.write(line), onFacts, trackers, waitFacts, openRowsPaced = false }: {
         tick?: typeof claimStallTick; merged?: typeof readMergedPrs; elsewhere?: typeof readElsewherePrs; log?: (line: string) => void;
         onFacts?: OnClaimFacts; trackers?: () => TrackerClaims[]; waitFacts?: WaitFacts | null;
-        /** agent-org#1401: the open rows were NOT ASKED (the pacing skipped the primary's lanes), so their `null` is a skip and not a refusal. */
         openRowsPaced?: boolean;
     } = {}) {
   const refused = noClaimReason({ rows, prs, openRowsPaced });
@@ -173,6 +176,28 @@ function anyRowClaimed(rows: any[], others: readonly TrackerClaims[]): boolean {
  *
  * `agents` (#2747) is herdr's own workspace listing, read the same way `restartAt` is: the caller's reading when given, else a live one --
  * and only when some row is claimed. `null` (herdr could not be asked) never releases a claim as "gone"; see `goneReading`'s own doc.
+ * @param options the rows, comments, pull requests and seams the tick reads with, and the live reads they default to
+ * @param options.io the host reads a claim's facts are built with
+ * @param options.repo the home repository's checkout
+ * @param options.now the tick's time, in milliseconds
+ * @param options.stateDir the directory the stall memory is kept in
+ * @param options.log where the tick's lines go
+ * @param options.read reads the stall memory
+ * @param options.write writes the stall memory
+ * @param options.rows the open rows, or `null` for a refused read
+ * @param options.claimedComments the comments on the claimed rows, `null` when unread
+ * @param options.openPrs the open pull requests
+ * @param options.mergedPrs the merged pull requests, `null` when unread
+ * @param options.elsewhere the open pull requests of the other repositories
+ * @param options.restartAt when herdr last restarted, `null` when unknown
+ * @param options.agents herdr's workspace listing, `null` when it could not be read
+ * @param options.agentSessions herdr's session ids, read for the restart notice
+ * @param options.ledger the wake ledger's text
+ * @param options.onFacts told the facts this tick built, `null` when none were evaluated
+ * @param options.record writes the nudges that were sent
+ * @param options.trackers the other declared trackers' claimed rows
+ * @param options.labelEventsOf a row's label history in a named tracker
+ * @param options.waitFacts the facts a body `Waiting-for:` is read against (absent or `null` reads no body wait, the gate's own rule for ready rows)
  */
 export function claimStallTick({ io = LIVE_HOST_READS, repo = REPO_CHECKOUT, now = Date.now(),
   stateDir = REVIEWER_STATE_DIR, log = (line) => process.stderr.write(line), read = readStallState, write = writeStallState, ...inputs }: {
@@ -182,7 +207,6 @@ export function claimStallTick({ io = LIVE_HOST_READS, repo = REPO_CHECKOUT, now
         stateDir?: string; log?: (line: string) => void; ledger?: () => string;
         read?: typeof readStallState; write?: typeof writeStallState; onFacts?: OnClaimFacts; record?: typeof recordStalledNudges;
         trackers?: TrackerClaims[]; labelEventsOf?: LabelEventsOf;
-        /** #1183: the facts a body `Waiting-for:` is read against; absent or `null` reads no body wait (the gate's own rule for ready rows). */
         waitFacts?: WaitFacts | null;
     }): import("../claims/claim-stall.ts").StallOrder[] {
   try {
@@ -203,11 +227,34 @@ export function claimStallTick({ io = LIVE_HOST_READS, repo = REPO_CHECKOUT, now
  * its memory kept (an empty claim list would forget its nudges), and a release of its rows carries the tracker's key (`ReleaseRequest.tracker`, agent-org#834),
  * which is how `wake.ts` reads the holder's `session:` label, comments and declines in THAT tracker's repository and not the home one's.
  * `onFacts` stays the home tracker's: `blockerClearedOrders` keys those facts by bare row number.
+ * Another tracker's body waits are read against no facts, so they are unknown and excuse nothing.
+ * A declarations directory that exists and cannot be read turns the declaration regime off for the tick, since absence is not proof.
+ * @param inputs the tick's rows, reads and seams, and the home tracker's facts
+ * @param inputs.rows the open rows
+ * @param inputs.claimedComments the comments on the claimed rows, `null` when unread
+ * @param inputs.openPrs the open pull requests
+ * @param inputs.mergedPrs the merged pull requests, `null` when unread
+ * @param inputs.elsewhere the open pull requests of the other repositories
+ * @param inputs.restartAt when herdr last restarted, `null` when unknown
+ * @param inputs.agents herdr's workspace listing, `null` when it could not be read
+ * @param inputs.agentSessions herdr's session ids, read for the restart notice
+ * @param inputs.ledger the wake ledger's text
+ * @param inputs.io the host reads a claim's facts are built with
+ * @param inputs.repo the home repository's checkout
+ * @param inputs.now the tick's time, in milliseconds
+ * @param inputs.stateDir the directory the stall memory is kept in
+ * @param inputs.log where the tick's lines go
+ * @param inputs.read reads the stall memory
+ * @param inputs.write writes the stall memory
+ * @param inputs.onFacts told the facts this tick built, `null` when none were evaluated
+ * @param inputs.record writes the nudges that were sent
+ * @param inputs.trackers the other declared trackers' claimed rows
+ * @param inputs.labelEventsOf a row's label history in a named tracker
+ * @param inputs.waitFacts the facts a body `Waiting-for:` is read against
  */
 function evaluateClaims({ rows, claimedComments, openPrs, mergedPrs, elsewhere, restartAt, agents, agentSessions, ledger, io, repo, now, stateDir, log, read, write, onFacts, record = recordStalledNudges, trackers = [], labelEventsOf, waitFacts = null }: EvaluateClaimsInputs) {
   const held = rows.filter((r) => labelsOf(r).includes(CLAIM_LABEL));
   const homeUnread = noteHomeUnread({ held, claimedComments, log, onFacts });
-  // each other tracker: its claimed rows, or why it was not read (said, once per tick, and its memory is kept below)
   const units = trackerUnits(trackers, log);
   const readable = units.filter((unit) => unit.unread === null);
   if (homeUnread && readable.length === 0) return [];
@@ -216,8 +263,6 @@ function evaluateClaims({ rows, claimedComments, openPrs, mergedPrs, elsewhere, 
   const before = read(statePath);
   const watching = canaryWatching(stateDir, now);
   const wakeLedger = ledger ?? (() => ledgerText(`${stateDir}/wake-ledger`));
-  // #460: WHAT EACH WORKER'S LAST TURN DECLARED, read once, with no model. `null` is a directory that exists and cannot be read: the declaration regime is
-  // then OFF for the tick (absence is not proof), and every claim is read as it was before the declaration existed.
   const declarations = everyHeld.length === 0 ? null : readDeclarations(`${stateDir}/${WORKER_STATE_DIR}`);
   logUnreadableDeclarations(declarations, log);
   const shared: SharedReads = { openPrs, mergedPrs, elsewhere, repo, now, log, declarations, watching, ledger: wakeLedger, restart: restartFor(everyHeld, restartAt),
@@ -226,7 +271,6 @@ function evaluateClaims({ rows, claimedComments, openPrs, mergedPrs, elsewhere, 
   const home = homeClaimsRead({ homeUnread, shared, held, claimedComments, homeBefore, waitFacts, io, onFacts });
   const others = readable.map((unit) => {
     const { key, repo: trackerRepo } = unit.tracker;
-    // #1183: the facts are the HOME repository's, keyed by bare `#n`, so another tracker's body waits are read against none (unknown, so no excuse)
     const read = readClaims({ ...shared, held: unit.held, byRow: commentsByRow(unit.tracker.claimedComments), key, trackerRepo, waitFacts: null,
       io: { ...io, labelEvents: labelEventsOf === undefined ? undefined : (row: number) => labelEventsOf(row, trackerRepo) } as typeof io,
       before: scopedView(before, `${key}#`) });
@@ -321,7 +365,10 @@ function trackerTold(told: { units: TrackerUnit[]; others: TrackerClaimsRead[]; 
   return { orders, ackedAfter };
 }
 
-/** The wake ledger's text, `""` when it cannot be read. */
+/**
+ * The wake ledger's text, `""` when it cannot be read.
+ * @param path the wake ledger's file
+ */
 function ledgerText(path: string) {
   try {
     return readFileSync(path, "utf8");
@@ -333,29 +380,48 @@ function ledgerText(path: string) {
 /**
  * A claim's delivery key as the ledger records it for another tracker's row: `<session>/claim-stalled/row-<n>/nudge-<at>` becomes `.../row-agent-org#<n>/...`,
  * so a nudge of `agent-org#476` and one of the home tracker's `476` are two entries in the ledger. The home tracker's keys are unchanged.
+ * @param key the tracker's key, `""` for the home tracker
+ * @param causeKey the delivery key of a claim's nudge, as the tick names it
  */
 function scopedCauseKey(key: string, causeKey: string): string {
   return key === "" ? causeKey : causeKey.replace(/\/row-(\d+)\//, (_whole, row) => `/row-${subjectRef(key, Number(row))}/`);
 }
 
+/**
+ * The readings of one tracker's held rows: each row's facts and its reading from the memory, the rows whose facts could not be built with the reason, and the verified closes.
+ * @param options what one tracker's held rows are read with
+ * @param options.held the rows that carry the claim label
+ * @param options.byRow each claimed row's comments, by row number
+ * @param options.openPrs the open pull requests
+ * @param options.mergedPrs the merged pull requests, `null` when unread
+ * @param options.elsewhere the open pull requests of the other repositories, when read
+ * @param options.io the host reads a claim's facts are built with
+ * @param options.repo the home repository's checkout
+ * @param options.now the tick's time, in milliseconds
+ * @param options.restart the herdr restart the no-progress clock may not precede, `null` when there is none
+ * @param options.agents herdr's workspace listing, `null` when it could not be read
+ * @param options.before the stall memory as the last tick left it
+ * @param options.log where the tick's lines go
+ * @param options.ledger the wake ledger's text
+ * @param options.declarations what each worker's last turn declared, `null` when the directory cannot be read
+ * @param options.key the tracker's declared key, `""` for the home tracker
+ * @param options.trackerRepo the tracker's `owner/repo`
+ * @param options.heldBy how many claimed rows each session holds across every tracker read
+ * @param options.waitFacts the home repository's wait facts, `null` for another tracker, whose bare row numbers are not these
+ * @param options.watching the machinery flags the canary is still watching, `null` when its file could not be read
+ */
 function readClaims({ held, byRow, openPrs, mergedPrs, elsewhere, io, repo, now, restart, agents, before, log, ledger, declarations, key, trackerRepo, heldBy, waitFacts, watching }: {
         held: any[]; byRow: Map<number, any[]>; openPrs: any[]; mergedPrs: any[] | null;
         elsewhere?: import("../claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs; io: import("../claim-stall/stall-causes-and-claim-readings.ts").HostReads; repo: string; now: number; restart: number | null;
         agents: { label: string; status: string; }[] | null;
         before: import("../claim-stall/stall-causes-and-claim-readings.ts").StallState; log: (line: string) => void; ledger: () => string; declarations: ReturnType<typeof readDeclarations>;
-        /** the tracker's declared key (`""` is the home tracker's), its `owner/repo`, and how many claimed rows each session holds across every tracker read */
         key: string; trackerRepo: string; heldBy: Map<string, number>;
-        /** #1183: the home repository's wait facts (`null` for another tracker, whose bare `#n` are not these), read against each row's body `Waiting-for:` */
         waitFacts: WaitFacts | null;
-        /** the machinery flags the canary is still watching at this tick (`canaryWatching`), `null` when its file could not be read */
         watching: ReadonlySet<string> | null;
     }): { readings: { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[]; skipped: Map<number, string>; closes: import("../claims/claim-stall.ts").StallOrder[]; } {
   const readings: { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../claim-stall/stall-causes-and-claim-readings.ts").Reading; }[] = [];
-  // the rows whose facts could not be built, with the reason `claimFactsFrom` gave (#3451)
   const skipped: Map<number, string> = new Map();
-  // (agent-org#1536) the rows whose holder is idle since its own VERIFIED note, ordered closed to `product-manager` (`verifiedCloseOf`)
   const closes: import("../claims/claim-stall.ts").StallOrder[] = [];
-  // another tracker's lines name its rows as `agent-org#476` and say which tracker they are of; the home tracker's are as they were
   const where = key === "" ? "" : `[${key}] `;
   const mention = (row: number) => subjectMention({ repoKey: key, number: row });
   for (const row of held) {
@@ -383,18 +449,16 @@ function readClaims({ held, byRow, openPrs, mergedPrs, elsewhere, io, repo, now,
 
 /**
  * The reading `one` stands for, of one held row: the declaration read against it, the claim's reading from the memory, the two readings said where they
- * are not the expected ones, and the verified close of the row when it has one.
+ * are not the expected ones, and the verified close of the row when it has one. A clock that could not be dated from the label keeps the record's time, and the tick says so in a log line, which is not a reading.
+ * A holder with work and a blocker is the expected hold, so it is not said every tick. A claim that names no branch is idle at its prompt by design, so it has no declaration to read.
  */
 function readOneClaim(one: { built: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; row: any; session: string; declarations: ReturnType<typeof readDeclarations>; ledger: () => string;
   before: import("../claim-stall/stall-causes-and-claim-readings.ts").StallState; trackerRepo: string; now: number; agents: { label: string; status: string; }[] | null; byRow: Map<number, any[]>; where: string; mention: (row: number) => string; restart: number | null; key: string; log: (line: string) => void; }):
   { facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts; reading: import("../claim-stall/stall-causes-and-claim-readings.ts").Reading; closed: VerifiedCloseOrder | null } {
-  // #612: a clock that could not be dated from the label keeps the record's time, and the tick says so (a log line, not a reading: the reading is today's)
   if (one.built.clockHeld !== undefined) one.log(`claim-stall: ${one.where}${one.mention(one.built.row)} (${one.session}) clock kept at the claim record: ${one.built.clockHeld}.\n`);
-  // #460: the declaration, read against THIS claim. A claim that names no branch (`nothing`) is idle at its prompt by design and has none to make.
   const facts = one.declarations === null || one.built.nothing === true ? one.built : { ...one.built, declared: declarationReading(one.declarations.byClaimant.get(one.session), {
     row: one.built.row, claimedAt: one.built.claimedAt, turnStartedAt: lastDeliveredTo(one.ledger(), one.session), ownPrs: one.built.ownPrs ?? [], mergedPr: one.built.mergedPr, answersOwed: answersOwedBy(one.row).filter((owed) => owed !== one.session), repo: one.trackerRepo }) };
   const reading = readClaim(facts, { now: one.now, restartAt: one.restart, agents: one.agents, ...rememberedFor({ entry: one.before[facts.row], session: one.session, row: facts.row, ledger: one.ledger, key: one.key }) });
-  // A HOLDER THAT HAS WORK AND A BLOCKER is the EXPECTED hold and is not said every tick; only a read that could not be made is.
   if (reading.kind === "holding" && reading.expected !== true) one.log(`claim-stall: ${one.where}${one.mention(facts.row)} (${one.session}) is HELD, not released: ${reading.why}.\n`);
   if (reading.kind === "release" && reading.why === "gone") one.log(`claim-stall: ${one.where}${one.mention(facts.row)} (${one.session}) is GONE from herdr's own listing -- releasing.\n`);
   const verified = verifiedCloseOf({ row: facts.row, labels: labelsOf(one.row), session: one.session, facts, comments: one.byRow.get(Number(one.row.number)) ?? [], agents: one.agents, now: one.now });
@@ -405,10 +469,15 @@ function readOneClaim(one: { built: import("../claim-stall/stall-causes-and-clai
  * What the memory says about ONE claim's holder, as the reading's context: the nudge it was sent (with its delivery, read from the wake ledger),
  * the tick its session was first found gone, and the tick it was first found idle (#2999). A memory written for ANOTHER session is nobody's.
  * `key` is the row's tracker: the delivery is looked up under the key the order carried (`scopedCauseKey`), not under the home tracker's spelling of it.
+ * @param options the memory of one claim's holder, and the row, session and tracker it is read for
+ * @param options.entry the memory's entry for the row
+ * @param options.session the claim's holder session
+ * @param options.row the row's number
+ * @param options.ledger the wake ledger's text
+ * @param options.key the row's tracker key
  */
 function rememberedFor({ entry, session, row, ledger, key }: { entry: import("../claim-stall/stall-causes-and-claim-readings.ts").StallState[string] | undefined; session: string; row: number; ledger: () => string; key: string; }) {
   const remembered = entry?.session === session ? entry : undefined;
-  // agent-org#743: `nudges` is how many unanswered nudges this stall has had, absent for the first
   const nudge = remembered?.nudgedAt !== undefined ? { nudgedAt: remembered.nudgedAt, idle: remembered.idle === true,
     deliveredAt: nudgeDeliveredAt(ledger(), scopedCauseKey(key, nudgeKey(session, row, remembered.nudgedAt))),
     ...(remembered.nudges === undefined ? {} : { count: remembered.nudges }) } : null;
@@ -418,6 +487,11 @@ function rememberedFor({ entry, session, row, ledger, key }: { entry: import("..
 /**
  * (agent-org#1536) THE ORDER a {@link VerifiedCloseOrder} becomes: a prompt to `product-manager` (the reader that closes rows the claimant read as done), naming the
  * note and how long it has stood, so the close is checkable by whoever reads it. `discriminator` is the note, so a new note is a new order and the same one is not repeated.
+ * @param close the verified close the row was ordered for
+ * @param options the holder, the subject the order names, and the time
+ * @param options.session the claim's holder session
+ * @param options.subject the row's subject, as the prompt names it
+ * @param options.now the tick's time, in milliseconds
  */
 function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now }: { session: string; subject: string; now: number; }): import("../claims/claim-stall.ts").StallOrder {
   const minutes = Math.floor((now - close.verifiedAt) / 60_000);
@@ -431,10 +505,18 @@ function verifiedCloseOrderOf(close: VerifiedCloseOrder, { session, subject, now
  * (agent-org#1536) THE GATE'S READING OF ONE CLAIMED ROW for the verified close: `verifiedCloseOrder`'s, fed the holder's idle run the way the claim-stall reading
  * has it -- `idleClaimantReading` on the same facts and herdr's listing. `idleSince` is the row's last move, as `org-health.ts` gives it, so an idle holder's run
  * is at least that long. A holder that is busy, waiting on a declared field, or whose listing could not be read is not idle, and its row is not ordered closed.
+ * A commit or push git will not answer for cannot be dated, so the row is not ordered closed this tick.
+ * @param options the row and its holder, with the facts and listing the idle reading is read from
+ * @param options.row the row's number
+ * @param options.labels the row's labels
+ * @param options.session the claim's holder session
+ * @param options.facts the claim's facts
+ * @param options.comments the row's comments
+ * @param options.agents herdr's workspace listing, `null` when it could not be read
+ * @param options.now the tick's time, in milliseconds
  */
 function verifiedCloseOf({ row, labels, session, facts, comments, agents, now }: { row: number; labels: string[]; session: string; facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts;
   comments: any[]; agents: { label: string; status: string; }[] | null; now: number; }): VerifiedCloseOrder | null {
-  // a commit or push git will not answer for is not a move that can be dated, so the row is not ordered closed this tick (as `movesOfTick` skips it)
   let lastMove: number;
   try {
     lastMove = Math.max(facts.claimedAt, facts.comment ?? 0, facts.commit() ?? 0, facts.push() ?? 0);
@@ -455,6 +537,10 @@ function verifiedCloseOf({ row, labels, session, facts, comments, agents, now }:
  *
  * `canary-hour` is a row that names a machinery flag the canary is still watching (`canaryHourOf`), read after the row's own declared waits so a row that
  * states one keeps its kind.
+ * @param row the claimed row
+ * @param holder the claim's holder session
+ * @param waitFacts the facts a body `Waiting-for:` is read against, `null` when none
+ * @param watching the machinery flags the canary is still watching, `null` when its file could not be read
  */
 function declaredWaitOf(row: any, holder: string, waitFacts: WaitFacts | null, watching: ReadonlySet<string> | null): { kind: string; phrase: string; } | null {
   if (labelsOf(row).includes(CHAIRMAN_LABEL)) return { kind: "chairman", phrase: `waiting on the chairman (${CHAIRMAN_LABEL})` };
@@ -473,6 +559,8 @@ function declaredWaitOf(row: any, holder: string, waitFacts: WaitFacts | null, w
  * declared wait -- a failed read never excuses a quiet holder. A met condition returns `null` on the same tick, so the holder is nudged again.
  *
  * `kind` stays out of `WAIT_RELEASE_KINDS`: a holder with work is not released by it, and one with no work is kept `waiting`, as every unknown kind is.
+ * @param row the claimed row
+ * @param waitFacts the facts the body's line is read against, `null` when none
  */
 function waitingForOf(row: any, waitFacts: WaitFacts | null): { kind: string; phrase: string; } | null {
   if (waitFacts === null) return null;
@@ -483,6 +571,8 @@ function waitingForOf(row: any, waitFacts: WaitFacts | null): { kind: string; ph
 /**
  * The `canary-hour` decision: a row whose title or body NAMES a flag the canary is still watching, read as `namesOwedKey` reads a name in
  * `flag-switch-ledger.ts` -- a whole word, not a prefix or a dotted part of a longer name.
+ * @param row the claimed row
+ * @param watching the machinery flags the canary is still watching, `null` when its file could not be read
  */
 function canaryHourOf(row: any, watching: ReadonlySet<string> | null): { kind: string; phrase: string; } | null {
   if (watching === null) return null;
@@ -501,6 +591,10 @@ function canaryHourOf(row: any, watching: ReadonlySet<string> | null): { kind: s
  * sweep (a comment on #2470, section B) has `product-manager` set `answer:<holder>` on each stalled claim to wake it; reading those as
  * declared waits would exempt exactly the rows this cause exists for. An `answer:` owed by ANOTHER session (`answer:product-manager` on a
  * row an orchestrator holds) is the holder waiting on a ruling, and is respected.
+ * @param row the claimed row
+ * @param holder the claim's holder session
+ * @param waitFacts the facts a body `Waiting-for:` is read against, `null` when none
+ * @param watching the machinery flags the canary is still watching, `null` when its file could not be read
  */
 function declaredWait(row: any, holder: string, waitFacts: WaitFacts | null, watching: ReadonlySet<string> | null): string | null {
   return declaredWaitOf(row, holder, waitFacts, watching)?.phrase ?? null;
@@ -508,6 +602,7 @@ function declaredWait(row: any, holder: string, waitFacts: WaitFacts | null, wat
 
 /**
  * How many claimed rows each session holds: a pull request's `session:` label names a session, which is a claim's own only for a session holding one (#3445).
+ * @param held the claimed rows
  */
 function rowsPerSession(held: any[]): Map<string, number> {
   const counts = new Map();
@@ -525,6 +620,8 @@ function rowsPerSession(held: any[]): Map<string, number> {
  * workspace list` -- and only when some row is claimed, so a quiet org makes no herdr call either. Mirrors `restartFor`
  * exactly, for the same testability reason this file's own header states about "who is free": a live default is a seam,
  * never the only path, so the gate stays runnable from CI on a fixture alone.
+ * @param held the claimed rows
+ * @param given the caller's workspace listing, `null` for none, or `undefined` to read it live
  */
 function agentsFor(held: any[], given: { label: string; status: string; }[] | null | undefined): { label: string; status: string; }[] | null {
   if (given !== undefined) return given;
@@ -534,13 +631,18 @@ function agentsFor(held: any[], given: { label: string; status: string; }[] | nu
 /**
  * The restart the no-progress clock may not precede: the caller's reading when it has one, else `systemctl`'s -- and only when
  * some row is claimed, so a quiet org spawns nothing.
+ * @param held the claimed rows
+ * @param given the caller's restart time, `null` for none, or `undefined` to read it live
  */
 function restartFor(held: any[], given: number | null | undefined): number | null {
   if (given !== undefined) return given;
   return held.length > 0 ? readHerdrRestart(systemctlRun) : null;
 }
 
-/** What each holder's session was last told about, `{}` when the file is missing or unreadable: an unreadable memory only ever MISSES a notice, never repeats one. */
+/**
+ * What each holder's session was last told about, `{}` when the file is missing or unreadable: an unreadable memory only ever MISSES a notice, never repeats one.
+ * @param path the restart memory's file
+ */
 function readAckedSessions(path: string): Record<string, string> {
   try {
     const parsed = JSON.parse(readFileSync(path, "utf8"));
@@ -561,13 +663,19 @@ function writeAckedSessions(path: string, acked: Record<string, string>, log: (l
 /**
  * The herdr agent listing's session ids the restart notice reads (#458): the caller's reading when it has one, else a live one -- unless the caller
  * supplied the workspace listing (`agents`) and not this, which is a fixture, and makes no herdr call. Only when some row is claimed.
+ * @param held the claimed rows
+ * @param given the caller's session ids, `null` for none, or `undefined` to read them live
+ * @param agents the caller's workspace listing, if it gave one
  */
 function agentSessionsFor(held: any[], given: Map<string, string> | null | undefined, agents: unknown): Map<string, string> | null {
   if (given !== undefined) return given;
   return held.length > 0 && agents === undefined ? readAgentSessions() : null;
 }
 
-/** The claimed rows' comments by row number; `null` (unread) is an empty map here, and the caller has already said it was not read. */
+/**
+ * The claimed rows' comments by row number; `null` (unread) is an empty map here, and the caller has already said it was not read.
+ * @param claimedComments the claimed rows with their comments, or `null` when unread
+ */
 function commentsByRow(claimedComments: any[] | null): Map<number, any[]> {
   return new Map((claimedComments ?? []).map((r) => [Number(r?.number), r?.comments ?? []]));
 }
@@ -576,6 +684,9 @@ function commentsByRow(claimedComments: any[] | null): Map<number, any[]> {
  * An order of another tracker's row, with its subject and delivery key namespaced and its prompt saying which repository the number belongs to (a prompt
  * names a row as `#747`, which the holder's `gh` reads in the repository of its own checkout). A RELEASE carries the tracker's key (agent-org#834), so the
  * performer reads, comments on and declines the row in that tracker and not the home one's of the same number.
+ * @param order the order the tick made for the row
+ * @param key the tracker's key
+ * @param repo the tracker's `owner/repo`
  */
 function namespacedOrder(order: import("../claims/claim-stall.ts").StallOrder, key: string, repo: string): import("../claims/claim-stall.ts").StallOrder {
   const row = /^row-(\d+)$/.exec(order.subject)?.[1];
@@ -591,12 +702,19 @@ function scopedUnder<T>(prefix: string, view: Record<string, T>): Record<string,
   return Object.fromEntries(Object.entries(view).map(([slot, entry]) => [`${prefix}${slot}`, entry]));
 }
 
-/** One tracker's entries of a memory (those under `prefix`, `agent-org#`), with the prefix taken off, so the readers that key by row see their own rows. */
+/**
+ * One tracker's entries of a memory (those under `prefix`, `agent-org#`), with the prefix taken off, so the readers that key by row see their own rows.
+ * @param memory the whole memory, every tracker's entries
+ * @param prefix the tracker's prefix, such as `agent-org#`
+ */
 function scopedView<T>(memory: Record<string, T>, prefix: string): Record<string, T> {
   return Object.fromEntries(Object.entries(memory).filter(([slot]) => slot.startsWith(prefix)).map(([slot, entry]) => [slot.slice(prefix.length), entry]));
 }
 
-/** The home tracker's entries of a memory: a bare row number, with no tracker key before it. */
+/**
+ * The home tracker's entries of a memory: a bare row number, with no tracker key before it.
+ * @param memory the whole memory, every tracker's entries
+ */
 function unscoped<T>(memory: Record<string, T>): Record<string, T> {
   return Object.fromEntries(Object.entries(memory).filter(([slot]) => !slot.includes(SCOPE_MARK)));
 }
@@ -627,7 +745,7 @@ function canaryWatching(stateDir: string, now: number): ReadonlySet<string> | nu
  * The home tracker's moves for `onFacts`, the ONE reader that asks every row for its commit and push (its consumers, `org-health` and
  * `blockerClearedOrders`, hold them as plain numbers). A row whose git would not answer is left out of `moves` and named in `skipped`, as it was when the
  * build itself read git: its reading is `holding` (agent-org#1083), and a missing move is "not read", never "no commit".
- * @param home @returns {ClaimFactsOfTick}
+ * @param home the home tracker's readings and the rows it skipped
  * @param home.readings the list of object with `facts`
  * @param home.skipped A row whose git would not answer is left out of `moves` and named in `skipped`, as it was when the build itself read git: its reading is `holding` (agent-org#1083), and a missing move is "not read", never "no commit".
  */
@@ -645,15 +763,22 @@ function movesOfTick(home: { readings: { facts: import("../claim-stall/stall-cau
   return { moves, skipped };
 }
 
+/**
+ * The fields `idleClaimantReading` reads a holder's wait from (a review, a check, an approval, a hold) are already on `ownPrs`, so this makes no new read.
+ * @param facts the claim's facts
+ */
 function movesOf(facts: import("../claim-stall/stall-causes-and-claim-readings.ts").ClaimFacts): ClaimMoves {
   return { claimedAt: facts.claimedAt, comment: facts.comment, commit: facts.commit(), push: facts.push(),
-    // #3569: the fields `idleClaimantReading` reads a holder's wait from (a review, a check, an approval, a hold), already on `ownPrs` -- no new read.
     openPrs: (facts.ownPrs ?? []).map((pr: any) => ({ createdAt: pr.createdAt, labels: pr.labels, number: pr.number, repoKey: pr.repoKey,
       reviewDecision: pr.reviewDecision, checksPending: pr.checksPending })),
     mergedAt: facts.mergedPr?.mergedAt ?? null };
 }
 
-/** Each tracker with its claimed rows, or the reason its rows were not read; an unread tracker is said here, once per tick. */
+/**
+ * Each tracker with its claimed rows, or the reason its rows were not read; an unread tracker is said here, once per tick.
+ * @param trackers the declared trackers, each with its rows
+ * @param log where the unread trackers are said
+ */
 function trackerUnits(trackers: TrackerClaims[], log: (line: string) => void) {
   return trackers.map((tracker) => {
     const heldRows = tracker.rows === null ? [] : tracker.rows.filter((r) => labelsOf(r).includes(CLAIM_LABEL));
@@ -668,15 +793,21 @@ function trackerUnits(trackers: TrackerClaims[], log: (line: string) => void) {
  * #3535: A CLOSED ROW'S CLAIM, as orders -- the release, and for a `worker-<n>` caught mid-turn the interrupt that rides it. The read was made by the gate's
  * follow-ups wave (`closedClaimsWhenWorkerListed`), with herdr's listing it was decided from, so this makes NO call: `null` is "not asked" (herdr listed no
  * per-row instance) and yields nothing, and `{ rows: null }` is said as unread by `closedClaimOrders`, never read as "no closed claim".
- * The per-row instance is `worker-<n>`, the roster's own family (`familyNumber`): a standing seat is released and never interrupted by this cause.
+ * The per-row instance is `worker-<n>`, the roster's own family (`familyNumber`): a standing seat is released and never interrupted by this cause. The own-pull-request line is said once per stand, in its own file beside the stall memory: without a `stateDir` there is no memory, so it is said each time asked. An entry this tick did not say is dropped, so a stand that ends is said again if it comes back.
+ * @param closed the closed rows the tick read, with the herdr listing they were read with, `null` when not asked
+ * @param options the reads and the names the orders are made with, each defaulted
+ * @param options.repo the home repository's checkout
+ * @param options.isInstance whether a session is a per-row instance
+ * @param options.log where the lines go
+ * @param options.trackerRepo the tracker's `owner/repo`
+ * @param options.stateDir the directory the lines memory is kept in, when there is one
+ * @param options.read reads the lines memory
+ * @param options.write writes the lines memory
  */
 export function closedClaimsNow(closed: { rows: import("../claims/claim-stall.ts").ClosedClaimedRow[] | null; agents: { label: string; status: string; }[] | null; } | null, { repo = REPO_CHECKOUT, isInstance = (session) => familyNumber(session) !== null,
   log = (line) => process.stderr.write(line), trackerRepo, stateDir, read = (path) => readJsonObject(path), write = (path, lines) => writeJsonObject(path, lines) }: { repo?: string; isInstance?: (session: string) => boolean; log?: (line: string) => void; trackerRepo?: string;
   stateDir?: string; read?: (path: string) => ClosedLines; write?: (path: string, lines: ClosedLines) => void; } = {}): import("../claims/claim-stall.ts").StallOrder[] {
   if (closed === null) return [];
-  // #1463: the own-pull-request line is said once per stand, and the memory of it lives in its own file beside the stall memory. Without a `stateDir` there is
-  // no memory, so the line is said each time asked (the fixtures that pass none keep their old behaviour). A tracker's entries are its own: another tracker's
-  // are kept as they were, and an entry this tick did not say is gone, so a stand that ended is said again if it ever comes back.
   if (stateDir === undefined || closed.rows === null) return closedClaimOrders({ ...closed, repo, isInstance, log, trackerRepo }).orders;
   const path = `${stateDir}/${CLOSED_CLAIM_LINES_FILE}`;
   const before = read(path);

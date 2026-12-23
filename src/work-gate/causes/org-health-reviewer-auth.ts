@@ -66,6 +66,14 @@ const REVIEWER_VERDICT_CAUSES = Object.freeze(["draft-awaiting-verdict", "verdic
  *
  * NEVER THROWS -- a detector that can crash the gate would stop every order behind it. A failure to append the
  * ledger is said on stderr and the order is still returned.
+ *
+ * @param options what the tick reads and where it writes
+ * @param options.orders the orders this tick is offering, read for the sessions that owe a verdict
+ * @param options.dir the state directory holding the registry and the ledger
+ * @param options.authFile the codex credential file whose `last_refresh` is read
+ * @param options.now the tick's time in ms
+ * @param options.run the herdr runner the pane reads go through
+ * @param options.log where a line goes, stderr by default
  */
 export function reviewerAuthTick({ orders, dir = REVIEWER_STATE_DIR, authFile = CODEX_AUTH_FILE, now = Date.now(),
   run = herdrRun, log = (line) => process.stderr.write(line) }: {
@@ -129,6 +137,13 @@ function readRefreshLedger(path: string, read: (path: string, enc: "utf8") => st
  * failed, so "the first real refresh is the measurement" is a file someone can read. A failure is detected up to
  * `REVIEWER_SILENCE_MS` AFTER the refresh, so it is its own line naming the refresh it followed, never a
  * rewrite of the `refresh` line.
+ *
+ * @param options what the ledger holds and what this tick saw
+ * @param options.ledger the lines already recorded
+ * @param options.lastRefresh the credential's `last_refresh` in ms, or `null` when it could not be read
+ * @param options.live the registered reviewer sessions
+ * @param options.failures the instances found failed this tick
+ * @param options.now the tick's time in ms
  */
 export function refreshLedgerLines({ ledger, lastRefresh, live, failures, now }: {
         ledger: { type: string; lastRefresh: string | null; session?: string; }[]; lastRefresh: number | null;
@@ -153,6 +168,9 @@ export function refreshLedgerLines({ ledger, lastRefresh, live, failures, now }:
  * The incident order to `ceo`, or none. `ceo` because the remedy is a re-login of the reviewer's codex account, an
  * interactive step only the chairman can take (ruling 2). JUDGMENT-keyed on the failed set and the refresh it
  * followed, so the same failure is not re-asked every twenty minutes and a NEW one is a new question.
+ *
+ * @param failures the failed instances, each with the signals that showed it
+ * @param lastRefresh the credential's `last_refresh` in ms, or `null` when it could not be read
  */
 export function reviewerAuthOrders(failures: { session: string; signals: string[]; }[], lastRefresh: number | null): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (failures.length === 0) return [];
@@ -187,6 +205,14 @@ export function reviewerAuthOrders(failures: { session: string; signals: string[
  * (b) NEEDS THE VERDICT STILL OWED, and that is what keeps an idle instance -- verdict posted, PR waiting to
  * merge -- from reading as failed the moment the credential moves. A `paneText` that cannot be read is `null`,
  * which says nothing for (a) and leaves (b) to stand alone.
+ *
+ * @param options the registry, the owing sessions and the readings
+ * @param options.instances the registered instances, each with the time it was started
+ * @param options.owing the sessions still owing a verdict
+ * @param options.lastRefresh the credential's `last_refresh` in ms, or `null` when it could not be read
+ * @param options.paneText the pane text of a session, or `null` when it cannot be read
+ * @param options.now the tick's time in ms
+ * @param options.silenceMs how long a refresh may go unanswered, `REVIEWER_SILENCE_MS` by default
  */
 export function reviewerAuthFailures({ instances, owing, lastRefresh, paneText, now, silenceMs = REVIEWER_SILENCE_MS }: {
         instances: Record<string, { spawnedAt: number; }>; owing: Set<string>; lastRefresh: number | null;
@@ -204,6 +230,8 @@ export function reviewerAuthFailures({ instances, owing, lastRefresh, paneText, 
 /**
  * The phrase of codex's own auth-failure text a pane shows, or `null`. The logged-out startup screen answers with
  * its welcome line.
+ *
+ * @param text the pane's text, which may be missing
  */
 export function authFailureShownIn(text: string | null | undefined): string | null {
   const shown = String(text ?? "");
@@ -215,6 +243,8 @@ export function authFailureShownIn(text: string | null | undefined): string | nu
 /**
  * The reviewer sessions this tick's orders say still OWE a verdict: an order addressed to `reviewer-<n>` for one
  * of the two verdict causes. The gate derives those from GitHub each tick, so "still emitted" is "still owed".
+ *
+ * @param orders the orders this tick is offering
  */
 export function sessionsOwingVerdict(orders: { session: string; cause?: string; }[]): Set<string> {
   return new Set(orders
@@ -225,6 +255,9 @@ export function sessionsOwingVerdict(orders: { session: string; cause?: string; 
 /**
  * The instances `wake.ts` started, from the registry file. `{}` for a missing file (nothing was started) AND for
  * one that will not parse -- the second is a lost reading, so it is never confused with an instance that FAILED.
+ *
+ * @param path the registry file
+ * @param read the file reader, `readFileSync` by default
  */
 export function readReviewerRegistry(path: string, read: (path: string, enc: "utf8") => string = readFileSync): Record<string, { spawnedAt: number; }> {
   try {
@@ -238,6 +271,9 @@ export function readReviewerRegistry(path: string, read: (path: string, enc: "ut
 /**
  * `credential.last_refresh` as epoch milliseconds, or `null` when the file cannot be read or carries none.
  * `null` is "could not ask" and signal (b) says nothing for it; it is never a time.
+ *
+ * @param path the credential file, `CODEX_AUTH_FILE` by default
+ * @param read the file reader, `readFileSync` by default
  */
 export function readLastRefresh(path: string = CODEX_AUTH_FILE, read: (path: string, enc: "utf8") => string = readFileSync): number | null {
   try {

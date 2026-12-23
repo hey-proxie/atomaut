@@ -32,6 +32,7 @@ export const HOST_DRIFT_SESSION = "orchestrator";
  *
  * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
  * the 2026-09-28 stale primary was an interactive session's uncommitted edits, which no hook refuses.
+ * @param drift the primary checkout's state against origin/main, or null when it cannot be asked
  */
 export function primaryStaleOrders(drift: import("../../update-primary.ts").PrimaryDrift | null | undefined): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -64,6 +65,8 @@ export function primaryStaleOrders(drift: import("../../update-primary.ts").Prim
  * The builder's choice between this and withholding: withholding would stall the whole org on a condition `ceo` can clear in one
  * command, but an order presented as current from stale code is what cost 22 hours, so the orders go out and SAY WHAT THEY ARE.
  * Applied to the tick's orders after `decide`, so no cause's own text or key changes; `primary-stale` already says it.
+ * @param orders the tick's orders, each getting the notice at the head of its prompt except primary-stale
+ * @param drift the primary checkout's state against origin/main, from which the notice gets its sha and count
  */
 export function withStalePrimaryNotice<T extends { cause?: string; prompt: string }>(orders: T[], drift: import("../../update-primary.ts").PrimaryDrift | null | undefined): T[] {
   if (!drift || drift.behind === 0) return orders;

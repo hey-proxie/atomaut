@@ -8,17 +8,12 @@ const BYTES_PER_GIB = 1_073_741_824;
 /**
  * The detector's whole tick: read `/` and `/tmp`, say on stderr what is low, return the incident order.
  *
- * NEVER THROWS, for `reviewerAuthTick`'s reason -- a detector that can crash the gate stops every order behind it.
- * A mount that cannot be READ is said on stderr and is neither reported low nor counted healthy: `statfs` failing
- * is not the disk being full, and silence about it would read as a clean bill.
+ * Never throws, because a detector that can crash the gate stops every order behind it. A mount that cannot be read is said on stderr and is neither reported low nor counted healthy: `statfs` failing is not the disk being full, and silence about it would read as a clean bill.
  *
- * THE STDERR LINE IS THE CHANNEL THAT DOES NOT NEED THE DISK (#2163 done-when 4). `work-tick` relays the gate's
- * stderr BEFORE it runs `wake`, and `wake`'s writes (`wake-emitted`, the ledger) are what a full disk breaks: a
- * throwing write to `wake-emitted` ends `wake` with an uncaught exception, exit 1, BEFORE any delivery, and one to
- * the ledger ends it AFTER the first delivery and before the rest (both measured -- `disk-headroom.test.ts`). The
- * line is written whether or not the order is ever delivered. THE JOURNAL IT LANDS IN IS ON THE SAME FILESYSTEM
- * (`/var/log/journal`, persistent), so this is a channel that does not depend on a write BY THE ORG, not one proven
- * to survive an exhausted disk: journald's own free-space rules decide that, and nothing here has run it to zero.
+ * The stderr line is written before `wake` runs, because a full disk breaks `wake`'s own writes before any delivery. The journal it lands in is on the same filesystem, so this does not depend on the org's writes but is not proven to survive an exhausted disk.
+ * @param options the disk read and the stderr log, both defaulted
+ * @param options.read reads the mounts and returns the low ones and the unreadable ones
+ * @param options.log where each line goes; stderr by default
  */
 export function diskHeadroomTick({ read = diskHeadroom, log = (line) => process.stderr.write(line) }: { read?: typeof diskHeadroom; log?: (line: string) => void; } = {}) {
   try {
@@ -42,16 +37,10 @@ function describeLow(finding: import("../../disk-headroom.ts").LowFinding) {
 }
 
 /**
- * The incident order to `ceo`, or none (#2163). `ceo` because a full disk is the one fault every session shares and
- * no session owns, and the remedy (what to delete, whether to schedule the prune) is theirs to rule on.
+ * The incident order to `ceo`, or none. `ceo` because a full disk is the one fault every session shares and no session owns, and the remedy (what to delete, whether to schedule the prune) is theirs to rule on.
  *
- * JUDGMENT-KEYED ON WHICH RESOURCE OF WHICH FILESYSTEM IS LOW, and on nothing else -- so a condition that persists
- * is asked again on the judgment window and not on every tick, and a SECOND resource going low is a new question
- * that reaches `ceo` at once. The cost, stated: 9% and 0% free are the same key, so a disk getting worse does not
- * re-page inside the window; the stderr line below is written every tick and does.
- *
- * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
- * on 2026-09-25 `/tmp` ran out of INODES at 73% of its bytes and every session failed with ENOSPC for about six hours.
+ * Judgment is keyed on which resource of which filesystem is low, and on nothing else, so a persisting condition is asked again on the judgment window and not on every tick, and a second resource going low is a new question that reaches `ceo` at once. The cost: 9% and 0% free are the same key, so a disk getting worse does not re-page inside the window; the stderr line is written every tick and does.
+ * @param low the low findings from the read, one per resource of a filesystem
  */
 export function diskHeadroomOrders(low: import("../../disk-headroom.ts").LowFinding[]): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (low.length === 0) return [];
@@ -79,47 +68,34 @@ export function diskHeadroomOrders(low: import("../../disk-headroom.ts").LowFind
 /**
  * `/` and `/tmp` -> `root+tmp`: a mount as a word a causeKey can carry. `/` is `root`, any other loses its leading
  * slash and turns the rest into `-`.
+ * @param mounts the mount points of one low finding
  */
 function mountsLabel(mounts: string[]) {
   return mounts.map((m) => (m === "/" ? "root" : m.replace(/^\//, "").replaceAll("/", "-"))).join("+");
 }
 
 /**
- * The dead man's switch, wired: asked ONLY when everything else said nothing.
+ * The dead man's switch, wired: asked ONLY when everything else said nothing. It is kept apart from `main` because it is about what the gate did NOT find.
  *
- * Split out of `main`, which reached `complexity` 17 with it inline -- and the seam is real rather than
- * cosmetic: every other line in `main` is about delivering what the gate found, and this one is about
- * what it did NOT find.
+ * A drain withholds it, because during a transfer window the org is supposed to be idle, and a switch that fires then is one people learn to ignore.
  *
- * A DRAIN WITHHOLDS IT like any other START cause. During a transfer window the org is SUPPOSED to be
- * idle, and a switch that fires then is one people learn to ignore -- which is the failure mode the
- * pattern's own literature warns about more loudly than the missing-switch one.
+ * It takes the rows the caller already read rather than reading them again, and must be handed the un-coalesced result: a refused read and an empty tracker are different states, and only one of them is honest silence.
  *
- * IT TAKES THE ROWS RATHER THAN READING THEM (#1938). `main` has the whole open-row list in hand by the
- * time this is reached, so asking again was a second `gh` call for a subset of a list already fetched.
- * What it must be handed is the UN-COALESCED result -- `readOpenRows`, not `readOpenRows ?? []` --
- * because those two spell "the API refused" and "the tracker is empty" identically, and only one of them
- * is a state where silence is honest.
- *
- * A REFUSAL SAYS SO OUT LOUD, and that line is how the difference is OBSERVABLE rather than ceremonial.
- * `stalledOrder` returns no order for either `null` or `0`, so without this the two states would be
- * indistinguishable from outside -- a silent tick that could not ask would look exactly like a silent
- * tick that asked and found a finished org. `main` already refuses to report a refused read as quiet for
- * the pull-request and Ready lanes (`CANNOT ASK` / `PARTIAL`); this is the same rule for this lane.
- *
- * A CLAIMED ROW WITH A WORKING SESSION IS NOT COUNTED (#4205): `agents` is herdr's listing, the one the tick already read, and `null` or absent leaves every row counted.
+ * A refusal says so on stderr, because `stalledOrder` returns nothing for both `null` and `0`, so a silent tick that could not ask would look exactly like one that asked and found a finished org.
+ * @param options the tick's state and the stderr log
+ * @param options.orders the orders this tick has found; any one means the org is not stalled
+ * @param options.drain whether a transfer window is open
+ * @param options.performed how many actions this tick performed; any is activity, so the switch stays quiet, or a tick could mark a draft ready and then announce the org stalled
+ * @param options.openRows the open rows this tick read, or `null` when that read was refused; a refusal must not become a zero count, which would silence the switch on an API hiccup
+ * @param options.agents herdr's listing of agent sessions, the one this tick read; a claimed row with a working session is not counted, and `null` or absent counts every row
+ * @param options.log where a line goes; stderr by default
  */
 export function deadMansSwitch({ orders, drain, performed = 0, openRows, agents = null,
   log = (line) => process.stderr.write(line) }: {
         orders: unknown[]; drain: boolean; performed?: number; openRows: any[] | null;
         agents?: { label: string; status: string; }[] | null; log?: (line: string) => void;
     }) {
-  // A PERFORMED ACTION IS ACTIVITY. Without this the gate could mark a draft ready, emit no order, and
-  // then announce the org as stalled in the same tick -- reporting the one thing it just did as nothing.
   if (drain || orders.length > 0 || performed > 0) return [];
-  // BOTH HALVES OF THE ANSWER FROM THE ROWS ALREADY READ: how many rows could move, and what is stopping
-  // the ones that cannot. A refused read stays `null` all the way into `stalledOrder`, which is the
-  // #1286 rule -- it must not collapse to a zero count, which would silence the switch on an API hiccup.
   const state = openRowState(openRows);
   if (state === null) {
     log("CANNOT ASK whether the org is stalled: the open-rows read was refused this tick. "
@@ -131,27 +107,14 @@ export function deadMansSwitch({ orders, drain, performed = 0, openRows, agents 
 }
 
 /**
- * THE REFUSAL, WITH THE THREE FACTS THAT TELL A DEAD POOL FROM A QUIET QUEUE (#2003).
+ * The refusal, with the three facts that tell a dead pool from a quiet queue: which account was refused, which pool, and when it comes back.
  *
- * The first sentence is unchanged and still does its job: it is correct, it is loud, and on 2026-09-22 it
- * ran on every tick from 20:28:15Z. What it could not say is the only thing a reader needs -- which
- * account was refused, which pool, and when it comes back. `328832207` is a user ID, not a login, and the
- * answer to "for how long" (52 minutes) was sitting in the headers of the call that had just failed.
+ * It runs only when both lanes have already refused, and `poolDiagnosis` spends a single probe whatever it finds, so a healthy tick makes exactly the reads `GH_READS` names.
  *
- * THE COST IS PAID ONLY HERE, AND IT IS ONE POINT. A healthy tick still makes exactly the reads `GH_READS`
- * names: this function is reached only when BOTH lanes have already refused, on a pool that by definition
- * has nothing left to protect, and `poolDiagnosis` spends a single probe whatever it finds there.
- *
- * A DEAD POOL BOUGHT ONLY THE RESET, NOT THE LOGIN, because no one call buys both and "how long is the org
- * deaf" was the question the 2026-09-22 outage left unanswered -- so the account used to read `UNREADABLE
- * (user ID ...)` on exactly that path. #1984 closes that gap AT NO EXTRA CALL: `identity.login` is the
- * DECLARED account `gh-identity.ts` reads off disk (which config `gh` is routed to), and it fills in
- * whenever the probe's own response names none, which is precisely the dead-pool case. When the probe DOES
- * name one (a live pool), that response wins -- it is a confirmed account fact and `identity.login` is
- * left unused, per `accountPhrase`'s own header in `api-pool.ts`. `identity` is REQUIRED rather than
- * defaulted, for the same reason `run` is (#1405): a defaulted read of `.agent-org/host.json` and a
- * `hosts.yml` is still a real filesystem read, and a test reaching this function would make it against
- * whatever this host happens to have installed.
+ * A dead pool bought only the reset, not the login, because no one call buys both. `identity.login` fills in when the probe names no account, which is precisely the dead-pool case; a live pool's own response wins, per `accountPhrase` in `api-pool.ts`.
+ * @param options the runner and the declared account
+ * @param options.run runs `gh` with the given arguments and returns its output
+ * @param options.identity the account the gate is routed to, read from disk by the caller; required rather than defaulted, because a default would read this host's own files in a test
  */
 export function cannotAskReport({ run, identity }: { run: (args: string[]) => string; identity: import("../../gh-identity.ts").DeclaredAccount; }): string {
   const diagnosis = poolDiagnosis({ run, probe: graphqlPoolProbe() });

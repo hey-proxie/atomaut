@@ -46,7 +46,11 @@ export function sessionPrVerdictWakes(prs: any[], declared: DeclaredIdentities):
   return wakes;
 }
 
-/** The pull request's verdict body, found by the id the verdict was read from. `""` when the id is not one of its bearers (a verdict with no id reads as bodiless). */
+/**
+ * The pull request's verdict body, found by the id the verdict was read from. `""` when the id is not one of its bearers (a verdict with no id reads as bodiless).
+ * @param pr the pull request the verdict was read from
+ * @param id the id of the verdict's comment or review, `null` when it has none
+ */
 function verdictBodyOf(pr: any, id: number | string | null): string {
   if (id === null) return "";
   return verdictBearers(pr).find((bearer) => bearer.id !== undefined && String(bearer.id) === String(id))?.body ?? "";

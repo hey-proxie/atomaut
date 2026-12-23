@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read and write goes through the fake code host and a temporary state directory; nothing here reaches GitHub, git, herdr or the fleet
 /**
  * agent-org#1195: A MERGE-QUEUE ENTRY WITH NO RUN IS NAMED AND RE-QUEUED ONCE BY THE GATE, AND COUNTED.
@@ -31,7 +32,15 @@ const MIN = 60_000;
 const ON = withMachineryFlag(emptyCanaryState(), { name: QUEUE_ENTRY_NO_RUN_FLAG, on: true });
 const SHA = (n: number) => `${String(n).padStart(4, "0")}${"a".repeat(36)}`;
 
-/** An entry enqueued `age` minutes before T0 (so the tick at T0 reads it as that old). */
+/**
+ * An entry enqueued `age` minutes before T0 (so the tick at T0 reads it as that old).
+ * @param pull the pull request's number
+ * @param options the entry's fields, each with a default
+ * @param options.age minutes before T0 the entry was enqueued, 12 by default
+ * @param options.state the queue state the entry is in, `AWAITING_CHECKS` by default
+ * @param options.position the entry's place in the queue, 1 by default
+ * @param options.sha the head commit of the entry's group, the pull request's own by default, `null` for none
+ */
 const entry = (pull: number, { age = 12, state = "AWAITING_CHECKS", position = 1, sha = SHA(pull) }: { age?: number; state?: string; position?: number; sha?: string | null } = {}): QueueEntry =>
   ({ state, enqueuedAt: new Date(T0 - age * MIN).toISOString(), position, headSha: sha, pull, pullId: `PR_node_${pull}` });
 
@@ -39,7 +48,9 @@ type Calls = { readonly entries: number; readonly runs: string[]; readonly deque
 
 afterEach(() => forgetActivation());
 
-/** Two gate runs over a memory file that does not parse: the first re-queues nothing, and the second is the one returned. */
+/** Two gate runs over a memory file that does not parse: the first re-queues nothing, and the second is the one returned.
+ * @param dir the state directory whose memory file does not parse
+ */
 function gateOverGarbledMemory(dir: string) {
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 } });
   gate(dir, harness, { now: T0 });
@@ -49,6 +60,12 @@ function gateOverGarbledMemory(dir: string) {
 /**
  * The fake code host's merge queue (A11-160: the queue reads and the dequeue are the code host's `rows`, so this test seeds the fake's world and says nothing of GitHub's answers): `runs` maps a sha to a
  * count, or to `"throw"`; `dequeue` is `"ok"` or a refusal; `entries` is a function so a later tick may read another queue. The arming port is a fake that records the re-arm and the comment.
+ * @param options the fake's queue, runs and dequeue, and the hook for a dequeue
+ * @param options.entries the queue's entries, read again on each tick
+ * @param options.runs the run count per sha, or `"throw"` for a runs read that fails
+ * @param options.dequeue `"ok"`, or `"error"` or `"errors-in-body"` for a dequeue that is refused
+ * @param options.queueRead `"ok"`, or `"throw"` for a queue read that fails
+ * @param options.onDequeue a hook run when the dequeue is sent
  */
 function queue({ entries, runs = {}, dequeue = "ok", queueRead = "ok", onDequeue = () => {} }: { entries: () => QueueEntry[]; runs?: Record<string, number | "throw">; dequeue?: "ok" | "error" | "errors-in-body"; queueRead?: "ok" | "throw"; onDequeue?: () => void }) {
   const host = createFakeCodeHost();
@@ -73,7 +90,14 @@ function queue({ entries, runs = {}, dequeue = "ok", queueRead = "ok", onDequeue
   return { run, port, calls };
 }
 
-/** One tick of the gate's call, with a state directory that persists between ticks of one test. */
+/**
+ * One tick of the gate's call, with a state directory that persists between ticks of one test.
+ * @param dir the state directory, shared by the ticks of one test
+ * @param harness the fake host and arming port from `queue`
+ * @param options the tick's time and the machinery state it reads
+ * @param options.now the time of the tick, in milliseconds
+ * @param options.state the machinery state, with the flag on by default
+ */
 function gate(dir: string, harness: ReturnType<typeof queue>, { now, state = ON }: { now: number; state?: typeof ON }) {
   const said: string[] = [];
   const orders = queueEntryNoRunOrders({ scope: SCOPE, run: harness.run, state, stateDir: dir, now, log: (line) => said.push(line), portFor: () => harness.port });
@@ -82,8 +106,6 @@ function gate(dir: string, harness: ReturnType<typeof queue>, { now, state = ON 
 
 const classesOf = (orders: { subject: string }[]) => orders.map((order) => order.subject);
 const memoryOf = (dir: string) => JSON.parse(readFileSync(join(dir, QUEUE_ENTRY_NO_RUN_FILE), "utf8"));
-
-// ---- the detector, pure ----
 
 test("(1) an entry is named only when AWAITING_CHECKS for MORE than ten minutes with a run count of zero; each negative differs by one fact", () => {
   const run0 = new Map<string, number | null>([[SHA(1), 0]]);
@@ -104,8 +126,6 @@ test("(1) NEGATIVE CONTROL: a run count that could not be read is UNREAD, never 
   assert.equal(unread.length, 1, "and is reported as unread, so it is not lost");
   assert.deepEqual(entriesWithoutRun({ entries: [entry(1)], runs: new Map(), now: T0 }).stalled, [], "a sha the runs were never asked about is unread too");
 });
-
-// ---- the gate's tick ----
 
 test("(1) NEGATIVE CONTROL: a runner that THROWS on the runs read names nothing and re-queues nothing, and writes no memory of a re-queue", () => {
   const dir = tmpDir("queue-no-run-");
@@ -162,7 +182,6 @@ test("(3) A REPEAT IS AN INCIDENT: the same pull request with no run AGAIN is no
   gate(dir, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
   assert.equal(harness.calls.dequeued.length, 1, "POSITIVE CONTROL: the first occurrence IS re-queued");
 
-  // the re-queue built a new group (a new head sha) for the same pull request, and its checks never started either
   entries = [entry(5227, { age: 12, sha: SHA(9000) })];
   gate(dir, harness, { now: T0 + 20 * MIN });
   const again = gate(dir, harness, { now: T0 + 22 * MIN });
