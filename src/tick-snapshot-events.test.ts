@@ -31,7 +31,8 @@ const HOST_BASE = { schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), prim
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } };
 writeFileSync(HOST_FILE, JSON.stringify(HOST_BASE));
 process.env.ATOMAUT_HOST = HOST_FILE;
-const { refreshSnapshotOrSay, eventsForTick, HEARTBEAT_MAX_AGE_SECONDS } = await import("./work-tick.ts");
+const { refreshSnapshotOrSay, eventsForTick } = await import("./work-tick.ts");
+const { HEARTBEAT_MAX_AGE_SECONDS } = await import("./event-heartbeat.ts");
 
 const SEC = 1000;
 const T0 = Date.parse("2026-10-11T19:00:00Z");
@@ -241,7 +242,7 @@ test("the cursor is acked after the generations are written, and not when the wr
       return lines;
     } });
   assert.deepEqual(seenDuringRefresh, [null], "while the generations were being written the cursor had not moved");
-  assert.equal(Number(readFileSync(fixture.cursor, "utf8")), readFileSync(fixture.queue).length, "and once they were written it is past both events");
+  assert.equal(Number.parseInt(readFileSync(fixture.cursor, "utf8"), 10), readFileSync(fixture.queue).length, "and once they were written it is past both events");
   assert.match(said, /EVENTS 2 events/);
   assert.equal(counter(cfg, OTHER), 2, "the named repository was bumped before the ack");
 });

@@ -32,6 +32,7 @@ import { EVENT_QUEUE_ENTRY, homeHostConfig, stateEntryPath, type HostConfig } fr
 import { ackThrough, changedRepos, readNewEvents, scopesOf, type Scope } from "./event-queue.ts";
 import { dueRepos, readDueIndex } from "./due-index.ts";
 import { writeTickScopes } from "./tick-scopes.ts";
+import { HEARTBEAT_MAX_AGE_SECONDS, heartbeatAgeSeconds } from "./event-heartbeat.ts";
 import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./prompt-session.ts";
 import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised } from "./pane-dialog.ts";
 import { HOME_SETTINGS, PROJECT_DECLARATION_PATH, homeProjectDeclaration } from "./project-config.ts";
@@ -148,9 +149,6 @@ const GITHUB_STATUS_WALL = /^(?:github-status: operational \(call |github-status
 
 /** The sender a pane-dialog order is attributed to: the tick is not a session, and an order with no sender is also recorded as an unidentified caller's. */
 const PANE_DIALOG_SENDER = "work-tick";
-
-/** The receiver writes its heartbeat every 30 s (`event-receiver.ts`); one older than this is a dead receiver, not a quiet queue (agent-org#981). */
-export const HEARTBEAT_MAX_AGE_SECONDS = 120;
 
 /** The scopes the tick hands the gate (`tick-scopes.ts`), named in `A11Y_TICK_SCOPES_FILE` only for a webhook tick that hand over one. */
 export const TICK_SCOPES_ENTRY = "tick-scopes.json";
@@ -362,7 +360,7 @@ export function eventsForTick({ host, repos, nowMs }: { host: HostConfig; repos:
   const ack = () => {
     if (!consumed) return null;
     try {
-      ackThrough({ cursorPath, through: read.through });
+      ackThrough({ cursorPath, through: read.through, inode: read.inode });
       return null;
     } catch (err) {
       return `EVENTS cursor not moved (${whatGhSaid(err)}): the events are read again next tick`; // generations are already written, so the snapshot stands; a re-bump is harmless
@@ -386,16 +384,6 @@ function previousTickMs(host: HostConfig): number | null {
   try {
     const at = Number(readFileSync(stateEntryPath(DUE_TICK_ENTRY, { host, home: host.home }), "utf8").trim());
     return Number.isSafeInteger(at) ? at : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Seconds since the receiver's heartbeat file (`<queue>.alive`, an ISO time) was written, or null for none: absent, unparseable, or from the future, each of which cannot vouch for the receiver. */
-function heartbeatAgeSeconds(path: string, nowMs: number): number | null {
-  try {
-    const at = Date.parse(readFileSync(path, "utf8").trim());
-    return Number.isNaN(at) || at > nowMs ? null : Math.floor((nowMs - at) / 1000);
   } catch {
     return null;
   }
