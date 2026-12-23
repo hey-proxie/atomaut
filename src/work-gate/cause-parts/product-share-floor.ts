@@ -2,14 +2,14 @@
  * The product share of engineer starts (#3820, #3929, #4399): the floor the offer holds the engineer pool to, the starts memory it is read from, and the line the gate
  * prints when the shelf is empty. `rows-offer.ts` orders the rows and re-exports these names.
  */
-import { CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { subjectRef } from "../review/review-attribution.ts";
-import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../region-paths.ts";
-import { homeProjectDeclaration, toolRepoIn } from "../project-config.ts";
-import { SESSION_PREFIX } from "../project-vocabulary.ts";
-import { readJsonObject } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../claims/claim-stall.ts";
-import { PRIORITY_LABEL, REVIEWER_STATE_DIR, isChairmanRow, labelsOf, laneOwnerOf } from "./vocabulary.ts";
+import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
+import { subjectRef } from "../../review/review-attribution.ts";
+import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../region-paths.ts";
+import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
+import { SESSION_PREFIX } from "../../project-vocabulary.ts";
+import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
+import { writeJsonObject } from "../../claims/claim-stall.ts";
+import { PRIORITY_LABEL, REVIEWER_STATE_DIR, isChairmanRow, labelsOf, laneOwnerOf } from "../vocabulary.ts";
 
 /**
  * #4524: a row the offer may not hold to the product-share floor -- the chairman's, or `priority`'s.

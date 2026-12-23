@@ -3,11 +3,11 @@
  * expiry of a label whose incident closed. `rows-offer.ts` composes it with the chairman's reading and the orders.
  */
 import { readFileSync } from "node:fs";
-import { SIGNALS as ORG_HEALTH_SIGNALS } from "../org-health/thresholds.ts";
-import { hostConfigPath } from "../host-config.ts";
-import { rows as codeHostRows } from "../plugins/rows.ts";
-import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
-import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "./vocabulary.ts";
+import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
+import { hostConfigPath } from "../../host-config.ts";
+import { rows as codeHostRows } from "../../plugins/rows.ts";
+import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
+import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
 
 /**
  * Only the chairman sets priority, except in an emergency where everything is blocked, so this separate label is never confused with `priority:chairman` in the history. `row-claim.ts` does not know it yet, so B4 still holds an emergency row behind a holder of its files.
