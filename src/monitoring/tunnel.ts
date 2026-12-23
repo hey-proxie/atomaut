@@ -17,6 +17,9 @@ const INSTALL = "node ~/.atomaut/tool/current/src/monitoring/install.ts";
 const PUBLIC_KEY = /^ssh-ed25519 [A-Za-z0-9+/]+={0,2}( [A-Za-z0-9_.@-]+)?$/;
 /** A port that nothing but root can listen on: `permitopen` has no "none", so this is how the key opens no connection from the shipper. */
 const NOWHERE = "127.0.0.1:1";
+/** A user name that `Match User` and a shell both read as that one name: no pattern, list, space or quote. */
+const PLAIN_USER = /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
+const SOCKET_SETTINGS_FILE = "/etc/ssh/sshd_config.d/60-atomaut-monitoring.conf";
 
 export interface TunnelPlace {
   dir: string;
@@ -54,16 +57,35 @@ export interface ShipperLines {
 
 /**
  * What the person who owns the shipping host is to paste there, and then run on the store: the line that holds `tunnelKey` to the script in `dir`, with the `from=` found in `sshDir` or
- * through `seams`, and the command with the key of `hostKeyFile`.
+ * through `seams`, the command with the key of `hostKeyFile`, and last the commands that stop the key from creating Unix sockets, which need `sudo`.
  */
 export function shipperLines({ dir, tunnelKey, sshDir, hostKeyFile }: ShipperLines, seams: TunnelSeams): string[] {
   const hostKey = publicKey(withoutComment(readFileSync(hostKeyFile, "utf8")), hostKeyFile);
+  const user = userInfo().username;
   return [
     "Add this line to ~/.ssh/authorized_keys on this host, in place of any line that holds the same key (sshd takes the first):",
     authorizedKeysLine({ dir, key: tunnelKey, from: heldFrom(sshDir, tunnelKey) ?? ownNetwork(seams) }),
     "Then on the store:",
-    `${INSTALL} --role=store --tunnel-to=${userInfo().username}@<this host's address> --host-key="${hostKey}"`,
+    `${INSTALL} --role=store --tunnel-to=${user}@<this host's address> --host-key="${hostKey}"`,
+    ...socketLines(user),
   ];
+}
+
+/** The commands that put `socketBlock` of `user` in force and read it back. They are printed, never run: the settings are root's. */
+function socketLines(user: string): string[] {
+  const format = socketBlock(user).replaceAll("\n", "\\n");
+  return [
+    `To stop this key from creating Unix sockets here, which authorized_keys cannot do, run this as a user with sudo. It applies to every SSH login of ${user}:`,
+    `printf '${format}' | sudo tee ${SOCKET_SETTINGS_FILE} && sudo sshd -t && sudo systemctl reload ssh`,
+    'Then this must print "allowstreamlocalforwarding local":',
+    `sudo sshd -T -C user=${user},host=localhost,addr=127.0.0.1 | grep -i allowstreamlocalforwarding`,
+  ];
+}
+
+/** The `sshd` settings that stop every login of `user` from creating Unix sockets on this host, which no option of `authorized_keys` does. */
+export function socketBlock(user: string): string {
+  if (!PLAIN_USER.test(user)) throw new Error(`${user} is not a user name that can be written into sshd's settings and a command`);
+  return `Match User ${user}\n    AllowStreamLocalForwarding local\n`;
 }
 
 /** The `from=` of the line of `authorized_keys` in `sshDir` that already holds `key`, so that replacing it loosens nothing; `null` when there is none. */

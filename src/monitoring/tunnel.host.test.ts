@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
-import { authorizedKeysLine, installReleaseScript } from "./tunnel.ts";
+import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
 
 const skip = process.env.ATOMAUT_HOST_TESTS === "1" && existsSync("/usr/sbin/sshd") ? false : "set ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd";
 
@@ -160,11 +160,11 @@ async function moveShipper({ shipper }: World, oldSshd: ChildProcess): Promise<v
   await startSshd(shipper.dir, { ...shipper.sshd, address: "127.0.0.3" });
 }
 
-/** An sshd of this user's own on `address` and `port`, with `hostKey` and `authorizedKeys` and its settings in `dir`, stopped at the end of the file. It returns once the port answers. */
-async function startSshd(dir: string, { address, port, hostKey, authorizedKeys }: Sshd): Promise<ChildProcess> {
+/** An sshd of this user's own on `address` and `port`, with `hostKey` and `authorizedKeys` and its settings, `block` last, in `dir`, stopped at the end of the file. It returns once the port answers. */
+async function startSshd(dir: string, { address, port, hostKey, authorizedKeys }: Sshd, block = ""): Promise<ChildProcess> {
   const config = join(dir, `sshd-${address}-${port}.conf`);
   const lines = [`ListenAddress ${address}:${port}`, `HostKey ${hostKey}`, `AuthorizedKeysFile ${authorizedKeys}`, "PidFile none", "UsePAM no", "StrictModes no", "PasswordAuthentication no"];
-  writeFileSync(config, `${lines.join("\n")}\n`);
+  writeFileSync(config, `${lines.join("\n")}\n${block}`);
   const sshd = spawn("/usr/sbin/sshd", ["-D", "-f", config], { stdio: "ignore" });
   cleanups.push(() => sshd.kill("SIGKILL"));
   await answers(address, port);
@@ -201,6 +201,28 @@ async function refusesSocket(dir: string, login: (...args: string[]) => string[]
   await answers("127.0.0.1", local);
   await eventually("the socket forward is refused", () => refusal.includes("open failed"));
   assert.equal(reached, 0);
+}
+
+/** `ssh`'s arguments for a login with the tunnel's key of the folder `store`, followed by `args`. */
+const loginWith = (store: string) => (...args: string[]): string[] => ["-F", join(store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(store, "tunnel.known_hosts")}`, ...args];
+
+/** Asks, logged in with what `login` adds to `ssh`, for the Unix socket `path` on the shipper, and returns what `ssh` said once the request was answered. */
+async function askedForSocket(path: string, login: (...args: string[]) => string[]): Promise<string> {
+  const forward = spawn("ssh", login("-v", "-N", "-o", "ExitOnForwardFailure=yes", "-R", `${path}:127.0.0.1:1`, "tunnel"), { stdio: ["ignore", "ignore", "pipe"] });
+  cleanups.push(() => forward.kill("SIGKILL"));
+  let said = "";
+  forward.stderr?.on("data", (chunk) => { said += String(chunk); });
+  await eventually("the socket forward is answered", () => /remote forward success|remote port forwarding failed/.test(said));
+  forward.kill("SIGKILL");
+  return said;
+}
+
+/** What the service behind `port` of this host says before it closes. */
+function readFrom(port: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let said = "";
+    connect(port, "127.0.0.1").on("data", (chunk) => { said += String(chunk); }).on("close", () => resolve(said)).on("error", reject);
+  });
 }
 
 describe("the monitoring tunnel", () => {
@@ -240,7 +262,7 @@ describe("the monitoring tunnel", () => {
   test("the key runs no command of its holder's, opens no other port either way and reaches no Unix socket", { skip, timeout: 120 * SECOND_MS }, async () => {
     const made = await world();
     await startSshd(made.shipper.dir, made.shipper.sshd);
-    const login = (...args: string[]) => ["-F", join(made.store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(made.store, "tunnel.known_hosts")}`, ...args];
+    const login = loginWith(made.store);
     const marker = join(made.store, "ran");
     const ran = spawnSync("ssh", login("tunnel", `touch ${marker}`), { encoding: "utf8" });
     assert.equal(ran.status, 0, ran.stderr);
@@ -264,10 +286,50 @@ describe("the monitoring tunnel", () => {
     await refusesSocket(made.store, login);
   });
 
+  test("with the printed sshd block the key creates no Unix socket on the shipper, and both permitted ports still open", { skip, timeout: 120 * SECOND_MS }, async () => {
+    const made = await world();
+    const login = loginWith(made.store);
+    const without = await startSshd(made.shipper.dir, made.shipper.sshd);
+    const created = join(made.shipper.dir, "without.sock");
+    assert.match(await askedForSocket(created, login), /remote forward success/);
+    assert.ok(existsSync(created), "without the block the key creates the socket");
+    without.kill("SIGKILL");
+    await new Promise((resolve) => without.once("exit", resolve));
+
+    await startSshd(made.shipper.dir, made.shipper.sshd, socketBlock(userInfo().username));
+    const refused = join(made.shipper.dir, "with.sock");
+    assert.match(await askedForSocket(refused, login), /remote port forwarding failed/);
+    assert.ok(!existsSync(refused));
+    const forwards = Object.values(made.ports).flatMap((port) => ["-R", `127.0.0.1:${port}:127.0.0.1:1`]);
+    const held = spawnSync("ssh", login("-o", "ExitOnForwardFailure=yes", ...forwards, "tunnel", "hold"), { encoding: "utf8", timeout: 5 * SECOND_MS });
+    assert.equal((held.error as NodeJS.ErrnoException | undefined)?.code, "ETIMEDOUT", `the session still holds when its time here is up: ${held.stderr}`);
+    assert.equal(recordsOf(made.shipper.dir).length, 1, "the hold command ran, so both ports were forwarded");
+    endSessions(made.shipper.dir);
+  });
+
+  test("the printed sshd block stops the user's other keys from creating Unix sockets too, and leaves them their -L to one", { skip, timeout: 120 * SECOND_MS }, async () => {
+    const ownKey = join(tmpDirForFile("tunnel-own-"), "key");
+    const made = await world((dir, key, ports) => `${lineFor(dir, key, ports)}\n${keyAt(ownKey)}`);
+    await startSshd(made.shipper.dir, made.shipper.sshd, socketBlock(userInfo().username));
+    const own = (...args: string[]) => ["-i", ownKey, ...loginWith(made.store)(...args)];
+    const refused = join(made.shipper.dir, "own.sock");
+    assert.match(await askedForSocket(refused, own), /remote port forwarding failed/);
+    assert.ok(!existsSync(refused));
+
+    const path = join(made.shipper.dir, "service.sock");
+    const service = createListener((socket) => socket.end("reached")).listen(path);
+    cleanups.push(() => service.close());
+    const local = await freePort();
+    const forward = spawn("ssh", own("-N", "-L", `127.0.0.1:${local}:${path}`, "tunnel"), { stdio: "ignore" });
+    cleanups.push(() => forward.kill("SIGKILL"));
+    await answers("127.0.0.1", local);
+    assert.equal(await readFrom(local), "reached");
+  });
+
   test("a login from outside the line's from= is refused", { skip, timeout: 120 * SECOND_MS }, async () => {
     const made = await world((dir, key, ports) => authorizedKeysLine({ dir, key, from: "198.51.100.0/24" }, ports));
     await startSshd(made.shipper.dir, made.shipper.sshd);
-    const refused = spawnSync("ssh", ["-F", join(made.store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(made.store, "tunnel.known_hosts")}`, "tunnel", "release"], { encoding: "utf8" });
+    const refused = spawnSync("ssh", loginWith(made.store)("tunnel", "release"), { encoding: "utf8" });
     assert.equal(refused.status, 255);
     assert.match(refused.stderr, /Permission denied/);
   });
