@@ -1,10 +1,4 @@
 // @ts-check
-// module: `atomaut mcp`'s pane (A11-479) -- the end of a run's terminal, with its status and the prompt it shows, read only
-//
-// WHAT A RUN IS STOPPED ON. On 2026-12-04 the only way to see that A11-467 and A11-468 sat on Claude Code's folder-trust prompt was `herdr pane read` over ssh. `pane` reads the board's `GET /api/pane` (`pane-route.ts`):
-// the board reads the pane and redacts it with the instance's leak patterns, and this server reads nothing of the host. CONCISE BY DEFAULT: a head line with the run's status (`runStatus`, the page's word), the prompt the
-// pane shows and what was redacted, then the pane's lines newest last within 2 KB, the oldest dropped first; `detail: true` answers the read as JSON within 200 KB. READ ONLY: this tool types nothing; a person answers a
-// prompt, with `pane_input` (HEY-5) or in the run's terminal, and a run never reaches it: the hook refuses this server's tools and the route.
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "../ticket-mode/pane-lines.ts";
 import type { PaneRead } from "../ticket-mode/pane-route.ts";
@@ -17,11 +11,17 @@ import { type ReadDeps, readTool } from "./read-tools.ts";
 /** The most characters of one pane line the concise answer shows. */
 const LINE_CHARS = 240;
 
-/** Where the pane is, in words. PURE. */
+/**
+ * Where the pane is, in words. PURE.
+ * @param read the pane read to describe
+ */
 const placeWords = (read: PaneRead): string =>
   (read.workspace === null ? "no workspace" : `pane ${read.pane ?? "unknown"} in workspace ${read.workspace}`);
 
-/** The pane tool, over `deps`. */
+/**
+ * The pane tool, over `deps`. It types nothing, and a run never reaches it: the hook refuses this server's tools and the route to a run.
+ * @param deps the board and the queue the tool reads
+ */
 export function paneTools(deps: ReadDeps): Tool[] {
   return [
     readTool(deps, { name: "pane", title: "Pane", inputSchema: objectSchema({ key: KEY_SCHEMA,
@@ -33,7 +33,11 @@ export function paneTools(deps: ReadDeps): Tool[] {
   ];
 }
 
-/** `pane(key, lines?, detail?)`: the last lines of the terminal of `key`'s run, with its status and the prompt it shows. */
+/**
+ * `pane(key, lines?, detail?)`: the last lines of the terminal of `key`'s run, with its status and the prompt it shows.
+ * @param deps the board and the queue to read
+ * @param args the tool arguments: key, lines and detail
+ */
 async function pane(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const lines = linesArg(args);
@@ -45,20 +49,30 @@ async function pane(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   return { text: detailText({ ...rest, status, textLines: text === null ? null : paneLines(text) }, [textLines], `pane with key: "${key}" without detail: true`) };
 }
 
-/** `args.lines` as a line count from 1 to {@link MAX_PANE_LINES}, {@link DEFAULT_PANE_LINES} when not given. THROWS a sentence naming the range for anything else. PURE. */
+/**
+ * `args.lines` as a line count from 1 to {@link MAX_PANE_LINES}, {@link DEFAULT_PANE_LINES} when not given. THROWS a sentence naming the range for anything else. PURE.
+ * @param args the tool arguments, whose `lines` is read
+ */
 function linesArg(args: Args): number {
   const lines = optionalPositive(args, "lines") ?? DEFAULT_PANE_LINES;
   if (lines > MAX_PANE_LINES) throw new Error(`lines must be a whole number from 1 to ${MAX_PANE_LINES}`);
   return lines;
 }
 
-/** The run's status as the page says it, or its phase when the queue no longer lists it. PURE. */
+/**
+ * The run's status as the page says it, or its phase when the queue no longer lists it. PURE.
+ * @param read the pane read, which names the run
+ * @param queue the queue read to find the run in
+ */
 function statusOf(read: PaneRead, queue: QueueRead): string {
   const entry = entryOf(queue, read.key);
   return entry === undefined ? read.phase : runStatus(entry, queue.entries);
 }
 
-/** The pane's lines, with the blank ones it ends on dropped. PURE. */
+/**
+ * The pane's lines, with the blank ones it ends on dropped. PURE.
+ * @param text the pane's text, or null when it has none
+ */
 function paneLines(text: string | null): string[] {
   if (text === null) return [];
   const lines = text.split("\n");
@@ -66,7 +80,11 @@ function paneLines(text: string | null): string[] {
   return lines;
 }
 
-/** The concise answer: the head and its notes, then the pane's lines newest last within 2 KB, the oldest dropped first; a run with no pane says why. PURE. */
+/**
+ * The concise answer: the head and its notes, then the pane's lines newest last within 2 KB, the oldest dropped first; a run with no pane says why. PURE.
+ * @param read the pane read to answer from
+ * @param status the run's status, as the page words it
+ */
 export function concisePane(read: PaneRead, status: string): string {
   const lines = paneLines(read.text);
   const head = headLine(read, status, lines.length);
@@ -75,7 +93,10 @@ export function concisePane(read: PaneRead, status: string): string {
   return fitLines([`${head}:`, ...noteLines(read)].join("\n"), shown, CONCISE_BYTES, { fromEnd: true });
 }
 
-/** The lines that follow the head: the prompt the pane shows, and what was redacted, each when there is one. PURE. */
+/**
+ * The lines that follow the head: the prompt the pane shows, and what was redacted, each when there is one. PURE.
+ * @param read the pane read whose prompt and redactions are named
+ */
 function noteLines(read: PaneRead): string[] {
   const prompt = read.prompt === null ? [] : [`Prompt (${read.prompt.kind}): ${read.prompt.firstLine}. A person answers it, with pane_input or in the run's terminal.`];
   const total = read.redactions.reduce((sum, { count }) => sum + count, 0);
@@ -83,7 +104,12 @@ function noteLines(read: PaneRead): string[] {
   return [...prompt, ...redacted];
 }
 
-/** The head line: the key, its status, its pane, how many lines and when they were read. PURE. */
+/**
+ * The head line: the key, its status, its pane, how many lines and when they were read. PURE.
+ * @param read the pane read, which names the key, pane and read time
+ * @param status the run's status, as the page words it
+ * @param count how many pane lines the answer shows
+ */
 function headLine(read: PaneRead, status: string, count: number): string {
   const at = `${new Date(read.readAt).toISOString().slice(11, 19)}Z`;
   return `${read.key}: ${status}, ${placeWords(read)}; ${count === 0 ? "no line" : `last ${count} line${count === 1 ? "" : "s"}, newest last`}, read at ${at}`;

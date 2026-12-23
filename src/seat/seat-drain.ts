@@ -9,14 +9,14 @@
  */
 import { dirname, join } from "node:path";
 
-import { firstLine, herdrAgentName, herdrRunAsync, readAgents } from "./herdr-agents.ts";
-import { attemptAsync } from "./lib/attempt.ts";
+import { firstLine, herdrAgentName, herdrRunAsync, readAgents } from "../herdr-agents.ts";
+import { attemptAsync } from "../lib/attempt.ts";
 import { homeSeatSession } from "./seat-session.ts";
-import { foldFyis } from "./ticket-mode/seat-prompt/handoff-batch.ts";
-import { readHandoffs } from "./ticket-mode/seat-prompt/handoff-queue.ts";
-import { orderClockIn } from "./ticket-mode/seat-prompt/order-clock.ts";
-import { accountPauseTick, allowanceRefusal, unavailableReason } from "./ticket-mode/seat-prompt/seat-allowance.ts";
-import { deliverToSeat } from "./ticket-mode/seat-prompt/seat-delivery.ts";
+import { foldFyis } from "../ticket-mode/seat-prompt/handoff-batch.ts";
+import { readHandoffs } from "../ticket-mode/seat-prompt/handoff-queue.ts";
+import { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
+import { accountPauseTick, allowanceRefusal, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { deliverToSeat } from "../ticket-mode/seat-prompt/seat-delivery.ts";
 
 /** How long one wait lasts. Past it the tick, which runs anyway, is the delivery. */
 const WAIT_MS = 10 * 60 * 1000;

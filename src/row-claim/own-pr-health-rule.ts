@@ -152,7 +152,7 @@ import { readClaimedRows } from "../ticket-port/rows-by-label.ts"; // #5039
 import { declaredRegionFiles, regionCovers } from "../region-paths.ts";
 // #2126: the reviewer NAME is parsed by the tree's own verdict parser, never a second reading of the
 // `, by <name>:` convention -- #1245/#1259 exist because six sessions each retyped one and two disagreed.
-import { headMatches, reviewVerdict } from "../review-verdict.ts";
+import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
 // #2126: `answer:<session>` is the org's own spelling for "somebody owes this row an answer", and
 // removing the label IS the act of answering -- so the escalation needs nothing else to remember it.
 import { ANSWER_PREFIX, todayIso, waitingOn } from "../waiting-condition.ts";

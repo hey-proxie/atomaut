@@ -15,21 +15,21 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HostConfig } from "./host-config.ts";
-import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
-import { deliver } from "./wake/fyi-queue.ts";
-import { spawnInvocation, reviewerEnvironment } from "./wake/pull-request-spawn-orders.ts";
-import { postOutsideVerdictsOf } from "./wake/fyi-delivery-and-limits.ts";
-import { DEPENDENCY_BOT_LOGIN } from "./dependency-bot-login.ts";
-import { reviewerDoorPath } from "./reviewer-door-path.ts";
-import { startedPanes } from "./packaging/started-pane.ts";
-import { testEach } from "./lib/test-each.ts";
+import type { HostConfig } from "../host-config.ts";
+import { perPullRequestOrders } from "../work-gate/pr-orders.ts";
+import { deliver } from "../wake/fyi-queue.ts";
+import { spawnInvocation, reviewerEnvironment } from "../wake/pull-request-spawn-orders.ts";
+import { postOutsideVerdictsOf } from "../wake/fyi-delivery-and-limits.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../dependency-bot-login.ts";
+import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
+import { startedPanes } from "../packaging/started-pane.ts";
+import { testEach } from "../lib/test-each.ts";
 import {
   AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, declaredIdentities, isDeclaredLogin, workersAppLogin, outsidePrompt, outsideReviewArgs,
   outsideReviewerEnvironment,
   outsideVerdictBlock, postOutsideVerdict, postOutsideVerdicts, reviewTrustOf, type DeclaredIdentities, type DoorRun, type ReviewTrust,
 } from "./review-trust.ts";
-import { moduleSource } from "./lib/source-text-reads.ts";
+import { moduleSource } from "../lib/source-text-reads.ts";
 
 type Order = Parameters<typeof deliver>[0][number];
 type Events = string[];
@@ -137,7 +137,7 @@ test("#1311: the door the gate posts through is the door the host installs -- on
   // host-units reads git history, so this test does not import it (the history ratchet in src/packaging/work-gate.test.ts). It reads
   // the one definition the gate and the host both call, and checks host-units re-exports that definition rather than writing its own.
   const hostUnits = moduleSource("host-units.ts");
-  assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer-door-path\.ts";/);
+  assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer\/reviewer-door-path\.ts";/);
   assert.match(hostUnits, /export \{ reviewerDoorPath \};/);
   assert.doesNotMatch(hostUnits, /export function reviewerDoorPath/);
   assert.equal(reviewerDoorPath({ reviewerBin: "/x/bin" }), "/x/bin/pr-review-verdict");

@@ -1,6 +1,6 @@
-import { patchIdOfDiff, evidenceHeads, refusalHeads, refusalLiftedAt } from "../../review-verdict.ts";
+import { patchIdOfDiff, evidenceHeads, refusalHeads, refusalLiftedAt } from "../../review/review-verdict.ts";
 import { newestPerName } from "../../newest-check-run.ts";
-import { subjectIdentity, subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { loadLanes, inLane, MANAGERS_APP_LOGINS } from "../../lane-ownership.ts";
 import { holdersOf } from "../../pr-hold-state.ts";
 import { decidedBy } from "../../decided-by.ts";

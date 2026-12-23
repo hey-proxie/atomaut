@@ -13,9 +13,9 @@ import { inBuildReason, isInBuild, unansweredRefusal, lookupHeldRows } from "../
 import { SPARE_FAMILIES, familyMember } from "../arm-pr.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { herdrAgentName } from "../herdr-agents.ts";
-import { defaultRun } from "../reviewer-gate-sync.ts";
+import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
-export { defaultRun } from "../reviewer-gate-sync.ts";
+export { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
 export { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";

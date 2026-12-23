@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory, and the set route is served as it is over a host file in a temporary folder and the fake tracker; no instance, tracker or network is reached
-// A11-504: config reads a host setting by dotted path, masked, and says what puts it in force; with set it previews, or with confirm: true records the decision and writes one key
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,11 @@ const LABEL = "tickets.providers.tracker.ticketLabel";
 const row = (over: Partial<KeyRow> & Pick<KeyRow, "key">): KeyRow =>
   ({ file: "host.json", value: "not set", source: "host.json", state: "not set", masked: false, applies: "board", inForce: "in force after the board restarts: ticket:serve and ticket:ui.", why: null, ...over });
 
-/** `config` over a board whose keys route answers `read` for any path, and the calls it was sent. */
+/**
+ * `config` over a board whose keys route answers `read` for any path, and the calls it was sent.
+ * @param args the arguments given to `config`
+ * @param read the keys route's answer
+ */
 async function readWith(args: Record<string, unknown>, read: KeysRead) {
   const board = fakeBoard({ [`GET /api/settings/keys${args.path === undefined ? "" : `?path=${encodeURIComponent(String(args.path))}`}`]: read as unknown as Routes[string] });
   const [tool] = configTools({ board });

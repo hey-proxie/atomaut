@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { stallReasonOf, reviewGateOf } from "./pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, settledGreenOf, unrequiredRedOf } from "./pr-orders.ts";
 import { clearedByOf, checkMarkersOf } from "./review-gate.ts";
-import { subjectRef } from "../review-attribution.ts";
+import { subjectRef } from "../review/review-attribution.ts";
 import { reviewGatedUnaskedReading, REVIEW_GATED_MINUTES } from "../org-health/overdue-readings.ts";
 import { reviewGatedFacts } from "./org-health.ts";
 import { forgetActivation } from "../plugins/active.ts";
