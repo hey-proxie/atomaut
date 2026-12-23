@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Which source of change hints this host has, and its start (HEY-287).
+ * Which sources of change hints this host has, and their start (HEY-287).
  */
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -8,7 +8,9 @@ import { join } from "node:path";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { hostFilePath } from "../jobserver/ticket-state-dir.ts";
 import { POLL_SOURCE, type ChangeHintSource } from "./hint.ts";
-import { readRequests, type HintedReads } from "./read-requests.ts";
+import { LISTEN_LOOK_MS, listenSource, type ListenSource } from "./listen-source.ts";
+import type { PoolReads } from "./pool-reads.ts";
+import { readRequests } from "./read-requests.ts";
 import type { SourceBook } from "./source-book.ts";
 import { webhookSource } from "./webhook-source.ts";
 
@@ -27,13 +29,62 @@ export type SourceDeps = Readonly<{
 }>;
 
 /**
- * Starts this host's source and reads what it hints at.
- * @param started the source's deps, and the board's reads
+ * Starts this host's sources and reads what they hint at, and returns what stops them.
+ * @param started the sources' deps, and the board's reads
  * @param started.reads what the board reads for a hint
  */
-export async function startChangeHints({ reads, ...deps }: SourceDeps & Readonly<{ reads: HintedReads }>): Promise<void> {
+export async function startChangeHints({ reads, ...deps }: SourceDeps & Readonly<{ reads: PoolReads }>): Promise<() => void> {
   const later = (run: () => void, ms: number): void => void setTimeout(run, ms).unref();
-  (await changeHintSourceOf(deps)).start(readRequests({ reads, log: deps.log, later }));
+  const report = readRequests({ reads, log: deps.log, later });
+  const stops = [(await changeHintSourceOf(deps)).start(report)];
+  if (reads.listening !== undefined) stops.push(startListening(deps, reads.listening, report));
+  return () => stops.forEach((stop) => stop());
+}
+
+/**
+ * Starts the `gh-listen` source beside the host's own, looking at once, and returns what stops it.
+ * @param deps the log, the clock and where each repository's source is kept
+ * @param listening the code host's listener and the open pull requests
+ * @param report who takes the hints
+ */
+function startListening(deps: SourceDeps, listening: NonNullable<PoolReads["listening"]>, report: ReturnType<typeof readRequests>): () => void {
+  const source = listeningSource(deps, listening);
+  const look = (): void => void lookAt(source, deps, report);
+  look();
+  const stopTimer = everyMs(look, LISTEN_LOOK_MS);
+  return () => {
+    stopTimer();
+    source.stop();
+  };
+}
+
+/**
+ * The `gh-listen` source, which the book reads listening from.
+ * @param deps the log, the clock and the book
+ * @param deps.log the log
+ * @param deps.now the clock
+ * @param deps.book where each repository's source is kept
+ * @param listening the code host's listener and the open pull requests
+ */
+function listeningSource({ log, now = Date.now, book }: SourceDeps, listening: NonNullable<PoolReads["listening"]>): ListenSource {
+  const source = listenSource({ ...listening, wants: (repository) => book?.listens(repository) ?? true, now, log });
+  book?.listeningFrom(source.listening);
+  return source;
+}
+
+/**
+ * One look of the `source`, after what the book knows of the clones is read again. A look that fails is said.
+ * @param source the `gh-listen` source
+ * @param deps the sources' deps
+ * @param report who takes the hints
+ */
+async function lookAt(source: ListenSource, deps: SourceDeps, report: ReturnType<typeof readRequests>): Promise<void> {
+  const { log, book } = deps;
+  const looked = await attemptAsync(async () => {
+    await book?.refresh();
+    source.look(report);
+  });
+  if (!looked.ok) log(`change hints: the pull requests could not be listened to: ${messageOf(looked.error)}`);
 }
 
 /**

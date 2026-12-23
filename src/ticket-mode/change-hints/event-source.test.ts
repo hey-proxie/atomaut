@@ -40,7 +40,7 @@ testEach<{ name: string; facts: Partial<SourceFacts>; expected: Omit<EventSource
 test("HEY-287: board_status's line counts the sources and names each forced one that is not working", () => {
   const row = (repository: string, source: "webhook" | "poll", failing?: true): EventSourceRow => ({ repository, source, reason: "", ...(failing ? { failing } : {}) });
   assert.equal(eventSourcesLine([row("a", "webhook"), row("b", "poll")]), "GitHub changes: 1 by webhook, 1 by polling");
-  assert.equal(eventSourcesLine([row("a", "poll", true), row("b", "poll")]), "GitHub changes: 0 by webhook, 2 by polling; forced to webhook but polled meanwhile: a");
+  assert.equal(eventSourcesLine([row("a", "poll", true), row("b", "poll")]), "GitHub changes: 0 by webhook, 2 by polling; forced source not working, polled meanwhile: a");
 });
 
 test("HEY-287: tickets.eventSources is read by name, and is empty when absent", () => {
@@ -51,7 +51,7 @@ test("HEY-287: tickets.eventSources is read by name, and is empty when absent", 
 
 testEach<{ name: string; eventSources: unknown; message: RegExp }>("HEY-287: tickets.eventSources refuses", [
   { name: "a name clones does not have", eventSources: { other: "poll" }, message: /tickets\.eventSources\.other.*names no repository of clones/ },
-  { name: "an unknown word", eventSources: { atomaut: "gh-listen" }, message: /tickets\.eventSources\.atomaut.*not "gh-listen"/ },
+  { name: "an unknown word", eventSources: { atomaut: "smoke" }, message: /tickets\.eventSources\.atomaut.*not "smoke"/ },
   { name: "a list", eventSources: ["poll"], message: /tickets\.eventSources.*must be a map/ },
 ], ({ eventSources, message }) => {
   assert.throws(() => parseTicketSettings({ clones: { atomaut: "/repos/atomaut" }, tickets: { eventSources } }), message);

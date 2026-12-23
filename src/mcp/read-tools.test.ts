@@ -98,7 +98,7 @@ test("HEY-287: board_status says how many repositories have each source of GitHu
     return (await call("board_status", {}, { ...ROUTES, "GET /api/health": health })).text.split("\n").filter((line) => line.startsWith("GitHub changes"));
   };
   const rows = [{ repository: "atomaut", source: "webhook", reason: "" }, { repository: "plugin", source: "poll", reason: "", failing: true }];
-  assert.deepEqual(await lines(rows), ["GitHub changes: 1 by webhook, 1 by polling; forced to webhook but polled meanwhile: plugin"]);
+  assert.deepEqual(await lines(rows), ["GitHub changes: 1 by webhook, 1 by polling; forced source not working, polled meanwhile: plugin"]);
   assert.deepEqual(await lines(null), []);
   assert.deepEqual(await lines(), []);
 });

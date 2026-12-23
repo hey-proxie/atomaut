@@ -723,6 +723,18 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
     reason: "the code host has no cancelRuns, which is optional (contract 4.17)",
     run: async ({ host }) => expect(await host.cancelRuns!([]) === null && await host.cancelRuns!([NO_JOB]) === null, "cancelRuns must answer null for no addresses, and leave out an address that names no run"),
   },
+  "listenToPull answers the function that stops it, and tells nothing once stopped": {
+    applies: ({ host }) => typeof host.listenToPull === "function",
+    reason: "the code host has no listenToPull, which is optional (contract 4.18)",
+    run: ({ host, probe }) => {
+      let told = 0;
+      const tell = (): void => { told += 1; };
+      const stop = host.listenToPull!(probe.pull, { attached: tell, changed: tell, failed: tell });
+      expect(typeof stop === "function", "listenToPull must return the function that stops it");
+      stop();
+      expect(told === 0, "a listener must not be told of anything that never happened");
+    },
+  },
   "readBranchCi answers null for a repository it cannot read": {
     applies: ({ host }) => typeof host.readBranchCi === "function",
     reason: "the code host has no readBranchCi, which is optional (contract 1.22)",

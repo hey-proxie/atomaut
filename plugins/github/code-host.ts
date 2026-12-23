@@ -13,6 +13,7 @@ import { createPullSnapshots } from "./pull-snapshot.ts";
 import { readBranchCi } from "./ci-spend.ts";
 import { readCheckLogAsync, rerunFailedChecksAsync, runsOf } from "./check-runs.ts";
 import { readDefaultBranchRedAsync } from "./default-branch-checks.ts";
+import { listenToPull, type ListenSpawn } from "./event-listen.ts";
 import { asyncGhRunner, ghRunner } from "./gh.ts";
 import { openPullUrlsOf } from "./open-pulls.ts";
 import { createRepositories } from "./repositories.ts";
@@ -59,16 +60,16 @@ const notYet = (operation: string, ref: ChangeRef): never => {
 };
 
 /**
- * The GitHub code host, reading and moving pull requests through the plugin's `gh`. `settle` is how `armMerge` waits for a pull request that may have settled (a test gives none to wait for).
+ * The GitHub code host, reading and moving pull requests through the plugin's `gh`. `settle` is how `armMerge` waits for a pull request that may have settled (a test gives none to wait for), and `settle.listenSpawn` what starts a listener's `gh` (a test starts none).
  * The account `gh` acts as does not change while the board runs, so a login that was read is kept. A rerun changes the checks of the heads it reruns, so their repositories are dropped on write.
  * EVERY OPERATION THE INSTANCE'S LOOP MAKES RUNS THROUGH `deps.execAsync` (the reads of its sweeps and the operations it makes on an event), so the loop goes on while GitHub answers, but `armMerge`, which nothing on the loop calls; `now` is the clock the shared answers are kept by.
  * The operations ticket mode does not make yet say so rather than guess: `readChange` answers `null`, since a caller that acts on it would act on a guess; `requestReview` throws, which the port defines as "the request could not be made"; and `subscribe` delivers nothing, since every reader here polls.
  * The claim is written as the reviewer role, and it changes no check a reader judges, so the snapshot is kept. `armMerge` reads the pull request back after the arm, since an arm that exited well is not "armed", and a pull request that merged or was queued meanwhile reads as armed.
  * @param rawDeps the plugin's dependencies
- * @param settle waits for a pull request that may have settled
+ * @param settle waits for a pull request that may have settled, and starts a listener's `gh`
  * @param now the clock the shared answers are kept by
  */
-export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, now: () => number = Date.now): CodeHost {
+export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams & Readonly<{ listenSpawn?: ListenSpawn }> = {}, now: () => number = Date.now): CodeHost {
   const counter = createCallCounter({ now, log: rawDeps.log });
   const deps = countingDeps(rawDeps, counter);
   const gh = ghRunner(deps);
@@ -139,6 +140,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     subscribe: () => () => undefined,
     readCallCounts: () => counter.read(),
     refreshPull: (url) => writing(repositoriesOf(url), () => undefined),
+    listenToPull: (url, listener) => listenToPull(url, listener, { env: deps.env, stateDir: deps.stateDir, count: (args) => counter.record(args), spawn: settle.listenSpawn }),
     wrapper: createWrapper(deps),
     repositories: createRepositories(deps),
     rows: createRows(deps.rows, rowsRunners(deps)),

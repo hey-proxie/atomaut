@@ -12,7 +12,7 @@ export const TRACKER_CONTRACT_VERSION = "1.15";
 export const REVIEWER_CONTRACT_VERSION = "2.6";
 
 /** The code host contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). 4.9 (HEY-82) adds the optional `Review.body`; 4.10 (HEY-109) adds the optional `currentRepositoryName`; 4.11 (HEY-23) adds the optional `readStackSettles`; 4.12 (HEY-171) adds the optional `readPullMerge`; 4.13 (HEY-198) adds the optional `BranchCiRun.attempt` and makes `readBranchCi`'s `settled` a map of run id to held attempt; 4.14 (HEY-264) adds the optional `CiRun.attempt`, `startedAt` and `jobList`, and `readRunArtifacts`; 4.15 (HEY-305) adds the optional `PullRecord.holdEvents`; 4.16 (HEY-303) adds the optional `readWorkflowStanding`; 4.17 (HEY-278) adds the optional `PullFeedback.running` and `cancelled`, `readUsualDurations` and `cancelRuns`. */
-export const CODE_HOST_CONTRACT_VERSION = "4.17";
+export const CODE_HOST_CONTRACT_VERSION = "4.18";
 
 /** The exposure contract's version, `<major>.<minor>`: a minor only adds, and a major breaks (`src/plugins/version.ts`). */
 export const EXPOSURE_CONTRACT_VERSION = "1.2";
