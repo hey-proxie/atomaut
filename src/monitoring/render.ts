@@ -43,6 +43,41 @@ export function serviceText(name: "monitoring-vector.service" | "monitoring-tunn
   return filled(`services/${name}.in`, values);
 }
 
+export interface TunnelScript {
+  /** The first three numbers of the /24 to search for the shipping host; empty for the store's own. */
+  network: string;
+  /** The ports opened on the shipping host. */
+  ports: Ports;
+  /** The store's ports they are carried to. */
+  receive: Ports;
+}
+
+/** `tunnel.sh`, which the tunnel's service runs: it searches `network`, and opens `ports` on the shipping host, carried to the store's `receive` ports. */
+export function tunnelScript({ network, ports, receive }: TunnelScript = { network: "", ports: INGEST_PORTS, receive: RECEIVE_PORTS }): string {
+  return filled("tunnel/tunnel.sh.in", {
+    NETWORK: network,
+    LOGS_PORT: String(ports.logs),
+    METRICS_PORT: String(ports.metrics),
+    RECEIVE_LOGS_PORT: String(receive.logs),
+    RECEIVE_METRICS_PORT: String(receive.metrics),
+  });
+}
+
+export interface TunnelLogin {
+  hostName: string;
+  user: string;
+  port: string;
+  /** The name the pinned key is filed under. */
+  alias: string;
+  /** The path of the tunnel's private key. */
+  key: string;
+}
+
+/** The ssh settings the tunnel logs in with: `user` at `hostName` and `port`, with the private key at `key`, the host's pinned key filed under `alias`. */
+export function tunnelSshConfig({ hostName, user, port, alias, key }: TunnelLogin): string {
+  return filled("tunnel/tunnel.ssh_config.in", { HOST_NAME: hostName, USER: user, PORT: port, ALIAS: alias, KEY: key });
+}
+
 export interface ShouldRun {
   /** The unit's name after the project's prefix. */
   unit: string;

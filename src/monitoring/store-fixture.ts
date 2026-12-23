@@ -70,7 +70,7 @@ function composeUp(dir: string, env: Record<string, string>): void {
   execFileSync("docker", args, { env: { ...process.env, MONITORING_UID: String(process.getuid?.()), ...env }, stdio: "inherit" });
 }
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
       const { port } = server.address() as { port: number };
@@ -87,7 +87,7 @@ export async function until(what: string, holds: () => Promise<boolean>): Promis
   }
 }
 
-export async function load(store: Store, lines: readonly Line[]): Promise<void> {
+export async function load(store: Pick<Store, "logs">, lines: readonly Line[]): Promise<void> {
   const url = `${store.logs}/insert/jsonline?_stream_fields=host,unit&_msg_field=message&_time_field=timestamp`;
   const response = await fetch(url, { method: "POST", body: lines.map((entry) => JSON.stringify(entry)).join("\n") });
   assert.equal(response.status, 200);

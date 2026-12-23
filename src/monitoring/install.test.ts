@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
+import { dirname, join } from "node:path";
 import { parse } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles, type Place, type Seams } from "./install.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
+import { authorizedKeysLine } from "./tunnel.ts";
 import { holdsNoSecret, receiveConfig, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
 
 interface Service {
@@ -28,11 +30,17 @@ test("every published port is on 127.0.0.1", () => {
   for (const port of ports) assert.match(port, /^127\.0\.0\.1:/);
 });
 
-test("the memory limits of the stack and Vector add up to at most 1 GB, with no swap beyond them", () => {
+test("the memory limits of the stack and Vector add up to at most 1280 MB, with no swap beyond them", () => {
   const vector = /^MemoryMax=(\S+)$/m.exec(serviceText("monitoring-vector.service", { DIR: "/d", RECEIVE: "" }))?.[1] ?? "";
   const total = services.reduce((sum, service) => sum + megabytesOf(service.mem_limit), megabytesOf(vector));
-  assert.ok(total <= 1024, `${total} MB`);
+  assert.ok(total <= 1280, `${total} MB`);
   for (const service of services) assert.equal(service.memswap_limit, service.mem_limit);
+});
+
+test("the log store's memory is set together with how many queries it runs at once", () => {
+  const { mem_limit, memswap_limit, command = [] } = compose.services.victorialogs;
+  const flags = ["-memory.allowedBytes=", "-search.maxConcurrentRequests=", "-defaultParallelReaders="].map((flag) => command.find((argument) => argument.startsWith(flag)));
+  assert.deepEqual([mem_limit, memswap_limit, ...flags], ["512m", "512m", "-memory.allowedBytes=256MiB", "-search.maxConcurrentRequests=2", "-defaultParallelReaders=4"]);
 });
 
 test("logs and metrics are kept 30 days, and the logs have a size cap under the 20 GB budget", () => {
@@ -72,6 +80,11 @@ test("a template with a value missing is refused", () => {
   assert.throws(() => serviceText("monitoring-tunnel.service", {}), /nothing to put in @TARGET@/);
 });
 
+test("the tunnel's service runs the script, waits 30 seconds to 2 minutes between starts and never gives up", () => {
+  const unit = serviceText("monitoring-tunnel.service", { DIR: "/d", TARGET: "agents" });
+  for (const line of ['ExecStart=/bin/sh "/d/tunnel.sh"', "Restart=always", "RestartSec=30", "RestartSteps=4", "RestartMaxDelaySec=2min", "StartLimitIntervalSec=0"]) assert.ok(unit.split("\n").includes(line), line);
+});
+
 test("the ssh target of the tunnel cannot be an option or a second word, and only the store has one", () => {
   assert.equal(optionsOf(["--role=store", "--tunnel-to=me@agents"]).tunnelTo, "me@agents");
   assert.throws(() => optionsOf(["--role=store", "--tunnel-to=-oProxyCommand=x"]), /ssh target/);
@@ -80,13 +93,28 @@ test("the ssh target of the tunnel cannot be an option or a second word, and onl
   assert.throws(() => optionsOf([]), /usage:/);
 });
 
+const STORE_KEY = "ssh-ed25519 AAAAstorekey";
+const SHIPPER_KEY = "ssh-ed25519 AAAAshipperkey";
+
 function fakeHost() {
   const root = tmpDir("monitoring-install-");
-  const place: Place = { dir: join(root, "install"), unitDir: join(root, "units") };
+  const place: Place = { dir: join(root, "install"), unitDir: join(root, "units"), sshDir: join(root, "ssh"), hostKeyFile: join(root, "host.pub") };
+  mkdirSync(place.sshDir);
+  writeFileSync(join(place.sshDir, "known_hosts"), "agents trusted before\n");
+  writeFileSync(place.hostKeyFile, `${SHIPPER_KEY} root@agents\n`);
   const ran: string[] = [];
   const said: string[] = [];
   const seams: Seams = {
-    run: (command, args) => void ran.push([command, ...args].join(" ")),
+    run: (command, args) => {
+      ran.push([command, ...args].join(" "));
+      if (command === "ssh-keygen") writeFileSync(args.at(-1) ?? "", "private key");
+      if (command === "sh") writeFileSync(join(dirname(args[0] ?? ""), "tunnel.address"), "192.0.2.9\n");
+    },
+    output: (command, args) => {
+      if (command === "ip") return args.includes("route") ? "default via 192.0.2.1 dev eth0 proto dhcp\n" : "2: eth0    inet 192.0.2.108/24 brd 192.0.2.255 scope global eth0\n";
+      if (args[0] === "-G") return "user me\nhostname 192.0.2.7\nport 22\nhostkeyalias agents\n";
+      return args[0] === "-y" ? `${STORE_KEY} atomaut-monitoring-tunnel\n` : `# Host agents found: line 1\nagents ${SHIPPER_KEY}\n`;
+    },
     fetchVector: async (path) => writeFileSync(path, "binary"),
     readsWholeJournal: () => true,
     settle: async () => {},
@@ -103,7 +131,7 @@ test("--dry-run scans and changes nothing", async () => {
   await install(optionsOf(["--role=store", "--tunnel-to=agents", "--dry-run"]), place, seams);
   assert.equal(said[0], "scan: 0 lines");
   assert.deepEqual(ran, []);
-  assert.ok(!existsSync(place.dir) && !existsSync(place.unitDir));
+  assert.ok(!existsSync(place.dir) && !existsSync(place.unitDir) && !existsSync(join(place.sshDir, "monitoring-tunnel_ed25519")));
 });
 
 test("the store gets Vector, the stack and the tunnel, with a private password that is never said and is kept on a second install", async () => {
@@ -117,10 +145,13 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.equal(readFileSync(join(place.dir, ".env"), "utf8"), "MONITORING_UID=1234\n");
   assert.ok(existsSync(join(place.dir, "grafana/dashboards/hosts-and-failures.json")));
   const tunnel = readFileSync(join(place.unitDir, "monitoring-tunnel.service"), "utf8");
-  assert.deepEqual(tunnel.match(/(?<=-R )\S+/g), ["127.0.0.1:9428:127.0.0.1:9429", "127.0.0.1:8428:127.0.0.1:8429"], "the shipper reaches the write-only ports, never the stores");
+  const script = readFileSync(join(place.dir, "tunnel.sh"), "utf8");
+  assert.deepEqual(script.match(/(?<=-R )\S+/g), ["127.0.0.1:9428:127.0.0.1:9429", "127.0.0.1:8428:127.0.0.1:8429"], "the shipper reaches the write-only ports, never the stores");
+  assert.ok(tunnel.includes(`ExecStart=/bin/sh "${place.dir}/tunnel.sh"`));
   assert.match(readFileSync(join(place.dir, "receive.yaml"), "utf8"), /address: "127\.0\.0\.1:9429"[\s\S]*address: "127\.0\.0\.1:8429"/);
   assert.match(readFileSync(join(place.unitDir, "monitoring-vector.service"), "utf8"), /--config "[^"]+\/receive\.yaml"$/m);
-  assert.equal(ran[0], "ssh -o BatchMode=yes agents true");
+  assert.match(ran[0] ?? "", /^ssh-keygen -q -t ed25519 -N {2}-C atomaut-monitoring-tunnel -f .*monitoring-tunnel_ed25519$/);
+  assert.match(ran[1] ?? "", /^sh .*tunnel\.sh check$/, "the way in is proven before Vector or the stack is touched");
   assert.ok(ran.some((line) => line.startsWith(`${place.dir}/vector.new validate`)));
   assert.ok(ran.includes("systemctl --user is-active monitoring-tunnel.service"));
   assert.ok(ran.some((line) => line.startsWith("docker compose --project-name atomaut-monitoring") && line.endsWith("up --detach --force-recreate")));
@@ -146,6 +177,121 @@ test("a shipper gets Vector only", async () => {
   assert.ok(!ran.some((line) => line.startsWith("docker")));
 });
 
+test("the tunnel's files are its own: the login ssh would use, the key and the pinned host key, with ~/.ssh/config never written", async () => {
+  const { place, seams } = fakeHost();
+  await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, seams);
+  const config = readFileSync(join(place.dir, "tunnel.ssh_config"), "utf8");
+  const key = join(place.sshDir, "monitoring-tunnel_ed25519");
+  for (const line of ["HostName 192.0.2.7", "User me", "Port 22", "HostKeyAlias agents", "StrictHostKeyChecking yes", "ServerAliveInterval 15", `IdentityFile "${key}"`]) {
+    assert.ok(config.includes(`  ${line}\n`), line);
+  }
+  assert.equal(readFileSync(join(place.dir, "tunnel.known_hosts"), "utf8"), `agents ${SHIPPER_KEY}\n`);
+  assert.equal(readFileSync(join(place.dir, "tunnel.address"), "utf8"), "192.0.2.9\n", "the address that worked in the trial");
+  assert.ok(!existsSync(join(place.sshDir, "config")));
+});
+
+test("an existing key is kept, and the host key the tunnel holds wins over known_hosts, and a given one over both", async () => {
+  const { place, ran, seams } = fakeHost();
+  const key = join(place.sshDir, "monitoring-tunnel_ed25519");
+  writeFileSync(key, "the key on the store");
+  await install(optionsOf(["--role=store", "--tunnel-to=agents", "--host-key=ssh-ed25519 AAAAgiven root@agents"]), place, seams);
+  assert.equal(readFileSync(key, "utf8"), "the key on the store");
+  assert.ok(!ran.some((line) => line.startsWith("ssh-keygen")));
+  const pinned = () => readFileSync(join(place.dir, "tunnel.known_hosts"), "utf8");
+  assert.equal(pinned(), "agents ssh-ed25519 AAAAgiven\n");
+  await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, seams);
+  assert.equal(pinned(), "agents ssh-ed25519 AAAAgiven\n");
+});
+
+test("a pin the tunnel holds under another host's name is not used for a new --tunnel-to", async () => {
+  const { place, seams } = fakeHost();
+  await install(optionsOf(["--role=store", "--tunnel-to=agents", "--host-key=ssh-ed25519 AAAAold"]), place, seams);
+  const output = (command: string, args: readonly string[]) => {
+    if (args[0] === "-G") return "user me\nhostname other\nport 22\n";
+    return args[0] === "-F" ? "other ssh-ed25519 AAAAother\n" : seams.output(command, args);
+  };
+  await install(optionsOf(["--role=store", "--tunnel-to=other"]), place, { ...seams, output });
+  assert.equal(readFileSync(join(place.dir, "tunnel.known_hosts"), "utf8"), "other ssh-ed25519 AAAAother\n");
+});
+
+test("an existing key with a comment of several words is used", async () => {
+  const { place, seams } = fakeHost();
+  const output = (command: string, args: readonly string[]) => (args[0] === "-y" ? `${STORE_KEY} monitoring tunnel (ai)\n` : seams.output(command, args));
+  await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, { ...seams, output });
+  assert.ok(existsSync(join(place.dir, "tunnel.sh")));
+});
+
+test("a target reached through a proxy is refused, and the message says why", async () => {
+  const { place, seams } = fakeHost();
+  const output = (command: string, args: readonly string[]) => (args[0] === "-G" ? `${seams.output(command, args)}proxyjump bastion\n` : seams.output(command, args));
+  await assert.rejects(install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, { ...seams, output }), /through a proxy/);
+  assert.ok(!existsSync(place.dir));
+});
+
+test("a shipper whose lines cannot be printed installs nothing, and a host key with a long comment can be printed", async () => {
+  const unreadable = fakeHost();
+  writeFileSync(unreadable.place.hostKeyFile, "not a key\n");
+  await assert.rejects(install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY}`]), unreadable.place, unreadable.seams), /one ssh-ed25519 public key/);
+  assert.ok(!existsSync(unreadable.place.dir) && !existsSync(unreadable.place.unitDir));
+  const commented = fakeHost();
+  writeFileSync(commented.place.hostKeyFile, `${SHIPPER_KEY} the host's (own) key\n`);
+  await install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY}`]), commented.place, commented.seams);
+  assert.match(commented.said.join("\n"), new RegExp(`--host-key="${SHIPPER_KEY}"`));
+});
+
+test("with no host key to pin, the shipper's command is printed and nothing of the install is written: a scanned key is never trusted", async () => {
+  const { place, ran, said, seams } = fakeHost();
+  writeFileSync(join(place.sshDir, "known_hosts"), "");
+  const output = (command: string, args: readonly string[]) => {
+    if (args[0] === "-F") throw new Error("not found");
+    return seams.output(command, args);
+  };
+  await assert.rejects(install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, { ...seams, output }), /no host key of agents is pinned/);
+  assert.equal(said.at(-1), `On the shipper (agents) run:\nnode ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --tunnel-key="${STORE_KEY}"`);
+  assert.ok(!existsSync(place.dir) && !existsSync(place.unitDir));
+  assert.ok(!ran.some((line) => line.startsWith("sh ") || line.startsWith("docker")));
+});
+
+test("the shipper gets the release script, and prints the authorized_keys line and the store's command word for word", async () => {
+  const { place, said, seams } = fakeHost();
+  await install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY} me@store`]), place, seams);
+  const script = join(place.dir, "release-tunnel.sh");
+  assert.equal(statSync(script).mode & 0o111, 0o111);
+  const [, line, , command] = (said.find((text) => text.startsWith("Add this line")) ?? "").split("\n");
+  assert.equal(line, `restrict,port-forwarding,permitlisten="127.0.0.1:9428",permitlisten="127.0.0.1:8428",permitopen="127.0.0.1:1",from="192.0.2.0/24",command="${script}" ${STORE_KEY} atomaut-monitoring-tunnel`);
+  assert.equal(command, `node ~/.atomaut/tool/current/src/monitoring/install.ts --role=store --tunnel-to=${userInfo().username}@<this host's address> --host-key="${SHIPPER_KEY}"`);
+  assert.ok(!existsSync(join(place.sshDir, "authorized_keys")), "printed, never written");
+});
+
+test("the from= of the line that already holds the key stays on the printed line, and authorized_keys is left as it was", async () => {
+  const { place, said, seams } = fakeHost();
+  const file = join(place.sshDir, "authorized_keys");
+  const held = `# from="1.2.3.4" ${STORE_KEY}\nfrom="5.6.7.8" ssh-ed25519 AAAAanother\nrestrict,from="192.0.2.61,203.0.113.0/24",command="/bin/true" ${STORE_KEY} old\n`;
+  writeFileSync(file, held);
+  await install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY}`]), place, seams);
+  assert.match(said.join("\n"), /,from="192\.0\.2\.61,203\.0\.113\.0\/24",command=/);
+  assert.equal(readFileSync(file, "utf8"), held);
+});
+
+test("a shipper with no from= to keep and no network to name installs nothing", async () => {
+  const { place, seams } = fakeHost();
+  const output = (command: string, args: readonly string[]) => (command === "ip" ? "" : seams.output(command, args));
+  await assert.rejects(install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY}`]), place, { ...seams, output }), /from=/);
+  assert.ok(!existsSync(place.dir));
+});
+
+test("a key option that is not exactly one public key, or is on the other role, is refused", () => {
+  const bad = ["ssh-ed25519 AAAA\nssh-ed25519 BBBB", 'command="x" ssh-ed25519 AAAA', "ssh-rsa AAAA", 'ssh-ed25519 AAAA a"b', "ssh-ed25519 AAAA\n"];
+  for (const value of bad) {
+    assert.throws(() => optionsOf(["--role=shipper", `--tunnel-key=${value}`]), /one ssh-ed25519 public key/, value);
+    assert.throws(() => optionsOf(["--role=store", "--tunnel-to=agents", `--host-key=${value}`]), /one ssh-ed25519 public key/, value);
+  }
+  assert.throws(() => optionsOf(["--role=shipper", `--host-key=${SHIPPER_KEY}`]), /store only/);
+  assert.throws(() => optionsOf(["--role=store", `--host-key=${SHIPPER_KEY}`]), /--tunnel-to/);
+  assert.throws(() => optionsOf(["--role=store", `--tunnel-key=${STORE_KEY}`]), /shipper only/);
+  assert.throws(() => authorizedKeysLine({ dir: "/home/a b", key: STORE_KEY, from: "203.0.113.0/24" }), /space or a quote/);
+});
+
 test("--uninstall removes the services and containers and leaves the data", async () => {
   const { place, ran, seams } = fakeHost();
   await install(optionsOf(["--role=store"]), place, seams);
@@ -161,8 +307,13 @@ test("a journal this user cannot read whole, or no way in for the tunnel, is ref
   const blind = fakeHost();
   await assert.rejects(install(optionsOf(["--role=shipper"]), blind.place, { ...blind.seams, readsWholeJournal: () => false }), /whole journal/);
   const shut = fakeHost();
-  const run = () => { throw new Error("Permission denied (publickey)"); };
-  await assert.rejects(install(optionsOf(["--role=store", "--tunnel-to=agents"]), shut.place, { ...shut.seams, run }), /publickey/);
+  const run = (command: string, args: readonly string[]) => {
+    if (command === "sh") throw new Error("Permission denied (publickey)");
+    shut.seams.run(command, args);
+  };
+  await assert.rejects(install(optionsOf(["--role=store", "--tunnel-to=agents"]), shut.place, { ...shut.seams, run }), /does not get into agents/);
+  assert.match(shut.said.join("\n"), /Permission denied \(publickey\)/);
+  assert.ok(shut.said.join("\n").includes(`--role=shipper --tunnel-key="${STORE_KEY}"`));
   assert.ok(!existsSync(blind.place.dir) && !existsSync(shut.place.dir));
 });
 
