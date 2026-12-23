@@ -19,6 +19,7 @@
  * restarts, and a restart would retire a reviewer with none to follow it.
  */
 import type { ReviewBrief } from "../plugins/contracts/reviewer.ts";
+import { checkVerdict } from "./check-verdict.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
@@ -42,8 +43,6 @@ export class HandReviewRefusal extends Error {
 
 /** One ask: the pool, its reviewer, and the pull request's address. `byBoard` marks the board's own restart, and `summoned` is what a lost re-review was told had answered the review (HEY-141). */
 type Ask = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; byBoard?: true; summoned?: ReviewBrief["rereview"] }>;
-
-const NOT_GREEN = "its required checks have not settled green";
 
 const shortOf = (head: string): string => head.slice(0, 8);
 
@@ -187,7 +186,17 @@ async function startUnlessStanding(ask: Ask, state: ReviewState): Promise<HandRe
  */
 async function requireStartable(ask: Ask, state: ReviewState): Promise<void> {
   if (await isStartable(ask.ctx, state)) return;
-  throw new HandReviewRefusal(409, `${ask.url} at ${shortOf(state.head)}: ${NOT_GREEN}, so nothing is started or retired`);
+  throw new HandReviewRefusal(409, `${ask.url} at ${shortOf(state.head)}: ${notGreenWords(state)}, so nothing is started or retired`);
+}
+
+/**
+ * Why a head no sweep would start is refused, in the words `pr` shows too (HEY-329).
+ *
+ * @param state what the code host says of the pull request
+ */
+function notGreenWords(state: ReviewState): string {
+  const verdict = checkVerdict(state);
+  return `its required checks have not settled green${verdict.green ? "" : ` (${verdict.reason})`}`;
 }
 
 /**
@@ -283,7 +292,7 @@ async function stateAfterRetire(ask: Ask, before: ReviewState): Promise<ReviewSt
   const { ctx, url } = ask;
   const state = await ctx.codeHost.readReviewState(url, { fresh: true }) ?? before;
   if (await isStartable(ctx, state)) return state;
-  throw refusedStart(`review ${url} at ${shortOf(state.head)}`, "restart", NOT_GREEN);
+  throw refusedStart(`review ${url} at ${shortOf(state.head)}`, "restart", notGreenWords(state));
 }
 
 /** What was asked: a start, or a restart, which has retired a reviewer by the time one is started; a `restart-decision` or `restart-block` one reviews again a head that asks a decision or is blocked. */

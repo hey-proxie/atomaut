@@ -124,13 +124,22 @@ async function stateOf(ask: StateAsk): Promise<ReviewState | null> {
 async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<ReviewState> {
   const { judge, got, pull } = ask;
   const reviews = reviewsOf(pr);
-  // A rollup of more than one page is not all seen: green checks seen say nothing of the ones not, so it is never settled, and no check is named unrequired.
+  // A rollup that could not be read whole is not all seen: green checks seen say nothing of the ones not, so it is never settled, and no check is named unrequired.
   const { cut } = rollupOf(got.node);
   const allGreen = !cut && judge.settledOf(pr);
   const required = allGreen || cut ? undefined : await waitedOnChecksOf(got.node, got.flow, pull.repository, ask.snapshots);
   const settled = !cut && (allGreen || judge.settledOf(pr, required));
   const unrequiredRed = cut ? [] : judge.unrequiredRedOf(pr, required);
-  return { head: pr.headRefOid, trust: judge.trustOf(pr), reviews, settled, ...(unrequiredRed.length === 0 ? {} : { unrequiredRed }), view: { ...pr, number: pull.number } };
+  const view = { ...pr, number: pull.number, ...judgedFrom(got.node, required) };
+  return { head: pr.headRefOid, trust: judge.trustOf(pr), reviews, settled, ...(unrequiredRed.length === 0 ? {} : { unrequiredRed }), view };
+}
+
+/** What the view says the judgement of `node` was made from, for the words that explain it (HEY-329): why its check list is cut (absent when whole), and the checks it was `required` to wait on (absent when every check counts). */
+function judgedFrom(node: PullNode, required: readonly string[] | undefined): { checksCut?: string; requiredChecks?: readonly string[] } {
+  return {
+    ...(rollupOf(node).cut ? { checksCut: String(node.rollupCut ?? "the check list could not be read whole: another page of it was not read") } : {}),
+    ...(required === undefined || required.length === 0 ? {} : { requiredChecks: required }),
+  };
 }
 
 /** The reviews of the pull request's view `pr`, each as the reviewer reads it. */

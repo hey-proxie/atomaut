@@ -154,3 +154,26 @@ test("A11-477: any other request is not the pull route's", async () => {
   assert.equal(await pullRoute(deps, "GET", "/api/pulls/close", {}, new URLSearchParams()), undefined);
   assert.equal(await pullRoute(deps, "GET", "/api/pulls", {}, new URLSearchParams()), undefined);
 });
+
+const GATE_RED = { statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] };
+
+testEach("HEY-329: the record of an open pull request says what review would judge its checks as, from the code host's review state", [
+  { name: "green", pull: { settled: true } satisfies Partial<FakePull>, said: "required checks settled green" },
+  { name: "red", pull: { settled: false, view: GATE_RED } satisfies Partial<FakePull>, said: "not settled green (gate is red)" },
+  { name: "cut", pull: { settled: false, view: { ...GATE_RED, checksCut: "the check list could not be read whole: HTTP 502" } } satisfies Partial<FakePull>, said: "not settled green (the check list could not be read whole: HTTP 502)" },
+], async ({ pull, said }) => {
+  const [status, record] = await board(DECIDED, {}, pull).read("lab#7");
+  assert.deepEqual([status, (record as { reviewGate?: string }).reviewGate], [200, said]);
+});
+
+testEach("HEY-329: a record has no reviewGate for a pull request that is not open, or whose review state cannot be read or is of another head", [
+  { name: "closed", pull: { state: "closed" } satisfies Partial<FakePull>, state: undefined },
+  { name: "unread", pull: {} satisfies Partial<FakePull>, state: async () => null },
+  { name: "refused", pull: {} satisfies Partial<FakePull>, state: async () => { throw new Error("the gate does not load"); } },
+  { name: "another head", pull: {} satisfies Partial<FakePull>, state: async () => ({ head: SHA("9"), trust: "inside" as const, reviews: [], settled: true, view: {} }) },
+], async ({ pull, state }) => {
+  const { host, read } = board(DECIDED, {}, pull);
+  if (state !== undefined) host.readReviewState = state;
+  const [status, record] = await read("lab#7");
+  assert.deepEqual([status, "reviewGate" in (record as object)], [200, false]);
+});

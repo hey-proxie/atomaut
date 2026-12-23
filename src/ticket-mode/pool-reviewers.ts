@@ -918,7 +918,7 @@ function reviewerWait(ctx: PoolContext, url: string, head: string): Wait | null 
 }
 
 /** What the wait of a reviewer of `url` is kept under. PURE. */
-const reviewLabel = (url: string): string => `a review of ${pullLabel(url)}`;
+export const reviewLabel = (url: string): string => `a review of ${pullLabel(url)}`;
 
 /**
  * Counts a start that came to `refusal` for `key` (`url@head`), or clears the count when it started (`refusal` null) (A11-241). Only herdr's own refusal to start an agent counts (`herdrStartRefusalReason`): any other refusal

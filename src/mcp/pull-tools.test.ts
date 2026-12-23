@@ -135,7 +135,7 @@ test("A11-477: the only way to GitHub is the board's code host: the MCP server a
 async function assertReadThenClosed(port: number, { tracker, host }: Readonly<{ tracker: ReturnType<typeof createFakeTracker>; host: ReturnType<typeof createFakeCodeHost> }>): Promise<void> {
   const tools = boardTools(boardClientOf(port, KEY));
   const read = await tools.find(({ name }) => name === "pr")!.call({ pull: "lab#7" });
-  assert.match(read.text, /^a11ign\/lab#7 "Pull request 7" by fake-author, open: main ← scratch\/a11-477-close-check at 2222222\n.*\n.*\n.*\n.*\n1 files changed/);
+  assert.match(read.text, /^a11ign\/lab#7 "Pull request 7" by fake-author, open: main ← scratch\/a11-477-close-check at 2222222\n.*\n.*\nreview gate: required checks settled green\n.*\n.*\n1 files changed/);
   const closed = await tools.find(({ name }) => name === "close_pr")!.call({ pull: "lab#7", key: "A11-9", confirm: true });
   assert.deepEqual(closed, { text: `closed ${URL}; carry-over (1 commits, 1 files) recorded in A11-9's Decisions under "## Decisions (Fake Person, 2026-12-04)"; branch scratch/a11-477-close-check left in place` });
   assert.match((await tracker.read("A11-9"))?.description ?? "", /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over, the work only its branch `scratch\/a11-477-close-check` has over `main` at 2222222: 1 commits \(2222222 chore: scratch\) changing 1 files \(scratch\/a11-477\.md\)\./);

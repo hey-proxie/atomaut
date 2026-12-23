@@ -5,14 +5,20 @@ import type { DefaultBranchRed } from "../../src/plugins/contracts/code-host.ts"
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
 import type { AsyncGh } from "./gh.ts";
 import { failingChecks, settledChecks, type Check } from "./pull-feedback.ts";
+import { laterPageArgs, laterPageQuery, readRestOfRollup, wholeRollup, type Contexts } from "./rollup-pages.ts";
 
-const QUERY = `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { defaultBranchRef { name target {
-  __typename
-  ... on Commit { oid statusCheckRollup { contexts(first: 100) { nodes {
+/** What is asked of each check, on the first page of the head's rollup and on every later one. */
+const CHECK_FIELDS = `
     __typename
     ... on CheckRun { name conclusion startedAt completedAt detailsUrl }
     ... on StatusContext { context state createdAt }
-  } } } }
+  `;
+
+const LATER_QUERY = laterPageQuery(CHECK_FIELDS);
+
+const QUERY = `query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { defaultBranchRef { name target {
+  __typename
+  ... on Commit { oid statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage endCursor } nodes {${CHECK_FIELDS}} } } }
 } } } }`;
 
 /** The `gh` arguments that ask the head of `named`'s default branch for its checks. */
@@ -20,7 +26,7 @@ const argsOf = (named: { owner: string; name: string }): string[] => ["api", "gr
 
 /**
  * THE CHECKS FAILING ON THE HEAD OF `repository`'S DEFAULT BRANCH, and those whose newest run passed there (`passing`, which is positive evidence: a check still running or never run is in neither, and `pending`, those still to conclude), or null for "could not ask": a repository that is not `owner/name`, a refused `run`, a repository with no default branch or a branch whose
- * head is not a commit, and an answer of another shape. A head with no check run on it is a branch with nothing failing, not null.
+ * head is not a commit, an answer of another shape, and a check list that cannot be read whole (the newest run of a check may be on the page not read, HEY-329). A head with no check run on it is a branch with nothing failing, not null.
  */
 export function readDefaultBranchRed(repository: string, run: (args: string[]) => string, policy: CodeHostPolicy): DefaultBranchRed | null {
   const named = repositoryOf(repository);
@@ -28,25 +34,41 @@ export function readDefaultBranchRed(repository: string, run: (args: string[]) =
   return readRedOrNull(run, named, policy);
 }
 
+/** The head of a default branch as its first read answers it: the branch, the commit and the first page of its checks. */
+type BranchHead = Readonly<{ branch: string; head: string; contexts: Contexts }>;
+
 /** What the head of the default branch of `named` holds, read through `run` and judged by `policy`, or null when `run` refuses or answers a shape that is no reading either. */
 function readRedOrNull(run: (args: string[]) => string, named: { owner: string; name: string }, policy: CodeHostPolicy): DefaultBranchRed | null {
   try {
-    return redIn(run(argsOf(named)), policy);
+    return wholeRed(run, named, policy);
   } catch {
     return null;
   }
 }
 
-/** What the head of the default branch holds, from the text `gh` printed, or null for an answer of another shape. */
-function redIn(text: string, policy: CodeHostPolicy): DefaultBranchRed | null {
+/** {@link readRedOrNull} of `named` through `run` and `policy`, THROWING where that answers null for a refused or unreadable read. */
+function wholeRed(run: (args: string[]) => string, named: { owner: string; name: string }, policy: CodeHostPolicy): DefaultBranchRed | null {
+  const first = headIn(run(argsOf(named)));
+  if (first === null) return null;
+  const contexts = wholeRollup(first.contexts, (cursor) => run(laterPageArgs(LATER_QUERY, named, { oid: first.head, cursor })));
+  return redOf({ ...first, contexts }, policy);
+}
+
+/** The head of the default branch from `text`, what `gh` printed, or null for an answer of another shape. */
+function headIn(text: string): BranchHead | null {
   const answer = JSON.parse(text);
   const branch = answer?.data?.repository?.defaultBranchRef;
   const commit = branch?.target;
   if (typeof branch?.name !== "string" || commit?.__typename !== "Commit" || typeof commit.oid !== "string") return null;
-  const contexts: Check[] = commit.statusCheckRollup?.contexts?.nodes ?? [];
-  const failing = [...new Set(failingChecks(contexts, policy).map(({ name }) => name))];
-  const { passing, pending } = settledChecks(contexts, policy, new Set(failing));
-  return { branch: branch.name, head: commit.oid, failing, passing: [...new Set(passing)], pending: [...new Set(pending)] };
+  return { branch: branch.name, head: commit.oid, contexts: commit.statusCheckRollup?.contexts ?? {} };
+}
+
+/** What a default branch's `branch` at `head`, its check list `contexts` whole, holds as `policy` judges it. */
+function redOf({ branch, head, contexts }: BranchHead, policy: CodeHostPolicy): DefaultBranchRed {
+  const checks = (contexts.nodes ?? []) as Check[];
+  const failing = [...new Set(failingChecks(checks, policy).map(({ name }) => name))];
+  const { passing, pending } = settledChecks(checks, policy, new Set(failing));
+  return { branch, head, failing, passing: [...new Set(passing)], pending: [...new Set(pending)] };
 }
 
 /** The owner and name of a repository written `owner/name`, or null for any other text. */
@@ -65,8 +87,16 @@ export async function readDefaultBranchRedAsync(repository: string, run: AsyncGh
 /** {@link readRedOrNull} of `named` through `run`, judged by `policy`, without holding the process still. */
 async function readRedOrNullAsync(run: AsyncGh, named: { owner: string; name: string }, policy: CodeHostPolicy): Promise<DefaultBranchRed | null> {
   try {
-    return redIn(await run(argsOf(named)), policy);
+    return await wholeRedAsync(run, named, policy);
   } catch {
     return null;
   }
+}
+
+/** {@link wholeRed} of `named` through `run` and `policy`, without holding the process still: null too for a check list that could not be read whole. */
+async function wholeRedAsync(run: AsyncGh, named: { owner: string; name: string }, policy: CodeHostPolicy): Promise<DefaultBranchRed | null> {
+  const first = headIn(await run(argsOf(named)));
+  if (first === null) return null;
+  const { contexts, cut } = await readRestOfRollup(first.contexts, (cursor) => run(laterPageArgs(LATER_QUERY, named, { oid: first.head, cursor })));
+  return cut === null ? redOf({ ...first, contexts }, policy) : null;
 }

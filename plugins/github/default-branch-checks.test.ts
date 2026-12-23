@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import { readDefaultBranchRed as read } from "./default-branch-checks.ts";
+import { readDefaultBranchRed as read, readDefaultBranchRedAsync } from "./default-branch-checks.ts";
 
 const readDefaultBranchRed = (repository: string, run: (args: string[]) => string) => read(repository, run, corePolicy());
 
@@ -56,4 +56,34 @@ test("A11-215: the checks passing on the head of the default branch are the ones
   assert.deepEqual(red?.pending, ["lint", "suite", "deploy"], "a cancelled run, one with no conclusion and a pending commit status have not passed, and are not failing either");
   const names = [...(red?.failing ?? []), ...(red?.passing ?? []), ...(red?.pending ?? [])];
   assert.deepEqual([names.length, new Set(names).size], [9, 9], "a name is failing, passing or pending, never two of them, and a name main reports no run of is none");
+});
+
+/** A `run` that answers the head's first page with `first`, and each later one with `later`, or refuses it when there is none. */
+function twoPages(first: unknown[], later: unknown[] | null) {
+  const calls: string[][] = [];
+  const contexts = { pageInfo: { hasNextPage: true, endCursor: "c1" }, nodes: first };
+  const answer = (args: string[]): string => {
+    calls.push(args);
+    if (!args.some((arg) => arg.startsWith("oid="))) return JSON.stringify({ data: { repository: { defaultBranchRef: { name: "main", target: { __typename: "Commit", oid: "c0ffee", statusCheckRollup: { contexts } } } } } });
+    if (later === null) throw new Error("gh: HTTP 502");
+    return JSON.stringify({ data: { repository: { object: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: later } } } } } });
+  };
+  return { calls, run: answer };
+}
+
+test("HEY-329: a check red on the first page and green in its newest run on the second is passing, read without holding the process or holding it", async () => {
+  const { calls, run: ask } = twoPages([run("ui", "FAILURE", 10)], [run("ui", "SUCCESS", 20)]);
+  const expected = { branch: "main", head: "c0ffee", failing: [], passing: ["ui"], pending: [] };
+  assert.deepEqual(readDefaultBranchRed("a11ign/a11ign", ask), expected);
+  assert.ok(calls[1].includes("oid=c0ffee") && calls[1].includes("cursor=c1"));
+  assert.deepEqual(await readDefaultBranchRedAsync("a11ign/a11ign", async (args) => ask(args), corePolicy()), expected);
+});
+
+test("HEY-329: a default branch whose second page cannot be read is 'could not ask', and one page costs one call", async () => {
+  const failing = twoPages([run("ui", "SUCCESS", 10)], null);
+  assert.equal(readDefaultBranchRed("a11ign/a11ign", failing.run), null);
+  assert.equal(await readDefaultBranchRedAsync("a11ign/a11ign", async (args) => failing.run(args), corePolicy()), null);
+  const one = answering(head([run("ui", "SUCCESS", 10)]));
+  readDefaultBranchRed("a11ign/a11ign", one.run);
+  assert.equal(one.calls.length, 1);
 });
