@@ -1,5 +1,5 @@
 // @ts-check
-// module: the reviewer contract, version 2.5 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158). HEY-323 added the OPTIONAL `ReviewStep.part` and `ReviewStep.merged` with no version change: the only reviewer that reads them ships in this repository, and one that ignores them still reads the right `step`
+// module: the reviewer contract, version 2.6 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158). HEY-323 added the OPTIONAL `ReviewStep.part` and `ReviewStep.merged` with no version change: the only reviewer that reads them ships in this repository, and one that ignores them still reads the right `step`
 //
 // 2.0 (A11-379): every call of the port that spawns a program ANSWERS A PROMISE, where it answered the value, which is a MAJOR change: `start`, `live`, `settled`, `close`, `retire`, `listedPulls`, `repostVerdict`, `reprompt` and `unblock`. A reviewer
 // start held the board's loop about nine times, about 10 s in all, because its `herdr`, `git`, install, token mint and claim calls were synchronous spawns on the board's thread. A promise resolves to what the call answered before, and the port runs its programs
@@ -139,8 +139,11 @@ export type BlockedRead = ReviewBlock | Readonly<{ unusable: string }>;
  */
 export type ReviewerProgress = Readonly<{ output: string; error: string | null; idle?: true }> | Readonly<{ unread: string }>;
 
-/** How a reviewer is started (contract 2.4): `fallback` starts it on the reviewer's configured fallback model, when it has one. */
-export type StartHow = Readonly<{ fallback?: true }>;
+/**
+ * How a reviewer is started. `fallback` (contract 2.4) starts it on the reviewer's configured fallback model, when it has one. `claimWaits` (contract 2.6, HEY-337) is called once, before the port first waits to
+ * read back the claim it wrote; the start's answer still comes only when the start is over.
+ */
+export type StartHow = Readonly<{ fallback?: true; claimWaits?: () => void }>;
 
 /** How a reviewer is retired (contract 2.4): `stalled` retires one that reads as working, which is otherwise refused. */
 export type RetireHow = Readonly<{ stalled?: true }>;

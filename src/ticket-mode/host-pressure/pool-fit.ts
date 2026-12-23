@@ -23,11 +23,11 @@ export type Wait = Readonly<{ wait: string; brief: string; on?: WaitOn }>;
 
 /**
  * What the pool keeps of admission between passes: the claims of the starts no sample shows yet, each with what it is `for`, the waits of what is no queue entry (a reviewer, the publish and new-ticket runs) by what each
- * is called, the keys of each reviewer started, by its unit, the waits already said, and the brief of each re-review `owed` to a head (`url@head`) whose retired reviewer could not be replaced for want of room.
+ * is called, the keys of each reviewer started, by its unit, the waits already said, the brief of each re-review `owed` to a head (`url@head`) whose retired reviewer could not be replaced for want of room or of a claim, and what is `starting` now, by what each is called.
  */
-export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string>; readonly owed: Map<string, ReviewBrief> };
+export type FitState = { claims: (Claim & Readonly<{ for: string }>)[]; readonly waits: Map<string, Wait>; readonly reviewerKeys: Map<string, readonly string[]>; readonly said: Set<string>; readonly owed: Map<string, ReviewBrief>; readonly starting: Set<string> };
 
-export const newFitState = (): FitState => ({ claims: [], waits: new Map(), reviewerKeys: new Map(), said: new Set(), owed: new Map() });
+export const newFitState = (): FitState => ({ claims: [], waits: new Map(), reviewerKeys: new Map(), said: new Set(), owed: new Map(), starting: new Set() });
 
 /** {@link waitFor} on `ctx`, for `candidate`, which is no queue entry and is called `label`: its wait is kept for the board until it is admitted. */
 export function waitKept(ctx: PoolContext, label: string, candidate: Candidate): Wait | null {
@@ -53,7 +53,7 @@ export function waitFor(ctx: PoolContext, label: string, candidate: Candidate): 
   const host = ctx.deps.hostView?.();
   if (host === undefined) return null;
   const { fit } = ctx;
-  fit.claims = fit.claims.filter((claim) => claim.at >= host.sample.at && claim.for !== label);
+  fit.claims = fit.claims.filter((claim) => (claim.at >= host.sample.at || fit.starting.has(claim.for)) && claim.for !== label);
   const admission = admit(candidate, host, { runs: liveRunCount(ctx.store.get()), claims: fit.claims, reviewing: isAnyReviewing(ctx) });
   if ("wait" in admission) return admission;
   fit.claims.push({ ...admission.claim, at: ctx.now(), for: label });
@@ -62,6 +62,22 @@ export function waitFor(ctx: PoolContext, label: string, candidate: Candidate): 
 
 /** Whether any reviewer of the pool `ctx` is still reviewing, by {@link reviewersUnderWay}. PURE. */
 const isAnyReviewing = (ctx: PoolContext): boolean => reviewersUnderWay(ctx) > 0;
+
+/**
+ * Runs `start`, the start called `label` that `ctx` admitted, and keeps what it claimed until it ends: a sample taken meanwhile does not show it yet, and another start is asked about while its claim waits (HEY-337).
+ * The claim is then dated at the end of the start, so a later sample drops it.
+ * @param ctx the pool
+ * @param label what the start is called
+ * @param start the start itself
+ */
+export async function holdingClaim<T>(ctx: PoolContext, label: string, start: () => Promise<T>): Promise<T> {
+  const { fit } = ctx;
+  fit.starting.add(label);
+  return start().finally(() => {
+    fit.starting.delete(label);
+    fit.claims = fit.claims.map((claim) => (claim.for === label ? { ...claim, at: ctx.now() } : claim));
+  });
+}
 
 /**
  * How many reviewers are still reviewing (HEY-290), by the `pullReads` of the pool and the heads it has `reviewerRereviewed`: each live for its head, which has no verdict yet or has a re-review under way. One whose verdict is posted has finished, though its
