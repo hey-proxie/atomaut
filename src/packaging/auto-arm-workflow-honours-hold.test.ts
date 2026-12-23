@@ -33,11 +33,12 @@ type Step = { name?: string, env?: Record<string, string>, run?: string };
 
 type Outcome = { status: number | null, stdout: string, writes: string[] };
 
-/** The stub `gh`: `pr view` answers an approved, open, same-repository pull request against main carrying the labels in `$PR_JSON`; the stack read answers "not stacked"; everything else is a write and is recorded. */
+/** The stub `gh`: `pr view` answers an approved, open, same-repository pull request against main carrying the labels in `$PR_JSON`; the stack read answers "not stacked" and the timeline read a pull request nobody holds; everything else is a write and is recorded. */
 const GH_STUB = `#!/bin/sh
 case "$1 $2" in
   "pr view") printf '%s\\n' "$PR_JSON"; exit 0;;
   "api -H") exit 0;;
+  "api graphql") printf '%s\\n' '{"data":{"repository":{"pullRequest":{"headRefOid":"abc","timelineItems":{"nodes":[]}}}}}'; exit 0;;
 esac
 printf '%s\\n' "$*" >> "$GH_RECORD"
 `;

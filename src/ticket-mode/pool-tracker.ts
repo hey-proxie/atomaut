@@ -15,6 +15,7 @@ import { queueSteps } from "./pool-step-stack.ts";
 import { clearHandMerged, mayMoveBase, releaseSettledStack, stackBaseOf } from "./pool-stack-base.ts";
 import { noteAfterMerge } from "./after-merge/list-comment.ts";
 import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
+import { askRefusal } from "./merge-holds/person.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { restoreStranded } from "./pool-settle.ts";
 import { resumeTicketWaits } from "./pool-cap.ts";
@@ -302,11 +303,19 @@ async function sweepStackMerges(ctx: PoolContext, entry: Entry, urls: readonly s
 async function mergeNoteOf({ ctx, entry, url, skip, read }: { ctx: PoolContext; entry: Entry; url: string; skip: ReadonlySet<string>; read: Map<string, StackMergeFacts | null> }): Promise<string | null> {
   const { now, stackMergeAsked } = ctx;
   if (skip.has(url) || !isPullReadyToMerge(entry, url)) return null;
+  if (isNotToBeAsked(ctx, url)) return keptNoteOf(entry, url);
   const facts = await factsOf(ctx, url, read);
   if (facts === null) return keptNoteOf(entry, url);
   const step = stackMergeStep({ url, facts, ready: entry.pullHeads?.[url]?.head === facts.head, asked: stackMergeAsked.get(url), now: now() });
   const refused = step.ask ? await askArmBot(ctx, url, facts.head) : null;
   return refused ?? step.note;
+}
+
+/** Whether a person holds the pull request at `url`, by `ctx`'s record, so the arm bot is not asked about it, which is then said (HEY-305). */
+function isNotToBeAsked(ctx: PoolContext, url: string): boolean {
+  const held = askRefusal(ctx.settings.stateDir, url);
+  if (held !== null) log(`${url}: the arm bot is not asked to merge it: ${held}`);
+  return held !== null;
 }
 
 function keptNoteOf(entry: Entry, url: string): string | null {

@@ -130,6 +130,8 @@ jobs:
           POLL_ATTEMPTS: "12"
           # MIRRORS `HOLD_PREFIX` in src/pr-hold-state.ts; `auto-arm-workflow-honours-hold.test.ts` fails if the two drift.
           HOLD_PREFIX: "hold:"
+          # THE BOARD'S OWN ACCOUNTS (HEY-305): the App slugs of this repository's board. A draft or a dequeue by any other actor is a person's hold. This job has no host declaration to read them from.
+          BOARD_ACCOUNTS: "atomaut-scheduler atomaut-workers atomaut-managers atomaut-reviewer"
         run: |
           case "$PULL_REQUEST" in ''|*[!0-9]*) echo "::error::AUTO-ARM: pr input '$PULL_REQUEST' is not a pull request number"; exit 1;; esac
           # An approval is readable a moment after the review event, so a dispatch that outruns it asks again before it refuses.
@@ -147,9 +149,39 @@ jobs:
               elif ($holds | length) > 0 then "skip: held by " + ($holds | join(", "))
               elif .isDraft then "ready"
               else "arm" end' <<<"$pr")
+          leave() { echo "AUTO-ARM: leaving #${PULL_REQUEST} in ${REPOSITORY} untouched -- $1"; exit 0; }
           case "$verdict" in
-            skip:*) echo "AUTO-ARM: leaving #${PULL_REQUEST} in ${REPOSITORY} untouched -- ${verdict#skip: }"; exit 0;;
+            skip:*) leave "${verdict#skip: }";;
           esac
+          # A PERSON'S HOLD (HEY-305): a draft or a manual dequeue by a person stays until a person marks it ready or queues it, or a new commit is reviewed. The label comes later than the act, and this job can wait minutes for a runner,
+          # so the timeline is read here. MIRRORS `personHoldOf` (src/person-hold.ts): one table of cases is run against both (`auto-arm-person-hold.test.ts`). A read that fails arms nothing.
+          read_timeline=no
+          for attempt in 1 2 3; do
+            if timeline=$(gh api graphql -F owner="${REPOSITORY%/*}" -F name="${REPOSITORY#*/}" -F number="$PULL_REQUEST" -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){headRefOid timelineItems(last:100,itemTypes:[CONVERT_TO_DRAFT_EVENT,READY_FOR_REVIEW_EVENT,ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,PULL_REQUEST_COMMIT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_REVIEW]){nodes{__typename ... on ConvertToDraftEvent{actor{login}} ... on ReadyForReviewEvent{actor{login}} ... on AddedToMergeQueueEvent{actor{login}} ... on RemovedFromMergeQueueEvent{reason actor{login}} ... on PullRequestReview{state commit{oid}}}}}}}'); then
+              if jq -e '.data.repository.pullRequest.timelineItems.nodes | arrays' <<<"$timeline" >/dev/null; then read_timeline=yes; break; fi
+            fi
+            sleep 5
+          done
+          if [ "$read_timeline" != yes ]; then
+            echo "::error::AUTO-ARM: could not read whether a person holds #${PULL_REQUEST} in ${REPOSITORY}: not arming it"
+            exit 1
+          fi
+          holder=$(jq -r --arg accounts "$BOARD_ACCOUNTS" '
+            def account: ascii_downcase | sub("^app/"; "") | sub("\\[bot\\]$"; "");
+            def own: .actor.login as $login | $login != null and any($accounts | split(" ")[]; account == ($login | account));
+            def holds: .__typename == "ConvertToDraftEvent" or (.__typename == "RemovedFromMergeQueueEvent" and .reason == "manual");
+            def lifts: (.__typename == "ReadyForReviewEvent" or .__typename == "AddedToMergeQueueEvent") and (own | not);
+            def pushes: .__typename == "PullRequestCommit" or .__typename == "HeadRefForcePushedEvent";
+            .data.repository.pullRequest | .headRefOid as $head | .timelineItems.nodes as $events
+            | ([$events | to_entries[] | select(.value | holds and (own | not)) | .key] | last) as $start
+            | if $start == null then empty else
+                $events[$start + 1:] as $since
+                | ([$since | to_entries[] | select(.value | pushes) | .key] | first) as $pushed
+                | if any($since[]; lifts) then empty
+                  elif $pushed != null and any($since[$pushed + 1:][]; .__typename == "PullRequestReview" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED") and .commit.oid == $head) then empty
+                  else $events[$start].actor.login // "a person GitHub does not name" end
+              end' <<<"$timeline")
+          [ -z "$holder" ] || leave "held by ${holder}"
           # A READ THAT FAILS IS NOT AN ANSWER (A11-238): it is asked three times, and then the job goes red with nothing written, not even the draft marked ready. "Not stacked" is never assumed,
           # so a pull request in a stack is never given to auto-merge on a guess, nor a plain one left unarmed without a red job saying so.
           read_stack=no

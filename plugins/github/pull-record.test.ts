@@ -104,3 +104,11 @@ test("A11-477: a merged pull request is read too, and an address that is no pull
   assert.equal(await readPullRecord("https://github.com/o/r/pull/99", snapshots, corePolicy()), null);
   assert.equal(await readPullRecord("https://github.com/o/r/pull/41", snapshots, corePolicy()), null);
 });
+
+test("HEY-305: the events a person's hold is read from are the node's, and a node that gives no list has none, never an empty one", async () => {
+  const events = [{ __typename: "ConvertToDraftEvent", createdAt: "2026-12-22T23:27:56Z", actor: { login: "DanBeckDev" } }];
+  const held = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { holdEvents: { nodes: events } })] }), corePolicy());
+  assert.deepEqual(held?.holdEvents, events);
+  const untold = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40)] }), corePolicy());
+  assert.ok(untold !== null && !("holdEvents" in untold));
+});
