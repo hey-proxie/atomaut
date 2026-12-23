@@ -17,6 +17,7 @@
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
+import { startAfresh } from "./forget-failures.ts";
 import { isLongRunning, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 
 /** What the restart is given: the host, where the units are installed, and the seams that read the manager and `/proc` or change the manager's state. */
@@ -76,7 +77,7 @@ function restartIfStale(unit: string, target: string, { systemctl, systemctlRead
   if (!Number.isInteger(pid) || pid <= 0) return false;
   const ran = cwdOf(pid);
   if (ran === target) return false;
-  systemctl(["try-restart", unit]);
+  startAfresh(["try-restart"], unit, systemctl);
   out(`restarted ${unit}: it ran ${ran}, not ${target}\n`);
   return true;
 }

@@ -1,0 +1,45 @@
+# A unit that failed and was left failed (HEY-296): its restart limit is reached, it refused its settings, or it is a job that fails at every run. The "keeps failing" rule of rules.yaml ends an hour after the
+# last failure, so it cannot say this.
+# It fires when the unit's last event is a failure, nothing has started it for 15 minutes, and either it failed twice since its last success (a `Finished` line) or its last exit was a refusal (status 2).
+# It ends at the next start or success. A unit that was removed stays listed until its lines are 3 days old.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: stays-failed
+    folder: Monitoring
+    interval: 1m
+    rules:
+      - uid: unit-stays-failed
+        title: A unit stays failed
+        condition: B
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        labels: { rule: stays-failed, kind: unit-failed }
+        annotations: { summary: "{{ $labels.unit }} on {{ $labels.host }} stays failed: {{ $values.A.Value }} failures since its last success, and nothing has started it for 15 minutes" }
+        data:
+          - refId: A
+            datasourceUid: victorialogs
+            relativeTimeRange: { from: 259200, to: 0 }
+            model:
+              refId: A
+              queryType: stats
+              expr: >-
+                _time:3d (event:=failed OR event:=started OR event:=restart OR _msg:~": Main process exited, ")
+                | join by (host, unit) (_time:3d event:=started _msg:~"^Finished " | stats by (host, unit) max(_time) success)
+                | math _time as at, success as succeeded
+                | math at - succeeded as after_success
+                | format if (event:=failed) "<at>" as failed_at
+                | format if (event:=started) "<at>" as started_at
+                | format if (_msg:~": Main process exited, ") "<_msg>" as exit
+                | stats by (host, unit)
+                  max(failed_at) failed, max(started_at) started,
+                  count() if (event:=failed success:"") never_succeeded, count() if (event:=failed after_success:>0) since_success,
+                  count() if (_time:15m (event:=started OR event:=restart)) starting,
+                  row_max(_time, exit) if (_msg:~": Main process exited, ") last_exit
+                | math never_succeeded + since_success as failures, failed - (started default 0) as unstarted
+                | filter failed:* unstarted:>0 starting:=0 (failures:>=2 OR last_exit:~"status=2/")
+                | fields host, unit, failures
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: threshold, expression: A, conditions: [{ evaluator: { type: gt, params: [0] } }] }

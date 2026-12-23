@@ -72,6 +72,7 @@ test("on systemd, a service's old-named unit is stopped, the new-named one writt
     "systemctl --user daemon-reload",
     "systemctl --user enable atomaut-instance.service",
     "systemctl --user disable agent-org-instance.service",
+    "systemctl --user reset-failed atomaut-instance.service",
     "systemctl --user restart atomaut-instance.service",
     "systemctl --user daemon-reload",
   ]);

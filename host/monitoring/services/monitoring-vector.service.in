@@ -1,6 +1,7 @@
 # Rendered and installed by src/monitoring/install.ts. Its name does not start with `atomaut-`, so atomaut's own unit install leaves it alone.
 [Unit]
 Description=Vector: this host's journal and load to the monitoring store
+# ENDLESS RESTARTS: it carries the record of every other unit's failure.
 StartLimitIntervalSec=0
 
 [Service]

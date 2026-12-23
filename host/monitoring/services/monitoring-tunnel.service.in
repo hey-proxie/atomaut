@@ -3,6 +3,7 @@
 # It needs an SSH key of this user's that the shipping host accepts without a passphrase prompt.
 [Unit]
 Description=SSH tunnel: the monitoring store's ingest ports on @TARGET@
+# ENDLESS RESTARTS: it waits for the other host, which comes back by itself.
 StartLimitIntervalSec=0
 
 [Service]

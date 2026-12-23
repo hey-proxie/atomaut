@@ -410,6 +410,8 @@ test("HEY-78: two updates in a row on a machine with a current release make no n
   assert.ok(seen.unitWrites[0].includes(`ExecStart="${staged}/bin/ovis-launcher" "${staged}/ovis-server" "launch-plan"`), seen.unitWrites[0]);
   assert.equal(existsSync(join(staged, "ovis-server")), true, "the release it names is there");
   assert.ok(seen.manager.includes("systemctl --user try-restart atomaut-terminal.service"), "and the running terminal is restarted onto it");
+  const restarted = seen.manager.indexOf("systemctl --user try-restart atomaut-terminal.service");
+  assert.equal(seen.manager[restarted - 1], "systemctl --user reset-failed atomaut-terminal.service", "its failures forgotten first, so that its restart limit does not refuse it (HEY-296)");
   seen.manager.length = 0;
   rig.runFromVersion("v0.1.0");
   run();

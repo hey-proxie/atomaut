@@ -8,7 +8,9 @@ import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, ProjectDeclarat
 import { roleBriefPath } from "../project-roles.ts";
 import { hostModeOf, type HostModeReading } from "./host-mode.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
-import { agentOrgHome } from "../install/paths.ts";
+import { exposureSettings } from "../plugins/exposure-settings.ts";
+import { resolveProviders } from "../ticket-mode/providers.ts";
+import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host-config.ts";
 
@@ -119,6 +121,9 @@ export const HOST_OPTIONAL_UNITS = (Object.freeze({
   "event-tunnel.service.in": (events: Readonly<EventsDeclaration> | undefined) => events?.tunnel === "tailscale-funnel",
 }) as Readonly<Record<string, (events: Readonly<EventsDeclaration> | undefined) => boolean>>);
 
+/** The unit that serves a path to the internet, which a host whose exposure is `local` cannot do. */
+const TUNNEL_TEMPLATE = "event-tunnel.service.in";
+
 /** @param unit an installed unit name @param {string} prefix the project's unit prefix */
 export const isLongRunning = (unit: string, prefix: string) => LONG_RUNNING_TEMPLATES.some((template) => renderedName(template, prefix) === unit);
 
@@ -141,7 +146,7 @@ export type EventsDeclaration = import("../host-config.ts").EventsDeclaration;
 /**
  * `declaredKeys` stands in for the project's top-level keys, which decide `OPTIONAL_UNITS`; a fixture directory declares none. `projectUnitsDir` is the project's own units: the real one when `shippedDir` is left to default, and NONE when a test hands its own `shippedDir`, so a fixture directory is never silently joined by a11ign's eight units. `host` and `units` stand in for the two declarations a template is rendered from. `env` is where `@@tool@@` looks for the installed tool (`ATOMAUT_HOME`): the process's own when left out.
  */
-export type ShippedDeps = { shippedDir?: string, projectUnitsDir?: string | null, readDir?: typeof readdirSync, read?: typeof readFileSync, host?: HostConfig, units?: UnitsDeclaration, declaredKeys?: ReadonlySet<string>, projectRoot?: string, env?: NodeJS.ProcessEnv };
+export type ShippedDeps = { shippedDir?: string, projectUnitsDir?: string | null, readDir?: typeof readdirSync, read?: typeof readFileSync, host?: HostConfig, units?: UnitsDeclaration, declaredKeys?: ReadonlySet<string>, projectRoot?: string, env?: NodeJS.ProcessEnv, exposureProvider?: (host: HostConfig, env: NodeJS.ProcessEnv) => string | undefined };
 
 export const isUnit = (name: string) => name.endsWith(".service") || name.endsWith(".timer");
 
@@ -271,9 +276,10 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
  * @param deps.declaredKeys the declaredKeys
  * @param deps.host the host
  * @param deps.env where the host's mode is read from
+ * @param deps.exposureProvider what answers for the host's exposure, which decides whether the tunnel ships
  */
-export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSync, projectUnitsDir, units, declaredKeys, host, env }: ShippedDeps = {}) {
-  return shippedUnits(shippedDir, { read: readDir, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env });
+export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSync, projectUnitsDir, units, declaredKeys, host, env, exposureProvider }: ShippedDeps = {}) {
+  return shippedUnits(shippedDir, { read: readDir, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env, exposureProvider });
 }
 
 /**
@@ -281,12 +287,12 @@ export function shippedUnitNames({ shippedDir = SHIPPED_DIR, readDir = readdirSy
  * they install as) and, when there is one, the project's.
  * An `OPTIONAL_UNITS` template is listed only when `declaredKeys` holds its key: the real project's, read on first need, for the real directory,
  * and none for a fixture's, so a test directory is never switched on by a11ign's own declaration.
- * `dir` holds the templates; `read`, `projectUnitsDir`, `prefix`, `declaredKeys`, `host` and `env` stand in for this machine's own.
+ * `dir` holds the templates; `read`, `projectUnitsDir`, `prefix`, `declaredKeys`, `host`, `env` and `exposureProvider` stand in for this machine's own.
  * @returns
  */
-export function shippedUnits(dir: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env }: { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; } = {}): string[] {
+export function shippedUnits(dir: string = SHIPPED_DIR, { read = readdirSync, projectUnitsDir, prefix, declaredKeys, host, env, exposureProvider }: { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDeps["exposureProvider"]; } = {}): string[] {
   const projectDir = projectUnitsDir !== undefined ? projectUnitsDir : dir === SHIPPED_DIR ? PROJECT_UNITS_DIR : null;
-  const whyNot = templateRefusals(dir, { declaredKeys, host, env });
+  const whyNot = templateRefusals(dir, { declaredKeys, host, env, exposureProvider });
   const own = namesIn(dir, read).filter((name) => whyNot(name) === null).flatMap((name) => {
     if (!name.endsWith(TEMPLATE_SUFFIX)) return isUnit(name) ? [name] : [];
     const rendered = renderedName(name, prefix ?? readUnitsDeclaration().prefix);
@@ -297,12 +303,12 @@ export function shippedUnits(dir: string = SHIPPED_DIR, { read = readdirSync, pr
 }
 
 /**
- * Why this host is not shipped the unit template `name`, or `null` when it is. Three rules, and a template must pass every one that names it: the host's `events` (`HOST_OPTIONAL_UNITS`),
- * the project's declared keys (`OPTIONAL_UNITS`) and the host's mode (`UNIT_MODES`). Each fact is read on first need: the real host's and project's for the real directory (or the `host` and
+ * Why this host is not shipped the unit template `name`, or `null` when it is. Four rules, and a template must pass every one that names it: the host's `events` (`HOST_OPTIONAL_UNITS`), the host's
+ * exposure (the tunnel's alone, `exposureProviderOf`), the project's declared keys (`OPTIONAL_UNITS`) and the host's mode (`UNIT_MODES`). Each fact is read on first need: the real host's and project's for the real directory (or the `host` and
  * `declaredKeys` handed in), and none for a fixture's, so a test directory is never switched by this machine's own declarations. A fixture with no host has no mode, and no mode refuses nothing.
- * `dir` is the directory the templates are read from; `declaredKeys` and `host` stand in for the two declarations, and `env` is where the host's mode is read from.
+ * `dir` is the directory the templates are read from; `declaredKeys` and `host` stand in for the two declarations, `env` is where the host's mode and exposure are read from, and `exposureProvider` stands in for the second reading.
  */
-export function templateRefusals(dir: string, { declaredKeys, host, env }: Pick<ShippedDeps, "declaredKeys" | "host" | "env"> = {}): (name: string) => string | null {
+export function templateRefusals(dir: string, { declaredKeys, host, env = process.env, exposureProvider = exposureProviderOf }: Pick<ShippedDeps, "declaredKeys" | "host" | "env" | "exposureProvider"> = {}): (name: string) => string | null {
   let keys: ReadonlySet<string> | undefined = declaredKeys;
   let hostRead: { host: HostConfig | undefined } | undefined;
   let modeRead: HostModeReading | undefined;
@@ -310,6 +316,11 @@ export function templateRefusals(dir: string, { declaredKeys, host, env }: Pick<
   const eventsRefusal = (name: string) => {
     if (!Object.hasOwn(HOST_OPTIONAL_UNITS, name) || HOST_OPTIONAL_UNITS[name](hostOf()?.events)) return null;
     return "host.json's `events` does not ask for it";
+  };
+  const exposureRefusal = (name: string) => {
+    const declared = name === TUNNEL_TEMPLATE ? hostOf() : undefined;
+    if (declared === undefined || exposureProvider(declared, env) !== "local") return null;
+    return "this host's exposure is `local`, which serves on loopback only";
   };
   const keyRefusal = (name: string) => {
     if (!Object.hasOwn(OPTIONAL_UNITS, name)) return null;
@@ -322,7 +333,20 @@ export function templateRefusals(dir: string, { declaredKeys, host, env }: Pick<
     modeRead ??= hostModeOf(declared, { env });
     return UNIT_MODES[name].includes(modeRead.mode) ? null : `this host's mode is \`${modeRead.mode}\`, which does not use it: ${modeRead.why}`;
   };
-  return (name) => eventsRefusal(name) ?? keyRefusal(name) ?? modeRefusal(name);
+  return (name) => eventsRefusal(name) ?? exposureRefusal(name) ?? keyRefusal(name) ?? modeRefusal(name);
+}
+
+/**
+ * The exposure provider `event-tunnel.ts` would resolve on `host`, whose unit is told the project's host file, as `env` names it. `undefined` when a host file cannot be read: the unit is then shipped, and
+ * refuses by name.
+ */
+function exposureProviderOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
+  const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveProviders(JSON.parse(readFileSync(hostFilePath(named, host.home), "utf8"))) });
+  try {
+    return exposureSettings(read, { ...env, ATOMAUT_HOST: hostConfigPath({ env }) }, host.home).providers.blocks.exposure.provider;
+  } catch {
+    return undefined;
+  }
 }
 
 /** @param dir @param {typeof readdirSync} read @returns {string[]} */

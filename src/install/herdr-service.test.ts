@@ -72,7 +72,7 @@ test("starting herdr STARTS the unit and never restarts it, on systemd and on la
   await startService("herdr", services);
   const lift = "systemctl --user set-property --runtime agent-org-runs.slice MemoryMax=infinity MemorySwapMax=infinity";
   const weigh = "systemctl --user set-property --runtime agent.slice CPUWeight=25 IOWeight=25";
-  assert.deepEqual(calls, ["systemctl --user daemon-reload", lift, weigh, "systemctl --user enable atomaut-herdr.service", "systemctl --user start atomaut-herdr.service"]);
+  assert.deepEqual(calls, ["systemctl --user daemon-reload", lift, weigh, "systemctl --user enable atomaut-herdr.service", "systemctl --user reset-failed atomaut-herdr.service", "systemctl --user start atomaut-herdr.service"]);
   calls.length = 0;
   await startService("instance", services);
   assert.equal(calls.some((call) => call.includes("herdr")), false, "starting the instance names no herdr call: the Wants= does it");
@@ -270,7 +270,7 @@ test("stopping herdr says it ends every pane and agent, and stopping the instanc
 test("the drain's forced update is started without waiting for it, since it restarts the instance that asked", () => {
   const { services, calls } = setup();
   runAutoUpdateNow(services);
-  assert.deepEqual(calls, ["systemctl --user start --no-block atomaut-auto-update.service"]);
+  assert.deepEqual(calls, ["systemctl --user reset-failed atomaut-auto-update.service", "systemctl --user start --no-block atomaut-auto-update.service"]);
 });
 
 test("start herdr --move registers the unit before it stops the server, so an instance that finds none in between starts the unit", async () => {
