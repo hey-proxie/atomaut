@@ -1,6 +1,7 @@
 /** The herdr listings the watch reads: a call that holds no loop and says herdr's refusal on stderr, and the Claude session ids by workspace. */
 // @ts-check
 
+import { readAgentsAsync } from "../../herdr-agents.ts";
 import { type PoolContext } from "../pool-context.ts";
 
 /** How long a pass waits for one of herdr's listings, in ms: the cut a synchronous `herdr` call has always had. The wait holds no loop (A11-282). */
@@ -21,11 +22,24 @@ export const listingRun = (ctx: PoolContext) => (args: string[]): Promise<string
 });
 
 /**
+ * herdr's two listings of the board's session: its agents, and each run's status by label. The Claude session ids are kept as read. Null when herdr could not be asked.
+ * @param ctx the pool
+ */
+export async function readListings(ctx: PoolContext) {
+  const { claudeSessions, session } = ctx;
+  const agents = await readAgentsAsync(listingRun(ctx), session);
+  if (agents === null) return null;
+  const status = new Map(agents.map((agent) => [agent.label, agent.status]));
+  for (const [workspace, id] of await readSessionIds(ctx)) claudeSessions.set(workspace, id);
+  return { agents, status };
+}
+
+/**
  * Claude session ids by workspace id. Keyed by WORKSPACE, not by agent name as `readAgentSessions` is: herdr names an agent only when its
  * `agent start` completes, and a start that a dialog held up past its wait never does (measured 2026-10-13, `name: null` on a running worker).
  * @param ctx the pool
  */
-export async function readSessionIds(ctx: PoolContext): Promise<Map<string, string>> {
+async function readSessionIds(ctx: PoolContext): Promise<Map<string, string>> {
   const { settings } = ctx;
   try {
     return sessionIdsOf(await listingRun(ctx)(["--session", settings.herdrSession, "agent", "list"]));

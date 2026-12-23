@@ -322,7 +322,7 @@ function leftOutParagraph(leftOut: number) {
  * @param log where each action's outcome is written, stderr by default
  */
 export function performActions(orders: any[], run: (args: string[]) => string = defaultRun, log: (line: string) => void = (line) => process.stderr.write(line)): { delivered: any[]; performed: number; } {
-  const delivered = [];
+  const delivered: ReturnType<typeof performActions>["delivered"] = [];
   let performed = 0;
   for (const order of orders) {
     performed += performOrder({ order, run, log, delivered });

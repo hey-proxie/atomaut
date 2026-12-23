@@ -2,7 +2,7 @@
 // @ts-check
 
 import { herdrRefusal } from "../pool-herdr.ts";
-import { log, missedAgain, runMembers, runPlace, updateEach } from "../pool-state.ts";
+import { log, missedAgain, missedByLook, runMembers, runPlace, updateEach } from "../pool-state.ts";
 import { settle } from "../pool-settle.ts";
 import { markResumed, unpark } from "../queue/queue-transitions.ts";
 import { closeWorkspaceLater } from "../pool-close.ts";
@@ -13,7 +13,7 @@ import { markOutcomeStale, parseOutcome } from "../pool-outcome.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { type Entry, proposedEdit, type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool-context.ts";
-import { stoppedWorking } from "./run-state.ts";
+import { type Listed, stoppedWorking } from "./run-state.ts";
 
 /**
  * A finished run that is not parked, whose outcome file the pool could not read (A11-118).
@@ -35,32 +35,34 @@ const endsUnreadable = (fresh: WrittenOutcome | null): fresh is WrittenOutcome =
  * Each parked run's status, from the same listing: one whose agent works again resumes, one that wrote a new outcome has ended again, and one
  * whose workspace is gone is unparked.
  * @param ctx the pool
- * @param status each running run's status, by its label, from the listing
+ * @param listing the status listing of this pass or look
+ * @param listing.status each running run's status, by its label
+ * @param listing.quick whether a quick look took it
  */
-export function watchParked(ctx: PoolContext, status: ReadonlyMap<string, string>): void {
+export function watchParked(ctx: PoolContext, { status, quick }: Listed): void {
   const watched = new Set<string>();
   for (const entry of ctx.store.get().entries.filter(isParked)) {
-    watchOneParked({ ctx, entry, status, watched });
+    watchOneParked({ ctx, entry, status, watched, quick });
   }
 }
 
-type WatchOneParkedPr = Readonly<{ ctx: PoolContext; entry: Entry; status: ReadonlyMap<string, string>; watched: Set<string>; }>;
+type WatchOneParkedPr = Readonly<{ ctx: PoolContext; entry: Entry; status: ReadonlyMap<string, string>; watched: Set<string>; quick: boolean; }>;
 
-function watchOneParked({ ctx, entry, status, watched }: WatchOneParkedPr): void {
+function watchOneParked({ ctx, entry, status, watched, quick }: WatchOneParkedPr): void {
   const { name } = runPlace(ctx, entry);
   if (watched.has(name)) return;
   watched.add(name);
   const seen = status.get(name);
   if (seen === undefined) {
-    unparkMissedRun(ctx, entry, name);
+    unparkMissedRun(ctx, entry, { name, quick });
     return;
   }
   ctx.misses.delete(name);
   reviveParkedRun(ctx, entry, seen);
 }
 
-function unparkMissedRun(ctx: PoolContext, entry: Entry, name: string): void {
-  if (!missedAgain(ctx, name)) return;
+function unparkMissedRun(ctx: PoolContext, entry: Entry, { name, quick }: Readonly<{ name: string; quick: boolean }>): void {
+  if (!(quick ? missedByLook : missedAgain)(ctx, name)) return;
   ctx.misses.delete(name);
   closeLeftWorkspace(ctx, entry);
   updateEach(ctx, runMembers(ctx, entry), unpark);

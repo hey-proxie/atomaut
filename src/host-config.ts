@@ -137,13 +137,6 @@ function eventReceiverValues(host: HostConfig): Record<string, string> {
 const UNDECLARED_STATE_DIR = ".cache/atomaut";
 
 /**
- * Where state lands when it is written by a process that does not resolve through `stateEntryPath`, whatever the host declares (HEY-213).
- * Today that is the lab's `run-job.yml`, which writes `${HOME}/.cache/a11ign/lab-jobs` itself. A reader of such state reads this path as
- * well as the routed one, through `legacyCacheEntryPath`, until the writer asks the tool where to write.
- */
-const LEGACY_CACHE_STATE_DIR = ".cache/a11ign";
-
-/**
  * Where one state entry lives on THIS host for a reader that ran before `stateDir` existed. A host that declares a `stateDir` gets
  * `stateFilePath`'s answer; a host that declares none gets `${HOME}/.cache/atomaut`, the one spelling of the default the state-dir migration
  * moves the old `~/.cache/a11ign` into, so the running unit keeps its state until its `host.json` says otherwise (#2623's cut-over). `name` is `""` for the directory itself.
@@ -163,14 +156,6 @@ export function stateEntryPath(name: string, { host, home = process.env.HOME, en
   if (declared?.stateDir !== undefined) return name === "" ? declared.stateDir : stateFilePath(declared, name);
   const directory = testRunStateDir(home, env) ?? `${home ?? homedir()}/${UNDECLARED_STATE_DIR}`;
   return name === "" ? directory : `${directory}/${name}`;
-}
-
-/**
- * Where a process that does not resolve through `stateEntryPath` writes one state entry (HEY-213): `${HOME}/.cache/a11ign/<name>`, on every
- * host and whatever its `stateDir`. `name` is the entry and `home` defaults to `HOME`, then to the account's home, as in `stateEntryPath`.
- */
-export function legacyCacheEntryPath(name: string, { home = process.env.HOME }: { home?: string | undefined; } = {}): string {
-  return `${home ?? homedir()}/${LEGACY_CACHE_STATE_DIR}/${name}`;
 }
 
 /** This host's declaration where it has one: a ticket-only run has none to read, and neither has a project with no `host.json`. */

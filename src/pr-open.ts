@@ -29,6 +29,7 @@ import { gh as ghRead } from "./board-data.ts";
 import { lookupClaimedRowsOfTrackers, trackerReposFor, type ClaimedRow, type ClaimedRows } from "./closes-mismatch-check.ts";
 import { readTicketContext, ticketBodyReports, ticketChecks, type TicketContext } from "./ticket-mode/pr-open-ticket.ts";
 import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
+import { withAfterMergePart } from "./ticket-mode/after-merge/body-part.ts";
 
 
 export { REGION_EXEMPT, outsideRegionDeclarations, standingAgainstRegion } from "./pr-open-region.ts";
@@ -131,7 +132,38 @@ export function main(argv: string[] = process.argv.slice(2), deps: MainSeams = {
     seams.err(invocation.refusal);
     return EXIT_USAGE;
   }
-  return checksBeforeSend(invocation, seams) ?? ownerStampedSend(invocation, seams);
+  return sendNamed(invocation, seams);
+}
+
+/**
+ * The invocation with its After-merge lines named, checked and sent; an After-merge line that cannot be named refuses it before any check.
+ * @param given the invocation as given
+ * @param seams the seams `main` runs with
+ */
+function sendNamed(given: Invocation, seams: Seams): number {
+  const named = namingAfterMerge(given, seams.ticket);
+  if ("refusal" in named) {
+    seams.err(`${named.refusal}\n`);
+    return EXIT_NOTHING_SENT;
+  }
+  return checksBeforeSend({ named, given }, seams) ?? ownerStampedSend(named, seams);
+}
+
+/**
+ * The invocation with every After-merge line of a ticket run's ticket named in its body (HEY-343), before any check, so each reads the body that is sent. A changed body is sent as `--body`, and the
+ * worker's file is not rewritten; an unchanged one leaves the args as they were.
+ * The verify stamp alone is read against the body as given: it holds the hash of the body the worker verified, and the part added here is in no file the worker could verify.
+ * @param invocation the invocation as given
+ * @param ticket the ticket run's context, absent outside one
+ */
+function namingAfterMerge<T extends { body: string; rest: string[] }>(invocation: T, ticket: TicketContext | undefined): T | { refusal: string } {
+  if (ticket?.afterMerge === undefined) return invocation;
+  const sent = withAfterMergePart(invocation.body, ticket.afterMerge, ticket.keywords);
+  if ("refusal" in sent) return sent;
+  if (sent.body === invocation.body) return invocation;
+  const isBodyFlag = (arg: string | undefined) => arg === "--body" || arg === "--body-file";
+  const kept = invocation.rest.filter((arg, at) => !isBodyFlag(arg) && !isBodyFlag(invocation.rest[at - 1]));
+  return { ...invocation, body: sent.body, rest: [...kept, "--body", sent.body] };
 }
 
 /** The seams `main` takes: the readers and writers a test injects, and the output lines. */
@@ -162,13 +194,15 @@ function withDefaults(deps: MainSeams): Seams {
 
 /**
  * The checks made before anything is sent, in the order they always ran: the head's refusals, the acceptance file, the checks made before the body is read,
- * the body's own check, and the verify stamp. `null` is "go on".
- * @param invocation the mode, body and args `main` was given
+ * the body's own check, and the verify stamp, which is read against the body as given. `null` is "go on".
+ * @param invocations the invocation that is sent, and the one `main` was given
+ * @param invocations.named the invocation with its After-merge lines named
+ * @param invocations.given the invocation as given
  * @param seams the seams `main` runs with
  */
-function checksBeforeSend(invocation: Invocation, seams: Seams): number | null {
-  return headStep(invocation, seams) ?? checksBeforeBody(invocation, seams) ?? acceptanceStep({ ...invocation, ...seams })
-    ?? verifyStampStep({ ...invocation, ...seams });
+function checksBeforeSend({ named, given }: { named: Invocation; given: Invocation }, seams: Seams): number | null {
+  return headStep(named, seams) ?? checksBeforeBody(named, seams) ?? acceptanceStep({ ...named, ...seams })
+    ?? verifyStampStep({ ...given, ...seams });
 }
 
 /**

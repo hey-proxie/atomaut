@@ -58,7 +58,7 @@ async function fillPass(ctx: PoolContext): Promise<void> {
   const board = boardAfterSettle(ctx);
   if (board === null) return;
   const short = nothingToOffer(ctx, board.at) ?? await startDueShortRuns(ctx, board.at, STARTERS);
-  await allStarted([...short.opening, startChosenRuns({ ctx, load: board.load, cores: board.cores, at: board.at, short })]);
+  await openBesideShortRuns(ctx, short.opening, startChosenRuns({ ctx, load: board.load, cores: board.cores, at: board.at, short }));
   await startWaitingRuns(ctx, board.at, STARTERS);
   noteFillCompleted(ctx);
 }
@@ -141,7 +141,7 @@ async function openChosen(ctx: PoolContext, starts: readonly Entry[]): Promise<v
   const state: OpeningState = { begun: new Set<string>(), opening: [] };
   let rounds: Promise<void> = Promise.resolve();
   for (const entry of starts) rounds = openChosenEntry({ ctx, entry, starts, state, rounds });
-  await allStarted([...state.opening, rounds]);
+  await ctx.looks.beside(allStarted([...state.opening, rounds]));
 }
 
 type OpeningState = { begun: Set<string>; opening: Promise<void>[] };
@@ -162,6 +162,15 @@ function openTicketRun({ ctx, entry, starts, state, rounds }: Readonly<{ ctx: Po
   if (mergesBaseFirst(entry)) return rounds.then(() => (ctx.fillState.isStopping() ? undefined : startOne(ctx, entry)));
   state.opening.push(batch.length > 1 ? startBatch(ctx, batch) : startOne(ctx, entry));
   return rounds;
+}
+
+/**
+ * Wait for the short runs' starts, `opening`, and for `chosen`, the ticket runs being chosen and opened. The quick looks of `ctx` run beside a wait for starts alone (HEY-281): not while `chosen` is still choosing,
+ * which {@link openChosen} opens its own wait after.
+ */
+function openBesideShortRuns(ctx: PoolContext, opening: readonly Promise<void>[], chosen: Promise<void>): Promise<void> {
+  const all = allStarted([...opening, chosen]);
+  return opening.length === 0 ? all : ctx.looks.beside(all, chosen);
 }
 
 /**

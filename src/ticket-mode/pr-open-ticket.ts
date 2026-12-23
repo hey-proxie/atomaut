@@ -21,6 +21,7 @@ import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLoca
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import { afterMergeRunsOf, type AfterMergeRun } from "./after-merge/body-part.ts";
 
 /**
  * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain
@@ -55,6 +56,8 @@ export type TicketContext = Readonly<{
    * Absent is off, and nothing is checked.
    */
   localReview?: Readonly<{ record: LocalReviewRecord | null }>;
+  /** The ticket's After-merge lines and who runs each, which the body must name (HEY-343). Absent is none. */
+  afterMerge?: readonly AfterMergeRun[];
 }>;
 
 /** The environment a ticket-mode run is started with, as the pool sets it. */
@@ -96,7 +99,10 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
   return contextOf({ key, branch, host, tracker, region, tree, exists, read });
 }
 
-async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | null): Promise<Pick<TicketContext, "regionText" | "regionFrom">> {
+/** What the ticket and its plan say of a run's Region, and the After-merge lines they name. */
+type TicketRegion = Pick<TicketContext, "regionText" | "regionFrom" | "afterMerge">;
+
+async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | null): Promise<TicketRegion> {
   const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-"));
   try {
     return await regionFilesOf({ tracker, ticket, plan, dir });
@@ -105,7 +111,7 @@ async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | nu
   }
 }
 
-async function regionFilesOf({ tracker, ticket, plan, dir }: { tracker: TicketSource; ticket: Ticket; plan: string | null; dir: string }): Promise<Pick<TicketContext, "regionText" | "regionFrom">> {
+async function regionFilesOf({ tracker, ticket, plan, dir }: { tracker: TicketSource; ticket: Ticket; plan: string | null; dir: string }): Promise<TicketRegion> {
   const files = await tracker.download(ticket, dir);
   const plans = files.filter((file) => plan !== null && new RegExp(plan).test(titleOf(file)));
   const texts = plans.map((file) => readFileSync(file, "utf8"));
@@ -113,10 +119,11 @@ async function regionFilesOf({ tracker, ticket, plan, dir }: { tracker: TicketSo
   return {
     regionText: [...derived, ticket.description, ...texts].join("\n\n"),
     regionFrom: derived.length > 0 ? "the plan's `## Paths`" : "the ticket's `## Region`",
+    afterMerge: afterMergeRunsOf(ticket.description, texts),
   };
 }
 
-function contextOf({ key, branch, host, tracker, region, tree, exists, read }: { key: string; branch: string; host: TicketSettings; tracker: TicketSource; region: Pick<TicketContext, "regionText" | "regionFrom">; tree: string | null; exists: (path: string) => boolean; read?: (path: string) => string }): TicketContext {
+function contextOf({ key, branch, host, tracker, region, tree, exists, read }: { key: string; branch: string; host: TicketSettings; tracker: TicketSource; region: TicketRegion; tree: string | null; exists: (path: string) => boolean; read?: (path: string) => string }): TicketContext {
   const runDir = ticketDir(host, key);
   const localReview = exists(join(runDir, LOCAL_REVIEW_FILE)) ? { localReview: { record: tree === null ? null : readLocalReviews(join(runDir, LOCAL_REVIEW_RECORD_FILE), read)[tree] ?? null } } : {};
   return {
@@ -125,10 +132,11 @@ function contextOf({ key, branch, host, tracker, region, tree, exists, read }: {
     hasChangesets: tree !== null && exists(join(tree, ".changeset", "config.json")),
     keywords: tracker.keywords ?? DEFAULT_KEYWORDS,
     ...localReview,
+    afterMerge: region.afterMerge,
   };
 }
 
-function ticketPlaceOf({ key, branch, host, tree, region }: { key: string; branch: string; host: TicketSettings; tree: string | null; region: Pick<TicketContext, "regionText" | "regionFrom"> }) {
+function ticketPlaceOf({ key, branch, host, tree, region }: { key: string; branch: string; host: TicketSettings; tree: string | null; region: TicketRegion }) {
   return {
     key,
     branch,

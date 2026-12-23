@@ -1,8 +1,7 @@
 /** Each running run's watch on one pass: its status from herdr's listing, its repositories and holds, its dialogs, and how it ends. */
 // @ts-check
 
-import { readAgentsAsync } from "../../herdr-agents.ts";
-import { missedAgain, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
+import { missedAgain, missedByLook, runMembers, runPlace, sameRun, update, updateEach } from "../pool-state.ts";
 import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle.ts";
 import { worktreesIn } from "../pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
@@ -19,11 +18,11 @@ import { type PoolContext } from "../pool-context.ts";
 import { readoptCrashed } from "../pool-readopt.ts";
 import { recordOpenedPulls, watchWaitedPulls } from "../pool-wait-pulls.ts";
 import { freshAgentOnce } from "../pool-fresh-agent.ts";
-import { listingRun, readSessionIds } from "./herdr-listing.ts";
+import { readListings } from "./herdr-listing.ts";
 import { watchParked, rereadUnreadable } from "./parked-runs.ts";
 import { watchPublish } from "./publish-run.ts";
 import { watchWriters } from "./writer-runs.ts";
-import { type RunWatch, stoppedWorking, stillRunning } from "./run-state.ts";
+import { type Listed, type RunWatch, stoppedWorking, stillRunning } from "./run-state.ts";
 import { pauseRunForHold } from "./run-hold.ts";
 import { answerRunDialogs, type RunDialogs } from "./run-dialogs.ts";
 import { watchStall } from "./run-stall.ts";
@@ -36,52 +35,53 @@ import { watchStall } from "./run-stall.ts";
  * @param ctx the pool
  */
 export async function watch(ctx: PoolContext): Promise<void> {
-  const { claudeSessions, session } = ctx;
-  const agents = await readAgentsAsync(listingRun(ctx), session);
-  if (agents === null) return;
-  const status = new Map(agents.map((agent) => [agent.label, agent.status]));
-  await recordSessionIds(ctx, claudeSessions);
+  const listed = await readListings(ctx);
+  if (listed === null) return;
+  const { agents, status } = listed;
   readoptCrashed(ctx, agents);
   reseatMoved(ctx, agents);
   await watchResumedRuns(ctx, status);
   await watchAfterRuns(ctx, status);
 }
 
-async function recordSessionIds(ctx: PoolContext, claudeSessions: Map<string, string>): Promise<void> {
-  for (const [workspace, id] of await readSessionIds(ctx)) claudeSessions.set(workspace, id);
-}
-
 async function watchResumedRuns(ctx: PoolContext, status: ReadonlyMap<string, string>): Promise<void> {
   const resumed = resumeAfterRestart(ctx, status);
-  await watchRunning(ctx, status, resumed instanceof Promise ? await resumed : resumed);
+  await watchRunning(ctx, status, { resumed: resumed instanceof Promise ? await resumed : resumed, quick: false });
 }
 
 async function watchAfterRuns(ctx: PoolContext, status: ReadonlyMap<string, string>): Promise<void> {
-  watchParked(ctx, status);
+  watchParked(ctx, { status, quick: false });
   rereadUnreadable(ctx);
   const resettling = resettleRefusedPlans(ctx);
   if (resettling !== null) await resettling;
-  if (ctx.store.get().publish?.phase === "running") await watchPublish(ctx, status);
-  if ((ctx.store.get().writers ?? []).some((run) => run.phase === "running")) await watchWriters(ctx, status);
+  await watchBoardRuns(ctx, { status, quick: false });
+}
+
+/** The publish run and the new-ticket runs of `ctx`, watched on `listed`. */
+export async function watchBoardRuns(ctx: PoolContext, listed: Listed): Promise<void> {
+  if (ctx.store.get().publish?.phase === "running") await watchPublish(ctx, listed);
+  if ((ctx.store.get().writers ?? []).some((run) => run.phase === "running")) await watchWriters(ctx, listed);
 }
 
 /**
  * Each running run's status, from one listing (label -> status): record its repositories, answer a start dialog, or end it. A batch's run is
  * watched once, through its first ticket: the others have no agent of their own. A run `resumed` this pass is not ended for having no outcome, nor woken for its wait or told of a decline: the status read
- * before its resume prompt is not its answer to it, and the resume already says to re-check its waits. Every run still running is watched for sitting idle at a prompt ({@link watchIdle}, A11-279).
+ * before its resume prompt is not its answer to it, and the resume already says to re-check its waits. Every run still running is watched for sitting idle at a prompt ({@link watchIdle}, A11-279), by a pass: a quick look (`how.quick`, `quickWatch`) leaves that to it.
  * @param ctx the pool
  * @param status each running run's status, by its label, from the listing
- * @param resumed the labels of the runs resumed this pass
+ * @param how which runs were resumed this pass, and whether this is a quick look
+ * @param how.resumed the labels of the runs resumed this pass
+ * @param how.quick whether this is a quick look
  */
-async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string>, resumed: ReadonlySet<string>): Promise<void> {
+export async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string>, how: Pick<RunPass, "resumed" | "quick">): Promise<void> {
   const watched = new Set<string>();
-  for (const listed of ctx.store.get().entries.filter((e) => e.phase === "running")) await watchListedRun(ctx, { status, resumed, watched }, listed);
+  for (const listed of ctx.store.get().entries.filter((e) => e.phase === "running")) await watchListedRun(ctx, { status, ...how, watched }, listed);
   dropUnwatched(ctx.waitPolls, watched);
   dropUnwatched(ctx.pullReadAt, watched);
 }
 
-/** This pass's reads of the running runs, and the run labels it has watched. */
-type RunPass = { status: ReadonlyMap<string, string>; resumed: ReadonlySet<string>; watched: Set<string> };
+/** This pass's reads of the running runs, the run labels it has watched, and whether it is a quick look (HEY-281). */
+type RunPass = { status: ReadonlyMap<string, string>; resumed: ReadonlySet<string>; watched: Set<string>; quick: boolean };
 
 /**
  * One listed running run, taken as the queue holds it now: the panes are read without holding the loop (A11-282), so the queue moves while a run is
@@ -91,6 +91,7 @@ type RunPass = { status: ReadonlyMap<string, string>; resumed: ReadonlySet<strin
  * @param pass.status the listing's status by label
  * @param pass.resumed the runs resumed this pass
  * @param pass.watched the run labels already watched this pass
+ * @param pass.quick whether this is a quick look
  * @param listed the run as the listing held it
  */
 async function watchListedRun(ctx: PoolContext, pass: RunPass, listed: Entry): Promise<void> {
@@ -99,15 +100,16 @@ async function watchListedRun(ctx: PoolContext, pass: RunPass, listed: Entry): P
   const place = runPlace(ctx, entry);
   if (pass.watched.has(place.name)) return;
   pass.watched.add(place.name);
-  await watchOneRun(ctx, { entry, name: place.name, dir: place.dir, folder: place.folder, resumed: pass.resumed, status: pass.status });
+  await watchOneRun(ctx, { entry, name: place.name, dir: place.dir, folder: place.folder, resumed: pass.resumed, status: pass.status, quick: pass.quick });
 }
 
 /**
- * One running run's watch, past its listing and dialog checks: its repositories and opened pulls, any hold on it, its dialogs, and how it ends.
+ * One running run's watch, past its listing and dialog checks: its repositories and opened pulls, any hold on it, its dialogs, and how it ends. A quick look leaves a run not yet seen up to its start and the pass.
  * @param ctx the pool
  * @param run the run as the queue holds it, with this pass's reads
  */
 async function watchOneRun(ctx: PoolContext, run: RunWatch): Promise<void> {
+  if (run.quick && ctx.startedHere.has(run.name)) return;
   const seen = run.status.get(run.name);
   if (seen === undefined || seen === "unknown") return endMissingRun(ctx, run, seen);
   await recordRunRepos(ctx, run, seen);
@@ -125,7 +127,7 @@ async function watchOneRun(ctx: PoolContext, run: RunWatch): Promise<void> {
  * @param seen the listing's status, or undefined when the listing lacks it
  */
 function endMissingRun(ctx: PoolContext, run: RunWatch, seen: string | undefined): void {
-  if (missedAgain(ctx, run.name)) end(ctx, run.entry, { kind: "crashed", reason: seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace" });
+  if ((run.quick ? missedByLook : missedAgain)(ctx, run.name)) end(ctx, run.entry, { kind: "crashed", reason: seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace" });
 }
 
 /**
@@ -151,7 +153,8 @@ type RunSettle = { run: RunWatch; seen: string; current: Entry; outOfAllowance: 
 
 /**
  * How a running run's watch ends once its dialogs are answered: its work is observed, and it is settled on its outcome file, or ended and woken as its
- * status says. An idle run out of allowance has not stopped without an outcome, and is not resumed: the allowance is what it waits for (A11-434).
+ * status says. An idle run out of allowance has not stopped without an outcome, and is not resumed: the allowance is what it waits for (A11-434). A quick look settles an
+ * outcome and no more: prompting the run, and ending it for what it has not written, are a pass's to do (HEY-281).
  * @param ctx the pool
  * @param finish the run's watch and what its dialogs read
  * @param finish.run the run as the queue holds it
@@ -164,7 +167,7 @@ async function finishRunWatch(ctx: PoolContext, finish: RunFinish): Promise<void
   const latest = () => ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key) ?? run.entry;
   const current = observeRunWork(ctx, { run, seen, dialogs });
   if (stoppedWorking(seen) && outcomeWritten(run.dir)) return settleRunOutcome(ctx, { run, seen, current, outOfAllowance });
-  if (outOfAllowance) return;
+  if (outOfAllowance || run.quick) return;
   const justTold = await retellDeclined(ctx, current, runPlace(ctx, run.entry), seen);
   if (!stillRunning(ctx, run.entry.ticket.key)) return;
   if (seen === "working") await watchStall(ctx, latest(), seen);
@@ -187,7 +190,7 @@ async function settleRunOutcome(ctx: PoolContext, after: RunSettle): Promise<voi
   const latest = () => ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key) ?? run.entry;
   settle(ctx, current, parseOutcome(readFileSync(join(run.dir, OUTCOME_FILE), "utf8"), { talk: current.talk === true }));
   if (!sameRun(ctx, current) || isRoundBeingChecked(ctx, current)) return;
-  if (run.resumed.has(run.name) || outOfAllowance) return;
+  if (run.quick || run.resumed.has(run.name) || outOfAllowance) return;
   if (!ctx.attachRetries.has(run.name) && !ctx.writeRetries.has(run.name)) await watchStall(ctx, current, seen);
   watchWaitedPulls(ctx, latest(), seen);
   await retellDeclined(ctx, latest(), runPlace(ctx, run.entry), seen);

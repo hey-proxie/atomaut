@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRunning } from "../lib/stop-child.ts";
@@ -133,7 +133,8 @@ async function writerStartedBy(instance: Throwaway): Promise<number> {
 }
 
 /**
- * Puts in place a stand-in `systemctl` that, on the tick's next call, starts in the background a writer that waits for `stopped` and then writes into the state folder, and records the writer's pid in the file it answers.
+ * Puts in place a stand-in `herdr` that, on the tick's next call, starts in the background a writer that waits for `stopped` and then writes into the state folder, and records the writer's pid in the file it answers.
+ * It then answers as the stand-in it replaces. It is herdr's because every pass asks herdr on every host, and the service manager only on Linux.
  * The writer polls for at most a minute, so a run that fails here leaves it behind for no longer than that.
  * It holds none of the stand-in's output, so the tick's call returns at once.
  * The stand-in is renamed into place, not written over, since the tick may be running the one it replaces.
@@ -142,9 +143,10 @@ async function writerStartedBy(instance: Throwaway): Promise<number> {
 function placeLateWriter(dir: string): string {
   const [script, pidFile, stopped, late] = [join(dir, "late-writer.sh"), join(dir, "late-writer.pid"), join(dir, "stopped"), join(dir, "state", "late-writer", "wrote")];
   writeFileSync(script, `i=0\nwhile [ ! -e '${stopped}' ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done\nmkdir -p '${dirname(late)}' && echo late > '${late}'\n`);
-  const standIn = join(dir, "systemctl.next");
-  writeFileSync(standIn, `#!/bin/sh\n[ -e '${pidFile}' ] || { sh '${script}' < /dev/null > /dev/null 2>&1 & echo $! > '${pidFile}.next' && mv '${pidFile}.next' '${pidFile}'; }\nexit 0\n`, { mode: 0o755 });
-  renameSync(standIn, join(dir, "stub", "systemctl"));
+  const [herdr, asked, standIn] = [join(dir, "stub", "herdr"), join(dir, "stub", "herdr.asked"), join(dir, "herdr.next")];
+  copyFileSync(herdr, asked);
+  writeFileSync(standIn, `#!/bin/sh\n[ -e '${pidFile}' ] || { sh '${script}' < /dev/null > /dev/null 2>&1 & echo $! > '${pidFile}.next' && mv '${pidFile}.next' '${pidFile}'; }\nexec '${asked}' "$@"\n`, { mode: 0o755 });
+  renameSync(standIn, herdr);
   return pidFile;
 }
 

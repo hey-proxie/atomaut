@@ -20,7 +20,7 @@ import { readPaneTail } from "./pool-pane-read.ts";
 import { type PaneInput, typeIntoPane } from "./pool-pane-input.ts";
 import { close } from "./pool-settle.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
-import { tick, watchFeedback } from "./pool-watch.ts";
+import { tick, quickWatch, watchFeedback } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";
@@ -64,6 +64,7 @@ export { ticketDir, ticketFolder } from "./ticket-paths.ts";
 export function createPool(store: QueueStore, deps: PoolDeps) {
   const ctx = newPoolContext(store, deps);
   ctx.wake.run = () => queueMicrotask(() => wakePass(ctx));
+  ctx.looks.fit({ pass: ctx.tickState, look: () => quickWatch(ctx), runPass: () => wakePass(ctx), log });
   return {
     tick: () => tick(ctx),
     stop: (key: string) => stop(ctx, key),
@@ -81,7 +82,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     holdStart: (key: string) => holdStart(ctx, key),
     reconcile: () => reconcile(ctx),
     keepRunsCapped: () => keepRunsCapped(ctx),
-    ensureSession: () => ensureSession(ctx),
+    ensureSession: () => ensureSessionAndListen(ctx),
     refreshTracker: () => refreshTracker(ctx),
     watchFeedback: () => restackThenWatch(ctx),
     keptWatchDone: () => ctx.keptSweep.settled(),
@@ -111,9 +112,18 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     tellRun: (unit: string, text: string) => tellRun(ctx, unit, text),
     noteCommandStopped: (unit: string, body: CommandStoppedBody) => noteCommandStopped(ctx, unit, body),
     figures: () => poolFigures(ctx),
-    endStarts: () => noteStopping(ctx),
+    endStarts: () => {
+      ctx.looks.stop();
+      noteStopping(ctx);
+    },
     settleCloses: (limitMs: number) => closesSettledWithin(ctx, limitMs),
   };
+}
+
+/** The session's server answers ({@link ensureSession}), and from then its events are heard (HEY-281). `ctx` is the pool. */
+async function ensureSessionAndListen(ctx: PoolContext): Promise<void> {
+  await ensureSession(ctx);
+  ctx.looks.listen(() => ctx.wake.run());
 }
 
 /**

@@ -44,6 +44,7 @@ async function passUntilQuiet(ctx: PoolContext): Promise<void> {
     } while (pass.again);
   } finally {
     pass.busy = false;
+    ctx.looks.passEnded();
   }
 }
 

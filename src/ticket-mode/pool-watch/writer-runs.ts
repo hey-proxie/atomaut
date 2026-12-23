@@ -1,7 +1,7 @@
 /** The new-ticket runs' watch: a run ends on its outcome, waits for the person, or is overdue, and a finished one is handed on. */
 // @ts-check
 
-import { missedAgain, update, writerPlace } from "../pool-state.ts";
+import { missedAgain, missedByLook, update, writerPlace } from "../pool-state.ts";
 import { type RunPlace } from "../pool-paths.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE, WAITING_FILE } from "../worker-files.ts";
@@ -14,7 +14,7 @@ import { isCheckRun, MIGRATION_LIMIT_MS, VERIFIER_LIMIT_MS } from "../after-merg
 import { observeWriter, writerResumed, writerWaiting } from "../queue.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { dialogAnswered } from "./run-dialogs.ts";
-import { stoppedWorking } from "./run-state.ts";
+import { type Listed, stoppedWorking } from "./run-state.ts";
 
 const HOUR_MS = 60 * 60_000;
 
@@ -42,10 +42,10 @@ const WAITING_LINE = "Its agent is waiting for you in its terminal.";
  * different: when its agent ends its turn with no outcome, the run is Waiting for the person, who answers in its terminal. It keeps its workspace, its
  * pane and its slot, and resumes when its agent works again. It fails only when its agent exits, or when nobody answers for too long (A11-129).
  * @param ctx the pool
- * @param status each running run's status, by its label, from the listing
+ * @param listing the status listing of this pass or look
  */
-export async function watchWriters(ctx: PoolContext, status: ReadonlyMap<string, string>): Promise<void> {
-  for (const listed of ctx.store.get().writers ?? []) await watchOneWriter(ctx, listed, status);
+export async function watchWriters(ctx: PoolContext, listing: Listed): Promise<void> {
+  for (const listed of ctx.store.get().writers ?? []) await watchOneWriter(ctx, listed, listing);
 }
 
 /**
@@ -53,29 +53,34 @@ export async function watchWriters(ctx: PoolContext, status: ReadonlyMap<string,
  * ends, and a working run is observed as resumed while the others end on their outcome, wait for the person, or end with no outcome. A run whose outcome is being acted on is left alone: the board is filing its tickets (HEY-285).
  * @param ctx the pool
  * @param listed the run as the listing held it
- * @param status the listing's status by label
+ * @param read the pass's or the quick look's reading
+ * @param read.status the listing's status by label
+ * @param read.quick whether this is a quick look, which leaves a run not seen up alone and ends none for something missing (HEY-281)
  */
-async function watchOneWriter(ctx: PoolContext, listed: WriterRun, status: ReadonlyMap<string, string>): Promise<void> {
+async function watchOneWriter(ctx: PoolContext, listed: WriterRun, { status, quick }: Listed): Promise<void> {
   const run = ctx.store.get().writers?.find((w) => w.id === listed.id);
   if (run?.phase !== "running" || ctx.finishing.has(run.id)) return;
   const place = writerPlace(ctx, run);
-  const overdue = writerOverdue(run, ctx.now());
+  if (quick && ctx.startedHere.has(place.name)) return;
+  const overdue = quick ? null : writerOverdue(run, ctx.now());
   if (overdue !== null) return endWriter(ctx, run, overdue);
   const seen = status.get(place.name);
-  if (seen === undefined || seen === "unknown") return endIfWriterMissed(ctx, run, seen);
+  if (seen === undefined || seen === "unknown") return endIfWriterMissed(ctx, run, { seen, quick });
   if (await dialogAnswered(ctx, place, seen)) return;
-  await settleWriterEnd(ctx, run, seen);
+  await settleWriterEnd(ctx, run, { seen, quick });
 }
 
 /**
  * A new-ticket run whose status the listing lacks: its agent exited, and a run missed again is ended.
  * @param ctx the pool
  * @param run the run as the queue holds it
- * @param seen the listing's status, or undefined when the listing lacks it
+ * @param read the listing's reading of the run
+ * @param read.seen its status, or undefined when the listing lacks it
+ * @param read.quick whether a quick look read it
  */
-function endIfWriterMissed(ctx: PoolContext, run: WriterRun, seen: string | undefined): void {
+function endIfWriterMissed(ctx: PoolContext, run: WriterRun, { seen, quick }: Readonly<{ seen: string | undefined; quick: boolean }>): void {
   const { name } = writerPlace(ctx, run);
-  if (missedAgain(ctx, name)) endWriter(ctx, run, `its agent exited: ${seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace"}`);
+  if ((quick ? missedByLook : missedAgain)(ctx, name)) endWriter(ctx, run, `its agent exited: ${seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace"}`);
 }
 
 /**
@@ -83,9 +88,11 @@ function endIfWriterMissed(ctx: PoolContext, run: WriterRun, seen: string | unde
  * a grill run waits for the person, and a run that stopped with no outcome ends.
  * @param ctx the pool
  * @param run the run as the queue holds it
- * @param seen the pane's status as it was read
+ * @param read the reading of the run's pane
+ * @param read.seen its status
+ * @param read.quick whether a quick look read it, which ends no run for a missing outcome
  */
-async function settleWriterEnd(ctx: PoolContext, run: WriterRun, seen: string): Promise<void> {
+async function settleWriterEnd(ctx: PoolContext, run: WriterRun, { seen, quick }: Readonly<{ seen: string; quick: boolean }>): Promise<void> {
   const place = writerPlace(ctx, run);
   if (seen === "working") {
     update(ctx, (queue) => writerResumed(observeWriter(queue, run.id), run.id, ctx.now()));
@@ -93,7 +100,7 @@ async function settleWriterEnd(ctx: PoolContext, run: WriterRun, seen: string): 
   }
   if (stoppedWorking(seen) && existsSync(join(place.dir, OUTCOME_FILE))) return finishWriterOutcome(ctx, run, place);
   if (run.mode === "grill" && stoppedWorking(seen)) update(ctx, (queue) => writerWaiting(queue, run.id, questionOnFile(place.dir), ctx.now()));
-  if (stoppedWithoutOutcome(run, seen)) endWriter(ctx, run, "it stopped without writing an outcome");
+  if (!quick && stoppedWithoutOutcome(run, seen)) endWriter(ctx, run, "it stopped without writing an outcome");
 }
 
 /**

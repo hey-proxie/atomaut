@@ -22,7 +22,10 @@ export const finishedNow = (ctx: PoolContext, entry: Entry): Entry | undefined =
 };
 
 /** One running run as the queue holds it, with this pass's reads. */
-export type RunWatch = { entry: Entry; name: string; dir: string; folder: string; resumed: ReadonlySet<string>; status: ReadonlyMap<string, string> };
+export type RunWatch = { entry: Entry; name: string; dir: string; folder: string; resumed: ReadonlySet<string>; status: ReadonlyMap<string, string>; quick: boolean };
+
+/** The listing's status by label, and whether a quick look took it (HEY-281). */
+export type Listed = { status: ReadonlyMap<string, string>; quick: boolean };
 
 /**
  * Whether the run's agent has stopped working: its pane reads idle, or it reads done. PURE.

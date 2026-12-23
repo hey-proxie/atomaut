@@ -16,7 +16,9 @@ import { type ReviewerState, reviewerStateOf, startsReviewers } from "./concern-
 import type { Publisher } from "../plugins/contracts/publisher.ts";
 import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
-import { log } from "./pool-state.ts";
+import { log, type Miss } from "./pool-state.ts";
+import { type Looks, looksOf } from "./herdr-events/looks.ts";
+import type { HerdrEvents } from "./herdr-events/subscription.ts";
 import type { AutoUpdateSeams } from "./auto-update-watch/reads.ts";
 import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { HostView } from "./host-pressure/admission.ts";
@@ -76,6 +78,8 @@ export type PoolDeps = Readonly<{
   herdr?: Herdr;
   /** `agent start`; when absent it is `herdr` itself if that was given, so a test that injects one injects both. */
   herdrAsync?: HerdrAsync;
+  /** herdr's events, which hint the pool to look at its runs (HEY-281). Absent, the session's socket is subscribed to, unless the pool was given a herdr of its own: then none is. */
+  herdrEvents?: HerdrEvents;
   /** The host file the worker's `ticket:worktree` reads; `$ATOMAUT_HOST` when absent. */
   hostFile?: string;
   /** Whether the run's host file can be read, asked before each start (HEY-258); the instance passes the machine's. Absent: no check, as in the tests whose host file does not exist. */
@@ -204,6 +208,8 @@ export type PoolContext = Readonly<{
   herdrCall: HerdrAsync;
   /** The listing that says whether the session's server is up (`ensureSession`): asked directly, outside the board's client and its breaker (A11-436). */
   herdrProbe: HerdrAsync;
+  /** The quick looks herdr's events cause, and what they remember (HEY-281). */
+  looks: Looks;
   wait: (ms: number) => Promise<void>;
   now: () => number;
   /** The board's calls to Linear and GitHub, as they went (A11-399). */
@@ -219,7 +225,7 @@ export type PoolContext = Readonly<{
   hostFile: string | undefined;
   stallMs: number;
   session: { session: string };
-  misses: Map<string, number>;
+  misses: Map<string, Miss>;
   answered: Map<string, number>;
   startedHere: Set<string>;
   attaching: Set<string>;
@@ -367,7 +373,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const gate = createGate(settings.preflight, deps.preflight ?? shellPreflight, now);
   const stallMs = settings.stallMinutes * 60_000;
   const session = { session: settings.herdrSession };
-  const misses = new Map<string, number>();
+  const misses = new Map<string, Miss>();
   const answered = new Map<string, number>();
   const startedHere = new Set<string>();
   const attaching = new Set<string>();
@@ -389,7 +395,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   const claudeSessions = new Map<string, string>();
   const finishing = new Set<string>();
   return {
-    store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
+    looks: looksOf(deps, log), store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
     startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
     reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(), fit: newFitState(), waitReading: new Set<string>(), restart: new FirstPass(),
     reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
