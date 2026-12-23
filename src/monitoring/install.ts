@@ -156,7 +156,7 @@ interface Prepared {
 function checkBeforeInstalling(options: Options, place: Place, seams: Seams): Prepared {
   if (!seams.readsWholeJournal()) throw new Error("this user does not read the whole journal: add it to the `adm` or `systemd-journal` group, log in again, and rerun");
   const tunnel = options.tunnelTo === null ? null : prepareStoreTunnel({ target: options.tunnelTo, hostKey: options.hostKey }, place, seams);
-  const lines = options.tunnelKey === null ? [] : shipperLines({ dir: place.dir, tunnelKey: options.tunnelKey, hostKeyFile: place.hostKeyFile });
+  const lines = options.tunnelKey === null ? [] : shipperLines({ dir: place.dir, tunnelKey: options.tunnelKey, sshDir: place.sshDir, hostKeyFile: place.hostKeyFile }, seams);
   return { tunnel, lines };
 }
 

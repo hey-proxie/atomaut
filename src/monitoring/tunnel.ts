@@ -46,19 +46,40 @@ export function installReleaseScript(dir: string): void {
 export interface ShipperLines {
   dir: string;
   tunnelKey: string;
+  /** This user's `.ssh` folder, whose `authorized_keys` is read and never written. */
+  sshDir: string;
   /** Where this host's own ed25519 host key is. */
   hostKeyFile: string;
 }
 
-/** What the person who owns the shipping host is to paste there, and then run on the store: the line that holds `tunnelKey` to the script in `dir`, and the command with the key of `hostKeyFile`. */
-export function shipperLines({ dir, tunnelKey, hostKeyFile }: ShipperLines): string[] {
+/**
+ * What the person who owns the shipping host is to paste there, and then run on the store: the line that holds `tunnelKey` to the script in `dir`, with the `from=` found in `sshDir` or
+ * through `seams`, and the command with the key of `hostKeyFile`.
+ */
+export function shipperLines({ dir, tunnelKey, sshDir, hostKeyFile }: ShipperLines, seams: TunnelSeams): string[] {
   const hostKey = publicKey(withoutComment(readFileSync(hostKeyFile, "utf8")), hostKeyFile);
   return [
     "Add this line to ~/.ssh/authorized_keys on this host, in place of any line that holds the same key (sshd takes the first):",
-    authorizedKeysLine(dir, tunnelKey),
+    authorizedKeysLine({ dir, key: tunnelKey, from: heldFrom(sshDir, tunnelKey) ?? ownNetwork(seams) }),
     "Then on the store:",
     `${INSTALL} --role=store --tunnel-to=${userInfo().username}@<this host's address> --host-key="${hostKey}"`,
   ];
+}
+
+/** The `from=` of the line of `authorized_keys` in `sshDir` that already holds `key`, so that replacing it loosens nothing; `null` when there is none. */
+function heldFrom(sshDir: string, key: string): string | null {
+  const file = join(sshDir, "authorized_keys");
+  const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
+  const held = lines.find((line) => !line.startsWith("#") && line.split(/\s+/).includes(key.split(" ")[1] ?? ""));
+  return /(?:^|,)from="([A-Za-z0-9.:/*?!_,-]+)"/i.exec(held ?? "")?.[1] ?? null;
+}
+
+/** This host's own /24 on the interface of its default route, which the store that searches for it is on: a `from=` that holds when either address changes. `seams` asks `ip`. */
+function ownNetwork(seams: TunnelSeams): string {
+  const link = / dev (\S+)/.exec(seams.output("ip", ["-4", "route", "show", "default"]))?.[1];
+  const address = link === undefined ? null : / inet (\d+\.\d+\.\d+)\.\d+\//.exec(seams.output("ip", ["-4", "-o", "addr", "show", "dev", link, "scope", "global"]));
+  if (!address) throw new Error("this host's network cannot be told from its default route, so the key's line would have no from=");
+  return `${address[1]}.0/24`;
 }
 
 /** The type and the key of a `.pub` `line` this host's own tools wrote, whose comment may be anything. */
@@ -72,11 +93,18 @@ export function publicKey(value: string, option: string): string {
   return value.split(" ").slice(0, 2).join(" ");
 }
 
-/** The `authorized_keys` line that holds `key` to the two `ports` and to the release script in `dir`. */
-export function authorizedKeysLine(dir: string, key: string, ports: { logs: number; metrics: number } = INGEST_PORTS): string {
+export interface KeyHolder {
+  dir: string;
+  key: string;
+  /** Where a login with the key may come from, as `authorized_keys` words it. */
+  from: string;
+}
+
+/** The `authorized_keys` line that holds `key`, used from `from`, to the two `ports` and to the release script in `dir`. */
+export function authorizedKeysLine({ dir, key, from }: KeyHolder, ports: { logs: number; metrics: number } = INGEST_PORTS): string {
   if (/[\s"'\\$`]/.test(dir)) throw new Error(`${dir} cannot be written into an authorized_keys command: it holds a space or a quote`);
   const listens = [ports.logs, ports.metrics].map((port) => `permitlisten="127.0.0.1:${port}"`).join(",");
-  return `restrict,port-forwarding,${listens},permitopen="${NOWHERE}",command="${join(dir, RELEASE_SCRIPT)}" ${key} ${KEY_COMMENT}`;
+  return `restrict,port-forwarding,${listens},permitopen="${NOWHERE}",from="${from}",command="${join(dir, RELEASE_SCRIPT)}" ${key} ${KEY_COMMENT}`;
 }
 
 export interface StoreTunnel {

@@ -1,13 +1,20 @@
 #!/bin/sh
 # Installed on a shipping host by src/monitoring/install.ts, as the forced command of the monitoring tunnel's key. Its holder chooses between two fixed actions and nothing else:
 #   hold  the tunnel's own session: it records the sshd process that holds the forwarded ports, and lasts as long as it.
-#   any other command: it ends the sessions recorded before. One that went silent (a changed address) keeps the ports, and the next tunnel is refused them.
+#   any other command (its text is compared with `hold` and never run): it ends the sessions recorded before. One that went silent (a changed address) keeps the ports, and the next tunnel is refused them.
 # A record, not the listening socket, says which process it is: after it has changed user, an sshd process does not let its own user see its sockets.
 sessions="$(dirname "$0")/tunnel-sessions"
 
 name_of() { cat "/proc/$1/comm" 2>/dev/null; }
 # When the process started, so that a record never ends a later process that has its number.
 started() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f20; }
+owner_of() { awk '/^Uid:/ { print $2 }' "/proc/$1/status" 2>/dev/null; }
+
+# Whether the process of the record `$1` is still the one recorded, this user's and an sshd: nothing else is ever ended.
+is_recorded_session() {
+  case $(name_of "${1##*/}") in sshd*) ;; *) return 1 ;; esac
+  [ "$(owner_of "${1##*/}")" = "$(id -u)" ] && [ "$(started "${1##*/}")" = "$(cat "$1")" ]
+}
 
 sshd_above() {
   pid=$$
@@ -29,10 +36,7 @@ fi
 
 for record in "$sessions"/*; do
   [ -f "$record" ] || continue
-  pid=${record##*/}
-  case $(name_of "$pid") in
-    sshd*) [ "$(started "$pid")" = "$(cat "$record")" ] && kill -9 "$pid" 2>/dev/null ;;
-  esac
+  is_recorded_session "$record" && kill -9 "${record##*/}" 2>/dev/null
   rm -f "${record:?}"
 done
 echo atomaut-monitoring:hold

@@ -59,7 +59,7 @@ interface World {
 }
 
 /** A store's tunnel folder and a shipper on 127.0.0.2 that accepts its key with the line `authorizedKeys` makes. */
-async function world(authorizedKeys: (dir: string, key: string, ports: Ports) => string = authorizedKeysLine): Promise<World> {
+async function world(authorizedKeys: (dir: string, key: string, ports: Ports) => string = lineFor): Promise<World> {
   const store = tmpDirForFile("tunnel-store-");
   const dir = tmpDirForFile("tunnel-shipper-");
   const ports = { logs: await freePort(), metrics: await freePort() };
@@ -73,6 +73,11 @@ async function world(authorizedKeys: (dir: string, key: string, ports: Ports) =>
   writeFileSync(join(store, "tunnel.known_hosts"), `agents ${hostPublicKey}\n`);
   writeFileSync(join(store, "tunnel.sh"), tunnelScript({ network: "127.0.0", ports, receive }));
   return { store, shipper: { dir, sshd, hostPublicKey }, ports, receive };
+}
+
+/** The installer's line for `key`, the script in `dir` and `ports`, from the loopback network the tests log in from. */
+function lineFor(dir: string, key: string, ports: Ports): string {
+  return authorizedKeysLine({ dir, key, from: "127.0.0.0/24" }, ports);
 }
 
 function freePort(): Promise<number> {
@@ -222,7 +227,7 @@ describe("the monitoring tunnel", () => {
   };
   for (const [which, older] of Object.entries(OLDER_LINES)) {
     test(`a shipper whose line still ${which} gets a tunnel with no session`, { skip, timeout: 120 * SECOND_MS }, async () => {
-      const made = await world((dir, key, ports) => older(authorizedKeysLine(dir, key, ports)));
+      const made = await world((dir, key, ports) => older(lineFor(dir, key, ports)));
       await startSshd(made.shipper.dir, made.shipper.sshd);
       const lines = door(made.receive.logs);
       supervise(made.store, RETRY_MS);
@@ -240,6 +245,9 @@ describe("the monitoring tunnel", () => {
     const ran = spawnSync("ssh", login("tunnel", `touch ${marker}`), { encoding: "utf8" });
     assert.equal(ran.status, 0, ran.stderr);
     assert.ok(!existsSync(marker), "the forced command ran in its place");
+    const afterHold = spawnSync("ssh", login("tunnel", `hold; touch ${marker}`), { encoding: "utf8", timeout: 30 * SECOND_MS });
+    assert.equal(afterHold.stdout, "atomaut-monitoring:hold\n", "only the exact word holds: anything else releases");
+    assert.ok(!existsSync(marker), "and none of its text is run");
 
     const other = spawnSync("ssh", login("-N", "-o", "ExitOnForwardFailure=yes", "-R", `127.0.0.1:${await freePort()}:127.0.0.1:1`, "tunnel"), { encoding: "utf8", timeout: 30 * SECOND_MS });
     assert.match(other.stderr, /remote port forwarding failed/);
@@ -254,6 +262,14 @@ describe("the monitoring tunnel", () => {
     await answers("127.0.0.1", local);
     await eventually("the local forward is refused", () => refusal.includes("administratively prohibited"));
     await refusesSocket(made.store, login);
+  });
+
+  test("a login from outside the line's from= is refused", { skip, timeout: 120 * SECOND_MS }, async () => {
+    const made = await world((dir, key, ports) => authorizedKeysLine({ dir, key, from: "10.255.255.0/24" }, ports));
+    await startSshd(made.shipper.dir, made.shipper.sshd);
+    const refused = spawnSync("ssh", ["-F", join(made.store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(made.store, "tunnel.known_hosts")}`, "tunnel", "release"], { encoding: "utf8" });
+    assert.equal(refused.status, 255);
+    assert.match(refused.stderr, /Permission denied/);
   });
 
   test("the release ends the recorded sshd only: not another program, and not a later process with the number", { skip }, async () => {
@@ -280,5 +296,13 @@ describe("the monitoring tunnel", () => {
     await sleep(200);
     assert.deepEqual([laterWithTheNumber.exitCode, laterWithTheNumber.signalCode, otherProgram.exitCode, otherProgram.signalCode], [null, null, null, null]);
     assert.deepEqual(readdirSync(sessions), []);
+
+    const anotherUsers = running(standIn, startedAt);
+    const bin = join(made.shipper.dir, "bin");
+    execFileSync("mkdir", ["-p", bin]);
+    writeFileSync(join(bin, "id"), "#!/bin/sh\necho 4242\n", { mode: 0o755 });
+    execFileSync("sh", [join(made.shipper.dir, "release-tunnel.sh")], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    await sleep(200);
+    assert.deepEqual([anotherUsers.exitCode, anotherUsers.signalCode], [null, null], "the script's user is not the process's");
   });
 });
