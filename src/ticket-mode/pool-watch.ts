@@ -50,7 +50,7 @@ import { type Noted, recordDecisionVerdict } from "./queue/queue-decision-verdic
 import { holdStarts, observeWriter, releaseStarts, writerResumed, writerWaiting } from "./queue.ts";
 import { openPulls, type PullHead } from "./board-view/view-types-and-filters.ts";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
-import { reviewerLines } from "./pool-reviewers.ts";
+import { hintedReviewerLines, reviewerLines } from "./pool-reviewers.ts";
 import { prepareStandoff } from "./pool-deciding.ts";
 import { startStandoffRound } from "./pool-standoff.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -292,7 +292,7 @@ async function recordFeedbackHeads(pass: ReadRunPass, first: Entry): Promise<Fee
   const afterHeads = await recordRead(pass.ctx, first, readable);
   if (afterHeads === undefined) return undefined;
   pass.recorded.push(afterHeads.ticket.key);
-  const afterGate = await answerReadPulls(pass.ctx, afterHeads, open);
+  const afterGate = await answerReadPulls(pass, afterHeads, open);
   if (afterGate === undefined) return undefined;
   return { entry: afterGate, readable, open };
 }
@@ -307,7 +307,8 @@ type FeedbackRead = Readonly<{ entry: Entry; readable: readonly { url: string; r
  */
 async function pastChecks(pass: ReadRunPass, read: FeedbackRead): Promise<CheckedRun | undefined> {
   if (!resumesOnConflict(read.entry)) return await mergeBaseForUnwatched(pass, read);
-  const checks = await answerChecks(pass.ctx, read.entry, read.open, pass.foreign);
+  const open = pass.scope === null ? read.open : read.open.map((pull) => ({ ...pull, hinted: true }));
+  const checks = await answerChecks(pass.ctx, read.entry, open, pass.foreign);
   const afterChecks = finishedNow(pass.ctx, read.entry);
   if (afterChecks === undefined) {
     keepPassRecord(pass.ctx, read.entry, { checks });
@@ -336,13 +337,20 @@ type CheckedRun = Readonly<{ entry: Entry; readable: readonly { url: string; rea
  */
 async function pastQueueAndReviewer(pass: ReadRunPass, checked: CheckedRun): Promise<ReviewedRun | undefined> {
   const removals = await answerQueue(pass.ctx, checked.entry, checked.open);
-  const reviewer = isWatched(checked.entry) ? await reviewerLines(pass.ctx, checked.entry, openPulls(checked.entry).map((pr) => pr.url)) : [];
+  const reviewer = await reviewerWord(pass, checked.entry);
   const afterReviewer = finishedNow(pass.ctx, checked.entry);
   if (afterReviewer === undefined) {
     keepPassRecord(pass.ctx, checked.entry, { checks: checked.checks, removals });
     return undefined;
   }
   return { entry: afterReviewer, readable: checked.readable, open: checked.open, checks: checked.checks, removals, reviewer };
+}
+
+/** What the reviewer asks of the run `entry`, when the board of `ctx` watches it: a pass of one repository (a `scope`) reads its word alone. */
+async function reviewerWord({ ctx, scope }: ReadRunPass, entry: Entry): Promise<readonly string[]> {
+  if (!isWatched(entry)) return [];
+  const urls = openPulls(entry).map(({ url }) => url);
+  return scope === null ? await reviewerLines(ctx, entry, urls) : await hintedReviewerLines(ctx, urls);
 }
 
 /** A finished run's reads as the pass answered its merge queue and its reviewer: the run as the queue holds it, its readable and open pull requests, and the three answers. */
@@ -1231,13 +1239,13 @@ function flagRecorded(ctx: PoolContext, keys: readonly string[], ended: Readonly
 }
 
 /**
- * What the watch does about a finished run's open pull requests once it has recorded what it read: a conflict that was resolved is forgotten, and the rerun of a cancelled gate is asked for.
+ * What the watch does about a finished run's open pull requests once it has recorded what it read: a conflict that was resolved is forgotten, and the rerun of a cancelled gate is asked for, by the full watch alone, whose `scope` is null: a refused rerun is counted by watch. `ctx` is the pool, `entry` the run and `open` its open pull requests.
  */
-async function answerReadPulls(ctx: PoolContext, entry: Entry, open: readonly { url: string; read: PullFeedback }[]): Promise<Entry | undefined> {
+async function answerReadPulls({ ctx, scope }: ReadRunPass, entry: Entry, open: readonly { url: string; read: PullFeedback }[]): Promise<Entry | undefined> {
   clearResolvedConflict(ctx, entry, open);
   // An approved, armed pull request that sits BLOCKED behind a cancelled duplicate run of its required check has the run rerun, once for the head (A11-342): no worker is asked, and the run's log says so. A run a person stopped, one the tracker settled and one that
   // ended with nothing more to do are left alone, as the base merge leaves them (`mergesBase`).
-  if (mergesBase(entry) && !(await rerunCancelledGates(ctx, entry, open))) return undefined;
+  if (scope === null && mergesBase(entry) && !(await rerunCancelledGates(ctx, entry, open))) return undefined;
   return finishedNow(ctx, entry);
 }
 

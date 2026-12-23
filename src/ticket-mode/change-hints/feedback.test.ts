@@ -92,6 +92,18 @@ test("HEY-287: a repository's watch reads the person's holds of that repository 
   assert.ok(read.includes(elsewhere), "which the full watch reads");
 });
 
+test("HEY-287: a requested change of the reviewer starts a round, with no look at the reviewer, whose attempts are counted by look", async () => {
+  const board = await finishedRuns([{ repo: REPO }]);
+  await settledHint(board, 1);
+  const [ref] = board.reviewer.started;
+  board.reviewer.wrote(ref, null);
+  await settledHint(board, 1);
+  assert.deepEqual(board.reviewer.reprompted, []);
+  board.review(1, "CHANGES_REQUESTED");
+  await settledHint(board, 1);
+  assert.match(board.entry(1).feedback ?? "", /requested changes/);
+});
+
 test("HEY-287: hinted reads of an unreadable pull request do not count toward its signal", async () => {
   const board = await finishedRuns([{ repo: REPO }]);
   board.unreadable();

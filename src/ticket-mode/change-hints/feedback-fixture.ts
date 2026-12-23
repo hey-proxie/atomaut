@@ -7,7 +7,7 @@ import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { readsSettled, wokenPassFinished } from "../pool-settled-fixture.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { loadReviewerGate } from "../reviewer-port.ts";
+import { loadReviewerGate, reviewerLogin } from "../reviewer-port.ts";
 import { settled, T0 } from "./fixture.ts";
 
 export { T0 };
@@ -49,7 +49,7 @@ export async function finishedRuns(given: readonly RunGiven[]) {
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer });
-  return { pool, host, stateDir: fixture.settings.stateDir, ...reading(host, urls), ...changing(host, urls), entry: (n: number) => fixture.entry(`NBF-${n}`) };
+  return { pool, host, reviewer, stateDir: fixture.settings.stateDir, ...reading(host, urls), ...changing(host, urls), entry: (n: number) => fixture.entry(`NBF-${n}`) };
 }
 
 /**
@@ -107,6 +107,7 @@ function reading(host: Host, urls: readonly Readonly<Record<string, string>>[]) 
 function changing(host: Host, urls: readonly Readonly<Record<string, string>>[]) {
   const pull = (number: number, repo?: string) => host.pullAt(repo === undefined ? Object.values(urls[number - 1])[0] : urls[number - 1][repo])!;
   return {
+    review: (number: number, state: "CHANGES_REQUESTED"): void => void (pull(number).reviews = [{ author: reviewerLogin(), state, commit: pull(number).head, at: T0 + 1000 }]),
     comment: (number: number): void => void (pull(number).feedback = { feedbackAt: T0 + 1000, authors: ["a-person"] }),
     fail: (number: number, repo?: string): void => void (pull(number, repo).feedback = { failing: ["gate"], failures: [{ name: "gate", detailsUrl: null }] }),
     unreadable: (): void => answerReadsWith(host, async () => null),
