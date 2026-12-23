@@ -57,6 +57,7 @@ import { rows } from "./plugins/rows.ts";
 import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, startedByEnable, textOf, TOOL_FOLDERS, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./host-units/keep-previous.ts";
 import { restartStaleLongRunning, type RestartDeps } from "./host-units/long-running-restart.ts";
+import { startAfresh } from "./host-units/forget-failures.ts";
 import { removeUnaskedUnits } from "./host-units/unit-removal.ts";
 import { installUnitNode, runnable, unitNodePaths } from "./host-units/unit-node.ts";
 import { unitNodeBinaries } from "./node-strips-types.ts";
@@ -573,7 +574,7 @@ function reloadAndStart(writes: UnitWrites, units: string[], deps: ShippedDeps &
     systemctl(["daemon-reload"]);
     startUnits(fresh, deps);
     for (const timer of changed.filter((unit) => unit.endsWith(".timer"))) {
-      systemctl(["try-restart", timer]);
+      startAfresh(["try-restart"], timer, systemctl);
       out(`restarted ${timer} if it was running, so that it runs the schedule written above\n`);
     }
   } catch (error) {
@@ -592,7 +593,7 @@ function startUnits(units: string[], deps: ShippedDeps & { installedDir: string;
       out(`SKIPPED ${started} -- its window ended (${ended.cause}, ${ended.ticks} ticks, ${ended.at}); arm it with shadow-window.ts --arm\n`);
       continue;
     }
-    deps.systemctl(["enable", "--now", started]);
+    startAfresh(["enable", "--now"], started, deps.systemctl);
     out(`enabled --now ${started}\n`);
   }
 }

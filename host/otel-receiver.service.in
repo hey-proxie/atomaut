@@ -8,6 +8,9 @@
 # already running keeps the environment it started with and is not seen.
 Description=a11ign: receive Claude Code's OpenTelemetry on loopback and append one trace-store record per API request (#4071)
 After=network.target
+# 20 starts in an hour, then it stays failed (HEY-296): the store's `stays-failed` alert names it, and `reset-failed` lets it start again.
+StartLimitIntervalSec=3600
+StartLimitBurst=20
 
 [Service]
 Type=simple

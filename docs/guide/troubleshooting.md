@@ -34,6 +34,26 @@ When the host's Claude login has ended, every worker opens at `Please run /login
 
 To stop this happening on an unattended host, use a token that does not end with an interactive login: [The Claude login on an unattended host](install.md#the-claude-login-on-an-unattended-host). `atomaut doctor` shows the `claude login` row (the login and when it ends) and the `claude token` row (whether the token is in place).
 
+## A service stays failed
+
+A unit of atomaut's that cannot work stops trying (HEY-296). It is then listed by `systemctl --user --failed`, and stays so.
+
+- **It reached its limit.** `atomaut-chairman-listen`, `atomaut-otel-receiver`, the project's `event-receiver`, `atomaut-trace-publish-serve`, `atomaut-ui` and `atomaut-terminal` may start 20 times in an hour. `systemctl --user status <unit>` then says `start-limit-hit`.
+- **It refused a setting.** The project's `event-tunnel` exits with status 2 for a setting no retry can mend, such as an exposure that serves on loopback only, and is not started again. The instance stops on a refusal the same way.
+- **It does not stop otherwise.** `atomaut-herdr`, `atomaut-instance`, the event tunnel, and the monitoring tunnel and Vector units retry for ever, and each unit file says why.
+
+To start one again, read why it failed, mend that, and clear the count:
+
+```bash
+journalctl --user -u <unit> -n 50
+systemctl --user reset-failed <unit>
+systemctl --user start <unit>
+```
+
+`atomaut start`, `atomaut reload`, `atomaut update` and the host's unit install clear the count themselves.
+
+Where the monitoring store is installed (`docs/guide/monitoring.md`), Grafana's **Stays failed** alert names the host and the unit: it failed twice or more, or refused to run, and nothing has started it for 15 minutes. It ends when the unit starts or succeeds, and after 3 days for a unit that was removed. Run the store's install again after an update, so that the rule is loaded.
+
 ## A review is blocked
 
 A run's card says ``review blocked: the reviewer could not run `<command>`: <reason>`` when its reviewer could give no verdict. The reviewer wrote why to `review-blocked.json`

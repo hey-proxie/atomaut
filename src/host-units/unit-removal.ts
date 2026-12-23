@@ -6,6 +6,7 @@
 import { lstatSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { renderedName } from "../host-config.ts";
+import { forgetFailures } from "./forget-failures.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./keep-previous.ts";
 import { INSTALLED_DIR, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, templateRefusals, unitPrefix, type ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
 
@@ -79,13 +80,4 @@ function removeUnit({ unit, why }: Unwanted, deps: Removal): void {
   rm(path, { force: true });
   forgetFailures(unit, systemctl);
   out(`REMOVED ${unit}: ${why}\n`);
-}
-
-/** `reset-failed` for `unit`, through `systemctl`. A unit that has not failed may no longer be loaded, and there is then nothing to clear. */
-function forgetFailures(unit: string, systemctl: (args: string[]) => string): void {
-  try {
-    systemctl(["reset-failed", unit]);
-  } catch {
-    return;
-  }
 }

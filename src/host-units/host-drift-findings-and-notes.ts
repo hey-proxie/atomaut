@@ -1300,7 +1300,7 @@ export const defaultGit = (args: string[]) =>
   execFileSync("git", ["-C", REPO_ROOT, ...args], { encoding: "utf8", env: sandboxGitEnv() });
 
 export const defaultSystemctl = (args: string[]) =>
-  execFileSync("systemctl", ["--user", ...args], { encoding: "utf8" });
+  execFileSync("systemctl", ["--user", ...args], { encoding: "utf8", ...(args[0] === "reset-failed" ? { stdio: "pipe" as const } : {}) });
 
 /**
  * THE REMEDY IS SHARED, AND THAT IS THE TRAP (#1974).

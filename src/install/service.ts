@@ -564,6 +564,19 @@ const systemdUserDir = (deps: ServiceDeps): string => join(deps.home, ".config",
 const CLEAN_STOP_EXIT = 128 + constants.signals.SIGTERM;
 const CLEAN_STOP_LINES = `SuccessExitStatus=${CLEAN_STOP_EXIT}\nRestartForceExitStatus=${CLEAN_STOP_EXIT}\n`;
 
+/** The restart limit of a unit (HEY-296): 20 starts in an hour, then it stays failed. systemd's default, 5 in 10 s, is never reached at `RestartSec=10`. */
+const RESTART_LIMIT_LINES = "StartLimitIntervalSec=3600\nStartLimitBurst=20\n";
+
+/** The services that must never stop trying, each with the reason its unit states. */
+const ENDLESS_RESTARTS: Readonly<Partial<Record<ServiceName, string>>> = {
+  herdr: "it holds every worker's pane",
+  instance: "it reports the other units' failures, and it already stops on a refusal",
+};
+
+/** The `[Unit]` lines that limit the restarts of `name`, or say why it has no limit. */
+const restartLimitLines = (name: ServiceName): string =>
+  Object.hasOwn(ENDLESS_RESTARTS, name) ? `# ENDLESS RESTARTS: ${ENDLESS_RESTARTS[name]}\nStartLimitIntervalSec=0\n` : RESTART_LIMIT_LINES;
+
 /** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`. */
 function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, environment, workingDirectory, tool, everySeconds }: UnitSource): Unit {
   const dir = systemdUserDir(deps);
@@ -578,7 +591,7 @@ ${Object.entries(environment).map(([key, value]) => `Environment=${systemdQuoted
   const text = `[Unit]
 Description=${description}
 ${herdr}After=network-online.target${herdr === "" ? "" : ` ${HERDR_UNIT.systemd}`}
-
+${restartLimitLines(name)}
 [Service]
 Type=simple
 ${body}${memory === "" ? "" : `\n${memory}`}
@@ -924,7 +937,16 @@ function installSystemd(name: ServiceName, unit: Unit, deps: ServiceDeps): void 
   must(deps.run("systemctl", ["--user", "enable", unit.id]), `systemctl --user enable ${unit.id}`);
   for (const path of oldUnitFiles(name, deps).toReversed()) deps.run("systemctl", ["--user", "disable", basename(path)]);
   const verb = name === "herdr" ? "start" : "restart";
+  resetFailed(unit.id, deps);
   must(deps.run("systemctl", ["--user", verb, unit.id]), `systemctl --user ${verb} ${unit.id}`);
+}
+
+/**
+ * Forget `unit`'s failures through `deps`, before a start or a restart: systemd refuses both for a unit that has reached its restart limit, so without this an update could not repair one (HEY-296).
+ * The answer is not read: a unit the manager has not loaded has nothing to forget, and the start that follows says what is wrong.
+ */
+export function resetFailed(unit: string, deps: Pick<ServiceDeps, "run">): void {
+  deps.run("systemctl", ["--user", "reset-failed", unit]);
 }
 
 /**
@@ -1132,8 +1154,14 @@ export function reloadService(name: ServiceName, deps: ServiceDeps): void {
     loadLaunchd({ name, unit, deps }, previous);
   } else {
     must(deps.run("systemctl", ["--user", "daemon-reload"]), "systemctl --user daemon-reload");
-    must(deps.run("systemctl", ["--user", "restart", unit.id]), `systemctl --user restart ${unit.id}`);
+    restartUnit(unit.id, deps);
   }
+}
+
+/** Restart the systemd unit `id` through `deps`, its failures forgotten first. REFUSES a restart the manager refuses. */
+function restartUnit(id: string, deps: ServiceDeps): void {
+  resetFailed(id, deps);
+  must(deps.run("systemctl", ["--user", "restart", id]), `systemctl --user restart ${id}`);
 }
 
 /**
@@ -1147,7 +1175,7 @@ export function restartService(name: ServiceName, deps: ServiceDeps): void {
     if (isLoaded(agent)) launchctlMust(agent, "restart", ["kickstart", "-k", launchdTarget(unit, deps)]);
     else if (deps.exists(unit.path)) bootstrap(agent);
     else throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
-  } else must(deps.run("systemctl", ["--user", "restart", unit.id]), `systemctl --user restart ${unit.id}`);
+  } else restartUnit(unit.id, deps);
 }
 
 /**
@@ -1157,8 +1185,14 @@ export function restartService(name: ServiceName, deps: ServiceDeps): void {
 export function runAutoUpdateNow(deps: ServiceDeps): void {
   const unit = unitFor("auto-update", deps);
   if (unit.manager === "launchd") launchctlMust({ name: "auto-update", unit, deps }, "restart", ["kickstart", launchdTarget(unit, deps)]);
+  else startJob(unit.companion?.path ? basename(unit.companion.path) : unit.id, deps);
+}
+
+/** Start the oneshot service `job` through `deps`, its failures forgotten first. REFUSES a start the manager refuses. */
+function startJob(job: string, deps: ServiceDeps): void {
+  resetFailed(job, deps);
   // `--no-block`: the oneshot service runs `update`, which restarts the instance that asked for it, so waiting for it would hold the instance's loop while it is stopped.
-  else must(deps.run("systemctl", ["--user", "start", "--no-block", unit.companion?.path ? basename(unit.companion.path) : unit.id]), "systemctl --user start --no-block atomaut-auto-update.service");
+  must(deps.run("systemctl", ["--user", "start", "--no-block", job]), "systemctl --user start --no-block atomaut-auto-update.service");
 }
 
 const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": "not registered", stopped: "stopped", running: "running" };

@@ -95,7 +95,7 @@ export function finished(at: number, where: Unit): Line {
   return { ...logged(at, where, `Finished ${where.unit} - a made-up unit.`), event: "started" };
 }
 
-/** Units that failed a few times in the day before `now`, and must raise nothing. */
+/** Units that failed a few times in the day before `now`: too few for the rules of `rules.yaml`, and those that failed twice or more and were not started again stay failed. */
 function nowAndThen(now: number): Line[][] {
   const failuresOf = { instance: 5, ui: 4, "board-report": 1, "manager-spend-post": 1, "tmp-prune": 1 };
   return Object.entries(failuresOf).map(([name, failures]) => oneShot(now, `atomaut-${name}.service`, { failures }));

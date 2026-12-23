@@ -7,7 +7,7 @@
 // again before the timer was re-armed, rewrites and restarts nothing. The checkout is left untouched: runs that started on it keep calling it.
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
+import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, reloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER, type ServiceDeps, type ServiceName, type Unit } from "./service.ts";
 import { finishMove, isWaitingToMove, linkBackToOld, standsMoved, type MovableFolder, type Warn } from "./folder-move.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "./host-file-paths.ts";
 import { readQueue } from "./instance-queue.ts";
@@ -134,8 +134,14 @@ function reloadSystemdManager(services: ServiceDeps, warn: (line: string) => voi
  */
 function reloadSystemd(changed: readonly Rewritten[], services: ServiceDeps, warn: (line: string) => void): void {
   reloadSystemdManager(services, warn);
-  if (changed.some(({ unit }) => unit.interval)) services.run("systemctl", ["--user", "try-restart", "atomaut-auto-update.timer"]);
-  for (const { unit } of changed.filter(({ name }) => name === "terminal")) services.run("systemctl", ["--user", "try-restart", unit.id]);
+  if (changed.some(({ unit }) => unit.interval)) tryRestart("atomaut-auto-update.timer", services);
+  for (const { unit } of changed.filter(({ name }) => name === "terminal")) tryRestart(unit.id, services);
+}
+
+/** Restart `unit` through `services` when it runs, its failures forgotten first, so that its restart limit does not refuse it (HEY-296). */
+function tryRestart(unit: string, services: ServiceDeps): void {
+  resetFailed(unit, services);
+  services.run("systemctl", ["--user", "try-restart", unit]);
 }
 
 /**
