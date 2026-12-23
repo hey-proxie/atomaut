@@ -151,11 +151,11 @@ export const withOverrun = (known: OverrunHead, change: Partial<Overrun>, note: 
 export const endedByItself = (held: OverrunHead): CheckHead => ({ head: held.head, step: "rerun", rerun: { ...bareRerun(held.rerun.at), passed: true, overrun: { ...held.rerun.overrun, stage: "reran" } } });
 
 /**
- * `answer` with what `known` says of the head's one rerun, when both are of one head, so every later record of the head says it was made: the overrun, and, on a hold, which has no place for it, that there was a rerun. An overrun on a hold sets none aside, since the hold is the record itself. `now` is the time of a rerun `answer` makes. PURE.
+ * `answer` with what `known` says of the head's one rerun, when both are of one head, so every later record of the head says it was made: the overrun, and, on a hold, which has no place for it, that there was a rerun. An overrun `answer` has of its own is kept, with the hold it sets aside. An overrun on a hold sets none aside, since the hold is the record itself. `now` is the time of a rerun `answer` makes. PURE.
  */
 export function carryOverrun(answer: CheckHead | null, known: CheckHead | undefined, now: number): CheckHead | null {
   if (answer === null || known === undefined || known.head !== answer.head) return answer;
-  const overrun = overrunAt(known, answer.head);
+  const overrun = answer.rerun?.overrun ?? overrunAt(known, answer.head);
   const isHold = answer.step === "not-ours";
   const before = known.rerun ?? bareRerun(now);
   if (overrun === undefined) return isHold && hadItsRerun(known, answer.head) ? { ...answer, rerun: before } : answer;
