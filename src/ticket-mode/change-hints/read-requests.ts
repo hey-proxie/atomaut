@@ -49,7 +49,7 @@ export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint
 }
 
 /**
- * Takes one hint: how a closed pull request ended is read now, and the rest add to what is `wanted` of their repository. A hint for a repository with no pull request open on the board is dropped, but a reopened pull request is asked about first:
+ * Takes one hint: how a closed pull request ended is read now, as is how one stands whose state may have changed, and the rest add to what is `wanted` of their repository. A hint for a repository with no pull request open on the board is dropped, but a reopened pull request is asked about first:
  * the board may hold it as closed, and then does not count it open.
  * @param asking the deps and what is waiting
  * @param taken the hint, the board's open pull requests, and the reads gathered so far
@@ -59,7 +59,7 @@ export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint
  */
 function takeHint(asking: Asking, { hint, open, wanted }: Readonly<{ hint: ChangeHint; open: readonly HeldPull[]; wanted: Map<string, string[]> }>): void {
   const repo = hint.repo.toLowerCase();
-  if (hint.kind === "reopened") readReopened(asking, hint);
+  if (hint.kind === "reopened" || hint.kind === "state") readReopened(asking, hint);
   const held = open.filter(({ url }) => repositorySlugOf(url)?.toLowerCase() === repo);
   if (held.length === 0) return;
   if (hint.kind === "closed") return readClosed(asking, held, hint);
@@ -105,9 +105,9 @@ function readClosed(asking: Asking, held: readonly HeldPull[], hint: ChangeHint)
 }
 
 /**
- * Reads how the reopened pull request the `hint` numbers stands, after any read of it under way, which may have begun while it was closed.
+ * Reads how the pull request the `hint` numbers stands (reopened, or its state may have changed), after any read of it under way, which may have begun while it was closed.
  * @param asking the deps and what is waiting
- * @param hint a reopened pull request's hint
+ * @param hint a reopened pull request's hint, or a `state` one
  */
 function readReopened(asking: Asking, hint: ChangeHint): void {
   readStanding(asking, namedBy([], hint).url);

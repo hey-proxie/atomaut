@@ -7,6 +7,9 @@ import { PULL_MERGE_FIELDS } from "./pull-merge.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { PassThrough } from "node:stream";
+import { createCodeHost } from "./code-host.ts";
+import type { ListenSpawn } from "./event-listen.ts";
 import { runCodeHostConformance } from "../../src/plugins/conformance/code-host.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
@@ -14,7 +17,6 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import "../../src/plugins/row-mode.ts"; // registers what core owns of row mode that reads the project, which the conformance of the rows asks for
-import { create } from "./index.ts";
 
 export const REPOSITORY = "owner/repo";
 export const PULL = `https://github.com/${REPOSITORY}/pull/7`;
@@ -80,6 +82,9 @@ export const WRAPPER_INPUTS: WrapperInputs = {
   place: { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name) => `/opt/state/${name}` }, accounts: { workers: "/opt/workers", leads: "/opt/leads" },
   identity: { scheduler: { mode: "user-accounts" }, workers: { mode: "github-apps", appId: "1", keyPath: "/opt/workers.pem" }, managers: { mode: "user-accounts" }, reviewer: { mode: "user-accounts" } },
 };
+
+/** A `gh event listen` that prints nothing and never ends, so the suite starts no process. */
+const silentSpawn: ListenSpawn = () => ({ stdout: new PassThrough(), stderr: new PassThrough(), once: () => undefined, kill: () => undefined });
 
 /** Plugin deps whose `gh` is the emulator, run either way. */
 const emulating = (exec: ReturnType<typeof github>, over: Partial<PluginDeps> = {}) => fakePluginDeps({ ...over, exec, execAsync: (file, args) => Promise.resolve(exec(file, args)) });
@@ -331,7 +336,7 @@ function branchCalls(args: readonly string[]): Answer | null {
 const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,isCrossRepository", trustOf: () => "inside", settledOf: () => true, unrequiredRedOf: () => [] }));
 
 test("the GitHub plugin passes the code host contract suite, and the checks that ran are the ones asserted", async () => {
-  const host = create({}, emulating(github(), { policy, readFile: (path) => readFileSync(path, "utf8"), env: { A11Y_APP_NODE: "false" } }));
+  const host = createCodeHost(emulating(github(), { policy, readFile: (path) => readFileSync(path, "utf8"), env: { A11Y_APP_NODE: "false" } }), { listenSpawn: silentSpawn });
   const { passed, skipped } = await runCodeHostConformance(host, {
     pull: PULL, repository: REPOSITORY, missing: MISSING, self: "worker-bot", wrapper: WRAPPER_INPUTS, merged: MERGED, closed: CLOSED, queueFailure: { groupCommit: QUEUE_GROUP, job: QUEUE_JOB },
     stackRefusal: { pull: STACKED, head: STACK_REFUSAL_HEAD, reason: STACK_REFUSAL_REASON }, stackRequestRefused: NO_ARM_BOT, ciRun: { repository: REPOSITORY, runId: CI_RUN_ID }, branchCi: { repository: REPOSITORY, branch: CI_BRANCH },
@@ -360,7 +365,7 @@ test("the GitHub plugin passes the code host contract suite, and the checks that
     "the rows' rules for arming answer as the callers that arm and guard expect",
     "readCheckLog reads the log behind a failing check", "a claim written on a head is read back from it", "the verdict door is a file the plugin ships, with the program that installs it",
     "readMergedFindings reads what a merged pull request found, and answers null for one it cannot read or that has not merged", "readPullMerge answers null for a pull request it cannot read, and how a pull request ended otherwise", "readClosedWork answers null for a pull request it cannot read or that is open, and reads what a closed one still held",
-    "readDefaultBranchRed answers the checks failing on a default branch's head, and null for a repository it cannot read", "readQueueFailure answers null for what it cannot read, and reads the failing job behind a removal", "holdFromQueue puts the hold on a pull request and takes it off, and throws for one it cannot read", "updateBranch refuses an address that is no pull request, and never throws", "closePull throws for an address that is no pull request, so no caller reads a refusal as a close", "commentOnPull throws for an address that is no pull request, so no caller reads a refusal as a post", "stackMergeFactsOf answers null for a pull request it cannot read, and says a pull request in no stack is not stacked", "stackMergeFactsOf reads the refusal of the stack merge that the arm bot left on a stacked pull request", "requestStackMerge throws when the request is refused, so no caller reads it as made", "readEqualPatchApproval answers an approval, \"none\" or null, and null for a pull request it cannot read", "readPullRecord answers null for a pull request it cannot read, and a record with every field for one it holds", "readPullRecord's labels, when given, are the names of the pull request's labels", "readRepoPath answers missing for a path the host has none of, a file's text, and a directory's entries", "readOpenWork answers null for what it cannot read and for a pull request that is not open, and reads what an open one holds", "readCiRun answers null for a run it cannot read", "readCiRun reads a workflow run's status, conclusion, address, name and jobs", "readRunArtifacts answers null for a run it cannot read", "readWorkflowStanding answers null for a repository it cannot read, and none for a workflow it has none of", "readUsualDurations answers null for an address that names no job", "cancelRuns of no runs cancels nothing and says so", "readBranchCi answers null for a repository it cannot read", "readBranchCi reads a branch's workflow runs with each job's runner labels and times", "readBranchCi reads again a run whose listed attempt is newer than the one the caller holds", "pullsNaming answers null for a repository it cannot read", "pullsNaming lists the pull requests that name a key, with their state", "openDependencyPulls answers null for a repository it cannot read", "openDependencyPulls lists the pull requests the dependency bot opened, and no one else's", "readOwners lists the account first, and readRepositories answers null for an owner it cannot ask about", "repositoryOfRemote names the repository of its own remote URLs, and of no other host's",
+    "readDefaultBranchRed answers the checks failing on a default branch's head, and null for a repository it cannot read", "readQueueFailure answers null for what it cannot read, and reads the failing job behind a removal", "holdFromQueue puts the hold on a pull request and takes it off, and throws for one it cannot read", "updateBranch refuses an address that is no pull request, and never throws", "closePull throws for an address that is no pull request, so no caller reads a refusal as a close", "commentOnPull throws for an address that is no pull request, so no caller reads a refusal as a post", "stackMergeFactsOf answers null for a pull request it cannot read, and says a pull request in no stack is not stacked", "stackMergeFactsOf reads the refusal of the stack merge that the arm bot left on a stacked pull request", "requestStackMerge throws when the request is refused, so no caller reads it as made", "readEqualPatchApproval answers an approval, \"none\" or null, and null for a pull request it cannot read", "readPullRecord answers null for a pull request it cannot read, and a record with every field for one it holds", "readPullRecord's labels, when given, are the names of the pull request's labels", "readRepoPath answers missing for a path the host has none of, a file's text, and a directory's entries", "readOpenWork answers null for what it cannot read and for a pull request that is not open, and reads what an open one holds", "readCiRun answers null for a run it cannot read", "readCiRun reads a workflow run's status, conclusion, address, name and jobs", "readRunArtifacts answers null for a run it cannot read", "readWorkflowStanding answers null for a repository it cannot read, and none for a workflow it has none of", "readUsualDurations answers null for an address that names no job", "cancelRuns of no runs cancels nothing and says so", "listenToPull answers the function that stops it, and tells nothing once stopped", "readBranchCi answers null for a repository it cannot read", "readBranchCi reads a branch's workflow runs with each job's runner labels and times", "readBranchCi reads again a run whose listed attempt is newer than the one the caller holds", "pullsNaming answers null for a repository it cannot read", "pullsNaming lists the pull requests that name a key, with their state", "openDependencyPulls answers null for a repository it cannot read", "openDependencyPulls lists the pull requests the dependency bot opened, and no one else's", "readOwners lists the account first, and readRepositories answers null for an owner it cannot ask about", "repositoryOfRemote names the repository of its own remote URLs, and of no other host's",
     "the wrapper is an owned file its own text agrees with", "the wrapper keeps its own text, and writes it", "the wrapper answers whether each declared role mints",
   ]);
   assert.deepEqual(skipped.map(({ check }) => check), ["readChange reads a change, and answers null for one it cannot", "armMerge arms the merge and says it is armed"],
@@ -370,7 +375,7 @@ test("the GitHub plugin passes the code host contract suite, and the checks that
 
 test("every call the plugin makes is to gh, and the contract's reads make no write", async () => {
   const calls: string[][] = [];
-  const host = create({}, emulating(github(calls), { policy }));
+  const host = createCodeHost(emulating(github(calls), { policy }), { listenSpawn: silentSpawn });
   await runCodeHostConformance(host, { pull: PULL, repository: REPOSITORY, missing: MISSING, self: "worker-bot" });
   assert.ok(calls.length > 0, "POSITIVE CONTROL: the suite asked GitHub something");
   assert.deepEqual([...new Set(calls.map(([file]) => file))], ["gh"]);
@@ -384,7 +389,7 @@ test("every call the plugin makes is to gh, and the contract's reads make no wri
 // refusal is how a caller reads a comment never posted as posted.
 test("a rows whose refused read answers an empty list, or whose refused write is swallowed, fails the suite by name", async () => {
   const probe = { pull: PULL, repository: REPOSITORY, missing: MISSING, self: "worker-bot" };
-  const host = create({}, emulating(github(), { policy }));
+  const host = createCodeHost(emulating(github(), { policy }), { listenSpawn: silentSpawn });
   const emptyForRefused = { ...host, rows: { ...host.rows!, openIncidentsOf: () => [] as never } };
   await assert.rejects(runCodeHostConformance(emptyForRefused, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "a read the rows could not make answers null or throws, never an empty answer");
   const swallowed = { ...host, rows: { ...host.rows!, closeRowWithComment: () => undefined } };

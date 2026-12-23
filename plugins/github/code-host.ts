@@ -18,6 +18,7 @@ import { createPullSnapshots } from "./pull-snapshot.ts";
 import { readBranchCi } from "./ci-spend.ts";
 import { readCheckLogAsync, rerunFailedChecksAsync, runsOf } from "./check-runs.ts";
 import { readDefaultBranchRedAsync } from "./default-branch-checks.ts";
+import { listenToPull, type ListenSpawn } from "./event-listen.ts";
 import { asyncGhRunner, ghRunner } from "./gh.ts";
 import { openPullUrlsOf } from "./open-pulls.ts";
 import { createRepositories } from "./repositories.ts";
@@ -67,7 +68,7 @@ const notYet = (operation: string, ref: ChangeRef): never => {
  * The GitHub code host, reading and moving pull requests through the plugin's `gh`. `settle` is how `armMerge` waits for a pull request that may have settled (a test gives none to wait for).
  * EVERY OPERATION THE INSTANCE'S LOOP MAKES RUNS THROUGH `deps.execAsync` (the reads of its sweeps, A11-356, contract 2.0; the operations it makes on an event, A11-395, contract 4.0), so the loop goes on while GitHub answers, but `armMerge`, which nothing on the loop calls; `now` is the clock the shared answers are kept by.
  */
-export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, now: () => number = Date.now): CodeHost {
+export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams & Readonly<{ listenSpawn?: ListenSpawn }> = {}, now: () => number = Date.now): CodeHost {
   const counter = createCallCounter({ now, log: rawDeps.log });
   const deps = countingDeps(rawDeps, counter);
   const gh = ghRunner(deps);
@@ -144,6 +145,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     subscribe: () => () => undefined,
     readCallCounts: () => counter.read(),
     refreshPull: (url) => writing(repositoriesOf(url), () => undefined),
+    listenToPull: (url, listener) => listenToPull(url, listener, { env: deps.env, stateDir: deps.stateDir, count: (args) => counter.record(args), spawn: settle.listenSpawn }),
     wrapper: createWrapper(deps),
     repositories: createRepositories(deps),
     rows: createRows(deps.rows, rowsRunners(deps)),

@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { repositoryOfClone, type DeclaredRepository } from "../../declared-clone.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { OriginReader } from "../reviewer-port.ts";
-import { eventSourceRow, type EventSourceRow, type EventSourceSetting, type ReceiverState } from "./event-source.ts";
+import { eventSourceRow, type EventSourceRow, type EventSourceSetting, type Listening, type ReceiverState, type SourceFacts } from "./event-source.ts";
 
 /** What the last delivery of each repository is kept in, under the board's state directory. */
 export const DELIVERED_ENTRY = "tickets/github-events.delivered.json";
@@ -21,8 +21,12 @@ type Delivered = Readonly<{ repo: string | null; receivedAt: string }>;
 export type SourceBook = Readonly<{
   /** Every repository's row, or null before the receiver has been looked for. */
   rows(): readonly EventSourceRow[] | null;
-  /** Whether the deliveries of `repository` (`owner/name`) are passed over, because it is set to `poll`. */
+  /** Whether the deliveries of `repository` (`owner/name`) are passed over, because it is set to `poll` or to `gh-listen`. */
   passesOver(repository: string): boolean;
+  /** Whether the pull requests of `repository` are to be listened to: it is set to `gh-listen`, or to `auto` and no webhook serves it. Not before the receiver has been looked for. */
+  listens(repository: string): boolean;
+  /** Where the rows get how listening stands for each repository, lower-cased: `read` answers it. */
+  listeningFrom(read: () => ReadonlyMap<string, Listening>): void;
   receiverIs(state: ReceiverState): void;
   /** Reads the clones' origins, and on the first call the kept deliveries. */
   refresh(): Promise<void>;
@@ -43,18 +47,19 @@ export type SourceBookDeps = Readonly<{
 }>;
 
 /** What one book remembers: what the receiver is, the origin reader, and the last delivery of each repository by its lower-cased `owner/name`, once the kept ones are loaded. */
-type Memory = Readonly<{ now: { receiver: ReceiverState | null; origin: OriginReader; isLoaded: boolean }; delivered: Map<string, number> }>;
+type Memory = Readonly<{ now: { receiver: ReceiverState | null; origin: OriginReader; isLoaded: boolean; listening: () => ReadonlyMap<string, Listening> }; delivered: Map<string, number> }>;
 
 /**
  * A book over the clones and settings `deps` name.
  * @param deps the clones, their setting, the state directory, the origin reads, the log and the clock
  */
 export function sourceBook(deps: SourceBookDeps): SourceBook {
-  const memory: Memory = { now: { receiver: null, origin: () => undefined, isLoaded: false }, delivered: new Map() };
+  const memory: Memory = { now: { receiver: null, origin: () => undefined, isLoaded: false, listening: () => new Map() }, delivered: new Map() };
   const path = join(deps.stateDir, DELIVERED_ENTRY);
   return {
     rows: () => rowsOf(deps, memory),
-    passesOver: (repository) => isSetToPoll(deps, memory, repository),
+    ...choicesOf(deps, memory),
+    listeningFrom: (read) => { memory.now.listening = read; },
     receiverIs: (state) => { memory.now.receiver = state; },
     refresh: () => refresh(deps, memory, path),
     noteDeliveries: (deliveries) => noteDeliveries({ path, log: deps.log, memory }, deliveries),
@@ -62,20 +67,77 @@ export function sourceBook(deps: SourceBookDeps): SourceBook {
 }
 
 /**
- * Every clone's row, or null while the receiver is not known. Deliveries name a repository, so a clone of one that another name of it sets to `poll` is polled too.
+ * What the book says of one repository's deliveries and listeners.
+ * @param deps the clones, their setting and the clock
+ * @param memory what the book remembers
+ */
+function choicesOf(deps: SourceBookDeps, memory: Memory): Pick<SourceBook, "passesOver" | "listens"> {
+  return {
+    passesOver: (repository) => ["poll", "gh-listen"].includes(settingOf(deps, memory, repository.toLowerCase())),
+    listens: (repository) => isListened(deps, memory, repository.toLowerCase()),
+  };
+}
+
+/**
+ * Every clone's row, or null while the receiver is not known. Deliveries name a repository, so the clones of one share what any name of it sets.
  * @param deps the clones, their setting and the clock
  * @param memory what the book remembers
  */
 function rowsOf(deps: SourceBookDeps, memory: Memory): readonly EventSourceRow[] | null {
-  const { settings, now = Date.now } = deps;
   const { receiver } = memory.now;
   if (receiver === null) return null;
-  const identified = identitiesOf(deps, memory);
-  const polled = new Set(identified.filter(({ name }) => settings[name] === "poll").map(({ identity }) => identity));
-  return identified.map(({ name, identity }) => {
-    const setting = polled.has(identity) ? "poll" : (settings[name] ?? "auto");
-    return eventSourceRow({ repository: name, setting, receiver, deliveredAt: lastDeliveryOf(memory, identity), now: now() });
-  });
+  const listening = [...memory.now.listening()];
+  return identitiesOf(deps, memory).map(({ name, identity }) => eventSourceRow({
+    ...factsOf(deps, memory, identity), repository: name, receiver,
+    listening: combined(listening.filter(([repository]) => isRepository(identity, repository)).map(([, each]) => each)),
+  }));
+}
+
+/**
+ * What the choice for the repository `identity` stands for is made from, apart from the receiver.
+ * @param deps the clones, their setting and the clock
+ * @param memory what the book remembers
+ * @param identity a clone's repository, or a lower-cased `owner/name`
+ */
+function factsOf(deps: SourceBookDeps, memory: Memory, identity: string): Pick<SourceFacts, "setting" | "deliveredAt" | "now"> {
+  const { now = Date.now } = deps;
+  return { setting: settingOf(deps, memory, identity), deliveredAt: lastDeliveryOf(memory, identity), now: now() };
+}
+
+/**
+ * The listening of the repositories one clone stands for, as one, or undefined for none.
+ * @param all each repository's
+ */
+function combined(all: readonly Listening[]): Listening | undefined {
+  if (all.length === 0) return undefined;
+  return all.reduce((sum, each) => ({ open: sum.open + each.open, attached: sum.attached + each.attached, failure: sum.failure ?? each.failure }));
+}
+
+/**
+ * Whether the pull requests of the lower-cased `repository` are to be listened to.
+ * @param deps the clones, their setting and the clock
+ * @param memory what the book remembers
+ * @param repository a lower-cased `owner/name`
+ */
+function isListened(deps: SourceBookDeps, memory: Memory, repository: string): boolean {
+  const { receiver } = memory.now;
+  if (receiver === null) return false;
+  const facts = factsOf(deps, memory, repository);
+  if (facts.setting === "gh-listen") return true;
+  return facts.setting === "auto" && eventSourceRow({ ...facts, repository, receiver }).source !== "webhook";
+}
+
+/**
+ * The setting of a repository: `poll` when any name of it in `clones` says so, else what another name of it forces, else `auto`.
+ * @param deps the clones and their setting
+ * @param memory the origin reader
+ * @param repository a clone's repository, or a lower-cased `owner/name`
+ */
+function settingOf(deps: SourceBookDeps, memory: Memory, repository: string): EventSourceSetting {
+  const said = identitiesOf(deps, memory)
+    .filter(({ identity }) => isRepository(identity, repository) || identity === repository)
+    .flatMap(({ name }) => deps.settings[name] ?? []);
+  return said.includes("poll") ? "poll" : (said.find((setting) => setting !== "auto") ?? "auto");
 }
 
 /**
@@ -107,17 +169,6 @@ function lastDeliveryOf(memory: Memory, identity: string): number | undefined {
  */
 function isRepository(identity: string, repository: string): boolean {
   return identity.startsWith(`${ANY_OWNER}/`) ? repository.endsWith(identity.slice(ANY_OWNER.length)) : repository === identity;
-}
-
-/**
- * Whether a clone of `repository` is set to `poll`.
- * @param deps the clones and their setting
- * @param memory the origin reader
- * @param repository the `owner/name` of a delivery
- */
-function isSetToPoll(deps: SourceBookDeps, memory: Memory, repository: string): boolean {
-  const wanted = repository.toLowerCase();
-  return identitiesOf(deps, memory).some(({ name, identity }) => deps.settings[name] === "poll" && isRepository(identity, wanted));
 }
 
 /**
