@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the downloads go to a static server on 127.0.0.1 that this file starts (`fixtures/release-server.ts`); nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,11 @@ import { bsdtarLikeExec, startReleaseServer, publishUiAsset, tarFailure, type Re
 import { declaresUiBuild, declaresUiBuildIn, ensureUiBuild, hasUiBuild, releasesUrl, uiAssetName, uiBuildAttached, type UiSource } from "./ui-asset.ts";
 import { swapCurrent } from "./tool-install.ts";
 
-/** A built UI as `astro build` leaves it: a page and a hashed file. `label` makes two builds differ. */
+/**
+ * A built UI as `astro build` leaves it: a page and a hashed file.
+ * @param root the temporary root the build folder is made in
+ * @param label the name that makes this build differ from another
+ */
 function distOf(root: string, label: string): string {
   const dist = join(root, `dist-${label}`);
   mkdirSync(join(dist, "_astro"), { recursive: true });
@@ -23,14 +28,25 @@ const serve = (root: string): Promise<ReleaseServer> => startReleaseServer(join(
 
 const from = (server: ReleaseServer): UiSource => ({ releases: () => server.url, exec: execFileSync });
 
-/** A temporary root, the stand-in for GitHub, and a version folder named `name` that does (or not) declare a UI build. */
+/**
+ * A temporary root, the stand-in for GitHub, and a version folder named `name` that does (or not) declare a UI build.
+ * @param name the version folder's name, such as `v0.5.0`
+ * @param options the options of the version folder
+ * @param options.shipsUiBuild whether the version folder declares a UI build
+ */
 async function setUp(name: string, { shipsUiBuild = true }: { shipsUiBuild?: boolean } = {}) {
   const root = tmpDir("ui-asset-");
   const server = await serve(root);
   return { root, server, folder: versionFolder(root, name, { shipsUiBuild }) };
 }
 
-/** A version folder as `buildVersion` has it: a `package.json` that declares a UI build or not. */
+/**
+ * A version folder as `buildVersion` has it: a `package.json` that declares a UI build or not.
+ * @param root the temporary root the versions folder is made in
+ * @param name the version folder's name, such as `v0.5.0`
+ * @param options the options of the version folder
+ * @param options.shipsUiBuild whether the package.json declares a UI build
+ */
 function versionFolder(root: string, name: string, { shipsUiBuild }: { shipsUiBuild: boolean }): string {
   const folder = join(root, "versions", name);
   mkdirSync(folder, { recursive: true });
@@ -131,7 +147,6 @@ test("a broken ui-build/ (no index.html) is replaced by the fetched build, and n
 test("a whole build another fetch placed while this one was unpacking is kept, not deleted (two fetches racing leave a build, not none)", async () => {
   const { root, server, folder } = await setUp("v0.5.0");
   publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
-  // The tar of this fetch runs while another fetch finishes: the other's build appears in place before this one is placed.
   const racing: UiSource = { releases: () => server.url, exec: (file, args, options) => {
     if (file !== "tar") return execFileSync("curl", args, options);
     const out = execFileSync("tar", args, options);
@@ -260,7 +275,6 @@ test("A11-266: a tar that fails is a failed unpack that carries its own words, a
 test("A11-266: a build that cannot be moved into place is a failed rename that names the place", { skip: process.getuid?.() === 0 && "root is not refused by a read-only folder" }, async () => {
   const { root, server, folder } = await setUp("v0.5.0");
   publishUiAsset(server.root, "v0.5.0", distOf(root, "five"));
-  // Once the tarball is unpacked the folder turns read-only, so the unpacked build cannot be renamed beside it.
   const sealing: UiSource["exec"] = (file, args, options) => {
     if (file === "curl") return execFileSync("curl", args, options);
     const done = execFileSync("tar", args, options);
@@ -312,7 +326,6 @@ test("A11-266: the main channel's folder, which has no Release to fetch from, ma
 
 test("A11-266: a failure that is none of the download, the checksum, the unpack or the rename is a failed stage, not a failed download", async () => {
   const { server, folder } = await setUp("v0.5.0");
-  // curl answers 200 and writes nothing, so the checksum file cannot be read.
   const writesNothing: UiSource["exec"] = () => "200";
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: { releases: () => server.url, exec: writesNothing } });
   assert.equal(step.state, "failed");

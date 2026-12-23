@@ -20,15 +20,22 @@ export function spanRowsOf(deps: DoctorDeps): Check[] {
 }
 
 /**
- * A queued run that has waited more than two hours on the same ticket (A11-298): one warning row each, saying what it waits on and whether that ticket can move by itself. A wait is not a failure, so the row is `ok`, and
+ * A queued run that has waited more than two hours on the same ticket: one warning row each, saying what it waits on and whether that ticket can move by itself. A wait is not a failure, so the row is `ok`, and
  * the fix is what ends the wait. Nothing when no run has waited that long, or the queue cannot be read.
+ * @param deps what the doctor reads from the machine, including the long waits and the clock
  */
 export function longWaitChecks(deps: DoctorDeps): Check[] {
   const now = deps.now();
   return (deps.longWaits() ?? []).map((wait) => warned(`long wait ${wait.key}`, longWaitSentence(wait, now), longWaitFix(wait)));
 }
 
-/** What ends a long wait: the ticket it waits on moving, or, when that ticket cannot move by itself, a person finishing or removing it, or the relation or run that holds the wait. */
+/**
+ * What ends a long wait: the ticket it waits on moving, or, when that ticket cannot move by itself, a person finishing or removing it, or the relation or run that holds the wait.
+ * @param wait the long wait the fix is for
+ * @param wait.kind whether the wait is on the files a run holds, or on a blocker relation in the tracker
+ * @param wait.on the key of the ticket the run waits on
+ * @param wait.holder the run or relation holding the wait; its `moves` says whether that ticket can move by itself
+ */
 function longWaitFix({ kind, on, holder }: LongWait): string {
   const ends = kind === "files" ? `remove the run holding the files` : `remove the blocker relation in the tracker`;
   if (!holder.moves) return `${on} cannot move by itself: finish it, or ${ends}`;

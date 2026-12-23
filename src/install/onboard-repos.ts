@@ -1,18 +1,3 @@
-// module: onboard's repository step at a terminal (A11-186) -- the checkouts in the folder onboard runs in, then, if the person wants more, the code host's organisations and repositories, cloned where they are missing
-//
-// STEP 1 ASKS NOTHING FIRST. The folder onboard runs in (people run it from the folder that holds their checkouts) is scanned: the folder itself and each folder one level down, minus names that start with `.` and
-// `node_modules`. A MAIN CHECKOUT (its `.git` is a directory) is read from its `.git/config` -- `origin` first, then the other remotes -- and the code host's own `repositoryOfRemote` says which repository the remote
-// is, so the scan stays inside the contract, starts no process and needs no sign-in. A linked worktree (its `.git` is a file) shares its main checkout's remote and is skipped. What it finds is shown pre-ticked,
-// named as the code host names it.
-//
-// STEP 2 IS OPTIONAL: "Add repositories not cloned here?". The code host lists the signed-in account and its organisations, then the repositories of those ticked; each ticked repository without a checkout is
-// offered for cloning into a folder that starts as the folder onboard runs in. THE OFFER LISTS THE REPOSITORIES BY NAME (A11-222), one per line with the path it goes to; the command each runs is shown with `--verbose`. Each clone then
-// prints ONE LINE when it ends, ✓ or ✗, and the summary comes once after them.
-//
-// THE HOST FILE'S CLONES ARE KEPT. A name the host file already holds keeps its path whatever is ticked, and is never removed (onboard writes only the keys that are absent); the host file's repositories are pre-ticked.
-// A NEW NAME IS THE CODE HOST'S: `repoOfProject` matches a Linear project's repository against the names (A11-70). The host file names a repository once, so two ticked repositories with one name are asked again.
-//
-// IT PRINTS A SUMMARY before onboard writes anything: each repository, its path, and found, cloned or kept. A list the code host cannot give is said, and onboard falls back to the typed prompt when nothing was found.
 import { basename, isAbsolute, join, resolve } from "node:path";
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../plugins/contracts/code-host.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
@@ -62,16 +47,33 @@ type Surroundings = Readonly<{
   checkouts(): Readonly<{ found: Checkout[]; folderRead: boolean }>;
 }>;
 
-/** The host file's clones with their paths made absolute. */
+/**
+ * The host file's clones with their paths made absolute.
+ * @param clones the host file's clones, each name with its path
+ * @param surroundings the picker's reads, and the home folder that paths are written with
+ */
 const heldOf = (clones: Held, surroundings: Surroundings): Held => Object.fromEntries(Object.entries(clones).map(([name, path]) => [name, resolve(surroundings.expanded(path))]));
 
-/** The key the host file holds the checkout at `path` under, or undefined. */
+/**
+ * The key the host file holds the checkout at `path` under, or undefined.
+ * @param held the host file's clones, by name
+ * @param path the checkout's path
+ */
 const keyAt = (held: Held, path: string): string | undefined => Object.entries(held).find(([, heldPath]) => heldPath === path)?.[0];
 
-/** Where the host file holds the repository of `checkout` under its name when that is not the checkout's own path, else undefined: the host file's path is kept (onboard's keep rule). */
+/**
+ * Where the host file holds the repository of `checkout` under its name when that is not the checkout's own path, else undefined: the host file's path is kept (onboard's keep rule).
+ * @param checkout a main checkout the scan found
+ * @param checkout.repository the repository the checkout is of
+ * @param checkout.path where the checkout is
+ * @param held the host file's clones, by name
+ */
 const heldElsewhere = ({ repository, path }: Checkout, held: Held): string | undefined => (keyAt(held, path) === undefined ? held[repository.name] : undefined);
 
-/** The owner of `owner/name`. */
+/**
+ * The owner of `owner/name`.
+ * @param fullName the repository's `owner/name`
+ */
 const ownerOf = (fullName: string): string => fullName.slice(0, fullName.indexOf("/"));
 
 /** What is said when step 2 cannot list: what to run. With nothing found to go on with, it ends with {@link NAME_THEM_BY_PATH}. */
@@ -80,7 +82,9 @@ const NAME_THEM_BY_PATH = ", so name them by path";
 
 /**
  * Picks the repositories a worker can choose from: the checkouts in the folder onboard runs in, then, if asked, more from the code host. `clones` is the host file's own, kept as it is.
- * Prints the summary before it returns. @returns the repositories picked, or null when none were found and the code host could not list any: the caller asks for paths instead
+ * Prints the summary before it returns, with a blank line either side to set it apart from the prompts above and the steps that follow. @returns the repositories picked, or null when none were found and the code host could not list any: the caller asks for paths instead
+ * @param clones the host file's own clones, kept as they are
+ * @param deps the picker's dependencies
  * @throws PromptCancelled when the person stops a prompt
  */
 export async function pickRepositories(clones: Held, deps: PickerDeps): Promise<PickedRepository[] | null> {
@@ -93,7 +97,6 @@ export async function pickRepositories(clones: Held, deps: PickerDeps): Promise<
   else if (scanned.folderRead) deps.out.note(`No repositories from GitHub in ${surroundings.shown(deps.cwd)}`);
   const rows = await withHostRows({ shown: found, picked: fromFolder, held, deps, surroundings });
   if (rows === null) return null;
-  // A blank line either side sets the summary apart from the prompts above it and the steps that follow.
   deps.out.note(`\n${summaryOf([...rows, ...keptRows(rows, held, surroundings)], surroundings)}\n`);
   return rows.filter(({ ok, picked, fullName }) => ok && picked && fullName !== null).map(({ name, path, fullName }) => ({ name, path, fullName: fullName! })).sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -109,7 +112,11 @@ async function withHostRows(context: HostStep): Promise<readonly Row[] | null> {
   return added === null ? null : [...picked, ...added];
 }
 
-/** The summary: a header, one line for each repository (a mark, the name the host file holds, the path and how it came to be), and the outcome. */
+/**
+ * The summary: a header, one line for each repository (a mark, the name the host file holds, the path and how it came to be), and the outcome.
+ * @param rows the rows to list, in any order
+ * @param surroundings what shows a path, with the home folder as `~`
+ */
 function summaryOf(rows: readonly Row[], surroundings: Pick<Surroundings, "shown">): string {
   const sorted = [...rows].sort((a, b) => a.name.localeCompare(b.name));
   const nameWidth = Math.max(0, ...sorted.map(({ name }) => name.length));
@@ -119,18 +126,32 @@ function summaryOf(rows: readonly Row[], surroundings: Pick<Surroundings, "shown
   return ["Repositories", "", ...lines, "", `${going === 1 ? "1 repository goes" : `${going} repositories go`} into the host file.`].join("\n");
 }
 
-/** The host file's own entries that no row speaks for: onboard never removes one, so the summary says each is kept. */
+/**
+ * The host file's own entries that no row speaks for: onboard never removes one, so the summary says each is kept.
+ * @param rows the rows the summary already lists
+ * @param held the host file's clones, by name
+ * @param surroundings the picker's reads of the checkouts and their paths
+ */
 function keptRows(rows: readonly Row[], held: Held, surroundings: Surroundings): Row[] {
   return heldRepositories(held, surroundings).filter(({ key }) => !rows.some(({ name }) => name === key))
     .map(({ key, path, repository }): Row => ({ name: key, path, fullName: repository?.fullName ?? null, ok: true, how: KEPT, picked: false }));
 }
 
-/** The held entries as repositories: by the checkout at their path, else by their key naming a repository the code host lists. */
+/**
+ * The held entries as repositories: by the checkout at their path, else by their key naming a repository the code host lists.
+ * @param held the host file's clones, by name
+ * @param surroundings the picker's reads of the checkouts and their paths
+ */
 function heldRepositories(held: Held, surroundings: Surroundings): { key: string; path: string; repository: HostRepository | null }[] {
   return Object.entries(held).map(([key, path]) => ({ key, path, repository: surroundings.repositoryOf(path) }));
 }
 
-/** Step 1: what is checked out in the folder, pre-ticked. */
+/**
+ * Step 1: what is checked out in the folder, pre-ticked.
+ * @param found the main checkouts step 1 offers
+ * @param held the host file's clones, by name
+ * @param context the picker's dependencies and surroundings
+ */
 async function pickFound(found: readonly Checkout[], held: Held, context: Readonly<{ deps: PickerDeps; surroundings: Surroundings }>): Promise<Checkout[]> {
   const { deps, surroundings } = context;
   const hintOf = (checkout: Checkout): string => {
@@ -144,7 +165,12 @@ async function pickFound(found: readonly Checkout[], held: Held, context: Readon
   return found.filter(({ repository }) => picked.includes(repository.fullName));
 }
 
-/** Asks `question` again, with the person's ticks kept, until `clashOf` finds nothing wrong with the answer. */
+/**
+ * Asks `question` again, with the person's ticks kept, until `clashOf` finds nothing wrong with the answer. The host file names a repository once, so two ticked repositories with one name are asked again.
+ * @param question the prompt to ask, with its choices
+ * @param clashOf finds what is wrong with the picks, as a sentence, or null when nothing is
+ * @param deps the picker's dependencies
+ */
 async function pickWithoutClash(question: Parameters<Prompts["pickMany"]>[0], clashOf: (picked: readonly string[]) => string | null, deps: PickerDeps): Promise<string[]> {
   let answer = await askNotingClash(question, clashOf, deps);
   while (answer.clash !== null) answer = await askNotingClash({ ...question, ticked: answer.picked }, clashOf, deps);
@@ -167,7 +193,11 @@ function sharedName(picked: readonly { name: string; fullName: string }[]): stri
   return null;
 }
 
-/** The checkout rows of step 1: each ticked checkout, under the name the host file holds it by (its path's key, else the code host's name), at the path the host file holds it at. */
+/**
+ * The checkout rows of step 1: each ticked checkout, under the name the host file holds it by (its path's key, else the code host's name), at the path the host file holds it at.
+ * @param ticked the checkouts the person ticked
+ * @param held the host file's clones, by name
+ */
 function foundRows(ticked: readonly Checkout[], held: Held): Row[] {
   return ticked.map((checkout): Row => {
     const { repository, path } = checkout;
@@ -179,6 +209,8 @@ function foundRows(ticked: readonly Checkout[], held: Held): Row[] {
 
 /**
  * One checkout for each repository found: when several are of one repository, the host file's path wins (onboard's keep rule), then the folder that has the repository's name, then the first in path order.
+ * @param found the main checkouts the scan found
+ * @param held the host file's clones, by name
  * @returns the checkouts by name, case-insensitively
  */
 function onePerRepository(found: readonly Checkout[], held: Held): Checkout[] {
@@ -191,6 +223,10 @@ function onePerRepository(found: readonly Checkout[], held: Held): Checkout[] {
   return chosen.sort((a, b) => a.repository.name.localeCompare(b.repository.name) || a.repository.fullName.localeCompare(b.repository.fullName));
 }
 
+/**
+ * The scan reads each main checkout's `.git/config` and asks the code host which repository its remote is, so it starts no process and needs no sign-in. A linked worktree shares its main checkout's remote, so it is skipped. An unreadable folder is said once, so it is not taken for an empty one.
+ * @param deps the picker's dependencies, which read the disk and the code host
+ */
 function surroundingsOf(deps: PickerDeps): Surroundings {
   const { cwd, home } = deps;
   const repositoryAt = new Map<string, HostRepository | null>();
@@ -204,7 +240,6 @@ function surroundingsOf(deps: PickerDeps): Surroundings {
     if (!repositoryAt.has(path)) repositoryAt.set(path, read(path));
     return repositoryAt.get(path) ?? null;
   };
-  /** The folders one level below the working folder worth looking in, or null when it cannot be read (said once, so an unreadable folder is not taken for an empty one). */
   const foldersBelow = (): string[] | null => {
     try {
       return deps.listDir(cwd).filter((name) => !name.startsWith(".") && !SKIPPED_FOLDERS.has(name)).sort().map((name) => join(cwd, name));
@@ -238,7 +273,10 @@ function gitConfigOf(path: string, deps: PickerDeps): string | null {
   }
 }
 
-/** The repositories the code host's remote URLs in a `.git/config` name, `origin` first and the rest in file order. */
+/**
+ * The repositories the code host's remote URLs in a `.git/config` name, `origin` first and the rest in file order.
+ * @param config the text of a `.git/config`
+ */
 function remoteUrls(config: string): string[] {
   const remotes: { name: string; urls: string[] }[] = [];
   let current: { name: string; urls: string[] } | null = null;
@@ -261,7 +299,10 @@ function noteRemoteUrl({ line, current }: { line: string; current: { name: strin
   if (current !== null && url !== null) current.urls.push(url[1]);
 }
 
-/** Step 2 as a whole: the rows it adds (none when the code host cannot list and step 1 found something to go on with), or null when it cannot list and nothing was found, so the caller asks for paths. */
+/**
+ * Step 2 as a whole: the rows it adds (none when the code host cannot list and step 1 found something to go on with), or null when it cannot list and nothing was found, so the caller asks for paths.
+ * @param context step 2's start: the checkouts step 1 showed, the rows it picked, the held clones, and the dependencies and surroundings
+ */
 async function addFromHost(context: HostStep): Promise<Row[] | null> {
   const { shown, held, deps, surroundings } = context;
   const listed = await pickListed(context);
@@ -274,7 +315,11 @@ async function addFromHost(context: HostStep): Promise<Row[] | null> {
   return null;
 }
 
-/** The rows of the repositories step 2 ticked: one the host file holds is kept, one with a checkout is found, and the rest are offered for cloning, with the command shown. */
+/**
+ * The rows of the repositories step 2 ticked: one the host file holds is kept, one with a checkout is found, and the rest are offered for cloning, with the command shown. A repository the host file already holds keeps the path it has, whatever is ticked, and is never removed: onboard writes only the keys that are absent.
+ * @param listed the repositories step 2 ticked
+ * @param context the held clones, the picker's dependencies and its surroundings
+ */
 async function rowsOfListed(listed: readonly HostRepository[], context: Readonly<{ held: Held; deps: PickerDeps; surroundings: Surroundings }>): Promise<Row[]> {
   const { held, deps, surroundings } = context;
   const heldRepos = heldRepositories(held, surroundings);
@@ -292,7 +337,11 @@ async function rowsOfListed(listed: readonly HostRepository[], context: Readonly
   return [...rows, ...await cloneOffered(places.filter(({ existing }) => existing === null), { folder, deps, surroundings })];
 }
 
-/** Offers each clone by the repository's name and where it goes, all ticked, and runs those left ticked, saying each in one line. A clone that fails is a row with the host's reason; one declined is left out. */
+/**
+ * Offers each clone by the repository's name and where it goes, all ticked, and runs those left ticked, saying each in one line. A clone that fails is a row with the host's reason; one declined is left out.
+ * @param offered the repositories to offer, each with the path it goes to
+ * @param context the clone folder, the picker's dependencies and its surroundings
+ */
 async function cloneOffered(offered: readonly { repository: HostRepository; path: string }[], context: Readonly<{ folder: string; deps: PickerDeps; surroundings: Surroundings }>): Promise<Row[]> {
   const { folder, deps, surroundings } = context;
   if (offered.length === 0) return [];
@@ -313,12 +362,19 @@ function cloneIfTicked({ repository, path }: { repository: HostRepository; path:
   return refusal === null ? { ...row, ok: true, how: "cloned" } : { ...row, ok: false, how: `not cloned: ${refusal}` };
 }
 
-/** The key the host file holds `repository` under: the entry whose checkout is of it, else the entry named as it is. */
+/**
+ * The key the host file holds `repository` under: the entry whose checkout is of it, else the entry named as it is.
+ * @param repository the code host's repository
+ * @param heldRepos the host file's clones as repositories
+ */
 function heldKeyOf(repository: HostRepository, heldRepos: ReturnType<typeof heldRepositories>): string | undefined {
   return heldRepos.find((entry) => entry.repository !== null && same(entry.repository.fullName, repository.fullName))?.key ?? heldRepos.find((entry) => entry.key === repository.name && entry.repository === null)?.key;
 }
 
-/** The folder the clones go into: asked once, starting as the folder onboard runs in, asked again for a path that is not absolute. */
+/**
+ * The folder the clones go into: asked once, starting as the folder onboard runs in, asked again for a path that is not absolute.
+ * @param context the picker's dependencies and surroundings
+ */
 async function askCloneFolder(context: Readonly<{ deps: PickerDeps; surroundings: Surroundings }>): Promise<string> {
   let answer = await askFolderOnce(context);
   while (!isAbsolute(answer)) {
@@ -332,28 +388,40 @@ async function askFolderOnce({ deps, surroundings }: Readonly<{ deps: PickerDeps
   return surroundings.expanded((await deps.prompts.text({ message: "Clone into", initial: surroundings.shown(deps.cwd) })).trim());
 }
 
-/** Where to clone `repository`, and what is already there: a checkout of it is used as it is, anything else is not cloned over. */
+/**
+ * Where to clone `repository`, and what is already there: a checkout of it is used as it is, anything else is not cloned over. A path is cloned into only when it is missing or empty, since `git clone` takes an empty directory as its destination. A new repository is named as the code host names it, since `repoOfProject` matches a Linear project's repository by that name.
+ * @param repository the code host's repository to place
+ * @param folder the folder the clones go into
+ * @param context the picker's surroundings and dependencies
+ */
 function placeFor(repository: HostRepository, folder: string, context: Readonly<{ surroundings: Surroundings; deps: PickerDeps }>): { path: string; existing: Row | null } {
   const { surroundings, deps } = context;
   const path = join(folder, repository.name);
-  // `git clone` takes a destination that is an empty directory.
   if (!deps.exists(path) || isEmptyDirectory(path, deps)) return { path, existing: null };
   const there = surroundings.repositoryOf(path);
   const found: Row | null = there !== null && same(there.fullName, repository.fullName) ? { name: repository.name, path, fullName: repository.fullName, ok: true, how: "found", picked: true } : null;
   return { path, existing: found ?? { name: repository.name, path, fullName: repository.fullName, ok: false, how: `not cloned: ${surroundings.shown(path)} exists and is not a checkout of ${repository.fullName}`, picked: true } };
 }
 
-/** Whether `path` is a directory with nothing in it. A directory that cannot be read is not called empty. */
+/**
+ * Whether `path` is a directory with nothing in it. A directory that cannot be read is not called empty.
+ * @param path the path to look at
+ * @param deps the picker's dependencies, which read the disk
+ */
 function isEmptyDirectory(path: string, deps: PickerDeps): boolean {
   try {
     return deps.isDirectory(path) && deps.listDir(path).length === 0;
   } catch (error) {
-    void error; // not known to be empty, so it is not cloned into
+    void error;
     return false;
   }
 }
 
-/** Step 2: the listed repositories the person ticks, other than those step 1 showed. @returns the repositories ticked, or null when the code host could not list them */
+/**
+ * Step 2: the listed repositories the person ticks, other than those step 1 showed.
+ * @param context step 2's start: the checkouts step 1 showed, the rows it picked, the held clones, and the dependencies and surroundings
+ * @returns the repositories ticked, or null when the code host could not list them
+ */
 async function pickListed(context: HostStep): Promise<HostRepository[] | null> {
   const { shown, picked, held, deps, surroundings } = context;
   const heldRepos = heldRepositories(held, surroundings);
@@ -380,7 +448,11 @@ async function pickListed(context: HostStep): Promise<HostRepository[] | null> {
   return options.filter(({ fullName }) => chosen.includes(fullName));
 }
 
-/** A sentence when a repository's name is already held for another repository, or null. */
+/**
+ * A sentence when a repository's name is already held for another repository, or null.
+ * @param repositories the repositories the person ticked
+ * @param heldRepos the host file's clones as repositories
+ */
 function heldClash(repositories: readonly HostRepository[], heldRepos: ReturnType<typeof heldRepositories>): string | null {
   for (const repository of repositories) {
     const holder = heldRepos.find((entry) => entry.key === repository.name && entry.repository !== null && !same(entry.repository.fullName, repository.fullName));
@@ -389,7 +461,12 @@ function heldClash(repositories: readonly HostRepository[], heldRepos: ReturnTyp
   return null;
 }
 
-/** Step 2, the owners: the account and its organisations, with the owners of what is already picked or held ticked. @returns the owners ticked, or null when the code host cannot list them */
+/**
+ * Step 2, the owners: the account and its organisations, with the owners of what is already picked or held ticked.
+ * @param interesting the owners of what is already picked or held
+ * @param deps the picker's dependencies
+ * @returns the owners ticked, or null when the code host cannot list them
+ */
 async function pickOwners(interesting: readonly string[], deps: PickerDeps): Promise<RepositoryOwner[] | null> {
   const owners = deps.repositories.readOwners();
   if (owners === null) return null;
@@ -399,7 +476,12 @@ async function pickOwners(interesting: readonly string[], deps: PickerDeps): Pro
   return owners.filter(({ login }) => picked.includes(login));
 }
 
-/** The repositories of `owners`, each once, by `owner/name`. A list the code host cannot give is said and left out. @returns null when none could be given */
+/**
+ * The repositories of `owners`, each once, by `owner/name`. A list the code host cannot give is said and left out.
+ * @param owners the owners whose repositories to list
+ * @param deps the picker's dependencies
+ * @returns null when none could be given
+ */
 function repositoriesOf(owners: readonly RepositoryOwner[], deps: PickerDeps): HostRepository[] | null {
   const lists = owners.map((owner) => ({ owner, repositories: deps.repositories.readRepositories(owner) }));
   for (const { owner, repositories } of lists) if (repositories === null) deps.out.note(`could not list ${owner.login}'s repositories`);

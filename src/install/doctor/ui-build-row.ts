@@ -1,8 +1,4 @@
 // @ts-check
-/**
- * CHECK AND FETCH THE BOARD UI'S BUILD (A11-191).
- */
-
 import type { DoctorDeps } from "./doctor-deps.ts";
 import { type Check, ok, withRepair, failed } from "./check-row.ts";
 import { programRepair } from "../doctor-repair.ts";
@@ -14,7 +10,9 @@ import { fetchMissingUiBuild } from "../tool-install.ts";
 /**
  * The board UI's build (A11-191). It is `ok` when the build `/` serves is there (A11-190's own lookup, so the two cannot disagree), and `ok` when this version ships none; it FAILS when the running
  * version's release ships one and none is found (A11-266): `/` shows its missing-build page, which is a broken board whatever the instance's calls answer. A version folder is fixed by `atomaut update`,
- * which fetches the build the release carries; the main channel has no release to fetch from; a checkout builds it.
+ * which fetches the build the release carries; the main channel has no release to fetch from; a checkout builds it. Main was chosen as the channel, and leaving it is that person's choice: no repair moves the channel.
+ *
+ * @param deps the doctor's dependencies: the board UI's build lookup and the repairs that fetch it
  */
 export function uiBuildCheck(deps: DoctorDeps): Check {
   const { found, declared, looked, version } = deps.uiBuild();
@@ -23,7 +21,6 @@ export function uiBuildCheck(deps: DoctorDeps): Check {
   const detail = `${version ?? "this version"} should have a UI build and none is in ${looked}, so / shows the missing-build page`;
   const { repairs } = deps;
   if (version === null) return withRepair(failed("ui build", detail, "run `pnpm ui:build`"), repairs === undefined ? undefined : programRepair(repairs, { file: "pnpm", args: ["ui:build"], cwd: TOOL_ROOT }));
-  // Main was chosen as the channel, and leaving it is that person's choice: no repair moves the channel.
   if (!isReleaseTag(version)) return failed("ui build", detail, "main has no release to fetch a UI build from: run `atomaut update --channel release`, which moves to the newest release");
   return withRepair(failed("ui build", detail, "run `atomaut doctor --fix`, which fetches it now (or `atomaut update`)"), repairs === undefined ? undefined : {
     says: "fetch the UI build the running release carries",
@@ -34,7 +31,12 @@ export function uiBuildCheck(deps: DoctorDeps): Check {
   });
 }
 
-/** The board UI's build fetched now (2026-10-26): the running release's missing build. Returns the line to print and whether it failed. `doctor --fix` runs the same fetch as the row's repair (A11-500). */
+/**
+ * The board UI's build fetched now: the running release's missing build. Returns the line to print and whether it failed. `doctor --fix` runs the same fetch as the row's repair.
+ *
+ * @param root the tool folder the build is fetched into
+ * @param ui the UI source to fetch the build from, when one is given
+ */
 export function fixUiBuild(root: string = TOOL_ROOT, ui?: UiSource): { line: string; failed: boolean } {
   const fetched = fetchMissingUiBuild(root, ui);
   return { line: `ui build: ${fetched.line}`, failed: fetched.failed };

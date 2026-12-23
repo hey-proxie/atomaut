@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every repair is a stand-in that records it ran: no program, service or file is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,13 @@ import { join } from "node:path";
 import type { Repair } from "../plugins/manifest.ts";
 import { agentOrgRepair, editHostFile, realRepairSeams, repairAll, type RepairableRow, type RepairSeams } from "./doctor-repair.ts";
 
-/** A repair that records its name in `ran` when it runs, and answers `answer`. */
+/**
+ * A repair that records its name in `ran` when it runs, and answers `answer`.
+ * @param ran the list the repair's name is pushed to when it runs
+ * @param name the repair's name
+ * @param over the repair fields that replace the defaults
+ * @param answer what the repair answers when it runs
+ */
 const recording = (ran: string[], name: string, over: Partial<Extract<Repair, { run: unknown }>> = {}, answer = { ok: true, line: `${name} done` }): Repair =>
   ({ says: `fix ${name}`, run: () => { ran.push(name); return Promise.resolve(answer); }, ...over });
 
@@ -41,18 +48,14 @@ test("A11-500: the first row that carries a fix decides it, so core's service ro
   const live = { ...DOCTOR, runsLive: () => { asked.push("asked"); return true; } };
   const core = (runs?: "start" | "restart") => failing("instance answering", recording(ran, "instance", runs === undefined ? {} : { runs }));
   const plugin = (runs: "start" | "restart") => failing("local ports", recording(ran, "instance", { runs }));
-  // A running instance while a run is live: core holds the restart, and the plugin's start is not run in its place.
   const held = await repairAll([core("restart"), plugin("start")], live);
   assert.deepEqual(ran, []);
   assert.equal(held.length, 2);
   for (const line of held) assert.match(line, /^waits until no run is live/);
   assert.deepEqual(asked, ["asked"], "the queue is read once for the whole run");
-  // The update and a stopped instance: core leaves it, and the plugin's restart does not start it.
   for (const line of await repairAll([core("start"), plugin("restart")], { ...DOCTOR, context: "update" })) assert.match(line, /^left as it is by the update/);
   assert.deepEqual(ran, []);
-  // doctor --fix and a dead instance while runs are live: core's start has no run to interrupt, so it runs, once, though the plugin's copy would wait.
   assert.deepEqual(await repairAll([core("start"), plugin("restart")], live), ["repaired instance answering: instance done"]);
-  // The update and a running page that does not answer: core restarts it, though the plugin's copy is a start the update leaves.
   assert.deepEqual(await repairAll([core(), plugin("start")], { ...DOCTOR, context: "update" }), ["repaired instance answering: instance done"]);
   assert.deepEqual(ran, ["instance", "instance"]);
 });

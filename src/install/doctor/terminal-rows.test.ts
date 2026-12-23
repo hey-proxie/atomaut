@@ -7,7 +7,6 @@ import { byName, deps } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 
-// A11-66: the web terminal, as the board uses it.
 test("doctor fails a missing tickets.terminal, a terminal not registered, and one that does not answer /api/health", async () => {
   const host = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { linearKey: { keychain: "agent-org-linear" } } });
   const checks = byName(await diagnose(deps({

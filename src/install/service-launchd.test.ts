@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `launchctl` is a stand-in that models the `gui/<uid>` domain, and every plist is written into a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,8 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps, type ServiceName } from "./service.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
-const absent: RunResult = { status: 113, stdout: "", stderr: "Could not find service" };
+/** What launchctl says when the label is not in the domain. It answers a bootout 113 too when a print found the label just before it went. */
+const absent: RunResult ={ status: 113, stdout: "", stderr: "Could not find service" };
 /** What launchctl says to a bootstrap of a label that is still in the domain, root advice and all. */
 const BOOTSTRAP_5: RunResult = { status: 5, stdout: "", stderr: "Bootstrap failed: 5: Input/output error\nTry re-running the command as root for richer errors.\n" };
 const LABEL = "io.github.atomaut.instance";
@@ -33,7 +35,14 @@ function unitsOf(platform: NodeJS.Platform) {
   return SERVICE_NAMES.filter((name) => platform === "darwin" || name !== "listener").map((name) => ({ name, text: textOf(name) }));
 }
 
-/** A Mac whose launchd keeps the `gui/501` domain: `bootstrap` of a loaded label fails with 5, `kickstart` of an absent one with 113, and a bootout takes `lag` prints to finish. */
+/**
+ * A Mac whose launchd keeps the `gui/501` domain: `bootstrap` of a loaded label fails with 5, `kickstart` of an absent one with 113, and a bootout takes `lag` prints to finish.
+ * @param options the launchd state the test starts from
+ * @param options.loaded whether the label is in the domain when the test starts
+ * @param options.lag how many prints still find the label after a bootout, since launchd removes a job after bootout has returned
+ * @param options.answers answers that replace the stand-in's own, by launchctl verb
+ * @param platform the platform the Mac's services are set up for
+ */
 function mac({ loaded = false, lag = 0, answers = {} }: Launchd = {}, platform: NodeJS.Platform = "darwin") {
   const home = tmpDir("service-launchd-");
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
@@ -118,7 +127,6 @@ test("a changed plist whose label is not in the domain yet is bootstrapped, with
 });
 
 test("a bootout of a label that is already gone is not a failure: the bootstrap still runs", async () => {
-  // `print` finds the label, then it is gone before the bootout reaches it: launchctl answers the bootout 113.
   const { services, calls, files, plist } = mac({ loaded: true, answers: { bootout: absent } });
   files.set(plist, "an older plist");
   await startService("instance", services);

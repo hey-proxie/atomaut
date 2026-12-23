@@ -1,19 +1,6 @@
 // @ts-check
-// module: the pnpm atomaut installs its own dependencies with -- one pinned version, run by version through the first runner this machine has
-//
-// NOT THE PNPM ON PATH, AND NOT COREPACK'S DEFAULT. Either can be any version the machine happens to have: on 2026-10-17 a Mac's PATH led to
-// corepack 0.34's shim, whose last-known-good pnpm was 12.4.2, which that corepack cannot start, so `atomaut update` held with "install
-// FAILED". Asking for an exact version uses neither.
-//
-// NOT EVERY NODE SHIPS COREPACK (A11-185). Homebrew's `node` formula has none, and Node 25 and later do not bundle it, so a Mac with Homebrew Node
-// had nothing at `<node>/../lib/node_modules/corepack`. The runners are tried in this order, and `install.sh` holds the same order in bash:
-//
-//   1. the corepack beside node, as every install ran it before: a machine where this works today does not change;
-//   2. a `corepack` on PATH, where `brew install corepack` and `npm install -g corepack` put it;
-//   3. `npm exec --yes pnpm@<pinned> --`, which every npm has, so it is the floor.
-//
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // STAYS npm: the third runner is npm itself, found through `npmCliScriptCandidates`, and a machine with no corepack has nothing else to run pnpm by.
-// `src/packaging/no-npm-spawn.test.ts` names this file as its one exemption, and says why there.
 import { existsSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { npmCliScriptCandidates } from "../lib/npm-cli-executable.ts";
@@ -30,7 +17,14 @@ export interface PnpmSearch { node: string; path: string; exists: (path: string)
 /** The commands that give a machine a runner, shown first on a Homebrew Node. Both are what the ticket (A11-185) names. */
 export const COREPACK_FIXES = ["brew install corepack", "npm install -g corepack"];
 
-/** Run the pinned pnpm with `args` through the first runner that exists, and say which. Throws, naming both fixes, when none does. */
+/**
+ * Run the pinned pnpm with `args` through the first runner that exists, and say which. Throws, naming both fixes, when none does.
+ * It asks for an exact version, never the pnpm on PATH or corepack's default, since either can be a version the machine's corepack cannot start.
+ * Homebrew's node and Node 25 and later ship no corepack, so with none beside node or on PATH, the npm every machine has runs pnpm instead.
+ * @param args the arguments to pass to pnpm
+ * @param search what the choice reads from the machine, and the real machine unless a test passes its own
+ * @returns the command, its arguments, and the runner that was chosen
+ */
 export function pinnedPnpm(args: readonly string[], search: PnpmSearch = realSearch()): { command: string; args: string[]; via: PnpmRunner } {
   const pinned = `pnpm@${TOOL_PNPM_VERSION}`;
   const beside = join(dirname(search.node), "..", "lib", "node_modules", "corepack", "dist", "corepack.js");

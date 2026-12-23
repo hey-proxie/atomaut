@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the in-memory fake and the prompts are a script; the checkouts are scratch folders each holding a `.git/config`, and nothing reaches `gh` or `git`
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,9 +14,17 @@ type Question = { kind: "pickMany" | "confirm" | "text"; message: string; choice
 /** What a scripted answer is given: the question, and the values it offers. */
 type Answer = (question: Question) => readonly string[] | boolean | string;
 
-/** Keeps every choice that was offered ticked, as a person who presses enter does. */
+/**
+ * Keeps every choice that was offered ticked, as a person who presses enter does.
+ *
+ * @param question the question being answered
+ */
 const accept: Answer = (question) => question.ticked;
-/** Presses enter on a line that starts filled in. */
+/**
+ * Presses enter on a line that starts filled in.
+ *
+ * @param question the question being answered
+ */
 const keep: Answer = (question) => question.initial as string;
 const yes: Answer = () => true;
 const no: Answer = () => false;
@@ -47,14 +56,24 @@ function repos(): { cwd: string; home: string } {
   return { cwd, home };
 }
 
-/** Makes a main checkout at `path` whose `origin` is `url`. */
+/**
+ * Makes a main checkout at `path` whose `origin` is `url`.
+ *
+ * @param path the folder to make the checkout in
+ * @param url the remote `origin` the checkout points at
+ * @param extraRemotes further remotes, by name, beside `origin`
+ */
 function checkout(path: string, url: string, extraRemotes: Record<string, string> = {}): void {
   mkdirSync(join(path, ".git"), { recursive: true });
   const remotes = Object.entries({ origin: url, ...extraRemotes }).map(([name, remote]) => `[remote "${name}"]\n\turl = ${remote}\n\tfetch = +refs/heads/*:refs/remotes/${name}/*\n`).join("");
   writeFileSync(join(path, ".git", "config"), `[core]\n\tbare = false\n${remotes}[branch "main"]\n\tremote = origin\n`);
 }
 
-/** A folder that holds a checkout for each entry (a path inside it, or "." for the folder itself, and the remote), and a home folder beside it. */
+/**
+ * A folder that holds a checkout for each entry (a path inside it, or "." for the folder itself, and the remote), and a home folder beside it.
+ *
+ * @param remotes the checkouts to make, each keyed by its path inside the folder and valued by its remote URL
+ */
 function folderOf(remotes: Record<string, string>): { cwd: string; home: string } {
   const cwd = tmpDir("onboard-repos-folder-");
   for (const [path, url] of Object.entries(remotes)) checkout(join(cwd, path), url);
@@ -74,7 +93,11 @@ function pickerOver(cwd: string, home: string, answers: Answer[], { verbose = fa
   return { host, deps, asked, printed };
 }
 
-/** `readdirSync`, with a folder that is not there holding nothing; any other failure throws, as the production seam does. */
+/**
+ * `readdirSync`, with a folder that is not there holding nothing; any other failure throws, as the production seam does.
+ *
+ * @param path the folder to list
+ */
 function listDirectory(path: string): string[] {
   try {
     return readdirSync(path);
@@ -84,7 +107,11 @@ function listDirectory(path: string): string[] {
   }
 }
 
-/** Prompts that answer from a script, one answer for each question in order, and record what was asked. */
+/**
+ * Prompts that answer from a script, one answer for each question in order, and record what was asked.
+ *
+ * @param answers the scripted answers, one for each question in order
+ */
 function scripted(answers: Answer[]) {
   const asked: Question[] = [];
   const next = (question: Question): readonly string[] | boolean | string => {

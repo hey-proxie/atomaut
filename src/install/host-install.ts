@@ -1,17 +1,4 @@
 // @ts-check
-// module: the host install an update runs after it, from the INSTALLED release (A11-354)
-//
-// A RELEASE THAT SHIPS A UNIT OR A HOST FILE DID NOT PUT IT ON THE HOST. On 2026-10-27 A11-348's `tmp-prune` unit shipped and the host kept running the copy of 2026-10-17: `host:install`
-// is refused inside a ticket run (the hook's `HOST_INSTALL_REFUSAL`), and nothing else ran it. `host:check` listed the launcher, the workers README and the reviewers' door as DIVERGED or
-// DRIFTED the same day, and the finding for each said to run the command a person could not run.
-//
-// So the update runs it, last, on every run: `node <tool>/current/src/bin.ts host:install --unattended`. FROM `current`, the release the update has just made current (or kept), and never
-// from a checkout: `host.json`'s `tool` is a checkout that was at v0.277.0 on 2026-10-27 and holds nothing a release ships. It runs as a program of its own, not as a call: the code running this
-// update is the PREVIOUS release's, and the units and files to install are the NEW release's templates. A pass over a host that is current writes nothing and runs no `systemctl` that changes anything, so running it
-// every ten minutes costs a process start and a read of where each long-running service runs.
-//
-// WHAT IT SAYS: the lines the install printed are the update's log (which unit was replaced, which lines changed, where the previous copy was kept), and a step that failed is an error line. Neither
-// fails the update: the tool has moved, and `host:check` is where a file that stays different is reported.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { hostFilePath } from "./paths.ts";
@@ -23,12 +10,18 @@ const linesOf = (text: string): string[] => text.split("\n").map((line) => line.
 
 /**
  * The host install of the release `current` names, as an update's upkeep step: what it printed, and what failed. Never throws.
+ * The update runs it, last, on every run, because a release that ships a unit or a host file otherwise never reaches the host: `host:install` is refused inside a ticket run, and nothing else runs it.
+ * It runs from `current`, the release the update has just made current, and never from a checkout, since `host.json`'s `tool` may hold nothing a release ships.
+ * It runs as a program of its own, not as a call, because the code running the update is the previous release's while the units and files to install are the new release's.
+ * A pass over a current host writes nothing and runs no `systemctl` that changes anything, so running it every ten minutes is cheap.
+ * A failed step does not fail the update: `host:check` is where a file that stays different is reported.
+ *
  * @param tool the tool's install directory (`<agent-org home>/tool`)
- * @param [seams] the program runner, the file test, the node binary and the environment
- * @param seams.run the function
- * @param seams.exists the function
- * @param seams.node the string
- * @param seams.env the env
+ * @param seams the stand-ins for the program runner, the file test, the node binary and the environment; each defaults to the real one
+ * @param seams.run runs a program with its arguments and environment, and returns its status and output
+ * @param seams.exists tells whether a path is there
+ * @param seams.node the node binary that runs the host install
+ * @param seams.env the environment the host install runs in, which names the host file
  */
 export function hostInstallUpkeep(tool: string, { run = runProgram, exists = existsSync, node = process.execPath, env = process.env }: {
   run?: (file: string, args: string[], env?: Record<string, string | undefined>) => ReturnType<Run>; exists?: (path: string) => boolean; node?: string; env?: NodeJS.ProcessEnv;

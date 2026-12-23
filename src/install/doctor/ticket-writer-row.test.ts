@@ -24,7 +24,6 @@ test("A11-94: doctor says whether the ticket writer is configured, and fails one
   assert.match(cannot.fix ?? "", /atomaut onboard/);
 });
 
-// A11-139: the writer's skill is checked against the contract of the plugin that provides it, never against the words of its instruction.
 const WRITER_RUN = (skill: string) => `Run the ${skill} skill for this request: {request}, in {dir}.`;
 const writerHost = (run: string) => hostWith({ terminal: TERMINAL, plugins: ["a11ign@m"], connectors: ["^mcp__linear__get_issue$"], writer: { run } });
 const providing = (skill: string): PluginContract => ({ entry: "a11ign@m", name: "a11ign", contract: { contract: "1.0", agentOrg: ">=0.258.0 <1.0.0", provides: { writer: { skill } }, needs: { connectors: [], commands: [] } } });
@@ -63,7 +62,6 @@ test("A11-139: a writer whose skill no loading plugin's contract covers is not c
 });
 
 test("A11-139: the instruction's words do not decide the writer check: a mode word or draft wording is neither said nor a failure", async () => {
-  // Built from a template, so no shipped fixture carries the words (A11-124). The positive controls show the run does name them.
   const run = `Run the a11ign:create-ticket skill, ${"quick"}, for this request: {request}. Write each draft under {dir}/drafts.`;
   assert.match(run, /\bquick\b/, "POSITIVE CONTROL: the run names a mode");
   assert.match(run, /\bdrafts?\b/, "POSITIVE CONTROL: the run says draft");

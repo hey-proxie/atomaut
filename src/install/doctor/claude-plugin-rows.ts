@@ -17,6 +17,8 @@ const NOT_CHECKED = "not checked: Claude Code's install record cannot be read fo
 /**
  * The plugins as a worker's session gets them, asked once a run for both the plugin checks and the ticket writer's (A11-139). Null when the host file did not
  * parse or names no plugin, so the install record is not asked of a host with none to check.
+ * @param settings the host's ticket settings, or null when its file did not parse
+ * @param deps the doctor's deps, whose plugins read the install record
  */
 export function pluginsOf(settings: TicketSettings | null, deps: DoctorDeps): PluginProblems | null {
   if (settings === null || settings.plugins.length === 0) return null;
@@ -28,6 +30,8 @@ export function pluginsOf(settings: TicketSettings | null, deps: DoctorDeps): Pl
  * keys, else the sentence that names the mismatch. A contract row about a plugin that is not enabled belongs to no entry, so it is listed in `plugin contract`.
  * Nothing on a host file that did not parse or names no plugin, as `preflightChecks` says nothing on a host that names none. An unreadable record is not
  * checked and is no failure, since a run start is not refused by it either.
+ * @param settings the host's ticket settings, or null when its file did not parse
+ * @param plugins the plugins' load states and contract mismatches, or null when none were asked
  */
 export function pluginChecks(settings: TicketSettings | null, plugins: PluginProblems | null): Check[] {
   if (settings === null || plugins === null) return [];

@@ -19,6 +19,7 @@
 import { readFileSync } from "node:fs";
 import { answerableReview, type Blocked, decisionVerdict, earlierBlock, earlierReviewWord, type Look, readReviewerMemory, replyAuthorsOf, type Repost, reviewerLogin, reviewedRepositoriesOf, type ReviewerMemory, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, splitHeadKey, reviewWordAt, standingBlock, startOfLook, warmOrigins, writeReviewerMemory } from "./reviewer-port.ts";
 import { log, messageOf, update } from "./pool-state.ts";
+import { claimWaitsHeardBy, goingOnWhileClaimsWait, NEXT_TRY_WORDS, type TakeLook } from "./claim-retry.ts";
 import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "./pool-approval-coverage.ts";
 import { recordStart } from "./reviewer-restarts.ts";
 import { REVIEW_LEASE_MS } from "../ticket-port/review-claim.ts";
@@ -37,7 +38,7 @@ import { boardPullsOf } from "./kept-pulls.ts";
 import { pullsOf } from "./board-view/view-types-and-filters.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { parsePull, repositorySlugOf, samePull } from "./board-view/pull-url.ts";
-import { type Wait, waitKept } from "./host-pressure/pool-fit.ts";
+import { holdingClaim, type Wait, waitKept } from "./host-pressure/pool-fit.ts";
 import { ticketRunKeys } from "./host-pressure/run-keys.ts";
 import { runUnitName } from "./run-scope/scope.ts";
 import { herdrStartRefusalReason } from "../herdr-agents.ts";
@@ -58,6 +59,7 @@ import { reviewVerdict as verdictOfText } from "../review/review-verdict.ts";
 import { isRereviewComment, asksNothingOfReviewer } from "./standoff-words.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import type { Reply, Review } from "../plugins/contracts/code-host.ts";
+import type { StartHow } from "../plugins/contracts/reviewer.ts";
 import type { ReviewBlock, ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerDialog, ReviewerRef, ReviewerReply, ReviewStep } from "../plugins/contracts/reviewer.ts";
 import type { PullState } from "./source.ts";
 import { attempt } from "../lib/attempt.ts";
@@ -857,7 +859,7 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   const { recordedBefore, earlierLook } = recordedStartOf(ctx, { url, head, kind, adopted });
   reviewerDropped.delete(dropped);
   rememberReviewers(ctx);
-  const started = adopted ? null : await reviewer.start({ pr: url, head }, kind.brief, ...(startsOnFallback(ctx.settings.stateDir, key) ? [{ fallback: true as const }] : []));
+  const started = adopted ? null : await holdingClaim(ctx, reviewLabel(url), () => reviewer.start({ pr: url, head }, kind.brief, ...howOf(ctx, url, key)));
   const refusal = started !== null && "refusal" in started ? started.refusal : null;
   // Counted before the memory is written, so a restart keeps the count; the card follows it at the end of the look (A11-241).
   const counted = kind.counts && countStartRefusal(ctx, key, refusal);
@@ -867,6 +869,13 @@ async function startWith(ctx: PoolContext, reviewer: ReviewerPort, url: string, 
   }
   if (!("refusal" in started)) return startedCleanOf(ctx, { url, head, started, kind });
   return refusedStartOf(ctx, { url, head, kind, started, recordedBefore, earlierLook });
+}
+
+/** How the reviewer of the head `key` of `url`, in the pool `ctx`, is started (contract 2.4 and 2.6), as the arguments after its brief: none when it starts as usual and no sweep listens for its claim's wait (HEY-337). */
+function howOf(ctx: PoolContext, url: string, key: string): [] | [StartHow] {
+  const claimWaits = claimWaitsHeardBy(ctx, url);
+  const how: StartHow = { ...(startsOnFallback(ctx.settings.stateDir, key) ? { fallback: true as const } : {}), ...(claimWaits === undefined ? {} : { claimWaits }) };
+  return Object.keys(how).length === 0 ? [] : [how];
 }
 
 /**
@@ -924,9 +933,12 @@ function refusedStartOf(ctx: PoolContext, { url, head, kind, started, recordedBe
   if (earlierLook === undefined) looks.delete(key);
   else looks.set(key, earlierLook);
   rememberReviewers(ctx);
-  if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(errorLine(started.refusal, { code: "reviewer-start-failed", ticket: heldBy(ctx, url)?.ticket.key })); }
+  if (!refusedHeads.has(dropped)) { refusedHeads.add(dropped); log(errorLine(`${started.refusal}${nextTryOf({ unclaimed: started.unclaimed, restarts: kind.restarts })}`, { code: "reviewer-start-failed", ticket: heldBy(ctx, url)?.ticket.key })); }
   return { refusal: started.refusal, tookOver: null, ...withUnclaimed(started.unclaimed) };
 }
+
+/** When a refused start is tried again, for the log (HEY-337): said of a claim that could not be made (`unclaimed`), except for a fresh reviewer for an ended one (`restarts`), whose next try has a time of its own. PURE. */
+const nextTryOf = ({ unclaimed, restarts }: Readonly<{ unclaimed?: string; restarts?: true }>): string => (unclaimed === undefined || restarts === true ? "" : NEXT_TRY_WORDS);
 
 /** The look of a start of `kind` at `at` that stands in for none, with the `decisions` known of its brief. It keeps the lines of the ticket's Decisions that summoned a re-review, so that one that stays not convinced after them can be shown to the planner (A11-290). PURE. */
 function freshLook(at: number, kind: StartKind, decisions: Pick<Look, "decisions" | "plan">): Look {
@@ -1197,6 +1209,33 @@ async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string
   const { block, answered } = reviewToAnswer(look, state);
   if (answered === null || !await rereviewable(ctx, reviewer, url, state, look)) return null;
   const on = { ctx, reviewer, url, state };
+  return oneRoundAtATime(ctx, url, () => answerReview(on, { look, block, answered }));
+}
+
+/**
+ * Runs `answer`, which may spend a round of the run that holds `url`, after any other answering a pull request of the same run: a sweep goes on while a claim waits (HEY-337), and the round is counted only once
+ * the reviewer has started, so two at once would both take the last one.
+ * @param ctx the pool
+ * @param url the pull request answered
+ * @param answer what reads the run's rounds, starts and counts
+ */
+function oneRoundAtATime<T>(ctx: PoolContext, url: string, answer: () => Promise<T>): Promise<T> {
+  const held = heldBy(ctx, url);
+  if (held === undefined) return answer();
+  const rounds = `rounds of ${held.ticket.key}`;
+  leaveIfTaken(ctx, url, rounds);
+  return oneLookAtATime(ctx, rounds, answer);
+}
+
+/** Lets a sweep that listens for `url` in the pool `ctx` go on when the look about to be made has to queue behind the one under way at `key`, which may be waiting for a claim (HEY-337). */
+function leaveIfTaken(ctx: PoolContext, url: string, key: string): void {
+  if (LOOKING.get(ctx)?.has(key) === true) claimWaitsHeardBy(ctx, url)?.();
+}
+
+/** Starts the re-review that what answered the review `answered` of the head of `on` asks for, when something did and its run has a round for it; `look` is the head's last and `block` the standing one. */
+async function answerReview(on: ReviewedHead, { look, block, answered }: Readonly<{ look: Look | undefined; block: Review | null; answered: Review }>): Promise<StartAnswer | null> {
+  const { ctx, url, state } = on;
+  const { head } = state;
   const held = heldBy(ctx, url);
   const owed = owesAnswer(look, block);
   const fromPerson = personAnsweredSince(on, held, { answered, look, block });
@@ -1357,10 +1396,11 @@ function forgetAttempts(ctx: PoolContext, key: string): void {
   if (ctx.reviewerReposts.delete(key)) rememberReviewers(ctx);
 }
 
-/** Keep in `ctx` the `brief` of a re-review that `replaces` a retired reviewer of `url`, and is no cycle's `fresh` one, while the host has no room for it, and forget it once the start for the head of `state` is started or refused; `skipped` is why it was not tried (HEY-143). */
-function keepOwed({ ctx, url, state, replaces, fresh }: ReviewedHead, brief: ReviewBrief, { skipped }: StartAnswer): void {
+/** Keep in `ctx` the `brief` of a re-review that `replaces` a retired reviewer of `url`, and is no cycle's `fresh` one, while the host has no room for it (`skipped`, HEY-143) or its claim cannot be made (a `refusal` with `unclaimed`, HEY-337), and forget it once the start for the head of `state` is started or refused for anything else. */
+function keepOwed({ ctx, url, state, replaces, fresh }: ReviewedHead, brief: ReviewBrief, { skipped, refusal, unclaimed }: StartAnswer): void {
   const key = `${url}@${state.head}`;
-  if (skipped !== "fit") ctx.fit.owed.delete(key);
+  const unmade = refusal !== null && unclaimed !== undefined;
+  if (skipped !== "fit" && !unmade) ctx.fit.owed.delete(key);
   else if (replaces === true && fresh === undefined) ctx.fit.owed.set(key, brief);
 }
 
@@ -1686,31 +1726,38 @@ export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
   adoptRememberedReviewers(ctx);
   const listed = new Set<string>();
   let unlisted = false;
-  for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
-    const urls = await codeHost.openPullUrlsOf(repository);
-    if (urls === null) {
-      unlisted = true;
-      log(`${repository}: its open pull requests could not be listed, so their reviewers are looked at on the next sweep`);
-      continue;
+  await goingOnWhileClaimsWait(ctx, async (take) => {
+    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
+      const urls = await codeHost.openPullUrlsOf(repository);
+      if (urls === null) {
+        unlisted = true;
+        log(`${repository}: its open pull requests could not be listed, so their reviewers are looked at on the next sweep`);
+        continue;
+      }
+      await reviewOpenUrls({ ctx, listed, urls, take });
     }
-    await reviewOpenUrls({ ctx, listed, urls });
-  }
+  });
   // A pull request no longer open is no longer shown, unless a repository could not be listed: then what it showed stays until the next sweep reads it.
   if (!unlisted) forgetUnlistedReads(ctx, listed);
   forgetMendedClaimProblems(ctx);
 }
 
-async function reviewOpenUrls({ ctx, listed, urls }: { ctx: PoolContext; listed: Set<string>; urls: readonly string[]; }): Promise<void> {
-  const { pullReads, reviewer } = ctx;
+async function reviewOpenUrls({ ctx, listed, urls, take }: { ctx: PoolContext; listed: Set<string>; urls: readonly string[]; take: TakeLook }): Promise<void> {
+  const { reviewer } = ctx;
   if (reviewer === undefined) return;
   for (const url of urls) {
     listed.add(url);
-    const before = pullReads.get(url)?.unposted ?? null;
-    const pulled = await reviewPull(ctx, reviewer, url);
-    if (pulled === null) { log(`${url}: its reviewer could not be checked, the next sweep asks again`); continue; }
-    // Said when it changes: a verdict that stays unposted is one line, not one per sweep.
-    if (pulled.unposted !== null && pulled.unposted !== before) log(`${url}: ${pulled.unposted}`);
+    await take(url, () => reviewOpenUrl(ctx, reviewer, url));
   }
+}
+
+async function reviewOpenUrl(ctx: PoolContext, reviewer: ReviewerPort, url: string): Promise<void> {
+  const before = ctx.pullReads.get(url)?.unposted ?? null;
+  leaveIfTaken(ctx, url, url);
+  const pulled = await reviewPull(ctx, reviewer, url);
+  if (pulled === null) { log(`${url}: its reviewer could not be checked, the next sweep asks again`); return; }
+  // Said when it changes: a verdict that stays unposted is one line, not one per sweep.
+  if (pulled.unposted !== null && pulled.unposted !== before) log(`${url}: ${pulled.unposted}`);
 }
 
 /** Forgets what the pool `ctx` showed for pull requests no longer on the list `listed`: their reads, review waits, closed refusals and green sightings. */
@@ -1744,11 +1791,11 @@ export async function startGreenReviewers(ctx: PoolContext): Promise<void> {
   const { codeHost, reviewer, settings } = ctx;
   if (reviewer === undefined) return;
   adoptRememberedReviewers(ctx);
-  for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
-    for (const url of (await codeHost.openPullUrlsOf(repository)) ?? []) {
-      await reviewGreenHead(ctx, url);
+  await goingOnWhileClaimsWait(ctx, async (take) => {
+    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
+      for (const url of (await codeHost.openPullUrlsOf(repository)) ?? []) await take(url, () => reviewGreenHead(ctx, url));
     }
-  }
+  });
 }
 
 async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
@@ -1759,7 +1806,9 @@ async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
   const key = `${url}@${state.head}`;
   const open = !reviewPostedAt(state.reviews, state.head) && !reviewerStarted.has(key) && !refusedHeads.has(key) && !ctx.reviewerMemory.carried.has(key);
   const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
-  if (due) await reviewPull(ctx, reviewer, url, { state, early: true });
+  if (!due) return;
+  leaveIfTaken(ctx, url, url);
+  await reviewPull(ctx, reviewer, url, { state, early: true });
 }
 
 /**
@@ -1771,20 +1820,24 @@ export async function startGreenReviewersOf(ctx: PoolContext, urls: readonly str
   const { reviewer, settings } = ctx;
   if (reviewer === undefined) return;
   adoptRememberedReviewers(ctx);
-  for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) await reviewNamedIn(ctx, repository, urls);
+  await goingOnWhileClaimsWait(ctx, async (take) => {
+    for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) await reviewNamedIn(ctx, repository, { urls, take });
+  });
 }
 
 /**
  * Looks at the green heads of the pull requests of `repository` that are open and among `urls`.
  * @param ctx the pool
  * @param repository `owner/name`
- * @param urls the pull requests the delivery named
+ * @param delivery what this look is made for
+ * @param delivery.urls the pull requests the delivery named
+ * @param delivery.take the sweep's way of taking a look
  */
-async function reviewNamedIn(ctx: PoolContext, repository: string, urls: readonly string[]): Promise<void> {
+async function reviewNamedIn(ctx: PoolContext, repository: string, { urls, take }: Readonly<{ urls: readonly string[]; take: TakeLook }>): Promise<void> {
   const named = urls.filter((url) => repositorySlugOf(url)?.toLowerCase() === repository.toLowerCase());
   if (named.length === 0) return;
   const open = (await ctx.codeHost.openPullUrlsOf(repository)) ?? [];
-  for (const url of open.filter((listed) => named.some((asked) => samePull(asked, listed)))) await reviewGreenHead(ctx, url);
+  for (const url of open.filter((listed) => named.some((asked) => samePull(asked, listed)))) await take(url, () => reviewGreenHead(ctx, url));
 }
 
 /** Forgets the refusals of pull requests that are no longer open (A11-241), so a merged or closed pull request does not keep a run at Needs you, or `atomaut doctor` failing. */

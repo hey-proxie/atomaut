@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every program is a stand-in that answers from a list; the install record is an in-memory file, and no `claude` or `gh` is run
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,6 +23,10 @@ const INSTALL_PATH = "/home/me/.claude/plugins/cache/example-marketplace/example
 /**
  * A stand-in for `claude` and `gh`: it records each call, answers the marketplace list from `marketplaces`, and when `claude plugin install` runs it adds the
  * plugin to the install record, which `stateOf` reads back. `answers` overrides a call by its words.
+ * @param options the stand-in's starting state and its answers
+ * @param options.marketplaces the marketplaces the list answers with at the start
+ * @param options.record the install record at the start, by plugin
+ * @param options.answers the replies to call lines that start with a key, in place of the defaults
  */
 function world({ marketplaces = [] as unknown[], record = {} as Record<string, unknown>, answers = {} as Record<string, RunResult> } = {}) {
   const calls: string[] = [];
@@ -175,7 +180,10 @@ test("a plugin's version is read from its manifest, and is null when it cannot b
   assert.equal(pluginVersion(null, () => ""), null);
 });
 
-// A11-169: the refresh waits for no quiet moment. Claude Code keeps each version of a plugin in a folder of its own, so a new run or round gets the new copy and a running session keeps the one it started with.
+/**
+ * Claude Code keeps each version of a plugin in a folder of its own: an update adds the new folder and leaves the old one on disk, marked orphaned, so a running session keeps the copy it started with.
+ * @param home the home folder the fake Claude Code keeps its plugins in
+ */
 function claudeWithPlugin(home: string) {
   const record = join(home, ".claude", "plugins", "installed_plugins.json");
   const folder = (version: string) => join(home, ".claude", "plugins", "cache", "m", "conv", version);
@@ -191,7 +199,6 @@ function claudeWithPlugin(home: string) {
     calls.push([file, ...args].join(" "));
     const line = args.join(" ");
     if (line === "plugin marketplace list --json") return { status: 0, stdout: JSON.stringify([{ name: "m", source: "github", repo: "org/conv" }]), stderr: "" };
-    // Claude Code's update: the new version in a folder of its own, the old folder left on disk and marked orphaned (measured on the agents host, 2026-10-21).
     if (line === "plugin update conv@m") install("0.2.0", "bbb");
     return { status: 0, stdout: "", stderr: "" };
   };

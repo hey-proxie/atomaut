@@ -22,7 +22,14 @@ async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<
   return { calls, lines, asked, row: byName(await diagnose(deps(over)))["clone of a11ign/widgets"] };
 }
 
-/** What `doctor --fix` runs on a machine read as `over`, and the lines it says. */
+/**
+ * What `doctor --fix` runs on a machine read as `over`, and the lines it says.
+ * @param over the machine's readings that the diagnosis starts from
+ * @param options how the repair runs
+ * @param options.host the host file's text
+ * @param options.runsLive whether a run is live on this machine
+ * @param options.context whether `doctor` or `update` runs the repair
+ */
 async function repairedOn(over: Partial<DoctorDeps>, { host = HOST, runsLive = false, context = "doctor" }: { host?: string; runsLive?: boolean; context?: RepairContext } = {}): Promise<{ calls: string[]; lines: string[] }> {
   const { calls, seams } = recordingSeams(host);
   const lines = await repairAll(await diagnose(deps({ ...over, repairs: seams })), { context, dryRun: false, runsLive: () => runsLive });

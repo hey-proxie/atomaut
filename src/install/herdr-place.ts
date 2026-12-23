@@ -1,16 +1,15 @@
 // @ts-check
-// module: where the herdr server of the tickets session runs -- in its own service, inside the instance's, or somewhere else (A11-169)
-//
-// HERDR HOLDS EVERY WORKER'S PANE, so what a restart of the instance reaches depends on where its server sits. In `atomaut-herdr.service` (launchd: `io.github.atomaut.herdr`) a restart of the
-// instance, the ui or the terminal never touches it. Inside the instance's cgroup (a server an older instance started itself) it dies with the instance, and so does every pane. In the transient
-// scope the older `systemd-run` branch made, it survives a restart but was started BY the instance and carried the instance's working directory. `doctor` and `start herdr` read the place
-// from /proc and systemd on Linux and from `ps` and launchd on macOS. Where the answer cannot be read it is `unknown`, and `unknown` is never read as the unit.
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
 import { readOrNull } from "./paths.ts";
 import type { Run, ServiceDeps } from "./service.ts";
 
-/** Where the server of a session runs. `where` names the cgroup or process group, so a failing row can say it. */
+/**
+ * Where the server of a session runs. `where` names the cgroup or process group, so a failing row can say it.
+ * Herdr holds every worker's pane, so a server in its own unit survives a restart of the instance, the ui or the terminal, while one inside the instance's cgroup dies with the instance and every pane with it.
+ * A server elsewhere survives a restart, but one the instance started itself carries the instance's working directory.
+ * A place that cannot be read is `unknown`, and `unknown` is never read as the unit.
+ */
 export type HerdrPlace =
   | { kind: "none" }
   | { kind: "unit"; where: string }
@@ -47,10 +46,18 @@ export const within = (cgroup: string, unit: string): boolean => unit !== "" && 
 /** How bad a place is for a restart of the instance: the worst of several servers is the one reported. */
 const SEVERITY: Readonly<Record<"unit" | "elsewhere" | "instance", number>> = { unit: 0, elsewhere: 1, instance: 2 };
 
-/** Where the herdr server of `session` runs on this host. */
+/**
+ * Where the herdr server of `session` runs on this host.
+ * @param services the platform, run, read and uid seams of the host
+ * @param session the herdr session the workers run in
+ */
 export const hostHerdrPlace = (services: Pick<ServiceDeps, "platform" | "run" | "read" | "uid">, session: string): HerdrPlace => herdrPlace(hostReads(services, session));
 
-/** The reads of this host: `/proc` and systemd on Linux, `ps` and launchd on macOS. */
+/**
+ * The reads of this host: `/proc` and systemd on Linux, `ps` and launchd on macOS.
+ * @param services the platform, run, read and uid seams of the host
+ * @param session the herdr session the workers run in
+ */
 export function hostReads(services: Pick<ServiceDeps, "platform" | "run" | "read" | "uid">, session: string): PlaceReads {
   const { platform, run } = services;
   return {
@@ -73,7 +80,10 @@ export function hostReads(services: Pick<ServiceDeps, "platform" | "run" | "read
   };
 }
 
-/** The cgroup path a `/proc/<pid>/cgroup` file names: its unified (`0::`) line, or null on a host that has none. */
+/**
+ * The cgroup path a `/proc/<pid>/cgroup` file names: its unified (`0::`) line, or null on a host that has none.
+ * @param text the contents of a `/proc/<pid>/cgroup` file
+ */
 export function cgroupPath(text: string): string | null {
   const line = text.split("\n").find((entry) => entry.startsWith("0::"));
   return line === undefined ? null : line.slice("0::".length);
@@ -97,7 +107,10 @@ function procEntries(): string[] | null {
   }
 }
 
-/** Every process from `ps`, whose arguments are split on spaces: a herdr path with a space in it is not one this reads. */
+/**
+ * Every process from `ps`, whose arguments are split on spaces: a herdr path with a space in it is not one this reads.
+ * @param run the seam that runs a command and returns its status and output
+ */
 function psProcesses(run: Run): Proc[] | null {
   const result = run("ps", ["-axww", "-o", "pid=,args="]);
   if (result.status !== 0) return null;
@@ -115,6 +128,7 @@ function numberOf(result: { status: number | null; stdout: string }): number | n
 /**
  * Where the server of `reads.session` runs. No server is `none`. Linux: a server whose cgroup is the herdr unit's, or inside it, is `unit`; the instance unit's, `instance`; any other, `elsewhere`
  * (the old transient scope, or one started by hand). macOS: the pid launchd runs the herdr job as, or a process in its group, is `unit`; a process in the instance job's group, `instance`.
+ * @param reads the reads of the host, from `hostReads` or a test's fakes
  */
 export function herdrPlace(reads: PlaceReads): HerdrPlace {
   if (reads.platform !== "linux" && reads.platform !== "darwin") return { kind: "unknown", why: `${reads.platform} is not a platform the instance runs on` };

@@ -1,11 +1,3 @@
-// module: `doctor --fix`'s move of a host file's old keys into the provider blocks under `tickets.providers` (A11-144)
-//
-// THE MOVE IS PURE. `migrateHost` returns the host file with every key `providers.ts` reads as an alias moved to its place, and the moves it made. It
-// keeps every other key, the `_`-prefixed prose among them, in the order the file holds them. A block is added only for a provider whose alias moved.
-//
-// NO BEHAVIOUR CHANGES, AND IT IS PROVED AT RUN TIME. `planHostFix` reads the old and the new host with the settings reader and with the strict host
-// reader, and REFUSES to write unless both read the same, with `connectors` compared as a set, since a move may list them in another order. A
-// refusal names the settings that differ. The file is backed up beside itself before the new one replaces it.
 import { resolveProviders, type AliasRead, type ProviderBlock } from "../ticket-mode/providers.ts";
 import { parseTicketSettings } from "../ticket-mode/settings.ts";
 import type { Catalog } from "../plugins/manifest.ts";
@@ -18,10 +10,16 @@ type Host = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Host => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Each block's name in the file, and the place a value of a block's alias goes: `tickets.providers.<block>`. */
+/**
+ * Each block's name in the file, and the place a value of a block's alias goes: `tickets.providers.<block>`.
+ * @param place the new place of an alias, `tickets.providers.<block>.<setting>`
+ */
 const blockOf = (place: string): ProviderBlock => place.split(".")[2] as ProviderBlock;
 
-/** The tracker plugins' patterns of `tickets.connectors`, and the rest, which stay: a tracker's patterns are the ones its manifest's tooling names a server for. */
+/**
+ * The tracker plugins' patterns of `tickets.connectors`, and the rest, which stay: a tracker's patterns are the ones its manifest's tooling names a server for.
+ * @param catalog the plugin catalog that says which connectors are trackers
+ */
 const isTrackerPattern = (catalog: Catalog) => (pattern: unknown): boolean => isTrackerConnector(catalog, pattern);
 
 /** Why `doctor --fix` writes nothing for a host file that declares projects and no `primary`: no reader can name its project, and the strict reader, which loads the project declaration, would refuse it at import. */
@@ -36,6 +34,9 @@ export type HostFix =
 /**
  * The move for a host file's text, or why there is none. A host that declares projects and no `primary` is `refused` by name, whether or not an alias needs moving. Any other host with no alias to move is `nothing`, so a second run changes nothing. A move that
  * would read differently is `refused`, naming what differs, and nothing is written.
+ * The move must change no behaviour, and that is proved each time, before anything is written.
+ * @param text the host file's text, as read from disk
+ * @param catalog the plugin catalog; the default one unless one is given
  */
 export async function planHostFix(text: string, catalog: Catalog = defaultCatalog()): Promise<HostFix> {
   const host = JSON.parse(text) as Host;
@@ -48,18 +49,26 @@ export async function planHostFix(text: string, catalog: Catalog = defaultCatalo
   return { kind: "move", text: migrated, moves, lines: lineChanges(text, migrated) };
 }
 
-/** The settings two host files read that differ, by name, or none. */
+/**
+ * The settings two host files read that differ, by name, or none.
+ * A file the ticket settings refuse has no settings to compare, so two refusals would agree by their text and prove nothing. A ticket-only host has no project for the strict reader to read, so only its ticket settings are compared there.
+ * @param before the host file as it is
+ * @param after the host file as it would be after the move
+ * @param catalog the plugin catalog the settings are read with
+ */
 async function differences(before: string, after: string, catalog: Catalog): Promise<string[]> {
-  // A file the ticket settings refuse has no settings to compare, so two refusals would agree by their text and prove nothing.
   if (settingsOf(before, catalog).startsWith("refused:")) return ["the host file as it is, which the ticket settings refuse, so there are no settings to keep"];
   const names = [];
   if (settingsOf(before, catalog) !== settingsOf(after, catalog)) names.push("the ticket settings");
-  // A ticket-only host has no project for the strict reader to read, so only its ticket settings are compared there.
   if (!hasTicketOnlyShape(JSON.parse(before)) && (await hostConfigOf(before)) !== (await hostConfigOf(after))) names.push("the host file's own settings (the gh wrapper's and the units')");
   return names;
 }
 
-/** The settings a host file reads, compared the way the migration must keep them: `connectors` as a set, and each object's keys in order. */
+/**
+ * The settings a host file reads, compared the way the migration must keep them: `connectors` as a set, and each object's keys in order.
+ * @param text a host file's text
+ * @param catalog the plugin catalog the settings are read with
+ */
 function settingsOf(text: string, catalog: Catalog): string {
   try {
     const flat = withoutKeys(parseTicketSettings(JSON.parse(text), undefined, undefined, catalog), "providers");
@@ -69,7 +78,10 @@ function settingsOf(text: string, catalog: Catalog): string {
   }
 }
 
-/** A JSON text with each object's keys sorted, so a comparison does not depend on the order a file was written in. */
+/**
+ * A JSON text with each object's keys sorted, so a comparison does not depend on the order a file was written in.
+ * @param value any JSON value; each object's keys are written sorted
+ */
 function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => (isObject(item) ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item));
 }
@@ -78,6 +90,7 @@ function canonicalJson(value: unknown): string {
  * The host file as the strict host reader reads it: the file the units and the `gh` wrapper are rendered from. A file that reader refuses is compared by
  * its refusal, so two files it refuses the same way read the same. The reader is loaded here and not at the top of this module: loading it loads the
  * project declaration, which a ticket-only machine has none of, so `doctor` must not load it on that host.
+ * @param text the host file's text
  */
 async function hostConfigOf(text: string): Promise<string> {
   const { parseHostConfig } = await import("../host-config.ts");
@@ -91,6 +104,8 @@ async function hostConfigOf(text: string): Promise<string> {
 /**
  * The host file with every alias moved to its place (A11-144). `connectors` moves only its tracker plugins' patterns, and a stale alias, whose block already holds
  * the same value, is removed and not copied. The file it returns is not checked here: `planHostFix` checks it.
+ * @param host the host file, as read
+ * @param catalog the plugin catalog; the default one unless one is given
  */
 export function migrateHost(host: Host, catalog: Catalog = defaultCatalog()): Readonly<{ host: Host; moves: readonly AliasRead[] }> {
   const draft = new HostDraft(host);
@@ -124,7 +139,12 @@ class HostDraft {
     return this.#host;
   }
 
-  /** `tickets.connectors` moves its Linear patterns to the tracker, and keeps the rest; a stale alias is only removed. */
+  /**
+   * `tickets.connectors` moves its Linear patterns to the tracker, and keeps the rest; a stale alias is only removed.
+   * @param alias the alias being moved
+   * @param provider the tracker's provider, which the moved patterns go under
+   * @param catalog the plugin catalog that says which patterns are the trackers'
+   */
   moveConnectors(alias: AliasRead, provider: string, catalog: Catalog): void {
     const tickets = this.#host.tickets as Host;
     const list = Array.isArray(tickets.connectors) ? tickets.connectors : [];
@@ -135,7 +155,10 @@ class HostDraft {
     if (!alias.stale && linear.length > 0) this.putNew(alias.new, linear, provider);
   }
 
-  /** Each old key's value is removed from the file, and returned, or undefined when the file holds none. */
+  /**
+   * Each old key's value is removed from the file, and returned, or undefined when the file holds none.
+   * @param old the old key's dotted path in the host file, such as `tickets.connectors`
+   */
   takeOld(old: string): unknown {
     if (old === "github.identity") return this.#takeIdentity();
     const { holder, key } = this.#holderOf(old);
@@ -161,7 +184,12 @@ class HostDraft {
     return { holder: tickets, key: old.slice("tickets.".length) };
   }
 
-  /** Puts a moved value under its new place, in the block it names, or does nothing for the parts that are the provider's name alone. */
+  /**
+   * Puts a moved value under its new place, in the block it names, or does nothing for the parts that are the provider's name alone.
+   * @param place the new place, `tickets.providers.<block>.<setting>`
+   * @param value the value to put there
+   * @param provider the provider the block is created with
+   */
   putNew(place: string, value: unknown, provider: string): void {
     const block = this.#blockFor(blockOf(place), provider);
     const setting = place.split(".").slice(3).join(".");
@@ -172,7 +200,11 @@ class HostDraft {
     if (setting !== "provider") block[setting] = value;
   }
 
-  /** A block of `providers` that the move creates, with the provider the resolver reads it as: the alias moved, so the block names what it was. */
+  /**
+   * A block of `providers` that the move creates, with the provider the resolver reads it as: the alias moved, so the block names what it was.
+   * @param block the name of the provider block in the file
+   * @param provider the provider the block is created with
+   */
   #blockFor(block: ProviderBlock, provider: string): Host {
     const tickets = this.#host.tickets as Host;
     const providers = isObject(tickets.providers) ? tickets.providers : {};
@@ -182,7 +214,11 @@ class HostDraft {
   }
 }
 
-/** The lines the move removes and adds, as `-` and `+` lines: which of the file's lines are not in the other, in the order they are in it. */
+/**
+ * The lines the move removes and adds, as `-` and `+` lines: which of the file's lines are not in the other, in the order they are in it.
+ * @param before the host file's text before the move
+ * @param after the host file's text after the move
+ */
 function lineChanges(before: string, after: string): string[] {
   const old = new Set(before.split("\n"));
   const fresh = new Set(after.split("\n"));
@@ -190,7 +226,10 @@ function lineChanges(before: string, after: string): string[] {
     ...after.split("\n").filter((line) => !old.has(line)).map((line) => `+ ${line}`)];
 }
 
-/** The moves, as the doctor says them: each old key, and its place, and whether a block already held it. */
+/**
+ * The moves, as the doctor says them: each old key, and its place, and whether a block already held it.
+ * @param moves the moves the move made, each with its old key and new place
+ */
 export function describeMoves(moves: readonly AliasRead[]): string[] {
   return moves.map(({ old, new: place, stale }) => (stale ? `${old}: the same value is already at ${place}, so ${old} is only removed` : `${old} moves to ${place}`));
 }
@@ -198,6 +237,12 @@ export function describeMoves(moves: readonly AliasRead[]): string[] {
 /**
  * Writes the move: the old file is kept beside the new one, as `<host file>.before-providers-<UTC time>`, with mode 0600, and the new file replaces it.
  * The host file keeps its mode. `writeFile` is injected, so a test writes nothing.
+ * @param path the host file's path
+ * @param before the host file's text before the move, kept as the backup
+ * @param after the migrated text the host file is replaced with
+ * @param mode the file mode the host file keeps
+ * @param now the time the backup's name is stamped with
+ * @param write writes a file with its mode; `writeAtomic` by default
  */
 export function writeHostFix(path: string, before: string, after: string, mode: number, now: Date, write: typeof writeAtomic = writeAtomic): string {
   const stamp = now.toISOString().replace(/[:.]/g, "-");

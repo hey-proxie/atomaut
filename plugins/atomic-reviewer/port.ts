@@ -309,7 +309,7 @@ async function startReviewerOnce(context: Context, ref: ReviewerRef, brief: Revi
   if ("refusal" in seat) return seat;
   const doing = context.holding.get(seat.label);
   if (doing !== undefined) return { refusal: `no reviewer for ${ref.pr}: a reviewer for it is still ${doing}` };
-  const started = await holdingSeat(context, seat.label, "starting", () => startReviewer(context, ref, { brief, seat, model: how?.fallback === true ? context.settings.fallbackModel : undefined }));
+  const started = await holdingSeat(context, seat.label, "starting", () => startReviewer(context, ref, { brief, seat, model: how?.fallback === true ? context.settings.fallbackModel : undefined, claimWaits: how?.claimWaits }));
   if (!("refusal" in started)) forgetIdle(context, seat.label);
   return started;
 }
@@ -332,7 +332,7 @@ async function runReleasingSeat<T>(context: Context, label: string, work: () => 
   }
 }
 
-async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, model }: Readonly<{ brief: ReviewBrief | undefined; seat: Seat; model: string | undefined }>): ReturnType<ReviewerPort["start"]> {
+async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, model, claimWaits }: Readonly<{ brief: ReviewBrief | undefined; seat: Seat; model: string | undefined; claimWaits: StartHow["claimWaits"] }>): ReturnType<ReviewerPort["start"]> {
   const { pr, head } = ref;
   const { trust } = gateOf(context);
   const board = boardOf(context);
@@ -353,7 +353,7 @@ async function startReviewer(context: Context, ref: ReviewerRef, { brief, seat, 
   const untrusted = await trustCodexFor(context, { pr, tree: tree.path });
   if (untrusted !== null) return { refusal: untrusted };
   // The claim comes before the spawn: an instance that holds the head starts nothing, and a claim that cannot be made starts nothing either (A11-149).
-  const claimed = await claimOf(context, seat, { pr, head, tree: tree.path, rereview: brief?.rereview !== undefined });
+  const claimed = await claimOf(context, seat, { pr, head, tree: tree.path, rereview: brief?.rereview !== undefined, claimWaits });
   if ("refusal" in claimed) return claimed;
   // A reviewer started without a claim wrote none, so it has none to give up.
   const giveUpClaim = async () => { if (claimed.unclaimed === undefined) await releaseClaim(context, seat, { pr, head, tree: tree.path }); };
@@ -449,9 +449,9 @@ function repositoryEnvOf(context: Context, seat: Seat): Record<string, string> {
  * was taken over, or the refusal that starts nothing: another instance holds the head, the review is posted, or the claim could not be made.
  *
  * A WRITE GITHUB REFUSED (A11-172), when no other instance holds the head and none has been seen within the lease, is no refusal: this instance is the only one there is, so nobody can review the head
- * twice, and the reviewer starts without a claim (`unclaimed` says why, for the board). Nothing was written, so nothing is released. With a second instance in sight it is a refusal, as it was.
+ * twice, and the reviewer starts without a claim (`unclaimed` says why, for the board). Nothing was written, so nothing is released. With a second instance in sight it is a refusal, as it was. `claimWaits` is told before the first wait for the claim (HEY-337).
  */
-async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview }: { pr: string; head: string; tree: string; rereview: boolean }): Promise<Claimed> {
+async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview, claimWaits }: { pr: string; head: string; tree: string; rereview: boolean; claimWaits: StartHow["claimWaits"] }): Promise<Claimed> {
   const pull = pullOf(pr);
   if (pull === null) return { refusal: `no reviewer for ${pr}: it is not a pull request url` };
   const minted = await mintOf(context, tree);
@@ -463,7 +463,7 @@ async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview 
     instance: board.instance, now: nowOf(context),
     read: () => claimEntriesOf(context, { repo: repository, sha: head }),
     write: claimWriterOf(context, seat, { repo: repository, sha: head, tree }),
-    rereview, wait: context.seams.sleep,
+    rereview, wait: sayingItWaits(context, claimWaits),
     otherSeen: () => otherSeenOf(context),
   });
   switch (answer.outcome) {
@@ -477,6 +477,18 @@ async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview 
       return { refusal: `no reviewer for ${pr}: its claim at ${head.slice(0, 8)} could not be made (${answer.reason}), so none is started`, unclaimed: answer.reason };
   }
 }
+
+/** The wait of the port of `context` between the reads for a claim, which tells `claimWaits` before the first one (contract 2.6, HEY-337). */
+function sayingItWaits(context: Context, claimWaits: StartHow["claimWaits"]): (ms: number) => Promise<void> {
+  let said = false;
+  return (ms) => {
+    if (!said) claimWaits?.();
+    said = true;
+    return sleepOf(context)(ms);
+  };
+}
+
+const sleepOf = (context: Context): ((ms: number) => Promise<void>) => context.seams.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
 /** The claim entries of a head, read through the code host, with the other instances they show noted. THROWS the code host's reason when they could not be read. */
 async function claimEntriesOf(context: Context, { repo, sha }: { repo: string; sha: string }): Promise<readonly Readonly<{ id: number; description: string; created: number }>[]> {
@@ -809,7 +821,7 @@ async function interrupt(context: Context, label: string): Promise<void> {
 
 /** Waits, up to {@link INTERRUPT_WAIT_MS}, for herdr to stop saying, through `context`, that the seat `label` is working. A turn that goes on is prompted all the same: Codex queues the message. */
 async function turnStopped(context: Context, label: string): Promise<void> {
-  const sleep = context.seams.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = sleepOf(context);
   for (let waited = 0; waited < INTERRUPT_WAIT_MS; waited += INTERRUPT_LOOK_MS) {
     await sleep(INTERRUPT_LOOK_MS);
     if (await isSeatWorking(context, label) === false) return;

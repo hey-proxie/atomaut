@@ -15,7 +15,6 @@ import { join } from "node:path";
 import { defaultDoctorDeps } from "./machine-deps.ts";
 import type { HealthFigures } from "../../ticket-mode/health-figures.ts";
 
-// A11-300: a test that flakes three times in seven days is listed by doctor as needing a fix.
 const FLAKY: DoctorDeps["flakes"] = () => ({ limit: 3, days: 7, tests: [{ test: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", count: 3, last: NOW, runs: ["https://github.com/a11ign/agent-org/actions/runs/40382975143/job/2"] }] });
 
 test("A11-300: `flaky tests` passes while no test has flaked three times in seven days, and warns, naming each test and how often it flaked, when one has", async () => {
@@ -47,7 +46,6 @@ test("A11-300: the flakes doctor reads are the ones the pool wrote to flakes.jso
   assert.deepEqual(defaultDoctorDeps().flakes(join(stateDir, "absent")).tests, [], "no log is nothing flaky");
 });
 
-// A11-363: the board's rolling health figures and the watchdog's record, flagged where they are over their limits.
 const FIGURES: HealthFigures = {
   at: 0, uptimeMs: 3_600_000, loop: { lastMinute: { p50Ms: 1, p99Ms: 18 }, lastHour: { p50Ms: 2, p99Ms: 40 } }, syncHolds: { lastHour: 2, holdMs: 100 },
   calls: { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 1_000, failures: 0, failuresPer100: 0 }, herdr: { calls: 600, failures: 0, failuresPer100: 0 } },
@@ -109,7 +107,6 @@ test("A11-363: a watchdog restart is flagged even when the instance is not runni
   assert.deepEqual(await boardRows({ boardFigures: async () => null, watchdog: () => null }), []);
 });
 
-// A11-366: the open board-reliability tickets, with their figures as the board serves them now.
 test("A11-366: doctor lists each open reliability ticket with its current figure, and warns for one at its threshold", async () => {
   const spec = { figure: "sync-holds", threshold: 10, windowMs: 86_400_000 } as const;
   const watch = (key: string, state: "open" | "held") => ({ key, title: `Title ${key}`, url: null, spec, origin: "ticket" as const, state, reads: 0, reopens: 0 });

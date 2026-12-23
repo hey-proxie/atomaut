@@ -1,6 +1,3 @@
-// module: what the enabled atomaut plugins keep true on this machine, for `atomaut update` to run once it is done (A11-160)
-//
-// A plugin's entry module may export `keep` (`plugins/manifest.ts`): the code host keeps its stacking extension present. Update asks each enabled bundled plugin that does.
 import { providersOfText } from "../ticket-mode/providers.ts";
 import type { TicketSettings } from "../ticket-mode/settings.ts";
 import type { PluginDeps, StepResult } from "../plugins/manifest.ts";
@@ -15,6 +12,9 @@ import { gateHelpers } from "../plugins/reviewing-gate.ts";
  * was loaded with the core that is running it; nothing is built, so nothing is read of the machine for a plugin that keeps nothing (a tracker's key stays unread). A host file that cannot
  * be read as ticket settings (none, or one the reader refuses) keeps what the providers it names, or the defaults, keep: the stacking extension was kept for the person's own `gh` account
  * whatever the file said. A plugin that cannot be imported is said, as an error, when the function runs. A plugin's `keep` that throws is said, never raised.
+ * @param settings the ticket settings read from the host file, or null when there are none
+ * @param env the environment the plugins' dependencies read
+ * @param seams stand-ins for the plugin dependencies (`deps`), the module importer (`importModule`) and the host file's text (`hostText`)
  */
 export async function pluginUpkeep(settings: TicketSettings | null, env: NodeJS.ProcessEnv = process.env, seams: Readonly<{ deps?: PluginDeps; importModule?: ImportModule; hostText?: string | null }> = {}): Promise<() => readonly StepResult[]> {
   const providers = settings?.providers ?? providersOfText(seams.hostText ?? null);
