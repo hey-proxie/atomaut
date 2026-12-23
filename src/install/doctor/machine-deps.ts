@@ -34,6 +34,7 @@ import { readOrganisation, unclonedOf } from "../../ticket-mode/org-repos.ts";
 import { warmOrigins, readReviewerMemory, reviewerMemoryPath, splitHeadKey } from "../../ticket-mode/reviewer-port.ts";
 import { flakesViewOf, flakesPath } from "../../ticket-mode/flakes.ts";
 import { chromiumReport } from "../chromium.ts";
+import { readEventTunnel } from "../doctor-event-tunnel.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { messagingStateOfFile, messagingChecksOfFile } from "../../plugins/messaging-state.ts";
@@ -113,7 +114,7 @@ export function defaultDoctorDeps(): DoctorDeps {
     declaredProject: readDeclarationNow,
     reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
     flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
-    chromium: () => chromiumReport(), ...boardHealthReaders(), reliabilityWatches: reliabilityWatchesOf,
+    eventTunnel: readEventTunnel, chromium: () => chromiumReport(), ...boardHealthReaders(), reliabilityWatches: reliabilityWatchesOf,
     agentOrgPlugins: {
       catalog: defaultCatalog,
       load: (providers, catalog, pluginDeps, blocks) => loadEnabled(providers, catalog, pluginDeps, undefined, blocks),

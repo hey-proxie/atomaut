@@ -379,6 +379,13 @@ asks to the chairman. Only this disabled watch sent them, their inputs (herdr se
 `sources/incidents.ts` decides; `sources/readers.ts` reads. Each reader throws on a failed call and the source turns the
 throw into `cannot-ask`: no event, one log line, never a "cleared".
 
+**A source the project does not have is "not applicable" (HEY-340)**, not `cannot-ask`: `trunk.yml` answering 404 while the repository's runs can be read, and a
+`runs/fleet-watch-state.json` or `runs/fleet-drift-mirror.json` that does not exist. It is logged once (`not-applicable:<source>`) and makes no event. A file that
+is there but stale, malformed or unreadable stays `cannot-ask`.
+
+**When `chairman:watch` exits 1.** A source threw, a send failed, an event was invalid, or an incident or release source that should have answered did not
+(`cannot-ask`). A backlog of CI annotations still being read is not a failure, and nor is a `cannot-ask` of the watched, milestone or emergency-priority sources.
+
 | Reader | What it reads | Feeds |
 |---|---|---|
 | `readLastMerge` | the newest `merged_at` among the 30 most recently updated closed pull requests into `main` (not the newest commit: `main` carries "Merge origin/main into <branch>" commits) | the `lastMerge` placeholder (`placeholders.ts`); no source since A11-503 |
@@ -461,6 +468,8 @@ The core's kind `release` has no hold-down, never reminds, is not silent and is 
 
 - **The first read of a repository tells nothing.** It records every release it finds as seen and a `release-baseline:<repo>` marker, as `source-note` ledger lines (the only memory the
   watcher keeps), and the log says so once. **The marker, not a count, says "not the first run"**: a repository with no release yet records none, and its first real release must not read as history.
+- **A release that keeps failing is given up (HEY-340)**: after 20 failed sends, or 24 hours after its first failed or deferred one. The ledger gets one `given-up` line, the log says
+  `<key>: given up after <n> failed tries (<last error>)` once, and it is not tried again. No other kind is ever given up.
 - **A read that failed records nothing** (`cannot-ask`), so that repository is the first run again when it answers. A draft and a pre-release are neither told nor recorded; one promoted later is told then.
 - **The sentence is read from the notes, never written for them.** Changesets' markdown has its heading, list marker, commit-hash prefix, backticks and link addresses removed, and is cut at 240 characters.
   Empty notes say `(no summary was written)`.
