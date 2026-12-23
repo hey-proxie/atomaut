@@ -39,7 +39,7 @@ const SYSTEMD_VERBS = ["Starting", "Started", "Stopping", "Stopped", "Finished",
 
 /** Whether `line` is one systemd wrote about `unit`, which the store files under the unit as it does the unit's own: a unit's own `Failed to bind` is not. */
 const isSystemds = (line: string, unit: string): boolean =>
-  line.startsWith(`${unit}: `) || SYSTEMD_VERBS.some((verb) => line.startsWith(`${verb} ${unit} - `) || line === `${verb} ${unit}.`);
+  line.startsWith(`${unit}: `) || SYSTEMD_VERBS.some((verb) => line.startsWith(`${verb} ${unit}`));
 
 /**
  * The newest line the process of `unit` on `host` wrote since a day before `since`, or "" when the store has none. THROWS when it does not answer.

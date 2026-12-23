@@ -230,7 +230,7 @@ test("HEY-330: the line one board writes gives the same item on the board that r
   const [itsItem] = await board(there.seams).sync();
   const logs = await store();
   logs.state.lines = [row("agents", there.state.said[0] ?? ""), row("ai-server", `units down: [{"unit":"${SERVER_UNIT}","since":null}]`)];
-  logs.state.own = [`${TERMINAL}: Failed with result 'exit-code'.`, `Failed to start ${TERMINAL} - herdr web terminal.`, `Stopped ${TERMINAL}.`, "it broke"];
+  logs.state.own = [`${TERMINAL}: Failed with result 'exit-code'.`, `Failed to start ${TERMINAL} - herdr web terminal.`, `Stopped ${TERMINAL}.`, `Starting ${TERMINAL}...`, "it broke"];
   const { sync } = board(machine("ai-server").seams, logs.reading);
   assert.deepEqual(await sync(), [itsItem], "its own line in the store is left out");
   assert.match(logs.state.queries[0] ?? "", /^unit:="atomaut-instance\.service" _msg:~"\^ticket:serve: units down: /);
