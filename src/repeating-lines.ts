@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 // A LEAF (`claim-labels.ts` imports nothing), so this file keeps its own: the label is read from where it is declared.
-import { READY_LABEL } from "./claim-labels.ts";
+import { READY_LABEL } from "./claims/claim-labels.ts";
 import { attempt } from "./lib/attempt.ts";
 
 /**

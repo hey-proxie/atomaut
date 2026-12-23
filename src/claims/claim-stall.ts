@@ -22,14 +22,14 @@
 //      holder was first found gone (#2747), so a transient partial listing cannot manufacture a release.
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, renameSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { ANSWER_PREFIX, SESSION_PREFIX } from "./project-vocabulary.ts";
+import { ANSWER_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
 import { idleLimitMs, idleNudgePrompt, stoppedNudgePrompt, declareNudgePrompt, isStoppedHolder, redOwnPrs, redCheckNudgePrompt, unansweredNudgeNote } from "./idle-claimant.ts";
-import { recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
-import { herdrAgentName } from "./herdr-agents.ts";
-import { ownsPr, type Claim } from "./pr-ownership.ts";
-import { pausedNow } from "./account-limit.ts";
+import { recordFailures, type FailureEvent, type RecordResult } from "../failure-ledger.ts";
+import { herdrAgentName } from "../herdr-agents.ts";
+import { ownsPr, type Claim } from "../pr-ownership.ts";
+import { pausedNow } from "../account-limit.ts";
 import { claimRecordOf, type RowComment } from "./claim-record.ts";
-import { CLAIM_STALLED, DONE_FOOTER, INTERRUPTED_TEXT, MINUTE_MS, RESTART_RESEND_WINDOW_MS, STALL_INTERVAL_MS, THRASH_TEXT, prMention, readJsonObject, type ClaimFacts, type Reading, type StallState, withRedChecks } from "./claim-stall/stall-causes-and-claim-readings.ts";
+import { CLAIM_STALLED, DONE_FOOTER, INTERRUPTED_TEXT, MINUTE_MS, RESTART_RESEND_WINDOW_MS, STALL_INTERVAL_MS, THRASH_TEXT, prMention, readJsonObject, type ClaimFacts, type Reading, type StallState, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
 
 /**
  * The nudge memory, from `claim-stalls.json`.

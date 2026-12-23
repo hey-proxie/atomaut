@@ -10,7 +10,7 @@ import { REPO } from "./project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import { decisionLogPathFrom } from "./decision-provider.ts";
 import {
   CI_FAILING_CAUSE, DEFAULT_CAPS, ESCALATE_CI_FAILURES, ESCALATE_COMPACTIONS, ESCALATE_TURNS, ESCALATION_KIND, ESCALATION_USE, claimFacts, escalationLogLine, escalationNote,

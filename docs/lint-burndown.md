@@ -120,7 +120,7 @@ Pull request 10 onwards (lines, commits in the three months to 2026-12-23):
 18. `src/host-units/shipped-unit-texts-and-declarations.ts` (1092, 26)
 19. `src/host-config.ts` (841, 33)
 20. `src/prompt-session.ts` (805, 33)
-21. `src/claim-stall.ts` (680, 37)
+21. `src/claims/claim-stall.ts` (680, 37)
 22. `src/board-truth-audit.ts` (922, 27)
 23. `src/board-document.ts` (1265, 19)
 24. `src/ci-failure-class.ts` (675, 35)

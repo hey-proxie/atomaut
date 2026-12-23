@@ -10,7 +10,7 @@
 // THEY READ MACHINE-READABLE TRUTH ONLY (registry, remote, labels, state, the edge), never prose, and cost API calls, not a model turn.
 // A LEAF OF THE GATE: it imports no binding from `work-gate.ts` (`org-health.ts` does, and is a cycle), so the order cap and the `gh` runner arrive as arguments.
 import { spawnSync } from "node:child_process";
-import { READY_LABEL } from "../claim-labels.ts";
+import { READY_LABEL } from "../claims/claim-labels.ts";
 import { subjectMention, subjectRef } from "../review-attribution.ts";
 import { releaseReferencesOf, umbrellaEdge } from "../wait-condition.ts";
 import { rows } from "../plugins/rows.ts";

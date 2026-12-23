@@ -9,7 +9,7 @@
 import { closeSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { familyMember } from "../../arm-pr.ts";
-import { statMtime } from "../../claim-stall.ts";
+import { statMtime } from "../../claims/claim-stall.ts";
 import { persistentRoles } from "../../project-roles.ts";
 import { reviewerInstance } from "../../review-attribution.ts";
 import { claudeTurns, sessionOf, transcriptFiles } from "../../token-audit.ts";

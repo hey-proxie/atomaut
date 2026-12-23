@@ -13,7 +13,7 @@
 // that spawns git without the scrubbing helper `defaultSpawn` already carries. `work-gate.ts` re-exports every name this file exports that it exported before.
 import { labelsOf, sessionOf } from "./vocabulary.ts";
 import { liveWorkspaceLabels, endedSessionLabels } from "./causes/rows-answers.ts";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { INTERACTIVE_SESSION } from "../worktree-owner.ts";
 import { ownerOfPr } from "./pr-orders/pr-gate-readings.ts";

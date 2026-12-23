@@ -29,7 +29,7 @@ import {
 import { editionDay, editionTitle, outsideBoardOn, scheduledRunFindsWorkDone } from "./board-discussion.ts";
 import { liveToolVersion } from "./lib/tool-version.ts";
 import { homeProjectDeclaration } from "./project-config.ts";
-import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "./claim-provenance.ts";
+import { claimsFromEvents, labelEventsByIssue, parseEventLines } from "./claims/claim-provenance.ts";
 import { rows } from "./plugins/rows.ts";
 
 const argv = process.argv.slice(2);
@@ -672,7 +672,7 @@ function lastDays(now: number): string[] {
  * @param byNumber @param {number} sinceMs
  * @returns
  */
-export function readyToClaimWaits(byNumber: Map<number, import("./claim-provenance.ts").LabelEvent[]>, sinceMs: number): { waitsMs: number[]; unmeasurable: number; } {
+export function readyToClaimWaits(byNumber: Map<number, import("./claims/claim-provenance.ts").LabelEvent[]>, sinceMs: number): { waitsMs: number[]; unmeasurable: number; } {
   const waitsMs: number[] = [];
   let unmeasurable = 0;
   for (const events of byNumber.values()) {

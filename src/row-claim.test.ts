@@ -30,7 +30,7 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { parseProjectDeclaration } from "./project-config.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "./board-snapshot.ts";
-import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import {
   NO_BOARD_DECLARED, claimCloneFor, claimLineFor, claimRecordComment, claimRow, claimWithWorktree, declineRow, dispatchRow, latestCheckFor,
   moveProjectStatus, recordCheck, recordConflict, scopeHash, claimRecordFrom, trackerClaimRefusal, labelSetForClaim, type Tracker,

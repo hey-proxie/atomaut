@@ -10,7 +10,7 @@
 // `idleClaimantReading`'s, not a second copy: a holder with a declared wait (a row field, a pending check, a review asked for, an approval, a hold) reads `waiting` there and
 // is no incident here, which is the control every case below carries.
 import { type Agent, type IdlePr, idleClaimantReading } from "./idle-claimant.ts";
-import type { FailureEvent } from "./failure-ledger.ts";
+import type { FailureEvent } from "../failure-ledger.ts";
 
 /** The failure-ledger class key, an event kind like `main-red` (the ledger's keys are event kinds, not `failure-classes.json`'s row-defect ids). */
 export const ROW_NOT_FINISHABLE = "row-not-finishable";

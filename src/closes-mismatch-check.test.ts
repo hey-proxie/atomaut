@@ -15,7 +15,7 @@ import {
   trackerReposFor, type ClaimedRow, type ClosesFacts, type PrHead,
 } from "./closes-mismatch-check.ts";
 import { lookupClosingIssues, lookupRecentClosesPrs } from "./merge-guard/lookups.ts";
-import { CLAIM_LABEL } from "./claim-labels.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";

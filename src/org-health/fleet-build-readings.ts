@@ -2,7 +2,7 @@ import type { NodeStripFact } from "../node-strips-types.ts";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { stateEntryPath } from "../host-config.ts";
-import { READY_LABEL, STATE_LABELS } from "../claim-labels.ts";
+import { READY_LABEL, STATE_LABELS } from "../claims/claim-labels.ts";
 import { boardTruthTable } from "../board-truth-audit.ts";
 import type { FlagLedger } from "../flag-switch-ledger.ts";
 import type { TickHealth, TickRecordState } from "../work-tick-health.ts";

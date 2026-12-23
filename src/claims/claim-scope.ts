@@ -10,7 +10,7 @@
 // module this one was split out of.
 import { createHash } from "node:crypto";
 import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
-import { extractLabeledSection } from "./region-paths.ts"; // the section reader `templateFieldsReason` uses, so the hash and the template check read one Region
+import { extractLabeledSection } from "../region-paths.ts"; // the section reader `templateFieldsReason` uses, so the hash and the template check read one Region
 
 /** The claim record's line that names the scope the holder agreed to (#4739). */
 export const CLAIM_RECORD_SCOPE = "Claimed-scope:";

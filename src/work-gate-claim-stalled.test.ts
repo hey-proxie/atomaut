@@ -36,11 +36,11 @@ import {
 import { unknownFlags } from "./lib/cli-flags.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
-import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
+import { CLAIM_RECORD_MARKER } from "./claims/claim-labels.ts";
 import { CLAIM_STALLED, STALL_INTERVAL_MS, STALL_UNTOLD_RELEASE_MS, INTERRUPTED_SETTLE_MS, GONE_CONFIRM_MS, commentMove, workAtRisk, fileMove, claimReading, claimFactsFrom, readClaim, RESTART_RESEND_WINDOW_MS, INTERRUPTED_TEXT, THRASH_TEXT, gitRun, gitInvocation, newestOwnCommit, type StallState } from "./claim-stall/stall-causes-and-claim-readings.ts";
-import { nudgeKey, nudgeDeliveredAt, nextStallState, claimStalledOrders, paneInterrupted, paneThrashed, killedDeliveries, readHerdrRestart, statMtime, pathExists } from "./claim-stall.ts";
+import { nudgeKey, nudgeDeliveredAt, nextStallState, claimStalledOrders, paneInterrupted, paneThrashed, killedDeliveries, readHerdrRestart, statMtime, pathExists } from "./claims/claim-stall.ts";
 import { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
-import { claimRecordOf } from "./claim-record.ts";
+import { claimRecordOf } from "./claims/claim-record.ts";
 import { decidedBy } from "./decided-by.ts";
 import { WORKER_STATE_DIR, writeDeclaration, type Declaration } from "./worker-state.ts";
 import { fileURLToPath } from "node:url";

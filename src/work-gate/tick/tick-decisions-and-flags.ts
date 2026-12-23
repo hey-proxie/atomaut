@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { CLAIM_LABEL } from "../../claim-labels.ts";
+import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { todayIso, ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review-attribution.ts";
 import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
@@ -14,7 +14,7 @@ import { githubTicketAdapter, TRACKER } from "../../ticket-port/github-adapter.t
 import { readTrunkRed, trunkOfCodeRepository, trunkRedOrders } from "../../trunk-red.ts";
 import { recordTickFailures as recordFailuresOf } from "../../failure-recorders.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claim-stall.ts";
+import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { requiredWhenNeeded, greenUnarmedOrders, type UnarmedFacts, reviewBlockedOrders, stalledPrOrders, STALL_REASONS_WITHOUT_A_CAUSE, ownerOfPr, ROW_REVIEW_SKILL_FLAG, PR_OWNER_ROUTING_FLAG, SAME_HEAD_REFAIL_FLAG, acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict, settleOutsideArm, settleOutsideRefusals } from "../pr-orders/pr-gate-readings.ts";
 import { perPullRequestOrders, OWNERLESS_ASK_FLAG, ownerlessRedPrs, ownerlessAsks, ownerlessUnarmedOrders, withholdOutsideFollowUps, routeDeadOwnerRefusals, reviewOnlyRefs } from "../pr-orders.ts";
 import { SESSION_PR_OUTSIDE_FLAG, sessionPrVerdictWakes } from "../outside-session-pr.ts";
@@ -653,7 +653,7 @@ export function decide({ prs, readyRows, promotableRows = [], chairmanBlocked = 
         primaryDrift?: import("../../update-primary.ts").PrimaryDrift | null;
         closings?: Map<number, number> | null; claimFacts?: import("../claim-stall-tick.ts").ClaimFactsOfTick | null; trunkRed?: ReturnType<typeof readTrunkRed>;
         baseTip?: { sha: string; date: string; } | null;
-        claimStalls?: import("../../claim-stall.ts").StallOrder[]; offBoard?: BoardFacts[] | null;
+        claimStalls?: import("../../claims/claim-stall.ts").StallOrder[]; offBoard?: BoardFacts[] | null;
         callCountSignals?: { row: number; session: string; calls: number; }[];
         bareAnswerLabels?: ReturnType<typeof bareAnswerLabelOrders>; answerGiven?: ReturnType<typeof answerGivenOrders>;
         labJobs?: NonNullable<ReturnType<typeof import("../lab-job-orders.ts").recordOf>>[] | null;

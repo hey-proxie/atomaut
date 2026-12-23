@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { CLAIM_LABEL } from "../../claim-labels.ts";
+import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { subjectMention, subjectRef } from "../../review-attribution.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../region-paths.ts";
 import { hostConfigPath } from "../../host-config.ts";
@@ -9,7 +9,7 @@ import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { recordEmergencyPriority } from "../../failure-recorders.ts";
 import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claim-stall.ts";
+import { writeJsonObject } from "../../claims/claim-stall.ts";
 import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
 import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL, REVIEWER_STATE_DIR, type Yielding,

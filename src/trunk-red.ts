@@ -45,7 +45,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stateEntryPath } from "./host-config.ts";
 import { summarizeTestLog, testIdentity } from "./parent-recheck-summary.ts";
-import { READY_LABEL } from "./claim-labels.ts";
+import { READY_LABEL } from "./claims/claim-labels.ts";
 import { REPO } from "./project-identity.ts";
 import { subjectRef } from "./review-attribution.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";

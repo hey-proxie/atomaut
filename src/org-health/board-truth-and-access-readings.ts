@@ -1,7 +1,7 @@
 import { canStrip, describeBad, type NodeStripFact } from "../node-strips-types.ts";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
-import { STATE_LABELS, stateLabelFindings } from "../claim-labels.ts";
+import { STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
 import { boardTruthTable } from "../board-truth-audit.ts";
 import { PARKED_LABEL, isItemWait, namedDoneWhens, parseWaits } from "../wait-condition.ts";
 import { holdersOf } from "../pr-hold-state.ts";

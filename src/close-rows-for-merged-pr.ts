@@ -113,8 +113,8 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 // graph; a cycle back through ready-label-audit.ts) but the accumulation was itself the fact-stated-twice
 // shape this repo names as its own most expensive recurring defect -- three copies of four literals is
 // worse than the cycle either duplicate was solving. See claim-labels.ts's own header for the full story.
-import { CLAIM_LABEL } from "./claim-labels.ts";
-import { labelsToStrip, stripClaimLabelsVia } from "./claim-label-strip.ts";
+import { CLAIM_LABEL } from "./claims/claim-labels.ts";
+import { labelsToStrip, stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
 import { REPO } from "./project-identity.ts";
 import { readRowsSince } from "./ticket-port/rows-since.ts"; // #5076: the verify-row lookup is a connection read, never a search
 // #2202: `waiting-condition.ts` imports NOTHING, so it is import-safe under this header's no-`pnpm install`/no-build

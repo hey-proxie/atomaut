@@ -8,7 +8,7 @@
 // file, the board settle's pass over the closed rows (`settle-closed-rows.ts`), the declared-versus-resolved check of a pull request's `Closes` line (`closes-mismatch-check.ts`), the sweep freeze's reads of a claimed
 // row's comments (`sweep-window.ts`), the removers of worktrees asking whether a row is still claimed (`worktree-removal.ts`) and `worker:state`'s reads and writes of its row (`worker-state.ts`). A caller's policy (what a
 // refusal means, which rows are ours to close) stays in the caller: these answer GitHub's facts in the shapes below.
-import type { RowComment } from "../../claim-record.ts";
+import type { RowComment } from "../../claims/claim-record.ts";
 import type { RowsRun } from "./code-host-rows.ts";
 
 /** A row a pull request declares it closes, as the closing decision weighs it: its state, the names of its labels, and when it was last reopened (`null` if never). */

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "./failure-ledger.ts";
-import { ROW_NOT_FINISHABLE } from "./idle-claim-incident.ts";
+import { ROW_NOT_FINISHABLE } from "./claims/idle-claim-incident.ts";
 import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenEvents, mergedRowOpenIncidents, mergedRowOpenSummary, type NamingPr, type OpenRow } from "./merged-row-open-incident.ts";
 import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
 import { readMergedRowOpen } from "./org-retro/retro-window-and-journal-patterns.ts";

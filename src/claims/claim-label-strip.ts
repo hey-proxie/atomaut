@@ -5,8 +5,8 @@
 // the close paths and the audit still import them from `close-rows-for-merged-pr.ts`, which re-exports `labelsToStrip` and binds `stripClaimLabels` to its
 // own guarded `gh`. Imports only leaves, so the gate keeps the property its own header states.
 import { READY_LABEL, CLAIM_LABEL, STARTED_LABEL } from "./claim-labels.ts";
-import { SESSION_PREFIX } from "./project-vocabulary.ts";
-import { rows } from "./plugins/rows.ts";
+import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { rows } from "../plugins/rows.ts";
 
 /**
  * #754: strips the row's claim labels, and never throws -- it only reports. A label-removal failure must NEVER prevent or roll back a close (the close is the

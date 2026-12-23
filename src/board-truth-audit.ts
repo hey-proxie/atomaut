@@ -33,7 +33,7 @@
 // THE TICK SUPPLIES IT (#4045): `work-gate/org-health.ts` passes `boardTruth` to `org-health` from the rows the tick already read, and `postDaysTable` (below) comments
 // the day's table on #928 once per edition day.
 // A LEAF, as `org-health.ts` (which imports it) is: relative imports of leaves only, never `close-rows-for-merged-pr.ts`, `row-claim.ts` or anything that reaches `wake.ts`.
-import { STATE_LABELS, CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL, stateLabelFindings, rowsBeingFiled } from "./claim-labels.ts";
+import { STATE_LABELS, CLAIM_LABEL, CLAIM_RECORD_MARKER, STARTED_LABEL, stateLabelFindings, rowsBeingFiled } from "./claims/claim-labels.ts";
 import { conditionHolds, declaredWaitsOf, waitItemOf } from "./wait-condition.ts";
 import { notBeforeDate, notBeforeIso } from "./waiting-condition.ts";
 import { ANSWER_PREFIX, BACKLOG_LABEL, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL, SESSION_PREFIX } from "./project-vocabulary.ts";

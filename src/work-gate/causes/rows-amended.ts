@@ -1,4 +1,4 @@
-import { CLAIM_LABEL, CLAIM_RECORD_MARKER } from "../../claim-labels.ts";
+import { CLAIM_LABEL, CLAIM_RECORD_MARKER } from "../../claims/claim-labels.ts";
 import { ANSWER_PREFIX } from "../../waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review-attribution.ts";
 import { MAX_ROW_ORDERS_PER_TICK, digestOf, labelsOf, sessionOf } from "../vocabulary.ts";

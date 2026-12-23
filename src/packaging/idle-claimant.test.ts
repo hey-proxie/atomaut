@@ -15,11 +15,11 @@ import { WORKER_STATE_DIR, writeDeclaration, type Declaration } from "../worker-
 import {
   idleClaimantReading, idleNudgePrompt, WAIT_FIELDS, IDLE_CLAIMANT_MINUTES, IDLE_CLAIMANT_MS, IDLE_STATUSES, EVIDENCE_LABEL, HOLD_LABEL_PREFIX,
   redOwnPrs, redCheckNudgePrompt, idleLimitMs, stoppedNudgePrompt, MAX_UNANSWERED_NUDGES, STOPPED_CLAIMANT_MS,
-} from "../idle-claimant.ts";
+} from "../claims/idle-claimant.ts";
 import { HOLD_PREFIX } from "../pr-hold-state.ts";
 import { brokenChecks } from "../red-pr.ts";
 import { claimReading, claimFactsFrom, withRedChecks } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { claimStalledOrders, nextStallState, nudgeKey, stalledNudgeEvents } from "../claim-stall.ts";
+import { claimStalledOrders, nextStallState, nudgeKey, stalledNudgeEvents } from "../claims/claim-stall.ts";
 import { claimRecordComment } from "../row-claim.ts";
 import { AWAITING_EVIDENCE_LABEL } from "../work-gate/causes/pr-reviews.ts";
 import { claimStallTick } from "../work-gate/claim-stall-tick.ts";
@@ -279,7 +279,7 @@ test("#743 (1) what a red check does NOT void: a pull request's own `awaiting-ev
 test("#743 (1) ONE DECIDER, NO CYCLE: `idle-claimant.ts` imports neither `red-pr.ts` nor `pr-hold-state.ts`, and the red it reads is `brokenChecks`' answer, derived by `claim-stall.ts`", () => {
   // the review of #1151: `idle-claimant.ts` -> `red-pr.ts` -> `pr-hold-state.ts` -> `idle-claimant.ts` failed at the top of the file under `rstest`; and
   // `org-health.test.ts` (#2956) fails a second list of red conclusions in this file, so the answer is handed in, as `checksPending` is.
-  const source = readFileSync(new URL("../idle-claimant.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../claims/idle-claimant.ts", import.meta.url), "utf8");
   const imports = [...source.matchAll(/^import\s[^;]*?from\s+"([^"]+)"/gm)].map((m) => m[1]);
   for (const reaching of ["./red-pr.ts", "./pr-hold-state.ts"]) assert.ok(!imports.includes(reaching), `idle-claimant.ts must not import ${reaching}`);
   const running = [...RED_TS, { name: "docs", status: "IN_PROGRESS", ...CHECK, completedAt: "0001-01-01T00:00:00Z" }];

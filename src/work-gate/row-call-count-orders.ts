@@ -12,7 +12,7 @@ import { labelsOf, PARKED_LABEL } from "./vocabulary.ts";
 import { holderWaitingOn } from "./causes/rows-blocker-cleared.ts";
 import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
 import { rows } from "../plugins/rows.ts";
-import { claimRecordOf } from "../claim-record.ts";
+import { claimRecordOf } from "../claims/claim-record.ts";
 import { holdersOf, HOLD_PREFIX } from "../pr-hold-state.ts";
 import { notBeforeDate, notBeforeIso, fleetHoldUntil, todayIso, ANSWER_PREFIX } from "../waiting-condition.ts";
 import { SESSION_PREFIX, BLOCKED_LABEL, NEEDS_CHAIRMAN_LABEL } from "../project-vocabulary.ts";

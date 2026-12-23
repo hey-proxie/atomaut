@@ -34,7 +34,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
-const { STATE_LABELS, FILING_GRACE_MS, stateLabelFindings, rowsBeingFiled } = await import("./claim-labels.ts");
+const { STATE_LABELS, FILING_GRACE_MS, stateLabelFindings, rowsBeingFiled } = await import("./claims/claim-labels.ts");
 const { declineRow, claimRecordComment } = await import("./row-claim.ts");
 const { BACKLOG_LABEL, BLOCKED_LABEL } = await import("./project-vocabulary.ts");
 const { PARKED_LABEL } = await import("./work-gate/vocabulary.ts");

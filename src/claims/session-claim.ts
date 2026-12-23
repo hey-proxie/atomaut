@@ -12,13 +12,13 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
-import { SESSION_PREFIX } from "./project-vocabulary.ts";
-import { homeProjectDeclaration } from "./project-config.ts";
-import { originRepoOf } from "./pr-open.ts";
-import { TICKET_ENV } from "./ticket-mode/worktree-command.ts";
-import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "./worktree-owner.ts";
+import { refuseUnknownFlags } from "../lib/cli-flags.ts";
+import { sandboxGitEnv } from "../lib/git-env.ts";
+import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { homeProjectDeclaration } from "../project-config.ts";
+import { originRepoOf } from "../pr-open.ts";
+import { TICKET_ENV } from "../ticket-mode/worktree-command.ts";
+import { INTERACTIVE_SESSION, OWNER_FILE, stampWorktree, worktreeOwner } from "../worktree-owner.ts";
 
 /** What `sessionClaim` reads and writes, each a seam a test replaces. */
 export type ClaimDeps = Readonly<{

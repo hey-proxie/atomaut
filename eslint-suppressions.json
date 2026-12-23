@@ -3680,7 +3680,7 @@
       "count": 1
     }
   },
-  "src/claim-label-strip.ts": {
+  "src/claims/claim-label-strip.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 5
     },
@@ -3697,7 +3697,7 @@
       "count": 1
     }
   },
-  "src/claim-labels.ts": {
+  "src/claims/claim-labels.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 48
     },
@@ -3705,7 +3705,7 @@
       "count": 1
     }
   },
-  "src/claim-provenance.ts": {
+  "src/claims/claim-provenance.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 76
     },
@@ -3722,12 +3722,12 @@
       "count": 6
     }
   },
-  "src/claim-record.ts": {
+  "src/claims/claim-record.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 3
     }
   },
-  "src/claim-refusal-storm.test.ts": {
+  "src/claims/claim-refusal-storm.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 5
     },
@@ -3735,12 +3735,12 @@
       "count": 1
     }
   },
-  "src/claim-scope.ts": {
+  "src/claims/claim-scope.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 10
     }
   },
-  "src/claim-stall-git-reads.test.ts": {
+  "src/claims/claim-stall-git-reads.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 1
     },
@@ -3751,7 +3751,7 @@
       "count": 1
     }
   },
-  "src/claim-stall-hand-start-clock.test.ts": {
+  "src/claims/claim-stall-hand-start-clock.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 6
     },
@@ -3762,7 +3762,7 @@
       "count": 2
     }
   },
-  "src/claim-stall-hand-start.test.ts": {
+  "src/claims/claim-stall-hand-start.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 2
     },
@@ -3773,7 +3773,7 @@
       "count": 1
     }
   },
-  "src/claim-stall-restart-notice.test.ts": {
+  "src/claims/claim-stall-restart-notice.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 10
     },
@@ -3784,7 +3784,7 @@
       "count": 1
     }
   },
-  "src/claim-stall.test.ts": {
+  "src/claims/claim-stall.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 8
     },
@@ -3792,7 +3792,7 @@
       "count": 3
     }
   },
-  "src/claim-stall.ts": {
+  "src/claims/claim-stall.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 35
     },
@@ -3829,7 +3829,7 @@
       "count": 1
     }
   },
-  "src/claim-wait-release.test.ts": {
+  "src/claims/claim-wait-release.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 1
     },
@@ -5658,7 +5658,7 @@
       "count": 5
     }
   },
-  "src/idle-claim-incident.test.ts": {
+  "src/claims/idle-claim-incident.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 7
     },
@@ -5669,7 +5669,7 @@
       "count": 2
     }
   },
-  "src/idle-claim-incident.ts": {
+  "src/claims/idle-claim-incident.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 11
     },
@@ -5683,7 +5683,7 @@
       "count": 3
     }
   },
-  "src/idle-claimant-stopped.test.ts": {
+  "src/claims/idle-claimant-stopped.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 15
     },
@@ -5697,7 +5697,7 @@
       "count": 2
     }
   },
-  "src/idle-claimant.ts": {
+  "src/claims/idle-claimant.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 29
     },
@@ -15532,12 +15532,12 @@
       "count": 2
     }
   },
-  "src/session-claim.test.ts": {
+  "src/claims/session-claim.test.ts": {
     "clean-code-book/max-block-statements": {
       "count": 1
     }
   },
-  "src/session-claim.ts": {
+  "src/claims/session-claim.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 9
     },

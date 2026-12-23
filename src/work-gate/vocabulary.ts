@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CLAIM_LABEL } from "../claim-labels.ts";
+import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { declaredClosedRows } from "../row-claim/file-overlap-rule.ts";
 import { holdersOf } from "../pr-hold-state.ts";
 import { BLOCKED_LABEL, LANE_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
