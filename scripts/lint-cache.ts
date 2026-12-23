@@ -41,8 +41,13 @@ const readTextOrMissing = (path: string): string => (existsSync(path) ? readFile
 /** The ESLint entry script installed for `root`, which `node` runs. */
 export const eslintEntryOf = (root: string): string => join(dirname(createRequire(join(root, "package.json")).resolve("eslint/package.json")), "bin", "eslint.js");
 
-/** The directory ESLint is given as `--cache-location`: a trailing slash makes ESLint keep its cache file inside it. */
+/** The directory, under the checkout at `root`, of the cache of `key`. */
 export const lintCacheDirectory = (root: string, key: string): string => join(root, CACHE_ROOT, key);
+
+/**
+ * The file ESLint is given as `--cache-location` for the cache of `key` in the checkout at `root`. A directory would make ESLint name the file after the checkout's path, and a cache copied from another checkout would never be found (HEY-298).
+ */
+export const lintCacheFile = (root: string, key: string): string => join(lintCacheDirectory(root, key), "results");
 
 /** What a lint run needs: the repository, the ESLint to run, what to lint, and anything else to pass ESLint. */
 export interface LintRun { root: string; eslintEntry: string; targets: readonly string[]; extraArgs?: readonly string[]; output?: "terminal" | "captured"; env?: NodeJS.ProcessEnv }
@@ -61,7 +66,7 @@ export function runKeyedEslint(run: LintRun): LintResult {
 
 /** The ESLint arguments for a run: the keyed cache, content-hashed so a checkout that touches every mtime still hits it. */
 export function eslintArguments(run: LintRun, key: string): string[] {
-  return [run.eslintEntry, "--cache", "--cache-strategy", "content", "--cache-location", `${lintCacheDirectory(run.root, key)}/`,
+  return [run.eslintEntry, "--cache", "--cache-strategy", "content", "--cache-location", lintCacheFile(run.root, key),
     "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
 }
 

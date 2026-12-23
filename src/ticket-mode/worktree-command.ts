@@ -12,6 +12,7 @@ import { pathToFileURL } from "node:url";
 import { RUN_HOST_FILE_ENV } from "./jobserver/ticket-state-dir.ts";
 import { HOST_FILE_ENV, readTicketSettings, type TicketSettings } from "./settings.ts";
 import { stackBaseFile, writeStackBase } from "./stack-rebase.ts";
+import { installDependencies } from "./worktree-ready/install.ts";
 import { stepBranchOf } from "./board-view/plan-steps.ts";
 import { addWorktree, reuseWorktree, worktreePath, type Git, type Prepared } from "./worktree.ts";
 
@@ -25,11 +26,14 @@ export const TICKET_ENV = Object.freeze({ key: "ATOMAUT_TICKET", branch: "ATOMAU
 /** The settings of the host file the variables `env` of a run name: the pool gives it as `ATOMAUT_TICKET_HOST`, else the host's own `ATOMAUT_HOST`. */
 export const hostSettingsOf = (env: Readonly<Record<string, string | undefined>>): TicketSettings => readTicketSettings({ [HOST_FILE_ENV]: env[TICKET_ENV.host] ?? env[HOST_FILE_ENV] });
 
+/** What {@link main} reaches the machine through: the host's settings, and how a worktree's dependencies are installed. */
+export type Seams = Readonly<{ settings?: () => TicketSettings; install?: (worktree: string) => Promise<string | null> }>;
+
 /** A branch name `--from` takes: no leading `-`, which git would read as an option, and no characters a branch name never has. */
 const BRANCH = /^[\w.][\w./-]*$/;
 
 export async function main(argv: string[], env: Record<string, string | undefined>,
-  settings: () => TicketSettings = () => hostSettingsOf(env)): Promise<{ code: number; out: string }> {
+  { settings = () => hostSettingsOf(env), install = installDependencies }: Seams = {}): Promise<{ code: number; out: string }> {
   const [repo, ...rest] = argv;
   const key = env[TICKET_ENV.key];
   const own = env[TICKET_ENV.branch];
@@ -45,7 +49,8 @@ export async function main(argv: string[], env: Record<string, string | undefine
     const made = await makeWorktree(repo, { settings: current, key, branch, ...(from ? { from } : {}) });
     // A worktree made from a stacked branch records what it was branched from, so atomaut can rebase it onto that branch later (A11-116).
     if (from !== undefined && made.sha !== undefined) writeStackBase(stackBaseFile(current, key), { repo, branch: from, sha: made.sha });
-    return { code: 0, out: reportOf(made, branch) };
+    const installed = await install(made.path);
+    return { code: 0, out: [reportOf(made, branch), ...(installed === null ? [] : [installed])].join("\n") };
   } catch (err) {
     return { code: 1, out: `ticket:worktree: ${String((err as Error)?.message ?? err).split("\n")[0]}` };
   }
