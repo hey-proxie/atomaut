@@ -289,6 +289,34 @@ test("HEY-332: unread code that reaches the board's folders is refused", () => {
   for (const command of pythonRuns("ready-run")) assert.equal(judge(command), 0, `from a worktree: ${command}`);
 });
 
+/** The hook's exit code on `command`, run from a worktree of a run whose state folder is `~/hey-332-no-such-state/atomaut`. */
+function judgeFromHome(command: string): number {
+  const state = join(homedir(), "hey-332-no-such-state", "atomaut");
+  const cwd = join(state, "tickets", "worktrees", "HEY-1");
+  return toolVerdict("Bash", { command }, { ticketDir: join(state, "tickets", "HEY-1"), cwd }).code;
+}
+
+test("HEY-332: unread code after a cd into the board's folders, or above them, is refused", () => {
+  const python = (path: string) => `python3 -c '${pythonWrite(path)}'`;
+  const refused = [
+    `cd ~/hey-332-no-such-state && ${python("atomaut/ready-run")}`,
+    `cd $HOME/hey-332-no-such-state; ${python("atomaut/ready-run")}`,
+    `cd && ${python("ready-run")}`,
+    `cd ~ && cd hey-332-no-such-state && cd atomaut && ${python("ready-run")}`,
+    `pushd ~/hey-332-no-such-state/atomaut/tickets && ${python("ready-run")}`,
+    `cd ../../HEY-1 && ${python("ready-run")}`,
+    `bash -c 'cd ~/hey-332-no-such-state/atomaut && node -e "rm(\\"ready-run\\")"'`,
+  ];
+  for (const command of refused) assert.equal(judgeFromHome(command), 2, command);
+});
+
+test("HEY-332: unread code after a cd that stays clear of the board's folders is let through", () => {
+  const run = `python3 -c '${pythonWrite("ready-run")}'`;
+  for (const command of [`cd /nowhere-hey-332 && ${run}`, `cd src && ${run}`, `cd ~/hey-332-no-such-state/atomaut/tickets/worktrees/HEY-1 && ${run}`]) {
+    assert.equal(judgeFromHome(command), 0, command);
+  }
+});
+
 test("HEY-332: the board's folder named with ~ or $HOME is told as the absolute one", () => {
   const ticket = join(homedir(), "hey-332-no-such-state", "tickets", "HEY-1");
   for (const home of ["~", "$HOME", "${HOME}", homedir(), "\" + os.environ[\"HOME\"] + \""]) {

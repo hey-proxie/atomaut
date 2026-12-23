@@ -4,7 +4,7 @@
  * 1. a redirection or a known writer whose output is the file;
  * 2. a program not known to only read that is given the file as a path;
  * 3. either of those through a variable that holds the path;
- * 4. code no reader here reads (`python3 -c`, a heredoc for `node`, a command the reader is not sure of) that names the file, in a command that reaches the board's own folders. A board file lifts a refusal only at its real place, so the same
+ * 4. code no reader here reads (`python3 -c`, a heredoc for `node`, a command the reader is not sure of) that names the file, in a command that reaches the board's own folders, by naming them or by a `cd` into or above them. A board file lifts a refusal only at its real place, so the same
  *    text in a worktree writes nothing that matters.
  *
  * A path built from pieces passes: the guard stops a run's mistakes and shortcuts, not a determined evasion.
@@ -12,7 +12,7 @@
  * @module
  */
 import { homedir } from "node:os";
-import { basename, resolve, sep } from "node:path";
+import { basename, isAbsolute, resolve, sep } from "node:path";
 import { escapeRegExp } from "../lib/escape-regexp.ts";
 import { followCommands } from "./git-commands.ts";
 import { baseName, handedScripts, programAt, WRAPPERS } from "./shell-handoffs.ts";
@@ -40,6 +40,7 @@ const GIVES_PATHS = /^(?:\$\(|`)\s*(?:find|ls|realpath|readlink|echo|printf)\b/;
 const INNERMOST_SUBSTITUTION = /\$\([^()]*\)|`[^`]*`/g;
 /** The programs whose `-o` names the file they write. */
 const SHORT_OUTPUT: Readonly<Record<string, RegExp>> = { sort: /^-[a-zA-Z]*?o(.*)$/, less: /^-[oO](.*)$/ };
+const DIRECTORY_CHANGERS: ReadonlySet<string> = new Set(["cd", "pushd"]);
 const IN_PLACE = /^(?:-[a-zA-Z]*i|--in-place)/;
 /** A word that is one path, not text that holds one: no space, quote or parenthesis, or a whole absolute path with spaces. */
 const PLAIN_PATH = /^(?:[^\s"'();]*|[~/$][^"'();\n]*)$/;
@@ -67,7 +68,7 @@ export function mayWriteBoardFile(command: string, { files, sure, place }: Board
   const judged: Judged = { names, scripts, variables: new Map() };
   const given = seen.map((each) => noteAndFill(each, judged));
   if (given.some((each) => writesByPath(each, judged))) return true;
-  return (!sure || isGivenCode(given, judged)) && reachesBoardFolders(command, names, place);
+  return (!sure || isGivenCode(given, judged)) && reachesBoardFolders({ command, folders: foldersEntered(seen, place.cwd) }, names, place.ticketDir);
 }
 
 /** The commands `command` runs, in reading order, and the texts the reader read as scripts. */
@@ -207,13 +208,30 @@ function isGivenCode(given: readonly Given[], { names, scripts }: Judged): boole
   return coded.size > 0 && given.some((each) => mayAct(each) && (coded.has(each.seen.command) || each.seen.upstream().some((before) => coded.has(before))));
 }
 
-/** Whether unread code in `command`, which has a board file `named`, can reach it at its real place, run in `cwd` by the run of `ticketDir`. With no ticket folder to tell by, it may. */
-function reachesBoardFolders(command: string, { named }: Names, { ticketDir, cwd }: RunPlace): boolean {
+/** The folders the command runs in: `cwd`, and each that a `cd` or `pushd` among `seen` moves to from the one before it. */
+function foldersEntered(seen: readonly Seen[], cwd: string | undefined): readonly string[] {
+  const entered = cwd === undefined ? [] : [cwd];
+  for (const { command } of seen) entered.push(...folderAfter(command.words, entered[entered.length - 1]));
+  return entered;
+}
+
+/** The folder `words` move to from `from`, as a list of one; none when they are no `cd`, or go to a relative folder from an unknown one. */
+function folderAfter(words: readonly string[], from: string | undefined): readonly string[] {
+  const at = programAt(words);
+  if (!DIRECTORY_CHANGERS.has(words[at] ?? "")) return [];
+  const target = words.slice(at + 1).find((word) => !word.startsWith("-")) ?? "~";
+  const path = target.replace(/^(?:~|\$HOME|\$\{HOME\})(?=$|\/)/, homedir());
+  if (isAbsolute(path)) return [resolve(path)];
+  return from === undefined ? [] : [resolve(from, path)];
+}
+
+/** Whether unread code in `command`, which has a board file `named`, can reach it at its real place from one of the `folders` it runs in, by the run of `ticketDir`. With no ticket folder to tell by, it may. */
+function reachesBoardFolders({ command, folders }: Readonly<{ command: string; folders: readonly string[] }>, { named }: Names, ticketDir: string | undefined): boolean {
   if (ticketDir === undefined) return true;
   const state = stateFolderOf(ticketDir);
-  const goesUp = new RegExp(`\\.\\./[^\\s'"]*${named.source}|\\bcd\\s+["']?\\.\\./\\.\\.`);
+  const goesUp = new RegExp(`\\.\\./[^\\s'"]*${named.source}`);
   const inTicket = new RegExp(`(?<![\\w.-])${escapeRegExp(basename(ticketDir))}/${named.source}`);
-  return namesStatePath(command, state) || goesUp.test(command) || inTicket.test(command) || (cwd !== undefined && isBoardFolder(cwd, state));
+  return namesStatePath(command, state) || goesUp.test(command) || inTicket.test(command) || folders.some((folder) => leadsToBoard(folder, state));
 }
 
 /** The folder whose `tickets` the ticket folder stands in, or `ticketDir` itself when it stands in none. */
@@ -231,8 +249,9 @@ function namesStatePath(command: string, state: string): boolean {
   return new RegExp(`${escapeRegExp(told)}(?![\\w.-])(?!/tickets/worktrees(?![\\w.-]))`).test(command);
 }
 
-/** Whether `cwd` is in the `state` folder, outside the worktrees. */
-function isBoardFolder(cwd: string, state: string): boolean {
-  const within = (folder: string): boolean => `${resolve(cwd)}${sep}`.startsWith(`${folder}${sep}`);
-  return within(state) && !within(resolve(state, "tickets", "worktrees"));
+/** Whether a relative path from `folder` may be a board file's: it is in the `state` folder, outside the worktrees, or above it. */
+function leadsToBoard(folder: string, state: string): boolean {
+  const full = resolve(folder);
+  const isWithin = (path: string, parent: string): boolean => `${path}${sep}`.startsWith(parent.endsWith(sep) ? parent : `${parent}${sep}`);
+  return isWithin(state, full) || (isWithin(full, state) && !isWithin(full, resolve(state, "tickets", "worktrees")));
 }

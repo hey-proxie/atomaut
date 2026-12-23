@@ -10,7 +10,7 @@ import { toolVerdict } from "./hook.ts";
 import { mayWriteBoardFile } from "./board-file-writes.ts";
 
 const FILES = ["ready-run", "waiting.json"];
-const PLACE = { ticketDir: "/state/tickets/HEY-1", cwd: "/work" };
+const PLACE = { ticketDir: "/state/tickets/HEY-1", cwd: "/state/tickets/worktrees/HEY-1/repo" };
 const writes = (command: string): boolean => mayWriteBoardFile(command, { files: FILES, sure: true, place: PLACE });
 const writesUnfollowed = (command: string): boolean => mayWriteBoardFile(command, { files: FILES, sure: false, place: PLACE });
 const named = (commands: readonly string[]) => commands.map((command) => ({ name: command, command }));
