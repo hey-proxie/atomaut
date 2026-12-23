@@ -81,7 +81,7 @@ export type QueueView = ReturnType<typeof queueView>;
 
 /**
  * The queue as the pages read it: the stored queue with each run as the list sends it, and why runs are held (`tickets.preflight`), or null while none is. The page's one picture of what the board is doing. `shortRuns` are the queued
- * short runs in the order they are offered a slot (HEY-284), worked out here and never stored; a due deciding round is sent no `startPlace`, since it goes before the ticket runs.
+ * short runs in the order they are offered a slot (HEY-284), worked out here and never stored.
  */
 export function queueView(board: ViewBoard) {
   // `pulls`: the review state of each open pull request the pool has read, by url, as the board words it (A11-119). `claimWarning`: the one line for review claims GitHub refuses, or null (A11-172). `hostAlerts`: what is wrong with the host itself, each with when it began (A11-279). `writers`: each run as the page
@@ -93,8 +93,7 @@ export function queueView(board: ViewBoard) {
   const now = (board.now ?? Date.now)();
   const places = startPlaces(stored, now);
   const shortRuns = shortRunTurns(stored, now);
-  const dueRounds = new Set(shortRuns.filter(({ kind, due }) => kind === "decide" && due).map(({ id }) => id));
-  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(dueRounds.has(entry.ticket.key) ? undefined : places.get(entry.ticket.key)) }));
+  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
   // `update`: the version this instance runs and the breaking update that drains, if one does (A11-169), so the page words the banner and each run's line from one reading. `afterMergeChecks`: the open checks, oldest first (A11-277).
   // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of
   // every mode and the publish run among them, which `atomaut mcp`'s `restart_board` refuses to restart under (A11-504).

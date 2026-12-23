@@ -172,10 +172,12 @@ async function decidingRound({ load = 1, change = (queue) => queue, preflightFai
   const queuedAt = Date.now() - waited;
   const ready: Entry = { ticket: fakeTicket("NBF-2", { priority: 1 }) as Entry["ticket"], repos: [], model: "sonnet", effort: "high", phase: "queued", queuedAt };
   fixture.store.set(change({ ...fixture.store.get(), paused: false, max: 1, entries: [{ ...queued, queuedAt }, ready] }));
-  const pool = fixture.restart({ now: () => Date.now(), load: () => ({ load, cores: 16 }), ...(preflightFails ? { preflight: async () => ({ status: 1, timedOut: false, output: "EXPIRED" }) } : {}) });
+  let asked = 0;
+  const failing = async () => { asked += 1; return { status: 1, timedOut: false, output: "EXPIRED" }; };
+  const pool = fixture.restart({ now: () => Date.now(), load: () => ({ load, cores: 16 }), ...(preflightFails ? { preflight: failing } : {}) });
   await pool.tick();
   const phase = (key: string): string | undefined => fixture.store.get().entries.find((entry) => entry.ticket.key === key)?.phase;
-  return { decider: phase("NBF-1"), other: phase("NBF-2"), starts: fixture.herdr.calls.filter((args) => args.includes("create")).length, pool };
+  return { decider: phase("NBF-1"), other: phase("NBF-2"), starts: fixture.herdr.calls.filter((args) => args.includes("create")).length, asked, pool };
 }
 
 test("HEY-284: a stand-off's deciding round that has waited 5 minutes takes the next free slot, with the load past the cores", async () => {
@@ -200,4 +202,21 @@ testEach("HEY-284: a due deciding round is held by what holds it", [
 ], async ({ given, other }) => {
   const read = await decidingRound(given);
   assert.deepEqual([read.decider, read.other], ["queued", other]);
+});
+
+test("HEY-284: a due deciding round on a board with no free slot asks no preflight, since it could not start", async () => {
+  const { decider, asked } = await decidingRound({ change: (queue) => ({ ...queue, max: 0 }), preflightFails: true });
+  assert.deepEqual([decider, asked], ["queued", 0]);
+});
+
+test("HEY-284: a person's request made while a pass runs takes the slot left before an agent's run that is not due", async () => {
+  const board = await fullBoard(2, { preflight: [{ name: "login", run: "check-login", timeoutSeconds: 30 }] });
+  ask(board, { id: "agents", queuedAt: NOW, agent: "mcp" });
+  board.free(2);
+  const preflight = async () => {
+    ask(board, { id: "persons", queuedAt: NOW });
+    return { status: 0, timedOut: false, output: "" };
+  };
+  await board.restart({ publisher, preflight }).tick();
+  assert.deepEqual([board.ready(), board.phase("persons"), board.phase("agents")], ["running", "running", "queued"]);
 });

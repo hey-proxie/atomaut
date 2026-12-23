@@ -7,6 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { queueView } from "../queue-view.ts";
+import { startPlaces } from "../start-order/start-place.ts";
 import { DUE_AFTER_MS, shortRunTurns } from "./turn.ts";
 
 const NOW = 100_000_000;
@@ -73,4 +74,10 @@ test("HEY-284: the queue serves a queued check run in shortRuns and not in write
   const due = places(DUE_AFTER_MS);
   assert.deepEqual([due.writers, due.served, due.place], [[], ["HEY-290", "c1"], undefined]);
   assert.equal(places(0).place?.place, 1, "one that is not due keeps its place");
+});
+
+test("HEY-284: a ticket run's place counts after the due short runs, and a due deciding round has none", () => {
+  const ready = { ticket: { key: "HEY-1", priority: 1 }, repos: [], phase: "queued", queuedAt: NOW, blockers: [], blockersReadAt: NOW, paths: [] } as unknown as Entry;
+  const places = startPlaces(queueOf([writer("person", 0)], { entries: [deciding("HEY-290", DUE_AFTER_MS), ready] }), NOW);
+  assert.deepEqual([places.get("HEY-290"), places.get("HEY-1")?.place], [undefined, 3]);
 });

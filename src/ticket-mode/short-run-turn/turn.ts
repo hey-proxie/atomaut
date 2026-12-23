@@ -10,6 +10,7 @@ import { isCheckRun } from "../after-merge/verify.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { loginSentence } from "../claude-login.ts";
+import { boardRunLabel } from "../host-pressure/pool-fit.ts";
 import { isDecidingRound, writerRole } from "../host-pressure/run-keys.ts";
 import { allowanceHolds, walkStarts, writerToStart } from "../queue.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
@@ -28,9 +29,6 @@ export const PAUSED_HOLD = "the board is paused";
  * when it was queued, who asked (`person`, an agent's name, or `board`), what holds it (null when nothing does) and whether it is due.
  */
 export type ShortRunTurn = Readonly<{ kind: "writer" | "check" | "publish" | "decide"; name: string; id: string; key?: string; queuedAt: number; by: string; hold: string | null; due: boolean }>;
-
-/** What the wait of a run of the board's own is called: the publish run, or the `role` run `id`. PURE. */
-export const boardRunLabel = (role: string, id?: string): string => (id === undefined ? `the ${role} run` : `the ${role} run ${id}`);
 
 /** A ticket's key, as a run's `writer-request.json` records who asked. */
 const TICKET_KEY = /^[A-Z][A-Z0-9]*-\d+$/;

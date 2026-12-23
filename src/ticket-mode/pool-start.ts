@@ -47,7 +47,7 @@ import { availableParallelism, loadavg } from "node:os";
 import { talk, talkFailed } from "./queue/talk.ts";
 import { retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
 import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextStarts, recordWriterPin, writerFailed, writerOf } from "./queue.ts";
-import { type DueShortRuns, startDueShortRuns, type Starters, startWaitingRun, withStarting } from "./short-run-turn/start.ts";
+import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "./short-run-turn/start.ts";
 import { toolPinOf } from "./pool-pin.ts";
 import { recordPublishPin, recordToolPin } from "./queue/queue-pins.ts";
 import { isDraining } from "./pool-drain.ts";
@@ -347,9 +347,9 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
-  const short = await startDueShortRuns(ctx, at, STARTERS);
+  const short = nothingToOffer(ctx, at) ?? await startDueShortRuns(ctx, at, STARTERS);
   await allStarted([...short.opening, startChosenRuns({ ctx, load, cores, at, short })]);
-  await startWaitingRun(ctx, at, STARTERS);
+  await startWaitingRuns(ctx, at, STARTERS);
   noteFillCompleted(ctx);
 }
 

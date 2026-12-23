@@ -3,7 +3,7 @@
  * `needs_attention`'s short-run-waiting item (HEY-284): a new-ticket, check, publish or deciding run queued for more than {@link SHORT_RUN_WAIT_MINUTES} minutes; and why a short run waits, which `board_status` says too. PURE.
  */
 import type { HostRead } from "../../ticket-mode/host-route.ts";
-import { PAUSED_HOLD, type ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.ts";
+import { DUE_AFTER_MS, PAUSED_HOLD, type ShortRunTurn } from "../../ticket-mode/short-run-turn/turn.ts";
 import { agoWords, oneLine } from "../cap.ts";
 import type { HealthRead, QueueRead } from "../board-reads.ts";
 import type { AttentionItem } from "../needs-attention.ts";
@@ -44,7 +44,7 @@ function freeSlotsOf(queue: QueueRead, health: HealthRead | null): number {
 
 /** How `run`, one of the queued short `runs`, stands for the next slot of a full board. PURE. */
 function slotWords(run: ShortRunTurn, runs: readonly ShortRunTurn[]): string {
-  if (!run.due) return "no slot is free, and ready ticket runs may go first until it has waited 5 minutes";
+  if (!run.due) return `no slot is free, and ready ticket runs may go first until it has waited ${DUE_AFTER_MS / MINUTE_MS} minutes`;
   const ahead = runs.slice(0, runs.findIndex(({ name }) => name === run.name)).filter(({ due }) => due).length;
   return ahead === 0 ? "next for a free slot" : `${ahead} short run${ahead === 1 ? " goes" : "s go"} before it for a free slot`;
 }

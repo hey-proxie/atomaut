@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The starts of the short runs, as the pool's `fill` asks for them (HEY-284): the due ones before the ticket runs choose, and a new-ticket or check run that is not due after them. How each run opens is the pool's, given as
+ * The starts of the short runs, as the pool's `fill` asks for them (HEY-284): the due ones before the ticket runs choose, and the other publish, new-ticket and check runs after them. How each run opens is the pool's, given as
  * {@link Starters}.
  */
 import { startsAfterLoginCheck } from "../claude-login-hold.ts";
@@ -10,7 +10,7 @@ import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { keptSlots, writerOf } from "../queue.ts";
-import { boardRunLabel, readyDecidingRound, type ShortRunTurn, shortRunTurns } from "./turn.ts";
+import { readyDecidingRound, type ShortRunTurn, shortRunTurns } from "./turn.ts";
 
 /** How the pool opens a publish run and a new-ticket or check run, each recorded as starting before its call returns, and how it asks the host's preflight. */
 export type Starters = Readonly<{ publish: (ctx: PoolContext) => Promise<void>; writer: (ctx: PoolContext, run: WriterRun) => Promise<void>; preflight: (ctx: PoolContext) => Promise<string | null> }>;
@@ -26,6 +26,15 @@ const dueTurns = (ctx: PoolContext, at: number): ShortRunTurn[] => shortRunTurns
 
 /** One offering of the free slots to the due short runs: what it is asked with, and what it has taken so far. */
 type Offering = Readonly<{ ctx: PoolContext; at: number; starters: Starters; preflight: string | null | undefined; gate: ReturnType<typeof fitGate>; opening: Promise<void>[]; deciders: Entry[] }>;
+
+/**
+ * What the ticket pass of `ctx` is left when no due short run can be offered a slot at `at`, or null when one can. The pass then goes on to choose with no wait, so no read made beside it changes what it was decided on.
+ */
+export function nothingToOffer(ctx: PoolContext, at: number): DueShortRuns | null {
+  if (hasFreeSlot(ctx.store.get(), at) && dueTurns(ctx, at).length > 0) return null;
+  forgetBoardWaits(ctx);
+  return { opening: [], deciders: [], unfit: new Map(), preflight: undefined };
+}
 
 /**
  * Give each free slot of `ctx` at `at` to the due short runs, in their order, opening them with `starters`. A publish, new-ticket or check run is recorded as starting and opens at once; a deciding round takes its slot here and opens with
@@ -79,7 +88,6 @@ export function withStarting(queue: Queue, deciders: readonly Entry[]): Queue {
 
 /** Read what holds a due short run of `ctx` before any takes a slot: the login, and, with a deciding round due at `at`, the `preflight` of the starters. Answers the preflight's hold, or undefined when it was not asked. */
 async function askedForDue(ctx: PoolContext, at: number, { preflight }: Starters): Promise<string | null | undefined> {
-  if (dueTurns(ctx, at).length === 0) return undefined;
   const due = await startsAfterLoginCheck(ctx, () => dueTurns(ctx, at));
   const asks = ctx.settings.preflight.length > 0 && due.some(({ kind }) => kind === "decide");
   return asks ? preflight(ctx) : undefined;
@@ -91,13 +99,30 @@ function startBoardRun(ctx: PoolContext, turn: ShortRunTurn, starters: Starters)
   const writer = writerOf(ctx.store.get(), turn.id);
   if (writer === undefined) return [];
   const role = writerRole(writer);
-  return waitKept(ctx, boardRunLabel(role, writer.id), { role, keys: roleRunKeys(role) }) === null ? [starters.writer(ctx, writer)] : [];
+  return waitKept(ctx, turn.name, { role, keys: roleRunKeys(role) }) === null ? [starters.writer(ctx, writer)] : [];
 }
 
-/** Start, with `starters`, the oldest new-ticket or check run of `ctx` that is not due at `at` and that nothing holds, when it fits the host and leaves an urgent run the slot its planner held (HEY-276). */
-export async function startWaitingRun(ctx: PoolContext, at: number, starters: Starters): Promise<void> {
-  const queue = ctx.store.get();
-  if (ctx.fillState.isStopping() || !hasFreeSlot(queue, at)) return;
-  const next = shortRunTurns(queue, at).find((turn) => turn.kind !== "decide" && !turn.due && turn.hold === null);
-  if (next !== undefined) await Promise.all(startBoardRun(ctx, next, starters));
+/**
+ * Start, with `starters`, what the pass of `ctx` at `at` has a slot left for after the ticket runs: each publish, new-ticket or check run that became due while the pass ran, and one that is not due. Each fits the host and leaves an urgent
+ * run the slot its planner held (HEY-276).
+ */
+export async function startWaitingRuns(ctx: PoolContext, at: number, starters: Starters): Promise<void> {
+  const leftover: Leftover = { ctx, at, starters, opening: [], notDue: [] };
+  shortRunTurns(ctx.store.get(), at).filter(isBoardRunFree).forEach((turn) => offerLeftover(leftover, turn));
+  await Promise.all(leftover.opening);
 }
+
+/** The offering of what the ticket runs left: what it is asked with, the runs it is opening, and the not-due run it has started. */
+type Leftover = Readonly<{ ctx: PoolContext; at: number; starters: Starters; opening: Promise<void>[]; notDue: ShortRunTurn[] }>;
+
+/** Start the run of `turn` in a slot left in the pool `ctx` at `at`, when one is free for it, with `starters`, adding it to `opening`: any due one, and one that is not due, kept in `notDue`. */
+function offerLeftover({ ctx, at, starters, opening, notDue }: Leftover, turn: ShortRunTurn): void {
+  const isShut = ctx.fillState.isStopping() || !hasFreeSlot(ctx.store.get(), at) || (!turn.due && notDue.length > 0);
+  if (isShut) return;
+  const started = startBoardRun(ctx, turn, starters);
+  opening.push(...started);
+  if (!turn.due && started.length > 0) notDue.push(turn);
+}
+
+/** Whether `turn` is a publish, new-ticket or check run that nothing holds. PURE. */
+const isBoardRunFree = (turn: ShortRunTurn): boolean => turn.kind !== "decide" && turn.hold === null;

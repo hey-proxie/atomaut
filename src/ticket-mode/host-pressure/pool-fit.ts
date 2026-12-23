@@ -36,7 +36,10 @@ export function waitKept(ctx: PoolContext, label: string, candidate: Candidate):
   return wait;
 }
 
-/** The labels `short-run-turn/turn.ts`'s `boardRunLabel` gives. */
+/** What the wait of a run of the board's own is called: the publish run, or the `role` run `id`. PURE. */
+export const boardRunLabel = (role: string, id?: string): string => (id === undefined ? `the ${role} run` : `the ${role} run ${id}`);
+
+/** The labels {@link boardRunLabel} gives. */
 const BOARD_RUN = /^the (publish|writer|verifier) run/;
 
 /** Forget on `ctx` why the publish and new-ticket runs waited: each one still queued is asked again, and one removed waits for nothing. */

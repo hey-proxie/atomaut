@@ -6,8 +6,8 @@
  * core less one for each live run, leased job and heavy service. Starts already decided on that the sample does not show yet (`claims`) are counted too. A host that cannot be read holds nothing back.
  *
  * A RESERVE IS KEPT FOR SHORT WORK (HEY-156): a long start (a worker, a round, a talk) sees what is free less the reserve of `reserveOf`, so a queued worker cannot take the cores a review needs. SHORT WORK
- * (a reviewer, a planning run, a new-ticket, check or publish run, a stand-off's deciding round: HEY-284) sees all of it and, on a calm host, BORROWS what measured use leaves idle: cores the load does not use and memory `MemAvailable` still shows, though a lease holds them. A busy host lends
- * nothing, since its leases are then shared fairly (`jobserver/budget.ts`) and a reading that does use its cores is never crowded past that share.
+ * (a reviewer, a planning run, a new-ticket, check or publish run, a stand-off's deciding round: HEY-284) sees all of it and, on a calm host, BORROWS what measured use leaves idle: cores the load does not use and memory
+ * `MemAvailable` still shows, though a lease holds them. A busy host lends nothing, since its leases are then shared fairly (`jobserver/budget.ts`) and a reading that does use its cores is never crowded past that share.
  *
  * A HOST UNDER ITS MEMORY FLOOR STARTS NOTHING (HEY-249, `jobserver/floor.ts`), the idle board's one included.
  *
