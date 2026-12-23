@@ -5,7 +5,8 @@
  * `project-config.ts`) or taken as a parameter, so a second project on the same tool changes a declaration and nothing in the code.
  *
  * Test files may name the project -- they are fixtures of what the code reads -- and so may `src/packaging/fixtures`, which holds the host
- * declarations those tests load. Everything else under `src` is refused on a hit, and a line that moves the name into a comment or a renamed
+ * declarations those tests load, and a `*-fixture.ts` or `*-fake.ts` file beside its tests, unless a product file imports it: then it is
+ * scanned like the product. Everything else under `src` is refused on a hit, and a line that moves the name into a comment or a renamed
  * constant is still a hit, because the guard reads the text, not the syntax. The home repository's name (`a11ign/a11ign`, #1607) is refused the
  * same way on a non-comment line; a comment may name it, as a row reference, since a comment is not read as code.
  *
@@ -22,10 +23,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { declareWalkScope } from "./lib/walk-scope.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { withoutTestSupport } from "./lib/test-support-files.ts";
 
 export const WALK_SCOPE = ["src"];
 await declareWalkScope(import.meta.url);
@@ -44,9 +46,11 @@ const OWN_SRC = process.env.GITHUB_WORKSPACE ? join(process.env.GITHUB_WORKSPACE
 const trackedFiles = (): string[] => execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: OWN_SRC, encoding: "utf8", env: sandboxGitEnv() })
   .split("\0").filter(Boolean);
 
-/** Every tracked file under `src`, excluding the test files and the fixtures. */
-const sourceFiles = (): string[] => trackedFiles()
-  .filter((rel) => !rel.endsWith(".test.ts") && !rel.endsWith(".test.mjs") && !rel.startsWith(`${FIXTURES}/`));
+/** Every tracked file under `src`, excluding the test files, the fixtures, and the test support files no product file reaches. */
+const sourceFiles = (): string[] => {
+  const files = trackedFiles().filter((rel) => !rel.endsWith(".test.ts") && !rel.endsWith(".test.mjs") && !rel.startsWith(`${FIXTURES}/`));
+  return withoutTestSupport(files.map((rel) => join(SRC, rel))).map((path) => relative(SRC, path));
+};
 
 /** The lines of `text` that name the project, as `line: text`. */
 const namingLines = (text: string): string[] => text.split("\n")
@@ -90,4 +94,10 @@ test("#1591 EXEMPTION CONTROL: the fixtures the exemption names do hold the name
   const holding = trackedFiles().filter((rel) => rel.startsWith(`${FIXTURES}/`))
     .filter((rel) => NAME.test(readFileSync(join(SRC, rel), "utf8")));
   assert.ok(holding.length > 0, `no file under ${FIXTURES} names the project, so the exemption is standing in for nothing`);
+});
+
+test("CONTROL: a fixture a command imports is scanned, and one only tests import is not", () => {
+  const scanned = new Set(sourceFiles());
+  assert.ok(scanned.has("install/herdr-upkeep-fixture.ts"), "the herdr-upkeep:rows command imports it");
+  assert.ok(trackedFiles().includes("ticket-mode/pool-fixture.ts") && !scanned.has("ticket-mode/pool-fixture.ts"), "only tests import it");
 });
