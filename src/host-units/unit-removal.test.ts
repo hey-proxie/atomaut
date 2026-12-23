@@ -99,3 +99,14 @@ test("HEY-296: a unit that cannot be stopped keeps its file and is said, the oth
   host.upkeep();
   assert.deepEqual(host.names(), TICKET_UNITS);
 });
+
+test("HEY-296: a project's own unit is left, even under a name the tool also ships", () => {
+  const host = installedOrgHost();
+  const projectUnitsDir = tmpDir("unit-removal-project-");
+  writeFileSync(join(projectUnitsDir, unit("work-tick.timer")), "[Timer]\n");
+
+  hostUnitsUpkeep({ ...host.deps("tickets"), projectUnitsDir, units: { ...UNITS, own: [unit("work-tick.timer")] } });
+
+  assert.ok(host.names().includes(unit("work-tick.timer")), "the project's unit stays");
+  assert.ok(!host.names().includes(unit("trace-ingest.timer")), "POSITIVE CONTROL: the tool's own are removed");
+});
