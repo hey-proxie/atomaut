@@ -29,6 +29,7 @@ const ACCEPTANCE_FILE = acceptanceFileForBranch(BRANCH);
 const ACCEPTANCE = "## Acceptance\n\nnode -e \"process.exit(0)\"\n";
 const BODY = `Closes ${KEY}\n\nMutation: none -- these tests drive the body part\n`;
 const HEADING = "## After merge: how and by whom";
+type Seams = { mode?: string; verifyStamp?: NonNullable<Parameters<typeof main>[1]>["verifyStamp"] };
 
 const OWNED = "The chairman: reads the page.";
 const PLANNED = "The next five pull requests get no finding.";
@@ -97,6 +98,37 @@ test("HEY-343: a body that names every line, wrapped and in other quotes, is sen
   assert.deepEqual(result.argv, ["fake-pull-write", "create", ...args]);
 });
 
+test("HEY-343: a how given for a line the body only quotes is sent, not dropped", async () => {
+  const result = open(await contextOf(described(PLAIN)), ["--body", `${BODY}\n## After merge\n\n- "${PLAIN}"\n\nAfter-merge-how: 1 — time it\n`]);
+  assert.match(result.body, /\*\*How:\*\* time it/);
+});
+
+test("HEY-343: a body with CRLF endings, and a how wrapped onto indented lines, give the whole how", async () => {
+  const ticket = await contextOf(described(PLAIN));
+  const crlf = open(ticket, ["--body", `${BODY}\r\nAfter-merge-how: 1 — time it\r\n`]);
+  assert.equal(crlf.code, 0, crlf.refused);
+  assert.match(crlf.body, /\*\*How:\*\* time it\n/);
+  const wrapped = open(ticket, ["--body", `${BODY}\nAfter-merge-how: 1 — open the page\n  and time the load\n`]);
+  assert.match(wrapped.body, /\*\*How:\*\* open the page and time the load\n/);
+  assert.equal(wrapped.body.match(/time the load/g)?.length, 1);
+});
+
+test("HEY-343: the part is added outside a code fence the body leaves open", async () => {
+  const result = open(await contextOf(described(PLAIN)), ["--body", `${BODY}\nAfter-merge-how: 1 — time it\n\n~~~\nlog\n`]);
+  assert.match(result.body, /log\n~~~\n\n## After merge: how and by whom/);
+});
+
+test("HEY-343: a ready create's verify stamp is read against the body the worker verified, and names its file", async () => {
+  const written = `${BODY}\nAfter-merge-how: 1 — time it\n`;
+  const read: string[] = [];
+  const result = open(await contextOf(described(PLAIN)), ["--body", written], { verifyStamp: (body) => {
+    read.push(body);
+    return { state: "green", reasons: [], project: "p" };
+  } });
+  assert.equal(result.code, 0, result.refused);
+  assert.deepEqual(read, [written]);
+});
+
 test("HEY-343: a body that names one line of two gains only the other, at the end of its own part", async () => {
   const own = `${HEADING}\n\n- "${OWNED}"\n  - **Who:** The chairman\n  - **How:** by hand\n\n## Notes\n\nlast\n`;
   const result = open(await contextOf(described(OWNED, PLAIN)), ["--body", `${BODY}\n${own}\nAfter-merge-how: 2 — time it\n`]);
@@ -110,7 +142,7 @@ function assertBodyFileAndEdit(ticket: TicketContext, file: string): void {
   const created = open(ticket, ["--body-file", file, "--title", "t"]);
   assert.ok(!created.argv.includes("--body-file") && !created.argv.includes(file), created.argv.join(" "));
   assert.match(created.body, /## After merge: how and by whom/);
-  const edited = open(ticket, ["7", "--body", written], "edit");
+  const edited = open(ticket, ["7", "--body", written], { mode: "edit" });
   assert.equal(edited.code, 0, edited.refused);
   assert.equal(edited.body, created.body);
   assert.equal(readFileSync(file, "utf8"), written, "the worker's file is not rewritten");
@@ -149,12 +181,12 @@ test("HEY-343: the brief says the reviewer's rule in the reviewer's words, for d
   }
 });
 
-function open(ticket: TicketContext, args: string[], mode = "create") {
+function open(ticket: TicketContext, args: string[], { mode = "create", verifyStamp }: Seams = {}) {
   const sent: string[][] = [];
   const refused: string[] = [];
   const said: string[] = [];
   const code = main([mode, ...args], {
-    ticket, git: gitFor, run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
+    ticket, verifyStamp, git: gitFor, run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
     prHead: () => ({ ref: BRANCH, oid: "abc1234" }), rootFiles: new Set<string>(), lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
     out: (line) => { said.push(line); }, err: (line) => { refused.push(line); },
   });

@@ -312,7 +312,7 @@ export function main(argv: string[] = process.argv.slice(2),
   if (beforeBody !== null) return beforeBody;
   const acceptance = acceptanceStep({ mode, body, rest, git, runAcceptance, readFile, rowLabels, ticket, out, err });
   if (acceptance !== null) return acceptance;
-  const unverified = verifyStampStep(mode, rest, body, { verifyStamp, out, err });
+  const unverified = verifyStampStep(mode, invocation.rest, invocation.body, { verifyStamp, out, err });
   if (unverified !== null) return unverified;
   return ownerStampedSend({ mode, rest, body, ticket, owner, rowLabels, labelExists, run, git, runMutation, out, err });
 }

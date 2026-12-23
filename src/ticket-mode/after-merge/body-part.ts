@@ -24,7 +24,8 @@ export const AFTER_MERGE_BRIEF_RULE = `For every line under the ticket's "After 
   + "`pr:open` writes that part for each line the body does not name, from a body line `After-merge-how: <n> — <how>`, where `<n>` is the line's place in the ticket's After-merge list.";
 
 const AFTER_MERGE_SECTION = /^(#{2,6})\s+after[\s-]*merge\b/i;
-const HOW_LINE = /^\s*(?:[-*]\s+)?After-merge-how:[ \t]*(\d+)[ \t]*(?:—|–|--|-|:)?(.*)$/;
+const HOW_LINE = /^\s*(?:[-*]\s+)?After-merge-how:[ \t]*(\d+)[ \t]*(?:—|–|--|-|:)?([^]*)$/;
+const FENCE_EDGE = /^\s*(```|~~~)/;
 const TOP_BULLET = /^[-*]\s/;
 const INDENTED = /^\s+\S/;
 const PART_HOW = /\*\*How:\*\*([\s\S]*)$/;
@@ -55,8 +56,7 @@ export function withAfterMergePart(body: string, runs: readonly AfterMergeRun[],
   const quotes = (text: string, { quoted }: NumberedRun): boolean => lineKey(quotable(text, keywords)).includes(lineKey(quoted));
   const { rest, hows } = takeHows(body);
   const cleared = withoutEmptyItems(rest, (text) => lines.some((line) => quotes(text, line)));
-  const named = afterMergeText(cleared);
-  const unnamed = lines.filter((line) => !quotes(named, line));
+  const unnamed = unnamedIn(cleared, lines, { hows, quotes });
   const missing = unnamed.filter(({ number }) => !hows.has(number));
   if (missing.length > 0) return { refusal: refusalOf(missing) };
   return { body: unnamed.length === 0 ? cleared : withItems(cleared, itemsOf(unnamed, hows)) };
@@ -72,17 +72,38 @@ function quotable(text: string, keywords: Keywords): string {
 }
 
 /**
- * The body without its `After-merge-how:` lines (those in a fence are an example and stay), and the words each gave, by the line's number. PURE.
+ * The body without its `After-merge-how:` lines and the indented lines they wrap onto (those in a fence are an example and stay), and the words each gave, by the line's number. PURE.
  * @param body the pull request's body
  */
 function takeHows(body: string): { rest: string; hows: ReadonlyMap<number, string> } {
-  const hows = new Map<number, string>();
-  const kept = linesOf(body).filter(({ text, fenced }) => {
-    const found = fenced ? null : HOW_LINE.exec(text);
-    if (found !== null && !isEmptyHow(found[2])) hows.set(Number(found[1]), found[2].trim());
-    return found === null;
-  });
-  return { rest: joined(kept), hows };
+  const lines = linesOf(body);
+  const given = lines.flatMap((line, at) => givenAt(lines, at));
+  const taken = new Set(given.flatMap(({ at }) => at));
+  const hows = new Map(given.filter(({ how }) => !isEmptyHow(how)).map(({ number, how }) => [number, how]));
+  return { rest: joined(lines.filter((_, at) => !taken.has(at))), hows };
+}
+
+/**
+ * What the line at `at` gives, when it is an `After-merge-how:` line: the number, the words and the indexes it takes. PURE.
+ * @param lines the body's lines
+ * @param at the index of the line read
+ */
+function givenAt(lines: readonly Line[], at: number): { number: number; how: string; at: number[] }[] {
+  const found = lines[at].fenced ? null : HOW_LINE.exec(lines[at].text);
+  if (found === null) return [];
+  const end = itemEnd(lines, at, lines.length);
+  const how = [found[2], ...lines.slice(at + 1, end).map(({ text }) => text)].map((words) => words.trim()).join(" ").trim();
+  return [{ number: Number(found[1]), how, at: span(at, end) }];
+}
+
+/**
+ * The index past the item that starts at `at`: the first line under it that is not indented, or is another `After-merge-how:` line. PURE.
+ * @param lines the body's lines
+ * @param at the index the item starts at
+ * @param to the index no item passes
+ */
+function itemEnd(lines: readonly Line[], at: number, to: number): number {
+  return span(at + 1, to).find((under) => !INDENTED.test(lines[under].text) || HOW_LINE.test(lines[under].text)) ?? to;
 }
 
 /**
@@ -102,8 +123,21 @@ const joined = (lines: readonly Line[]): string => lines.map(({ text }) => text)
  */
 function withoutEmptyItems(body: string, isTicketLine: (text: string) => boolean): string {
   const lines = linesOf(body);
-  const dropped = new Set(afterMergeSections(lines).flatMap((section) => emptyItemLines(lines, section, isTicketLine)));
+  const empty = partItems(lines).filter(({ text, how }) => how !== undefined && isEmptyHow(how) && isTicketLine(text));
+  const dropped = new Set(empty.flatMap(({ at }) => at));
   return joined(lines.filter((_, at) => !dropped.has(at)));
+}
+
+/**
+ * Every item of the After-merge sections, a top-level bullet with the indented lines under it: its indexes, its text and the words after its `**How:**`, if it has one. PURE.
+ * @param lines the body's lines
+ */
+function partItems(lines: readonly Line[]): { at: number[]; text: string; how: string | undefined }[] {
+  return afterMergeSections(lines).flatMap(({ from, to }) => span(from + 1, to).filter((at) => TOP_BULLET.test(lines[at].text)).map((at) => {
+    const end = itemEnd(lines, at, to);
+    const text = joined(lines.slice(at, end));
+    return { at: span(at, end), text, how: PART_HOW.exec(text)?.[1] };
+  }));
 }
 
 /**
@@ -117,38 +151,21 @@ function afterMergeSections(lines: readonly Line[]): Range[] {
   });
 }
 
-/**
- * The indexes of the lines of a section's items that are empty: a top-level bullet with the indented lines under it. PURE.
- * @param lines the body's lines
- * @param section the section's line range
- * @param isTicketLine whether a text quotes one of the ticket's lines
- */
-function emptyItemLines(lines: readonly Line[], section: Range, isTicketLine: (text: string) => boolean): number[] {
-  return span(section.from + 1, section.to).filter((at) => TOP_BULLET.test(lines[at].text)).flatMap((at) => {
-    const next = span(at + 1, section.to).find((under) => !INDENTED.test(lines[under].text)) ?? section.to;
-    return isEmptyItem(joined(lines.slice(at, next)), isTicketLine) ? span(at, next) : [];
-  });
-}
-
 const span = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, offset) => from + offset);
 
 /**
- * Whether an item quotes a ticket line and has an empty `**How:**`. PURE.
- * @param item the item's text
- * @param isTicketLine whether a text quotes one of the ticket's lines
- */
-function isEmptyItem(item: string, isTicketLine: (text: string) => boolean): boolean {
-  const how = PART_HOW.exec(item)?.[1];
-  return how !== undefined && isEmptyHow(how) && isTicketLine(item);
-}
-
-/**
- * The text of every "After merge" section of the body. PURE.
+ * The lines the body does not name. A line with words given for it is named only by an item that has its own `**How:**`, so those words are never dropped for a bare quote. PURE.
  * @param body the pull request's body
+ * @param lines the ticket's lines
+ * @param read what is read against the body
+ * @param read.hows the words given, by the line's number
+ * @param read.quotes whether a text quotes a line
  */
-function afterMergeText(body: string): string {
-  const lines = linesOf(body);
-  return afterMergeSections(lines).map(({ from, to }) => joined(lines.slice(from, to))).join("\n");
+function unnamedIn(body: string, lines: readonly NumberedRun[], { hows, quotes }: { hows: ReadonlyMap<number, string>; quotes: (text: string, line: NumberedRun) => boolean }): NumberedRun[] {
+  const read = linesOf(body);
+  const quoted = afterMergeSections(read).map(({ from, to }) => joined(read.slice(from, to))).join("\n");
+  const answered = partItems(read).filter(({ how }) => how !== undefined).map(({ text }) => text).join("\n");
+  return lines.filter((line) => !quotes(hows.has(line.number) ? answered : quoted, line));
 }
 
 /**
@@ -169,11 +186,20 @@ function refusalOf(missing: readonly Readonly<{ number: number; quoted: string }
 function withItems(body: string, items: string): string {
   const lines = linesOf(body);
   const at = lines.findIndex(({ text, fenced }) => !fenced && text.trim() === PART_HEADING);
-  if (at === -1) return `${body.trimEnd()}\n\n${PART_HEADING}\n\n${items}\n`;
+  if (at === -1) return `${withFenceClosed(body).trimEnd()}\n\n${PART_HEADING}\n\n${items}\n`;
   const end = sectionEnd(lines, at, 2);
   const before = joined(lines.slice(0, end)).trimEnd();
   const after = joined(lines.slice(end));
   return `${before}${before.endsWith(PART_HEADING) ? "\n\n" : "\n"}${items}\n${after === "" ? "" : `\n${after}`}`;
+}
+
+/**
+ * The body with a code fence it leaves open closed, so what is added after it does not render as code. PURE.
+ * @param body the pull request's body
+ */
+function withFenceClosed(body: string): string {
+  const edges = body.split("\n").flatMap((text) => FENCE_EDGE.exec(text)?.[1] ?? []);
+  return edges.length % 2 === 0 ? body : `${body.trimEnd()}\n${edges.at(-1)}`;
 }
 
 /**
