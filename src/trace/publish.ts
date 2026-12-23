@@ -158,7 +158,7 @@ export async function runPublisher({ out, repos, trackerRepo, recent, rows, ask,
  * @param options.readFresh the fresh reader the closed-rows list is read with
  */
 function wantedRowsOf({ trackerRepo, recent, rows, since, readFresh }: { trackerRepo: string; recent: number; rows: number[]; since: number; readFresh: ReturnType<typeof conditionalReader>["readFresh"]; }): WantedRow[] {
-  const listed = recentClosedRows(trackerRepo, recent, since, readFresh);
+  const listed = recentClosedRows(trackerRepo, { count: recent, since }, readFresh);
   return [...listed, ...rows.filter((row) => !listed.some((one) => one.row === row)).map((row) => ({ row, input: null }))];
 }
 

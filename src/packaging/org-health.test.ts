@@ -300,7 +300,7 @@ test("#4047: a refused read of EITHER repository is unknown, never the other's t
 test("#4047: the tick's default reads every declared code repository through readLatestMerge, and hands its repository on", () => {
   const source = workGateSource();
   assert.match(source, /lastMergedAt = \(\) => readLatestMerge\(defaultRun, mergeRepositories\(\)\)/);
-  assert.match(source, /\.\.\.lastMerge\(lastMergedAt\(\)\)/);
+  assert.match(source, /\.\.\.lastMerge\(inputs\.lastMergedAt\(\)\)/);
 });
 
 

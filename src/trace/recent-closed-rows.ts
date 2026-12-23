@@ -28,11 +28,12 @@ const newestFirst = (issues: any[]) => [...issues].sort((one, other) => Date.par
  * (the order this read in before, for the reason that a comment cannot move an issue between two pages) needed 13, and the same six rows. The record issue (#928, closed 2026-09-12) is commented on all day and so heads this list; `closed_at` keeps it
  * out of the answer and it costs only its place on a page. A list not finished, or not provably finished, in CLOSED_ROWS_MAX_PAGES is REFUSED, not cut short, because a swimlane missing its newest row prints as a quieter week.
  * @param repo the repository whose closed rows are read
- * @param count how many rows are wanted, newest closing first
- * @param since ms
+ * @param wanted which rows are wanted
+ * @param wanted.count how many of them, newest closing first
+ * @param wanted.since the earliest closing, in ms
  * @param readFresh the fresh reader the pages are read with
  */
-export function recentClosedRows(repo: string, count: number, since: number, readFresh: ReturnType<typeof conditionalReader>["readFresh"]): WantedRow[] {
+export function recentClosedRows(repo: string, { count, since }: Readonly<{ count: number; since: number }>, readFresh: ReturnType<typeof conditionalReader>["readFresh"]): WantedRow[] {
   if (count === 0) return [];
   const closed: any[] = [];
   for (let page = 1; page <= CLOSED_ROWS_MAX_PAGES; page += 1) {

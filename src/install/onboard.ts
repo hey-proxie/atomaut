@@ -2,168 +2,47 @@
 // @ts-check
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: onboard -- set this machine up to run atomaut: its host file, its repositories, its services and its conventions plugin, from a profile (`--profile`) and the secrets it asks for
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
-import { createInterface, type Interface } from "node:readline/promises";
-import { Writable } from "node:stream";
-import { parseArgs, type ParseArgsConfig } from "node:util";
+import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { type BlockReport, DEFAULT_PROVIDER, type Providers, resolveProviders } from "../ticket-mode/providers.ts";
-import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS, type ProviderBlock } from "../plugins/concerns.ts";
-import { coreRowsHelpers, realExec, realMode, realPlace, realProbe } from "../plugins/active.ts";
-import { messagingHelpers } from "../messaging/plugin-helpers.ts";
-import { type LoadResult, loadEnabled, settingsOfBlock } from "../plugins/loader.ts";
-import { defaultCatalog } from "../plugins/registry.ts";
-import { corePolicy } from "../plugins/policy.ts";
-import { publishingHelpers } from "../plugins/publishing-helpers.ts";
-import { gateHelpers } from "../plugins/reviewing-gate.ts";
-import type { Catalog, CatalogPlugin, OnboardStep, OnboardStepDeps, PluginDeps, PluginSettings, RunnableRepair, StepResult } from "../plugins/manifest.ts";
-import { readPluginContract, type Contract } from "../ticket-mode/plugin-contract.ts";
+import { join } from "node:path";
+import { parseArgs, type ParseArgsConfig } from "node:util";
+import { resolveProviders } from "../ticket-mode/providers.ts";
 import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
-import { agentOrgHome, hostFilePath, hostPointerPath, readOrNull, type Env } from "./paths.ts";
-import { ensureBun, realBunDeps } from "./bun.ts";
-import { chromiumProblems, chromiumReport, lacksLibraries, PLAYWRIGHT_CLI, type ChromiumReport } from "./chromium.ts";
+import { type Contract } from "../ticket-mode/plugin-contract.ts";
+import { chromiumProblems, lacksLibraries, type ChromiumReport, PLAYWRIGHT_CLI } from "./chromium.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
-import { defaultServiceDeps, ServiceRefusal, startService, TailnetRefusal, updateChannelPath, type RunResult, type ServiceName, type Started, type ServiceDeps, type UpdateChannel } from "./service.ts";
-import { DEFAULT_TERMINAL_PORT, herdrConfigDir, pluginRoot, TERMINAL_PLUGIN, terminalAddress } from "./terminal.ts";
-import { handInstallCommand, HerdrInstallRefusal, herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION } from "./herdr-install.ts";
-import { HERDR_INTEGRATIONS, integrationInstallCommand, newestPluginTag, type HerdrIntegration } from "./herdr-upkeep.ts";
-import { writeAtomic } from "./write-atomic.ts";
-import { defaultGh } from "../lib/tool-version-agreement.ts";
-import { asAccount, type Account, type ProgramRunner } from "./gh-account.ts";
-import { describeMoves, planHostFix, writeHostFix } from "./migrate-host.ts";
-import { askProfile, parseProfile, profilePathOf, profileText, ProfileRefusal, providerBlocksOf, type Profile, type ProfileRepo } from "./onboard-profile.ts";
-import { installConventions, runProgram, stateOfRecord, type ConventionsStep } from "./plugin-install.ts";
-import { houseNotes, type HouseNotes } from "./house-notes.ts";
-import { defaultDoctorDeps } from "./doctor/machine-deps.ts";
-import { diagnose } from "./doctor/diagnose.ts";
-import { report } from "./doctor/report.ts";
+import { defaultServiceDeps, type UpdateChannel, updateChannelPath } from "./service.ts";
+import { hostFilePath, hostPointerPath } from "./paths.ts";
 import type { Check } from "./doctor/check-row.ts";
-import { messageOf, needsFix } from "./doctor-repair.ts";
-import { defaultMoveDeps, startHerdr } from "./herdr-move.ts";
-import { repoCloneArgs } from "../ticket-port/repo-args.ts";
-import { loadedCodeHost } from "../plugins/code-host-slot.ts";
-import type { CodeHost } from "../plugins/contracts/code-host.ts";
-import { pickRepositories, type PickedRepository } from "./onboard-repos.ts";
-import { clackPrompts, PromptCancelled, type Prompts } from "./prompts.ts";
-import { type OnboardOutput, onboardOutput } from "./onboard-output.ts";
+import { report } from "./doctor/report.ts";
+import { onboardOutput, type OnboardOutput } from "./onboard-output.ts";
 import { shimTextFor, writeLauncher } from "./launcher.ts";
 import { checkCommand, fixDepsFor } from "./shell-command-cli.ts";
-import { COMMAND_CHECK_NAME, realShellDeps, shellContext, type ShellContext, type ShellDeps } from "./shell-command.ts";
-import { currentLink, toolDir } from "./tool-versions.ts";
+import { COMMAND_CHECK_NAME, shellContext, type ShellContext } from "./shell-command.ts";
+import { currentLink } from "./tool-versions.ts";
+import { houseNotes, type HouseNotes } from "./house-notes.ts";
+import { askProfile, parseProfile, profilePathOf, type Profile, type ProfileRepo, ProfileRefusal, profileText, providerBlocksOf } from "./onboard-profile.ts";
+import type { ConventionsStep } from "./plugin-install.ts";
+import { OnboardRefusal, type OnboardDeps, type OnboardOptions, type Session } from "./onboard/run-inputs.ts";
+import { ensureHerdr, refuseWithoutHerdr, setUpHerdrIntegrations, setUpTerminal } from "./onboard/herdr-setup.ts";
+import { machineDeps } from "./onboard/machine-deps.ts";
+import { onboardServices, sayServices, type ServiceOutcome } from "./onboard/service-starts.ts";
+import { conventionSettings, conventionsSetup } from "./onboard/conventions-setup.ts";
+import { consentOf, offerRepairs } from "./onboard/repair-offers.ts";
+import { currentHost, heldClones, readHostText, ticketsOf } from "./onboard/host-file.ts";
+import { askRepositories, clonesOf, parseRepo, pickedRepositories } from "./onboard/repository-clones.ts";
+import { inHome } from "./onboard/home-paths.ts";
+import { firstLine } from "./onboard/program-lines.ts";
+import { runPluginSteps } from "./onboard/plugin-steps.ts";
+import { blocksOf, fill, providersWith, type PlannedBlocks } from "./onboard/provider-blocks.ts";
 
-export type OnboardOptions = Readonly<{
-  repos: readonly string[];
-  keychain: string | undefined;
-  keyFile: string | undefined;
-  /** The profile to set up from: a name under `<ATOMAUT_HOME>/profiles`, or a path with a `/` (`--profile`). Undefined keeps the flags-only path. */
-  profile: string | undefined;
-  start: boolean;
-  /** Set up the web terminal (`--no-terminal` leaves it alone). */
-  terminal: boolean;
-  /** Register the auto-update service (`--no-auto-update` does not, and marks updates as off on purpose). */
-  autoUpdate: boolean;
-  /** The channel auto-update follows, written to `<home>/update-channel`; undefined leaves the file as it is. */
-  updateChannel: UpdateChannel | undefined;
-  /** Show the internal lines too (`--verbose`): the commands, the plugin names, each service (A11-222). */
-  verbose: boolean;
-}>;
-
-export type OnboardDeps = Readonly<{
-  env: Env;
-  home: string;
-  platform: NodeJS.Platform;
-  /** The CPU (`process.arch`): which herdr build this machine takes, and the hand command that names it (A11-223). */
-  arch: string;
-  /** A person is at the terminal, so what no flag gave can be asked. */
-  interactive: boolean;
-  ask: (question: string) => Promise<string>;
-  /** Ask without echoing what is typed. */
-  askHidden: (question: string) => Promise<string>;
-  /** Runs a program for a plugin's onboard steps (`security`, `claude mcp`): its exit status and what it printed. `inherit` gives it this terminal, for a prompt that does not echo. */
-  exec: PluginDeps["exec"];
-  /** The registry's catalog (A11-158): which plugins a provider block may name. A test passes its own. */
-  catalog: () => Catalog;
-  /** The bundled plugins the providers enable, loaded (A11-159): a test injects its own, so no plugin module is imported. */
-  loadPlugins: (providers: Providers, pluginDeps: PluginDeps) => Promise<LoadResult>;
-  readFile: (path: string) => string;
-  writeFile: (path: string, text: string) => void;
-  /** Whether a path exists: the profile and the plugin's record. */
-  exists: (path: string) => boolean;
-  isDirectory: (path: string) => boolean;
-  /** The names in a directory; THROWS when it cannot be read, which the picker says: the checkouts onboard finds in the folder it runs in (A11-186). */
-  listDir: (path: string) => string[];
-  /** The folder onboard runs in (A11-186): where it looks for checkouts first, and where it clones to by default. */
-  cwd: string;
-  /** The code host, loaded only when a person is asked for repositories at a terminal (A11-186). */
-  codeHost: () => CodeHost;
-  /** Picking from a list, yes or no, and a prefilled line: how a terminal is asked for repositories (A11-186). */
-  prompts: Prompts;
-  now: () => Date;
-  /** The `fetch` a plugin's steps reach the network with: the Linear step checks the key against Linear (A11-222). */
-  fetch: typeof fetch;
-  /** Draw ✓ and ✗ in colour (A11-222): a terminal is attached and `NO_COLOR` is not set. */
-  color: boolean;
-  /** The `bun` this machine has, installed into `~/.bun/bin` when it has none. */
-  ensureBun: () => Promise<{ path: string; installed: boolean }>;
-  /** Put the herdr this release pins into herdr's install dir (A11-223); THROWS `HerdrInstallRefusal` with the reason when it cannot. */
-  installHerdr: () => Promise<{ path: string; version: string }>;
-  /** Put `dir` last on this process's PATH (so it shadows nothing the person already has), so the herdr just installed is found by the steps and services that follow. */
-  putOnPath: (dir: string) => void;
-  /** The text of herdr's `plugins.json`, or null. */
-  herdrPlugins: () => string | null;
-  /** The newest release tag of a herdr plugin's GitHub repository (A11-184); throws with the reason when it cannot be read or the repository has none. */
-  newestPluginTag: (repo: string) => string;
-  /** Run a program (`herdr`, `claude`, `gh`) with `env` added to this process's, and say what it returned. */
-  run: (file: string, args: string[], env?: Env) => RunResult;
-  /** The first executable called `name` on PATH, or null. */
-  which: (name: string) => string | null;
-  /** The GitHub CLI as `account` (A11-106): the gh stack extension is listed and installed through it. */
-  ghAs: (account: Account) => ProgramRunner;
-  /** What the person's login shell runs for `atomaut`, and the copy it ends in (A11-285). A test injects one, so no shell is started. */
-  shell: ShellDeps;
-  /** The checks `atomaut doctor` runs, read now: printed as onboard's last report (A11-145). */
-  diagnose: () => Promise<Check[]>;
-  /** The Chromium builds this machine has, read now: onboard installs what is missing, and says what it cannot (A11-151). */
-  chromium: () => ChromiumReport;
-  /** Whether this process runs as root, so the system libraries are installed without `sudo` (A11-151). */
-  isRoot: () => boolean;
-  /** Start the named services, in order. @returns what became of each */
-  startServices: (names: readonly ServiceName[]) => Promise<ServiceOutcome[]>;
-  out: Pick<Console, "log">;
-}>;
-
-export class OnboardRefusal extends Error {}
-
-/** The deps of one run: the injected ones, and the output every step speaks through (A11-222). */
-type Session = OnboardDeps & Readonly<{ say: OnboardOutput }>;
-
-/** What onboard's herdr step reads of the machine (HEY-19): the part of `OnboardDeps` it touches, and the output it speaks through. */
-export type HerdrStepDeps = Pick<OnboardDeps, "which" | "exists" | "env" | "home" | "platform" | "arch" | "installHerdr" | "putOnPath"> & Readonly<{ say: OnboardOutput }>;
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const expandHome = (path: string, home: string) => (path === "~" || path.startsWith("~/") ? join(home, path.slice(1)) : path);
-const firstLine = (result: RunResult) => (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status}`;
-
-/**
- * The host file's `tickets` object, or `{}` when it has none.
- * @param host the host file as an object
- */
-const ticketsOf = (host: Record<string, unknown>): Record<string, unknown> => (isObject(host.tickets) ? host.tickets : {});
-
-/**
- * `path` as `~/…` when it is under the home folder, so a profile copied to another machine finds it there, and a line a person reads is short.
- * @param path the path to shorten
- * @param home the person's home folder
- */
-const inHome = (path: string, home: string): string => (path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
-
-/** The services onboard REQUIRES: one of these refusing to start fails onboard, and any other is said and passed over. */
-const REQUIRED: readonly ServiceName[] = ["instance", "ui"];
-
-/** What became of one service onboard started: whether it runs the way it should, the line that says so, and where it is served when it is. */
-export type ServiceOutcome = Readonly<{ name: ServiceName; ok: boolean; line: string; address: string | null }>;
+export type { HerdrStepDeps, OnboardDeps, OnboardOptions } from "./onboard/run-inputs.ts";
+export { OnboardRefusal } from "./onboard/run-inputs.ts";
+export type { ServiceOutcome } from "./onboard/service-starts.ts";
+export { onboardServices, startEach, startServices } from "./onboard/service-starts.ts";
+export { herdrStep } from "./onboard/herdr-setup.ts";
+export { whichOn } from "./onboard/machine-deps.ts";
 
 /** The command line's flags. */
 const FLAGS = {
@@ -189,164 +68,6 @@ function commandOptions(args: string[]): OnboardOptions {
 }
 
 /**
- * This machine's wiring of onboard: `home` is the person's, and `services` starts what onboard starts.
- * herdr is started the way `atomaut start herdr` starts it: a server that runs outside its unit is refused, and said, never started beside (`--move` moves it, at a quiet moment).
- * @param home the person's home folder
- * @param services the service deps that start each service
- */
-function machineDeps(home: string, services: ServiceDeps): OnboardDeps {
-  return {
-    ...processDeps(home), ...diskDeps(), ...promptingDeps(), ...installDeps(home), ...programDeps(home),
-    startServices: (names) => startEach(names, async (name) => (name === "herdr" ? startHerdr({ move: false }, defaultMoveDeps(services)) : startService(name, services))),
-    out: console,
-  };
-}
-
-function processDeps(home: string) {
-  return {
-    env: process.env, home, platform: process.platform, arch: process.arch, interactive: Boolean(process.stdin.isTTY && process.stdout.isTTY),
-    ask, askHidden, exec: realExec, catalog: defaultCatalog, loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), pluginDeps),
-  } satisfies Partial<OnboardDeps>;
-}
-
-function diskDeps() {
-  return {
-    readFile: (path) => readFileSync(path, "utf8"), writeFile: (path, text) => writeAtomic(path, text, 0o600),
-    exists: (path) => existsSync(path),
-    isDirectory: (path) => existsSync(path) && statSync(path).isDirectory(),
-    listDir: (path) => readdirSync(path),
-  } satisfies Partial<OnboardDeps>;
-}
-
-function promptingDeps() {
-  return {
-    cwd: process.cwd(), codeHost: () => loadedCodeHost(process.env), prompts: clackPrompts(), now: () => new Date(), fetch: (input, init) => fetch(input, init),
-    color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR,
-  } satisfies Partial<OnboardDeps>;
-}
-
-function installDeps(home: string) {
-  return {
-    ensureBun: () => ensureBun(realBunDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
-    installHerdr: () => installHerdr(realHerdrInstallDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
-    putOnPath: (dir) => { process.env.PATH = [process.env.PATH, dir].filter(Boolean).join(delimiter); },
-    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, home), "plugins.json")),
-    newestPluginTag: (repo) => newestPluginTag(repo),
-  } satisfies Partial<OnboardDeps>;
-}
-
-function programDeps(home: string) {
-  return {
-    run: runProgram,
-    which: (name) => whichOn(name, process.env),
-    ghAs: (account) => asAccount(defaultGh, account),
-    shell: realShellDeps(process.env, home, toolDir(process.env, home)),
-    diagnose: () => diagnose(defaultDoctorDeps()),
-    chromium: () => chromiumReport(),
-    isRoot: () => process.getuid?.() === 0,
-  } satisfies Partial<OnboardDeps>;
-}
-
-/**
- * Start `names`, in order.
- * @param names the services to start, in the order given
- * @param start starts one service and says where it runs
- * @returns one line per service
- */
-export async function startServices(names: readonly ServiceName[], start: (name: ServiceName) => Promise<Started>): Promise<string> {
-  return (await startEach(names, start)).map(({ line }) => line).join("\n");
-}
-
-/**
- * Start `names`, in order.
- * @param names the services to start, in the order given
- * @param start starts one service and says where it runs
- * @returns what became of each
- */
-export async function startEach(names: readonly ServiceName[], start: (name: ServiceName) => Promise<Started>): Promise<ServiceOutcome[]> {
-  const outcomes: ServiceOutcome[] = [];
-  for (const name of names) outcomes.push(await startOutcome({ name, start }));
-  return outcomes;
-}
-
-/**
- * Starts one service and says what became of it. A service that started on loopback and that the exposure does not reach is running, so its message is said as it is.
- * @param service the service and how to start it
- * @param service.name the service to start
- * @param service.start starts the service and says where it runs
- */
-async function startOutcome({ name, start }: { name: ServiceName; start: (name: ServiceName) => Promise<Started>; }): Promise<ServiceOutcome> {
-  try {
-    const unit = await start(name);
-    return { name, ok: true, line: `started the ${name} service (${unit.manager} ${unit.id})${unit.address === null ? "" : `, served at ${unit.address}`}`, address: unit.address };
-  } catch (err) {
-    if (REQUIRED.includes(name) || !(err instanceof ServiceRefusal)) throw err;
-    return { name, ok: false, line: err instanceof TailnetRefusal ? err.message : `did not start the ${name} service: ${err.message}`, address: null };
-  }
-}
-
-/** What a person calls each service. */
-const SERVICE_WORDS: Readonly<Record<ServiceName, string>> = { herdr: "herdr", instance: "queue", ui: "board", terminal: "worker terminal", "auto-update": "auto-update", watchdog: "watchdog", listener: "voice listener" };
-
-/**
- * The words of the PATH line install.sh prints for its own directory, for herdr's.
- * @param dir the folder that is not on PATH
- */
-const pathNote = (dir: string): string => `${dir} is not on your PATH. Add this line to your shell's rc file (~/.zshrc or ~/.bashrc), then open a new terminal:\n  export PATH="${dir}:$PATH"`;
-
-/** How far onboard got when the herdr step stopped it. */
-const NOTHING_YET = "before anything was written or started";
-
-/** What a person calls each agent herdr has an integration for. */
-const INTEGRATION_WORDS: Readonly<Record<HerdrIntegration, string>> = { claude: "Claude", codex: "Codex", opencode: "OpenCode" };
-
-/** How a person lists `words`: "Claude", "Claude and Codex", "Claude, Codex and OpenCode". */
-const joinWords = (words: readonly string[]): string =>
-  words.length < 3 ? words.join(" and ") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
-
-type PlannedBlocks = ReturnType<typeof providerBlocksOf>;
-
-/**
- * A block that names a plugin, written enabled as `atomaut plugin install` writes it. `none` is no plugin, so a publisher or reviewer that is none is left as it is.
- * @param block the provider block to write
- */
-const installed =(block: Record<string, unknown>): Record<string, unknown> => (block.provider === "none" ? block : { ...block, enabled: true });
-
-/**
- * What a person named for a plugin's settings, on the command line or in the profile: the tracker's key (`--linear-keychain`, `--linear-key-file`), and the App the profile names for the reviewer
- * (`reviewerApp`, which the code host's step copies the key of).
- * @param block the provider block whose settings are named
- * @param options the command's options, which name the tracker's key
- * @param planned the profile's provider blocks, or null without a profile
- */
-const flagsOf = (block: ProviderBlock, options: OnboardOptions, planned: PlannedBlocks | null): PluginSettings => {
-  if (block === "tracker") return { keychain: options.keychain, keyFile: options.keyFile };
-  return block === "codeHost" && planned?.reviewerApp !== undefined ? { reviewerApp: planned.reviewerApp } : {};
-};
-
-/**
- * What onboard says of a plugin the host file already names, for `--verbose`: it is the concern's, or it is installed and switched off, which onboard leaves as it is.
- * @param provider the plugin's name
- * @param label the concern the plugin serves, as a person reads it
- * @param held the block the host file already names
- */
-const alreadyWords = (provider: string, label: string, held: BlockReport): string =>
-  (held.enabled ? `${provider} is already the ${label}` : `${provider} is already installed as the ${label}, and disabled: onboard leaves it off`);
-
-/**
- * What a person reads of a plugin once it is set up: its manifest's `setUp` sentence, else its description, never its bare name.
- * @param plugin the catalog entry of the plugin
- */
-const setUpWords = (plugin: Pick<CatalogPlugin, "setUp" | "description">): string => plugin.setUp ?? plugin.description;
-
-/**
- * Whether the host file names `provider` for the block and has it switched off.
- * @param held the block the host file already names
- * @param provider the plugin's name
- */
-const isSwitchedOff = (held: BlockReport, provider: string): boolean => held.from === "block" && held.provider === provider && !held.enabled && provider !== "none";
-
-/**
  * Write the host file and the notes, install the conventions plugin, and start the services. @returns the host file's path
  * @param options the command's options
  * @param injected this machine's dependencies, or a test's
@@ -357,9 +78,15 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
   const hostFile = hostFilePath(deps.env, deps.home, (path) => readHostText(path, deps));
   const profile = options.profile === undefined ? null : await profileFor(options, heldClones(hostFile, deps), deps);
   const host = await currentHost(hostFile, deps);
-  const tickets = ticketsOf(host);
-  const clones = await clonesOf(options, profile, host, deps);
+  const clones = await clonesOf({ options, profile, host, deps });
+  const { next, terminal } = await settingsOf({ options, profile, host, clones }, deps);
+  writeHostFiles({ hostFile, next, updateChannel: options.updateChannel, autoUpdate: options.autoUpdate }, deps);
+  await finishOnboard({ options, terminal, host: next }, deps);
+  return hostFile;
+}
 
+async function settingsOf({ options, profile, host, clones }: Readonly<{ options: OnboardOptions; profile: Profile | null; host: Record<string, unknown>; clones: Record<string, string> }>, deps: Session): Promise<{ next: Record<string, unknown>; terminal: boolean }> {
+  const tickets = ticketsOf(host);
   const existing = resolveProviders(host, deps.catalog()).blocks;
   const planned = profile === null ? null : providerBlocksOf(profile);
   const stepped = await runPluginSteps({ options, host, tickets, planned, answered: profile !== null, clones, existing }, deps);
@@ -368,36 +95,16 @@ export async function onboard(options: OnboardOptions, injected: OnboardDeps): P
   const capture = setUpChromium(deps);
   const { plugin, contract } = conventionsSetup(profile, deps);
   const notes = houseNotesOf(profile, tickets, deps);
+  return { next: writtenSettings({ host, clones, tickets, planned, terminal, stepped, capture, profile, plugin, contract, notes }), terminal };
+}
 
+function writtenSettings({ host, clones, tickets, planned, terminal, stepped, capture, profile, plugin, contract, notes }: Readonly<{ host: Record<string, unknown>; clones: Record<string, string>; tickets: Record<string, unknown>; planned: PlannedBlocks | null; terminal: boolean; stepped: Record<string, Record<string, unknown>>; capture: boolean; profile: Profile | null; plugin: ConventionsStep | null; contract: Contract | null; notes: HouseNotes | null }>): Record<string, unknown> {
   const providers = providersWith(tickets, blocksOf({ planned, terminal }));
   for (const [block, set] of Object.entries(stepped)) if (Object.keys(set).length > 0) providers[block] = { ...fill(providers[block], {}), ...set };
   const { pluginKeys, prReview } = conventionSettings(profile, plugin, contract);
-  const next = { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...(notes?.keys ?? {}), capture: capture || undefined }) };
-  writeHostFiles({ hostFile, next, updateChannel: options.updateChannel, autoUpdate: options.autoUpdate }, deps);
-  await finishOnboard({ options, terminal, host: next }, deps);
-  return hostFile;
+  return { ...host, clones, tickets: fill({ ...tickets, providers }, { pick: planned?.pick, ...pluginKeys, prReview, ...(notes?.keys ?? {}), capture: capture || undefined }) };
 }
 
-/**
- * Installs the conventions plugin `profile` names and reads what came of it: `plugin` is the install step, null when `profile` names no conventions, and
- * `contract` what the installed plugin provides, null when it has none. `profile` is the profile being set up and `deps` the session's dependencies.
- */
-function conventionsSetup(profile: Profile | null, deps: Session): { plugin: ConventionsStep | null; contract: Contract | null } {
-  const plugin = profile?.conventions === undefined ? null : installPlugin(profile.conventions, deps);
-  if (plugin !== null) sayConventions(profile?.conventions?.plugin ?? "", plugin, deps.say);
-  const contract = plugin?.installPath === null || plugin === null ? null : contractOf(plugin.installPath, deps);
-  return { plugin, contract };
-}
-
-/**
- * The settings the conventions plugin adds to the tickets onboard writes: `pluginKeys` are the contract's keys, empty when no plugin is installed, and
- * `prReview` the skill the profile asks for when it sets `prReview`. `profile` is the profile, `plugin` the install step and `contract` what it provides.
- */
-function conventionSettings(profile: Profile | null, plugin: ConventionsStep | null, contract: Contract | null): { pluginKeys: Record<string, unknown>; prReview: string | undefined } {
-  const pluginKeys = plugin?.installPath === null || plugin === null ? {} : conventionKeys(profile?.conventions?.plugin ?? "", contract);
-  const prReview = profile?.conventions?.prReview === true ? contract?.provides.prReview?.skill : undefined;
-  return { pluginKeys, prReview };
-}
 
 /**
  * What the house notes come to for `profile`: reads them for the tickets `tickets` holds, says the line they are ready on when there is one, and writes
@@ -439,102 +146,6 @@ function sayEnding(services: readonly ServiceOutcome[], deps: Session): void {
   if (problems === 0) deps.say.succeeded("atomaut is set up on this machine.");
   else deps.say.incomplete(`atomaut is not fully set up: ${problems === 1 ? "1 step above needs" : `${problems} steps above need`} fixing.`);
   sayNext(services.find(({ name }) => name === "ui")?.address ?? null, deps.say);
-}
-
-/** A row whose repair onboard runs: it creates something, which is asked first, or it writes a setting onboard would write itself (`Repair.atOnboarding`). */
-type Offer = Readonly<{ name: string; repair: RunnableRepair }>;
-
-/**
- * Whether onboard runs a repair of this kind at all: one a person must make names its item and is not run.
- * @param repair the repair a row offers
- */
-const isOffered = (repair: RunnableRepair): boolean => repair.creates !== undefined || repair.atOnboarding === true;
-
-const offersOf = (checks: readonly Check[]): Offer[] => checks.filter(needsFix).flatMap(({ name, repair }) =>
-  (repair === undefined || repair.item !== undefined || !isOffered(repair) ? [] : [{ name, repair }]));
-
-/** Whether to create what a repair names. */
-type Consent = (creates: string) => Promise<boolean>;
-
-/** Runs the repair of each offer among `checks` that creates nothing, or whose creation `consent` gives, saying through `deps` what each did (HEY-8). */
-async function offerRepairs(checks: readonly Check[], consent: Consent, deps: Session): Promise<void> {
-  for (const offer of offersOf(checks)) {
-    if (offer.repair.creates === undefined || (await consent(offer.repair.creates))) await runOffer(offer, deps);
-  }
-}
-
-/**
- * Runs the repair of an offer, saying through `deps` what it did, or why it could not: onboard goes on either way.
- * @param offer the row's name and the repair it offers
- * @param offer.name the row's name, said when the repair fails
- * @param offer.repair the repair to run
- * @param deps the session's dependencies
- */
-async function runOffer({ name, repair }: Offer, deps: Session): Promise<void> {
-  const result = await repair.run().catch((err: unknown) => ({ ok: false, line: messageOf(err) }));
-  if (result.ok) deps.say.done(result.line);
-  else deps.say.warning(`Could not repair ${name}`, result.line);
-}
-
-/** Yes on a profile run, which `options` name, since the profile is the consent, as `doctor --fix` is; asked through `deps` of a person at a terminal; no otherwise. */
-function consentOf(options: OnboardOptions, deps: Session): Consent {
-  if (options.profile !== undefined) return async () => true;
-  return deps.interactive ? askingConsent(deps.prompts) : async () => false;
-}
-
-/** Asks each creation through `prompts`, yes by default. A person who stops a question (Ctrl-C, Esc) is asked nothing more. */
-function askingConsent(prompts: Prompts): Consent {
-  let stopped = false;
-  return async (creates) => {
-    if (stopped) return false;
-    const answer = await confirmedOrStopped(prompts, `Create ${creates}?`);
-    stopped = answer === null;
-    return answer === true;
-  };
-}
-
-/** The answer to `message` asked through `prompts`, yes by default, or null when the person stopped the question. */
-async function confirmedOrStopped(prompts: Prompts, message: string): Promise<boolean | null> {
-  try {
-    return await prompts.confirm({ message, initial: true });
-  } catch (err) {
-    if (err instanceof PromptCancelled) return null;
-    throw err;
-  }
-}
-
-/**
- * The services onboard starts: herdr first, since the instance and the terminal start after it, then the instance and the ui always, the terminal when it is set up, auto-update unless opted out, and the watchdog, which restarts a stalled instance.
- * @param setUp which optional services are set up
- * @param setUp.terminal whether the web terminal is set up
- * @param setUp.autoUpdate whether the auto-update service is registered
- */
-export function onboardServices({ terminal, autoUpdate }: { terminal: boolean; autoUpdate: boolean; }): ServiceName[] {
-  return ["herdr", "instance", "ui", ...(terminal ? ["terminal" as const] : []), ...(autoUpdate ? ["auto-update" as const] : []), "watchdog"];
-}
-
-/**
- * Says the services that run in one ✓ line, and each that does not in a ✗ line with what the service said.
- * @param outcomes what became of each service
- * @param say where the lines are said
- */
-function sayServices(outcomes: readonly ServiceOutcome[], say: OnboardOutput): void {
-  const running = outcomes.filter(({ ok }) => ok);
-  if (running.length > 0) say.done(`Started: ${running.map(({ name }) => SERVICE_WORDS[name]).join(", ")}`, ...running.map(({ line }) => line));
-  for (const { name, line } of outcomes.filter(({ ok }) => !ok)) say.failed(`The ${SERVICE_WORDS[name]} did not start properly`, line);
-}
-
-/**
- * Stop onboard because herdr is not here: a ✗ line with why and the exact command to run by hand, then a refusal that says how far onboard got (`stopped`). herdr runs every
- * worker's terminal, so nothing that needs it is set up or started without it.
- * @param why why herdr is not here
- * @param stopped how far onboard got
- * @param deps what the line reads of the machine, and where it is said
- */
-function refuseWithoutHerdr(why: string, stopped: string, deps: Pick<HerdrStepDeps, "platform" | "arch" | "env" | "say">): never {
-  const command = handInstallCommand(deps.platform, deps.arch, deps.env);
-  deps.say.failed(`herdr was not installed: ${why}`, `Run this, then run \`atomaut onboard\` again:\n${command}`);
-  throw new OnboardRefusal(`stopped at herdr, ${stopped}`);
 }
 
 /**
@@ -600,167 +211,6 @@ function installShim({ binDir, tool }: ShellContext, deps: Session): void {
   deps.say.done("The atomaut command installed", inHome(shim, deps.home));
 }
 
-/** `block` with each of `values` it does not hold yet: a key the block already holds is kept as it is (A11-145). */
-function fill(block: unknown, values: Readonly<Record<string, unknown>>): Record<string, unknown> {
-  const current = isObject(block) ? block : {};
-  const missing = Object.entries(values).filter(([key, value]) => value !== undefined && current[key] === undefined);
-  return { ...current, ...Object.fromEntries(missing) };
-}
-
-/**
- * The providers block by block. Each planned block is filled, never overwritten: a key the host file holds is kept, and a block a profile does not name is left
- * alone.
- * @param tickets the host file's tickets object
- * @param blocks the blocks onboard writes, by name
- */
-function providersWith(tickets: Record<string, unknown>, blocks: Record<string, Record<string, unknown> | undefined>): Record<string, unknown> {
-  const providers: Record<string, unknown> = isObject(tickets.providers) ? { ...tickets.providers } : {};
-  for (const [name, values] of Object.entries(blocks)) {
-    if (values !== undefined) providers[name] = fill(providers[name], values);
-  }
-  return providers;
-}
-
-/**
- * Runs the onboard steps of each bundled plugin the host will enable, in block order, giving each the block's settings as the steps before it left them, and says what each
- * step says. @returns the settings the steps chose, by block, for the caller to write. A plugin the loader refuses is refused by name, unless only its `create` threw (a key that is
- * not stored yet): onboard needs its module, not its implementation, and is the step that stores the key.
- * Block order makes the lines read as the host file's blocks do: the tracker first.
- * @param input what the steps read: onboard's options, the host file, its tickets, the profile's blocks and the clones
- * @param input.options the command's options
- * @param input.host the host file as an object
- * @param input.tickets the host file's tickets object
- * @param input.planned the profile's provider blocks, or null without a profile
- * @param input.answered whether a profile answered the questions
- * @param input.clones the repositories' clone paths
- * @param input.existing the blocks the host file already names
- * @param deps the session's dependencies
- */
-async function runPluginSteps({ options, host, tickets, planned, answered, clones, existing }: Readonly<{ options: OnboardOptions; host: Record<string, unknown>; tickets: Record<string, unknown>; planned: PlannedBlocks | null; answered: boolean; clones: Readonly<Record<string, string>>; existing: Providers["blocks"] }>,
-  deps: Session): Promise<Record<string, Record<string, unknown>>> {
-  const providers = plannedProviders({ host, tickets, planned, catalog: deps.catalog() });
-  sayDisabled(providers, existing, deps);
-  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(deps.home, ".local", "state", "atomaut");
-  const pluginDeps: PluginDeps = { env: deps.env, stateDir, log: (line) => deps.say.note(line), fetch: (input, init) => deps.fetch(input, init),
-    exec: deps.exec, execAsync: (file, args, options) => Promise.resolve(deps.exec(file, args, options)), readFile: deps.readFile, mode: realMode, probe: realProbe, messaging: messagingHelpers(), pick: "assigned", clones, policy: corePolicy(),
-    publishing: publishingHelpers(), reviewing: gateHelpers(), rows: coreRowsHelpers, place: realPlace };
-  const result = await deps.loadPlugins(providers, pluginDeps);
-  const unbuilt = new Set(result.unbuilt.map(({ plugin }) => plugin.name));
-  const refused = result.refusals.filter(({ plugin }) => !unbuilt.has(plugin));
-  if (refused.length > 0) throw new OnboardRefusal(refused.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "));
-  const chosen: Record<string, Record<string, unknown>> = {};
-  const inBlockOrder = (plugin: CatalogPlugin): number => PROVIDER_BLOCKS.indexOf(blockOf(plugin.concern) as ProviderBlock);
-  for (const loaded of [...result.loaded, ...result.unbuilt].sort((a, b) => inBlockOrder(a.plugin) - inBlockOrder(b.plugin))) {
-    const block = blockOf(loaded.plugin.concern);
-    if (block !== null) chosen[block] = await setUpPlugin(loaded, block, { options, planned, answered, providers, existing, pluginDeps, deps });
-  }
-  return chosen;
-}
-
-type PluginContext = Readonly<{ options: OnboardOptions; planned: PlannedBlocks | null; answered: boolean; providers: Providers; existing: Providers["blocks"]; pluginDeps: PluginDeps; deps: Session }>;
-
-/**
- * Runs the steps of `plugin`'s `module` for its `block`, with what onboard knows in `context`, and says what they came to. @returns the settings the steps chose
- * A plugin's step never echoes a key: it stores one only when none is readable and a person is at the terminal, and says where it is, never what it is.
- */
-async function setUpPlugin({ plugin, module }: LoadResult["unbuilt"][number], block: ProviderBlock, context: PluginContext): Promise<Record<string, unknown>> {
-  const { options, planned, answered, providers, existing, pluginDeps, deps } = context;
-  const stepDeps = { ...pluginDeps, interactive: deps.interactive, answered, ask: deps.ask, askSecret: deps.askHidden, writeFile: deps.writeFile, platform: deps.platform, home: deps.home,
-    agentOrgHome: agentOrgHome(deps.env, deps.home), flags: flagsOf(block, options, planned) };
-  const answers = await runSteps(module.onboardSteps, settingsOfBlock(providers.blocks[block]), stepDeps);
-  sayPlugin({ plugin, answers, installed: installedWords(block, providers, existing) }, deps.say);
-  return decidedBy(answers);
-}
-
-/**
- * Runs `steps` in order through `stepDeps`, each given the block's `settings` as the steps before it left them.
- * A step that throws refuses onboard by its sentence: it asked for something that cannot be done, and nothing is written.
- */
-async function runSteps(steps: readonly OnboardStep[], settings: PluginSettings, stepDeps: OnboardStepDeps): Promise<StepResult[]> {
-  const answers: StepResult[] = [];
-  let current = settings;
-  for (const step of steps) {
-    answers.push(await step.run(current, stepDeps).catch((error: unknown) => { throw new OnboardRefusal(error instanceof Error ? error.message : String(error)); }));
-    current = { ...current, ...decidedBy(answers.slice(-1)) };
-  }
-  return answers;
-}
-
-/**
- * The settings the `answers` decided, a later answer's over an earlier one's. A setting a step leaves `undefined` is one it has no opinion on, so the block keeps what it holds.
- */
-function decidedBy(answers: readonly StepResult[]): Record<string, unknown> {
-  return Object.fromEntries(answers.flatMap((answer) => Object.entries(answer.settings ?? {}).filter(([, value]) => value !== undefined)));
-}
-
-/**
- * The providers the host file will hold once onboard has written it, as far as which plugin each block names: the profile's blocks beside the file's own.
- * @param input the host file, its tickets, the profile's blocks and the catalog
- * @param input.host the host file as an object
- * @param input.tickets the host file's tickets object
- * @param input.planned the profile's provider blocks, or null without a profile
- * @param input.catalog the plugins a block may name
- */
-function plannedProviders({ host, tickets, planned, catalog }: Readonly<{ host: Record<string, unknown>; tickets: Record<string, unknown>; planned: PlannedBlocks | null; catalog: Catalog }>): Providers {
-  const names = providersWith(tickets, { tracker: planned?.tracker ?? { provider: DEFAULT_PROVIDER.tracker }, codeHost: planned?.codeHost, publish: planned?.publish, reviewer: planned?.reviewer, exposure: planned?.exposure });
-  try {
-    return resolveProviders({ ...host, tickets: { ...tickets, providers: names } }, catalog);
-  } catch (err) {
-    throw new OnboardRefusal(`the providers onboard would write are refused, so nothing is written: ${(err as Error).message}`);
-  }
-}
-
-/**
- * The sentence under `--verbose` of what onboard did to a block's plugin: it installed it as the concern's, or the host file already names it.
- * @param block the provider block the plugin fills
- * @param providers the providers onboard will write
- * @param existing the blocks the host file already names
- */
-function installedWords(block: ProviderBlock, providers: Providers, existing: Providers["blocks"]): string {
-  const { provider } = providers.blocks[block];
-  const label = CONCERN_LABEL[CONCERN_OF_BLOCK[block]];
-  const held = existing[block];
-  return held.from === "block" && held.provider === provider ? alreadyWords(provider, label, held) : `installed ${provider} as the ${label}`;
-}
-
-/**
- * Says each plugin the host file names that is installed and switched off, which onboard leaves off. It is not loaded, so its steps do not run.
- * @param providers the providers onboard will write
- * @param existing the blocks the host file already names
- * @param deps the session's dependencies
- */
-function sayDisabled(providers: Providers, existing: Providers["blocks"], deps: Session): void {
-  for (const block of PROVIDER_BLOCKS) sayIfSwitchedOff(providers.blocks[block].provider, existing[block], deps);
-}
-
-function sayIfSwitchedOff(provider: string, held: BlockReport, deps: Session): void {
-  const plugin = deps.catalog().plugins.find(({ name }) => name === provider);
-  if (plugin !== undefined && isSwitchedOff(held, provider)) deps.say.note(`${setUpWords(plugin)}: switched off; onboard leaves it off`);
-}
-
-/**
- * Says what a plugin's steps came to: a step with a `summary` is its own ✓ or ✗ line, one without says nothing when it passed (its detail shows under `--verbose`), and then the plugin's line in setup words: ✓ when every
- * step passed, else ✗ with the fix of the steps that said none of their own. A failing step that already drew its ✗ is not counted twice.
- * @param input the plugin, its steps' answers and what the block was before
- * @param input.plugin the plugin the steps belong to
- * @param input.answers what each step said
- * @param input.installed the sentence of what onboard did to the block
- * @param say where the lines are said
- */
-function sayPlugin({ plugin, answers, installed }: Readonly<{ plugin: CatalogPlugin; answers: readonly StepResult[]; installed: string }>, say: OnboardOutput): void {
-  say.detail(installed);
-  for (const answer of answers) {
-    if (answer.summary !== undefined) (answer.ok ? say.done(answer.summary, answer.detail) : say.failed(answer.summary, answer.detail));
-    else if (answer.ok) say.detail(answer.detail);
-  }
-  const failing = answers.filter(({ ok }) => !ok);
-  const words = setUpWords(plugin);
-  if (failing.length === 0) return say.done(words);
-  const unsaid = failing.filter(({ summary }) => summary === undefined);
-  if (unsaid.length === 0) return say.failedAbove(words);
-  say.failed(words, unsaid.map(({ detail }) => detail).filter((detail) => detail !== "").join("\n") || "Run `atomaut doctor` to see what is missing.");
-}
-
 /**
  * The host file, its pointer, the update channel when one is given, and, without `autoUpdate`, the mark that updates are off on purpose: each written whole, and the repositories it offers said.
  * The pointer is written so a shell with no `ATOMAUT_HOST` finds the host file.
@@ -781,171 +231,6 @@ function writeHostFiles({ hostFile, next, updateChannel, autoUpdate }: Readonly<
 }
 
 /**
- * The provider blocks onboard fills: each plugin the machine uses is INSTALLED AND ENABLED, as `atomaut plugin install` would write it: `provider` and `enabled: true`, beside
- * the profile's settings. The tracker and the code host always, so a fresh machine ends with a `linear` and a `github` block that `plugin list`, `disable` and `config` and the Settings page
- * read; each optional concern whose choice is not `none` too. The profile's reviewer identity and the terminal the exposure takes are added. The tracker's own settings are its plugin's
- * steps' (`runPluginSteps`).
- * @param input the profile's blocks and whether the web terminal is set up
- * @param input.planned the profile's provider blocks, or null without a profile
- * @param input.terminal whether the web terminal is set up
- */
-function blocksOf({ planned, terminal }: Readonly<{ planned: PlannedBlocks | null; terminal: boolean }>): Record<string, Record<string, unknown> | undefined> {
-  return {
-    tracker: installed(planned?.tracker ?? { provider: DEFAULT_PROVIDER.tracker }),
-    codeHost: installed(planned?.codeHost ?? { provider: DEFAULT_PROVIDER.codeHost }),
-    publish: planned === null ? undefined : installed(planned.publish),
-    reviewer: planned === null ? undefined : installed(planned.reviewer),
-    exposure: { ...installed(planned?.exposure ?? { provider: "local" }), terminal: terminal ? terminalAddress(DEFAULT_TERMINAL_PORT) : undefined },
-  };
-}
-
-/**
- * The clone map: the profile's repositories, then the `--repo` flags, which override them by name. A checkout a profile names that is missing is cloned.
- * A name the host file holds is kept as it is: the picker shows it as kept, at the path the file has.
- * @param options the command's options
- * @param profile the profile being set up, or null without one
- * @param host the host file as an object
- * @param deps the session's dependencies
- */
-async function clonesOf(options: OnboardOptions, profile: Profile | null, host: Record<string, unknown>, deps: Session): Promise<Record<string, string>> {
-  const clones: Record<string, string> = isObject(host.clones) ? { ...(host.clones as Record<string, string>) } : {};
-  for (const repo of profile?.repos ?? []) {
-    const [name, path] = repoOfProfile(repo, deps);
-    clones[name] = path;
-  }
-  const asking = profile === null && options.repos.length === 0 && deps.interactive;
-  const picked = asking ? await pickedRepositories(clones, deps) : null;
-  for (const { name, path } of picked ?? []) clones[name] ??= path;
-  for (const repo of picked === null && asking ? await askRepositories(deps) : options.repos) {
-    const [name, path] = parseRepo(repo, deps);
-    clones[name] = path;
-  }
-  if (Object.keys(clones).length === 0) throw new OnboardRefusal("no repository to offer: give at least one --repo <name>=<path>, or a profile that names one");
-  return clones;
-}
-
-/**
- * A profile's repository, as `[name, path]`. A checkout that is not there is cloned as the person's own GitHub login, when the profile names its repository;
- * one that is not there and has no repository to clone is refused by name.
- * @param repo the profile's repository
- * @param deps the session's dependencies
- */
-function repoOfProfile(repo: ProfileRepo, deps: Session): [string, string] {
-  const path = resolve(expandHome(repo.path, deps.home));
-  if (!isAbsolute(path)) throw new OnboardRefusal(`repos ${repo.name}: the checkout must be an absolute path, or start with ~/`);
-  if (!deps.isDirectory(path)) cloneMissing(repo, path, deps);
-  return [repo.name, path];
-}
-
-function cloneMissing({ name, remote }: ProfileRepo, path: string, deps: Session): void {
-  if (remote === undefined) throw new OnboardRefusal(`repos ${name}: ${path} is not a directory, and the profile names no repository to clone it from`);
-  const cloned = deps.ghAs({})(repoCloneArgs(remote, path));
-  if (cloned.status !== 0) throw new OnboardRefusal(`could not clone ${remote} to ${path}: ${firstLine(cloned)}. Run \`gh auth login\`, then onboard again.`);
-  deps.say.done(`${remote}  ${inHome(path, deps.home)}`);
-}
-
-/**
- * `name=/path`, or a bare path named after its last directory. REFUSES a relative path and one that is not a directory.
- * @param text the `--repo` value, as the person typed it
- * @param deps the session's dependencies
- */
-function parseRepo(text: string, deps: Session): [string, string] {
-  const at = text.indexOf("=");
-  const [name, raw] = at > 0 ? [text.slice(0, at), text.slice(at + 1)] : [basename(text.replace(/\/+$/, "")), text];
-  const path = expandHome(raw.trim(), deps.home);
-  if (!isAbsolute(path)) throw new OnboardRefusal(`--repo ${text}: the checkout must be an absolute path`);
-  if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new OnboardRefusal(`--repo ${text}: a repository name is letters, digits, \`.\`, \`_\` and \`-\``);
-  if (!deps.isDirectory(path)) throw new OnboardRefusal(`--repo ${text}: ${path} is not a directory`);
-  return [name, resolve(path)];
-}
-
-/**
- * The repositories a person picks at a terminal: the checkouts in the folder onboard runs in, and more from the code host's organisations. `held` is the host file's clones, kept as they are.
- * @param held the host file's clones, kept as they are
- * @param deps the session's dependencies
- * @returns null when the code host lists no repositories or nothing was found to pick from: the caller asks for paths, as it always did
- * @throws OnboardRefusal when the person stops a prompt
- */
-async function pickedRepositories(held: Readonly<Record<string, string>>, deps: Session): Promise<PickedRepository[] | null> {
-  const repositories = deps.codeHost().repositories;
-  if (repositories === undefined) return null;
-  return pickOrRefuse(held, repositories, deps);
-}
-
-async function pickOrRefuse(held: Readonly<Record<string, string>>, repositories: NonNullable<CodeHost["repositories"]>, deps: Session): Promise<PickedRepository[] | null> {
-  try {
-    return await pickRepositories(held, { cwd: deps.cwd, home: deps.home, repositories, prompts: deps.prompts, out: deps.say, isDirectory: deps.isDirectory, exists: deps.exists, readFile: deps.readFile, listDir: deps.listDir });
-  } catch (error) {
-    if (error instanceof PromptCancelled) throw new OnboardRefusal("onboard was stopped at the repositories, and its other steps did not run");
-    throw error;
-  }
-}
-
-/**
- * The repositories a person names at a terminal, one per line, until an empty line.
- * @param deps the session's dependencies
- */
-async function askRepositories(deps: Session): Promise<string[]> {
-  deps.say.note("Name the repositories a worker can choose from: one checkout path per line, or name=path. An empty line finishes.");
-  const repos: string[] = [];
-  for (let line = (await deps.ask("Repository: ")).trim(); line !== ""; line = (await deps.ask("Repository: ")).trim()) repos.push(line);
-  return repos;
-}
-
-/**
- * The keys a conventions plugin sets: the plugin, and the plan's file pattern with the planner and writer runs its contract provides.
- * @param plugin the conventions plugin's name
- * @param contract what the installed plugin provides, or null when it has none
- */
-function conventionKeys(plugin: string, contract: Contract | null): Record<string, unknown> {
-  const planner = contract?.provides.planner;
-  const writer = contract?.provides.writer;
-  return {
-    plugins: [plugin],
-    ...(planner === undefined ? {} : {
-      plan: "-plan-[^/]*\\.md$",
-      planner: { run: `Run the ${planner.skill} skill with this request: unattended: plan {keys} into {dir}` },
-    }),
-    ...(writer === undefined ? {} : { writer: { run: `Run the ${writer.skill} skill for this request: {request}. Write each draft under {dir}/drafts.` } }),
-  };
-}
-
-/**
- * The contract the plugin declares in its installed manifest, or null when it declares none this reads; a malformed one is said, and not used.
- * @param installPath the folder the plugin is installed in
- * @param deps the session's dependencies
- */
-function contractOf(installPath: string, deps: Session): Contract | null {
-  const read = readPluginContract(installPath, { read: deps.readFile });
-  if (read.kind === "found") return read.contract;
-  if (read.kind === "malformed") deps.say.failed("The conventions plugin's skills are not set", `its declared contract is malformed: ${read.why}`);
-  return null;
-}
-
-/**
- * Says the conventions plugin's install: ready when it loads for a worker's session, else the last thing it said (what went wrong and what to run) as the fix.
- * @param plugin the conventions plugin's name
- * @param step the install step's result
- * @param say where the line is said
- */
-function sayConventions(plugin: string, step: ConventionsStep, say: OnboardOutput): void {
-  if (step.installPath === null) say.failed(`The conventions plugin ${plugin} is not installed`, step.lines.at(-1) ?? "");
-  else say.done(`Conventions plugin ready: ${plugin}`, ...step.lines);
-}
-
-/**
- * The conventions plugin's install, as onboard runs it: from its repository, for every session, and read back (`plugin-install.ts`).
- * @param conventions the profile's conventions plugin, with its marketplace
- * @param deps the session's dependencies
- */
-function installPlugin(conventions: NonNullable<Profile["conventions"]>, deps: Session): ConventionsStep {
-  return installConventions({ plugin: conventions.plugin, repo: conventions.marketplace }, {
-    run: deps.run,
-    stateOf: stateOfRecord(deps.home, { read: deps.readFile, exists: deps.exists, record: join(deps.home, ".claude", "plugins", "installed_plugins.json") }),
-  }, deps.ghAs({}));
-}
-
-/**
  * Install the browsers `ticket:capture` drives, as the person who runs onboard, without root, and check that both builds start. The system libraries are
  * installed only when this process is root or `sudo -n` works; otherwise the command is said, as the other steps say theirs, and onboard goes on.
  * An install that reports a problem still says it when the browsers start, since the note is worth reading.
@@ -953,21 +238,39 @@ function installPlugin(conventions: NonNullable<Profile["conventions"]>, deps: S
  * @returns whether both builds start, which is what sets `tickets.capture`.
  */
 function setUpChromium(deps: Session): boolean {
-  const notes: string[] = [];
   const browsers = deps.run("node", [PLAYWRIGHT_CLI, "install", "chromium"]);
-  if (browsers.status !== 0) notes.push(`the Chromium browsers did not install: ${firstLine(browsers)}`);
-  let report = deps.chromium();
-  if (lacksLibraries(report) && mayInstallLibraries(deps)) {
-    notes.push(...installLibraries(deps));
-    report = deps.chromium();
-  }
-  const problems = chromiumProblems(report);
-  if (problems.length > 0) deps.say.failed("Browsers for page captures are not ready", [...notes, ...problems].join("\n"));
+  const notes: string[] = browsers.status === 0 ? [] : [`the Chromium browsers did not install: ${firstLine(browsers)}`];
+  const { report, notes: libraryNotes } = chromiumAfterLibraries(deps);
+  notes.push(...libraryNotes);
+  return sayChromium(chromiumProblems(report), notes, deps.say);
+}
+
+/**
+ * Says whether the browsers for page captures are ready, or the notes of their install when they are not, or when the install reported a problem.
+ * @param problems what is not ready, empty when both builds start
+ * @param notes the notes of the browsers' install
+ * @param say where the lines are said
+ * @returns whether both builds start
+ */
+function sayChromium(problems: readonly string[], notes: readonly string[], say: OnboardOutput): boolean {
+  if (problems.length > 0) say.failed("Browsers for page captures are not ready", [...notes, ...problems].join("\n"));
   else {
-    deps.say.done("Browsers for page captures installed");
-    if (notes.length > 0) deps.say.warning("Installing the browsers reported a problem", notes.join("\n"));
+    say.done("Browsers for page captures installed");
+    if (notes.length > 0) say.warning("Installing the browsers reported a problem", notes.join("\n"));
   }
   return problems.length === 0;
+}
+
+/**
+ * The Chromium report, read again after the system libraries are installed when a build lacks them and this process may install them.
+ * @param deps the session's dependencies
+ * @returns the report, and the note of a library install that failed
+ */
+function chromiumAfterLibraries(deps: Session): { report: ChromiumReport; notes: string[] } {
+  const report = deps.chromium();
+  if (!lacksLibraries(report) || !mayInstallLibraries(deps)) return { report, notes: [] };
+  const notes = installLibraries(deps);
+  return { report: deps.chromium(), notes };
 }
 
 const mayInstallLibraries = (deps: Session): boolean => deps.isRoot() || deps.run("sudo", ["-n", "true"]).status === 0;
@@ -978,153 +281,6 @@ function installLibraries(deps: Session): string[] {
     ? deps.run("node", [PLAYWRIGHT_CLI, "install-deps", "chromium"])
     : deps.run("sudo", ["-n", "node", PLAYWRIGHT_CLI, "install-deps", "chromium"]);
   return libraries.status === 0 ? [] : [`the Chromium libraries did not install: ${firstLine(libraries)}`];
-}
-
-/**
- * herdr, the first step: when it is not on PATH, install the version this release pins, and say so in one line. It runs before the profile, the clones, the plugin steps and every write, since
- * the terminal, the integrations and the services all call herdr. A herdr at another version is left alone: replacing it ends live panes, so doctor warns and a person applies the pinned step.
- * A herdr already in the install dir is not replaced, since it may be newer or running: its directory goes on PATH instead.
- * @param deps the herdr step's dependencies
- */
-async function ensureHerdr(deps: HerdrStepDeps): Promise<void> {
-  if (deps.which("herdr") !== null) return;
-  const there = join(herdrInstallDir(deps.env, deps.home), "herdr");
-  const installed = deps.exists(there) ? { path: there, version: null } : await installOrRefuse(deps);
-  const dir = dirname(installed.path);
-  const onPath = (deps.env.PATH ?? "").split(delimiter).includes(dir);
-  if (!onPath) deps.putOnPath(dir);
-  if (deps.which("herdr") === null) refuseWithoutHerdr(`${installed.path} is there, but \`herdr\` is still not found on PATH`, NOTHING_YET, deps);
-  if (installed.version !== null) deps.say.done(`Installed herdr v${installed.version}`, `at ${installed.path}`);
-  if (!onPath) deps.say.note(pathNote(dir));
-}
-
-/**
- * Onboard's herdr step on its own (HEY-19), the very `ensureHerdr` that `onboard()` runs first, speaking through `onboardOutput` over `deps.out` as onboard does.
- * @param deps what the step reads of the machine, and `out`, where it says its lines
- * @param options the output's style
- * @param options.color draw ✓ and ✗ in colour
- * @param options.verbose show the detail lines (`at <path>`)
- * @throws OnboardRefusal after the ✗ line and the hand command, when herdr cannot be put in place
- */
-export async function herdrStep(deps: Omit<HerdrStepDeps, "say"> & Pick<OnboardDeps, "out">, { color, verbose }: Readonly<{ color: boolean; verbose: boolean }>): Promise<void> {
-  await ensureHerdr({ ...deps, say: onboardOutput(deps.out, { verbose, color }) });
-}
-
-/**
- * Install the pinned herdr, or stop onboard with the reason and the hand command. A failure that is not a refusal is a bug, and is not dressed as one.
- * @param deps what the herdr step reads of the machine
- */
-async function installOrRefuse(deps: HerdrStepDeps): Promise<{ path: string; version: string }> {
-  try {
-    return await deps.installHerdr();
-  } catch (err) {
-    if (!(err instanceof HerdrInstallRefusal)) throw err;
-    return refuseWithoutHerdr(err.message, NOTHING_YET, deps);
-  }
-}
-
-/**
- * Install herdr's `claude`, `codex` and `opencode` integrations, on every machine from the first run, whatever the profile or flags (`--no-terminal` does not skip them): they are how herdr knows each
- * agent's state and resumes its session, and the board reads agent status from herdr. One line each. A failure is said with its reason and the command to run, and does not fail onboard: `doctor`
- * fails the row until it is installed, as it does for onboard's other optional steps.
- * @param deps the session's dependencies
- */
-function setUpHerdrIntegrations(deps: Session): void {
-  const results = HERDR_INTEGRATIONS.map((name) => ({ name, ...installIntegration(name, deps) }));
-  const working = results.filter(({ failure }) => failure === null);
-  if (working.length > 0) deps.say.done(`herdr knows ${joinWords(working.map(({ name }) => INTEGRATION_WORDS[name]))}`, ...working.map(({ done }) => done));
-  for (const { name, failure } of results) if (failure !== null) deps.say.failed(`herdr does not know ${INTEGRATION_WORDS[name]} yet`, failure);
-}
-
-/**
- * What installing one integration did: the sentence for `--verbose` when it installed, or why it did not and the command to run.
- * @param name the integration to install
- * @param deps the session's dependencies
- */
-function installIntegration(name: HerdrIntegration, deps: Session): Readonly<{ done: string; failure: string | null }> {
-  const command = integrationInstallCommand(name);
-  if (deps.which("herdr") === null) return { done: "", failure: `herdr is not on PATH. Run \`atomaut onboard\`, which installs herdr ${TOOL_HERDR_VERSION}, then run \`${command}\`.` };
-  const result = deps.run("herdr", ["integration", "install", name]);
-  return result.status === 0 ? { done: `installed herdr's ${name} integration`, failure: null } : { done: "", failure: `${firstLine(result)}. Run \`${command}\`.` };
-}
-
-/**
- * Install bun and herdr web ui when they are missing. @returns whether the terminal service can run. A step that fails is said, with why,
- * and answers false: the web terminal is a convenience, and an install without it still runs tickets.
- * @param deps the session's dependencies
- */
-async function setUpTerminal(deps: Session): Promise<boolean> {
-  try {
-    deps.say.done("Worker terminal installed", ...await installTerminal(deps));
-    return true;
-  } catch (err) {
-    deps.say.failed("Worker terminal not set up", `${(err as Error).message}. The board shows no terminal link until it is; fix that, then run \`atomaut onboard\` again.`);
-    return false;
-  }
-}
-
-/** Installs what is missing of bun and the web terminal's plugin through `deps`. @returns what it installed, for `--verbose` */
-async function installTerminal(deps: Session): Promise<string[]> {
-  const bun = await deps.ensureBun();
-  const ofBun = bun.installed ? [`installed bun at ${bun.path}, for the web terminal`] : [];
-  if (pluginRoot(deps.herdrPlugins()) !== null) return ofBun;
-  return [...ofBun, installWebTerminal(bun.path, deps)];
-}
-
-/**
- * Installs the herdr web terminal plugin at its newest release tag, never the default branch: an install with no `--ref` pins a commit of the branch, which nothing then moves. A tag that cannot be read fails this step.
- * The plugin's build runs `bun install`, so bun's directory leads the PATH it runs with.
- * @param bunPath the path of the bun this machine runs
- * @param deps the session's dependencies
- * @returns what was installed, for `--verbose`
- */
-function installWebTerminal(bunPath: string, deps: Session): string {
-  const bunDir = bunPath.slice(0, bunPath.lastIndexOf("/"));
-  const tag = deps.newestPluginTag(TERMINAL_PLUGIN);
-  const command = `herdr plugin install ${TERMINAL_PLUGIN} --ref ${tag} --yes`;
-  const installed = deps.run("herdr", ["plugin", "install", TERMINAL_PLUGIN, "--ref", tag, "--yes"], { PATH: `${bunDir}:${deps.env.PATH ?? "/usr/bin:/bin"}` });
-  if (installed.status !== 0) throw new OnboardRefusal(`\`${command}\` failed: ${firstLine(installed)}`);
-  if (pluginRoot(deps.herdrPlugins()) === null) throw new OnboardRefusal(`herdr installed ${TERMINAL_PLUGIN}, but its plugins.json does not list it`);
-  return `installed the herdr plugin ${TERMINAL_PLUGIN} ${tag}, the web terminal`;
-}
-
-/**
- * The host file's clones, for the picker to pre-tick and keep. A host file that is absent holds none; one that exists and cannot be read, is not JSON or is not an object is REFUSED by name, as `currentHost`
- * refuses it, before the person is asked anything: an unreadable file is not an empty one.
- * @param hostFile the host file's path
- * @param deps the session's dependencies
- */
-function heldClones(hostFile: string, deps: Session): Record<string, string> {
-  if (!deps.exists(hostFile)) return {};
-  const clones = parseHostText(hostFile, textOrRefuse(hostFile, deps)).clones;
-  return Object.fromEntries(Object.entries(isObject(clones) ? clones : {}).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-}
-
-function textOrRefuse(hostFile: string, deps: Session): string {
-  try {
-    return deps.readFile(hostFile);
-  } catch (error) {
-    throw new OnboardRefusal(`${hostFile} cannot be read (${(error as Error).message}), so onboard will not write over it. Fix its permissions, then run onboard again.`);
-  }
-}
-
-/**
- * The host file's text as an object. REFUSES text that is not JSON or not an object, by name, so onboard never writes over it.
- * @param path the host file's path
- * @param text the host file's text
- */
-function parseHostText(path: string, text: string): Record<string, unknown> {
-  const parsed = jsonOrRefuse(path, text);
-  if (!isObject(parsed)) throw new OnboardRefusal(`${path} does not hold a JSON object`);
-  return parsed;
-}
-
-function jsonOrRefuse(path: string, text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new OnboardRefusal(`${path} is not valid JSON, so onboard will not write over it. Fix or move it, then run onboard again.`);
-  }
 }
 
 /**
@@ -1170,76 +326,6 @@ async function profileRepos(options: OnboardOptions, held: Readonly<Record<strin
   return byPath(await askRepositories(deps));
 }
 
-/**
- * The host file's text, or null when it does not exist.
- * @param path the host file's path
- * @param deps the session's dependencies
- */
-function readHostText(path: string, deps: Session): string | null {
-  try {
-    return deps.readFile(path);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The host file as an object, moved to the one shape first: an old key is moved into its provider block with a backup beside the file, exactly as
- * `doctor --fix` moves it. A file that would read differently after the move is refused, and nothing is written.
- * @param path the host file's path
- * @param deps the session's dependencies
- */
-async function currentHost(path: string, deps: Session): Promise<Record<string, unknown>> {
-  const text = readHostText(path, deps);
-  if (text === null) return {};
-  const parsed = parseHostText(path, text);
-  const fix = await planHostFix(text, deps.catalog());
-  if (fix.kind === "refused") throw new OnboardRefusal(`${path}: ${fix.reason}`);
-  if (fix.kind === "nothing") return parsed;
-  const backup = writeHostFix(path, text, fix.text, 0o600, deps.now(), (file, body) => deps.writeFile(file, String(body)));
-  deps.say.done(`Old settings in ${inHome(path, deps.home)} moved into its provider blocks (the old file is kept at ${inHome(backup, deps.home)})`, ...describeMoves(fix.moves));
-  return JSON.parse(fix.text) as Record<string, unknown>;
-}
-
-/**
- * A readline whose output can be muted, so what is typed after the question is not echoed.
- * @param question the question to ask
- */
-async function askHidden(question: string): Promise<string> {
-  let muted = false;
-  const output = new Writable({ write(chunk, _encoding, done) { if (!muted) process.stdout.write(chunk); done(); } });
-  const lines = createInterface({ input: process.stdin, output, terminal: true });
-  try {
-    return await questionThenMute(lines, question, () => { muted = true; });
-  } finally {
-    process.stdout.write("\n");
-    lines.close();
-  }
-}
-
-/** Asks `question` on `lines`, then calls `mute`: the question is echoed, and what is typed after it is not. */
-function questionThenMute(lines: Interface, question: string, mute: () => void): Promise<string> {
-  const answer = lines.question(question);
-  mute();
-  return answer;
-}
-
-async function ask(question: string): Promise<string> {
-  const lines = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return await lines.question(question);
-  } finally {
-    lines.close();
-  }
-}
-
-/**
- * The first executable called `name` on the PATH of `env`, or null.
- * @param name the program's file name
- * @param env the environment whose `PATH` is searched, not this process's
- */
-export const whichOn = (name: string, env: Env): string | null => (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "")
-  .map((dir) => join(dir, name)).find((path) => existsSync(path)) ?? null;
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   try {

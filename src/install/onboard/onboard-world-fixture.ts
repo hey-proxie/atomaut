@@ -1,0 +1,326 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { loadEnabled } from "../../plugins/loader.ts";
+import { defaultCatalog } from "../../plugins/registry.ts";
+import { type OnboardDeps, type OnboardOptions } from "../onboard.ts";
+import { type ExecOptions } from "../../plugins/manifest.ts";
+import { type RunResult } from "../service.ts";
+import { type ProgramRunner, type Program } from "../gh-account.ts";
+import { type ProfileRepo } from "../onboard-profile.ts";
+import { type ChromiumReport } from "../chromium.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
+import { type Prompts } from "../prompts.ts";
+
+export const STACK_LISTED = "gh stack  github/gh-stack  v0.2.1\n";
+/** The GitHub CLI as the tests see it by default: the stack extension is listed, and nothing else is asked. */
+const listedGh = (): ProgramRunner => (args: string[]): Program => ({ status: 0, stdout: args[1] === "list" ? STACK_LISTED : "", stderr: "" });
+const OK: RunResult = { status: 0, stdout: "", stderr: "" };
+/**
+ * The lines onboard printed, without the indent a ✓ or ✗ line puts on its details, so a sentence is compared as it was written.
+ * @param lines the lines onboard printed, as the test receives them
+ */
+export const trimmed = (lines: readonly string[]): string[] => lines.map((line) => line.trim());
+
+export const KEY = "lin_api_SECRETSECRETSECRET";
+export const PEM = "-----BEGIN PRIVATE KEY-----\nSECRETPEMSECRET\n-----END PRIVATE KEY-----\n";
+export const PLUGIN = "example@example-marketplace";
+const REPO = "example-org/example-plugin";
+export const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
+export const options = (over: Partial<OnboardOptions> = {}): OnboardOptions => ({
+  repos: [], keychain: undefined, keyFile: undefined, profile: undefined, start: true, terminal: true, autoUpdate: true, updateChannel: undefined, verbose: false, ...over,
+});
+export const PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1" }]);
+/** The contract the example plugin declares in its installed manifest (A11-137): a planner and a writer, both the same skill. */
+const MANIFEST = {
+  name: "example", version: "1.0.0",
+  metadata: { agentOrg: { contract: "1.0", agentOrg: ">=0.258.0 <1.0.0", provides: { planner: { skill: "example:create-ticket", planFile: "<issue-id>-0001-plan-<slug>.md" }, writer: { skill: "example:create-ticket" } }, needs: { connectors: [], commands: [] } } },
+};
+/**
+ * A profile with invented names, as the README's example shows one: no secret, and the App's identity, which is not one.
+ * @param repo the repository the profile lists under `repos`
+ */
+export const profileOf = (repo: ProfileRepo) => ({
+  schema: 1,
+  tracker: { provider: "linear", pick: { team: "ZZ" }, workingState: "In Progress", plannedState: "Planned" },
+  codeHost: { provider: "github", reviewerApp: { slug: "example-reviewer", appId: 111, installationId: 222 } },
+  publish: { provider: "none" }, reviewer: { provider: "atomic" }, exposure: { provider: "local" },
+  conventions: { plugin: PLUGIN, marketplace: REPO }, repos: [repo],
+});
+
+/**
+ * A stand-in for `claude` and `gh` for the example plugin: the marketplace and the install record live in the fake home, as Claude Code keeps them. `homeOf`
+ * is read when a program runs, since the home is made by `deps` after this is.
+ */
+export function pluginWorld(homeOf: () => string) {
+  const calls: string[] = [];
+  const marketplaces: { name: string; source: string; repo: string | null }[] = [];
+  const runOver = (file: string, args: string[]): RunResult | undefined => {
+    const line = [file, ...args].join(" ");
+    if (!line.startsWith("gh repo view") && !line.startsWith("claude plugin")) return undefined;
+    calls.push(line);
+    return pluginAnswer(line, marketplaces, homeOf);
+  };
+  return { calls, runOver };
+}
+
+function pluginAnswer(line: string, marketplaces: { name: string; source: string; repo: string | null }[], homeOf: () => string): RunResult {
+  if (line === "claude plugin marketplace list --json") return { status: 0, stdout: JSON.stringify(marketplaces), stderr: "" };
+  if (line === `claude plugin marketplace add ${REPO}`) {
+    marketplaces.push({ name: "example-marketplace", source: "github", repo: REPO });
+    return OK;
+  }
+  if (line === `claude plugin install ${PLUGIN} --scope user`) recordInstall(homeOf());
+  return OK;
+}
+
+/** Writes the example plugin and its install record into `home`, as Claude Code's install does. */
+function recordInstall(home: string): void {
+  const installPath = join(home, ".claude", "plugins", "cache", "example", "1.0.0");
+  mkdirSync(join(installPath, ".claude-plugin"), { recursive: true });
+  writeFileSync(join(installPath, ".claude-plugin", "plugin.json"), JSON.stringify(MANIFEST));
+  mkdirSync(join(home, ".claude", "plugins"), { recursive: true });
+  writeFileSync(join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ version: 2, plugins: { [PLUGIN]: [{ scope: "user", installPath }] } }));
+}
+
+/** Both Chromium builds start, which is what onboard finds on a machine that can capture: the default of these tests. */
+export const BROWSERS_READY: ChromiumReport = {
+  builds: [{ build: "chromium", binary: "/cache/chromium-1243/chrome", missing: [] }, { build: "chromium-headless-shell", binary: "/cache/shell/chrome-headless-shell", missing: [] }],
+  unchecked: null,
+};
+
+/** Linear knows the key: it is the viewer's, and the step says whose (A11-222). */
+export const linearKnowsTheKey: typeof fetch = async () => new Response(JSON.stringify({ data: { viewer: { id: "u1", name: "Casey Chairman", email: "casey@example.com" } } }), { status: 200 });
+
+/** Prompts nobody answers: a test that reaches one has asked a person something it should not have. */
+export const NO_PROMPTS: Prompts = {
+  pickMany: () => Promise.reject(new Error("a list was shown")), confirm: () => Promise.reject(new Error("a yes or no was asked")), text: () => Promise.reject(new Error("a line was asked")),
+};
+
+/**
+ * The host file as onboard leaves it, parsed.
+ * @param home the fake home whose host file is read
+ */
+export const hostOf = (home: string) => JSON.parse(readFileSync(join(home, ".atomaut", "host.json"), "utf8")) as Record<string, any>;
+
+/** A machine whose `gh` lists the stacking extension once `install` has run, recording each call's environment and command, and whose host file names the workers' account. */
+export function stackDeps(install: Program) {
+  const calls: { command: string; env: unknown }[] = [];
+  const base = deps();
+  const exec = stackingExtensionExec(base.deps.exec, install, calls);
+  const workers = join(base.home, "workers");
+  mkdirSync(join(base.home, ".atomaut"), { recursive: true });
+  writeFileSync(join(base.home, ".atomaut", "host.json"), JSON.stringify({ clones: { netbox: base.repo }, tickets: {}, gh: { workers } }));
+  return { ...base, deps: { ...base.deps, exec }, calls, workers };
+}
+
+function stackingExtensionExec(fallback: OnboardDeps["exec"], install: Program, calls: { command: string; env: unknown }[]): OnboardDeps["exec"] {
+  let listed = false;
+  return (file, args, options) => {
+    if (file !== "gh") return fallback(file, args, options);
+    calls.push({ command: args.join(" "), env: options?.env });
+    if (args[1] === "install") {
+      if (install.status === 0) listed = true;
+      return install;
+    }
+    return { status: 0, stdout: listed ? STACK_LISTED : "", stderr: "" };
+  };
+}
+
+/**
+ * The host file, the profile and the notes are written into a temporary HOME, which is the fake home each test checks. The folder onboard runs in holds nothing, and the code host lists nothing: at a terminal the picker finds nothing to offer and onboard asks for paths.
+ * @param over replaces the fake onboard's deps, field by field
+ * @param answers the replies the prompts give, in order
+ * @param runOver answers a program run before the fake does, or returns undefined to let the fake run it
+ */
+export function deps(over: Partial<OnboardDeps> = {}, answers: string[] = [], runOver: (file: string, args: string[]) => RunResult | undefined = () => undefined) {
+  const home = tmpDir("onboard-");
+  const repo = join(home, "src", "nbl-ui-netbox");
+  mkdirSync(repo, { recursive: true });
+  const seen = newSeen();
+  const value: OnboardDeps = {
+    ...fakeMachine(home, seen), ...fakeReads(), ...fakeWrites(seen), ...fakeAnswers(seen, answers), ...fakeCatalog(seen),
+    ...fakeCodeHost(), ...fakeHerdr(), ...fakeServices(seen), ...fakePrograms(seen, runOver, (file, args) => value.run(file, args)), ...over,
+  };
+  return { deps: value, home, repo, stored: seen.stored, printed: seen.printed, started: seen.started, ran: seen.ran, asked: seen.asked, hidden: seen.hidden, written: seen.written, answers: seen.programAnswers, setPlugins: seen.setPlugins };
+}
+
+type Seen = {
+  stored: Map<string, string>; printed: string[]; started: string[]; ran: string[]; asked: string[]; hidden: string[]; written: string[];
+  programAnswers: Record<string, (args: string[]) => RunResult>; currentPlugins: () => string | null; setPlugins: (text: string | null) => void;
+};
+type Fake<K extends keyof OnboardDeps> = Pick<OnboardDeps, K>;
+type ProgramCall = { seen: Seen; file: string; args: readonly string[]; execOptions: ExecOptions | undefined };
+
+function newSeen(): Seen {
+  let plugins: string | null = null;
+  return {
+    stored: new Map<string, string>(), printed: [], started: [], ran: [], asked: [], hidden: [], written: [], programAnswers: {},
+    currentPlugins: () => plugins, setPlugins: (text) => { plugins = text; },
+  };
+}
+
+function fakeMachine(home: string, seen: Seen): Fake<"env" | "home" | "platform" | "arch" | "interactive" | "cwd" | "now" | "which" | "isRoot" | "color" | "out" | "shell"> {
+  return {
+    env: {}, home, platform: "darwin", arch: "arm64", interactive: false, cwd: join(home, "repos"), now: () => new Date("2026-10-20T10:00:00.000Z"),
+    which: () => "/usr/local/bin/tool", isRoot: () => false, color: false, out: { log: (line: string) => seen.printed.push(line) },
+    shell: { env: {}, home, type: () => null, read: () => null, readlink: () => null, which: () => null, compare: () => ({ kind: "no-install" }), hasInstall: () => false },
+  };
+}
+
+function fakeReads(): Fake<"readFile" | "exists" | "isDirectory" | "listDir"> {
+  return { readFile: (path) => readFileSync(path, "utf8"), exists: (path) => existsSync(path), isDirectory: (path) => isDirectoryAt(path), listDir: (path) => listDirAt(path) };
+}
+
+function isDirectoryAt(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function listDirAt(path: string): string[] {
+  try {
+    return readdirSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+function fakeWrites(seen: Seen): Fake<"writeFile"> {
+  return {
+    writeFile: (path, text) => {
+      seen.written.push(path);
+      if (path.endsWith(".key")) seen.stored.set(`file:${path}`, text.trim());
+      mkdirSync(join(path, ".."), { recursive: true });
+      writeFileSync(path, text, { mode: 0o600 });
+    },
+  };
+}
+
+function fakeAnswers(seen: Seen, answers: string[]): Fake<"ask" | "askHidden" | "prompts" | "fetch"> {
+  return {
+    ask: async (question) => { seen.asked.push(question); return answers.shift() ?? ""; },
+    askHidden: async (question) => { seen.hidden.push(question); return KEY; },
+    prompts: NO_PROMPTS, fetch: linearKnowsTheKey,
+  };
+}
+
+function fakeCatalog(seen: Seen): Fake<"catalog" | "loadPlugins" | "herdrPlugins" | "newestPluginTag"> {
+  return {
+    catalog: defaultCatalog,
+    loadPlugins: (providers, pluginDeps) => loadEnabled(providers, defaultCatalog(), pluginDeps),
+    herdrPlugins: () => seen.currentPlugins(),
+    newestPluginTag: () => "v0.4.13",
+  };
+}
+
+function fakeCodeHost(): Fake<"codeHost" | "ghAs"> {
+  return {
+    codeHost: () => {
+      const host = createFakeCodeHost();
+      host.seedOwners(null);
+      return host;
+    },
+    ghAs: () => listedGh(),
+  };
+}
+
+function fakeHerdr(): Fake<"ensureBun" | "installHerdr" | "putOnPath"> {
+  return {
+    ensureBun: async () => ({ path: "/h/.bun/bin/bun", installed: false }),
+    installHerdr: async () => { throw new Error("must not be asked: herdr is on PATH"); }, putOnPath: () => { throw new Error("must not be asked"); },
+  };
+}
+
+function fakeServices(seen: Seen): Fake<"diagnose" | "chromium" | "startServices"> {
+  return {
+    diagnose: async () => [],
+    chromium: () => BROWSERS_READY,
+    startServices: async (names) => {
+      seen.started.push(...names);
+      return names.map((name) => ({ name, ok: true, line: `started the ${name} service`, address: name === "ui" ? "http://127.0.0.1:4748/" : null }));
+    },
+  };
+}
+
+function fakePrograms(seen: Seen, runOver: (file: string, args: string[]) => RunResult | undefined, run: (file: string, args: string[]) => RunResult): Fake<"exec" | "run"> {
+  return {
+    exec: (file, args, execOptions) => answerProgram({ seen, file, args, execOptions }) ?? run(file, [...args]),
+    run: recordedRun(seen, runOver),
+  };
+}
+
+function answerProgram({ seen, file, args, execOptions }: ProgramCall): RunResult | undefined {
+  if (file === "security" && args[0] === "find-generic-password") return keychainRead(seen, args);
+  if (file === "security" && args[0] === "-i") return keychainWrite(seen, execOptions);
+  if (file === "gh") return { status: 0, stdout: args[1] === "list" ? STACK_LISTED : "", stderr: "" };
+  if (file === "which" && args[0] === "codex") return { status: 0, stdout: "/usr/local/bin/codex\n", stderr: "" };
+  return undefined;
+}
+
+function keychainRead(seen: Seen, args: readonly string[]): RunResult {
+  const key = seen.stored.get(`keychain:${args[2]}`);
+  return key === undefined ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
+}
+
+function keychainWrite(seen: Seen, execOptions: ExecOptions | undefined): RunResult {
+  seen.stored.set(`keychain:${/-s "([^"]+)"/.exec(execOptions?.input ?? "")?.[1]}`, KEY);
+  return OK;
+}
+
+function recordedRun(seen: Seen, runOver: (file: string, args: string[]) => RunResult | undefined): (file: string, args: string[]) => RunResult {
+  return (file, args) => {
+    const override = runOver(file, args);
+    if (override !== undefined) return override;
+    seen.ran.push([file, ...args].join(" "));
+    if (file === "herdr" && args[0] === "plugin" && args[1] === "install") seen.setPlugins(PLUGINS);
+    return (seen.programAnswers[`${file} ${args[0]} ${args[1]}`] ?? (() => OK))(args);
+  };
+}
+
+/** Every file under `dir`, with its text: what a second run must leave exactly as it was. */
+export function snapshot(dir: string): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const name of readdirSync(dir, { recursive: true, withFileTypes: false }) as string[]) {
+    const path = join(dir, name);
+    if (statSync(path).isFile()) files[name] = readFileSync(path, "utf8");
+  }
+  return files;
+}
+
+/** A profile for the example laptop in `home`, naming `repo` as its one checkout. */
+export function seedProfile(home: string, repo: string): void {
+  mkdirSync(join(home, ".atomaut", "profiles"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "profiles", "example-laptop.json"), JSON.stringify(profileOf({ name: "example-app", path: repo })));
+}
+
+export const seedExposure = (home: string, exposure: Record<string, unknown>) => {
+  mkdirSync(join(home, ".atomaut"), { recursive: true });
+  writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { providers: { exposure } } }));
+};
+
+/**
+ * The folder onboard runs in, with two checkouts the code host knows.
+ * @param over replaces the fake onboard's deps, field by field
+ * @param answers the replies the prompts give, in order
+ */
+export function laptop(over: Partial<OnboardDeps> = {}, answers: string[] = []) {
+  const world = deps({ interactive: true, platform: "linux", prompts: pressEnter(), ...over }, answers);
+  checkoutAt(join(world.home, "repos", "agent-org"), "https://github.com/a11ign/agent-org.git");
+  checkoutAt(join(world.home, "repos", "docs-site"), "git@github.com:a11ign/documents.git");
+  return world;
+}
+
+/** Prompts that answer each list with what it starts ticked, every yes or no with No, and every line with what it starts as. */
+export function pressEnter(): Prompts {
+  return { pickMany: async ({ ticked }) => [...ticked], confirm: async () => false, text: async ({ initial }) => initial };
+}
+
+/** Makes a main checkout at `path` whose `origin` is `url`. */
+function checkoutAt(path: string, url: string): void {
+  mkdirSync(join(path, ".git"), { recursive: true });
+  writeFileSync(join(path, ".git", "config"), `[remote "origin"]\n\turl = ${url}\n`);
+}
