@@ -96,12 +96,7 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
         expect(exposure.serve(PORT, LOCAL, { path: HOOK, funnel: true }).status !== 0, "a loopback-only exposure must refuse to serve a path to the internet");
         return;
       }
-      expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of a path must be free before anything is served");
-      expect(exposure.serve(PORT, LOCAL, { path: HOOK, funnel: true }).status === 0, "serve() must serve the path");
-      const state = exposure.portState(PORT, LOCAL, { path: HOOK });
-      expect(state.kind === "ours" && state.funnel, "portState() of the path must say the board's proxy holds it, open to the internet");
-      expect(exposure.unserve(PORT, { path: HOOK, funnel: true, local: LOCAL }).status === 0, "unserve() must remove the path");
-      expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of the path must be free once it is removed");
+      expectFunnelPathRoundTrip(exposure);
     },
   },
   "readiness, claim and served answer for the machine the exposure serves in": {
@@ -151,6 +146,15 @@ function expectOthersKept(exposure: Exposure): void {
   expect(exposure.portState(PORT, LOCAL).kind === "ours", "unserve() must leave an entry that proxies to another loopback port than the caller's");
   exposure.unserve(PORT);
   expect(exposure.portState(PORT, LOCAL).kind === "ours", "unserve() must leave an entry when the caller names no loopback port: it cannot be proven the caller's");
+}
+
+function expectFunnelPathRoundTrip(exposure: Exposure): void {
+  expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of a path must be free before anything is served");
+  expect(exposure.serve(PORT, LOCAL, { path: HOOK, funnel: true }).status === 0, "serve() must serve the path");
+  const state = exposure.portState(PORT, LOCAL, { path: HOOK });
+  expect(state.kind === "ours" && state.funnel, "portState() of the path must say the board's proxy holds it, open to the internet");
+  expect(exposure.unserve(PORT, { path: HOOK, funnel: true, local: LOCAL }).status === 0, "unserve() must remove the path");
+  expect(exposure.portState(PORT, LOCAL, { path: HOOK }).kind === "free", "portState() of the path must be free once it is removed");
 }
 
 /** A port `exposure` serves for the board is the board's to claim, and is listed under the machine's `name`. */

@@ -67,20 +67,21 @@ function closedWorkAt(url: string, gh: Gh): ClosedWork | null {
   if (address === null) return null;
   const pull = pullIn(gh(pullArgs(url)), address.number, "CLOSED");
   if (pull === null) return null;
-  return workIn(gh(compareArgs(address.repository, pull.baseRefName, pull.headRefOid)), url, address.number, pull);
+  return workIn({ compare: gh(compareArgs(address.repository, pull.baseRefName, pull.headRefOid)), url, number: address.number, pull });
 }
 
 /**
  * What the pull request holds, from the text the compare printed, or null when the list is shorter than the compare's own total: a part is no reading of what the pull request held.
- * @param compare the text the compare printed, page by page
- * @param url the pull request's address
- * @param number the pull request's number, as the address gives it
- * @param pull the pull request's base branch, branch and head commit
- * @param pull.baseRefName the branch the pull request merges into
- * @param pull.headRefName the pull request's own branch
- * @param pull.headRefOid the head commit's SHA
+ * @param input the arguments of the work
+ * @param input.compare the text the compare printed, page by page
+ * @param input.url the pull request's address
+ * @param input.number the pull request's number, as the address gives it
+ * @param input.pull the pull request's base branch, branch and head commit
+ * @param input.pull.baseRefName the branch the pull request merges into
+ * @param input.pull.headRefName the pull request's own branch
+ * @param input.pull.headRefOid the head commit's SHA
  */
-function workIn(compare: string, url: string, number: string, pull: { baseRefName: string; headRefName: string; headRefOid: string }): ClosedWork | null {
+function workIn({ compare, url, number, pull }: { compare: string; url: string; number: string; pull: { baseRefName: string; headRefName: string; headRefOid: string } }): ClosedWork | null {
   const compared = readCompare(compare);
   if (!Number.isInteger(compared.total) || compared.commits.length !== compared.total) return null;
   return { number: Number(number), url, base: pull.baseRefName, branch: pull.headRefName, head: pull.headRefOid, commits: compared.commits, files: compared.files, filesComplete: compared.files.length < COMPARE_FILE_CAP };
@@ -96,15 +97,19 @@ function readCompare(text: string): { commits: ClosedCommit[]; files: string[]; 
   const files = new Set<string>();
   let total = Number.NaN;
   for (const line of text.split("\n").filter((each) => each !== "")) {
-    const body = line.slice(2);
-    if (line.startsWith("T ")) total = Number(body);
-    else if (line.startsWith("C ")) {
-      const commit: ClosedCommit = JSON.parse(body);
-      commits.set(commit.sha, commit);
-    } else if (line.startsWith("F ")) files.add(JSON.parse(body));
-    else throw new Error(`a line of the compare is none of a total, a commit or a file: ${line}`);
+    if (line.startsWith("T ")) total = Number(line.slice(2));
+    else takeCompareLine(line, commits, files);
   }
   return { commits: [...commits.values()], files: [...files], total };
+}
+
+function takeCompareLine(line: string, commits: Map<string, ClosedCommit>, files: Set<string>): void {
+  const body = line.slice(2);
+  if (line.startsWith("C ")) {
+    const commit: ClosedCommit = JSON.parse(body);
+    commits.set(commit.sha, commit);
+  } else if (line.startsWith("F ")) files.add(JSON.parse(body));
+  else throw new Error(`a line of the compare is none of a total, a commit or a file: ${line}`);
 }
 
 /** The pull request `text` is, with its branch names and head, or null when it is not a pull request numbered `number`, in `state`, that names them. */
@@ -142,7 +147,7 @@ async function workAtAsync(url: string, gh: AsyncGh, state: WorkState): Promise<
   if (address === null) return null;
   const pull = pullIn(await gh(pullArgs(url)), address.number, state);
   if (pull === null) return null;
-  return workIn(await gh(compareArgs(address.repository, pull.baseRefName, pull.headRefOid)), url, address.number, pull);
+  return workIn({ compare: await gh(compareArgs(address.repository, pull.baseRefName, pull.headRefOid)), url, number: address.number, pull });
 }
 
 /**

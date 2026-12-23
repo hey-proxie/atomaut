@@ -21,18 +21,26 @@ function hostOf(repo: string, seed: HoldRepoSpec): ReturnType<typeof createFakeC
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = repo;
-  for (const [number, pull] of Object.entries(seed.pulls ?? {})) {
-    fakePull(world, Number(number), { labels: pull.labels ?? [], comments: pull.comments ?? [], armed: pull.armed ?? false, body: pull.body ?? "",
-      closes: (pull.closes ?? []).map((closed) => closedRow(closed)) });
-  }
+  seedPulls(world, seed.pulls ?? {});
   for (const [key, row] of Object.entries(seed.rows ?? {})) seedRow(world, key, row);
   if (seed.repoLabels !== undefined) world.tail.pullwork.repoLabels = new Set(seed.repoLabels);
   world.tail.pullwork.closingUnread = new Map(Object.entries(seed.closingUnread ?? {}));
-  world.tail.pullwork.onWrite = (line) => {
-    const refusal = seed.refuse?.[line];
+  world.tail.pullwork.onWrite = writeRefusalOf(seed.refuse);
+  return host;
+}
+
+function seedPulls(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], pulls: NonNullable<HoldRepoSpec["pulls"]>): void {
+  for (const [number, pull] of Object.entries(pulls)) {
+    fakePull(world, Number(number), { labels: pull.labels ?? [], comments: pull.comments ?? [], armed: pull.armed ?? false, body: pull.body ?? "",
+      closes: (pull.closes ?? []).map((closed) => closedRow(closed)) });
+  }
+}
+
+function writeRefusalOf(refuse: HoldRepoSpec["refuse"]) {
+  return (line: string) => {
+    const refusal = refuse?.[line];
     if (refusal !== undefined) throw new Error(refusal);
   };
-  return host;
 }
 
 /**

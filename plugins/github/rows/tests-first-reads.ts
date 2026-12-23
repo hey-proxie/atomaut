@@ -19,15 +19,24 @@ export function testsFirstReadsOf({ repo, number, head, author, rows, pathsOf, i
   repo: string; number: number; head: string; author: string | null; rows: { repo: string; number: number; }[];
   pathsOf: (rowBody: string) => string[]; isApproval: (reviewBody: string) => boolean;
 }, run: Run): TestsFirstFacts | undefined {
-  const paths = [...new Set(rows.flatMap((row) =>
-    pathsOf(JSON.parse(run(["api", `repos/${row.repo}/issues/${row.number}`])).body ?? "")))];
+  const paths = testPathsNamedBy(rows, pathsOf, run);
   if (paths.length === 0) return undefined;
-  const first = run(["api", `repos/${repo}/pulls/${number}/commits?per_page=1`, "--jq", ".[0].sha"]).trim();
-  if (!first) throw new Error("the PR has no first commit to read");
+  const first = firstCommitOf(repo, number, run);
   const firstCommitFiles = jsonArrays(run(["api", `repos/${repo}/commits/${first}`, "--paginate", "--jq", "[.files[]?.filename]"]));
   const changedSinceFirst = filesBetween({ repo, base: first, head, run });
   const approvedBy = approversOf({ repo, number, head, author, paths, isApproval, run });
   return { paths, firstCommitFiles, changedSinceFirst, approvedBy };
+}
+
+function testPathsNamedBy(rows: { repo: string; number: number; }[], pathsOf: (rowBody: string) => string[], run: Run): string[] {
+  return [...new Set(rows.flatMap((row) =>
+    pathsOf(JSON.parse(run(["api", `repos/${row.repo}/issues/${row.number}`])).body ?? "")))];
+}
+
+function firstCommitOf(repo: string, number: number, run: Run): string {
+  const first = run(["api", `repos/${repo}/pulls/${number}/commits?per_page=1`, "--jq", ".[0].sha"]).trim();
+  if (!first) throw new Error("the PR has no first commit to read");
+  return first;
 }
 
 function jsonArrays(output: string): string[] {
@@ -61,13 +70,16 @@ function filesBetween({ repo, base, head, run }: { repo: string; base: string; h
 function approversOf({ repo, number, head, author, paths, isApproval, run }: {
   repo: string; number: number; head: string; author: string | null; paths: string[]; isApproval: (body: string) => boolean; run: Run;
 }): string[] {
-  const reviews: { reviewer: string; state: string; body: string | null; commitId: string; }[] =
-    run(["api", `repos/${repo}/pulls/${number}/reviews`, "--paginate", "--jq",
-      ".[] | {reviewer: .user.login, state, body, commitId: .commit_id}"])
-      .split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const reviews = submittedReviewsOf(repo, number, run);
   const approvers = reviews.filter((review) => review.state === "APPROVED" && review.reviewer !== author
     && isApproval(review.body ?? ""));
   const read = approvers.filter((review) =>
     !filesBetween({ repo, base: review.commitId, head, run }).some((file) => paths.includes(file)));
   return [...new Set(read.map((review) => review.reviewer))];
+}
+
+function submittedReviewsOf(repo: string, number: number, run: Run): { reviewer: string; state: string; body: string | null; commitId: string; }[] {
+  return run(["api", `repos/${repo}/pulls/${number}/reviews`, "--paginate", "--jq",
+    ".[] | {reviewer: .user.login, state, body, commitId: .commit_id}"])
+    .split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }

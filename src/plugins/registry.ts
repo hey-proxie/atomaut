@@ -172,19 +172,26 @@ function readPackage(root: string, directory: string, files: PackageFiles): Cata
   if (!parsed.ok) return { plugin: directory, why: `plugin ${directory}: package.json is not valid JSON` };
   const manifest = parsed.value;
   if (!isObject(manifest) || manifest.agentOrg === undefined) return null;
+  return pluginOfManifest({ manifest, dir, directory, files });
+}
+
+function pluginOfManifest({ manifest, dir, directory, files }: { manifest: Record<string, unknown>; dir: string; directory: string; files: PackageFiles }): CatalogPlugin | CatalogRefusal {
   const named = nameOf(manifest.agentOrg, directory);
   if (typeof named !== "string") return { plugin: directory, why: `plugin ${directory}: ${named.why}` };
-  const name = named;
-  const refuse = (why: string): CatalogRefusal => ({ plugin: name, why: `plugin ${name}: ${why}` });
-  if (!PLUGIN_NAME.test(name)) return refuse(name === directory ? "its directory name must be lower-case letters, digits and hyphens, starting with a letter: it is the plugin's name"
-    : "its agentOrg.name must be lower-case letters, digits and hyphens, starting with a letter");
-  const dependencies = isObject(manifest.dependencies) ? Object.keys(manifest.dependencies) : [];
-  if (dependencies.length > 0) {
-    return refuse(`package.json declares dependencies (${dependencies.join(", ")}), which a host's install does not install: a bundled plugin imports core's types only and declares none (ADR 0001)`);
-  }
+  const refuse = (why: string): CatalogRefusal => ({ plugin: named, why: `plugin ${named}: ${why}` });
+  const packageRefusal = packageRefusalOf(named, directory, manifest);
+  if (packageRefusal !== null) return refuse(packageRefusal);
   const data = manifestOf(manifest.agentOrg, (entry) => files.isFile(join(dir, entry)));
   if (typeof data === "string") return refuse(data);
-  return Object.freeze({ ...data, name, where: "bundled", dir });
+  return Object.freeze({ ...data, name: named, where: "bundled", dir });
+}
+
+function packageRefusalOf(name: string, directory: string, manifest: Record<string, unknown>): string | null {
+  if (!PLUGIN_NAME.test(name)) return name === directory ? "its directory name must be lower-case letters, digits and hyphens, starting with a letter: it is the plugin's name"
+    : "its agentOrg.name must be lower-case letters, digits and hyphens, starting with a letter";
+  const dependencies = isObject(manifest.dependencies) ? Object.keys(manifest.dependencies) : [];
+  if (dependencies.length === 0) return null;
+  return `package.json declares dependencies (${dependencies.join(", ")}), which a host's install does not install: a bundled plugin imports core's types only and declares none (ADR 0001)`;
 }
 
 /**
@@ -213,6 +220,10 @@ function manifestOf(declared: unknown, entryExists: (entry: string) => boolean):
   const { setUp } = declared;
   const setUpRefused = setUp !== undefined && (typeof setUp !== "string" || setUp === "");
   if (setUpRefused) return "agentOrg.setUp must be a sentence saying what is set up, such as \"Linear connected as the tracker\"";
+  return manifestDetailsOf(declared, entry, setUp);
+}
+
+function manifestDetailsOf(declared: Record<string, unknown>, entry: string, setUp: string | undefined): ManifestData | string {
   const { concern } = declared;
   const settings = settingsOf(concern as Concern, declared.settings);
   if (typeof settings === "string") return settings;
@@ -313,8 +324,7 @@ function writerOf(declared: Record<string, unknown>): TrackerWriting | string {
   if (!isCreatedKeyShape(createdKey)) return `${at}.createdKey must be { wrapper, fields }`;
   if (!namesEveryPriority(priorities)) return `${at}.priorities must give a number for each of ${PRIORITIES.join(", ")}`;
   if (!isStrings(readTools) || readTools.length === 0) return `${at}.readTools must be a list of the tool names the writer reads duplicates with`;
-  return { label, createTool: createTool as string, attachTools: attachTools as string[], filingTools: filingTools as string, refusedInputs: refusedInputs as TrackerWriting["refusedInputs"], attachTicketInput,
-    createdKey: createdKey as TrackerWriting["createdKey"], priorities: priorities as TrackerWriting["priorities"], readTools, briefNote };
+  return { label, createTool: createTool as string, attachTools: attachTools as string[], filingTools: filingTools as string, refusedInputs: refusedInputs as TrackerWriting["refusedInputs"], attachTicketInput, createdKey: createdKey as TrackerWriting["createdKey"], priorities: priorities as TrackerWriting["priorities"], readTools, briefNote };
 }
 
 /**

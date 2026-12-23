@@ -33,6 +33,69 @@ export type CallCounterDeps = Readonly<{ now?: () => number; log?: (line: string
 
 const plural = (calls: number): string => `${calls} call${calls === 1 ? "" : "s"}`;
 
+type Log = (line: string) => void;
+
+class Tally {
+  private readonly byKind: Record<CallKind, number> = { graphql: 0, rest: 0, cli: 0 };
+  private total = 0;
+  private unchanged = 0;
+  private recent: number[] = [];
+  private sweepStart: number | null = null;
+  private sweepCalls = 0;
+  private lastSweep: GithubCallCounts["lastSweep"] = null;
+  private readonly since: number;
+  private readonly log: Log;
+  private minuteLogged: number;
+
+  constructor(since: number, log: Log) {
+    this.since = since;
+    this.log = log;
+    this.minuteLogged = since;
+  }
+
+  record(args: readonly string[], at: number): void {
+    this.settle(at);
+    this.byKind[kindOf(args)] += 1;
+    this.total += 1;
+    this.recent.push(at);
+    this.sweepStart ??= at;
+    this.sweepCalls += 1;
+  }
+
+  notModified(): void {
+    this.unchanged += 1;
+  }
+
+  countsAt(at: number): GithubCallCounts {
+    this.prune(at);
+    const { total, unchanged, recent, byKind, sweepStart, sweepCalls, lastSweep } = this;
+    return { since: new Date(this.since).toISOString(), total, perMinute: recent.length, notModified: unchanged, byKind: { ...byKind },
+      currentSweep: sweepStart === null ? null : { at: new Date(sweepStart).toISOString(), calls: sweepCalls }, lastSweep };
+  }
+
+  private settle(at: number): void {
+    if (this.sweepStart !== null && at - this.sweepStart >= SWEEP_MS) this.closeSweep(this.sweepStart);
+    if (at - this.minuteLogged >= MINUTE_MS) this.logMinute(at);
+  }
+
+  private closeSweep(start: number): void {
+    this.lastSweep = { at: new Date(start).toISOString(), calls: this.sweepCalls };
+    this.log(`github: sweep of ${new Date(start).toISOString()} made ${plural(this.sweepCalls)}`);
+    this.sweepStart = null;
+    this.sweepCalls = 0;
+  }
+
+  private logMinute(at: number): void {
+    this.prune(at);
+    this.log(`github: ${plural(this.recent.length)} in the last minute (${this.total} since start, ${this.unchanged} answered 304)`);
+    this.minuteLogged = at;
+  }
+
+  private prune(at: number): void {
+    this.recent = this.recent.filter((stamp) => stamp > at - MINUTE_MS);
+  }
+}
+
 /**
  * A counter of the plugin's calls. It writes its lines when the next call arrives, with no timer, so a quiet plugin writes nothing.
  * @param deps the clock and the line writer, both optional
@@ -40,55 +103,11 @@ const plural = (calls: number): string => `${calls} call${calls === 1 ? "" : "s"
  * @param deps.log where each line goes
  */
 export function createCallCounter({ now = Date.now, log = () => undefined }: CallCounterDeps = {}): CallCounter {
-  const since = now();
-  const byKind: Record<CallKind, number> = { graphql: 0, rest: 0, cli: 0 };
-  let total = 0;
-  let unchanged = 0;
-  let recent: number[] = [];
-  let sweepStart: number | null = null;
-  let sweepCalls = 0;
-  let lastSweep: GithubCallCounts["lastSweep"] = null;
-  let minuteLogged = since;
-
-  const prune = (at: number): void => { recent = recent.filter((stamp) => stamp > at - MINUTE_MS); };
-
-  function settle(at: number): void {
-    if (sweepStart !== null && at - sweepStart >= SWEEP_MS) closeSweep(sweepStart);
-    if (at - minuteLogged >= MINUTE_MS) logMinute(at);
-  }
-
-  function closeSweep(start: number): void {
-    lastSweep = { at: new Date(start).toISOString(), calls: sweepCalls };
-    log(`github: sweep of ${new Date(start).toISOString()} made ${plural(sweepCalls)}`);
-    sweepStart = null;
-    sweepCalls = 0;
-  }
-
-  function logMinute(at: number): void {
-    prune(at);
-    log(`github: ${plural(recent.length)} in the last minute (${total} since start, ${unchanged} answered 304)`);
-    minuteLogged = at;
-  }
-
+  const tally = new Tally(now(), log);
   return {
-    record(args) {
-      const at = now();
-      settle(at);
-      byKind[kindOf(args)] += 1;
-      total += 1;
-      recent.push(at);
-      sweepStart ??= at;
-      sweepCalls += 1;
-    },
-    notModified() {
-      unchanged += 1;
-    },
-    read() {
-      const at = now();
-      prune(at);
-      return { since: new Date(since).toISOString(), total, perMinute: recent.length, notModified: unchanged, byKind: { ...byKind },
-        currentSweep: sweepStart === null ? null : { at: new Date(sweepStart).toISOString(), calls: sweepCalls }, lastSweep };
-    },
+    record: (args) => tally.record(args, now()),
+    notModified: () => tally.notModified(),
+    read: () => tally.countsAt(now()),
   };
 }
 
@@ -110,13 +129,14 @@ export function kindOf(args: readonly string[]): CallKind {
 export function countingDeps(deps: PluginDeps, counter: CallCounter): PluginDeps {
   return {
     ...deps,
-    exec: (file: string, args: readonly string[], options?: ExecOptions): ExecResult => {
-      if (file === "gh") counter.record(args);
-      return deps.exec(file, args, options);
-    },
-    execAsync: (file: string, args: readonly string[], options?: ExecOptions): Promise<ExecResult> => {
-      if (file === "gh") counter.record(args);
-      return deps.execAsync(file, args, options);
-    },
+    exec: countingGh(counter, (file: string, args: readonly string[], options?: ExecOptions): ExecResult => deps.exec(file, args, options)),
+    execAsync: countingGh(counter, (file: string, args: readonly string[], options?: ExecOptions): Promise<ExecResult> => deps.execAsync(file, args, options)),
+  };
+}
+
+function countingGh<Result>(counter: CallCounter, run: (file: string, args: readonly string[], options?: ExecOptions) => Result) {
+  return (file: string, args: readonly string[], options?: ExecOptions): Result => {
+    if (file === "gh") counter.record(args);
+    return run(file, args, options);
   };
 }

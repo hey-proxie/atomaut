@@ -42,14 +42,18 @@ export function secretPlace(plugin: CatalogPlugin, setting: string, report: Bloc
   if (entry?.secret === undefined) return { why: `${plugin.name} has no secret named ${setting}` };
   if (entry.enter !== "token") return { why: `${setting} of ${plugin.name} is not typed on this page${command}` };
   if (entry.secret === "keychain" && platform !== "darwin") return { why: `${setting} of ${plugin.name} is a macOS Keychain service, and this machine is not a Mac` };
+  return heldOrFallbackPlace({ plugin, setting, report, kind: entry.secret, setCommand: entry.setCommand, command });
+}
+
+function heldOrFallbackPlace({ plugin, setting, report, kind, setCommand, command }: Readonly<{ plugin: CatalogPlugin; setting: string; report: BlockReport; kind: SecretPlace["kind"]; setCommand: string | undefined; command: string }>): SecretPlace | NotEntered {
   const named = report.provider === plugin.name;
   const held = named ? heldValue(setting, report) : undefined;
-  if (typeof held === "string" && held !== "") return { kind: entry.secret, place: held, held: true };
+  if (typeof held === "string" && held !== "") return { kind, place: held, held: true };
   const reads = named ? siblingsOf(plugin, setting).find((sibling) => heldValue(sibling, report) !== undefined) : undefined;
   if (reads !== undefined) return { why: `${plugin.name} reads its secret from ${reads}, not ${setting}` };
-  const fallback = fallbackOf(entry.setCommand);
+  const fallback = fallbackOf(setCommand);
   if (fallback === null) return { why: `${setting} of ${plugin.name} names no place for the secret${command}` };
-  return { kind: entry.secret, place: fallback, held: false };
+  return { kind, place: fallback, held: false };
 }
 
 /**

@@ -1,7 +1,8 @@
 // @ts-check
 import type { PluginCheck, PluginDeps, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
 import { tailnetPortsOf } from "./exposure.ts";
-import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, type Self, type ServeStatus } from "./tailnet.ts";
+import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, type PortState, type Self, type ServeStatus } from "./tailnet.ts";
+import type { ServedPorts } from "../../src/plugins/contracts/exposure.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -50,24 +51,47 @@ const tailscaleAccess = (says: string): Repair => ({ item: "access", says });
 export async function tailnetChecks(settings: PluginSettings, deps: PluginDeps): Promise<PluginCheck[]> {
   const ports = portsOrFailure(settings);
   if ("ok" in ports) return [ports];
-  const run = (args: string[]) => deps.exec("tailscale", args, { timeoutMs: TAILSCALE_MS });
-  const status = run(statusArgv());
+  const status = runTailscale(deps, statusArgv());
   const self = status.status === 0 ? parseStatus(status.stdout) : null;
   if (self === null || !self.running || self.name === null) return [notOnTailnetCheck(status.status, self)];
-  const serve = run(serveStatusArgv());
-  const entries = serve.status === 0 ? parseServeStatus(serve.stdout) : null;
-  if (entries === null) {
-    return [ok("tailscale", `Running as ${self.name}`),
-      withRepair(failed("tailscale serve", "`tailscale serve status --json` did not answer", "run `sudo tailscale up`, then `atomaut doctor` again"), tailscaleAccess("log this machine in to Tailscale"))];
-  }
+  return servedTailnetChecks({ tailnet: { name: self.name, ip: self.ip }, ports, local: localPortsOf(settings), deps });
+}
+
+function runTailscale(deps: PluginDeps, args: string[]) {
+  return deps.exec("tailscale", args, { timeoutMs: TAILSCALE_MS });
+}
+
+/**
+ * The loopback ports the served entries proxy to: the page's, and the terminal's.
+ * @param settings the plugin's settings from the host file
+ */
+function localPortsOf(settings: PluginSettings): { ui: number; terminal: number } {
   const uiPort = typeof settings.uiPort === "number" ? settings.uiPort : DEFAULT_UI_PORT;
-  const terminalPort = loopbackPort(settings.terminal) ?? DEFAULT_TERMINAL_PORT;
-  const tailnet = { name: self.name, ip: self.ip };
+  return { ui: uiPort, terminal: loopbackPort(settings.terminal) ?? DEFAULT_TERMINAL_PORT };
+}
+
+type TailnetInput = {
+  tailnet: { name: string; ip: string | null };
+  ports: ServedPorts;
+  local: { ui: number; terminal: number };
+  deps: PluginDeps;
+};
+
+async function servedTailnetChecks(input: TailnetInput): Promise<PluginCheck[]> {
+  const { tailnet, ports, local, deps } = input;
+  const serve = runTailscale(deps, serveStatusArgv());
+  const entries = serve.status === 0 ? parseServeStatus(serve.stdout) : null;
+  if (entries === null) return serveUnreadableChecks(tailnet.name);
   return [
-    ok("tailscale", `Running as ${self.name}`),
-    ...await servedChecks({ service: "ui", port: ports.ui, local: uiPort }, tailnet, entries, deps),
-    ...await servedChecks({ service: "terminal", port: ports.terminal, local: terminalPort }, tailnet, entries, deps),
+    ok("tailscale", `Running as ${tailnet.name}`),
+    ...await servedChecks({ served: { service: "ui", port: ports.ui, local: local.ui }, tailnet, entries, deps }),
+    ...await servedChecks({ served: { service: "terminal", port: ports.terminal, local: local.terminal }, tailnet, entries, deps }),
   ];
+}
+
+function serveUnreadableChecks(name: string): PluginCheck[] {
+  return [ok("tailscale", `Running as ${name}`),
+    withRepair(failed("tailscale serve", "`tailscale serve status --json` did not answer", "run `sudo tailscale up`, then `atomaut doctor` again"), tailscaleAccess("log this machine in to Tailscale"))];
 }
 
 /**
@@ -98,34 +122,52 @@ function notOnTailnetCheck(exit: number | null, self: Self | null): PluginCheck 
  * A port that serves another entry needs a port chosen for this board, which no command knows, so that row has no repair.
  * Funnel decides who on the internet reaches the board: a security setting, so a person's to change.
  * A port another entry holds is not this board's to serve, so a start is refused there: the entry row says the port to choose.
- * @param served the port being checked
- * @param served.service the served service's name
- * @param served.port the port on the tailnet
- * @param served.local this board's local port the entry serves
- * @param tailnet the machine on the tailnet
- * @param tailnet.name the machine's DNS name
- * @param tailnet.ip the machine's address on the tailnet, or null when it has none
- * @param entries the served entries, as `tailscale serve status` printed them
- * @param deps what core gives the plugin
+ * @param input what the check reads
+ * @param input.served the port being checked
+ * @param input.tailnet the machine on the tailnet
+ * @param input.tailnet.name the machine's DNS name
+ * @param input.tailnet.ip the machine's address on the tailnet, or null when it has none
+ * @param input.entries the served entries, as `tailscale serve status` printed them
+ * @param input.deps what core gives the plugin
  */
-async function servedChecks(served: { service: string; port: number; local: number }, tailnet: { name: string; ip: string | null }, entries: ServeStatus, deps: PluginDeps): Promise<PluginCheck[]> {
-  const { service, port, local } = served;
+async function servedChecks(input: { served: ServedPort; tailnet: { name: string; ip: string | null }; entries: ServeStatus; deps: PluginDeps }): Promise<PluginCheck[]> {
+  const { served, tailnet, entries, deps } = input;
   const { name, ip } = tailnet;
+  const { port, local } = served;
   const state = portState(entries, name, port, local);
+  const entry = entryCheck({ served, name, state, deps });
+  const only = onlyCheck(served, state);
+  const status = ip === null ? null : await deps.probe({ host: ip, port, tls: true, servername: name, hostHeader: tailnetHosts({ name, port })[0], timeoutMs: ANSWER_MS });
+  return [entry, only, answeringCheck({ served, name, state, status, deps })];
+}
+
+type ServedPort = { service: string; port: number; local: number };
+
+function entryCheck(input: { served: ServedPort; name: string; state: PortState; deps: PluginDeps }): PluginCheck {
+  const { served, name, state, deps } = input;
+  const { service, port, local } = served;
   const url = `https://${name}:${port}/`;
   const setting = `tickets.providers.exposure.tailnetPorts.${service}`;
-  const entry = state.kind === "ours" ? ok(`${service} tailnet entry`, `${url} serves 127.0.0.1:${local}`)
+  return state.kind === "ours" ? ok(`${service} tailnet entry`, `${url} serves 127.0.0.1:${local}`)
     : state.kind === "free" ? withRepair(failed(`${service} tailnet entry`, `nothing serves port ${port} on the tailnet`, `run \`atomaut start ${service}\``), startRepair(deps, service))
       : failed(`${service} tailnet entry`, `port ${port} serves ${state.proxy ?? "another entry"} instead`, `set \`${setting}\` to a port nothing serves, then run \`atomaut start ${service}\``);
-  const only = state.funnel
+}
+
+function onlyCheck(served: ServedPort, state: PortState): PluginCheck {
+  const { service, port } = served;
+  return state.funnel
     ? withRepair(failed(`${service} tailnet only`, `Funnel is on for port ${port}, which makes it public`, `turn Funnel off for port ${port} with \`tailscale funnel --https=${port} off\`, which leaves the other entries alone`),
       { item: "access", says: `turn Funnel off for port ${port}` })
     : ok(`${service} tailnet only`, `port ${port} is not on Funnel`);
-  const status = ip === null ? null : await deps.probe({ host: ip, port, tls: true, servername: name, hostHeader: tailnetHosts({ name, port })[0], timeoutMs: ANSWER_MS });
-  const answering = status !== null && status < 500 ? ok(`${service} tailnet answering`, `${url} answers`)
+}
+
+function answeringCheck(input: { served: ServedPort; name: string; state: PortState; status: number | null; deps: PluginDeps }): PluginCheck {
+  const { served, name, state, status, deps } = input;
+  const { service, port } = served;
+  const url = `https://${name}:${port}/`;
+  return status !== null && status < 500 ? ok(`${service} tailnet answering`, `${url} answers`)
     : withRepair(failed(`${service} tailnet answering`, `nothing answers ${url}`, state.kind === "ours" ? `read the service's log, then run \`atomaut start ${service}\` to restart it` : `run \`atomaut start ${service}\``),
       state.kind === "foreign" ? undefined : startRepair(deps, service));
-  return [entry, only, answering];
 }
 
 /**

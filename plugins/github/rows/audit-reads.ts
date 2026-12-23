@@ -125,11 +125,16 @@ function aliasedRepoNodes<Value>({ repo, alias, numbers, select, response, run, 
   const [owner, name] = repo.split("/");
   const fields = numbers.map((n, i) => `${alias}${i}: ${select(n)}`).join(" ");
   const raw = run(["api", "graphql", "-f", `query={ repository(owner: "${owner}", name: "${name}") { ${fields} } }`]);
+  const read = repositoryNodeIn(raw, response);
+  return "node" in read ? valuesOfNodes({ node: read.node, alias, numbers, response, readNodes }) : read;
+}
+
+function repositoryNodeIn(raw: string, response: string): { node: Record<string, any> } | AuditUnreadable {
   const read = jsonParsedFrom(raw);
   if (read === null) return unreadable(`gh's ${response} response was not JSON -- refusing to guess. First 200 chars: ${raw.slice(0, 200)}`);
   const node = (read.parsed as any)?.data?.repository;
   if (!node || typeof node !== "object") return unreadable(`gh's ${response} response had no repository -- refusing to guess. Got: ${JSON.stringify(read.parsed).slice(0, 300)}`);
-  return valuesOfNodes({ node, alias, numbers, response, readNodes });
+  return { node };
 }
 
 function valuesOfNodes<Value>({ node, alias, numbers, response, readNodes }: {

@@ -40,15 +40,23 @@ export async function runPairing(options: {
         token: Secret; chairmanFile: string; fetch?: typeof fetch; now?: () => number;
         sleep?: (ms: number) => Promise<void>; print?: (line: string) => void; code?: string; ttlMs?: number; apiBase?: string; signal?: AbortSignal; redactingFetch: RedactingFetch;
     }): Promise<{ paired: true; userId: number; chatId: number; } | { paired: false; reason: string; }> {
+  const attempting = startPairing(options);
+  let polled: Polled = { paired: null, offset: undefined };
+  while (polled.paired === null && !attempting.session.expired() && attempting.signal?.aborted !== true) polled = await pollForCode(attempting, polled.offset);
+  if (polled.paired !== null) return recordPairing(attempting, polled.paired, polled.offset);
+  return endUnpaired(attempting);
+}
+
+function startPairing(options: Parameters<typeof runPairing>[0]): Attempting {
   const { token, chairmanFile, fetch: fetchImpl = globalThis.fetch, now = Date.now, sleep = defaultSleep, print = defaultPrint,
     code = generateCode(), ttlMs = PAIRING_TTL_MS, apiBase = TELEGRAM_API, signal, redactingFetch } = options;
   const session = createPairingSession({ code, now, ttlMs });
   const getUpdates = updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch });
   print(`Send this to your bot within ${Math.round(ttlMs / (MS_PER_SECOND * 60))} minutes, from your own private chat with it:\n\n  /pair ${code}\n`);
-  const attempting: Attempting = { session, getUpdates, chairmanFile, now, sleep, print };
-  let polled: Polled = { paired: null, offset: undefined };
-  while (polled.paired === null && !session.expired() && signal?.aborted !== true) polled = await pollForCode(attempting, polled.offset);
-  if (polled.paired !== null) return recordPairing(attempting, polled.paired, polled.offset);
+  return { session, getUpdates, chairmanFile, now, sleep, print, signal };
+}
+
+function endUnpaired({ session, print }: Attempting): { paired: false; reason: string; } {
   const reason = session.expired() ? REFUSAL.expired : "pairing was cancelled";
   print(`pairing ended: ${reason}; nothing was written`);
   return { paired: false, reason };
@@ -57,7 +65,7 @@ export async function runPairing(options: {
 /** What a pairing's polls work with. */
 type Attempting = {
   session: ReturnType<typeof createPairingSession>; getUpdates: ReturnType<typeof updatesFrom>; chairmanFile: string;
-  now: () => number; sleep: (ms: number) => Promise<void>; print: (line: string) => void;
+  now: () => number; sleep: (ms: number) => Promise<void>; print: (line: string) => void; signal?: AbortSignal;
 };
 
 /** What a poll found: who proved the code, if anyone did, and the offset that confirms everything seen so far. */
@@ -117,18 +125,29 @@ export function createPairingSession({ code, now, ttlMs = PAIRING_TTL_MS }: { co
     code,
     expiresAt,
     expired: () => now() >= expiresAt,
-    attempt(update) {
-      const parts = messageParts(update);
-      const guess = parts?.text.match(PAIR_COMMAND)?.[1];
-      if (parts === null || guess === undefined) return { outcome: "ignored" };
-      if (parts.chatType !== "private") return { outcome: "refused", reason: REFUSAL.notPrivate };
-      if (now() >= expiresAt) return { outcome: "refused", reason: REFUSAL.expired };
-      if (spent) return { outcome: "refused", reason: REFUSAL.used };
-      if (!sameCode(guess, code)) return { outcome: "refused", reason: REFUSAL.wrong };
-      spent = true;
-      return { outcome: "paired", userId: parts.userId, chatId: parts.chatId };
-    },
+    attempt: (update) => judgeAttempt({ update, code, expiresAt, now, isSpent: () => spent, markSpent: () => { spent = true; } }),
   };
+}
+
+interface AttemptRun {
+  update: unknown;
+  code: string;
+  expiresAt: number;
+  now: () => number;
+  isSpent: () => boolean;
+  markSpent: () => void;
+}
+
+function judgeAttempt({ update, code, expiresAt, now, isSpent, markSpent }: AttemptRun): ReturnType<ReturnType<typeof createPairingSession>["attempt"]> {
+  const parts = messageParts(update);
+  const guess = parts?.text.match(PAIR_COMMAND)?.[1];
+  if (parts === null || guess === undefined) return { outcome: "ignored" };
+  if (parts.chatType !== "private") return { outcome: "refused", reason: REFUSAL.notPrivate };
+  if (now() >= expiresAt) return { outcome: "refused", reason: REFUSAL.expired };
+  if (isSpent()) return { outcome: "refused", reason: REFUSAL.used };
+  if (!sameCode(guess, code)) return { outcome: "refused", reason: REFUSAL.wrong };
+  markSpent();
+  return { outcome: "paired", userId: parts.userId, chatId: parts.chatId };
 }
 
 /**
@@ -207,9 +226,13 @@ function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch 
     });
     const parsed = await response.json().catch(() => ({}));
     if (response.ok && parsed.ok === true && Array.isArray(parsed.result)) return parsed.result;
-    const hint = response.status === 409 ? " (another process is polling this bot: stop the listener first)" : "";
-    throw new Error(token.scrub(`telegram getUpdates failed: ${parsed.error_code ?? response.status} ${parsed.description ?? "no description"}${hint}`));
+    throw getUpdatesError(token, response.status, parsed);
   };
+}
+
+function getUpdatesError(token: Secret, status: number, parsed: { error_code?: number; description?: string; }): Error {
+  const hint = status === 409 ? " (another process is polling this bot: stop the listener first)" : "";
+  return new Error(token.scrub(`telegram getUpdates failed: ${parsed.error_code ?? status} ${parsed.description ?? "no description"}${hint}`));
 }
 
 /**

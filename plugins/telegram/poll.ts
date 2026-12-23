@@ -60,27 +60,37 @@ export function createTelegramPollingProvider(options: {
   const { token, fetch: fetchImpl = globalThis.fetch, apiBase = TELEGRAM_API, listenSeconds = LONG_POLL_SECONDS, redactingFetch } = options;
   const sender = createTelegramProvider(options);
   const call = callerFor({ token, fetch: fetchImpl, apiBase, redactingFetch });
+  return pollingProviderFrom({ sender, call, listenSeconds });
+}
+
+function pollingProviderFrom({ sender, call, listenSeconds }: { sender: ReturnType<typeof createTelegramProvider>; call: ReturnType<typeof callerFor>; listenSeconds: number; }) {
   return {
     ...sender,
     capabilities: Object.freeze({ ...sender.capabilities, conversation: true }),
-    listen(listening: ListenOptions): Promise<void> {
-      return runListener({ ...listening, provider: this });
-    },
-    async poll(cursor: number | undefined, signal?: AbortSignal): Promise<{ updates: any[]; cursor: number | undefined; }> {
-      if (signal?.aborted) return { updates: [], cursor };
-      return longPoll(call, { cursor, signal }, listenSeconds);
-    },
-    async answerCallbackQuery(callbackQueryId: string): Promise<void> {
-      await call("answerCallbackQuery", { callback_query_id: callbackQueryId });
-    },
-    async leaveChat(chatId: number): Promise<void> {
-      await call("leaveChat", { chat_id: chatId });
-    },
-    async deleteMessage({ chatId, messageId }: { chatId: number; messageId: number | null; }): Promise<void> {
-      if (messageId === null) throw new TypeError("deleteMessage: the update named no message id to delete");
-      await call("deleteMessage", { chat_id: chatId, message_id: messageId });
-    },
+    listen(listening: ListenOptions): Promise<void> { return runListener({ ...listening, provider: this }); },
+    poll: (cursor: number | undefined, signal?: AbortSignal) => pollUnlessAborted(call, { cursor, signal }, listenSeconds),
+    answerCallbackQuery: (callbackQueryId: string) => answerButton(call, callbackQueryId),
+    leaveChat: (chatId: number) => leaveGroup(call, chatId),
+    deleteMessage: (target: { chatId: number; messageId: number | null; }) => deleteMessageIn(call, target),
   };
+}
+
+async function pollUnlessAborted(call: ReturnType<typeof callerFor>, given: Parameters<typeof longPoll>[1], listenSeconds: number): Promise<{ updates: any[]; cursor: number | undefined; }> {
+  if (given.signal?.aborted) return { updates: [], cursor: given.cursor };
+  return longPoll(call, given, listenSeconds);
+}
+
+async function answerButton(call: ReturnType<typeof callerFor>, callbackQueryId: string): Promise<void> {
+  await call("answerCallbackQuery", { callback_query_id: callbackQueryId });
+}
+
+async function leaveGroup(call: ReturnType<typeof callerFor>, chatId: number): Promise<void> {
+  await call("leaveChat", { chat_id: chatId });
+}
+
+async function deleteMessageIn(call: ReturnType<typeof callerFor>, { chatId, messageId }: { chatId: number; messageId: number | null; }): Promise<void> {
+  if (messageId === null) throw new TypeError("deleteMessage: the update named no message id to delete");
+  await call("deleteMessage", { chat_id: chatId, message_id: messageId });
 }
 
 /**
@@ -115,19 +125,26 @@ async function longPoll(call: ReturnType<typeof callerFor>, { cursor, signal }: 
  */
 function callerFor({ token, fetch: fetchImpl, apiBase, redactingFetch }: { token: Secret; fetch: typeof fetch; apiBase: string; redactingFetch: RedactingFetch; }): (method: string, payload: Record<string, unknown>, options?: { signal?: AbortSignal; timeoutMs?: number; }) => Promise<any> {
   const guarded = redactingFetch(fetchImpl, token);
-  return async (method, payload, { signal, timeoutMs = REQUEST_SLACK_MS } = {}) => {
-    const limit = AbortSignal.timeout(timeoutMs);
-    const response = await guarded(`${apiBase}/bot${token.reveal()}/${method}`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
-      signal: signal === undefined ? limit : AbortSignal.any([signal, limit]),
-    });
-    const body = await readBody(response);
-    if (response.ok && body.ok === true) return body.result;
-    const status = Number(body.error_code ?? response.status);
-    const description = typeof body.description === "string" ? body.description : "no description";
-    if (status === CONFLICT) throw new PollConflictError(token.scrub(conflictMessage(status, description)));
-    throw new TelegramApiError(token.scrub(`telegram ${method} failed: ${status} ${description}`), { status });
-  };
+  return (method, payload, options) => callMethod({ guarded, token, apiBase, method, payload, options });
+}
+
+async function callMethod({ guarded, token, apiBase, method, payload, options }: { guarded: typeof fetch; token: Secret; apiBase: string; method: string; payload: Record<string, unknown>; options?: { signal?: AbortSignal; timeoutMs?: number; }; }): Promise<any> {
+  const { signal, timeoutMs = REQUEST_SLACK_MS } = options ?? {};
+  const limit = AbortSignal.timeout(timeoutMs);
+  const response = await guarded(`${apiBase}/bot${token.reveal()}/${method}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
+    signal: signal === undefined ? limit : AbortSignal.any([signal, limit]),
+  });
+  const body = await readBody(response);
+  if (response.ok && body.ok === true) return body.result;
+  throw failureOf({ token, method, status: response.status, body });
+}
+
+function failureOf({ token, method, status, body }: { token: Secret; method: string; status: number; body: Awaited<ReturnType<typeof readBody>>; }): TelegramApiError {
+  const code = Number(body.error_code ?? status);
+  const description = typeof body.description === "string" ? body.description : "no description";
+  if (code === CONFLICT) return new PollConflictError(token.scrub(conflictMessage(code, description)));
+  return new TelegramApiError(token.scrub(`telegram ${method} failed: ${code} ${description}`), { status: code });
 }
 
 /**
@@ -181,15 +198,20 @@ export type PollingProvider = ReturnType<typeof createTelegramPollingProvider>;
  * @param given.log where log lines go
  */
 export async function runListener({ provider, inbound, offsets, chairman, onForward = () => {}, sleep, signal, log = () => {} }: ListenOptions & { provider: PollingProvider; }): Promise<void> {
-  const parts = {
-    inbound, answer: answererFor({ provider, chairman, log }), perform: performerFor({ provider, chairman, onForward, log }),
-  };
-  const polling: Polling = { provider, offsets, parts, signal };
-  let cursor = offsets.read();
+  const polling: Polling = { provider, offsets, parts: partsFor({ provider, inbound, chairman, onForward, log }), signal };
+  await listenLoop({ polling, cursor: offsets.read(), log, sleep });
+}
+
+function partsFor({ provider, inbound, chairman, onForward, log }: { provider: PollingProvider; inbound: Polling["parts"]["inbound"]; chairman: { userId: number; chatId: number; }; onForward: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; log: (line: string) => void; }): Polling["parts"] {
+  return { inbound, answer: answererFor({ provider, chairman, log }), perform: performerFor({ provider, chairman, onForward, log }) };
+}
+
+async function listenLoop({ polling, cursor, log, sleep }: { polling: Polling; cursor: Parameters<typeof pollAndHandle>[1]; log: (line: string) => void; sleep: ListenOptions["sleep"]; }): Promise<void> {
+  let current = cursor;
   let waited: number | null = null;
-  while (signal?.aborted !== true) {
+  while (polling.signal?.aborted !== true) {
     try {
-      cursor = await pollAndHandle(polling, cursor);
+      current = await pollAndHandle(polling, current);
       waited = null;
     } catch (error) {
       waited = await backOff(error, waited, { log, sleep });
@@ -279,25 +301,28 @@ function performerFor({ provider, chairman, onForward, log }: {
         provider: PollingProvider; chairman: { userId: number; chatId: number; }; onForward: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
         log: (line: string) => void;
     }): (action: Handled) => Promise<void> {
-  const bestEffort = async (what: string, step: () => Promise<unknown> | unknown): Promise<boolean> => {
-    try {
-      await step();
-      return true;
-    } catch (error) {
-      log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`);
-      return false;
-    }
-  };
-  const reply = async ({ deleteMessage: doomed, text }: Extract<Handled, { action: "reply" }>): Promise<void> => {
-    if (doomed !== null) await bestEffort("deleteMessage", () => provider.deleteMessage(doomed));
-    await bestEffort("reply", () => provider.send({ text }));
-  };
   return async (action) => {
     const leaving = chatToLeave(action, chairman.chatId);
-    if (leaving !== null) await bestEffort(`leaveChat ${leaving}`, () => provider.leaveChat(leaving));
-    if (action.action === "reply") await reply(action);
-    if (action.action === "forward") await bestEffort("forward", () => onForward(action.accepted));
+    if (leaving !== null) await bestEffort(`leaveChat ${leaving}`, () => provider.leaveChat(leaving), log);
+    if (action.action === "reply") await replyTo({ provider, log, action });
+    if (action.action === "forward") await bestEffort("forward", () => onForward(action.accepted), log);
   };
+}
+
+async function bestEffort(what: string, step: () => Promise<unknown> | unknown, log: (line: string) => void): Promise<boolean> {
+  try {
+    await step();
+    return true;
+  } catch (error) {
+    log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  }
+}
+
+async function replyTo({ provider, log, action }: { provider: PollingProvider; log: (line: string) => void; action: Extract<Handled, { action: "reply" }>; }): Promise<void> {
+  const { deleteMessage: doomed, text } = action;
+  if (doomed !== null) await bestEffort("deleteMessage", () => provider.deleteMessage(doomed), log);
+  await bestEffort("reply", () => provider.send({ text }), log);
 }
 
 /**

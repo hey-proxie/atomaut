@@ -23,16 +23,24 @@ const branchOf = (pull: HeldPull): string => pull.closedWork?.branch ?? `branch-
 export function pullRecordsOf(pulls: ReadonlyMap<string, HeldPull>, calls: string[]): Pick<CodeHost, "readPullRecord" | "readOpenWork"> {
   return {
     async readPullRecord(url) {
-      calls.push(`readPullRecord ${url}`);
-      const pull = pulls.get(url);
-      return pull === undefined || pull.record === null ? null : recordOf(url, pull, pulls);
+      return readPullRecordAt(pulls, calls, url);
     },
     async readOpenWork(url) {
-      calls.push(`readOpenWork ${url}`);
-      const pull = pulls.get(url);
-      return pull?.state !== "open" || pull.closedWork === null ? null : openWorkOf(url, pull);
+      return readOpenWorkAt(pulls, calls, url);
     },
   };
+}
+
+function readPullRecordAt(pulls: ReadonlyMap<string, HeldPull>, calls: string[], url: string): PullRecord | null {
+  calls.push(`readPullRecord ${url}`);
+  const pull = pulls.get(url);
+  return pull === undefined || pull.record === null ? null : recordOf(url, pull, pulls);
+}
+
+function readOpenWorkAt(pulls: ReadonlyMap<string, HeldPull>, calls: string[], url: string): ClosedWork | null {
+  calls.push(`readOpenWork ${url}`);
+  const pull = pulls.get(url);
+  return pull?.state !== "open" || pull.closedWork === null ? null : openWorkOf(url, pull);
 }
 
 /**
@@ -52,17 +60,20 @@ function openWorkOf(url: string, pull: HeldPull): ClosedWork {
  * @param pulls the pull requests the fake holds, by url
  */
 function recordOf(url: string, pull: HeldPull, pulls: ReadonlyMap<string, HeldPull>): PullRecord {
+  return {
+    url, repository: pull.repository, number: pull.number, title: `Pull request ${pull.number}`, body: pull.body ?? "", author: "fake-author", state: pull.state, draft: false, base: pull.base, branch: branchOf(pull), head: pull.head,
+    merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: null, armed: false, queued: false },
+    reviews: [], inlineComments: [], checks: [], files: pull.files, filesComplete: true, overlapping: overlappingOf(url, pull, pulls), overlapComplete: true, labels: [],
+    ...pull.record,
+  };
+}
+
+function overlappingOf(url: string, pull: HeldPull, pulls: ReadonlyMap<string, HeldPull>) {
   const files = new Set(pull.files);
-  const overlapping = [...pulls.entries()]
+  return [...pulls.entries()]
     .filter(([other, held]) => other !== url && held.repository === pull.repository && held.state === "open")
     .map(([other, held]) => ({ url: other, number: held.number, title: `Pull request ${held.number}`, branch: branchOf(held), sharedFiles: held.files.filter((path) => files.has(path)) }))
     .filter(({ sharedFiles }) => sharedFiles.length > 0)
     .sort((a, b) => b.number - a.number)
     .slice(0, MAX_OVERLAPPING);
-  return {
-    url, repository: pull.repository, number: pull.number, title: `Pull request ${pull.number}`, body: pull.body ?? "", author: "fake-author", state: pull.state, draft: false, base: pull.base, branch: branchOf(pull), head: pull.head,
-    merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: null, armed: false, queued: false },
-    reviews: [], inlineComments: [], checks: [], files: pull.files, filesComplete: true, overlapping, overlapComplete: true, labels: [],
-    ...pull.record,
-  };
 }

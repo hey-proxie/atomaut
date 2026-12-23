@@ -67,10 +67,7 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     expect("posted" in repost || ("refusal" in repost && typeof repost.final === "boolean"), "repostVerdict() must answer { posted } or { refusal, final }");
     const prompt = await reviewer.reprompt(probe.ref);
     expect("prompted" in prompt || "refusal" in prompt, "reprompt() must answer { prompted } or { refusal }");
-    for (const section of ["Step 3 of 9: the section of the plan", null]) {
-      const stepped = await reviewer.reprompt(probe.ref, { doneWhen: null, step: { step: 3, of: 9, section } });
-      expect("prompted" in stepped || "refusal" in stepped, "reprompt() with a brief that names a plan step must answer { prompted } or { refusal }");
-    }
+    await expectPlanStepReprompts({ reviewer, probe });
     const decided = await reviewer.reprompt(probe.ref, { doneWhen: null, decisions: "## Decisions\n\n- Widen the policy, by the chairman's decision." });
     expect("prompted" in decided || "refusal" in decided, "reprompt() with a brief that quotes the ticket's decisions must answer { prompted } or { refusal }");
     const answered = await reviewer.reprompt(probe.ref, { doneWhen: null, rereview: { replies: [], body: [{ kind: "removed", text: "Out of Region: none" }, { kind: "added", text: "Outside-Region: src/a.ts — the reason" }] } });
@@ -115,4 +112,11 @@ async function expectStarted({ reviewer, probe }: Subject): Promise<void> {
   expect(await reviewer.live(probe.ref) === true, "live() must be true once start() answered a label");
   expect((await reviewer.listedPulls()).includes(probe.ref.pr), "listedPulls() must list the pull request a reviewer was started for");
   expect(SETTLED.includes(await reviewer.settled(probe.ref)), "settled() must be working, ended or gone");
+}
+
+async function expectPlanStepReprompts({ reviewer, probe }: Subject): Promise<void> {
+  for (const section of ["Step 3 of 9: the section of the plan", null]) {
+    const stepped = await reviewer.reprompt(probe.ref, { doneWhen: null, step: { step: 3, of: 9, section } });
+    expect("prompted" in stepped || "refusal" in stepped, "reprompt() with a brief that names a plan step must answer { prompted } or { refusal }");
+  }
 }

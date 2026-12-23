@@ -58,9 +58,31 @@ const seeded = <T>(held: T | undefined, what: string): T => {
 
 const LEVELS = ["admin", "maintain", "push", "triage", "pull"];
 
+const DEFAULT_PAGES = 10;
+
 type Operations = Pick<CodeHostRows, "teamRepositoriesTextOf" | "lastMergeTextOf" | "releaseRunsOf" | "releaseJobsOf" | "changesetNamesOf" | "openRowLabelsOf" | "openPullsNamingRowsOf">;
 
 export function healthOperations(world: FakeRowsWorld): Operations {
+  return {
+    ...releaseOperations(world),
+    ...repositoryTextOperations(world),
+    ...openRowsAndPullsOperations(world),
+  };
+}
+
+function releaseOperations(world: FakeRowsWorld): Pick<CodeHostRows, "releaseRunsOf" | "releaseJobsOf" | "changesetNamesOf"> {
+  const health = world.reports.health;
+  return {
+    releaseRunsOf: ({ repo }) => structuredClone(seeded(health.releaseRuns.get(repo), `release runs of ${repo}`)),
+    releaseJobsOf: ({ repo, runId, shape }) => {
+      const jobs = seeded(health.releaseJobs.get(`${repo}#${runId}`), `jobs of run ${repo}#${runId}`);
+      return shape === "named" ? jobs.map(({ name, conclusion }) => ({ name, conclusion })) : jobs.filter((job) => job.conclusion === "failure").map(({ id, name, failedSteps }) => ({ id, name, steps: failedSteps ?? [] }));
+    },
+    changesetNamesOf: ({ repo }) => [...seeded(health.changesets.get(repo), `.changeset/ of ${repo}`)],
+  };
+}
+
+function repositoryTextOperations(world: FakeRowsWorld): Pick<CodeHostRows, "teamRepositoriesTextOf" | "lastMergeTextOf"> {
   const health = world.reports.health;
   return {
     teamRepositoriesTextOf: ({ org, team }) => seeded(health.teamRepositories.get(`${org}/${team}`), `team ${org}/${team}`)
@@ -69,12 +91,11 @@ export function healthOperations(world: FakeRowsWorld): Operations {
       const merged = pullsOf(world, repo).flatMap((pull) => (pull.merged && pull.mergedAt !== null ? [pull.mergedAt] : [])).sort();
       return `${merged.at(-1) ?? "null"}\n`;
     },
-    releaseRunsOf: ({ repo }) => structuredClone(seeded(health.releaseRuns.get(repo), `release runs of ${repo}`)),
-    releaseJobsOf: ({ repo, runId, shape }) => {
-      const jobs = seeded(health.releaseJobs.get(`${repo}#${runId}`), `jobs of run ${repo}#${runId}`);
-      return shape === "named" ? jobs.map(({ name, conclusion }) => ({ name, conclusion })) : jobs.filter((job) => job.conclusion === "failure").map(({ id, name, failedSteps }) => ({ id, name, steps: failedSteps ?? [] }));
-    },
-    changesetNamesOf: ({ repo }) => [...seeded(health.changesets.get(repo), `.changeset/ of ${repo}`)],
+  };
+}
+
+function openRowsAndPullsOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openRowLabelsOf" | "openPullsNamingRowsOf"> {
+  return {
     openRowLabelsOf: ({ repo, limit }) => (refusal(world, "openRowLabelsOf", repo), rowsOf(world, repo)).filter((row) => row.state === "OPEN").sort((a, b) => b.number - a.number).slice(0, limit).map((row) => ({ number: row.number, labels: row.labels.map((name) => ({ name })) })),
     openPullsNamingRowsOf: ({ repo, limit }) => (refusal(world, "openPullsNamingRowsOf", repo), pullsOf(world, repo)).filter((pull) => !pull.merged && !closedUnmerged(pull)).sort((a, b) => b.number - a.number).slice(0, limit)
       .map((pull) => ({ number: pull.number, body: pull.body, headRefName: pull.headRefName, labels: pull.labels.map((name) => ({ name })) })),
@@ -123,16 +144,16 @@ export function withRepositoryReads<H extends { rows?: CodeHostRows; rowsWorld: 
   const world = host.rowsWorld;
   const rows = host.rows!;
   const [byLabel, since, merged] = [rows.readRowsByLabel, rows.readRowsSince, rows.readMergedPullRequests];
-  const PAGE = rows.sincePageSize;
-  const DEFAULT_PAGES = 10;
-  const labelsOf = (names: string[]) => ({ nodes: names.map((name) => ({ name })) });
-  const rowNode = (row: FakeRow) => ({ number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.closedAt ?? row.createdAt, closedAt: row.closedAt,
-    labels: labelsOf(row.labels), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, comments: { nodes: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, ...(c.author === undefined ? {} : { author: { login: c.author } }) })) } });
-  const pullNode = (pull: FakeForeignPull) => ({ number: pull.number, title: pull.title ?? "", body: pull.body, headRefName: pull.headRefName, baseRefName: pull.baseRefName ?? "main", isDraft: pull.isDraft, labels: labelsOf(pull.labels),
-    state: pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN", createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt,
-    mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit }, files: { nodes: (pull.files ?? []).map((path) => ({ path })) } });
+  const pageSize = rows.sincePageSize;
+  const window = (ask: SinceRead) => sinceWindow(world, pageSize, ask);
+  rows.readRowsByLabel = readRowsByLabelOf(world, byLabel);
+  rows.readRowsSince = readRowsSinceOf(world, since, window);
+  rows.readMergedPullRequests = readMergedOf(world, merged, window);
+  return host;
+}
 
-  rows.readRowsByLabel = (ask) => {
+function readRowsByLabelOf(world: FakeRowsWorld, byLabel: CodeHostRows["readRowsByLabel"]): CodeHostRows["readRowsByLabel"] {
+  return (ask) => {
     const repo = ask.repo ?? "";
     if (isHome(world, repo)) return byLabel(ask);
     refusal(world, "readRowsByLabel", repo);
@@ -140,35 +161,62 @@ export function withRepositoryReads<H extends { rows?: CodeHostRows; rowsWorld: 
     const found = foreignRowsOf(world, repo).filter((row) => row.state === ask.state && row.labels.includes(ask.label)).sort((a, b) => b.number - a.number);
     return (ask.newest === undefined ? found : found.slice(0, ask.newest)).map(rowNode);
   };
-  const window = (ask: SinceRead): any[] => {
-    const field = ask.orderBy === "CREATED_AT" ? "createdAt" : "updatedAt";
-    const nodes: any[] = ask.kind === "issues" ? foreignRowsOf(world, ask.repo).filter((row) => ask.states.includes(row.state)).map(rowNode)
-      : pullsOf(world, ask.repo).filter((pull) => ask.states.includes(pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN")).map(pullNode);
-    const newestFirst = nodes.sort((a, b) => Date.parse(b[field]) - Date.parse(a[field]));
-    if (ask.newest !== undefined) return newestFirst.slice(0, ask.newest);
-    const from = Date.parse(String(ask.since));
-    const limit = (ask.maxPages ?? DEFAULT_PAGES) * PAGE;
-    if (newestFirst.length > limit && newestFirst.slice(0, limit).every((node) => Date.parse(node[field]) >= from)) {
-      throw new WindowCutShort(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
-    }
-    return newestFirst.filter((node) => Date.parse(node[field]) >= from);
-  };
-  rows.readRowsSince = (request) => {
+}
+
+function readRowsSinceOf(world: FakeRowsWorld, since: CodeHostRows["readRowsSince"], window: (ask: SinceRead) => ReturnType<typeof sinceWindow>): CodeHostRows["readRowsSince"] {
+  return (request) => {
     const { repo } = request.ask;
     if (isHome(world, repo)) return since(request);
     refusal(world, "readRowsSince", repo);
     return window(request.ask);
   };
-  rows.readMergedPullRequests = (request) => {
+}
+
+function readMergedOf(world: FakeRowsWorld, merged: CodeHostRows["readMergedPullRequests"], window: (ask: SinceRead) => ReturnType<typeof sinceWindow>): CodeHostRows["readMergedPullRequests"] {
+  return (request) => {
     if (isHome(world, request.repo)) return merged(request);
     refusal(world, "readMergedPullRequests", request.repo);
     const states = ["MERGED"] as const;
     const base = (node: any) => request.base === undefined || node.baseRefName === request.base;
-    const flat = (node: any) => Object.fromEntries(Object.entries(node).map(([key, value]) => [key, Array.isArray((value as { nodes?: unknown })?.nodes) ? (value as { nodes: unknown[] }).nodes : value]));
-    if ("newest" in request.window) return window({ kind: "pullRequests", states, orderBy: "CREATED_AT", repo: request.repo, select: request.select, newest: request.window.newest }).filter(base).map(flat);
+    if ("newest" in request.window) return window({ kind: "pullRequests", states, orderBy: "CREATED_AT", repo: request.repo, select: request.select, newest: request.window.newest }).filter(base).map(flatNode);
     const from = Date.parse(request.window.since);
     return window({ kind: "pullRequests", states, orderBy: "UPDATED_AT", repo: request.repo, select: request.select, since: request.window.since, maxPages: request.window.maxPages })
-      .filter((node) => Date.parse(node.mergedAt) >= from && base(node)).map(flat);
+      .filter((node) => Date.parse(node.mergedAt) >= from && base(node)).map(flatNode);
   };
-  return host;
+}
+
+function flatNode(node: any) {
+  return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, Array.isArray((value as { nodes?: unknown })?.nodes) ? (value as { nodes: unknown[] }).nodes : value]));
+}
+
+function sinceWindow(world: FakeRowsWorld, pageSize: number, ask: SinceRead): any[] {
+  const field = ask.orderBy === "CREATED_AT" ? "createdAt" : "updatedAt";
+  const newestFirst = nodesOfWindow(world, ask).sort((a, b) => Date.parse(b[field]) - Date.parse(a[field]));
+  if (ask.newest !== undefined) return newestFirst.slice(0, ask.newest);
+  const from = Date.parse(String(ask.since));
+  const limit = (ask.maxPages ?? DEFAULT_PAGES) * pageSize;
+  if (newestFirst.length > limit && newestFirst.slice(0, limit).every((node) => Date.parse(node[field]) >= from)) {
+    throw new WindowCutShort(`the ${ask.kind} of ${ask.repo} since ${ask.since}: more than ${limit} rows, so the window may be cut short`);
+  }
+  return newestFirst.filter((node) => Date.parse(node[field]) >= from);
+}
+
+function nodesOfWindow(world: FakeRowsWorld, ask: SinceRead): any[] {
+  return ask.kind === "issues" ? foreignRowsOf(world, ask.repo).filter((row) => ask.states.includes(row.state)).map(rowNode)
+    : pullsOf(world, ask.repo).filter((pull) => ask.states.includes(pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN")).map(pullNode);
+}
+
+function rowNode(row: FakeRow) {
+  return { number: row.number, title: row.title, body: row.body, state: row.state, createdAt: row.createdAt, updatedAt: row.updatedAt ?? row.closedAt ?? row.createdAt, closedAt: row.closedAt,
+    labels: labelsOf(row.labels), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, comments: { nodes: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, ...(c.author === undefined ? {} : { author: { login: c.author } }) })) } };
+}
+
+function pullNode(pull: FakeForeignPull) {
+  return { number: pull.number, title: pull.title ?? "", body: pull.body, headRefName: pull.headRefName, baseRefName: pull.baseRefName ?? "main", isDraft: pull.isDraft, labels: labelsOf(pull.labels),
+    state: pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN", createdAt: pull.createdAt, updatedAt: pull.updatedAt ?? pull.mergedAt ?? pull.closedAt ?? pull.createdAt, mergedAt: pull.mergedAt,
+    mergeCommit: pull.mergeCommit === undefined ? null : { oid: pull.mergeCommit }, files: { nodes: (pull.files ?? []).map((path) => ({ path })) } };
+}
+
+function labelsOf(names: string[]) {
+  return { nodes: names.map((name) => ({ name })) };
 }

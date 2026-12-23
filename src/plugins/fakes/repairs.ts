@@ -17,23 +17,31 @@ const done: ExecResult = { status: 0, stdout: "", stderr: "" };
 export function fakePluginRepairs(host: Readonly<Record<string, unknown>> = {}, agentOrg: (args: readonly string[]) => ExecResult = () => done,
   project: Readonly<Record<string, unknown>> = {}): PluginRepairs & { record: RepairsRecord } {
   const record: RepairsRecord = { ran: [], moved: [], edits: [], projectEdits: [] };
-  const seams = { agentOrg: (args: readonly string[]) => { record.ran.push([...args]); return Promise.resolve(agentOrg(args)); } } as Pick<RepairSeams, "agentOrg"> as RepairSeams;
   return {
     record,
-    agentOrg: (args, runs) => agentOrgRepair(seams, args, runs),
+    agentOrg: (args, runs) => agentOrgRepair(agentOrgSeams(record, agentOrg), args, runs),
     guarded: guardedRepair,
     moveAside: (path) => { record.moved.push(path); return `${path}.unreadable-test`; },
-    editHostFile: (edits) => {
-      const wanted = edits(host);
-      if (wanted.length === 0) return null;
-      record.edits.push([...wanted]);
-      return "/host.json.before-repair-test";
-    },
-    editProjectFile: async (edits) => {
-      const wanted = edits(project);
-      if (wanted.length === 0) return null;
-      record.projectEdits.push([...wanted]);
-      return "/project.json.bak";
-    },
+    editHostFile: (edits) => editHostRecorded(record, host, edits),
+    editProjectFile: async (edits) => editProjectRecorded(record, project, edits),
   };
+}
+
+function agentOrgSeams(record: RepairsRecord, agentOrg: (args: readonly string[]) => ExecResult): RepairSeams {
+  const seams = { agentOrg: (args: readonly string[]) => { record.ran.push([...args]); return Promise.resolve(agentOrg(args)); } } as Pick<RepairSeams, "agentOrg"> as RepairSeams;
+  return seams;
+}
+
+function editHostRecorded(record: RepairsRecord, host: Readonly<Record<string, unknown>>, edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[]): string | null {
+  const wanted = edits(host);
+  if (wanted.length === 0) return null;
+  record.edits.push([...wanted]);
+  return "/host.json.before-repair-test";
+}
+
+async function editProjectRecorded(record: RepairsRecord, project: Readonly<Record<string, unknown>>, edits: (project: Readonly<Record<string, unknown>>) => readonly Edit[]): Promise<string | null> {
+  const wanted = edits(project);
+  if (wanted.length === 0) return null;
+  record.projectEdits.push([...wanted]);
+  return "/project.json.bak";
 }
