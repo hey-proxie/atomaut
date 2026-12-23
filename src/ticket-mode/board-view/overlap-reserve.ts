@@ -150,10 +150,12 @@ export function narrowReservationOf(run: ViewEntry): readonly string[] | null {
 export function holdsNote(entry: ViewEntry): string | null {
   if (!isReserving(entry)) return null;
   const lead = `Holds a reservation since ${utcClock(entry.reservedSince)} UTC`;
+  const claim = claimOf(entry);
   const { paths, repoWide } = reservedClaim(entry);
   const files = [...new Set(paths.map(inRepoPath))];
   if (repoWide === null && files.length === 0) return null;
-  if (reservesWholeClaim(entry, claimOf(entry))) return `${lead}: newer runs that touch its files wait for it`;
+  const coversClaim = repoWide !== null || (reservesWholeClaim(entry, claim) && paths.length === claim.paths.length);
+  if (coversClaim) return `${lead}: newer runs that touch its files wait for it`;
   return `${lead} on ${namedPaths(files)}: newer runs that touch ${files.length === 1 ? "it" : "them"} wait`;
 }
 

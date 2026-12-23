@@ -3,10 +3,12 @@
 /** module: HEY-319 -- a folder of results holds no run, on the a11ign board's two waits of 2026-12-23 */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimOf, heldClaims, holderClaimOf } from "../board-view/overlap-hold.ts";
-import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
+import { claimOf, heldClaims, holderClaimOf, overlapHits } from "../board-view/overlap-hold.ts";
+import { holdsNote, narrowReservationOf } from "../board-view/overlap-reserve.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
+import { holdersOf } from "../idle-fill/detect.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 const PULL = "https://github.com/a11ign/a11ign/pull/1";
 const NEVER_HOLD = ["middleware/results/**"];
@@ -92,4 +94,16 @@ test("HEY-319: only another ticket of the planned ticket's own team makes a fold
 
 test("HEY-319: the idle fill's reservation of a whole claim is its files, never a folder", () => {
   assert.deepEqual(narrowReservationOf(run("A11-1", { paths: inRepo("src/", "lib/a.ts"), reservedSince: 100, waitedUnnamed: true })), inRepo("lib/a.ts"));
+});
+
+test("HEY-319: the idle fill holds a reserving run's pull request file in another ticket's folder, which is a real change", () => {
+  const file = `${results("a11-865")}a.json`;
+  const reserving = run("A11-1", { reservedSince: 100, waitedUnnamed: true, pullStates: { [PULL]: "open" }, pullFiles: { [PULL]: [file] }, outcome: { kind: "ready-pr", prs: [{ repo: "a11ign", url: PULL }] } });
+  const holders = holdersOf({ entries: [reserving] } as unknown as Queue);
+  assert.equal(overlapHits(run("A11-865", { paths: inRepo(file) }), holders).length, 1);
+});
+
+test("HEY-319: a reserving run that also claims a folder names the files it reserves, and not all it touches", () => {
+  const note = holdsNote(run("A11-1", { paths: inRepo("src/", "lib/a.ts"), reservedSince: 0, waitedUnnamed: true }));
+  assert.equal(note, "Holds a reservation since 00:00 UTC on lib/a.ts: newer runs that touch it wait");
 });

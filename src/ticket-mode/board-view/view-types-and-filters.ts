@@ -154,6 +154,8 @@ export type ViewEntry = Readonly<{
   generated?: readonly string[];
   /** The board's `tickets.neverHold` entries (HEY-319), stamped on the run by each pass: no claim of this run counts a path they name (`neverHolds`). Unset where the setting names none. */
   neverHold?: readonly string[];
+  /** The files a run holds and no others, set only on the idle fill's stand-in for a queued run that holds a reservation (`holdersOf`): what `reservedClaim` found, which is not read again as a plan's claim. */
+  reservedFiles?: readonly string[];
   /** The commit the run's own branch is at on the remote of the repository it works in, once the board read it pushed there (A11-374): what a queued run that overlaps this one builds on while this one has no pull request. */
   pushed?: Readonly<{ repo: string; head: string }>;
   /**

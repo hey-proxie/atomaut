@@ -181,6 +181,9 @@ function overlapWith(entry: ViewEntry, mine: Claim, holder: ViewEntry): Overlapp
   return { repo: repoPath(path)[0], shared: sharedPaths(mine.paths, theirs.paths), wait: { key: holder.ticket.key, pull: firstPullOf(holder), path: repoPath(path)[1], overlaps } };
 }
 
+/** What `entry` holds against the runs queued behind it: the files of its reservation where it stands in for one (`reservedFiles`, HEY-319), else what its work holds ({@link workClaimOf}). PURE. */
+export const holderClaimOf = (entry: ViewEntry): Claim => (entry.reservedFiles === undefined ? workClaimOf(entry) : { paths: entry.reservedFiles, repoWide: null });
+
 /**
  * What a run that holds its footprint holds (A11-374): its footprint and the files its worktree has committed (`committedFiles`, A11-452), else, for a run at work, the paths its ticket's Region names, else its whole repository, since the files it
  * changes are not known. A run with commits holds those files whether or not it has pushed them, so a run that waits on a person for hours does not hold its whole repository; a run that waits on a person ({@link waitsOnPerson})
@@ -188,7 +191,7 @@ function overlapWith(entry: ViewEntry, mine: Claim, holder: ViewEntry): Overlapp
  * or unreadable worktree still holds the repository, since its commits are unknown. A planning run reads and changes no file, so it holds none. A commit of only docs or tests is still work begun: the run keeps its Region's
  * paths, and holds its repository for none of the committed ones (HEY-297). PURE.
  */
-export function holderClaimOf(entry: ViewEntry): Claim {
+function workClaimOf(entry: ViewEntry): Claim {
   // A run with a pull request holds that pull request's files, which are exact: the committed files read before it opened are no longer its own.
   const committedFiles = openPulls(entry).length > 0 ? [] : (entry.committedFiles ?? []);
   const committed = committedFiles.filter((path) => countsForOverlap(entry, path));
