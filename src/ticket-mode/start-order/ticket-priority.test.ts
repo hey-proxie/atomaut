@@ -1,4 +1,6 @@
-/** module: a run follows the priority its ticket has in the tracker now (HEY-312) -- on a pool over the fake tracker, through the board's refresh. no-token: gh -- the code host, herdr, the tracker and the clock are all injected fakes; nothing is spawned */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the code host, herdr, the tracker and the clock are all injected fakes; nothing is spawned
+/** module: a run follows the priority its ticket has in the tracker now (HEY-312) -- on a pool over the fake tracker, through the board's refresh */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
