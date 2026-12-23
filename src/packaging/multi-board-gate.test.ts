@@ -30,7 +30,7 @@ import { rowOfOrder } from "../wake/release-line-and-seats.ts";
 import { isPerRowInstance } from "../wake/fyi-delivery-and-limits.ts";
 import { codeRepositoryOf } from "../wake/exit-and-limits.ts";
 import { parityOwner, reviewerSeat, reviewerInstance, reviewerInstanceNumber, seatName, subjectRef, subjectMention }
-  from "../review-attribution.ts";
+  from "../review/review-attribution.ts";
 
 const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
 const RED = [{ name: "ci", status: "COMPLETED", conclusion: "FAILURE" }];

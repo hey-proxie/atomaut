@@ -1,12 +1,11 @@
 // @ts-check
-// module: the board's real cases, as `atomaut mcp`'s tests read them (A11-467) -- list-view runs and session asks shaped from the records
-//
-// A11-256 waited 14 hours on a session ask only `GET /api/session-asks` showed. A11-231 crashed on the network and sat two days with A11-232 queued behind it. #2017 sat approved and green but BLOCKED behind a
-// cancelled `gate` run, which the board had stopped rerunning after three tries (A11-403). Each is the run as the list view sends it, with the fields the board's own functions read.
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "./board-reads.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks.ts";
 
+/**
+ * Each case is shaped as the list view sends it, with the fields the board's own functions read, so the tests match the real board.
+ */
 export const NOW = Date.UTC(2026, 11, 4, 18, 0, 0);
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -48,10 +47,18 @@ export const PR_2017_RUN: ViewEntry = {
   cancelledRerunStopped: { [PR_2017]: { head: "2f3f57e1c0ffee00", note: GATE_NOTE } },
 };
 
-/** A queue of `entries`, unpaused, with two slots. */
+/**
+ * A queue of `entries`, unpaused, with two slots.
+ * @param entries the runs in the queue
+ * @param extra the queue fields that replace the defaults, such as paused
+ */
 export const queueOf = (entries: readonly ViewEntry[], extra: Partial<QueueRead> = {}): QueueRead => ({ entries, max: 2, paused: false, update: { version: "v0.360.0" }, ...extra });
 
-/** The health route's answer with the run figures given and the rest quiet. */
+/**
+ * The health route's answer with the run figures given and the rest quiet.
+ * @param runs the run figures to set, such as startable or freeSlots
+ * @param extra the fill holds and the watchdog restart count, when any
+ */
 export function healthOf(runs: Partial<NonNullable<NonNullable<HealthRead["figures"]>["runs"]>> = {}, extra: Readonly<{ held?: readonly Readonly<{ key: string; reason: string }>[]; restarts?: number }> = {}): HealthRead {
   const call = { calls: 40, failures: 2, failuresPer100: 5 };
   return {

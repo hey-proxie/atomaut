@@ -1,5 +1,5 @@
 import { READY_LABEL, CLAIM_LABEL } from "../../claims/claim-labels.ts";
-import { subjectMention, subjectRef } from "../../review-attribution.ts";
+import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../../project-vocabulary.ts";
 import { PROJECT_NUMBER } from "../../board-snapshot-scope.ts";
 import type { OpenItemsReader } from "../../ticket-port/port.ts";

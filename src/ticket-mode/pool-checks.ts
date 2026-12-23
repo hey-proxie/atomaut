@@ -452,7 +452,7 @@ async function repliesSayUnrelated(ctx: PoolContext, entry: Entry, { url, read }
  * declaration, or one with no `primary`, it throws as it loads, which would stop such a board from starting. A host like that declares no role Apps, so the board's own login is the whole answer.
  */
 async function replyingAccounts(self: string): Promise<string[]> {
-  const trust = await import("../review-trust.ts").catch(() => null);
+  const trust = await import("../review/review-trust.ts").catch(() => null);
   const workers = trust?.workersAppLogin() ?? null;
   return workers === null ? [self] : [self, workers];
 }

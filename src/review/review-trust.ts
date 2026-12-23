@@ -15,10 +15,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { declaredGhAccount } from "./gh-identity.ts";
-import { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
-import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "./host-config.ts";
-import { DEPENDENCY_BOT_LOGIN } from "./dependency-bot-login.ts";
+import { declaredGhAccount } from "../gh-identity.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
+import { GITHUB_ROLES, homeHostConfig, roleIdentity, type HostConfig } from "../host-config.ts";
+import { DEPENDENCY_BOT_LOGIN } from "../dependency-bot-login.ts";
 
 export const INSIDE = "inside" as const;
 export const OUTSIDE = "outside" as const;
@@ -42,7 +42,7 @@ export const COPILOT_AGENT_LOGIN = /^(?:app\/)?copilot-swe-agent(?:\[bot\])?$/i;
  * The `gh` config directory the reviewer instances act as (`a11ign-bot`). Its login is a declared identity: a pull request the reviewer
  * itself opened is the org's own work. It is `/home/agent/reviewer/gh` on the host, as `wake.ts` names it.
  */
-export { REVIEWER_GH_CONFIG_DIR } from "./reviewer-gh-config-dir.ts";
+export { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
 
 /**
  * The logins the host declares as its own, in the two shapes `gh pr list --json author` spells them: `exact` names an account and

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake, in memory or on 127.0.0.1, and the tracker is the fake in memory; no real instance, tracker or network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +23,12 @@ const ROUTES: Routes = {
   "POST /api/tracker/A11-9/state": () => [502, { error: "the decision was recorded in A11-9's Decisions under \"h\", but the tracker did not move A11-9 to Shipped: A11-9's team has no state named Shipped" }],
 };
 
-/** The tool `name` over a fake board, called with `args`: its answer and the calls it sent. */
+/**
+ * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
+ * @param name the tool's name
+ * @param args the arguments the tool is called with
+ * @param routes what the fake board answers
+ */
 async function call(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
   const board = fakeBoard(routes);
   const tool = trackerTools({ board }).find((each) => each.name === name);

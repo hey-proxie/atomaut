@@ -10,7 +10,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { fileOutsideIdleTriage, OUTSIDE_IDLE_LABEL, OUTSIDE_IDLE_MS, outsideIdlePrs } from "./work-gate/pr-orders.ts";
-import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review-trust.ts";
+import { OUTSIDE, INSIDE, reviewTrustOf, type DeclaredIdentities } from "./review/review-trust.ts";
 import { CHAIRMAN_LOGINS } from "./work-gate/vocabulary.ts";
 import { forgetActivation, messagingHost } from "./plugins/fakes/messaging-world.test.support.ts";
 

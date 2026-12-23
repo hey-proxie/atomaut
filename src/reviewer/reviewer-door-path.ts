@@ -2,7 +2,7 @@
 // that reads git history, so the gate's import closure (`review-trust.ts`, `work-gate/pr-orders.ts`, `wake.ts`) can name the door
 // without `host-units.ts`, which reads history (`git log --all`) and is refused on that closure by the history ratchet (#2174).
 import { join } from "node:path";
-import { homeHostConfig, type HostConfig } from "./host-config.ts";
+import { homeHostConfig, type HostConfig } from "../host-config.ts";
 
 /**
  * Where the door RUNS from: `$A11Y_REVIEWER_BIN` else `<home>/reviewer/bin`, the installer's own default, which a test reads out of

@@ -1,4 +1,4 @@
-import { subjectRef } from "../../review-attribution.ts";
+import { subjectRef } from "../../review/review-attribution.ts";
 import { machineryFlagOn, type CanaryState } from "../../org-health/fleet-build-readings.ts";
 import type { BlockingOrder } from "../../blocking-impact.ts";
 import { closedRowsOf } from "../../merge-guard.ts";

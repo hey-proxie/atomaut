@@ -1,11 +1,4 @@
 // @ts-check
-// module: the MCP stdio transport of `atomaut mcp` (A11-467) -- newline-delimited JSON-RPC 2.0 on stdin and stdout
-//
-// HAND-WRITTEN, NO SDK. atomaut ships from a git tag with no registry install step and keeps its runtime dependencies few, and the part of MCP a stdio tool server needs is small: `initialize`, its
-// `notifications/initialized`, `ping`, `tools/list` and `tools/call`. One JSON message per line each way (the MCP stdio transport); stdout carries nothing else, so every log line goes to stderr.
-//
-// A TOOL'S REFUSAL IS A RESULT, NOT A PROTOCOL ERROR. MCP keeps protocol errors for a message the server cannot take (an unknown method, an unknown tool); a tool that ran and said no answers
-// `isError: true` with its sentence, which the agent reads. A tool that throws is answered the same way, with the thrown message.
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { BoardPending, noted } from "./board-pending.ts";
@@ -43,12 +36,22 @@ const resultReply = (id: unknown, result: unknown): Reply => ({ jsonrpc: "2.0", 
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The tool list as `tools/list` answers it. PURE. */
+/**
+ * The tool list as `tools/list` answers it. PURE.
+ * @param tools the tools to list
+ */
 const listed = (tools: readonly Tool[]) => ({ tools: tools.map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, ...(annotations ? { annotations } : {}) })) });
 
-/** Serve `tools` on `input` and `output` until `input` ends. Each request is answered as it is read; replies may come back out of order, as JSON-RPC allows, matched by `id`. */
+/**
+ * Serve `tools` on `input` and `output` until `input` ends. Each request is answered as it is read; replies may come back out of order, as JSON-RPC allows, matched by `id`.
+ * There is no SDK, since atomaut ships from a git tag with no registry install step. Stdout carries only protocol lines, so every log line goes to stderr. A reply leaves the set of replies under way once written, so a long session holds only the calls in flight.
+ * @param server what is served, and on which streams
+ * @param server.input the stream of request lines
+ * @param server.output the stream the replies are written to
+ * @param server.tools the tools to serve
+ * @param server.info the name and version `initialize` reports
+ */
 export async function serveStdio({ input, output, tools, info }: Readonly<{ input: Readable; output: Writable; tools: readonly Tool[]; info: ServerInfo }>): Promise<void> {
-  // The replies still under way: each leaves the set as it is written, so a long session holds only the calls in flight.
   const pending = new Set<Promise<void>>();
   for await (const line of createInterface({ input, crlfDelay: Infinity })) {
     const replied: Promise<void> = replyToLine(line, tools, info).then((reply) => {
@@ -59,7 +62,12 @@ export async function serveStdio({ input, output, tools, info }: Readonly<{ inpu
   await Promise.all(pending);
 }
 
-/** The reply to one line read from stdin: a line that is not JSON is a parse error, a blank line nothing. */
+/**
+ * The reply to one line read from stdin: a line that is not JSON is a parse error, a blank line nothing.
+ * @param line the raw text of one line from stdin
+ * @param tools the tools the server serves
+ * @param info the name and version `initialize` reports
+ */
 async function replyToLine(line: string, tools: readonly Tool[], info: ServerInfo): Promise<Reply | null> {
   if (line.trim() === "") return null;
   const parsed = parsedJson(line);
@@ -75,7 +83,12 @@ function parsedJson(line: string): Readonly<{ message: unknown }> | null {
   }
 }
 
-/** The reply to one request, or null for a notification, which is never answered. */
+/**
+ * The reply to one request, or null for a notification, which is never answered. A tool that ran and refused answers `isError`, not a protocol error, because MCP keeps protocol errors for messages the server cannot take.
+ * @param message the parsed JSON value of one line
+ * @param tools the tools the server serves
+ * @param info the name and version `initialize` reports
+ */
 export async function replyTo(message: unknown, tools: readonly Tool[], info: ServerInfo): Promise<Reply | null> {
   if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") return errorReply((message as Message)?.id, INVALID_REQUEST, "not a JSON-RPC 2.0 request");
   const { id, method } = message;
@@ -90,7 +103,11 @@ export async function replyTo(message: unknown, tools: readonly Tool[], info: Se
   return resultReply(id, await callTool(tool, isObject(params.arguments) ? params.arguments : {}));
 }
 
-/** The answer to `tools/call`: the tool's text as MCP content. */
+/**
+ * The answer to `tools/call`: the tool's text as MCP content.
+ * @param tool the tool being called
+ * @param args the arguments the caller sent
+ */
 async function callTool(tool: Tool, args: Readonly<Record<string, unknown>>): Promise<Reply> {
   const answer = unknownArgsRefusal(tool, args) ?? await answerOrRefusal(() => tool.call(args));
   return { content: [{ type: "text", text: answer.text }], isError: answer.isError === true };
@@ -120,7 +137,10 @@ async function answerOrThrown(run: () => Promise<ToolAnswer>): Promise<ToolAnswe
   }
 }
 
-/** The version `initialize` answers: the client's own when this server speaks it, else the newest. PURE. */
+/**
+ * The version `initialize` answers: the client's own when this server speaks it, else the newest. PURE.
+ * @param asked the protocol version the client asked for
+ */
 export function negotiatedVersion(asked: unknown): string {
   return (PROTOCOL_VERSIONS as readonly unknown[]).includes(asked) ? (asked as string) : PROTOCOL_VERSIONS[0];
 }

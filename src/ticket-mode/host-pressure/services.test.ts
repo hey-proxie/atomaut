@@ -70,7 +70,7 @@ test("HEY-143: what a heavy service holds is free neither to a start nor to a wo
   const sample = hostSample({ availableBytes: 14 * GB + FLOOR, services: [{ service: "bookctx-mcp.service", bytes: GB, recentBytes: 11 * GB }] });
   const state = { state: "calm", why: "nothing stalls", quiet: 0 } as const;
   assert.deepEqual(admit({ role: "worker", keys: [] }, { sample: { ...sample, availableBytes: 13 * GB + FLOOR }, state, ledger: [], peaks: {} }, { runs: 1, claims: [] }), {
-    wait: "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 1.0 GB free (10.0 GB kept for services outside runs); 2 cores and 2.0 GB kept for short work", brief: "needs 4.0 GB",
+    wait: "waits for memory: needs about 4.0 GB (assumed: no worker run of its kind has been measured), 1.0 GB free (10.0 GB kept for services outside runs); 2 cores and 2.0 GB kept for short work", brief: "needs 4.0 GB", on: "memory",
   });
   const budget = budgetFor({ unit: null, pid: 1 }, { sample, state, ledger: [], runs: 0 });
   assert.deepEqual([budget.memoryBytes, budget.jobs], [2 * GB, 13]);
