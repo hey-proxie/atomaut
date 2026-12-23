@@ -178,7 +178,7 @@ export function outsideArmPass({ repo, switchesPath, on = outsideArmOn(switchesP
 type ArmOneBound = Readonly<{ repo: string; run: ((ghArgs: string[]) => string) | undefined; log: (line: string) => void; arm: (number: number, say: (line: string) => void) => number; result: OutsideArmResult; pr: OutsideArmPr; verdict: OutsideArmVerdict; }>;
 
 function armOnePull(bound: ArmOneBound): void {
-  if (isKeptDraft(bound)) return;
+  if (leaveHeldDraft(bound)) return;
   const said: string[] = [];
   const sayArm = (line: string) => { said.push(line); bound.log(line); };
   const code = armAndRead(bound, sayArm);

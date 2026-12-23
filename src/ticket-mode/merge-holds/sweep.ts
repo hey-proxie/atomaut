@@ -40,7 +40,7 @@ function recordedHolds(stateDir: string): Holds | null {
   }
 }
 
-/** Make the changes (`place`, `lift`, `forget`) to what is `held` through `ctx`, writing the record after each one that took. */
+/** Make the changes (`place`, `lift`, `forget`) to what is `held` through `ctx`, writing the record after each one, a refused hold included. */
 async function apply(ctx: PoolContext, { place, lift, forget }: HoldChanges, held: Holds): Promise<void> {
   let holds = forget.reduce(without, held);
   if (forget.length > 0) writeHolds(ctx.settings.stateDir, holds);

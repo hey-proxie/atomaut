@@ -18,6 +18,9 @@ export const { armedQueryArgs, armedFromApi, armedReason, ejectionQueryArgs, que
 
 const readQueueEjection = delegate("readQueueEjection");
 
+type Ask = { number: string | number; repo: string; run?: (ghArgs: string[]) => string };
+type Refusal = { kind: "ejected" | "held" | "cannot-ask"; why: string };
+
 /**
  * #3487: THE ONE PLACE THE ARMING PATHS ASK "WAS THIS PR EJECTED, AND IS ITS HEAD UNMOVED?" -- `arm-pr` and the `auto-arm-sweep` both call it, so neither can queue what the other refuses. The code host's
  * `readQueueEjection` decides, this only asks it.
@@ -32,9 +35,6 @@ const readQueueEjection = delegate("readQueueEjection");
  *
  * `run` is the caller's own executor while the caller has not moved (the sweep's, the gate's), or absent: the code host runs it.
  */
-type Ask = { number: string | number; repo: string; run?: (ghArgs: string[]) => string };
-type Refusal = { kind: "ejected" | "held" | "cannot-ask"; why: string };
-
 export function ejectionVerdict(ask: Ask): { kind: "clear" } | Refusal {
   const read = readEjectionOr(ask);
   if ("kind" in read) return read;

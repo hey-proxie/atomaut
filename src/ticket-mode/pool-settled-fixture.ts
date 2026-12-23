@@ -26,6 +26,7 @@ export async function readsSettled(): Promise<void> {
 
 const WOKEN_PASS_TURNS = 50;
 
+/** Lets the pass a queued round wakes, which `watchFeedback` does not wait for, finish: it records the round's merge hold in the state folder the test then removes (HEY-305). */
 export async function wokenPassFinished(): Promise<void> {
   for (let turn = 0; turn < WOKEN_PASS_TURNS; turn += 1) await new Promise((resolve) => setImmediate(resolve));
 }
