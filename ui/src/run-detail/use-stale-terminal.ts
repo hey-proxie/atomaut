@@ -30,19 +30,30 @@ export function useQueueReadAt(read: object, queue: QueueView): number {
  * @param readAt when the queue was read, in milliseconds
  */
 export function useFollowTerminal({ client, connection, config }: ActionInputs, entry: RunEntry, readAt: number): (event: MouseEvent) => void {
-  return (event) => {
-    const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-    if (!plain || Date.now() - readAt <= POLL_MS) return;
-    const tab = window.open("", terminalTab(entry));
-    if (tab === null) return;
-    event.preventDefault();
-    const look = lookAtRun(client, config?.terminal ?? null, entry.ticket.key);
-    if (isBlank(tab)) {
-      openTerminalWhenReady(tab, connection, look);
-      return;
-    }
-    void look().then(({ link }) => {
-      if (link !== null && connection !== null && safeHref(link) !== "") tab.location.href = terminalOpenHref(connection, link);
-    });
-  };
+  return (event) => followTerminalClick(event, { client, connection, config, entry, readAt });
+}
+
+type FollowInputs = Omit<ActionInputs, "refresh"> & Readonly<{ entry: RunEntry; readAt: number }>;
+
+function followTerminalClick(event: MouseEvent, { client, connection, config, entry, readAt }: FollowInputs) {
+  if (!opensTabItself(event, readAt)) return;
+  const tab = window.open("", terminalTab(entry));
+  if (tab === null) return;
+  event.preventDefault();
+  const look = lookAtRun(client, config?.terminal ?? null, entry.ticket.key);
+  if (openWhenBlank(tab, connection, look)) return;
+  void look().then(({ link }) => {
+    if (link !== null && connection !== null && safeHref(link) !== "") tab.location.href = terminalOpenHref(connection, link);
+  });
+}
+
+function opensTabItself(event: MouseEvent, readAt: number): boolean {
+  const plain = event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+  return plain && Date.now() - readAt > POLL_MS;
+}
+
+function openWhenBlank(tab: Window, connection: ActionInputs["connection"], look: ReturnType<typeof lookAtRun>): boolean {
+  if (!isBlank(tab)) return false;
+  openTerminalWhenReady(tab, connection, look);
+  return true;
 }

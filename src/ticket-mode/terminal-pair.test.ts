@@ -16,6 +16,13 @@ import { mintTerminalCode, pluginToken, runOfTerminalLink, terminalRunOf, type M
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 const START = "http://127.0.0.1:7318/api/devices/pair/start";
 
+async function assertNoCodeMinted(answer: Parameters<typeof terminal>[0]): Promise<void> {
+  const world = deps({}, { request: terminal(answer).request });
+  const minted = await mintTerminalCode(machine(), 7318, world.mint);
+  assert.equal(minted.code, null, JSON.stringify(answer));
+  assert.match(minted.note ?? "", /worker terminal/);
+}
+
 /** Settings with `terminal` on this machine's loopback, or none, and a state directory of their own. */
 function machine(terminal: string | null = TERMINAL): TicketSettings {
   return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-terminal-pair-"), tickets: terminal === null ? {} : { terminal } });
@@ -74,10 +81,7 @@ test("pluginToken reads the token as the plugin does, and an empty one is no tok
 
 test("a terminal that refuses the request, answers something else, or names no six-digit code gives a note and no code", async () => {
   for (const answer of [{ status: 401, body: "{}" }, { status: 403, body: "{}" }, { body: "<html>not json</html>" }, { body: JSON.stringify({ code: "12 34 56" }) }, { body: JSON.stringify({ expires_at: "x" }) }]) {
-    const world = deps({}, { request: terminal(answer).request });
-    const minted = await mintTerminalCode(machine(), 7318, world.mint);
-    assert.equal(minted.code, null, JSON.stringify(answer));
-    assert.match(minted.note ?? "", /worker terminal/);
+    await assertNoCodeMinted(answer);
   }
 });
 

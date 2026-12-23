@@ -51,7 +51,11 @@ const signed = (value: number): string => `${value >= 0 ? "+" : ""}${withCommas(
  */
 export function barText(off: StoredRun, on: StoredRun, round: RoundCost): { text: string; met: boolean } {
   const bar = preReviewBar(off, on, round);
-  const lines = [
+  return { text: `${barLines({ off, on, round, bar }).join("\n")}\n`, met: bar.met };
+}
+
+function barLines({ off, on, round, bar }: { off: StoredRun; on: StoredRun; round: RoundCost; bar: Bar }): string[] {
+  return [
     `pre-PR review bar (${PRE_REVIEW_KEY}), ${on.set} at ${on.sha.slice(0, 7)}: off → on (${on.model}, effort ${on.effort})`,
     ...[off, on].filter(({ stopped }) => stopped !== null).map(({ key, stopped }) => `the ${key?.on === true ? "on" : "off"} run was stopped by the token cap after ${stopped?.ran} of ${stopped?.of} tickets: the bar is over the tickets both ran`),
     "", ...ticketRows(pairsOf(off, on)), "",
@@ -60,7 +64,6 @@ export function barText(off: StoredRun, on: StoredRun, round: RoundCost): { text
     tokensLine(bar),
     bar.met ? `BAR MET: ${PRE_REVIEW_KEY} turns on by default` : `BAR MISSED: ${PRE_REVIEW_KEY} stays off`,
   ];
-  return { text: `${lines.join("\n")}\n`, met: bar.met };
 }
 
 /**
@@ -121,9 +124,16 @@ function pairsOf(off: StoredRun, on: StoredRun): Pair[] {
  * @param round what a feedback round costs
  */
 export function preReviewBar(off: StoredRun, on: StoredRun, round: RoundCost): Bar {
+  refuseIfNotComparable(off, on);
+  return barOver(pairsOf(off, on), round);
+}
+
+function refuseIfNotComparable(off: StoredRun, on: StoredRun): void {
   const refused = refusal(off, on);
   if (refused !== null) throw new Error(refused);
-  const pairs = pairsOf(off, on);
+}
+
+function barOver(pairs: readonly Pair[], round: RoundCost): Bar {
   const convincedOff = pairs.filter((pair) => convinced(pair.off)).length;
   const convincedOn = pairs.filter((pair) => convinced(pair.on)).length;
   const roundsSaved = Math.max(0, convincedOn - convincedOff);

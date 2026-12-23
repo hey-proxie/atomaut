@@ -45,17 +45,31 @@ export function RunHeader({ entry, queue, board, now, controls }: Readonly<{ ent
   return (
     <div className="detail-head">
       <div className="run-head-icon"><RunIcon board={drawn} name={drawn === board ? undefined : statusWordOf(entry, queue)} /></div>
-      <div className="run-head-title">
-        <h1 className="run-title-text">{entry.ticket.title ? entry.ticket.title : entry.ticket.key}</h1>
-        <div className="run-head-line">
-          <span className={`run-head-status ${STATUS_WORD_TONE[drawn]}`}>{statusWordOf(entry, queue)}</span>
-          <span aria-hidden="true">·</span>
-          <span>{timing}</span>
-          <span aria-hidden="true">·</span>
-          <span>{started}</span>
-        </div>
-      </div>
+      {headTitleOf({ entry, queue, drawn, timing, started })}
       <Buttons {...controls} />
+    </div>
+  );
+}
+
+type HeadTitleInputs = Readonly<{ entry: RunEntry; queue: QueueView; drawn: RunBoard; timing: string; started: string }>;
+
+function headTitleOf({ entry, queue, drawn, timing, started }: HeadTitleInputs) {
+  return (
+    <div className="run-head-title">
+      <h1 className="run-title-text">{entry.ticket.title ? entry.ticket.title : entry.ticket.key}</h1>
+      {statusLineOf({ entry, queue, drawn, timing, started })}
+    </div>
+  );
+}
+
+function statusLineOf({ entry, queue, drawn, timing, started }: HeadTitleInputs) {
+  return (
+    <div className="run-head-line">
+      <span className={`run-head-status ${STATUS_WORD_TONE[drawn]}`}>{statusWordOf(entry, queue)}</span>
+      <span aria-hidden="true">·</span>
+      <span>{timing}</span>
+      <span aria-hidden="true">·</span>
+      <span>{started}</span>
     </div>
   );
 }
@@ -76,18 +90,27 @@ function Buttons({ actions, terminalHref, followTerminal, busy, disabled, onPres
   return (
     <div className="run-buttons">
       {publish === null ? null : <PublishButton control={publish} held={held} />}
-      {terminalHref === null ? null : (
-        <a className="ghost run-button" href={terminalHref} target="_blank" rel="noreferrer" title={TERMINAL_TITLE} onClick={followTerminal}>
-          <ActionIcon verb="talk" />
-          Talk to it
-        </a>
-      )}
-      {actions.map(({ verb, label, title, tone }) => (
-        <button key={verb} type="button" className={`ghost run-button run-button-${tone}`} title={title} disabled={held} onClick={() => onPress(verb)}>
-          {label}
-        </button>
-      ))}
+      {talkLinkOf(terminalHref, followTerminal)}
+      {actions.map((action) => actionButtonOf(action, { held, onPress }))}
     </div>
+  );
+}
+
+function talkLinkOf(terminalHref: string | null, followTerminal: (event: MouseEvent) => void) {
+  if (terminalHref === null) return null;
+  return (
+    <a className="ghost run-button" href={terminalHref} target="_blank" rel="noreferrer" title={TERMINAL_TITLE} onClick={followTerminal}>
+      <ActionIcon verb="talk" />
+      Talk to it
+    </a>
+  );
+}
+
+function actionButtonOf({ verb, label, title, tone }: HeaderAction, { held, onPress }: Readonly<{ held: boolean; onPress: (verb: RunAction) => void }>) {
+  return (
+    <button key={verb} type="button" className={`ghost run-button run-button-${tone}`} title={title} disabled={held} onClick={() => onPress(verb)}>
+      {label}
+    </button>
   );
 }
 

@@ -32,10 +32,14 @@ export function lessonsFetch(stateDir: string, { on = true, stand = { connection
     const [, path] = /(\/api\/lessons(?:\/[a-z]+)?)$/.exec(url) ?? [];
     if (path === undefined) return shell(input, init);
     shell.paths.push(url);
-    const method = init?.method ?? "GET";
-    const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {};
-    const [status, answer] = fails === undefined ? lessonsRoute({ stateDir, on }, method, path, body) ?? [404, { error: `no route ${method} ${path}` }] : [fails.status, { error: fails.error }];
+    const [status, answer] = lessonsAnswer({ stateDir, on, fails }, path, init);
     return new Response(JSON.stringify(answer), { status, headers: { "Content-Type": "application/json" } });
   };
   return Object.assign(serve as Fetch, { paths: shell.paths });
+}
+
+function lessonsAnswer({ stateDir, on, fails }: Readonly<{ stateDir: string; on: boolean; fails?: Failure }>, path: string, init: RequestInit | undefined): [number, unknown] {
+  const method = init?.method ?? "GET";
+  const body = typeof init?.body === "string" ? JSON.parse(init.body) as Record<string, unknown> : {};
+  return fails === undefined ? lessonsRoute({ stateDir, on }, method, path, body) ?? [404, { error: `no route ${method} ${path}` }] : [fails.status, { error: fails.error }];
 }

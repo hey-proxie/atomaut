@@ -22,6 +22,23 @@ const WITHOUT_OPEN_CHECK = `${COMPLETE.split("## Open-check")[0]}${LINE}\n`;
  */
 const tickRow = (number: number, more: Record<string, any> = {}) => ({ number, title: `row ${number}`, labels: [{ name: "backlog" }], body: COMPLETE, blockedBy: { nodes: [{ number: 1, state: "CLOSED" }] }, ...more });
 
+function assertLabelStopsOnBothReads(label: string) {
+  const seen = tick({ rows: [tickRow(10, { labels: [{ name: "backlog" }, { name: label }] })] });
+  assert.deepEqual(seen.result.promoted, [], `${label} on the tick's read`);
+  assert.ok(!seen.calls.includes("promote 10"), label);
+  const added = tick({ rows: [tickRow(10)], live: { 10: { labels: ["backlog", label] } } });
+  assert.deepEqual(added.result.promoted, [], `${label} added since`);
+  assert.ok(!added.calls.includes("promote 10"), label);
+  assert.match(added.result.kept[0].reason, new RegExp(label));
+}
+
+function assertNotStartableLabelStops(label: string) {
+  const { result, calls, asked } = tick({ rows: [tickRow(10, { labels: [{ name: "backlog" }, { name: label }] })] });
+  assert.deepEqual(result.promoted, [], label);
+  assert.ok(!calls.includes("promote 10"), label);
+  assert.deepEqual(asked, ["row-10"], `${label}: the order that names what hides it still fires`);
+}
+
 /**
  * The tick's two steps in the tick's order: promote what is declared, then ask the order cause about whatever is left.
  * @param setup the open rows the tick read, and the answers of the fake GitHub built from them
@@ -148,24 +165,11 @@ test("a `Not-before:` still in the future is not promoted, whether the tick saw 
 });
 
 test("`parked`, `needs:chairman` and an `answer:` label stop it, on the tick's read and on the fresh one", () => {
-  for (const label of ["parked", "needs:chairman", "answer:ceo"]) {
-    const seen = tick({ rows: [tickRow(10, { labels: [{ name: "backlog" }, { name: label }] })] });
-    assert.deepEqual(seen.result.promoted, [], `${label} on the tick's read`);
-    assert.ok(!seen.calls.includes("promote 10"), label);
-    const added = tick({ rows: [tickRow(10)], live: { 10: { labels: ["backlog", label] } } });
-    assert.deepEqual(added.result.promoted, [], `${label} added since`);
-    assert.ok(!added.calls.includes("promote 10"), label);
-    assert.match(added.result.kept[0].reason, new RegExp(label));
-  }
+  for (const label of ["parked", "needs:chairman", "answer:ceo"]) assertLabelStopsOnBothReads(label);
 });
 
 test("a label that means not startable or not pickable stops it", () => {
-  for (const label of ["blocked", "epic", "fleet-gated", "disputed", "awaiting-merge"]) {
-    const { result, calls, asked } = tick({ rows: [tickRow(10, { labels: [{ name: "backlog" }, { name: label }] })] });
-    assert.deepEqual(result.promoted, [], label);
-    assert.ok(!calls.includes("promote 10"), label);
-    assert.deepEqual(asked, ["row-10"], `${label}: the order that names what hides it still fires`);
-  }
+  for (const label of ["blocked", "epic", "fleet-gated", "disputed", "awaiting-merge"]) assertNotStartableLabelStops(label);
 });
 
 test("a merged PR that already names the row stops it (#2905's shape: closed edges and nothing left to build)", () => {

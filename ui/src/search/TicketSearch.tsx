@@ -39,6 +39,10 @@ export function TicketSearch({ page }: Readonly<{ page: Page }>) {
   const show = useCallback(() => setOpen(true), []);
   useShortcut(searchable ? show : null);
   if (!searchable) return null;
+  return searchControls({ page, open, show, close: () => setOpen(false) });
+}
+
+function searchControls({ page, open, show, close }: SearchControls) {
   return (
     <>
       <button type="button" className="search-button" aria-haspopup="dialog" aria-label="Search tickets" aria-keyshortcuts="Control+K Meta+K" onClick={show}>
@@ -46,10 +50,12 @@ export function TicketSearch({ page }: Readonly<{ page: Page }>) {
         <span className="search-button-label">Search tickets</span>
         <kbd className="search-button-key">{onApple() ? "⌘K" : "Ctrl+K"}</kbd>
       </button>
-      {open ? createPortal(<SearchPalette page={page} onClose={() => setOpen(false)} />, document.body) : null}
+      {open ? createPortal(<SearchPalette page={page} onClose={close} />, document.body) : null}
     </>
   );
 }
+
+type SearchControls = { page: Page; open: boolean; show: () => void; close: () => void };
 
 /**
  * Ctrl+K, or ⌘K, anywhere on the page calls `open`; nothing does while `open` is null.

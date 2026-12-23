@@ -89,8 +89,7 @@ test("(1) the #436 fixture is ordered to worker-4371 by the BRANCH NUMBER alone"
 });
 
 test("(1) NEGATIVE: a branch number naming a row nobody holds is owner-gone to product-manager (#5201); no rows read keeps the fallback order to ceo", () => {
-  for (const rows of [[row(4371, "in-progress")], [row(4371, "session:worker-4371")], [claimed(9999, "worker-9999")]]) {
-    const { orders } = failingOrders([pr436({ body: "" })], rows);
+  for (const { orders } of [[row(4371, "in-progress")], [row(4371, "session:worker-4371")], [claimed(9999, "worker-9999")]].map((rows) => failingOrders([pr436({ body: "" })], rows))) {
     assert.equal(orders[0].session, "product-manager");
     assert.doesNotMatch(orders[0].prompt, /NOBODY COULD BE NAMED/);
   }

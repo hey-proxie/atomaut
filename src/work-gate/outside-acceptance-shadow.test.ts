@@ -39,6 +39,19 @@ const shadowRun = (prs: any[], { kind = "fail", switches, unarmed = [1], env = {
   return { gated, asked, said };
 };
 
+function assertSilentAsBare(switches: Record<string, unknown>, bareGated: ReturnType<typeof shadowRun>["gated"]) {
+  const run = shadowRun([agentPr()], { switches });
+  assert.deepEqual(run.said, [], JSON.stringify(switches));
+  assert.deepEqual(run.asked, [], JSON.stringify(switches));
+  assert.deepEqual(run.gated, bareGated, JSON.stringify(switches));
+}
+
+function assertNoAcceptanceCallWhenOff(switches: Record<string, unknown>) {
+  let calls = 0;
+  assert.deepEqual(shadowAcceptanceVerdict(agentPr(), { switches, verdictOf: () => { calls++; return verdict("pass"); }, byDeclaredIdentity: () => true, baseRepo: BASE, checkout: () => "", }), { on: false });
+  assert.equal(calls, 0, JSON.stringify(switches));
+}
+
 test("(1579 i) the flag is `outside.acceptance`, and only a literal true turns it on: absent, false and every other value are off", () => {
   assert.equal(OUTSIDE_ACCEPTANCE_FLAG, "outside.acceptance");
   assert.equal(outsideAcceptanceOn({ "outside.acceptance": true }), true, "POSITIVE CONTROL");
@@ -50,12 +63,7 @@ test("(1579 ii) flag absent or false: the gate logs nothing, asks no verdict, an
   assert.deepEqual(bare.said, [], "nothing logged");
   assert.deepEqual(bare.asked, [], "the acceptance verdict was never asked for");
   assert.deepEqual(bare.gated, { armable: [1], withheld: [] });
-  for (const switches of OFF) {
-    const run = shadowRun([agentPr()], { switches });
-    assert.deepEqual(run.said, [], JSON.stringify(switches));
-    assert.deepEqual(run.asked, [], JSON.stringify(switches));
-    assert.deepEqual(run.gated, bare.gated, JSON.stringify(switches));
-  }
+  for (const switches of OFF) assertSilentAsBare(switches, bare.gated);
 });
 
 test("(1579 iii) flag on, gate off: the eligible pull request is logged as a SHADOW line beside the job's verdict, the verdict is asked for once, and it arms as without the flag", () => {
@@ -100,11 +108,7 @@ test("(1579 vi) the job's newest run is the one read: an older red run of `accep
 });
 
 test("(1579 vii) the shadow does not depend on the gate's own call: `shadowAcceptanceVerdict` with a `verdictOf` seam asks it only when the flag is on", () => {
-  for (const switches of OFF) {
-    let calls = 0;
-    assert.deepEqual(shadowAcceptanceVerdict(agentPr(), { switches, verdictOf: () => { calls++; return verdict("pass"); }, byDeclaredIdentity: () => true, baseRepo: BASE, checkout: () => "", }), { on: false });
-    assert.equal(calls, 0, JSON.stringify(switches));
-  }
+  for (const switches of OFF) assertNoAcceptanceCallWhenOff(switches);
   let calls = 0;
   const shadow = shadowAcceptanceVerdict(agentPr(), { switches: ON, job: "pass", verdictOf: () => { calls++; return verdict("pass"); }, byDeclaredIdentity: () => true, baseRepo: BASE, checkout: () => "" });
   assert.equal(calls, 1, "POSITIVE CONTROL: on, asked once");

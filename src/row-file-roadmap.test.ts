@@ -31,19 +31,29 @@ const EPIC = "a11ign/a11ign#4437";
 const ROW = "a11ign/a11ign#900";
 
 function file(argv: string[], board = fakeBoard()) {
+  const captured = withCapturedOutput(() => createIssue(["--title", "a row", "--body", BODY, "--session=worker-516", "--milestone", "CI reset", ...argv], board.deps as never));
+  return { code: captured.value, ...board, log: { spawned: board.spawned, stdout: captured.stdout, stderr: captured.stderr } };
+}
+
+function withCapturedOutput<T>(run: () => T): { value: T; stdout: string; stderr: string; } {
+  const captured = { stdout: "", stderr: "" };
+  const restore = redirectOutput({ stdout: (chunk) => { captured.stdout += chunk; }, stderr: (chunk) => { captured.stderr += chunk; } });
+  try {
+    return { value: run(), ...captured };
+  } finally {
+    restore();
+  }
+}
+
+function redirectOutput(writes: { stdout: (chunk: string) => void; stderr: (chunk: string) => void; }): () => void {
   const stdout = process.stdout.write.bind(process.stdout);
   const stderr = process.stderr.write.bind(process.stderr);
-  let out = "";
-  let err = "";
-  process.stdout.write = ((chunk: string) => { out += chunk; return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: string) => { err += chunk; return true; }) as typeof process.stderr.write;
-  try {
-    const code = createIssue(["--title", "a row", "--body", BODY, "--session=worker-516", "--milestone", "CI reset", ...argv], board.deps as never);
-    return { code, ...board, log: { spawned: board.spawned, stdout: out, stderr: err } };
-  } finally {
+  process.stdout.write = ((chunk: string) => { writes.stdout(chunk); return true; }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string) => { writes.stderr(chunk); return true; }) as typeof process.stderr.write;
+  return () => {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
-  }
+  };
 }
 
 /**

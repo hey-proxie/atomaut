@@ -208,23 +208,35 @@ test("a batch that fails, or a reader that throws on the rehearsal, falls back t
   assert.match(notes[1], /threw on the rehearsal's empty answers.*empty is not allowed/);
 });
 
-test("`runBatch` starts its calls together, answers in order, aims by GH_REPO, and reports a failure with its status and stderr", () => {
+function forgetActivationInFreshDir() {
   forgetActivation();
-  const dir = mkdtempSync(join(tmpdir(), "batch-"));
+  return mkdtempSync(join(tmpdir(), "batch-"));
+}
+
+function writeBatchStub(dir: string) {
+  const log = join(dir, "log");
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "start $1" >> ${log}\nsleep 0.5\necho "end $1" >> ${log}\n`
+    + `if [ "$1" = bad ]; then echo "boom" >&2; exit 3; fi\necho "$1:\${GH_REPO:-none}"\n`);
+  chmodSync(join(dir, "gh"), 0o755);
+}
+
+function assertBatchRunsTogether(dir: string) {
+  const calls: Call[] = [{ args: ["one"], repo: "o/a" }, { args: ["bad"], repo: undefined }, { args: ["three"], repo: "o/c" }, { args: ["four"], repo: undefined }];
+  const answers = runBatch(calls, { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "" });
+  assert.deepEqual(answers.map((answer) => ("failed" in answer ? "failed" : answer.stdout)), ["one:o/a\n", "failed", "three:o/c\n", "four:none\n"]);
+  const failed = answers[1] as Extract<Answer, { failed: true }>;
+  assert.equal(failed.status, 3);
+  assert.equal(failed.stderr, "boom\n");
+  const events = readFileSync(join(dir, "log"), "utf8").split("\n").filter(Boolean);
+  assert.equal(events.slice(0, calls.length).every((event) => event.startsWith("start")), true, `all started before any ended: ${events.join(", ")}`);
+  assert.ok(BATCH_MAX_CALLS >= calls.length, "the control: this batch fits in one chunk, so 'together' is not about chunking");
+}
+
+test("`runBatch` starts its calls together, answers in order, aims by GH_REPO, and reports a failure with its status and stderr", () => {
+  const dir = forgetActivationInFreshDir();
   try {
-    const log = join(dir, "log");
-    writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "start $1" >> ${log}\nsleep 0.5\necho "end $1" >> ${log}\n`
-      + `if [ "$1" = bad ]; then echo "boom" >&2; exit 3; fi\necho "$1:\${GH_REPO:-none}"\n`);
-    chmodSync(join(dir, "gh"), 0o755);
-    const calls: Call[] = [{ args: ["one"], repo: "o/a" }, { args: ["bad"], repo: undefined }, { args: ["three"], repo: "o/c" }, { args: ["four"], repo: undefined }];
-    const answers = runBatch(calls, { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "" });
-    assert.deepEqual(answers.map((answer) => ("failed" in answer ? "failed" : answer.stdout)), ["one:o/a\n", "failed", "three:o/c\n", "four:none\n"]);
-    const failed = answers[1] as Extract<Answer, { failed: true }>;
-    assert.equal(failed.status, 3);
-    assert.equal(failed.stderr, "boom\n");
-    const events = readFileSync(log, "utf8").split("\n").filter(Boolean);
-    assert.equal(events.slice(0, calls.length).every((event) => event.startsWith("start")), true, `all started before any ended: ${events.join(", ")}`);
-    assert.ok(BATCH_MAX_CALLS >= calls.length, "the control: this batch fits in one chunk, so 'together' is not about chunking");
+    writeBatchStub(dir);
+    assertBatchRunsTogether(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

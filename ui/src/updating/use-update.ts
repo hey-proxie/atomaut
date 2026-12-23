@@ -19,20 +19,26 @@ export function useUpdate(queue: Pick<PollView<QueueView>, "state" | "data">, re
   const seen = trackAfter(track, { state: queue.state, update: queue.data?.update ?? null, at: Date.now() });
   if (seen !== track) setTrack(seen);
 
-  const since = seen.outage?.since;
+  useSlowAfterOutage(seen.outage?.since, setNow);
+
+  const view = viewOf(seen, now);
+  useBackReload(view.kind, reload);
+  return view;
+}
+
+function useSlowAfterOutage(since: number | undefined, setNow: (now: number) => void): void {
   useEffect(() => {
     if (since === undefined) return undefined;
     const slowIn = since + SLOW_AFTER_MS - Date.now();
     const timer = setTimeout(() => setNow(Math.max(Date.now(), since + SLOW_AFTER_MS)), Math.max(slowIn, 0));
     return () => clearTimeout(timer);
   }, [since]);
+}
 
-  const view = viewOf(seen, now);
-  const isBack = view.kind === "back";
+function useBackReload(kind: UpdateView["kind"], reload: () => void): void {
   useEffect(() => {
-    if (!isBack) return undefined;
+    if (kind !== "back") return undefined;
     const timer = setTimeout(reload, BACK_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [isBack, reload]);
-  return view;
+  }, [kind, reload]);
 }

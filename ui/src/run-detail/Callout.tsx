@@ -30,15 +30,20 @@ function Merge({ board, row }: Readonly<{ board: RunBoard; row: MergeRow }>) {
   const { terminalHref, open, messageHref, note } = row;
   return (
     <div className={board === "ready" ? "callout-merge" : "callout-merge callout-merge-tall"}>
-      {terminalHref === null ? null : (
-        <a className="ghost callout-terminal" href={terminalHref} target="_blank" rel="noreferrer" title={PUBLISH_TERMINAL_TITLE}>
-          <ActionIcon verb="talk" />
-          Open terminal
-        </a>
-      )}
+      {terminalLinkOf(terminalHref)}
       {open === null ? null : <a className="callout-open" href={open.href} target="_blank" rel="noreferrer">{open.label}</a>}
       {messageHref === null ? null : <a className="ghost callout-message" href={messageHref} target="_blank" rel="noreferrer" title={MESSAGE_TITLE}>Slack message</a>}
       <span className="callout-help">{note}</span>
     </div>
+  );
+}
+
+function terminalLinkOf(terminalHref: string | null) {
+  if (terminalHref === null) return null;
+  return (
+    <a className="ghost callout-terminal" href={terminalHref} target="_blank" rel="noreferrer" title={PUBLISH_TERMINAL_TITLE}>
+      <ActionIcon verb="talk" />
+      Open terminal
+    </a>
   );
 }

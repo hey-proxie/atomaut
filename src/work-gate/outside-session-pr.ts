@@ -38,12 +38,16 @@ const FINDING = /^\s*(?:[-*•]|\d+[.)])\s+/;
 export function sessionPrVerdictWakes(prs: any[], declared: DeclaredIdentities): Set<string> {
   const wakes = new Set<string>();
   for (const pr of classedOutsideSessionPrs(prs, declared)) {
-    const head = String(pr.headRefOid ?? "");
-    if (head === "") continue;
-    const found = verdictAmong(pr, [head]);
-    if (found.verdict === "not-convinced" && onlyNoAcceptanceRun(verdictBodyOf(pr, found.id))) wakes.add(`pr-${subjectRef(pr.repoKey, pr.number)}`);
+    if (wakesOnNoAcceptanceRun(pr)) wakes.add(`pr-${subjectRef(pr.repoKey, pr.number)}`);
   }
   return wakes;
+}
+
+function wakesOnNoAcceptanceRun(pr: ReturnType<typeof classedOutsideSessionPrs>[number]): boolean {
+  const head = String(pr.headRefOid ?? "");
+  if (head === "") return false;
+  const found = verdictAmong(pr, [head]);
+  return found.verdict === "not-convinced" && onlyNoAcceptanceRun(verdictBodyOf(pr, found.id));
 }
 
 /**

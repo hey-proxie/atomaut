@@ -103,7 +103,6 @@ export function selectOf(machine: Machine = {}, runs: readonly RunFields[] = sel
 
 /** The runs the Runs publish board draws: three Ready to merge, one Publishing, one Published, with the running and Completed runs round them. */
 export function selectRuns(): RunFields[] {
-  const posted = readyRun({ key: "A11-27", title: "Re-lay the control plane's two timer units from /root/control and give the patch window A11Y_PVE_KEY (live half of a11ign#5506)", repo: "a11ign/control", number: 5801, startedAgo: 2 * HOUR + 8 * MINUTE, published: { link: MESSAGE, at: POSTED_AT } });
   return [
     planning({ key: "A11-184", title: "herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated", startedAgo: 5 * MINUTE }),
     working({ key: "A11-181", title: "A run's outcome `partial` reopens a ticket whose pull request said Closes", startedAgo: 23 * MINUTE }),
@@ -111,9 +110,13 @@ export function selectRuns(): RunFields[] {
     readyRun({ key: "A11-30", title: "Renovate opens no PROJECT_REF bump on agent-org: read why and fix it, so agent-org#1267 can proceed", repo: "a11ign/agent-org", number: 1838, startedAgo: 31 * MINUTE }),
     readyRun({ key: "A11-29", title: "Verify The weekly token-cost unit misses a CI-health comment that lands after its last Monday start", repo: "a11ign/a11ign", number: 5812, startedAgo: 44 * MINUTE }),
     readyRun({ key: "A11-32", title: "Run the outsider test for real and record it (a11ign#4425 done-when 6)", repo: "a11ign/a11ign", number: 5809, startedAgo: HOUR + 2 * MINUTE }),
-    posted,
+    postedRun(),
     completed({ key: "A11-179", title: "The board shows Ready to merge for a pull request that is unreviewed and has a red required check", startedAgo: HOUR + 28 * MINUTE, tookMinutes: 47 }),
   ];
+}
+
+function postedRun(): RunFields {
+  return readyRun({ key: "A11-27", title: "Re-lay the control plane's two timer units from /root/control and give the patch window A11Y_PVE_KEY (live half of a11ign#5506)", repo: "a11ign/control", number: 5801, startedAgo: 2 * HOUR + 8 * MINUTE, published: { link: MESSAGE, at: POSTED_AT } });
 }
 
 /**

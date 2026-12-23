@@ -79,18 +79,30 @@ function isDue({ facts, below, done }: Pick<RestackStepInput, "facts" | "below" 
  */
 export function restackNote({ url, defaultBranch, below, outcome }: { url: string; defaultBranch: string; below: RestackBelow; outcome: RestackOutcome }): string {
   const lead = `#${numberOf(url)}`;
-  const after = `after #${numberOf(below.url)} merged`;
   switch (outcome.kind) {
     case "updated":
     case "up-to-date":
-      return `${lead}${RESTACKED}${defaultBranch} ${after}`;
+      return `${lead}${RESTACKED}${defaultBranch} ${mergedAfter(below)}`;
     case "conflict":
-      return outcome.round === "round" ? `${lead}${CONFLICTS}${defaultBranch} ${after}: a conflict round resolves it`
-        : outcome.round === "capped" ? `${lead}${CONFLICTS}${defaultBranch} ${after}, and the conflict rounds are used up: Respond to review starts another`
-          : `${lead}${CONFLICTS}${defaultBranch} ${after}, and no conflict round starts on this run`;
+      return withConflictRound(`${lead}${CONFLICTS}${defaultBranch} ${mergedAfter(below)}`, outcome.round);
     case "refused":
-      return `${lead}${COULD_NOT}${defaultBranch} ${after}: ${outcome.reason}; atomaut tries again`;
+      return `${lead}${COULD_NOT}${defaultBranch} ${mergedAfter(below)}: ${outcome.reason}; atomaut tries again`;
   }
+}
+
+function mergedAfter(below: RestackBelow): string {
+  return `after #${numberOf(below.url)} merged`;
+}
+
+/**
+ * The conflict note's start, with what the conflict round earns the run after it.
+ * @param start the note up to the conflict's ending
+ * @param round what a conflict found by the restack earns the run
+ */
+function withConflictRound(start: string, round: ConflictRound): string {
+  return round === "round" ? `${start}: a conflict round resolves it`
+    : round === "capped" ? `${start}, and the conflict rounds are used up: Respond to review starts another`
+      : `${start}, and no conflict round starts on this run`;
 }
 
 /**
