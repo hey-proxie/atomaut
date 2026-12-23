@@ -24,7 +24,8 @@ const FEEDBACK_STATES: ReadonlySet<string> = new Set(["COMMENTED", "CHANGES_REQU
 export async function readFeedbackOf(ctx: Ctx, url: string, self: string): Promise<PullFeedback | null> {
   const read = await ctx.codeHost.readPullFeedback(url, self, ctx.feedbackIgnores, ctx.settings.reviewComments);
   if (read === null || read.feedbackAt === null) return read;
-  const without = await attemptAsync(() => withoutNotices(ctx, url, { ...read, feedbackAt: read.feedbackAt! }));
+  const { feedbackAt } = read;
+  const without = await attemptAsync(() => withoutNotices(ctx, url, { ...read, feedbackAt }));
   return without.ok ? without.value : read;
 }
 

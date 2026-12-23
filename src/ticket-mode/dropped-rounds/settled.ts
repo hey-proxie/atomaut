@@ -15,7 +15,7 @@ import { readEach } from "../pool-reads.ts";
 import { log } from "../pool-state.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { readFeedbackOf } from "../read-feedback.ts";
-import { isWorkersAuthor } from "../reviewer-port.ts";
+import { accountNameOf, isWorkersAuthor } from "../reviewer-port.ts";
 
 type Ctx = Pick<PoolContext, "codeHost" | "feedbackIgnores" | "settings">;
 
@@ -75,11 +75,11 @@ function queuedRound(before: readonly RunEvent[], drop: Drop, named: Readonly<{ 
   if (round === undefined) return null;
   const finishedAt = before.slice(0, queuedIndex).findLast((event) => event.kind === "finished")?.at ?? null;
   const reason = drop.cause === null ? round.reason : drop.reason;
-  return { urls: mergedUrls(before, [...(drop.merged ?? []), ...(drop.unread ?? [])], named.url), cause: named.cause, queuedAt: round.at, reason, finishedAt };
+  return { urls: pullsToJudge(before, [...(drop.merged ?? []), ...(drop.unread ?? [])], named.url), cause: named.cause, queuedAt: round.at, reason, finishedAt };
 }
 
 /** The pull request at `url` that the signal names and every other one of the dropped round to judge: those in `named` by the drop as merged or unread, and those `before` saw merge since the last round was queued. */
-function mergedUrls(before: readonly RunEvent[], named: readonly string[], url: string): readonly string[] {
+function pullsToJudge(before: readonly RunEvent[], named: readonly string[], url: string): readonly string[] {
   const queued = before.findLastIndex((event) => event.kind === "round");
   const seen = before.slice(queued + 1).flatMap((event) => (event.kind === "merged" ? [event.url] : []));
   return [...new Set([url, ...named, ...seen])];
@@ -98,14 +98,13 @@ async function isSettledOn(ctx: Ctx, dropped: Dropped, self: string): Promise<bo
 
 /** Whether a login is the board's own (`self`), one of the `reviewers` or the workers' App's, however GitHub spells an App's. */
 function ownAccounts(self: string, reviewers: readonly string[]): (login: string) => boolean {
-  const own = new Set([self, ...reviewers].map(accountOf));
-  return (login) => own.has(accountOf(login)) || isWorkersAuthor(login);
+  const own = new Set([self, ...reviewers].map(accountNameOf));
+  return (login) => own.has(accountNameOf(login)) || isWorkersAuthor(login);
 }
 
-const accountOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
-
+/** The newest review on the head of `record` that rules on it, by any account but `self`. */
 function verdictOnHead(record: PullRecord, self: string): Verdict {
-  return record.reviews.filter((review) => review.commit === record.head && RULINGS.has(review.state) && accountOf(review.author) !== accountOf(self))
+  return record.reviews.filter((review) => review.commit === record.head && RULINGS.has(review.state) && accountNameOf(review.author) !== accountNameOf(self))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1);
 }
 
