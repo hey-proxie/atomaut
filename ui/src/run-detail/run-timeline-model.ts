@@ -100,6 +100,12 @@ function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, 
   return queuedRow(event, ago, note) ?? verdictRow(event, ago, note) ?? personRow(event, ago) ?? stateRow(event, ago, note) ?? processRow(event, ago) ?? endedRow(event, ago) ?? scopedRow(event, { now, startedAt, newest, going, canceled, planned });
 }
 
+/** Why the board queued a run, by the reason of its event; a reason this page does not know says only that the board did. */
+const BOARD_QUEUED_WORDS: Readonly<Record<string, string>> = { "idle-fill": "Queued by the board to fill an idle slot", unblocked: "Queued by the board: its blockers are done", operator: "Queued by the operator run" };
+
+/** The words of a run the board queued for `reason`. PURE. */
+const boardQueuedWords = (reason: string | undefined): string => BOARD_QUEUED_WORDS[reason ?? ""] ?? "Queued by the board";
+
 /**
  * The rows of what a run is given and goes through: the queue, the plan, the rounds, the dropped round and the push check. PURE.
  * @param event the event to word
@@ -109,7 +115,7 @@ function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, 
  */
 function queuedRow(event: TimelineEvent, ago: string, note: string | null): TimelineRow | null {
   switch (event.kind) {
-    case "queued": return { text: event.by === "board" ? "Queued by the board to fill an idle slot" : "Queued", when: joined(ago, choiceOf(event.model, event.effort, event.planFirst ? "plan first" : null), note), tone: "grey" };
+    case "queued": return { text: event.by === "board" ? boardQueuedWords(event.reason) : "Queued", when: joined(ago, choiceOf(event.model, event.effort, event.planFirst ? "plan first" : null), note), tone: "grey" };
     case "planned": return { text: "Plan written", when: joined(ago, note), tone: "grey" };
     case "round": return { text: ROUND_WORDS[event.cause], when: joined(ago, event.reason, note), tone: "amber" };
     case "round-dropped": return event.cause === "decisions"

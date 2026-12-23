@@ -25,6 +25,7 @@ import { boardKeyPath } from "../board-key.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";
 import { isFiled, withFiled } from "./ledger.ts";
@@ -83,6 +84,7 @@ async function drain(state: PassState): Promise<void> {
   const waiting = await fileInOrder(state, groupsOf(await gatherPending(state)));
   for (const held of await compareHeld(state, waiting)) holdGroup(state, held);
   await settleMerged(state);
+  await retireParked(state);
 }
 
 /**
@@ -105,6 +107,18 @@ async function settleMember(state: PassState, member: string, into: string): Pro
   const run = runOf(member);
   if (run === null) state.record((ledger) => withFiled(ledger, member, { key, now: state.at, counted: false }));
   else await relate(state, { id: member, runKey: run }, key);
+}
+
+/**
+ * Take out of its chain's line each parked ticket that has been on the board or has ended.
+ * @param state the pass
+ */
+async function retireParked(state: PassState): Promise<void> {
+  const { entries, runLog } = state.ctx.store.get();
+  const { source } = state.ctx;
+  const onBoard = new Set([...entries.map(({ ticket }) => ticket.key), ...Object.keys(runLog ?? {})]);
+  const next = await retired({ ledger: state.ledger, onBoard, now: state.at, ...(source.stateTypes === undefined ? {} : { stateTypes: (keys) => source.stateTypes!(keys) }) });
+  state.record(() => next);
 }
 
 /**

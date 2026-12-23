@@ -115,6 +115,7 @@ import { afterMergeRoute } from "./after-merge/route.ts";
 import { sessionAnswerRoute } from "./session-answers.ts";
 import { sessionAsksRoute } from "./session-asks.ts";
 import { boardSignalsRoute } from "./board-signals/route.ts";
+import { findingKeys, parkedKeys } from "./board-filing/descent/chains.ts";
 import { filingsRoute } from "./board-filing/route.ts";
 import { noteFiled, noteQueued, noteRefused } from "./tracker-upkeep/sweep.ts";
 import { filingRoom } from "./tracker-upkeep/filing-room.ts";
@@ -218,7 +219,7 @@ type Board = ReadBoard & Readonly<{
   pool: NonNullable<BoardDeps["pool"]>;
   now: () => number;
   wake: () => void;
-  queueTickets: (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean; again?: boolean; keepExisting?: boolean }) => readonly QueuedChoice[];
+  queueTickets: (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean; again?: boolean; keepExisting?: boolean; origin?: QueuedOrigin }) => readonly QueuedChoice[];
   plugins: PluginsApi;
   readiness: Readiness;
 }>;
@@ -546,7 +547,7 @@ export function createBoard(deps: BoardDeps) {
     const queue = store.get();
     const queued = again ? queueOnChoice(queue, { tickets, choice, now: now(), planFirst: first, keepExisting }) : { queue: enqueue(queue, tickets, choice, now(), first), choices: [] };
     const added = tickets.filter((ticket) => find(queue, ticket.key) === undefined).map(({ key }) => key);
-    store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, origin));
+    store.set(origin === undefined ? queued.queue : markQueuedBy(queued.queue, added, { ...origin, findings: findingKeys(settings.stateDir) }));
     wake();
     return queued.choices;
   }
@@ -737,7 +738,7 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
     ?? sessionAsksRoute(asks, method, path, query)
     ?? sessionAnswerRoute(asks, method, path, body)
     ?? boardSignalsRoute({ stateDir, now }, method, path)
-    ?? filingsRoute({ stateDir, now }, { method, path, body, query });
+    ?? filingsRoute({ stateDir, now, onBoard: () => keysOnBoard(store.get()) }, { method, path, body, query });
 }
 
 /**
@@ -1272,9 +1273,13 @@ async function queueRoute(board: Board, body: Json): Promise<[number, unknown]> 
   const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
   const taken = await checkedForQueue(board, keys);
   if (taken.refusal !== null) return [taken.refusal.status, { error: taken.refusal.error }];
-  const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true });
+  const origin: QueuedOrigin | undefined = body.by === "operator" ? { by: "board", reason: "operator" } : undefined;
+  const choices = queueTickets(taken.tickets, choice, { plan: body.plan === true, again: true, keepExisting: body.keepExisting === true, origin });
   return [200, { ...queueView(board), choices }];
 }
+
+/** The keys that are or have been on the board of `queue`: queued or running now, or with a run log. PURE. */
+const keysOnBoard = (queue: Queue): ReadonlySet<string> => new Set([...queue.entries.map(({ ticket }) => ticket.key), ...Object.keys(queue.runLog ?? {})]);
 
 /**
  * A parent is never queued itself (`queue.ts`'s `refuseParents`): this queues its open sub-issues in its place (A11-76). The parent is read afresh, so a sub-issue finished since the
@@ -1492,7 +1497,7 @@ export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" |
   const { settings, source } = deps;
   const host = deps.poolDeps?.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() }));
   return idleFillSweep({
-    source, store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
+    source, parked: () => parkedKeys(settings.stateDir), store: board.store, queueTickets: board.queueTickets, settings: () => settings.idleFill, ticketLabel: () => trackerLabelOf(settings), clones: () => Object.keys(settings.clones),
     takenStates: settings.takenStates, claimant: () => claimantOf(settings), host, held: () => (board.pool.held?.() ?? null) !== null || board.pool.holdsForPressure?.() === true, now: deps.now ?? Date.now, ledger: fileLedger(settings.stateDir),
     runChoice: () => { const { model, effort } = readChoice(deps.choicePath); return { model, effort }; },
     signals: (signals) => setSignals(settings.stateDir, "idle-fill", signals), log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),

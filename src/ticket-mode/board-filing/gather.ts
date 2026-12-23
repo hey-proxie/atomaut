@@ -11,6 +11,8 @@ import { reposOfEntry } from "../repo-holds/holds.ts";
 import { type MovedRepo, movedRepoOf } from "../repo-holds/owning-board.ts";
 import { ticketDir } from "../ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
+import { isExempt } from "./descent/exempt.ts";
+import { foundByLine } from "./descent/line.ts";
 import { type Candidate, decisionOf, descriptionOf, titleOf } from "./detectors.ts";
 import { type Finding, findingHash, FOUND_FILE, readFindings, writtenAt } from "./found.ts";
 import { happenedWords } from "./happened-step.ts";
@@ -169,7 +171,7 @@ function holdAgain(state: PassState, entry: HeldEntry, act: string): void {
  */
 function findingOf(state: PassState, run: Run, found: Finding): PendingFinding {
   const id = `${FOUND_PREFIX}${run.key}:${findingHash(found.title)}`;
-  return { kind: "finding", id, title: found.title, runKey: run.key, since: sinceOf(state, id, join(run.dir, FOUND_FILE)), released: state.marked.released.has(id), filing: filingOfFinding(run.key, found), ...severityField(found.severity) };
+  return { kind: "finding", id, title: found.title, runKey: run.key, since: sinceOf(state, id, join(run.dir, FOUND_FILE)), released: state.marked.released.has(id), filing: filingOfFinding(run.key, found), exempt: isExempt(found), ...severityField(found.severity) };
 }
 
 /**
@@ -179,7 +181,7 @@ function findingOf(state: PassState, run: Run, found: Finding): PendingFinding {
  */
 function filingOfFinding(runKey: string, found: Finding): Filing {
   const severity = found.severity === undefined ? "" : `Severity: ${found.severity}\n\n`;
-  return { title: found.title, description: `${found.description}\n\n${severity}Found by ${runKey}'s worker outside its ticket's Region.\n`, who: `${runKey}'s worker`, decision: `filed by ${runKey}'s worker: found outside its Region` };
+  return { title: found.title, description: `${found.description}\n\n${severity}${foundByLine(runKey)}\n`, who: `${runKey}'s worker`, decision: `filed by ${runKey}'s worker: found outside its Region` };
 }
 
 /** A finding as its run wrote it, and as the pass would file it. */

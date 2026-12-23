@@ -261,7 +261,7 @@ test("A11-554: a worker's finding is filed with its worker named in the Decision
   assert.deepEqual(board.tracker.relations, [{ key: "FAKE-1", other: "A11-9", kind: "related" }]);
   const ticket = board.tracker.ticketOf("FAKE-1");
   assert.deepEqual(ticket?.labels, [{ name: "Ticket mode", group: null }]);
-  assert.match(ticket?.description ?? "", /Found by A11-9's worker outside its ticket's Region\.\n\n## Decisions \(A11-9's worker, 2026-12-06\)\n\n\* \*\*Decision:\*\* filed by A11-9's worker: found outside its Region\n$/);
+  assert.match(ticket?.description ?? "", /Found by A11-9's worker outside its ticket's Region\.\n\nLine of descent: A11-9\n\n## Decisions \(A11-9's worker, 2026-12-06\)\n\n\* \*\*Decision:\*\* filed by A11-9's worker: found outside its Region\n$/);
   await board.pass();
   board.advance(30 * DAY);
   await board.pass();

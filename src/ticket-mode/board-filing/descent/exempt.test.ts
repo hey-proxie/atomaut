@@ -1,0 +1,29 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the tracker is the fake; nothing is sent
+/** HEY-324: a security or data-loss finding keeps today's way, whatever its descent. */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { loadSignals } from "../../board-signals/store.ts";
+import { loadMarks, saveMarks, withReleased } from "../marks.ts";
+import { loadHeld } from "../held.ts";
+import { findingKeys, parkedKeys } from "./chains.ts";
+import { chainBoard, IN_HEAD, WRONG_NAME, NO_MORE_DECISION } from "./chain.test.support.ts";
+
+const SECURITY = { title: "blankComments lets an injection through a comment", description: "In `src/lib/blank-comments.ts`." };
+const LOSS = { title: "blankComments can corrupt the file it writes back", description: "In `src/lib/blank-comments.ts`." };
+
+test("HEY-324: a third-generation security finding and a data-loss one are filed, not parked, declined or ordered last, and one that names access is held as before", async () => {
+  const made = chainBoard();
+  const [second] = await made.run("HEY-257", [IN_HEAD]);
+  const [third] = await made.run(second, [WRONG_NAME]);
+  made.tracker.seed({ ...made.tracker.ticketOf(third)!, description: `${made.tracker.ticketOf(third)!.description}\n\n${NO_MORE_DECISION}` });
+  const access = { ...SECURITY, title: "blankComments token handling", escalation: "access" };
+  const filed = await made.run(third, [SECURITY, LOSS, access]);
+  assert.equal(filed.length, 2, made.said.join("\n"));
+  assert.deepEqual(filed.map((key) => [made.descentOf(key)?.parked, made.descentOf(key)?.exempt, made.descentOf(key)?.line.length]), [[false, true, 3], [false, true, 3]]);
+  assert.deepEqual(filed.filter((key) => parkedKeys(made.stateDir).has(key) || findingKeys(made.stateDir).has(key)), []);
+  assert.equal(loadSignals(made.stateDir).filter(({ kind }) => kind === "filing-held").length, 1);
+  saveMarks(made.stateDir, withReleased(loadMarks(made.stateDir), loadHeld(made.stateDir)[0].id, made.now()));
+  const [released] = await made.run("HEY-999", []);
+  assert.deepEqual([made.descentOf(released)?.parked, made.descentOf(released)?.exempt], [false, true]);
+});

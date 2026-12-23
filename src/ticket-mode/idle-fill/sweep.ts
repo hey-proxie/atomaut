@@ -26,6 +26,8 @@ const READ_EVERY_MS = 5 * 60 * 1000;
 /** What the sweep needs of the board: the tracker's reads, the queue and its one add, the saved choice, the settings, the host's load, the ledger, the signals file, and who this instance is. */
 export type IdleFillDeps = Readonly<{
   source: Pick<TicketSource, "labelled" | "blockers" | "claims">;
+  /** The findings the filing pass parked (HEY-324), which the fill leaves alone. THROWS when they cannot be read. */
+  parked: () => ReadonlySet<string>;
   store: Readonly<{ get: () => Queue }>;
   /** The board's one queue add: the fill passes the origin that marks each run it adds as the board's. */
   queueTickets: (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean; origin: QueuedOrigin }) => void;
@@ -154,7 +156,8 @@ function queueAll(deps: IdleFillDeps, queuing: Queuing): void {
  */
 async function readyTickets(deps: IdleFillDeps, read: ReadyRead): Promise<Ticket[]> {
   const listed = (await deps.source.labelled?.(read.label)) ?? [];
-  const own = listed.filter((ticket) => notReadyReason(ticket, read.label) === null && find(read.queue, ticket.key) === undefined && !leftToAPerson(read.queue, ticket.key));
+  const parked = deps.parked();
+  const own = listed.filter((ticket) => !parked.has(ticket.key) && notReadyReason(ticket, read.label) === null && find(read.queue, ticket.key) === undefined && !leftToAPerson(read.queue, ticket.key));
   const keys = own.map(({ key }) => key);
   const blockers: ReadonlyMap<string, readonly Blocker[]> = deps.source.blockers === undefined || keys.length === 0 ? new Map() : await deps.source.blockers(keys);
   const unblocked = own.filter((ticket) => !(blockers.get(ticket.key) ?? []).some(isOpenBlocker));
