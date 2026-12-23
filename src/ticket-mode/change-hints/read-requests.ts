@@ -101,7 +101,7 @@ function namedBy(held: readonly HeldPull[], hint: ChangeHint): Readonly<{ url: s
  */
 function readMerge(asking: Asking, held: readonly HeldPull[], hint: ChangeHint): void {
   const { url, isHeld } = namedBy(held, hint);
-  if (isHeld && !asking.waiting.ending.has(url)) readEnding(asking, url);
+  if (isHeld && !asking.waiting.ending.has(canonicalPull(url))) readEnding(asking, url);
 }
 
 /**
@@ -120,11 +120,12 @@ function readReopened(asking: Asking, hint: ChangeHint): void {
  */
 function readEnding(asking: Asking, url: string): void {
   const { ending } = asking.waiting;
+  const pull = canonicalPull(url);
   const read = () => saidOnFailure(asking.deps, `how ${url} ended could not be recorded`, () => asking.deps.reads.recordMerge(url));
-  const reading: Promise<void> = (ending.get(url)?.then(read) ?? read()).then(() => {
-    if (ending.get(url) === reading) ending.delete(url);
+  const reading: Promise<void> = (ending.get(pull)?.then(read) ?? read()).then(() => {
+    if (ending.get(pull) === reading) ending.delete(pull);
   });
-  ending.set(url, reading);
+  ending.set(pull, reading);
 }
 
 /**

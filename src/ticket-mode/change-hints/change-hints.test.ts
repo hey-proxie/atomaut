@@ -112,7 +112,7 @@ test("HEY-287: a reopen that arrives while the close is being read is read after
   assert.deepEqual(made.merges, [url(1)]);
   made.finishMerge();
   await settled();
-  assert.equal(made.merges.length, 2);
+  assert.deepEqual(made.merges, [url(1), url(1, "O/R")]);
 });
 
 test("HEY-287: with an old heartbeat the source says so once, the stored delivery still reads, and the poll reads as it does today", async () => {
