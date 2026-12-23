@@ -41,6 +41,7 @@ async function apply(ctx: PoolContext, { place, lift, forget, claim }: HoldChang
 
 /** Place the hold on `url` for the ticket `key` through `ctx`, and record whether the host took it. */
 async function placed(ctx: PoolContext, { url, key }: { url: string; key: string }): Promise<void> {
+  if (await isLetGo(ctx, url)) return lifted(ctx, url);
   const why = await refusalOfAsk(ctx, url, HOLD);
   const refusal = why === null ? {} : { refused: true as const, why };
   amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...(holds[url] === undefined ? {} : withoutKeys(holds[url], "refused", "why")), key, since: ctx.now(), ...refusal } }));
@@ -48,28 +49,44 @@ async function placed(ctx: PoolContext, { url, key }: { url: string; key: string
 }
 
 /**
+ * Whether the hold on `url` was a person's alone and the person, asked through `ctx`, no longer holds it, or cannot be asked: holding it again would take out of the queue what they have just put in.
+ */
+async function isLetGo(ctx: PoolContext, url: string): Promise<boolean> {
+  if (recordedHolds(ctx.settings.stateDir)?.[url]?.forPerson !== true) return false;
+  ctx.codeHost.refreshPull?.(url);
+  const read = await readPersonHold(ctx, url);
+  return read === "unread" || (read !== "untold" && (read.state !== "open" || read.hold === null));
+}
+
+/**
  * Lift the hold on `url` through `ctx`, unless a person holds the pull request now: that is read here, at the last moment, so a person who drafted it while a round ran keeps it held. One that cannot be read is left held, and asked again.
  */
 async function lifted(ctx: PoolContext, url: string): Promise<void> {
+  const before = recordedPersonOf(ctx, url);
   ctx.codeHost.refreshPull?.(url);
   const read = await readPersonHold(ctx, url);
   if (read === "unread") return;
   const hold = read === "untold" || read.state !== "open" ? null : read.hold;
   if (hold !== null) leftToPerson(ctx, url, hold);
-  else await released(ctx, url);
+  else await released(ctx, url, before);
 }
+
+/** The person's hold `ctx` has on record for `url`, as text to compare. */
+const recordedPersonOf = (ctx: PoolContext, url: string): string => JSON.stringify(recordedHolds(ctx.settings.stateDir)?.[url]?.person ?? null);
 
 /** Record that the hold on `url` is now the person's `hold` alone, through `ctx`. */
 function leftToPerson(ctx: PoolContext, url: string, hold: PersonHold): void {
   amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...holds[url], person: hold, forPerson: true } }));
 }
 
-/** Take the hold on `url` off the code host of `ctx`, and off the record once the host has. */
-async function released(ctx: PoolContext, url: string): Promise<void> {
+/** Take the hold on `url` off the code host of `ctx`, and off the record once the host has. A person's hold recorded since `before` was read, while the host was asked, keeps the record, and the label is put back on the next pass. */
+async function released(ctx: PoolContext, url: string, before: string): Promise<void> {
   const key = recordedHolds(ctx.settings.stateDir)?.[url]?.key;
   if ((await refusalOfAsk(ctx, url, RELEASE)) !== null) return;
   log(`${key}: the hold on ${url} is lifted`);
-  amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
+  const since = recordedPersonOf(ctx, url);
+  if (since === "null" || since === before) amendHolds(ctx.settings.stateDir, (holds) => without(holds, url));
+  else amendHolds(ctx.settings.stateDir, (holds) => ({ ...holds, [url]: { ...holds[url], refused: true, forPerson: true } }));
 }
 
 /** Why the code host of `ctx` did not do the `ask` for the pull request at `url`, or null once it has. A refusal is said on the log. */

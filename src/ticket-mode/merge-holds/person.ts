@@ -35,14 +35,12 @@ export async function watchPersonHolds(ctx: PoolContext, finished: readonly Entr
   if (JSON.stringify(after) !== JSON.stringify(before)) amendHolds(ctx.settings.stateDir, () => after);
 }
 
-/** The line a run's card shows of the hold on the pull request at `url`, by the record in `stateDir`, or null when there is nothing to say: who holds it, and that the code host would not hold it. */
+/** The line a run's card shows of the person's hold on the pull request at `url`, by the record in `stateDir`, or null when no person holds it: who does, and that the code host would not hold it. */
 export function holdNoteOf(stateDir: string, url: string): string | null {
   const hold = recordedHolds(stateDir)?.[url];
-  const lines = [
-    ...(hold?.person === undefined ? [] : [personHoldLine(hold.person)]),
-    ...(hold?.why === undefined ? [] : [`could not be held from the queue (${hold.why})`]),
-  ];
-  return lines.length === 0 ? null : lines.join("; ");
+  if (hold?.person === undefined) return null;
+  const line = personHoldLine(hold.person);
+  return hold.why === undefined ? line : `${line}; could not be held from the queue (${hold.why})`;
 }
 
 /** Why the arm bot is not to be asked about the pull request at `url`, by the record in `stateDir`, or null when nothing there says a person holds it. A record that cannot be read refuses. */
@@ -51,6 +49,18 @@ export function askRefusal(stateDir: string, url: string): string | null {
   if (held === null) return "the record of held pull requests cannot be read";
   const person = held[url]?.person;
   return person === undefined ? null : personHoldWords(person);
+}
+
+/**
+ * Why the board is not to push to the pull request at `url`, or null when nobody holds it: a commit of the board's own, once reviewed, would lift the person's hold. It is read through `ctx` here, as the watch does not read every pull request
+ * the board updates. One whose hold cannot be read is not pushed to.
+ */
+export async function updateRefusal(ctx: PoolContext, url: string): Promise<string | null> {
+  ctx.codeHost.refreshPull?.(url);
+  const read = await readPersonHold(ctx, url);
+  if (read === "unread") return "whether a person holds it could not be read";
+  if (read === "untold" || read.hold === null) return null;
+  return personHoldWords(read.hold);
 }
 
 /** Whether a person holds the pull request at `url`, by the record in `stateDir`. */

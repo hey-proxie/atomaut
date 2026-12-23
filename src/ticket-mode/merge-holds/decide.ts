@@ -59,5 +59,6 @@ function unwanted(queue: Queue, url: string, { key, forPerson }: Hold): "lift" |
   if (pullsOf(entry).some((pull) => pull.url === url) && !openPulls(entry).some((pull) => pull.url === url)) return "forget";
   const roundUnanswered = entry.phase !== "finished" || !LIFTING_OUTCOMES.has(entry.outcome?.kind ?? "");
   if (forPerson !== true && roundUnanswered) return "keep";
-  return entry.queueHeads?.[url]?.step === "held" ? "forget" : "lift";
+  const card = entry.queueHeads?.[url];
+  return (card?.holding?.before ?? card)?.step === "held" ? "forget" : "lift";
 }

@@ -1,6 +1,7 @@
 // @ts-check
 // module: the pool's red checks -- which failing checks of a finished run's pull requests the board answers, once for each head: it reruns a red check once before it asks a worker (A11-300), records a pass on rerun as a flake, and briefs a round only on a check that is red again. What to do next is the pure `checkStep` of `pr-state-machine.ts` (A11-437); this module makes the reads, reruns and writes a step names
 
+import { updateRefusal } from "./merge-holds/person.ts";
 import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../ci-log-lines.ts";
 import { rerunOn5xx } from "../ci-rerun-on-5xx.ts";
 import { isRollUpCheck } from "../newest-check-run.ts";
@@ -488,6 +489,13 @@ function cannotUpdate(ctx: PoolContext, read: PullFeedback, mainBranch: string):
 
 /** The update of a branch, as the code host answers it, or a refusal when the host throws, which the contract says it does not. */
 export async function askUpdate(ctx: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
+  const held = await updateRefusal(ctx, url);
+  if (held !== null) return { kind: "refused", reason: held };
+  return updateAnswerOf(ctx, url, head);
+}
+
+/** What the code host of `ctx` answers the update of the pull request at `url`, read at `head`: its refusal when it throws. */
+async function updateAnswerOf(ctx: PoolContext, url: string, head: string): Promise<UpdateBranchResult> {
   try {
     return await ctx.codeHost.updateBranch!(url, head);
   } catch (err) {

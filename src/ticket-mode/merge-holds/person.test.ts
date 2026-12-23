@@ -15,6 +15,7 @@ import { poolFixture } from "../pool-fixture.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { answerQueue } from "../pool-merge-queue.ts";
+import { askUpdate } from "../pool-checks.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { askRefusal, holdNoteOf, watchPersonHolds } from "./person.ts";
 import { mergeHoldsPath, readHolds } from "./store.ts";
@@ -114,6 +115,59 @@ test("HEY-305: a refused hold is on the card with why", async () => {
   board.host.queues.holdRefusal = "HTTP 403";
   await board.pass();
   assert.equal(holdNoteOf(board.stateDir, URL), `${LINE}; could not be held from the queue (HTTP 403)`);
+});
+
+test("HEY-305: a refused round hold alone leaves the queue's removals answered", async () => {
+  const board = world(finished("ready-pr", { phase: "running" }));
+  board.seed([]);
+  board.host.queues.holdRefusal = "HTTP 403";
+  await board.pass();
+  assert.equal(holdNoteOf(board.stateDir, URL), null);
+});
+
+test("HEY-305: a person's hold the host refused is not asked again once the person queues it", async () => {
+  const board = world();
+  board.host.queues.holdRefusal = "HTTP 403";
+  await board.pass();
+  board.host.queues.holdRefusal = null;
+  board.seed([...AT_2328, PERSON_QUEUED]);
+  await sweepMergeHolds(board.ctx);
+  assert.deepEqual(board.host.queues.holds.splice(0).filter(({ on }) => on), [], "it is not asked again");
+  assert.deepEqual(readHolds(board.stateDir), {});
+});
+
+test("HEY-305: a person who drafts it while the label is being lifted keeps the record, and the label goes back", async () => {
+  const board = world(finished("ready-pr", { phase: "running" }));
+  board.seed([]);
+  await board.pass();
+  board.set([finished("reviewed")]);
+  const hold = board.host.holdFromQueue!.bind(board.host);
+  board.host.holdFromQueue = async (url, on) => {
+    board.host.holdFromQueue = hold;
+    board.seed(AT_2328);
+    await watchPersonHolds(board.ctx, [finished("reviewed")]);
+    return hold(url, on);
+  };
+  await sweepMergeHolds(board.ctx);
+  assert.equal(readHolds(board.stateDir)[URL]?.person?.by, "DanBeckDev");
+  assert.deepEqual(await board.pass(), [{ url: URL, on: false }, { url: URL, on: true }]);
+});
+
+test("HEY-305: the label of a pull request removed three times stays when a person held it too and lets go", async () => {
+  const removed = { head: HEAD, step: "held", removals: 3, held: true } as const;
+  const card = { head: HEAD, step: "named", removals: 3, note: LINE, holding: { before: removed } } as const;
+  const board = world(finished("ready-pr", { queueHeads: { [URL]: card } }));
+  await board.pass();
+  board.seed([...AT_2328, PERSON_READIED]);
+  assert.deepEqual(await board.pass(), []);
+});
+
+test("HEY-305: the board asks for no update of a pull request a person holds, or whose hold it cannot read", async () => {
+  const board = world();
+  assert.deepEqual(await askUpdate(board.ctx, URL, HEAD), { kind: "refused", reason: "held by DanBeckDev (taken out of the merge queue at 2026-12-22T23:28:08Z)" });
+  board.host.seedPull(REPO, 2603, { record: null });
+  assert.deepEqual(await askUpdate(board.ctx, URL, HEAD), { kind: "refused", reason: "whether a person holds it could not be read" });
+  assert.deepEqual(board.host.calls.filter((call) => call.startsWith("updateBranch")), []);
 });
 
 test("HEY-305: a merged pull request's hold is dropped, and an unreadable record refuses the arm bot", async () => {
