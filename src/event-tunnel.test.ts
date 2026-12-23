@@ -229,6 +229,7 @@ test("#5197: `host:install` writes and enables both services for the funnel, and
     assert.deepEqual(install(FUNNEL), [RECEIVER_UNIT, UNIT], "POSITIVE CONTROL: the funnel host installs the receiver and the tunnel");
     assert.equal(readFileSync(join(installedDir, UNIT), "utf8"), unitText(UNIT, FUNNEL), "written as the template renders it");
     assert.deepEqual(calls.filter((call) => call[0] === "enable").map((call) => call.join(" ")).sort(), [`enable --now ${RECEIVER_UNIT}`, `enable --now ${UNIT}`], "the SERVICES are enabled: no timer starts either");
+    assert.deepEqual(calls.filter((call) => call.includes(UNIT)).map((call) => call[0]).filter((verb) => !verb.startsWith("is-")), ["reset-failed", "enable"], "a unit that reached its restart limit is forgotten before it is started (HEY-296)");
     // THE REVERT: the one word, and the same install removes both, the tunnel stopped (so its ExecStop runs) before its file goes.
     const [callsBefore, outBefore] = [calls.length, out.length];
     install({ ...FUNNEL, tunnel: "none" });
@@ -262,6 +263,7 @@ async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExpos
 }
 
 test("HEY-296: `up` exits 2, which the unit does not retry, for each setting no retry can mend", async () => {
+  assert.match(unitText(UNIT, FUNNEL), /^RestartPreventExitStatus=2$/m, "systemd does not restart the unit on it");
   assert.equal(await upOn(FUNNEL, createFakeExposure()), 2, "an exposure that serves on loopback only");
   assert.equal(await upOn(undefined, createFakeExposure(NAME)), 2, "no `events` field");
   assert.equal(await upOn({ source: "poll", tunnel: "sideways" }, createFakeExposure(NAME)), 2, "a wrong `events` field");
