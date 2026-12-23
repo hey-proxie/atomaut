@@ -1,19 +1,15 @@
-import { readFileSync } from "node:fs";
-import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../region-paths.ts";
-import { hostConfigPath } from "../../host-config.ts";
-import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { REPO } from "../../project-identity.ts";
-import { homeProjectDeclaration, toolRepoIn } from "../../project-config.ts";
 import { SESSION_PREFIX } from "../../project-vocabulary.ts";
 import { recordEmergencyPriority } from "../../failure-recorders.ts";
-import { readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
-import { writeJsonObject } from "../../claims/claim-stall.ts";
-import { defaultRun, repoNow } from "../reads/read-memo-and-exit.ts";
-import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL, REVIEWER_STATE_DIR, type Yielding,
+import { defaultRun } from "../reads/read-memo-and-exit.ts";
+import { CHAIRMAN_LOGINS, CHAIRMAN_PRIORITY_LABEL, LAUNCH_PLACEHOLDER, MAX_ROW_ORDERS_PER_TICK, PRIORITY_LABEL, type Yielding,
   isChairmanRow, labelsOf, laneOwnerOf, sessionOf } from "../vocabulary.ts";
+import { EMERGENCY_PRIORITY_LABEL, newestLabeller, readEmergencyPriority, removeExpiredEmergencyLabels, type EmergencyIgnored, type EmergencyPriorityOption } from "../emergency-priority-reading.ts";
+
+export { EMERGENCY_PRIORITY_LABEL, EMERGENCY_PRIORITY_OFF, EMERGENCY_SETTER_LOGINS, ORG_BLOCKING_INCIDENT_KEYS, parseEmergencyPriorityOption, readEmergencyPriority, readEmergencyPriorityOption } from "../emergency-priority-reading.ts";
+export type { EmergencyHonoured, EmergencyIgnored, EmergencyPriorityOption, EmergencyReading } from "../emergency-priority-reading.ts";
+export { ENGINEER_STARTS_FILE, PRODUCT_SHARE_FLOOR, PRODUCT_SHARE_WINDOW, SHARE_LINE_FILE, SHARE_LINE_REMINDER_MS, engineerShareReads, offeredByShare, productRegionsOf, productShare, recordEngineerStarts, rowKind } from "../product-share-floor.ts";
 
 /** What the offer hierarchy needs beyond the rows: who the chairman's rows are, whose label was refused, and the milestone ranking. EVERY FIELD IS OPTIONAL: absent is not asked. */
 export type OfferHierarchy = {
@@ -40,111 +36,28 @@ export function readChairmanPriority(rows: any[], run: (args: string[]) => strin
   const chairmanRows = new Set<number>();
   const ignored: { number: number; actor: string | null; }[] = [];
   const unread: number[] = [];
-  rows.filter((candidate) => labelsOf(candidate).includes(CHAIRMAN_PRIORITY_LABEL)).forEach((row) => {
-    const number = Number(row.number);
-    try {
-      const actor = newestLabeller(number, run);
-      if (actor !== null && CHAIRMAN_LOGINS.includes(actor)) chairmanRows.add(number);
-      else ignored.push({ number, actor });
-    } catch (err: any) {
-      unread.push(number);
-      process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(err?.message ?? err).split("\n")[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
-    }
-  });
+  rows.filter((candidate) => labelsOf(candidate).includes(CHAIRMAN_PRIORITY_LABEL)).forEach((row) => recordChairmanRow(Number(row.number), run, { chairmanRows, ignored, unread }));
   for (const { number, actor } of ignored) {
     process.stderr.write(`chairman-priority: IGNORED the \`${CHAIRMAN_PRIORITY_LABEL}\` on #${number}: ${actor === null ? "no event shows who added it" : `${actor} added it, and only ${CHAIRMAN_LOGINS.join(", ")} counts`}\n`);
   }
   return { chairmanRows, ignored, unread };
 }
 
-/**
- * The login that added `label` (`priority:chairman`, or #5032's `priority:emergency`) to the row LAST, or `null` when the history shows no such event.
- * @param number the row whose history is read
- * @param run runs a tracker command and returns its text
- * @param label the label whose newest event is read, `priority:chairman` by default
- */
-function newestLabeller(number: number, run: (args: string[]) => string, label: string = CHAIRMAN_PRIORITY_LABEL): string | null {
-  return codeHostRows().newestLabellerOf({ number, label, run });
+function recordChairmanRow(number: number, run: (args: string[]) => string, { chairmanRows, ignored, unread }: { chairmanRows: Set<number>; ignored: { number: number; actor: string | null; }[]; unread: number[]; }): void {
+  const reading = chairmanLabelOrUnread(number, run);
+  if (reading === null) unread.push(number);
+  else if (reading.actor !== null && CHAIRMAN_LOGINS.includes(reading.actor)) chairmanRows.add(number);
+  else ignored.push({ number, actor: reading.actor });
 }
 
-/**
- * Only the chairman sets priority, except in an emergency where everything is blocked, so this separate label is never confused with `priority:chairman` in the history. `row-claim.ts` does not know it yet, so B4 still holds an emergency row behind a holder of its files.
- */
-export const EMERGENCY_PRIORITY_LABEL = "priority:emergency";
-
-/** The label an incident item carries, as `messaging/sources/readers.ts` lists them (`readFixRow`). */
-const INCIDENT_ITEM_LABEL = "incident";
-
-/**
- * The identities `ceo` writes as: the managers App (a GraphQL node, a REST event and a CLI listing each name it differently) and the leads login. The test is by identity, so `product-manager` and `orchestrator`, which share the managers identity with `ceo`, pass it.
- */
-export const EMERGENCY_SETTER_LOGINS = Object.freeze(["a11ign-managers[bot]", "a11ign-managers", "app/a11ign-managers", "a11ign-ai-leads"]);
-
-/**
- * The `Incident: <key>` keys that block the org, as the tracker carries them (measured 2026-10-11 against the open and closed `incident` items): `incident:trunk-red` (a red `main`, the shared CI
- * failure), `incident:gate-crash` (the gate blind) and `incident:ci-permission` (CI cannot run), which `messaging/sources/incidents.ts` emits; and the two org-health signals the chairman named,
- * a claim-refusal storm and a failed release, which are not `incident:` keys of their own and so are named `incident:<signal>` for the fix row that links them. Not here: `incident:fleet-down`
- * (the lab, not the org's work), `incident:fleet-build-mixed`. `emergencyPriority.incidentKeys` in the host declaration replaces the list.
- */
-export const ORG_BLOCKING_INCIDENT_KEYS = Object.freeze(["incident:trunk-red", "incident:gate-crash", "incident:ci-permission", `incident:${ORG_HEALTH_SIGNALS.CLAIM_REFUSAL_STORM}`, `incident:${ORG_HEALTH_SIGNALS.RELEASE_FAILED}`]);
-
-export type EmergencyPriorityOption = { enabled: boolean; setters: readonly string[]; incidentKeys: readonly string[]; };
-
-export const EMERGENCY_PRIORITY_OFF: Readonly<EmergencyPriorityOption> = Object.freeze({ enabled: false, setters: EMERGENCY_SETTER_LOGINS, incidentKeys: ORG_BLOCKING_INCIDENT_KEYS });
-
-const sayEmergency = (line: string) => process.stderr.write(`emergency-priority: ${line}\n`);
-
-/**
- * The option from the host declaration file. An absent file is OFF quietly; one that cannot be read is OFF and said.
- * @param path the host declaration file, by default the one `hostConfigPath` names
- */
-export function readEmergencyPriorityOption(path: string = hostConfigPath()): EmergencyPriorityOption {
+function chairmanLabelOrUnread(number: number, run: (args: string[]) => string): { actor: string | null; } | null {
   try {
-    return parseEmergencyPriorityOption(readFileSync(path, "utf8"));
+    return { actor: newestLabeller(number, run) };
   } catch (err: any) {
-    if (err?.code !== "ENOENT") sayEmergency(`the host declaration could not be read (${String(err?.message ?? err).split("\n")[0]}); the option is OFF`);
-    return EMERGENCY_PRIORITY_OFF;
+    process.stderr.write(`chairman-priority: could not read the history of #${number} (${String(err?.message ?? err).split("\n")[0]}); its \`${CHAIRMAN_PRIORITY_LABEL}\` is NOT honoured this tick\n`);
+    return null;
   }
 }
-
-/**
- * The option from the host declaration's text. OFF unless `emergencyPriority.enabled` is exactly `true`: an absent block, a block that is not an object, and text that is not JSON all read
- * as off (the last two are said, once a tick, because a typo that silently disables an emergency path is the wrong polarity to hide). `setters` and `incidentKeys` replace the defaults
- * only as a non-empty list of strings; anything else is said and the defaults stand, which is the narrower of the two readings.
- * @param text the host declaration's text, read as JSON
- */
-export function parseEmergencyPriorityOption(text: string): EmergencyPriorityOption {
-  let block: any;
-  try {
-    block = JSON.parse(text)?.emergencyPriority;
-  } catch (err: any) {
-    sayEmergency(`the host declaration is not JSON (${String(err?.message ?? err).split("\n")[0]}); the option is OFF`);
-    return EMERGENCY_PRIORITY_OFF;
-  }
-  if (block === undefined) return EMERGENCY_PRIORITY_OFF;
-  if (typeof block !== "object" || block === null || Array.isArray(block)) {
-    sayEmergency("`emergencyPriority` is not an object; the option is OFF");
-    return EMERGENCY_PRIORITY_OFF;
-  }
-  if (block.enabled !== true) return EMERGENCY_PRIORITY_OFF;
-  const names = (key: "setters" | "incidentKeys", fallback: readonly string[]): readonly string[] => {
-    const value = block[key];
-    if (value === undefined) return fallback;
-    const isStringList = Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string" && item !== "");
-    if (isStringList) return Object.freeze([...value]);
-    sayEmergency(`\`emergencyPriority.${key}\` is not a non-empty list of strings; the default stands`);
-    return fallback;
-  };
-  return { enabled: true, setters: names("setters", EMERGENCY_SETTER_LOGINS), incidentKeys: names("incidentKeys", ORG_BLOCKING_INCIDENT_KEYS) };
-}
-
-export type EmergencyIgnored = { number: number; actor: string | null; why: "actor" | "no-incident-link" | "no-open-org-blocking-incident"; detail: string; recorded?: boolean; };
-
-export type EmergencyHonoured = { number: number; actor: string; incident: string; reason: string | null; fresh?: boolean; };
-
-type EmergencyVerdict = ({ kind: "honoured" } & EmergencyHonoured) | ({ kind: "ignored" } & EmergencyIgnored) | { kind: "expired"; number: number; incident: string; };
-
-export type EmergencyReading = { emergencyRows: Set<number>; honoured: EmergencyHonoured[]; ignored: EmergencyIgnored[]; expired: { number: number; incident: string; }[]; unread: number[]; };
 
 /**
  * `offerHierarchyNow`'s emergency half: the rows (Ready AND claimed, as the chairman's are, so a claimed holder's label expires too) read, the expired labels taken off, and the
@@ -169,318 +82,6 @@ export function emergencyHierarchyNow(rows: any[], openRows: any[], { emergency,
 }
 
 /**
- * THE EXPIRY: an incident that closed takes the label off the row it was on. A refused write is said and retried next tick, the incident still being closed.
- * @param expired the rows whose incident closed, with the incident's key
- * @param run runs a tracker command and returns its text
- */
-function removeExpiredEmergencyLabels(expired: EmergencyReading["expired"], run: (args: string[]) => string): void {
-  for (const { number, incident } of expired) {
-    try {
-      codeHostRows().removeLabelFromRow({ number, label: EMERGENCY_PRIORITY_LABEL, run });
-      sayEmergency(`${incident} is closed: removed \`${EMERGENCY_PRIORITY_LABEL}\` from #${number}`);
-    } catch (err: any) {
-      sayEmergency(`${incident} is closed but the label could not be removed from #${number} (${String(err?.message ?? err).split("\n")[0]}); it is not honoured meanwhile`);
-    }
-  }
-}
-
-/**
- * WHICH ROWS' `priority:emergency` IS HONOURED THIS TICK. Reads only the rows that carry the label, and nothing at all when the option is off. Each is judged on its own and an
- * unreadable one is `unread` (not honoured, not expired) and said, so one refused read costs that row one tick and no other row anything.
- * @param rows the Ready rows and the claimed ones
- * @param option the emergency option read from the host declaration
- * @param run runs a tracker command and returns its text
- */
-export function readEmergencyPriority(rows: any[], option: EmergencyPriorityOption, run: (args: string[]) => string = defaultRun): EmergencyReading {
-  const reading: EmergencyReading = { emergencyRows: new Set(), honoured: [], ignored: [], expired: [], unread: [] };
-  if (!option.enabled) return reading;
-  rows.filter((candidate) => labelsOf(candidate).includes(EMERGENCY_PRIORITY_LABEL)).forEach((row) => {
-    try {
-      const verdict = emergencyVerdict(row, option, run);
-      if (verdict.kind === "honoured") { reading.emergencyRows.add(verdict.number); reading.honoured.push(verdict); }
-      else if (verdict.kind === "ignored") reading.ignored.push(verdict);
-      else reading.expired.push({ number: verdict.number, incident: verdict.incident });
-    } catch (err: any) {
-      reading.unread.push(Number(row.number));
-      sayEmergency(`could not read #${row.number} or its incident (${String(err?.message ?? err).split("\n")[0]}); its \`${EMERGENCY_PRIORITY_LABEL}\` is NOT honoured this tick, and NOT removed`);
-    }
-  });
-  for (const { number, detail } of reading.ignored) sayEmergency(`IGNORED the \`${EMERGENCY_PRIORITY_LABEL}\` on #${number}: ${detail}`);
-  return reading;
-}
-
-/**
- * One labelled row's verdict, in the order the cheapest and most telling refusal comes first. THROWS when the history or the incident cannot be read.
- * A row's emergency counts only when the option is on, its newest label event names a setter, and its `Incident:` line names an open org-blocking incident; a closed incident expires the label.
- * An unreadable history or incident fails closed, so an outage neither grants nor removes an emergency.
- * @param row the labelled row
- * @param option the emergency option
- * @param run runs a tracker command and returns its text
- */
-function emergencyVerdict(row: any, option: EmergencyPriorityOption, run: (args: string[]) => string): EmergencyVerdict {
-  const number = Number(row.number);
-  const actor = newestLabeller(number, run, EMERGENCY_PRIORITY_LABEL);
-  if (actor === null || !option.setters.includes(actor)) {
-    return { kind: "ignored", number, actor, why: "actor", detail: actor === null ? "no event shows who added it" : `${actor} added it, and only ${option.setters.join(", ")} counts` };
-  }
-  const body = typeof row.body === "string" ? row.body : codeHostRows().rowBodyOf({ number, run });
-  const link = incidentRefOf(body);
-  if (link === null) return { kind: "ignored", number, actor, why: "no-incident-link", detail: "its body has no `Incident: <ref>` line naming the incident it fixes" };
-  const incident = link.startsWith("#") ? `${repoNow()}${link}` : link;
-  const item = readIncidentItem(link, run);
-  if (!item.open) return { kind: "expired", number, incident };
-  if (!isOrgBlockingIncident(item, option.incidentKeys)) {
-    return { kind: "ignored", number, actor, why: "no-open-org-blocking-incident", detail: `${incident} is open but is not an \`${INCIDENT_ITEM_LABEL}\` item whose \`Incident:\` key is one of ${option.incidentKeys.join(", ")}` };
-  }
-  return { kind: "honoured", number, actor, incident, reason: emergencyReasonOf(body) };
-}
-
-/**
- * Whether the item is an open `incident` whose `Incident: <key>` line names an org-blocking key.
- * @param item the tracker item, its labels and its body
- * @param item.labels the item's labels
- * @param item.body the item's body text
- * @param incidentKeys the keys that block the org
- */
-function isOrgBlockingIncident(item: { labels: string[]; body: string; }, incidentKeys: readonly string[]): boolean {
-  if (!item.labels.includes(INCIDENT_ITEM_LABEL)) return false;
-  return [...item.body.matchAll(/^Incident:[ \t]*(incident:[\w-]+)[ \t]*$/gm)].some((match) => incidentKeys.includes(match[1]));
-}
-
-/**
- * The item `ref` names, read from the tracker. THROWS when it cannot be read: closed and unreadable are different answers.
- * @param ref the item's reference, `#<n>` or `<owner>/<repo>#<n>`
- * @param run runs a tracker command and returns its text
- */
-function readIncidentItem(ref: string, run: (args: string[]) => string): { open: boolean; labels: string[]; body: string; } {
-  return codeHostRows().incidentItemOf({ ref, run });
-}
-
-/**
- * The one-line reason `ceo` gives, `Emergency-reason: <line>` in the row's body. `null` when none (the label is still honoured: the reason is for the chairman's reading).
- * @param body the row's body text
- */
-function emergencyReasonOf(body: string): string | null {
-  return /^Emergency-reason:[ \t]*(\S.*?)[ \t]*$/m.exec(body)?.[1] ?? null;
-}
-
-/**
- * The `Incident: <ref>` a row's body names: `#<n>` of this tracker or `<owner>/<repo>#<n>`, on a line of its own. `null` when none.
- * @param body the row's body text
- */
-function incidentRefOf(body: string): string | null {
-  return /^Incident:[ \t]*((?:[\w.-]+\/[\w.-]+)?#\d+)[ \t]*$/m.exec(body)?.[1] ?? null;
-}
-
-/**
- * #4524: a row the offer may not hold to the product-share floor -- the chairman's, or `priority`'s.
- * @param row the row on offer
- * @param chairmanRows the verified chairman rows, when known
- * @param emergencyRows the rows whose emergency is honoured this tick, when known
- */
-const exemptFromFloor = (row: any, chairmanRows: ReadonlySet<number> | undefined, emergencyRows?: ReadonlySet<number>) => isChairmanRow(row, chairmanRows) || isChairmanRow(row, emergencyRows) || labelsOf(row).includes(PRIORITY_LABEL);
-
-/** The window and the floor, one line each: the chairman's numbers (6 of 10), which this mechanism does not choose. */
-export const PRODUCT_SHARE_WINDOW = 10;
-
-export const PRODUCT_SHARE_FLOOR = 6;
-
-/** The starts memory beside `claim-refusals.json`: `{ "<row>": { at, kind } }`, the newest `PRODUCT_SHARE_WINDOW` only. */
-export const ENGINEER_STARTS_FILE = "engineer-starts.json";
-
-/**
- * #3929: the last `NO PRODUCT ROW OFFERABLE` line printed, `{ line, at }`, beside `engineer-starts.json`. The line carries nothing on the 2nd..Nth tick it
- * did not carry on the 1st (the share moves when an engineer starts a row, a few times a day), and printed every tick it was 124 lines in 3 h, which
- * the repeating-lines detector (#2848) rightly offered as a fault. So it is printed when its TEXT changes, and again after `SHARE_LINE_REMINDER_MS`:
- * the empty shelf is the chairman's unmet order and a standing state must not go quiet for good, and once a day is far under the detector's 30-tick threshold.
- */
-export const SHARE_LINE_FILE = "product-share-line.json";
-
-export const SHARE_LINE_REMINDER_MS = 24 * 60 * 60 * 1000;
-
-/**
- * #4524: THE FLOOR BINDS PLAIN WORK ONLY. A `priority:chairman` row and a `priority` row are offered whatever the share is (the chairman's choice, of the three
- * options put to him, for `priority`), and the floor above is applied to the REST. With nothing else on offer the floor is not asked at all: its
- * `NO PRODUCT ROW OFFERABLE` line asks `product-manager` to stock a shelf that, with a priority row on it, is not empty.
- * @param offerable the rows on offer
- * @param read `offeredByFloor`'s options, and the verified chairman rows and emergency rows
- */
-export function offeredByShare(offerable: any[], read: NonNullable<Parameters<typeof offeredByFloor>[1]> & { chairmanRows?: ReadonlySet<number>; emergencyRows?: ReadonlySet<number>; } = {}) {
-  const exempt = offerable.filter((row) => exemptFromFloor(row, read.chairmanRows, read.emergencyRows));
-  if (exempt.length === 0) return offeredByFloor(offerable, read);
-  const rest = offerable.filter((row) => !exempt.includes(row));
-  return [...exempt, ...(rest.length === 0 ? [] : offeredByFloor(rest, read))];
-}
-
-/**
- * THE ROWS THE ENGINEER POOL IS OFFERED. Below the floor, ONLY the product rows when any is offerable; when none is, every row as before and
- * ONE `NO PRODUCT ROW OFFERABLE` line, which `product-manager` reads as an order to stock the shelf. AN ENGINEER IS NEVER LEFT IDLE TO HOLD
- * A RATIO. Only the pool is restricted: a row a lane routes to its owner is not an engineer's start and passes through. ABSENT MEANS NOT
- * ASKED (`decide` sits on its complexity limit, so there is no default there): no starts or no declaration offers as the gate always did.
- *
- *        `shareMemory` (#3929) is where the line is remembered so it prints when it CHANGES; omitted, it prints every time it is reached.
- * The chairman's capacity order is that at least 60% of engineer starts go to product rows, and the gate enforces it.
- * @param offerable the rows on offer
- * @param options what the share is read from
- * @param options.starts the recorded engineer starts, absent when not asked
- * @param options.declaration the project declaration `dora` is read from, absent when not asked
- * @param options.shareLog writes the line, to stderr by default
- * @param options.shareMemory where the line is remembered, when given
- * @param options.shareMemory.stateDir the directory the line is remembered in
- * @param options.shareMemory.now the tick's time, when the line is remembered
- * @param options.paced true when pacing skipped the open rows this tick, so the line says the offer was not read rather than claiming no row is offerable
- */
-function offeredByFloor(offerable: any[], { starts, declaration, shareLog = (line) => process.stderr.write(line), shareMemory, paced = false }: { starts?: { at: number; kind: string; }[]; declaration?: Parameters<typeof productRegionsOf>[0]; shareLog?: (line: string) => void; shareMemory?: { stateDir: string; now?: number; }; paced?: boolean; } = {}) {
-  if (starts === undefined || declaration === undefined) return offerable;
-  const { product, of } = productShare(starts);
-  if (product >= PRODUCT_SHARE_FLOOR) {
-    forgetShareLine(shareMemory);
-    return offerable;
-  }
-  const regions = productRegionsOf(declaration);
-  const pool = offerable.filter((row) => laneOwnerOf(row) === null).map((row) => ({ row, ...rowKind(declaredRegionFiles(String(row.body ?? "")), regions) }));
-  const productRows = pool.filter((entry) => entry.kind === "product").map((entry) => entry.row);
-  if (productRows.length > 0) {
-    forgetShareLine(shareMemory);
-    return [...offerable.filter((row) => laneOwnerOf(row) !== null), ...productRows];
-  }
-  const unreadable = pool.filter((entry) => entry.unreadable).map((entry) => subjectRef(entry.row.repoKey, entry.row.number));
-  const line = paced ? `PRODUCT ROW OFFER NOT READ (share ${product}/${of}): the open rows were skipped by pacing this tick\n`
-    : `NO PRODUCT ROW OFFERABLE (share ${product}/${of})${unreadable.length > 0 ? `; counted org, Region unreadable or empty: ${unreadable.join(", ")}` : ""}\n`;
-  if (shareLineDue(line, shareMemory)) shareLog(line);
-  return offerable;
-}
-
-/**
- * The `{ key, paths }` a Region entry is judged against: each `dora` repository but the tool's and those declared `adopterFacing: false`, under the key `code` gives it.
- * The tool's is the one `code` declares under its key: releasable, and not product (atomaut is the org's, not the thing the org ships). Where `code` declares none, no repository is left out for it.
- * THE ONE PLACE `adopterFacing` IS READ FOR THE SHARE (#4399, `ceo` on #4378): a repository whose releasable change reaches no outside adopter contributes no product path, so a row whose every Region
- * entry sits under one reads `org`, while ONE entry under an adopter-facing repository keeps it `product` (`rowKind` reads `some`). An entry that omits the key is adopter-facing, as before.
- * A `dora` repository `code` does not declare has no key a Region entry could carry, so it is left out rather than guessed.
- */
-export function productRegionsOf({ code, dora }: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): { key: string; paths: string[]; }[] {
-  const toolRepo = toolRepoIn(code);
-  return dora.filter((entry) => entry.repo !== toolRepo && entry.adopterFacing !== false).flatMap((entry) => {
-    const key = code.find((repository) => repository.repo === entry.repo)?.key;
-    return key === undefined ? [] : [{ key, paths: entry.releasablePaths }];
-  });
-}
-
-/**
- * `product` when ONE Region entry lies under a releasable path of the repository its key names, else `org`. `unreadable` is a Region the
- * parser found no entries in (`null`: no section; `[]`: a section naming no path), which counts as `org` and is SAID, never guessed.
- * A label cannot say what a product row is, so the row's own Region decides, and a row that names no files cannot claim to be product.
- * @param entries what `declaredRegionFiles` read
- * @param regions the releasable paths per repository key, from `productRegionsOf`
- */
-export function rowKind(entries: string[] | null, regions: { key: string; paths: string[]; }[]): { kind: "product" | "org"; unreadable: boolean; } {
-  if (entries === null || entries.length === 0) return { kind: "org", unreadable: true };
-  const product = entries.some((entry) => {
-    const { key, path } = splitRegionEntry(entry);
-    return regions.some((region) => region.key === key && region.paths.some((releasable) => regionCovers(releasable, path)));
-  });
-  return { kind: product ? "product" : "org", unreadable: false };
-}
-
-/**
- * How many of the last `PRODUCT_SHARE_WINDOW` starts, newest by `at`, were product. `of` IS ALWAYS THE WINDOW: fewer recorded starts than ten
- * count as not product, so a gate with no history offers product rows first, which is the direction the order points.
- * @param starts the recorded starts, each with its time `at` and its `kind`
- */
-export function productShare(starts: { at: number; kind: string; }[]): { product: number; of: number; } {
-  const last = [...starts].sort((a, b) => a.at - b.at).slice(-PRODUCT_SHARE_WINDOW);
-  return { product: last.filter((start) => start.kind === "product").length, of: PRODUCT_SHARE_WINDOW };
-}
-
-/**
- * Whether the line is to be printed now, remembering that it was. ABSENT MEMORY MEANS NOT ASKED: it prints every time, as it always did. A memory
- * that cannot be read (absent, empty, unparseable) or written prints, and never throws: a broken memory must not stop the orders behind it, and
- * must not silence the line either, for `recordEngineerStarts`'s reason.
- * @param line the text that would print
- * @param memory where the line is remembered, when given
- */
-function shareLineDue(line: string, memory: { stateDir: string; now?: number; } | undefined) {
-  if (memory === undefined) return true;
-  const { stateDir, now = Date.now() } = memory;
-  const path = `${stateDir}/${SHARE_LINE_FILE}`;
-  const before = readJsonObject(path);
-  if (before.line === line && Number.isFinite(before.at) && now - before.at < SHARE_LINE_REMINDER_MS) return false;
-  try {
-    writeJsonObject(path, { line, at: now });
-  } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // The memory is unwritable, so it will not hold: print, which is the direction that cannot hide the empty shelf.
-  }
-  return true;
-}
-
-/**
- * A tick that stocked the shelf (a product row on offer, or the share at the floor) ends the standing state, so a recurrence prints.
- * @param memory where the line is remembered, when given
- */
-function forgetShareLine(memory: { stateDir: string; } | undefined) {
-  if (memory === undefined) return;
-  const path = `${memory.stateDir}/${SHARE_LINE_FILE}`;
-  if (Object.keys(readJsonObject(path)).length === 0) return;
-  try {
-    writeJsonObject(path, {});
-  } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // Unwritable: the old line stays remembered, and a recurrence of the SAME text within a day stays quiet. The cost is one missed repeat, never a throw.
-  }
-}
-
-/**
- * #3820: `decide`'s two arguments for the product share, read at the tick: the starts memory (local files, no `gh`) and the declaration `dora` is in.
- * @param openRows the open rows whose claims may be engineer starts
- */
-export function engineerShareReads(openRows: any[]) {
-  const declaration = homeProjectDeclaration();
-  return { engineerStarts: recordEngineerStarts(openRows, { declaration }), projectDeclaration: declaration, shareMemory: { stateDir: REVIEWER_STATE_DIR } };
-}
-
-/**
- * THE LAST TEN ENGINEER STARTS, from the rows themselves and NO `gh` CALL: a start is a row the tick finds `in-progress` under a `session:worker-<n>`
- * label (a spawned engineer, which is the only kind that claims a new row today), recorded ONCE at the first tick that sees it, with its kind decided
- * THEN because the row's body is gone from the list once it closes. A seat's row (`session:ceo`) starts nothing. The time is the tick's, which is
- * up to one tick after the claim and orders starts exactly as the claims were ordered. NEVER THROWS, for `claimRefusalStreaksNow`'s reason: a
- * broken memory must not stop the orders behind it, and it reads as no history, which offers product first.
- * @param openRows the open rows whose claims are checked for new engineer starts
- * @param options what the starts memory is read from and written to
- * @param options.stateDir the directory the starts memory is in
- * @param options.declaration the project declaration `dora` is read from
- * @param options.now the tick's time
- * @param options.log where a failure is said
- */
-export function recordEngineerStarts(openRows: any[], { stateDir = REVIEWER_STATE_DIR, declaration, now = Date.now(), log = (line) => process.stderr.write(line) }: { stateDir?: string; declaration: Parameters<typeof productRegionsOf>[0]; now?: number; log?: (line: string) => void; }): { row: string; at: number; kind: string; }[] {
-  try {
-    const path = `${stateDir}/${ENGINEER_STARTS_FILE}`;
-    const before = readJsonObject(path);
-    const regions = productRegionsOf(declaration);
-    const after = { ...before };
-    for (const row of openRows.filter(startedByAnEngineer)) {
-      const ref = subjectRef(row.repoKey, row.number);
-      after[ref] ??= { at: now, kind: rowKind(declaredRegionFiles(String(row.body ?? "")), regions).kind };
-    }
-    const kept = Object.entries(after).sort(([, a], [, b]) => a.at - b.at).slice(-PRODUCT_SHARE_WINDOW);
-    if (JSON.stringify(Object.fromEntries(kept)) !== JSON.stringify(before)) writeJsonObject(path, Object.fromEntries(kept));
-    return kept.map(([row, start]) => ({ row, ...start }));
-  } catch (err: any) {
-    log(`engineer-starts: could not run (${String(err?.message ?? err).split("\n")[0]}) -- no history, so product rows are offered first this tick.\n`);
-    return [];
-  }
-}
-
-/**
- * A claimed row held by a `worker-<n>` session: the only claim that is an engineer START.
- * @param row the open row
- */
-function startedByAnEngineer(row: any) {
-  const labels = labelsOf(row);
-  return labels.includes(CLAIM_LABEL) && labels.some((label) => label.startsWith(`${SESSION_PREFIX}worker-`));
-}
-
-/**
  * One order per unclaimed Ready row, priority rows first then oldest first, capped.
  *
  * SPLIT OUT OF `decide` for the same reason `laneBacklogOrders` was: adding lane routing took that
@@ -502,24 +103,36 @@ function startedByAnEngineer(row: any) {
 export function rowOrders(unclaimed: any[], replacing: Map<number, { branch: string; head: string; prs: number[]; }[]> = new Map(), hierarchy?: OfferHierarchy) {
   const orders = [];
   for (const row of offerOrder(unclaimed, hierarchy).slice(0, MAX_ROW_ORDERS_PER_TICK)) {
-    const owner = laneOwnerOf(row);
-    const branches = replacing.get(Number(row.number));
-    const emergency = owner === null && isChairmanRow(row, hierarchy?.emergencyRows);
-    const chairman = owner === null && isChairmanRow(row, chairmanRowsOf(hierarchy));
-    orders.push({
-      session: owner ?? "engineers",
-      cause: "ready-row-unclaimed",
-      ...(chairman || emergency ? { startFresh: true } : {}),
-      ...(branches === undefined ? {} : { replaces: branches.map(({ branch, head }) => ({ branch, head })) }),
-      subject: `row-${subjectRef(row.repoKey, row.number)}`,
-      title: row.title ?? "",
-      discriminator: subjectRef(row.repoKey, row.number),
-      prompt: rowPrompt({ row, emergency, chairman, branches }),
-      causeKey: `${owner ?? "engineers"}/ready-row-unclaimed/${subjectRef(row.repoKey, row.number)}`,
-    });
+    orders.push(rowOrderOf({ row, branches: replacing.get(Number(row.number)), hierarchy }));
   }
 
   return orders;
+}
+
+function rowOrderOf({ row, branches, hierarchy }: { row: any; branches: { branch: string; head: string; prs: number[]; }[] | undefined; hierarchy?: OfferHierarchy; }) {
+  const { owner, emergency, chairman } = rowTiersOf(row, hierarchy);
+  return {
+    ...orderHeadOf({ owner, emergency, chairman, branches }),
+    subject: `row-${subjectRef(row.repoKey, row.number)}`,
+    title: row.title ?? "",
+    discriminator: subjectRef(row.repoKey, row.number),
+    prompt: rowPrompt({ row, emergency, chairman, branches }),
+    causeKey: `${owner ?? "engineers"}/ready-row-unclaimed/${subjectRef(row.repoKey, row.number)}`,
+  };
+}
+
+function rowTiersOf(row: any, hierarchy?: OfferHierarchy) {
+  const owner = laneOwnerOf(row);
+  return { owner, emergency: owner === null && isChairmanRow(row, hierarchy?.emergencyRows), chairman: owner === null && isChairmanRow(row, chairmanRowsOf(hierarchy)) };
+}
+
+function orderHeadOf({ owner, emergency, chairman, branches }: { owner: string | null; emergency: boolean; chairman: boolean; branches: { branch: string; head: string; prs: number[]; }[] | undefined; }) {
+  return {
+    session: owner ?? "engineers",
+    cause: "ready-row-unclaimed",
+    ...(chairman || emergency ? { startFresh: true } : {}),
+    ...(branches === undefined ? {} : { replaces: branches.map(({ branch, head }) => ({ branch, head })) }),
+  };
 }
 
 /**

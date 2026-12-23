@@ -157,8 +157,8 @@ export function closedAnswerRows(rows: any[] | null): any[] {
   return withoutEndedAnswerSessions(rows);
 }
 
-import { withoutEndedAnswerSessions } from "./ended-session-labels.ts";
-export { endedAnswerSessionTest, endedSessionLabels, liveWorkspaceLabels, withoutEndedAnswerSessions } from "./ended-session-labels.ts";
+import { withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
+export { endedAnswerSessionTest, endedSessionLabels, liveWorkspaceLabels, withoutEndedAnswerSessions } from "../cause-parts/ended-session-labels.ts";
 
 /**
  * The rows that owe someone an answer.
@@ -375,8 +375,8 @@ export function answersOwed(rows: any[]): Map<string, any[]> {
   return owed;
 }
 
-import { readRowTimeline } from "./answer-given-orders.ts";
-export { answerGivenOrders, answerGivenOrdersOrNone, readRowTimeline } from "./answer-given-orders.ts";
+import { readRowTimeline } from "../cause-parts/answer-given-orders.ts";
+export { answerGivenOrders, answerGivenOrdersOrNone, readRowTimeline } from "../cause-parts/answer-given-orders.ts";
 export const bareAnswerOrdersOrNone = (orders: ReturnType<typeof bareAnswerLabelOrders> | undefined) => orders ?? [];
 
 /**

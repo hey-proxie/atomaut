@@ -6,25 +6,21 @@ import { newestPerName } from "../newest-check-run.ts";
 import { reviewerSeat, subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { armabilityOf } from "../pr-hold-state.ts";
 import { sharedFileOrders } from "./shared-file-orders.ts";
-import { REPO } from "../project-identity.ts";
-import { approvedSince, UNQUEUED_MINUTES } from "../approved-unqueued.ts";
+import { toOrchestrator, type OwnerlessAsk } from "./ownerless-asks.ts";
 import { equivalentHeads } from "../review/review-verdict.ts";
 import { INSIDE, OUTSIDE, declaredIdentities, outsidePrompt, reviewTrustOf, type DeclaredIdentities, type ReviewTrust } from "../review/review-trust.ts";
-import { SESSION_PREFIX, BLOCKED_LABEL, BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project-vocabulary.ts";
-import { PROJECT_NUMBER, PROJECT_OWNER } from "../board-snapshot-scope.ts";
-import { createRow } from "../ticket-port/approved-unqueued-reads.ts";
-import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
-import { ensureTriageLabel } from "../ticket-port/outside-idle-writes.ts";
-import { boardFiledRow } from "../ticket-port/board-filed-row.ts";
+import { SESSION_PREFIX, BLOCKED_LABEL } from "../project-vocabulary.ts";
 import { labelsOf, HOUR_MS } from "./vocabulary.ts";
 import { conflictStateOf, CONFLICT_STATE, reviewStateOf, REVIEW_STATE } from "./pr-state.ts";
 import { reviewableHead, reviewWait, awaitingEvidence, AWAITING_EVIDENCE_LABEL, AWAITING_EVIDENCE_QUIET_HOURS, AWAITING_EVIDENCE_QUIET_MS } from "./causes/pr-reviews.ts";
 import { verdictAmong } from "../review/review-verdict.ts";
-import { CAUSE_OF_STALL, DEAD_OWNER_FALLBACK, DEPENDENCY_BOT_WORKER_CAUSES, DEPENDENCY_BOT_WORKER_SESSION, MS_PER_MINUTE, REVIEW_CAUSES, STALL_REASON, UNOWNED_PR_SESSION, approvedAtHead, failingChecksOrder, failingRunStartedAt, hungCheckOf, isChairmanAuthoredPr, ownerOfPr, ownershipOf, reviewGateOf, settledVerdictOrder, stallReasonOf } from "./pr-orders/pr-gate-readings.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
-import { attempt } from "../lib/attempt.ts";
-import { blockingChecks, reviewerRoleFile, reviewHeadsOf, awaitingVerdictPrompt } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+import { CAUSE_OF_STALL, DEAD_OWNER_FALLBACK, DEPENDENCY_BOT_WORKER_CAUSES, MS_PER_MINUTE, REVIEW_CAUSES, UNOWNED_PR_SESSION, approvedAtHead, failingChecksOrder, isChairmanAuthoredPr, ownerOfPr, ownershipOf, reviewGateOf, settledVerdictOrder } from "./pr-orders/pr-gate-readings.ts";
+import { reviewerRoleFile, reviewHeadsOf, awaitingVerdictPrompt } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+import { toDependencyBotWorker } from "./rerouted-orders.ts";
 export { reviewerRoleFile, settledGreenOf, unrequiredRedOf, reviewHeadsOf } from "../ticket-mode/reviewer-gate/verdict-orders.ts";
+export { OUTSIDE_IDLE_MS, OUTSIDE_IDLE_LABEL, fileOutsideIdleTriage, readOutsideIdleBodies, outsideIdleTriage, outsideIdlePrs } from "./outside-idle-triage.ts";
+export { OWNERLESS_ASK_FLAG, OWNERLESS_ASK_SESSION, ownerlessRedPrs, ownerlessAskOf, ownerlessAsks, ownerlessUnarmedOrders, type OwnerlessAsk } from "./ownerless-asks.ts";
+export { routeDeadOwnerRefusals } from "./rerouted-orders.ts";
 
 /**
  * With the flag on, an OUTSIDE pull request (`reviewTrustOf`) and one the chairman authored keep only the orders that ask a reviewer for a verdict. Its red checks, conflict, not-convinced verdict and changes-requested wake no session: the author of an outside pull request is not ours to wake, and a chairman's pull request is the chairman's to finish. Every pull request order carries the subject `pr-<ref>`, which is what this matches on. PURE.
@@ -49,185 +45,6 @@ export function withholdOutsideFollowUps(orders: any[], prs: any[], declared: De
   });
 }
 
-/** The flag `prs.ownerlessAsk`, default off. With it on, a red pull request the chairman opened with no session on it keeps its red build's order, addressed to `OWNERLESS_ASK_SESSION` instead of being withheld. */
-export const OWNERLESS_ASK_FLAG = "prs.ownerlessAsk";
-/** The reader an ownerless red pull request is asked of: `orchestrator` can re-lane it to a session that should fix it, or close it. */
-export const OWNERLESS_ASK_SESSION = "orchestrator";
-/** The stall reasons that are a red build: the PR's own red check, the queue's ejection, and a build that never finished. */
-const RED_STALL_REASONS: readonly string[] = Object.freeze([STALL_REASON.RED, STALL_REASON.EJECTED, STALL_REASON.HUNG_CHECK]);
-/**
- * The owner sources the ask reaches: `ceo` is nobody named and `owner-gone` a dead owner, and `chairman-author` is a chairman's own pull request. A dependency
- * bot's pull request keeps its worker, and an automation writer's keeps its own rung.
- */
-const OWNERLESS_ASK_SOURCES: readonly string[] = Object.freeze(["chairman-author", "ceo", "owner-gone"]);
-
-/**
- * Why one pull request is asked of `OWNERLESS_ASK_SESSION`, and since when. `reason` is the stall it is asked for,
- * `source` the owner rung it was found under, `minutes` how long that has held (`null` when no time was read), `mention` the pull request's name.
- */
-export type OwnerlessAsk = { reason: string; source: string; minutes: number | null; mention: string; number: number; repo: string; };
-
-/**
- * The open pull requests the ask reaches (`ownerlessAskOf` is not `null`). This is the population `ownerless-pr-unreached` counts. PURE.
- * @param prs the open pull requests
- * @param required the required checks, or `null`
- * @param nowMs the clock, in milliseconds
- * @param declared the identities the org declares
- */
-export function ownerlessRedPrs(prs: any[], required: string[] | null = null, nowMs: number = Date.now(), declared: DeclaredIdentities = declaredIdentities()): any[] {
-  return (prs ?? []).filter((pr) => ownerlessAskOf(pr, required, nowMs, declared) !== null);
-}
-
-/**
- * The ask for ONE pull request, or `null`. The pull request must carry no session (owner source `chairman-author`,
- * `ceo` or `owner-gone`) and be one of: red, ejected or hung (`RED_STALL_REASONS`), or approved and out of the queue for MORE than `UNQUEUED_MINUTES`.
- * An OUTSIDE pull request is never asked under `ceo` or `owner-gone`: its author is not ours to wake, and `reviewOnlyRefs` withholds it. PURE.
- * @param pr the open pull request
- * @param required the required checks, or `null`
- * @param nowMs the clock, in milliseconds
- * @param declared the identities the org declares
- */
-export function ownerlessAskOf(pr: any, required: string[] | null, nowMs: number, declared: DeclaredIdentities = declaredIdentities()): OwnerlessAsk | null {
-  if (!pr) return null;
-  const { source } = ownerOfPr(pr);
-  if (!OWNERLESS_ASK_SOURCES.includes(source)) return null;
-  if (source !== "chairman-author" && reviewTrustOf(pr, declared) === OUTSIDE) return null;
-  const reason = stallReasonOf(pr, required, nowMs);
-  const mention = subjectMention(pr);
-  if (RED_STALL_REASONS.includes(reason)) {
-    const since = stalledSinceMs(pr, reason, required, nowMs);
-    return { reason, source, minutes: since === null ? null : minutesBetween(since, nowMs), mention, number: pr.number, repo: pr.repo };
-  }
-  if (reason !== STALL_REASON.UNARMED) return null;
-  const approved = approvedSince(pr.reviews);
-  if (approved === null || nowMs - approved <= UNQUEUED_MINUTES * MS_PER_MINUTE) return null;
-  return { reason, source, minutes: minutesBetween(approved, nowMs), mention, number: pr.number, repo: pr.repo };
-}
-
-/**
- * Whole minutes from `sinceMs` to `nowMs`, never negative.
- * @param sinceMs the moment the wait began, in milliseconds
- * @param nowMs the clock, in milliseconds
- */
-function minutesBetween(sinceMs: number, nowMs: number): number {
-  return Math.max(0, Math.floor((nowMs - sinceMs) / MS_PER_MINUTE));
-}
-
-/**
- * The moment a red, ejected or hung pull request's stall began, in ms, or `null` when no time was read.
- * @param pr the pull request
- * @param reason the stall reason
- * @param required the required checks, or `null`
- * @param nowMs the clock, in milliseconds
- */
-function stalledSinceMs(pr: any, reason: string, required: string[] | null, nowMs: number): number | null {
-  const at = reason === STALL_REASON.EJECTED ? pr.ejection?.removedAt
-    : reason === STALL_REASON.HUNG_CHECK ? hungCheckOf(pr, required, nowMs)?.startedAt
-    : failingRunStartedAt(blockingChecks(newestPerName(pr?.statusCheckRollup ?? []), required));
-  const ms = Date.parse(String(at ?? ""));
-  return Number.isFinite(ms) ? ms : null;
-}
-
-/**
- * The asks of one tick, keyed by the subject each order carries (`pr-<ref>`), so `withholdOutsideFollowUps` can re-address the order and
- * say why. PURE.
- * @param prs the open pull requests
- * @param required the required checks, or `null`
- * @param nowMs the clock, in milliseconds
- * @param declared the identities the org declares
- */
-export function ownerlessAsks(prs: any[], required: string[] | null = null, nowMs: number = Date.now(), declared: DeclaredIdentities = declaredIdentities()): Map<string, OwnerlessAsk> {
-  return new Map((prs ?? []).flatMap((pr) => {
-    const ask = ownerlessAskOf(pr, required, nowMs, declared);
-    return ask ? [[`pr-${subjectRef(pr.repoKey, pr.number)}`, ask] as const] : [];
-  }));
-}
-
-/**
- * The order re-addressed to the reader of an ownerless pull request. Its causeKey moves with the session, as `toDependencyBotWorker`'s
- * does, from the session the order was made to (`ceo`, or `product-manager` for a dead owner). Its prompt OPENS WITH the ask: the pull request, the owner source
- * it was found under and the minutes it has held, so the reader needs no history to act on it.
- * @param order the order the gate made
- * @param ask the ask the pull request is under
- */
-function toOrchestrator(order: any, ask: OwnerlessAsk) {
-  return { ...order, session: OWNERLESS_ASK_SESSION, prompt: `${askSentence(ask)} ${order.prompt}`, causeKey: order.causeKey.replace(`${order.session}/`, `${OWNERLESS_ASK_SESSION}/`) };
-}
-
-/**
- * The sentence that opens every ask: the pull request, its owner source and how long it has held.
- * @param ask the ask to describe
- */
-function askSentence(ask: OwnerlessAsk): string {
-  const held = ask.minutes === null ? "for a time no read gives" : `for ${ask.minutes} min`;
-  const state = ask.reason === STALL_REASON.UNARMED ? "approved and out of the merge queue" : "stalled on its own checks";
-  return `ASKED OF YOU, the reader, because no live session owns ${ask.mention}: its owner source is \`${ask.source}\`, and it has been ${state} ${held}.`;
-}
-
-/**
- * The order for an approved pull request out of the queue, addressed to `OWNERLESS_ASK_SESSION`, one per asked pull request. `decide` makes no
- * per-pull-request order for `pr-green-unarmed`: `greenUnarmedOrders` makes ONE order for the machine, to product-manager, naming every unarmed pull request at once.
- * So an approved pull request nobody owns would otherwise reach no reader it could act for. The aggregate is left as it was. Nothing here is withheld, because the
- * ask IS the order. PURE.
- * @param asks the asks of this tick, keyed by subject
- */
-export function ownerlessUnarmedOrders(asks: Map<string, OwnerlessAsk>): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
-  const cause = (CAUSE_OF_STALL as Record<string, string>)[STALL_REASON.UNARMED];
-  return [...asks].filter(([, ask]) => ask.reason === STALL_REASON.UNARMED).map(([subject, ask]) => ({
-    session: OWNERLESS_ASK_SESSION,
-    cause,
-    subject,
-    discriminator: STALL_REASON.UNARMED,
-    prompt: `${askSentence(ask)} It is green on every required check and not held, and nothing has armed it. Arm it with `
-      + `\`node packages/agent-org/src/arm-pr.ts --pr=${ask.number} --repo=${ask.repo}\` if it should merge, or put a \`hold:\` label on it if it should not.`,
-    causeKey: `${OWNERLESS_ASK_SESSION}/${cause}/${subject}`,
-  }));
-}
-
-/**
- * The order addressed to the worker pool. Its `causeKey` moves with the session, since the key is what the wake ledger
- * dedupes on. The `fallback` a `ceo` failing order carries is `product-manager`'s, for a `ceo` that is absent: a worker is not `ceo`, so the
- * fallback is dropped with the rest of the `ceo` addressing.
- * @param order the order the gate made
- */
-function toDependencyBotWorker(order: any) {
-  return { ...withoutKeys(order, "fallback", "fallbackOnlyIfAbsent", "fallbackPrompt"), session: DEPENDENCY_BOT_WORKER_SESSION, causeKey: order.causeKey.replace(`${UNOWNED_PR_SESSION}/`, `${DEPENDENCY_BOT_WORKER_SESSION}/`) };
-}
-
-/**
- * With the flag on, a refusal (`pr-review-blocked`) on a pull request whose owner is gone (`ownerOfPr` reads `owner-gone`) is ordered to
- * `DEPENDENCY_BOT_WORKER_SESSION` (the engineers pool, the same pool as the dependency bot's), not to the dead session and not to `product-manager`
- * (`DEAD_OWNER_FALLBACK`), where a fresh worker takes the branch and the row over. The refusal's prompt is kept, with the label's ownership sentence taken out
- * (`toFreshWorker`) and the refusing review's words added: the fresh worker must act on those. The reroute is after `withholdOutsideFollowUps`, which never withholds a worker's pull request.
- * PURE. The flag off, nothing is rerouted and every order stays as it was.
- * @param orders every order `decide` has made, in the order it made them
- * @param prs the open pull requests, which say who owns each one
- */
-export function routeDeadOwnerRefusals(orders: any[], prs: any[]): any[] {
-  const gone = new Map(prs.filter((pr) => ownerOfPr(pr).source === "owner-gone").map((pr) => [`pr-${subjectRef(pr.repoKey, pr.number)}`, pr]));
-  return orders.map((order) => (gone.has(order.subject) && order.cause === "pr-review-blocked" ? toFreshWorker(order, gone.get(order.subject)) : order));
-}
-
-/**
- * The refusal addressed to a fresh worker. Its `causeKey` moves with the session. Its prompt says why the worker is new, names the
- * branch it takes up, drops the sentence that says the rework is the LABEL's (the label names the ended session), and carries the refusing review's words.
- * @param order the refusal order the gate made
- * @param pr the pull request it refuses
- */
-function toFreshWorker(order: any, pr: any) {
-  const { session, causeKey, prompt, ...rest } = order;
-  const review = [...(pr.reviews ?? [])].reverse().find((r: any) => r?.state === "CHANGES_REQUESTED");
-  const findings = typeof review?.body === "string" && review.body.trim() !== ""
-    ? `The refusing review's words:\n${review.body.trim()}`
-    : "The refusing review carries no body in this read: read it on the pull request before the rework.";
-  return {
-    ...rest, session: DEPENDENCY_BOT_WORKER_SESSION, causeKey: causeKey.replace(`${session}/`, `${DEPENDENCY_BOT_WORKER_SESSION}/`),
-    prompt: `Its session \`${session}\` has ENDED and nobody holds the row this pull request closes, so this rework is a FRESH worker's: take up `
-      + `this pull request's branch \`${pr.headRefName}\` and its row, and act on the refusal below as the reviewer wrote it.\n`
-      + `${prompt.replace(/It carries your session label, so [^.]*\.\s*/, "")}\n${findings}`,
-  };
-}
-
 /**
  * The pull requests the flag orders for their review only, as `subjectRef`s: an OUTSIDE one (`reviewTrustOf`) and one the chairman
  * authored. `withholdOutsideFollowUps` matches them on an order's subject; `decide` also drops them from `reviewBlocked`'s population BEFORE the
@@ -238,102 +55,6 @@ function toFreshWorker(order: any, pr: any) {
  */
 export function reviewOnlyRefs(prs: any[], declared: DeclaredIdentities): Set<string> {
   return new Set(prs.filter((pr) => reviewTrustOf(pr, declared) === OUTSIDE || isChairmanAuthoredPr(pr)).map((pr) => subjectRef(pr.repoKey, pr.number)));
-}
-
-/**
- * An outside pull request idle this long files one triage row and wakes no session. Ordering such a pull request for its review only means nothing else would
- * ever move it, and the row is the orchestrator's to triage. Literal milliseconds: this file is leaf-shaped, see the top of this file.
- */
-export const OUTSIDE_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
-/** The label a triage row carries. A row is found again by the marker in its body, which is what makes the second tick file nothing. */
-export const OUTSIDE_IDLE_LABEL = "outside-pr-idle";
-
-type GhRun = (args: string[]) => string;
-
-/**
- * Files one triage row for each outside pull request idle at `nowMs` whose episode has no row yet, and returns how many it filed. OFF files nothing and
- * reads nothing. A read that refuses files nothing and is logged, so the next tick retries; a board that refuses is logged, and the row stays filed.
- * @param prs the open pull requests
- * @param options the identities, the clock, the runner, the log, the switch and the reader of filed rows
- * @param options.declared the identities the org declares
- * @param options.nowMs the clock, in milliseconds
- * @param options.run runs `gh` with the given arguments and returns its output
- * @param options.log where a line about a failed read or write goes
- * @param options.enabled whether the triage is on at all
- * @param options.readFiled reads the bodies of the triage rows already filed; the open and closed ones by default
- */
-export function fileOutsideIdleTriage(prs: any[], { declared, nowMs, run, log, enabled, readFiled = readOutsideIdleBodies }: {
-  declared: DeclaredIdentities; nowMs: number; run: GhRun; log: (line: string) => void; enabled: boolean; readFiled?: (run: GhRun) => string[];
-}): number {
-  if (!enabled) return 0;
-  const idle = outsideIdlePrs(prs, declared, nowMs);
-  if (idle.length === 0) return 0;
-  let filed: string[];
-  try {
-    filed = readFiled(run);
-  } catch (error) {
-    log(`outside-pr-idle: could not read the triage rows (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
-    return 0;
-  }
-  let count = 0;
-  for (const pr of idle) {
-    const row = outsideIdleTriage(pr);
-    if (filed.some((body) => body.includes(row.marker))) continue;
-    let number: number;
-    try {
-      ensureTriageLabel({ repo: REPO, label: OUTSIDE_IDLE_LABEL, description: "An outside pull request idle for 7 days", run });
-      number = createRow({ repo: REPO, title: row.title, labels: [OUTSIDE_IDLE_LABEL], body: row.body, run });
-    } catch (error) {
-      log(`outside-pr-idle: could not file the row for ${row.marker} (${String((error as Error).message).split("\n")[0]}); the next tick retries\n`);
-      continue;
-    }
-    count++;
-    const boarded = attempt(() => boardFiledRow({ repo: REPO, number, owner: PROJECT_OWNER, projectNumber: PROJECT_NUMBER, status: "Backlog", labels: [BACKLOG_LABEL, OUT_OF_RELEASE_LABEL], run }));
-    if (!boarded.ok) log(`outside-pr-idle: filed #${number} but could not board it (${String((boarded.error as Error).message).split("\n")[0]})\n`);
-  }
-  return count;
-}
-
-/**
- * The bodies of the triage rows, open and closed: a closed row still says its episode was filed, so it is not filed again. Throws when `gh` refuses.
- * @param run runs `gh` with the given arguments and returns its output
- */
-export function readOutsideIdleBodies(run: GhRun): string[] {
-  return (["OPEN", "CLOSED"] as const).flatMap((state) =>
-    readRowsByLabel({ label: OUTSIDE_IDLE_LABEL, state, select: "number body", run }).map((row) => String(row.body ?? "")));
-}
-
-/**
- * The row for one idle pull request. The marker keys the EPISODE, the `updatedAt` that made it idle: a second tick reads the same idleness and finds
- * the row, while a touch followed by another idle week is a new episode and a new row.
- * @param pr the idle outside pull request
- */
-export function outsideIdleTriage(pr: any): { marker: string; title: string; body: string } {
-  const ref = subjectRef(pr.repoKey, pr.number);
-  const marker = `<!-- ${OUTSIDE_IDLE_LABEL}:${ref}@${pr.updatedAt} -->`;
-  const body = [
-    marker,
-    `Outside pull request ${ref} (https://github.com/${pr.repo}/pull/${pr.number}) has not been updated since ${pr.updatedAt}.`,
-    "",
-    "An outside pull request is ordered for its review only (`prs.ownerRouting`), so no session will move it. This row is for the orchestrator to triage: close it, hand it back, or find it a reviewer.",
-    "",
-    "Filing this row woke no session.",
-  ].join("\n");
-  return { marker, title: `Outside PR ${ref} idle for 7 days: triage`, body };
-}
-
-/**
- * The outside pull requests last updated `OUTSIDE_IDLE_MS` or more before `nowMs`. An `updatedAt` that does not parse is NOT idle: nothing is accused on a read that did not say.
- * @param prs the open pull requests
- * @param declared the identities the org declares
- * @param nowMs the clock, in milliseconds
- */
-export function outsideIdlePrs(prs: any[], declared: DeclaredIdentities, nowMs: number): any[] {
-  return prs.filter((pr) => {
-    if (reviewTrustOf(pr, declared) !== OUTSIDE) return false;
-    const touched = Date.parse(String(pr?.updatedAt ?? ""));
-    return Number.isFinite(touched) && nowMs - touched >= OUTSIDE_IDLE_MS;
-  });
 }
 
 /**
@@ -351,7 +72,7 @@ export function perPullRequestOrders(prs: any[], required: string[] | null, base
   let declared = identities;
   const asked = prs.map((pr) => {
     declared ??= declaredIdentities();
-    return { pr, order: draftOrder(pr, required, baseTip, { rowReviewSkill, sameHeadRefail }, reviewTrustOf(pr, declared)) };
+    return { pr, order: draftOrder(pr, { required, baseTip, flags: { rowReviewSkill, sameHeadRefail }, trust: reviewTrustOf(pr, declared) }) };
   });
   const unreached = asked.filter(({ pr, order }) => order === null && !isCheckless(pr, nowMs)).map(({ pr }) => pr);
   return [...asked.flatMap(({ order }) => order ?? []), ...checklessPrOrders(prs, nowMs), ...unorderedPrOrders(unreached, required, nowMs),
@@ -380,36 +101,55 @@ export function perPullRequestOrders(prs: any[], required: string[] | null, base
  * The reviewer seat is `reviewer-<n>`, and its arithmetic lives in `review-attribution.ts`, beside the reader that checks whether a posted review obeyed it: a detector
  * with its own copy would agree with a router that had drifted. The trust is on the order, so the spawn that starts its reviewer reads it from the order and never decides it again.
  * @param pr the pull request
- * @param required the required checks, or `null`
- * @param baseTip the base branch's tip, sha and date, or `null`
- * @param flags the flags this tick reads
- * @param flags.rowReviewSkill the reading of the row-review skill flag, passed to the verdict prompt
- * @param flags.sameHeadRefail the reading of the same-head refail flag, passed to `failingChecksOrder`
- * @param trust whether the pull request is inside the org or outside it
+ * @param options the required checks, the base tip, the flags and the trust
+ * @param options.required the required checks, or `null`
+ * @param options.baseTip the base branch's tip, sha and date, or `null`
+ * @param options.flags the flags this tick reads
+ * @param options.flags.rowReviewSkill the reading of the row-review skill flag, passed to the verdict prompt
+ * @param options.flags.sameHeadRefail the reading of the same-head refail flag, passed to `failingChecksOrder`
+ * @param options.trust whether the pull request is inside the org or outside it
  */
-function draftOrder(pr: any, required: string[] | null = null, baseTip: { sha: string; date: string; } | null = null,
-  flags: { rowReviewSkill?: boolean; sameHeadRefail?: boolean } = {}, trust: ReviewTrust = INSIDE) {
+function draftOrder(pr: any, options: { required?: string[] | null; baseTip?: { sha: string; date: string; } | null; flags?: { rowReviewSkill?: boolean; sameHeadRefail?: boolean }; trust?: ReviewTrust }) {
+  const { required = null, baseTip = null, flags = {}, trust = INSIDE } = options;
   const red = failingChecksOrder(pr, required, baseTip, { sameHeadRefail: flags.sameHeadRefail });
   if (red) return red;
   const waits = waitAndHeadOf(pr, required);
   if (waits === null) return null;
+  return reviewRequestOrder(pr, waits, { required, trust, rowReviewSkill: flags.rowReviewSkill });
+}
+
+/**
+ * The verdict question for a pull request whose review is asked, or `null` when a verdict already answers it or the question is withheld.
+ * @param pr the pull request
+ * @param waits its review wait state and the head the review is asked of
+ * @param waits.wait whether the checks are settled or still running
+ * @param waits.head the head the review is asked of
+ * @param options the required checks, the trust and the row-review skill flag
+ * @param options.required the required checks, or `null`
+ * @param options.trust whether the pull request is inside the org or outside it
+ * @param options.rowReviewSkill the reading of the row-review skill flag, passed to the verdict prompt
+ */
+function reviewRequestOrder(pr: any, waits: { wait: "settled" | "running"; head: string; }, options: { required: string[] | null; trust: ReviewTrust; rowReviewSkill?: boolean; }) {
   const { wait, head } = waits;
   const heads = reviewHeadsOf(pr, head, wait);
   const found = verdictAmong(pr, heads.all);
-  if (found.verdict !== null) return wait === "settled" ? settledVerdictOrder(pr, found, heads, required, trust) : null;
+  if (found.verdict !== null) return wait === "settled" ? settledVerdictOrder(pr, found, heads, options.required, options.trust) : null;
   if (evidenceOrConflictWithheld(pr)) return null;
   const approvalOrder = approvalNotCountedOrderWhenHeld(pr, wait, heads);
   if (approvalOrder !== null) return approvalOrder;
+  return awaitingVerdictOrder(pr, heads, options);
+}
 
+function awaitingVerdictOrder(pr: any, heads: ReturnType<typeof reviewHeadsOf>, options: { trust: ReviewTrust; rowReviewSkill?: boolean; }) {
   const session = reviewerSeat(pr);
   return {
     session,
     cause: "draft-awaiting-verdict",
     subject: `pr-${subjectRef(pr.repoKey, pr.number)}`,
     discriminator: heads.key,
-    prompt: trust === OUTSIDE ? outsidePrompt(pr, heads.head8, reviewerRoleFile(pr)) : awaitingVerdictPrompt(pr, heads, { rowReviewSkill: flags.rowReviewSkill }),
+    prompt: options.trust === OUTSIDE ? outsidePrompt(pr, heads.head8, reviewerRoleFile(pr)) : awaitingVerdictPrompt(pr, heads, { rowReviewSkill: options.rowReviewSkill }),
     causeKey: `${session}/draft-awaiting-verdict/pr-${subjectRef(pr.repoKey, pr.number)}/${heads.key}`,
-    trust,
+    trust: options.trust,
   };
 }
 
@@ -494,15 +234,7 @@ function isCheckless(pr: any, nowMs: number) {
 }
 
 function checklessOrder(pr: any) {
-  const head8 = String(pr.headRefOid).slice(0, 8);
-  const { session, source } = ownerOfPr(pr);
-  const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
-  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` is a trigger \`edited\` is not), or push a commit`;
-  const what = `${subjectMention(pr)} at \`${head8}\` has NO CHECKS AT ALL, and has had none for ${CHECKLESS_QUIET_MINUTES} minutes of quiet: no workflow ran for this head, `
-    + "so it is neither red nor green and the gate will NEVER offer it to a reviewer, which asks only of a settled green head. THE USUAL CAUSE is a RETARGET: "
-    + "a workflow filtered to one base gives a pull request opened on another branch no run, and when that branch merges GitHub retargets it, "
-    + "an `edited` event that may not start CI. ";
+  const { session, source, head8, ref, what, remedy } = checklessReading(pr);
   return {
     session,
     ...deadOwnerFallback(session, what, remedy),
@@ -512,6 +244,22 @@ function checklessOrder(pr: any) {
     prompt: `${what}REMEDY, and it fires CI without a code change: ${remedy}. ${ownershipOf(pr, source, "remedy")}`,
     causeKey: `${session}/pr-checks-failing/${ref}/checkless/${head8}`,
   };
+}
+
+function checklessReading(pr: any) {
+  const head8 = String(pr.headRefOid).slice(0, 8);
+  const { session, source } = ownerOfPr(pr);
+  const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
+  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
+  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` is a trigger \`edited\` is not), or push a commit`;
+  return { session, source, head8, ref, what: checklessWhat(pr, head8), remedy };
+}
+
+function checklessWhat(pr: any, head8: string): string {
+  return `${subjectMention(pr)} at \`${head8}\` has NO CHECKS AT ALL, and has had none for ${CHECKLESS_QUIET_MINUTES} minutes of quiet: no workflow ran for this head, `
+    + "so it is neither red nor green and the gate will NEVER offer it to a reviewer, which asks only of a settled green head. THE USUAL CAUSE is a RETARGET: "
+    + "a workflow filtered to one base gives a pull request opened on another branch no run, and when that branch merges GitHub retargets it, "
+    + "an `edited` event that may not start CI. ";
 }
 
 /**
@@ -578,19 +326,23 @@ function approvalNotCountedOf(pr: any, heads: string[]): boolean {
  */
 function approvalNotCountedOrder(pr: any, discriminator: string) {
   const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const head8 = String(pr.headRefOid ?? "").slice(0, 8);
-  const what = `${subjectMention(pr)} at \`${head8}\` is APPROVED by a reviewer, and GitHub still holds it for review (\`REVIEW_REQUIRED\`): the approval is not counted. `
-    + "Its checks are not red, so no owner's push fixes this, and the reviewer has already answered. ";
   return {
     session: UNOWNED_PR_SESSION,
     cause: "pr-approval-not-counted",
     subject: ref,
     discriminator,
-    prompt: `${what}WORK OUT WHY: read the branch protection on the base and the review list. The reason is one of: a required review from a code owner or a second reviewer is missing; `
-      + "an approval was dismissed or went stale; or the rule asks for a review this approval is not. Then route the PR to whoever can fix it (`" + SESSION_PREFIX + "<name>` on the PR), "
-      + "or ask the reviewer for the missing approval. Do not merge it yourself.",
+    prompt: approvalNotCountedPrompt(pr),
     causeKey: `${UNOWNED_PR_SESSION}/pr-approval-not-counted/${ref}/${discriminator}`,
   };
+}
+
+function approvalNotCountedPrompt(pr: any): string {
+  const head8 = String(pr.headRefOid ?? "").slice(0, 8);
+  const what = `${subjectMention(pr)} at \`${head8}\` is APPROVED by a reviewer, and GitHub still holds it for review (\`REVIEW_REQUIRED\`): the approval is not counted. `
+    + "Its checks are not red, so no owner's push fixes this, and the reviewer has already answered. ";
+  return `${what}WORK OUT WHY: read the branch protection on the base and the review list. The reason is one of: a required review from a code owner or a second reviewer is missing; `
+    + "an approval was dismissed or went stale; or the rule asks for a review this approval is not. Then route the PR to whoever can fix it (`" + SESSION_PREFIX + "<name>` on the PR), "
+    + "or ask the reviewer for the missing approval. Do not merge it yourself.";
 }
 
 function isUnordered(pr: any, nowMs: number) {
@@ -615,24 +367,32 @@ function lastActivityMs(pr: any): number {
 }
 
 function unorderedOrder(pr: any, required: string[] | null) {
-  const head8 = String(pr.headRefOid).slice(0, 8);
-  const owner = ownerOfPr(pr);
-  const session = owner.source === "ceo" ? DEAD_OWNER_FALLBACK : owner.session;
-  const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
-  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
-  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` starts CI, so the required check is produced), or push a commit`;
-  const what = `${subjectMention(pr)} at \`${head8}\` is held by GitHub for review (\`REVIEW_REQUIRED\`) and the gate has raised NO order for it for ${CHECKLESS_QUIET_MINUTES} minutes of quiet: `
-    + `no reviewer was asked, no failing check was reported, and it is not checkless. ${absentChecksSentence(pr, required)}`
-    + "THE CASE THAT FOUND THIS (#3997) was a run that ended without producing `gate`: the one required check never appeared, so the head read as still running for ever. ";
+  const { session, source, head8, ref, what, remedy } = unorderedReading(pr, required);
   return {
     session,
     ...deadOwnerFallback(session, what, remedy),
     cause: "pr-checks-failing",
     subject: ref,
     discriminator: `unordered-${head8}`,
-    prompt: `${what}REMEDY: ${remedy}. ${ownershipOf(pr, owner.source, "remedy")}`,
+    prompt: `${what}REMEDY: ${remedy}. ${ownershipOf(pr, source, "remedy")}`,
     causeKey: `${session}/pr-checks-failing/${ref}/unordered/${head8}`,
   };
+}
+
+function unorderedReading(pr: any, required: string[] | null) {
+  const head8 = String(pr.headRefOid).slice(0, 8);
+  const owner = ownerOfPr(pr);
+  const session = owner.source === "ceo" ? DEAD_OWNER_FALLBACK : owner.session;
+  const ref = `pr-${subjectRef(pr.repoKey, pr.number)}`;
+  const repoFlag = pr.repo ? ` --repo ${pr.repo}` : "";
+  const remedy = `\`gh pr close ${pr.number}${repoFlag} && gh pr reopen ${pr.number}${repoFlag}\` (\`reopened\` starts CI, so the required check is produced), or push a commit`;
+  return { session, source: owner.source, head8, ref, what: unorderedWhat(pr, head8, required), remedy };
+}
+
+function unorderedWhat(pr: any, head8: string, required: string[] | null): string {
+  return `${subjectMention(pr)} at \`${head8}\` is held by GitHub for review (\`REVIEW_REQUIRED\`) and the gate has raised NO order for it for ${CHECKLESS_QUIET_MINUTES} minutes of quiet: `
+    + `no reviewer was asked, no failing check was reported, and it is not checkless. ${absentChecksSentence(pr, required)}`
+    + "THE CASE THAT FOUND THIS (#3997) was a run that ended without producing `gate`: the one required check never appeared, so the head read as still running for ever. ";
 }
 
 /**
@@ -665,27 +425,39 @@ function absentChecksSentence(pr: any, required: string[] | null) {
  * @param now the clock, in milliseconds
  */
 export function awaitingEvidenceStaleOrders(prs: any[], now: number = Date.now()) {
-  const stale = prs.filter((pr) => awaitingEvidence(pr) && evidenceWaitUnexplained(pr, now))
-    .sort((a, b) => Number(a.number) - Number(b.number));
+  const stale = staleEvidencePrs(prs, now);
   if (stale.length === 0) return [];
+  return [staleEvidenceOrder(stale, now)];
+}
+
+function staleEvidencePrs(prs: any[], now: number) {
+  return prs.filter((pr) => awaitingEvidence(pr) && evidenceWaitUnexplained(pr, now))
+    .sort((a, b) => Number(a.number) - Number(b.number));
+}
+
+function staleEvidenceOrder(stale: ReturnType<typeof staleEvidencePrs>, now: number) {
   const key = stale.map((pr) => subjectRef(pr.repoKey, pr.number)).join(".");
-  const lines = stale.map((pr) => `  ${subjectMention(pr)}  carried \`${AWAITING_EVIDENCE_LABEL}\` for `
-    + `${Math.floor((now - Date.parse(pr.awaitingSince)) / HOUR_MS)}h with no comment after it was applied`);
-  return [{
+  return {
     session: "product-manager",
     cause: "awaiting-evidence-stale",
     subject: "awaiting-evidence-stale",
     discriminator: key,
-    prompt: `${stale.length} pull request(s) carry \`${AWAITING_EVIDENCE_LABEL}\` and nobody has said what they wait `
-      + `on for more than ${AWAITING_EVIDENCE_QUIET_HOURS}h:\n${lines.join("\n")}\n`
-      + "The label means the done-when needs an external run whose evidence is not posted yet, and it is valid "
-      + "only with that source STATED. WHAT WOULD CLEAR IT: the evidence is posted and the label is removed "
-      + "(`gh pr edit <n> --remove-label awaiting-evidence`) -- removing it IS posting the evidence -- or the "
-      + "author says on the PR what it waits on and who owns that run. If nobody owns it, the label is hiding a "
-      + "stalled PR: route it to the row's owner, or to `orchestrator` when the run is a fleet or lab one. "
-      + `It is NOT \`${BLOCKED_LABEL}\`, which has no referent.`,
+    prompt: staleEvidencePrompt(stale, now),
     causeKey: `product-manager/awaiting-evidence-stale/${key}`,
-  }];
+  };
+}
+
+function staleEvidencePrompt(stale: ReturnType<typeof staleEvidencePrs>, now: number): string {
+  const lines = stale.map((pr) => `  ${subjectMention(pr)}  carried \`${AWAITING_EVIDENCE_LABEL}\` for `
+    + `${Math.floor((now - Date.parse(pr.awaitingSince)) / HOUR_MS)}h with no comment after it was applied`);
+  return `${stale.length} pull request(s) carry \`${AWAITING_EVIDENCE_LABEL}\` and nobody has said what they wait `
+    + `on for more than ${AWAITING_EVIDENCE_QUIET_HOURS}h:\n${lines.join("\n")}\n`
+    + "The label means the done-when needs an external run whose evidence is not posted yet, and it is valid "
+    + "only with that source STATED. WHAT WOULD CLEAR IT: the evidence is posted and the label is removed "
+    + "(`gh pr edit <n> --remove-label awaiting-evidence`) -- removing it IS posting the evidence -- or the "
+    + "author says on the PR what it waits on and who owns that run. If nobody owns it, the label is hiding a "
+    + "stalled PR: route it to the row's owner, or to `orchestrator` when the run is a fleet or lab one. "
+    + `It is NOT \`${BLOCKED_LABEL}\`, which has no referent.`;
 }
 
 /**

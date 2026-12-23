@@ -11,7 +11,7 @@ import { capturingStderr, defaultRun, defaultSpawn, repoNow } from "../reads/rea
 import { HOUR_MS, labelsOf, sessionOf } from "../vocabulary.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
-export { CODEOWNER_REVIEW_APPROVED_ONLY_ENV, pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders } from "./pipeline-codeowner-review.ts";
+export { CODEOWNER_REVIEW_APPROVED_ONLY_ENV, pipelineCodeownerReviewMissing, pipelineCodeownerReviewOrders } from "../cause-parts/pipeline-codeowner-review.ts";
 
 /**
  * PURE. #2084: the pull requests that LOOK like they should be merging and that GitHub's review
