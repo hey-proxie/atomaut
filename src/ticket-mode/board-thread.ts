@@ -13,6 +13,8 @@
 // start always has. One that cannot listen (LISTEN_FAILED: the port is taken) ends it at once with the refusal's status, which its service does not restart (HEY-123).
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { budgetCard } from "./budget-waits/card.ts";
+import type { WaitingAsk } from "./jobserver/waiting.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "./server.ts";
 import type { HealthView } from "./health-route.ts";
@@ -52,6 +54,8 @@ export type BoardThreadDeps = Readonly<{
   now?: () => number;
   /** When this instance started, in ms since the epoch: the age of the figures that have no pass yet. This process's own start unless a test gives one. */
   startedAt?: number;
+  /** The asks that wait for a lease, which the cards of their runs say (HEY-306). Absent on a board with no jobserver. */
+  budgetWaits?: () => readonly WaitingAsk[];
   /** Said once, when the request thread first listens. */
   listening?: (port: number) => void;
   err?: (line: string) => void;
@@ -70,11 +74,13 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
   const startedAt = deps.startedAt ?? now() - process.uptime() * 1000;
   // The figures are worked out at most once a second, though a snapshot follows every queue change: a pass that starts several runs changes the queue a dozen times.
   let figures: Readonly<{ at: number; value: HealthFigures | null }> | null = null;
+  const card = budgetCard(deps.budgetWaits);
   const snapshot = () => {
     const at = now();
     const view = health();
     if (figures === null || at - figures.at >= SNAPSHOT_MS) figures = { at, value: figuresOf(board, view, at, startedAt) };
-    return snapshotOf(board, terminal, view, at, figures.value);
+    const made = snapshotOf(board, terminal, view, at, figures.value);
+    return { ...made, queue: card(made.queue) };
   };
 
   /** Starts a request thread, and answers how to tell it something. */

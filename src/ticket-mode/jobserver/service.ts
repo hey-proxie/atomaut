@@ -23,6 +23,7 @@ import { Desk } from "./desk.ts";
 import type { SmallLease } from "./elastic.ts";
 import type { Lease } from "./ledger.ts";
 import { type JobserverSocket, jobserverSocket, serveJobserver } from "./socket.ts";
+import type { WaitingAsk } from "./waiting.ts";
 
 /** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
 export type JobserverOptions = Readonly<{
@@ -87,7 +88,13 @@ export class Jobserver {
   view(): BudgetView {
     const small = new Map(this.#desk.small().map((each) => [each.id, each]));
     const leases = this.#desk.leases().map(({ id, unit, service, name, jobs, memoryBytes, at }) => ({ id, unit, name, jobs, memoryBytes, at, ...(service === undefined ? {} : { service }), ...tooSmall(small.get(id)) }));
-    return { budget: this.#desk.budget(null), runs: this.#runs(), leases };
+    const waiting = this.waiting();
+    return { budget: this.#desk.budget(null), runs: this.#runs(), leases, ...(waiting.length === 0 ? {} : { waiting }) };
+  }
+
+  /** The asks that wait for a lease, in the order they asked. */
+  waiting(): WaitingAsk[] {
+    return this.#desk.waiting();
   }
 
   /** The host as last looked at, with the leases, the learnt peaks and the live runs. */

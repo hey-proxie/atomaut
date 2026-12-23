@@ -113,10 +113,11 @@ const OPS: Readonly<Record<string, (call: Call) => void>> = {
   heartbeat: ({ desk, socket, message }) => sendLine(socket, { ok: desk.heartbeat(textOf(message.lease)) }),
 };
 
-/** Answer the `budget` of the `message` from the `desk` on `socket`, with the leases that hold too little when there are any. */
+/** Answer the `budget` of the `message` from the `desk` on `socket`, with the leases that hold too little and the asks that wait when there are any. */
 function budget({ desk, socket, message }: Call): void {
   const small = desk.small();
-  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), ...(small.length === 0 ? {} : { small }) });
+  const waiting = desk.waiting();
+  sendLine(socket, { ok: true, budget: desk.budget(isPid(message.pid) ? message.pid : null), ...(small.length === 0 ? {} : { small }), ...(waiting.length === 0 ? {} : { waiting }) });
 }
 
 /** Put the `share` of the `message` to the `desk` and answer on `socket`. The connection holds nothing by it: the lease is the holder's. */
@@ -142,6 +143,7 @@ const isName = (value: unknown): boolean => typeof value === "string" && value !
 /** The parts of an `acquire` a caller may leave out, each with the test it passes when given. */
 const OPTIONAL: Readonly<Record<string, (value: unknown) => boolean>> = {
   jobs: (value) => Number.isInteger(value) && (value as number) >= 1,
+  minJobs: (value) => Number.isInteger(value) && (value as number) >= 1,
   memoryBytes: (value) => Number.isFinite(value) && (value as number) >= 0,
   scope: isName,
   wait: (value) => typeof value === "boolean",

@@ -5,14 +5,15 @@ import type { Budget } from "./budget.ts";
 import type { Answer, Ask, ShareAnswer, ShareAsk } from "./desk.ts";
 import type { SmallLease } from "./elastic.ts";
 import { type Message, readLines, sendLine } from "./lines.ts";
+import type { WaitingAsk } from "./waiting.ts";
 
 /** The jobserver did not answer. */
 export class JobserverUnreachable extends Error {}
 
 export type Released = Readonly<{ ok: boolean; reason?: string }>;
 
-/** A budget, with the leases that hold too little when there are any (HEY-291). */
-export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[] }>;
+/** A budget, with the leases that hold too little (HEY-291) and the asks that wait (HEY-306) when there are any. */
+export type BudgetAnswer = Budget & Readonly<{ small?: readonly SmallLease[]; waiting?: readonly WaitingAsk[] }>;
 
 /** A connection to the jobserver. Each call rejects with {@link JobserverUnreachable} when it gets no answer. */
 export type JobserverClient = Readonly<{
@@ -42,8 +43,9 @@ export async function connectJobserver(path: string, answerMs: number = ANSWER_M
   };
 }
 
-/** The `budget` an answer to a `budget` holds, with its `small` leases when it names any. PURE. */
-const budgetOf = ({ budget, small }: Message): BudgetAnswer => ({ ...(budget as Budget), ...(small === undefined ? {} : { small: small as SmallLease[] }) });
+/** The `budget` an answer to a `budget` holds, with its `small` leases and its `waiting` asks when it names any. PURE. */
+const budgetOf = ({ budget, small, waiting }: Message): BudgetAnswer =>
+  ({ ...(budget as Budget), ...(small === undefined ? {} : { small: small as SmallLease[] }), ...(waiting === undefined ? {} : { waiting: waiting as WaitingAsk[] }) });
 
 /** A socket connected to `path`. */
 const connected = (path: string): Promise<Socket> => new Promise((done, failed) => {

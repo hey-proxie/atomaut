@@ -24,7 +24,7 @@ export const SILENT_RETRY_MS = 5_000;
 export type ShareSeams = Readonly<{ connect: () => Promise<JobserverClient>; local: () => Promise<Budget>; err: (line: string) => void; pause?: (ms: number) => Promise<unknown> }>;
 
 /** A share of the host: its figures, the lease it is held by, and how to give it back by closing. */
-export type Share = Readonly<{ lease: string; jobs: number; memoryBytes: number; perJobBytes?: number; close: () => void }>;
+export type Share = Readonly<{ lease: string; jobs: number; memoryBytes: number; perJobBytes?: number; coreCut?: true; close: () => void }>;
 
 export type Refused = Readonly<{ refused: string }>;
 
@@ -46,7 +46,7 @@ async function askedShare(seams: ShareSeams, ask: Ask, tell: (why: string) => vo
 
 /** The share the board's `answer` gives, on the `client` that holds it, or why it is refused. */
 function boardShare({ client, answer }: Readonly<{ client: JobserverClient; answer: Answer }>): Share | Refused {
-  if (answer.ok) return { lease: answer.lease.id, jobs: answer.lease.jobs, memoryBytes: answer.lease.memoryBytes, close: client.close, ...(answer.lease.elastic === undefined ? {} : { perJobBytes: answer.lease.elastic.perJobBytes }) };
+  if (answer.ok) return { lease: answer.lease.id, ...(answer.lease.coreCut === undefined ? {} : { coreCut: answer.lease.coreCut }), jobs: answer.lease.jobs, memoryBytes: answer.lease.memoryBytes, close: client.close, ...(answer.lease.elastic === undefined ? {} : { perJobBytes: answer.lease.elastic.perJobBytes }) };
   client.close();
   return { refused: answer.reason };
 }
