@@ -28,35 +28,46 @@ export function declaredGhAccount({ env = process.env, host, read = readFileSync
     env?: Record<string, string | undefined>; host?: import("./host-config.ts").HostConfig;
     read?: typeof readFileSync;
 } = {}): DeclaredAccount {
-  let resolvedHost: import("./host-config.ts").HostConfig;
-  try {
-    resolvedHost = host ?? homeHostConfig();
-  } catch (cause) {
-    return { login: null,
-      source: `UNKNOWN: the host declaration could not be read (${(cause as Error).message})` };
-  }
-
+  const hostRead = readHostOrUnknown(host);
+  if ("unknown" in hostRead) return hostRead.unknown;
   const explicit = env.GH_CONFIG_DIR;
-  if (explicit) {
-    const login = loginInConfigDir(explicit, read);
-    return login === null
-      ? { login: null,
-          source: `UNKNOWN: GH_CONFIG_DIR=${explicit} names no readable hosts.yml for github.com` }
-      : { login, source: `declared via GH_CONFIG_DIR=${explicit}` };
-  }
-
+  if (explicit) return declaredViaConfigDir(explicit, read);
   const workspaceId = env.HERDR_WORKSPACE_ID;
-  if (workspaceId) {
-    const onLeads = resolvedHost.gh.leadsWorkspaces.some((workspace) => workspace.id === workspaceId);
-    const dir = join(onLeads ? resolvedHost.gh.leads : resolvedHost.gh.workers, "gh");
-    const login = loginInConfigDir(dir, read);
-    return login === null
-      ? { login: null,
-          source: `UNKNOWN: workspace ${workspaceId} routes to ${dir}, which names no readable hosts.yml -- `
-            + "the wrapper REFUSES here rather than falling back to the human account (chairman, #1950)" }
-      : { login, source: `declared via HERDR_WORKSPACE_ID=${workspaceId} -> ${dir}` };
-  }
+  if (workspaceId) return declaredViaWorkspace(workspaceId, hostRead.host, read);
+  return unknownWithoutRoute();
+}
 
+type HostRead = { host: import("./host-config.ts").HostConfig } | { unknown: DeclaredAccount };
+
+function readHostOrUnknown(host?: import("./host-config.ts").HostConfig): HostRead {
+  try {
+    return { host: host ?? homeHostConfig() };
+  } catch (cause) {
+    return { unknown: { login: null,
+      source: `UNKNOWN: the host declaration could not be read (${(cause as Error).message})` } };
+  }
+}
+
+function declaredViaConfigDir(explicit: string, read: typeof readFileSync): DeclaredAccount {
+  const login = loginInConfigDir(explicit, read);
+  return login === null
+    ? { login: null,
+        source: `UNKNOWN: GH_CONFIG_DIR=${explicit} names no readable hosts.yml for github.com` }
+    : { login, source: `declared via GH_CONFIG_DIR=${explicit}` };
+}
+
+function declaredViaWorkspace(workspaceId: string, resolvedHost: import("./host-config.ts").HostConfig, read: typeof readFileSync): DeclaredAccount {
+  const onLeads = resolvedHost.gh.leadsWorkspaces.some((workspace) => workspace.id === workspaceId);
+  const dir = join(onLeads ? resolvedHost.gh.leads : resolvedHost.gh.workers, "gh");
+  const login = loginInConfigDir(dir, read);
+  return login === null
+    ? { login: null,
+        source: `UNKNOWN: workspace ${workspaceId} routes to ${dir}, which names no readable hosts.yml -- `
+          + "the wrapper REFUSES here rather than falling back to the human account (chairman, #1950)" }
+    : { login, source: `declared via HERDR_WORKSPACE_ID=${workspaceId} -> ${dir}` };
+}
+
+function unknownWithoutRoute(): DeclaredAccount {
   return { login: null,
     source: "UNKNOWN: no GH_CONFIG_DIR and no HERDR_WORKSPACE_ID -- the wrapper REFUSES this call (#3642) "
       + "rather than acting as the human account. Where `gh` is not wrapped at all (a fresh checkout, or a "
@@ -69,13 +80,16 @@ export function declaredGhAccount({ env = process.env, host, read = readFileSync
  * @param read the function that reads `hosts.yml`
  */
 function loginInConfigDir(configDir: string, read: typeof readFileSync): string | null {
-  let text: string;
+  const text = readHostsYml(configDir, read);
+  return text === null ? null : loginForHost(text, "github.com");
+}
+
+function readHostsYml(configDir: string, read: typeof readFileSync): string | null {
   try {
-    text = String(read(join(configDir, "hosts.yml"), "utf8"));
+    return String(read(join(configDir, "hosts.yml"), "utf8"));
   } catch {
     return null;
   }
-  return loginForHost(text, "github.com");
 }
 
 /**
@@ -89,10 +103,14 @@ function loginForHost(text: string, host: string): string | null {
   const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const start = lines.findIndex((line) => new RegExp(`^${escaped}:\\s*$`).test(line));
   if (start === -1) return null;
-  for (let lineIndex = start + 1; lineIndex < lines.length; lineIndex++) {
-    if (/^\S/.test(lines[lineIndex])) break;
-    const match = /^[ \t]+user:[ \t]*(\S+)[ \t]*$/.exec(lines[lineIndex]);
-    if (match) return match[1];
+  for (let lineIndex = start + 1; lineIndex < lines.length && !/^\S/.test(lines[lineIndex]); lineIndex++) {
+    const user = userOnLine(lines[lineIndex]);
+    if (user !== null) return user;
   }
   return null;
+}
+
+function userOnLine(line: string): string | null {
+  const match = /^[ \t]+user:[ \t]*(\S+)[ \t]*$/.exec(line);
+  return match ? match[1] : null;
 }

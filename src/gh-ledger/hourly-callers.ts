@@ -27,14 +27,18 @@ type HourRow = {hour: string, account: string, resource: string, calls: number, 
 export function parseRollup(text: string): HourRow[] {
   const rows: HourRow[] = [];
   for (const line of text.split("\n")) {
-    const fields = line.split("\t");
-    const [calls, read, floor, moved] = [Number(fields[3]), Number(fields[4]), Number(fields[5]), fields.length === 8 ? Number(fields[7]) : 0];
-    const isHourRow = fields.length >= 6 && fields.length <= 8 && /^\d{4}-\d\d-\d\dT\d\d$/.test(fields[0]) && [calls, read, floor, moved].every(Number.isFinite);
-    if (isHourRow) {
-      rows.push({ hour: fields[0], account: fields[1], resource: fields[2], calls, read, floor, ...(fields[6] ? { caller: fields[6] } : {}), ...(moved > 0 ? { moved } : {}) });
-    }
+    const row = rollupRowOfLine(line);
+    if (row !== null) rows.push(row);
   }
   return rows;
+}
+
+function rollupRowOfLine(line: string): HourRow | null {
+  const fields = line.split("\t");
+  const [calls, read, floor, moved] = [Number(fields[3]), Number(fields[4]), Number(fields[5]), fields.length === 8 ? Number(fields[7]) : 0];
+  const isHourRow = fields.length >= 6 && fields.length <= 8 && /^\d{4}-\d\d-\d\dT\d\d$/.test(fields[0]) && [calls, read, floor, moved].every(Number.isFinite);
+  if (!isHourRow) return null;
+  return { hour: fields[0], account: fields[1], resource: fields[2], calls, read, floor, ...(fields[6] ? { caller: fields[6] } : {}), ...(moved > 0 ? { moved } : {}) };
 }
 
 /**
@@ -71,19 +75,26 @@ type HourCallers = { hour: string; callers: { caller: string; calls: number; rea
  * @returns oldest hour first
  */
 export function perHourCallers(entries: LedgerEntry[], rollup: HourRow[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}): HourCallers[] {
-  const byKey: Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }> = new Map();
-  for (const hourRow of hourRows(entries, rollup, { account, resource })) {
-    const caller = hourRow.caller ?? NO_CALLER;
-    const row = byKey.get(`${hourRow.hour}\t${caller}`) ?? { hour: hourRow.hour, caller, calls: 0, read: 0, floor: 0 };
-    row.calls += hourRow.calls;
-    row.read += hourRow.read;
-    row.floor += hourRow.floor;
-    byKey.set(`${hourRow.hour}\t${caller}`, row);
-  }
+  const byKey = callerTotalsByKey(entries, rollup, { account, resource });
   const byHour: Map<string, HourCallers["callers"]> = new Map();
   for (const { hour, ...reading } of byKey.values()) byHour.set(hour, [...(byHour.get(hour) ?? []), reading]);
   return [...byHour].sort(([a], [b]) => a.localeCompare(b))
     .map(([hour, callers]) => ({ hour, callers: callers.sort((a, b) => b.floor - a.floor || b.calls - a.calls || a.caller.localeCompare(b.caller)).slice(0, limit) }));
+}
+
+function callerTotalsByKey(entries: LedgerEntry[], rollup: HourRow[], where: { account?: string; resource?: string; }): Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }> {
+  const byKey: Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }> = new Map();
+  for (const hourRow of hourRows(entries, rollup, where)) addCallerRow(byKey, hourRow);
+  return byKey;
+}
+
+function addCallerRow(byKey: Map<string, { hour: string; caller: string; calls: number; read: number; floor: number }>, hourRow: HourRow): void {
+  const caller = hourRow.caller ?? NO_CALLER;
+  const row = byKey.get(`${hourRow.hour}\t${caller}`) ?? { hour: hourRow.hour, caller, calls: 0, read: 0, floor: 0 };
+  row.calls += hourRow.calls;
+  row.read += hourRow.read;
+  row.floor += hourRow.floor;
+  byKey.set(`${hourRow.hour}\t${caller}`, row);
 }
 
 /**
@@ -115,13 +126,15 @@ export function renderPerHour(hours: ReturnType<typeof perHour>, callers?: HourC
  */
 export function perHour(entries: LedgerEntry[], rollup: HourRow[], { account, resource }: { account?: string; resource?: string; } = {}): { hour: string; calls: number; read: number; floor: number; moved?: number; }[] {
   const byHour: Map<string, { hour: string; calls: number; read: number; floor: number; moved?: number; }> = new Map();
-  for (const hourRow of hourRows(entries, rollup, { account, resource })) {
-    const row = byHour.get(hourRow.hour) ?? { hour: hourRow.hour, calls: 0, read: 0, floor: 0 };
-    row.calls += hourRow.calls;
-    row.read += hourRow.read;
-    row.floor += hourRow.floor;
-    if (hourRow.moved !== undefined) row.moved = (row.moved ?? 0) + hourRow.moved;
-    byHour.set(hourRow.hour, row);
-  }
+  for (const hourRow of hourRows(entries, rollup, { account, resource })) addHourRow(byHour, hourRow);
   return [...byHour.values()].sort((a, b) => a.hour.localeCompare(b.hour));
+}
+
+function addHourRow(byHour: Map<string, { hour: string; calls: number; read: number; floor: number; moved?: number; }>, hourRow: HourRow): void {
+  const row = byHour.get(hourRow.hour) ?? { hour: hourRow.hour, calls: 0, read: 0, floor: 0 };
+  row.calls += hourRow.calls;
+  row.read += hourRow.read;
+  row.floor += hourRow.floor;
+  if (hourRow.moved !== undefined) row.moved = (row.moved ?? 0) + hourRow.moved;
+  byHour.set(hourRow.hour, row);
 }

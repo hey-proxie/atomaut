@@ -77,13 +77,30 @@ function fakeBatch(batches: Call[][], refuse: string[] = []) {
  */
 function saidAloud<T>(act: () => T): { result: T, said: string[] } {
   const said: string[] = [];
+  const write = captureStderr(said);
+  try { return { result: act(), said }; } finally { process.stderr.write = write; }
+}
+
+function captureStderr(said: string[]) {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  try { return { result: act(), said }; } finally { process.stderr.write = write; }
+  return write;
 }
 
 const claim = (deps: Record<string, unknown>) => claimRow(3566, "worker-3566", { run: noGh as never, moveStatus: () => ({ moved: true }), ...deps } as never);
 const outcomeOf = (act: () => unknown) => { try { return { returned: act() }; } catch (error) { return { threw: (error as Error).message }; } };
+
+function thrownOrReturned(act: () => unknown): { thrown?: Error, direct?: unknown } {
+  try { return { direct: act() }; } catch (error) { return { thrown: error as Error }; }
+}
+
+function claimThenClearPostFailure({ fake, issueNumber, mySession, deps }: { fake: ReturnType<typeof twoRepos>; issueNumber: number; mySession: string; deps: object; }) {
+  try {
+    return claimRow(issueNumber, mySession, { ...deps, drained: [], instance: { spare: false, rows: [] }, persistent: false, run: noGh } as never);
+  } finally {
+    fake.world.failures.delete("postRowComment");
+  }
+}
 
 test("POSITIVE CONTROL: the one-at-a-time claim makes the four label creates in order, each before the label set", () => {
   const fake = fakeClaim();
@@ -236,11 +253,7 @@ test("a11ign/a11ign#4737: a half-finished keyed claim (labels written, then the 
   const git: string[][] = [];
   const failingClaim = ((issueNumber: number, mySession: string, deps: object) => {
     fake.world.failures.set("postRowComment", new Error("HTTP 502 posting the claim record"));
-    try {
-      return claimRow(issueNumber, mySession, { ...deps, drained: [], instance: { spare: false, rows: [] }, persistent: false, run: noGh } as never);
-    } finally {
-      fake.world.failures.delete("postRowComment");
-    }
+    return claimThenClearPostFailure({ fake, issueNumber, mySession, deps });
   }) as never;
   const missing = (status: number) => Object.assign(new Error(`Command failed: git (exit ${status})`), { status, stdout: "", stderr: "" });
   const run = (cmd: string, args: string[]) => {
@@ -250,12 +263,8 @@ test("a11ign/a11ign#4737: a half-finished keyed claim (labels written, then the 
     if (args.includes("ls-remote") && args.includes("--exit-code")) throw missing(2);
     return "";
   };
-  let thrown: Error | undefined;
-  let direct: unknown;
-  try {
-    direct = claimWithWorktree(481, KEYED_SESSION, { branch: "agent/x-agent-org-481", worktree: "../wt-agent-org-481", run: run as never, claim: failingClaim,
-      stamp: () => {}, exists: () => false, claimDeps: { tracker: KEYED, moveStatus: () => ({ moved: true }) }, clone: "/clones/agent-org" });
-  } catch (error) { thrown = error as Error; }
+  const { thrown, direct } = thrownOrReturned(() => claimWithWorktree(481, KEYED_SESSION, { branch: "agent/x-agent-org-481", worktree: "../wt-agent-org-481", run: run as never, claim: failingClaim,
+    stamp: () => {}, exists: () => false, claimDeps: { tracker: KEYED, moveStatus: () => ({ moved: true }) }, clone: "/clones/agent-org" }));
   assert.ok(thrown, `the original failure is still raised: ${JSON.stringify(direct)} ${JSON.stringify(git)}`);
   assert.match(thrown.message, /HTTP 502 posting the claim record/);
   assert.match(thrown.message, /UNDONE IN THE SAME CALL/);

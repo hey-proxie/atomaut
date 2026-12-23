@@ -201,17 +201,25 @@ function attemptCall(call: QueuedCall, { nowMs, run, poolLeftOf }: { nowMs: numb
     return { id: call.id, command, event: "failed", detail: "too old to make" };
   }
   const result = run(call, call.argv);
-  if (result.status === 0) {
-    const failures = runFollowUps(call, run);
-    removeEntry(call.dir, call.id);
-    return { id: call.id, command, event: "completed", detail: failures.length === 0 ? `after ${call.attempts + 1} attempt(s)` : `after ${call.attempts + 1} attempt(s); follow-up(s) FAILED: ${failures.join("; ")}` };
-  }
-  if (result.status !== null && refusalKind(result.stderr) !== null) {
-    const kind = refusalKind(result.stderr, SECONDARY_REFUSAL.test(result.stderr) ? null : poolLeftOf(call, result.stderr)) ?? call.kind;
-    const wait = Math.min(RETRY_CAP_SECONDS, RETRY_BASE_SECONDS * 2 ** (call.attempts + 1));
-    requeue({ ...call, kind }, Math.floor(nowMs / 1000) + wait);
-    return { id: call.id, command, event: "requeued", detail: `refused again (${firstLine(result.stderr)}); next attempt in ${wait}s` };
-  }
+  if (result.status === 0) return completedOutcome(call, command, run);
+  if (result.status !== null && refusalKind(result.stderr) !== null) return requeuedOutcome(call, command, { nowMs, stderr: result.stderr, poolLeftOf });
+  return failedOutcome(call, command, result);
+}
+
+function completedOutcome(call: QueuedCall, command: string, run: RunQueued): RetryOutcome {
+  const failures = runFollowUps(call, run);
+  removeEntry(call.dir, call.id);
+  return { id: call.id, command, event: "completed", detail: failures.length === 0 ? `after ${call.attempts + 1} attempt(s)` : `after ${call.attempts + 1} attempt(s); follow-up(s) FAILED: ${failures.join("; ")}` };
+}
+
+function requeuedOutcome(call: QueuedCall, command: string, { nowMs, stderr, poolLeftOf }: { nowMs: number; stderr: string; poolLeftOf: PoolLeftOf }): RetryOutcome {
+  const kind = refusalKind(stderr, SECONDARY_REFUSAL.test(stderr) ? null : poolLeftOf(call, stderr)) ?? call.kind;
+  const wait = Math.min(RETRY_CAP_SECONDS, RETRY_BASE_SECONDS * 2 ** (call.attempts + 1));
+  requeue({ ...call, kind }, Math.floor(nowMs / 1000) + wait);
+  return { id: call.id, command, event: "requeued", detail: `refused again (${firstLine(stderr)}); next attempt in ${wait}s` };
+}
+
+function failedOutcome(call: QueuedCall, command: string, result: RunResult): RetryOutcome {
   const why = result.status === null ? `no exit status (${firstLine(result.stderr) || "timed out or was killed"}): it may have been sent, so it is not made again` : `exit ${result.status}: ${firstLine(result.stderr)}`;
   failEntry(call, why);
   return { id: call.id, command, event: "failed", detail: why };
