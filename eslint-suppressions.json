@@ -20059,7 +20059,7 @@
   },
   "src/ticket-mode/pool-reviewers.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 54
+      "count": 53
     },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 11
@@ -21230,7 +21230,7 @@
   },
   "src/ticket-mode/queue/queue-round-pulls.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 5
+      "count": 4
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 17

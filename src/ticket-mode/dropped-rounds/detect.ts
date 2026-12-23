@@ -2,7 +2,7 @@
  * The decision and feedback rounds that were dropped because a pull request of theirs merged, or could not be read as their ticket ended (HEY-305), each as a `round-not-done` signal: pure over the run log.
  *
  * On 2026-12-22 #2603 merged while the round a decision had queued for it waited. The round was dropped, the ticket completed, and nothing said the decision was never met. Derived from the log's `round-dropped` and `merged` events, so a
- * restart loses nothing. A round for red checks, a conflict or the board's own planner stays silent: a merge settles it.
+ * restart loses nothing. A round for red checks, a conflict or the board's own planner stays silent: a merge settles it. So does a Decisions round the reviewer's approval settled (HEY-325).
  *
  * @module
  */
@@ -39,6 +39,7 @@ export function droppedRoundSignals(runLog: Readonly<Record<string, readonly Run
 
 /** The signal of the `drop` of ticket `key`, whose log `before` it is, or none when a merge settled it, or no pull request merged or went unread. */
 function signalsOf(key: string, before: readonly RunEvent[], drop: Dropped): BoardSignal[] {
+  if (drop.approved !== undefined) return [];
   const asked = askedOf(before, drop);
   const [merged] = mergedOf(before, drop);
   const url = merged ?? drop.unread?.[0];
