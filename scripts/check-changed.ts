@@ -11,9 +11,10 @@
 // THE SUITE NEEDS A PROJECT TO RUN AGAINST, and the runner lays it (`src/test-host.ts`, HEY-74). This hands the runner the caller's `ATOMAUT_HOST` as it is, which on a worker names the live project:
 // the runner never reads a project from it, and watches its files for a write. A fixture named here instead would be the only thing watched.
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, writeSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { changesetPackageProblems } from "../src/lib/changeset-packages.ts";
 import { type CheckedRun, settleStamp, treeOfWorkingCopy } from "../src/lib/check-stamp.ts";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { insideSlot, runUnderSlot, slotDirectory, SuiteSlotRefusal } from "../src/suite-slots.ts";
@@ -96,7 +97,7 @@ function slotRefused(cause: unknown): number {
 /** Where a run leaves the line that says how long each stage took (`check-changed.log`): the directory, and the label that names the run's ticket. A caller that gives none leaves no line. */
 export interface RunOptions { record?: { dir: string; label: string } }
 
-/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint, typecheck and the tests run side by side (`check-stages.ts`).
+/** The CLI: `check-changed.ts [--base <ref>] [--plan] [--fresh]`. `--plan` prints what would run and runs nothing. Lint and typecheck run beside the changeset check and the tests (`check-stages.ts`).
  *
  * A run that passed stamps the tree it started on (a file edited while it ran was not checked), unless the caller named a `--base`, which may hold nothing to check. A failed one removes the stamp
  * (`src/lib/check-stamp.ts`): the ticket-mode hook refuses a worker's push of any other tree (HEY-137).
@@ -156,7 +157,7 @@ function treeToStamp(root: string): string | null {
 }
 
 /**
- * Run lint, typecheck and the tests side by side, every one whatever another does, so a single run reports every failure.
+ * Run lint, typecheck, the changeset check and the tests, the child processes beside the others, every one whatever another does, so a single run reports every failure.
  * @param root the checkout to check
  * @param plan what to run
  * @returns how each stage ended
@@ -165,9 +166,17 @@ export function executePlan(root: string, plan: CheckPlan): Promise<StagedRun> {
   const stages: Stage[] = [
     lintStage(root, plan.lint),
     { kind: "child", name: "typecheck", command: "npm", args: ["run", "--silent", "typecheck"], cwd: root },
+    { kind: "inline", name: "changesets", run: (out) => checkChangesets(root, out) },
     { kind: "inline", name: "tests", run: (out) => runTests(root, plan, out) },
   ];
   return runStages(stages);
+}
+
+/** The `changesets` stage of the checkout at `root`: each problem goes to the file `out`, and any makes it fail. A change of only a changeset selects no test, so the suite's own test would not run here (HEY-303). */
+function checkChangesets(root: string, out: number): number {
+  const problems = changesetPackageProblems(root);
+  for (const problem of problems) writeSync(out, `${problem}\n`);
+  return problems.length === 0 ? 0 : 1;
 }
 
 /**
@@ -226,6 +235,7 @@ export function describePlan(plan: CheckPlan, root: string): string[] {
     out.push(`lint: ${plural(plan.lint.files.length, "changed file")}, cache ${lintCacheDirectory(".", lintCacheKey(root))}`);
   }
   out.push("typecheck: the whole program (tsc --noEmit, incremental in node_modules/.cache/tsc)");
+  out.push("changesets: every file in .changeset/ names this package");
   out.push(describeSelection(plan.tests, plan.suite), ...(plan.reuse === undefined ? [] : [describeReuse(plan.reuse)]));
   if (plan.tests.kind === "fallback") {
     out.push(...plan.tests.fallbacks.map((fallback) => `  ${fallback.path}: ${fallback.why}`));
