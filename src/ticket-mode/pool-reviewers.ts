@@ -262,7 +262,7 @@ const LOOKING = new WeakMap<PoolContext, Map<string, Promise<unknown>>>();
  * before it has begun. The run records what is still not posted (`verdictNotPosted`), and that is cleared once every pull request has its verdict.
  */
 export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readonly string[]): Promise<string[]> {
-  const { reviewer, reviewerResumed } = ctx;
+  const { reviewer } = ctx;
   if (reviewer === undefined) return [];
   const lines: string[] = [];
   const unposted: UnpostedLine[] = [];
@@ -274,13 +274,8 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
     }
     const { state, unposted: said } = pulled;
     const key = `${url}@${state.head}`;
-    lines.push(...askToMendAcceptance(ctx, url, key));
     if (said !== null) unposted.push({ said, retryAt: ctx.reviewerReposts.get(key)?.retryAt, blocked: isReviewBlocked(ctx, url, state.head) });
-    if (reviewVerdict(state.reviews, state.head) === "not-convinced" && !reviewerResumed.has(key)) {
-      reviewerResumed.add(key);
-      rememberReviewers(ctx);
-      lines.push(`${reviewerLogin()} requested changes on ${url} at ${state.head}: fix what its review found, then push.`);
-    }
+    lines.push(...verdictLines(ctx, url, state));
   }
   const { said, retryAt } = notPostedOf(unposted);
   if (said !== entry.verdictNotPosted || retryAt !== entry.verdictRetryAt) {
@@ -288,6 +283,36 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
     update(ctx, (queue) => recordVerdictNotPosted(queue, entry.ticket.key, said, retryAt));
   }
   return lines;
+}
+
+/**
+ * The lines {@link reviewerLines} would answer for the pull requests at `urls`, with no look at their reviewers (HEY-287): the attempts to post a verdict are counted by look, so the looks stay the timed watch's.
+ * @param ctx the pool
+ * @param urls the pull requests' addresses
+ */
+export async function hintedReviewerLines(ctx: PoolContext, urls: readonly string[]): Promise<string[]> {
+  if (ctx.reviewer === undefined) return [];
+  const lines: string[] = [];
+  for (const url of urls) {
+    const state = await ctx.codeHost.readReviewState(url);
+    if (state !== null) lines.push(...verdictLines(ctx, url, state));
+  }
+  return lines;
+}
+
+/**
+ * What a round answers of the reviewer's word on the head of `state`: a change it asks of the description, and requested changes, each once.
+ * @param ctx the pool
+ * @param url the pull request's address
+ * @param state what the code host says of it
+ */
+function verdictLines(ctx: PoolContext, url: string, state: ReviewState): string[] {
+  const key = `${url}@${state.head}`;
+  const mend = askToMendAcceptance(ctx, url, key);
+  if (reviewVerdict(state.reviews, state.head) !== "not-convinced" || ctx.reviewerResumed.has(key)) return mend;
+  ctx.reviewerResumed.add(key);
+  rememberReviewers(ctx);
+  return [...mend, `${reviewerLogin()} requested changes on ${url} at ${state.head}: fix what its review found, then push.`];
 }
 
 /** What a run says of one pull request whose verdict is not posted, when the pool tries again, and whether its review is `blocked` (HEY-275). */
