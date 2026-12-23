@@ -122,7 +122,7 @@ export function takeWorkersLogin(login: string | null): void {
 export const reviewerLogin = (): string => declaredLogin;
 
 /** The account name of `login`, under either spelling GitHub gives an App's: `<slug>[bot]` and `app/<slug>`. */
-const accountNameOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
+export const accountNameOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
 
 /** Whether `login` is the reviewer's account, however GitHub spells it. PURE but for the account taken. */
 export const isReviewerAuthor = (login: string): boolean => accountNameOf(login) === accountNameOf(declaredLogin);
@@ -136,6 +136,9 @@ export function replyAuthorsOf(ownLogin: string): string[] {
   const { exact } = reviewerGate().trust.declaredIdentities();
   return [...new Set([ownLogin, ...exact, ...(workersLogin === null ? [] : [workersLogin])])].filter((login) => !isReviewerAuthor(login));
 }
+
+/** Whether `login` is the account of the workers' App, however GitHub spells it: false on a host that declares none. PURE but for the account taken. */
+export const isWorkersAuthor = (login: string): boolean => workersLogin !== null && accountNameOf(login) === accountNameOf(workersLogin);
 
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
 export function reviewerGate(): ReviewerGate {
