@@ -54,6 +54,13 @@ const noGh = (): string => { throw new Error("the fake code host acts on its own
 /** How the end-of-row read (`newestCommentsOf`) is answered: from the world, refused, or with an answer that carries no row (a refusal that is a value, not a throw). */
 type EndRead = "answer" | "throws" | "null" | "carries no row";
 
+function assertCappedRowSkipped(end: EndRead): void {
+  claimedHost({ ...ROWS_OVER_THE_CAP, 77: commentsOf(3, [1]) }, { end });
+  const page = readClaimedRowComments(noGh)!;
+  assert.deepEqual(page.map((r) => r.number), [77], `${end}: the capped row is dropped and the short row is kept`);
+  assert.equal(verdictOn(page).verdict, "skip", `${end}: a row the page does not carry is not evaluated`);
+}
+
 /**
  * The fake code host holding `rows` as CLAIMED rows (`in-progress`, open), each with the comments given in the page's shape (id, body, createdAt, author{login}); its by-label read answers the FIRST 100
  * comments of a row, oldest first, as a connection that selects `comments(first:100)` does (the cap is the fake's: `withSelectedCommentsPage`), and its end-of-row read answers the LAST 100. `asked(op)`
@@ -125,10 +132,7 @@ test("#3821 a live claim that PRECEDES the merge is released by BOTH readings (t
 
 test("#3821 a refused or erroring end-of-row read leaves the capped row OUT of the page, and the claim-stall pass SKIPS it, never releases it", () => {
   for (const end of ["throws", "null", "carries no row"] as const) {
-    claimedHost({ ...ROWS_OVER_THE_CAP, 77: commentsOf(3, [1]) }, { end });
-    const page = readClaimedRowComments(noGh)!;
-    assert.deepEqual(page.map((r) => r.number), [77], `${end}: the capped row is dropped and the short row is kept`);
-    assert.equal(verdictOn(page).verdict, "skip", `${end}: a row the page does not carry is not evaluated`);
+    assertCappedRowSkipped(end);
   }
 });
 

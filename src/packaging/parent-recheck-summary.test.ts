@@ -75,15 +75,29 @@ test("CONTROL: a clean, real-shaped log with several genuine failures names ever
   assert.deepEqual(report.notOkLines, ["not ok 3 - first failure", "not ok 5 - second failure"]);
 });
 
+function inTempRoot(prefix: string, scene: (root: string) => void): void {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    scene(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
 function withTempLog(content: string, fn: (path: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "parent-recheck-summary-"));
-  const logPath = join(dir, "parent-test.log");
-  writeFileSync(logPath, content);
+  const logPath = writeTempLog(dir, content);
   try {
     fn(logPath);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeTempLog(dir: string, content: string): string {
+  const logPath = join(dir, "parent-test.log");
+  writeFileSync(logPath, content);
+  return logPath;
 }
 
 testEach("CLI: a real failing log prints the not-ok lines, the fail count, and RECHECK_RESULT=fail", [
@@ -146,33 +160,28 @@ function git(cwd: string, args: string[]) {
 
 test("#744 HYPOTHESIS, REPRODUCED: a worktree pinned at an OLD commit still sees origin/main AS IT IS NOW, "
   + "not as it was when that commit was tested -- so a test reading origin/main directly can fail on a "
-  + "tree the push under test never touched", () => {
-  const root = mkdtempSync(join(tmpdir(), "parent-recheck-origin-move-"));
-  try {
-    const { primary, before, currentOriginMain } = buildOriginMoveFixture(root);
-    const parentWorktree = join(root, "parent");
+  + "tree the push under test never touched", () => inTempRoot("parent-recheck-origin-move-", (root) => {
+  const { primary, before, currentOriginMain } = buildOriginMoveFixture(root);
+  const parentWorktree = join(root, "parent");
 
-    git(primary, ["worktree", "add", "--detach", parentWorktree, before]);
-    const parentHead = git(parentWorktree, ["rev-parse", "HEAD"]).trim();
-    assert.equal(parentHead, before, "the worktree's own tree is genuinely pinned at BEFORE");
+  git(primary, ["worktree", "add", "--detach", parentWorktree, before]);
+  const parentHead = git(parentWorktree, ["rev-parse", "HEAD"]).trim();
+  assert.equal(parentHead, before, "the worktree's own tree is genuinely pinned at BEFORE");
 
-    const originMainFromParentWorktree = git(parentWorktree, ["rev-parse", "origin/main"]).trim();
-    assert.equal(originMainFromParentWorktree, currentOriginMain,
-      "origin/main read from inside the pinned parent worktree must be the CURRENT tip, confirming the "
-      + "worktree pins the tree and pins nothing else");
-    assert.notEqual(originMainFromParentWorktree, before,
-      "and that current tip must differ from the commit the worktree is itself pinned at -- otherwise this "
-      + "fixture proves nothing");
+  const originMainFromParentWorktree = git(parentWorktree, ["rev-parse", "origin/main"]).trim();
+  assert.equal(originMainFromParentWorktree, currentOriginMain,
+    "origin/main read from inside the pinned parent worktree must be the CURRENT tip, confirming the "
+    + "worktree pins the tree and pins nothing else");
+  assert.notEqual(originMainFromParentWorktree, before,
+    "and that current tip must differ from the commit the worktree is itself pinned at -- otherwise this "
+    + "fixture proves nothing");
 
-    assert.notEqual(git(parentWorktree, ["rev-parse", "HEAD"]).trim(),
-      git(parentWorktree, ["rev-parse", "origin/main"]).trim(),
-      "HEAD and origin/main, read from the SAME pinned worktree, must disagree -- this is the exact "
-      + "mismatch a origin/main-relative test would trip on, unrelated to anything the push under "
-      + "investigation changed");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  assert.notEqual(git(parentWorktree, ["rev-parse", "HEAD"]).trim(),
+    git(parentWorktree, ["rev-parse", "origin/main"]).trim(),
+    "HEAD and origin/main, read from the SAME pinned worktree, must disagree -- this is the exact "
+    + "mismatch a origin/main-relative test would trip on, unrelated to anything the push under "
+    + "investigation changed");
+  }));
 
 /**
  * The clone-and-pin step the re-check runs, as trunk.yml does it: a fresh clone with `origin/main` pinned at `before`. A linked worktree would share `origin/main` with the checkout, so it is never used.
@@ -187,44 +196,34 @@ function reCheckViaClone(primary: string, before: string, parentClone: string) {
 }
 
 test("#775 ACCEPTANCE: after the fix, origin/main read from inside the parent's own clone is BEFORE, "
-  + "never the current tip -- the re-check finally answers the question it was built to answer", () => {
-  const root = mkdtempSync(join(tmpdir(), "parent-recheck-fix-"));
-  try {
-    const { primary, before } = buildOriginMoveFixture(root);
-    const parentClone = join(root, "parent-clone");
-    reCheckViaClone(primary, before, parentClone);
+  + "never the current tip -- the re-check finally answers the question it was built to answer", () => inTempRoot("parent-recheck-fix-", (root) => {
+  const { primary, before } = buildOriginMoveFixture(root);
+  const parentClone = join(root, "parent-clone");
+  reCheckViaClone(primary, before, parentClone);
 
-    assert.equal(git(parentClone, ["rev-parse", "HEAD"]).trim(), before,
-      "the clone's own tree must still be pinned at BEFORE");
-    assert.equal(git(parentClone, ["rev-parse", "origin/main"]).trim(), before,
-      "origin/main, read from inside the FIXED re-check's own clone, must be BEFORE -- not the current tip "
-      + "of the shared repository, which is what made #718's re-check answer a question about the wrong "
-      + "moment in time");
+  assert.equal(git(parentClone, ["rev-parse", "HEAD"]).trim(), before,
+    "the clone's own tree must still be pinned at BEFORE");
+  assert.equal(git(parentClone, ["rev-parse", "origin/main"]).trim(), before,
+    "origin/main, read from inside the FIXED re-check's own clone, must be BEFORE -- not the current tip "
+    + "of the shared repository, which is what made #718's re-check answer a question about the wrong "
+    + "moment in time");
 
-    assert.equal(git(parentClone, ["rev-parse", "HEAD"]).trim(),
-      git(parentClone, ["rev-parse", "origin/main"]).trim(),
-      "HEAD and origin/main, read from the fixed re-check's own clone, must agree -- the exact property "
-      + "the old linked-worktree mechanism could never have");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  assert.equal(git(parentClone, ["rev-parse", "HEAD"]).trim(),
+    git(parentClone, ["rev-parse", "origin/main"]).trim(),
+    "HEAD and origin/main, read from the fixed re-check's own clone, must agree -- the exact property "
+    + "the old linked-worktree mechanism could never have");
+  }));
 
 test("#775 MUTATION: restoring the old `git worktree add --detach` form against the identical fixture "
-  + "reproduces the mismatch again -- proves the fix is what closes the gap, not the fixture", () => {
-  const root = mkdtempSync(join(tmpdir(), "parent-recheck-fix-mutation-"));
-  try {
-    const { primary, before, currentOriginMain } = buildOriginMoveFixture(root);
-    const parentWorktree = join(root, "parent-old-form");
+  + "reproduces the mismatch again -- proves the fix is what closes the gap, not the fixture", () => inTempRoot("parent-recheck-fix-mutation-", (root) => {
+  const { primary, before, currentOriginMain } = buildOriginMoveFixture(root);
+  const parentWorktree = join(root, "parent-old-form");
 
-    git(primary, ["worktree", "add", "--detach", parentWorktree, before]);
+  git(primary, ["worktree", "add", "--detach", parentWorktree, before]);
 
-    assert.notEqual(git(parentWorktree, ["rev-parse", "origin/main"]).trim(), before,
-      "the old linked-worktree form must still fail to pin origin/main at BEFORE -- if this now passes, "
-      + "the fixture stopped exercising the defect, not the fix stopped mattering");
-    assert.equal(git(parentWorktree, ["rev-parse", "origin/main"]).trim(), currentOriginMain,
-      "and it must read the CURRENT tip instead, the exact mismatch #775 exists to close");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+  assert.notEqual(git(parentWorktree, ["rev-parse", "origin/main"]).trim(), before,
+    "the old linked-worktree form must still fail to pin origin/main at BEFORE -- if this now passes, "
+    + "the fixture stopped exercising the defect, not the fix stopped mattering");
+  assert.equal(git(parentWorktree, ["rev-parse", "origin/main"]).trim(), currentOriginMain,
+    "and it must read the CURRENT tip instead, the exact mismatch #775 exists to close");
+  }));

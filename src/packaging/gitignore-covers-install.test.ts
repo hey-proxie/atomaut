@@ -35,16 +35,20 @@ const GIT = ["-c", "core.excludesFile=/dev/null"];
 function withScratchProject(run: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "gitignore-covers-install-"));
   try {
-    copyFileSync(join(TOOL_ROOT, ".gitignore"), join(dir, ".gitignore"));
-    mkdirSync(join(dir, "node_modules", "left-pad"), { recursive: true });
-    writeFileSync(join(dir, INSTALLED), "module.exports = () => {};\n");
-    mkdirSync(join(dir, "src"));
-    writeFileSync(join(dir, SOURCE), "export const x = 1;\n");
-    execFileSync("git", [...GIT, "init", "-q"], { cwd: dir, env: sandboxGitEnv() });
+    fillScratchProject(dir);
     run(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function fillScratchProject(dir: string): void {
+  copyFileSync(join(TOOL_ROOT, ".gitignore"), join(dir, ".gitignore"));
+  mkdirSync(join(dir, "node_modules", "left-pad"), { recursive: true });
+  writeFileSync(join(dir, INSTALLED), "module.exports = () => {};\n");
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, SOURCE), "export const x = 1;\n");
+  execFileSync("git", [...GIT, "init", "-q"], { cwd: dir, env: sandboxGitEnv() });
 }
 
 /**

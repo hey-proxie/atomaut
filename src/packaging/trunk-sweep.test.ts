@@ -10,6 +10,16 @@ afterEach(() => forgetActivation());
 
 const SCRIPT = fileURLToPath(new URL("../trunk-sweep.ts", import.meta.url));
 
+function failureOf(run: () => void): { threw: boolean; status?: number; stderr?: string } {
+  try {
+    run();
+    return { threw: false };
+  } catch (cause) {
+    const err = cause as { status?: number, stderr?: string };
+    return { threw: true, status: err.status, stderr: err.stderr };
+  }
+}
+
 test("needsGateSweep: zero check runs needs a sweep", () => {
   assert.equal(needsGateSweep(0), true);
 });
@@ -20,32 +30,27 @@ test("needsGateSweep: MUTATION TARGET -- any check run at all means no sweep is 
 });
 
 test("trunk-sweep.ts refuses an unknown flag rather than silently ignoring it", () => {
-  let threw = false;
-  try {
-    execFileSync("node", [SCRIPT, "--bogus"], { encoding: "utf8", stdio: "pipe" });
-  } catch (cause) {
-    threw = true;
-    const err = cause as { status?: number, stderr?: string };
-    assert.equal(err.status, 2);
-    assert.match(String(err.stderr), /unknown flag --bogus/);
-  }
-  assert.ok(threw);
+  const failure = failureOf(() => execFileSync("node", [SCRIPT, "--bogus"], { encoding: "utf8", stdio: "pipe" }));
+  assert.equal(failure.status, 2);
+  assert.match(String(failure.stderr), /unknown flag --bogus/);
+  assert.ok(failure.threw);
 });
 
 test("trunk-sweep.ts refuses to run without GITHUB_REPOSITORY -- CANNOT ASK, never a guessed repo", () => {
-  let threw = false;
-  try {
-    const env = { ...process.env };
-    delete env.GITHUB_REPOSITORY;
-    execFileSync("node", [SCRIPT], { encoding: "utf8", stdio: "pipe", env });
-  } catch (cause) {
-    threw = true;
-    const err = cause as { status?: number, stderr?: string };
-    assert.equal(err.status, EXIT.CANNOT_ASK);
-    assert.match(String(err.stderr), /GITHUB_REPOSITORY is unset/);
-  }
-  assert.ok(threw);
+  const env = { ...process.env };
+  delete env.GITHUB_REPOSITORY;
+  const failure = failureOf(() => execFileSync("node", [SCRIPT], { encoding: "utf8", stdio: "pipe", env }));
+  assert.equal(failure.status, EXIT.CANNOT_ASK);
+  assert.match(String(failure.stderr), /GITHUB_REPOSITORY is unset/);
+  assert.ok(failure.threw);
 });
+
+function assertRefusedLookup(what: string, sweep: () => ReturnType<typeof sweepOf>): void {
+  const { code, err, queue } = sweep();
+  assert.equal(code, EXIT.CANNOT_ASK, what);
+  assert.match(err.join("\n"), /CANNOT ASK: reading main's tip or its check runs failed -- HTTP 502/, what);
+  assert.deepEqual(queue.dispatched, [], what);
+}
 
 /**
  * One sweep of `o/r` over a fake world whose tip of main carries `checkRuns` check runs, and whose dispatch of trunk.yml is refused when a test gives `dispatchRefusal`.
@@ -86,12 +91,7 @@ test("a lookup that fails is CANNOT ASK, never fine: neither a refused tip nor a
   for (const [what, sweep] of [
     ["the tip", () => sweepOf(0, { mainSha: new Error("HTTP 502") })],
     ["the count", () => sweepOf(new Error("HTTP 502"))],
-  ] as const) {
-    const { code, err, queue } = sweep();
-    assert.equal(code, EXIT.CANNOT_ASK, what);
-    assert.match(err.join("\n"), /CANNOT ASK: reading main's tip or its check runs failed -- HTTP 502/, what);
-    assert.deepEqual(queue.dispatched, [], what);
-  }
+  ] as const) assertRefusedLookup(what, sweep);
 });
 
 test("a count that is not a number is not zero: it is read as it is and nothing is dispatched for it", () => {

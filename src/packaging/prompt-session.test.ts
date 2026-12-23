@@ -33,12 +33,13 @@ const noSettle = () => {};
 /**
  * `wake.ts` clears a session before every order it delivers, and a raw `agent prompt` skips that clear, so every order goes through this function.
  *
- * @param run the function that sends one herdr call and returns its output
- * @param label the session to clear and prompt
- * @param text the order's text
- * @param options the sender of the order, and any other settings
+ * @param call the parts of one clear and prompt
+ * @param call.run the function that sends one herdr call and returns its output
+ * @param call.label the session to clear and prompt
+ * @param call.text the order's text
+ * @param call.options the sender of the order, and any other settings
  */
-const clearThenPrompt: typeof settlingClearThenPrompt = (run, label, text, options) =>
+const clearThenPrompt = ({ run, label, text, options }: { run: (args: string[]) => string; label: string; text: string; options?: Parameters<typeof settlingClearThenPrompt>[3] }) =>
   settlingClearThenPrompt(run, label, text, { ...options, sleep: noSettle });
 
 
@@ -54,16 +55,21 @@ const agents = [{ label: "reviewer", status: "idle" }, { label: "reviewer-2", st
  * @param body the code to run while stderr is captured
  */
 function withStderr<T>(body: () => T): { value: T; err: string } {
+  const captured = captureStderr();
+  try {
+    return { value: body(), err: captured.text() };
+  } finally {
+    captured.restore();
+  }
+}
+
+function captureStderr(): { text: () => string; restore: () => void } {
   const original = process.stderr.write.bind(process.stderr);
   let err = "";
   (process.stderr as unknown as { write: (s: string) => boolean }).write = (s: string) => {
     err += s; return true;
   };
-  try {
-    return { value: body(), err };
-  } finally {
-    (process.stderr as unknown as { write: typeof original }).write = original;
-  }
+  return { text: () => err, restore: () => { (process.stderr as unknown as { write: typeof original }).write = original; } };
 }
 
 /**
@@ -102,8 +108,8 @@ test("a refused agent read is refused, never treated as an empty roster", () => 
 
 test("THE CLEAR COMES FIRST, and the order of the two calls is the whole point", () => {
   const calls: string[][] = [];
-  assert.equal(clearThenPrompt((a: string[]) => { calls.push(a); return ""; }, "reviewer", "Draft #1 …",
-    { sender: "worker-5" }), null);
+  assert.equal(clearThenPrompt({ run: (a: string[]) => { calls.push(a); return ""; }, label: "reviewer", text: "Draft #1 …",
+    options: { sender: "worker-5" } }), null);
   const verbs = calls.map((a) => a.slice(2).join(" "));
   assert.equal(verbs[0], "agent prompt reviewer /clear", "the clear must be the FIRST thing sent");
   assert.equal(verbs.at(-1), `agent prompt reviewer ${deliveredText("reviewer", "Draft #1 …", "worker-5")}`,
@@ -118,7 +124,7 @@ test("a refused CLEAR still delivers the prompt, and says so", () => {
     if (args.some((x) => x.includes("Draft #2"))) sent = true;
     return "";
   };
-  assert.match(String(clearThenPrompt(run, "reviewer", "Draft #2")), /clear refused/);
+  assert.match(String(clearThenPrompt({ run, label: "reviewer", text: "Draft #2" })), /clear refused/);
   assert.equal(sent, true, "the prompt went anyway -- a refused clear is not a refused wake");
 });
 
@@ -128,7 +134,7 @@ test("a refused PROMPT is reported, never reported as delivered", () => {
     if (args[2] === "agent" && args[3] === "prompt") throw new Error("agent_blocked");
     return "";
   };
-  assert.match(String(clearThenPrompt(run, "reviewer", "Draft #3")), /prompt refused: agent_blocked/);
+  assert.match(String(clearThenPrompt({ run, label: "reviewer", text: "Draft #3" })), /prompt refused: agent_blocked/);
 });
 
 test("the exit codes distinguish a LOST order from a QUEUED one", () => {
@@ -253,12 +259,13 @@ test("a queue that cannot be read back is a DIAGNOSTIC, never a lost order", () 
 /**
  * A queue of `count` orders for `session`, the oldest `oldestHours` old.
  *
- * @param path the file the orders are written to
- * @param session the session every order is for
- * @param count how many orders are written
- * @param oldestHours the age of the oldest order, in hours
+ * @param orders the orders to write
+ * @param orders.path the file the orders are written to
+ * @param orders.session the session every order is for
+ * @param orders.count how many orders are written
+ * @param orders.oldestHours the age of the oldest order, in hours
  */
-function queueOf(path: string, session: string, count: number, oldestHours: number): void {
+function queueOf({ path, session, count, oldestHours }: { path: string; session: string; count: number; oldestHours: number }): void {
   const now = Date.now();
   writeFileSync(path, Array.from({ length: count }, (_unused, index) => JSON.stringify({
     id: `handoff/${session}/${index}`, session, prompt: `report ${index}`,
@@ -269,7 +276,7 @@ function queueOf(path: string, session: string, count: number, oldestHours: numb
 test("AT THE THRESHOLD the order is REFUSED, and the refusal names depth, oldest wait and the remedy", () => {
   inTempDir((dir) => {
     const path = join(dir, "q");
-    queueOf(path, "product-manager", DEEP_QUEUE, 8);
+    queueOf({ path, session: "product-manager", count: DEEP_QUEUE, oldestHours: 8 });
 
     const { value, err } = withStderr(() => queueOrLose({
       label: "product-manager", text: "Merged #2158; row closed out.", why: "is working",
@@ -289,7 +296,7 @@ test("AT THE THRESHOLD the order is REFUSED, and the refusal names depth, oldest
 test("AND THE REFUSAL DOES NOT SWALLOW THE REPORT -- the text comes back, because stdin holds no copy", () => {
   inTempDir((dir) => {
     const path = join(dir, "q");
-    queueOf(path, "product-manager", DEEP_QUEUE + 5, 3);
+    queueOf({ path, session: "product-manager", count: DEEP_QUEUE + 5, oldestHours: 3 });
     const text = "Claimed #2167 on branch agent/queue-depth-refusal-2167.";
     const { err } = withStderr(() => queueOrLose({
       label: "product-manager", text, why: "is working",
@@ -302,7 +309,7 @@ test("AND THE REFUSAL DOES NOT SWALLOW THE REPORT -- the text comes back, becaus
 test("THE SECOND DIRECTION: an order DECLARING a decision still queues at the same depth", () => {
   inTempDir((dir) => {
     const path = join(dir, "q");
-    queueOf(path, "product-manager", DEEP_QUEUE, 8);
+    queueOf({ path, session: "product-manager", count: DEEP_QUEUE, oldestHours: 8 });
 
     const { value, err } = withStderr(() => queueOrLose({
       label: "product-manager", text: "STOP THE LINE: main is red at 60e8784ce.", why: "is working",
@@ -321,7 +328,7 @@ test("THE SECOND DIRECTION: an order DECLARING a decision still queues at the sa
 test("ONE ORDER BELOW THE THRESHOLD still queues, so the boundary is pinned on both sides", () => {
   inTempDir((dir) => {
     const path = join(dir, "q");
-    queueOf(path, "product-manager", DEEP_QUEUE - 1, 8);
+    queueOf({ path, session: "product-manager", count: DEEP_QUEUE - 1, oldestHours: 8 });
     const { value, err } = withStderr(() => queueOrLose({
       label: "product-manager", text: "completion report", why: "is working",
       agents: [{ label: "product-manager", status: "working" }], path,
@@ -358,7 +365,7 @@ test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too d
   });
   inTempDir((dir) => {
     const path = join(dir, "q");
-    queueOf(path, "product-manager", 3, 1);
+    queueOf({ path, session: "product-manager", count: 3, oldestHours: 1 });
     const { mine, unreadable } = queueDepth("product-manager", path);
     assert.equal(unreadable, undefined);
     assert.equal(mine?.waiting, 3);
@@ -389,6 +396,16 @@ test("the loaded rules are the host project's, and an absent or empty rule set i
 const workspaces = [{ workspace_id: "w3", label: "worker-5" }, { workspace_id: "w1", label: "ceo" },
   { workspace_id: "w7", label: "" }];
 
+function assertUnknownSenderDelivered(id: string | undefined, why: string): void {
+  const sender = senderName(workspaces, id);
+  assert.equal(sender, null, why);
+  const got = firstMessage("reviewer", "Draft #9", sender);
+  assert.match(got, /could not identify/, `${why}: named as unknown`);
+  assert.ok(!/worker-5|`ceo`, through/.test(got.split("Draft #9")[0].split("could not identify")[1]),
+    "and not given another session's name");
+  assert.ok(got.includes("Draft #9"), "the order was still delivered");
+}
+
 /**
  * What the cleared session was actually typed, as its FIRST (and only) prompt after the clear.
  * A clear wipes the session's context, so this one message is all it knows of who it is and who asked.
@@ -403,7 +420,7 @@ function firstMessage(label: string, text: string, sender: string | null): strin
     if (args[2] === "agent" && args[3] === "prompt" && args[5] !== "/clear") prompts.push(args[5]);
     return "";
   };
-  assert.equal(clearThenPrompt(run, label, text, { sender }), null);
+  assert.equal(clearThenPrompt({ run, label, text, options: { sender } }), null);
   assert.equal(prompts.length, 1, "the positive control: exactly one prompt reached the session");
   return prompts[0];
 }
@@ -434,13 +451,7 @@ test("there is ONE copy of the autonomy footer in the atomaut sources (with its 
 test("BOTH DIRECTIONS: a caller the roster does not list is named unknown, never another session, and is delivered", () => {
   for (const [id, why] of [["w99", "an id herdr does not list"], [undefined, "no workspace id at all"],
     ["w7", "a listed id with no label"]] as const) {
-    const sender = senderName(workspaces, id);
-    assert.equal(sender, null, why);
-    const got = firstMessage("reviewer", "Draft #9", sender);
-    assert.match(got, /could not identify/, `${why}: named as unknown`);
-    assert.ok(!/worker-5|`ceo`, through/.test(got.split("Draft #9")[0].split("could not identify")[1]),
-      "and not given another session's name");
-    assert.ok(got.includes("Draft #9"), "the order was still delivered");
+    assertUnknownSenderDelivered(id, why);
   }
 });
 

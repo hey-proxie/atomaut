@@ -52,6 +52,27 @@ async function hold(dir: string, name: string) {
   return { done, release: () => writeFileSync(release, ""), name };
 }
 
+function lockedDir(dir: string): string {
+  chmodSync(dir, 0o500);
+  return dir;
+}
+
+async function holdSlotFromSandbox(shared: string, readOnlyHome: string): Promise<number> {
+  const sandboxed = sandboxedEnv(readOnlyHome);
+  assert.equal(slotDirectory(env(sandboxed)), slotDirectory(env()), "same directory as an unsandboxed caller");
+  const started = join(shared, "s.started");
+  const release = join(shared, "s.release");
+  const holder = runUnderSlot({ ...holdsUntil(release, started), dir: shared, env: env(sandboxed), ...quick, label: "sandboxed" });
+  await until("the sandboxed run to hold a slot", () => existsSync(started));
+  assert.equal(existsSync(join(readOnlyHome, ".cache")), false, "nothing was written under the read-only home");
+  writeFileSync(release, "");
+  return holder;
+}
+
+function sandboxedEnv(readOnlyHome: string): Record<string, string | undefined> {
+  return { HOME: readOnlyHome, XDG_CACHE_HOME: undefined, TMPDIR: fresh("private-tmp") };
+}
+
 describe("done-when 4: the third contender waits for a slot (2 slots, the control first)", () => {
   test("the slot count is 2, read from the one constant", () => assert.equal(SLOT_COUNT, 2));
 
@@ -287,18 +308,9 @@ describe("the entry points", () => {
 
   test("a caller whose home is read-only and whose TMPDIR is private still takes the slot, and a second one finds it held there (a11ign/a11ign#3935)", async () => {
     const shared = fresh("shared-default");
-    const readOnlyHome = fresh("ro-home");
-    chmodSync(readOnlyHome, 0o500);
+    const readOnlyHome = lockedDir(fresh("ro-home"));
     try {
-      const sandboxed = { HOME: readOnlyHome, XDG_CACHE_HOME: undefined, TMPDIR: fresh("private-tmp") };
-      assert.equal(slotDirectory(env(sandboxed)), slotDirectory(env()), "same directory as an unsandboxed caller");
-      const started = join(shared, "s.started");
-      const release = join(shared, "s.release");
-      const holder = runUnderSlot({ ...holdsUntil(release, started), dir: shared, env: env(sandboxed), ...quick, label: "sandboxed" });
-      await until("the sandboxed run to hold a slot", () => existsSync(started));
-      assert.equal(existsSync(join(readOnlyHome, ".cache")), false, "nothing was written under the read-only home");
-      writeFileSync(release, "");
-      assert.equal(await holder, 0);
+      assert.equal(await holdSlotFromSandbox(shared, readOnlyHome), 0);
     } finally {
       chmodSync(readOnlyHome, 0o700);
     }

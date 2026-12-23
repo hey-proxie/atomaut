@@ -35,6 +35,7 @@ const { orgHealthReadings } = await import("../org-health/fleet-build-readings.t
 const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
 afterEach(() => forgetActivation());
+const mustNotAsk = () => { throw new Error("must not ask"); };
 
 const DECLARED = ["a11ign/a11ign", "a11ign/agent-org", "a11ign/screenreader-worker"];
 const listing = (rows: Record<string, string>) => Object.entries(rows).map(([repo, level]) => ({ repo, level }));
@@ -133,8 +134,15 @@ test("#4467: the reader carries a declared exception to the comparison", () => {
   assert.equal(teamAccessReading({ access: absent as never }).status, "tripped", "a declaration with no exceptions behaves as before");
 });
 
+function assertExceptionRefused(exceptions: unknown, why: RegExp): void {
+  const fact = readTeamAccess(mustNotAsk, { root: "/p", read: fakeRead(EXCEPTION_FILES(exceptions)) });
+  assert.ok(fact && "unreadable" in fact, JSON.stringify(exceptions));
+  assert.match(fact.unreadable, why);
+  assert.match(fact.unreadable, /CANNOT_TELL/);
+  assert.equal(teamAccessReading({ access: fact }).status, "unknown");
+}
+
 test("#4467: an exception naming an undeclared repository, admin, an unknown level or a non-map is unknown, never believed", () => {
-  const nope = () => { throw new Error("must not ask"); };
   const refusals: [unknown, RegExp][] = [
     [{ "a11ign/elsewhere": "none" }, /names a11ign\/elsewhere, which `repositories` does not list/],
     [{ "a11ign/.github": "admin" }, /exceptions\.a11ign\/\.github must be one of none, maintain, push, triage, pull/],
@@ -144,13 +152,7 @@ test("#4467: an exception naming an undeclared repository, admin, an unknown lev
     ["none", /must map an owner\/name to a level/],
     [null, /must map an owner\/name to a level/],
   ];
-  for (const [exceptions, why] of refusals) {
-    const fact = readTeamAccess(nope, { root: "/p", read: fakeRead(EXCEPTION_FILES(exceptions)) });
-    assert.ok(fact && "unreadable" in fact, JSON.stringify(exceptions));
-    assert.match(fact.unreadable, why);
-    assert.match(fact.unreadable, /CANNOT_TELL/);
-    assert.equal(teamAccessReading({ access: fact }).status, "unknown");
-  }
+  for (const [exceptions, why] of refusals) assertExceptionRefused(exceptions, why);
 });
 
 const FILES: Record<string, string> = {
@@ -198,15 +200,18 @@ test("#3634: a 404 on the team read is unknown, and a project with no teamAccess
   assert.deepEqual(idle.asked(), []);
 });
 
+function assertDeclarationUnknown(files: Record<string, string>): void {
+  const fact = readTeamAccess(mustNotAsk, { root: "/p", read: fakeRead(files) });
+  assert.ok(fact && "unreadable" in fact, JSON.stringify(fact));
+  assert.equal(teamAccessReading({ access: fact }).status, "unknown");
+}
+
 test("#3634: a malformed key, a path out of the project, a missing file and a declaration of two orgs are named unknowns, never off", () => {
-  const nope = () => { throw new Error("must not ask"); };
   const project = (key: unknown) => ({ ...FILES, "/p/.agent-org/project.json": JSON.stringify({ teamAccess: key }) });
   for (const files of [project("docs/access.json"), project({ declaration: "../../etc/x" }), project({ declaration: "docs/gone.json" }),
     { ...FILES, "/p/docs/access.json": JSON.stringify({ teams: { bots: { layer: "push" } }, repositories: { "a/x": {}, "b/y": {} } }) },
     { ...FILES, "/p/docs/access.json": JSON.stringify({ teams: { bots: {} }, repositories: { "a/x": {} } }) }]) {
-    const fact = readTeamAccess(nope, { root: "/p", read: fakeRead(files) });
-    assert.ok(fact && "unreadable" in fact, JSON.stringify(fact));
-    assert.equal(teamAccessReading({ access: fact }).status, "unknown");
+    assertDeclarationUnknown(files);
   }
 });
 

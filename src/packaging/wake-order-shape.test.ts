@@ -126,6 +126,12 @@ const GOLDEN = {
 const DATED_INCIDENT = " Measured 2026-09-21: `product-manager` ended two consecutive turns this way, the second holding a COMPLETE, EVIDENCED ROW DRAFT "
   + "(two incidents, commit hashes, timestamps) and asking permission to file it -- when filing is the first line of its own brief. The row did not get filed.";
 
+function assertCutGolden(now: Record<keyof typeof GOLDEN, string>, key: keyof typeof GOLDEN) {
+  assert.ok(GOLDEN[key].includes(DATED_INCIDENT), `${key}: the sentence being cut is really in what was captured, so the cut is not vacuous`);
+  assert.equal(now[key], GOLDEN[key].replace(DATED_INCIDENT, ""), key);
+  assert.doesNotMatch(now[key], ISO_DATE, key);
+}
+
 test("#3444 (3) a cleared standing seat's and a reviewer's first order is byte-for-byte the golden, less the one dated sentence", () => {
   const now = {
     standing: addressed({ session: "x", prompt: "ORDER TEXT." }, "worker-tooling"),
@@ -133,9 +139,7 @@ test("#3444 (3) a cleared standing seat's and a reviewer's first order is byte-f
     reviewer: addressed({ session: "reviewer-9", cause: "draft-awaiting-verdict", prompt: "ORDER TEXT." }, "reviewer-9"),
   };
   for (const key of Object.keys(GOLDEN) as (keyof typeof GOLDEN)[]) {
-    assert.ok(GOLDEN[key].includes(DATED_INCIDENT), `${key}: the sentence being cut is really in what was captured, so the cut is not vacuous`);
-    assert.equal(now[key], GOLDEN[key].replace(DATED_INCIDENT, ""), key);
-    assert.doesNotMatch(now[key], ISO_DATE, key);
+    assertCutGolden(now, key);
   }
 });
 

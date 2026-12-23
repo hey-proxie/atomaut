@@ -159,6 +159,17 @@ test("HEY-249: each pass runs under a lease of the host's memory, as one process
   assert.match(result.budget[0]!, /^budget run --name=trace-weekly --single --memory=\d+M -- atomaut trace -- --aggregate /);
 });
 
+function assertRefusedWithoutPosting(name: string, result: Run, message: RegExp): void {
+  assert.notEqual(result.status, 0, `${name}: the unit must FAIL`);
+  assert.match(result.stderr, message, name);
+  assert.deepEqual([result.comments.length, result.trace.length], [0, 0], `${name}: nothing was run or posted on a guess`);
+}
+
+function assertRefusedWithMessage(name: string, result: Run, message: RegExp): void {
+  assert.notEqual(result.status, 0, `${name}: the unit must FAIL, not end green with nothing posted`);
+  assert.match(result.stderr, message, name);
+}
+
 test("#3627: a missing declaration FAILS and posts nothing -- the file, the repository, the issue, and an issue that is not a number", () => {
   const good = [report({ reported: WEEK_COMPLETE, unread: 0 })];
   const cases: Array<[string, unknown, RegExp]> = [
@@ -169,10 +180,7 @@ test("#3627: a missing declaration FAILS and posts nothing -- the file, the repo
     ["an issue of zero", { tracker: [{ repo: "acme/widgets" }], units: { traceWeeklyIssue: 0 } }, /does not declare units\.traceWeeklyIssue/],
   ];
   for (const [name, declaration, message] of cases) {
-    const result = run({ declaration, reports: good });
-    assert.notEqual(result.status, 0, `${name}: the unit must FAIL`);
-    assert.match(result.stderr, message, name);
-    assert.deepEqual([result.comments.length, result.trace.length], [0, 0], `${name}: nothing was run or posted on a guess`);
+    assertRefusedWithoutPosting(name, run({ declaration, reports: good }), message);
   }
 });
 
@@ -200,9 +208,7 @@ test("#3627: every way the report or the post can fail leaves a NON-ZERO status,
     ["the pool is too low to list the merged rows at all", { reports: [good], remaining: ["1050"] }, /too few calls to list the merged rows, nothing to post/],
   ];
   for (const [name, setup, message] of failures) {
-    const result = run(setup);
-    assert.notEqual(result.status, 0, `${name}: the unit must FAIL, not end green with nothing posted`);
-    assert.match(result.stderr, message, name);
+    assertRefusedWithMessage(name, run(setup), message);
   }
   assert.equal(run({ reports: [good], traceFails: true }).comments.length, 0, "a trace that failed posts no comment");
 });

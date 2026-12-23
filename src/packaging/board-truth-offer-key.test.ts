@@ -126,13 +126,14 @@ describe("agent-org#1670: flag ON emits one reading per offered pair", () => {
       { "1state-label": null },
       { "1state-label": [1, 2] },
     ];
-    for (const entries of malformed) {
+    const assertRefusedAndNotRewritten = (entries: (typeof malformed)[number]) => {
       const text = JSON.stringify(entries);
       const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
       io.pairs = text;
       assert.deepEqual(boardTruthPairOffers({ audit, now: T0, io, log: () => {} }), [], text);
       assert.equal(io.pairs, text, `${text} is not rewritten`);
-    }
+    };
+    for (const entries of malformed) assertRefusedAndNotRewritten(entries);
   });
 });
 

@@ -53,13 +53,17 @@ const host = () => {
   const age = (seconds: number) => {
     for (const name of readdirSync(join(rc, "e"))) {
       const path = join(rc, "e", name);
-      const [first, ...rest] = readFileSync(path, "utf8").split("\n");
-      const [, gen] = first.split(" ");
-      writeFileSync(path, [`${Math.floor(Date.now() / 1000) - seconds} ${gen}`, ...rest].join("\n"));
+      ageEntry({ path, seconds });
     }
   };
   return { root, cfg, rc, call, calls, ledgerLines, age };
 };
+
+function ageEntry({ path, seconds }: { path: string; seconds: number }): void {
+  const [first, ...rest] = readFileSync(path, "utf8").split("\n");
+  const [, gen] = first.split(" ");
+  writeFileSync(path, [`${Math.floor(Date.now() / 1000) - seconds} ${gen}`, ...rest].join("\n"));
+}
 
 test("#4148: an identical read inside N seconds is answered from disk: same bytes, no second call, nothing on stderr, a `cache` line in the ledger", () => {
   const sandbox = host();
@@ -91,13 +95,7 @@ test("#4148: ANY write by this account drops the cache: the read after it goes t
   sandbox.call({}, "issue", "edit", "7", "--add-label", "x");
   const after = sandbox.call({}, "issue", "view", "7");
   assert.equal(after.stdout, `${HIT}3\n`, "the read after the write is a new call");
-  for (const write of [["pr", "merge", "1"], ["api", "-X", "PATCH", "repos/o/r/issues/1"], ["api", "repos/o/r/issues", "-f", "title=x"], ["auth", "login"], ["some-unknown-verb"]]) {
-    sandbox.call({}, "issue", "view", "7");
-    const before = sandbox.calls().length;
-    sandbox.call({}, ...write);
-    sandbox.call({}, "issue", "view", "7");
-    assert.equal(sandbox.calls().length, before + 2, `${write.join(" ")}: the write and the re-read both ran`);
-  }
+  for (const write of [["pr", "merge", "1"], ["api", "-X", "PATCH", "repos/o/r/issues/1"], ["api", "repos/o/r/issues", "-f", "title=x"], ["auth", "login"], ["some-unknown-verb"]]) assertWriteDropsCache(sandbox, write);
   sandbox.call({}, "api", "graphql", "-f", "query=mutation { addLabel }");
   sandbox.call({}, "issue", "view", "8");
   sandbox.call({}, "api", "graphql", "-f", "query=mutation { addLabel }");
@@ -109,12 +107,7 @@ test("#4148: what is never cached: -i, -H, rate_limit, graphql, --web, --watch, 
   const sandbox = host();
   const never: string[][] = [["api", "-i", "repos/o/r/pulls"], ["api", "-H", "If-None-Match: x", "repos/o/r/pulls"], ["api", "rate_limit"], ["api", "repos/o/r/rate_limit"],
     ["api", "graphql", "-f", "query=query { viewer { login } }"], ["pr", "view", "1", "--web"], ["pr", "checks", "1", "--watch"]];
-  for (const args of never) {
-    const before = sandbox.calls().length;
-    sandbox.call({}, ...args);
-    sandbox.call({}, ...args);
-    assert.equal(sandbox.calls().length, before + 2, `${args.join(" ")} ran both times`);
-  }
+  for (const args of never) assertRunsBothTimes(sandbox, args);
   const failing = { STUB_STATUS: "1" };
   sandbox.call(failing, "issue", "view", "99");
   sandbox.call({}, "issue", "view", "99");
@@ -136,7 +129,7 @@ test("#4148: N is 30 or less whatever is asked, and an aged entry is read again"
   assert.ok(!existsSync(join(off.rc, "e")), "and stores nothing");
 });
 
-const writeGeneration = (rc: string, slug: string, counter: number, verifiedSecondsAgo: number) => {
+const writeGeneration = ({ rc, slug, counter, verifiedSecondsAgo }: { rc: string; slug: string; counter: number; verifiedSecondsAgo: number }) => {
   mkdirSync(join(rc, "gen"), { recursive: true });
   writeFileSync(join(rc, "gen", slug), `${counter} ${Math.floor(Date.now() / 1000) - verifiedSecondsAgo}\n`);
 };
@@ -149,15 +142,15 @@ const writeGeneration = (rc: string, slug: string, counter: number, verifiedSeco
  * @param next the generation the repository moves to
  */
 const storedThenAged = (sandbox: ReturnType<typeof host>, tick: Record<string, string>, next: number) => {
-  writeGeneration(sandbox.rc, "a11ign_agent-org", 1, 5);
+  writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 1, verifiedSecondsAgo: 5 });
   sandbox.call(tick, "pr", "list");
   sandbox.age(200);
-  writeGeneration(sandbox.rc, "a11ign_agent-org", next, 5);
+  writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: next, verifiedSecondsAgo: 5 });
 };
 
 test("#4148: the TICK's snapshot: an old entry is served to a tick process while the generation holds, and never to a session", () => {
   const stored = (sandbox: ReturnType<typeof host>) => {
-    writeGeneration(sandbox.rc, "a11ign_agent-org", 1, 5);
+    writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 1, verifiedSecondsAgo: 5 });
     sandbox.call({ A11Y_TICK_SNAPSHOT: "1", GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number");
     sandbox.age(120);
   };
@@ -177,10 +170,10 @@ test("#4148: the generation decides: unchanged is served, moved is read again, a
   assert.equal(sandbox.call(tick, "pr", "list").stdout, `${HIT}1\n`, "generation 1 still, verified 5 s ago: the entry from 200 s ago is served");
   assert.equal(sandbox.calls().length, 1);
   sandbox.age(200);
-  writeGeneration(sandbox.rc, "a11ign_agent-org", 2, 5);
+  writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 2, verifiedSecondsAgo: 5 });
   assert.equal(sandbox.call(tick, "pr", "list").stdout, `${HIT}2\n`, "the repository CHANGED (generation 2): read again");
   sandbox.age(200);
-  writeGeneration(sandbox.rc, "a11ign_agent-org", 2, 400);
+  writeGeneration({ rc: sandbox.rc, slug: "a11ign_agent-org", counter: 2, verifiedSecondsAgo: 400 });
   assert.equal(sandbox.call(tick, "pr", "list").stdout, `${HIT}3\n`, "generation 2 but last verified 400 s ago: a tick that stopped refreshing is not believed");
   const other = host();
   other.call({ ...tick, GH_REPO: "a11ign/lab" }, "pr", "list");
@@ -191,6 +184,58 @@ test("#4148: the generation decides: unchanged is served, moved is read again, a
 const readOf = (h: ReturnType<typeof host>, repo: string) => h.call({}, "issue", "view", "7", "-R", repo);
 const countOf = (h: ReturnType<typeof host>, repo: string) => h.calls().filter((c) => c === `issue view 7 -R ${repo}`).length;
 
+function assertWriteDropsCache(sandbox: ReturnType<typeof host>, write: string[]): void {
+  sandbox.call({}, "issue", "view", "7");
+  const before = sandbox.calls().length;
+  sandbox.call({}, ...write);
+  sandbox.call({}, "issue", "view", "7");
+  assert.equal(sandbox.calls().length, before + 2, `${write.join(" ")}: the write and the re-read both ran`);
+}
+
+function assertRunsBothTimes(sandbox: ReturnType<typeof host>, args: string[]): void {
+  const before = sandbox.calls().length;
+  sandbox.call({}, ...args);
+  sandbox.call({}, ...args);
+  assert.equal(sandbox.calls().length, before + 2, `${args.join(" ")} ran both times`);
+}
+
+function assertCallKeepsCache({ name, args }: { name: string; args: string[] }): void {
+  const sandbox = host();
+  readOf(sandbox, "o/x");
+  sandbox.call({}, ...args);
+  assert.equal(readOf(sandbox, "o/x").stdout, `${HIT}1\n`, `${name}: the second identical read is a cache hit`);
+  assert.equal(countOf(sandbox, "o/x"), 1, `${name}: the read reached the stub once`);
+}
+
+function assertWriteDropsRead(args: string[]): void {
+  const sandbox = host();
+  readOf(sandbox, "o/x");
+  sandbox.call({}, ...args);
+  readOf(sandbox, "o/x");
+  assert.equal(countOf(sandbox, "o/x"), 2, `${args.join(" ")}: a write, and the read after it went to GitHub`);
+}
+
+function assertWriteDropsOnlyItsRepository({ name, env, args }: { name: string; env: Record<string, string>; args: string[] }): void {
+  const sandbox = host();
+  readOf(sandbox, "o/x");
+  readOf(sandbox, "o/y");
+  sandbox.call(env, ...args);
+  assert.equal(readOf(sandbox, "o/y").stdout.startsWith(HIT), true);
+  assert.equal(countOf(sandbox, "o/y"), 1, `${name}: repository Y's cached read is still a hit`);
+  readOf(sandbox, "o/x");
+  assert.equal(countOf(sandbox, "o/x"), 2, `${name}: repository X's read was dropped and went to GitHub`);
+}
+
+function assertUnnamedWriteDropsBoth(args: string[]): void {
+  const sandbox = host();
+  readOf(sandbox, "o/x");
+  readOf(sandbox, "o/y");
+  sandbox.call({}, ...args);
+  readOf(sandbox, "o/x");
+  readOf(sandbox, "o/y");
+  assert.equal(countOf(sandbox, "o/x") + countOf(sandbox, "o/y"), 4, `${args.join(" ")}: names no repository, so both X and Y were read again`);
+}
+
 test("#4148 part 6: a call that writes nothing to GitHub does not drop the cache: git-credential, and `api` with a named GET method", () => {
   const notWrites: Array<{ name: string; args: string[] }> = [
     { name: "auth git-credential get (the helper behind every git fetch and push)", args: ["auth", "git-credential", "get"] },
@@ -199,22 +244,10 @@ test("#4148 part 6: a call that writes nothing to GitHub does not drop the cache
     { name: "api -XGET and a lower-case method", args: ["api", "-XGET", "--method=get", "repos/o/x/issues"] },
     { name: "api --method GET -F k=v", args: ["api", "repos/o/x/issues", "--method", "GET", "-F", "per_page=5"] },
   ];
-  for (const { name, args } of notWrites) {
-    const sandbox = host();
-    readOf(sandbox, "o/x");
-    sandbox.call({}, ...args);
-    assert.equal(readOf(sandbox, "o/x").stdout, `${HIT}1\n`, `${name}: the second identical read is a cache hit`);
-    assert.equal(countOf(sandbox, "o/x"), 1, `${name}: the read reached the stub once`);
-  }
+  for (const notWrite of notWrites) assertCallKeepsCache(notWrite);
   const stillWrites = [["api", "-X", "PATCH", "repos/o/x/issues/1"], ["api", "--method", "POST", "-f", "k=v", "repos/o/x/issues"], ["api", "repos/o/x/issues", "-f", "k=v"],
     ["api", "-X", "GET", "--input", "-", "repos/o/x/issues"], ["auth", "login"]];
-  for (const args of stillWrites) {
-    const sandbox = host();
-    readOf(sandbox, "o/x");
-    sandbox.call({}, ...args);
-    readOf(sandbox, "o/x");
-    assert.equal(countOf(sandbox, "o/x"), 2, `${args.join(" ")}: a write, and the read after it went to GitHub`);
-  }
+  for (const args of stillWrites) assertWriteDropsRead(args);
 });
 
 test("#4148 part 6: a write to repository X drops X's reads and leaves Y's; a write that names no repository drops both", () => {
@@ -225,30 +258,13 @@ test("#4148 part 6: a write to repository X drops X's reads and leaves Y's; a wr
     { name: "api -X PATCH /repos/O/X/... (a leading slash, and GitHub's names are case-insensitive)", env: {}, args: ["api", "-X", "PATCH", "/repos/O/X/issues/1"] },
     { name: "a graphql mutation with GH_REPO=o/x", env: { GH_REPO: "o/x" }, args: ["api", "graphql", "-f", "query=mutation { addLabelsToLabelable }"] },
   ];
-  for (const { name, env, args } of writes) {
-    const sandbox = host();
-    readOf(sandbox, "o/x");
-    readOf(sandbox, "o/y");
-    sandbox.call(env, ...args);
-    assert.equal(readOf(sandbox, "o/y").stdout.startsWith(HIT), true);
-    assert.equal(countOf(sandbox, "o/y"), 1, `${name}: repository Y's cached read is still a hit`);
-    readOf(sandbox, "o/x");
-    assert.equal(countOf(sandbox, "o/x"), 2, `${name}: repository X's read was dropped and went to GitHub`);
-  }
+  for (const write of writes) assertWriteDropsOnlyItsRepository(write);
   const unknown = host();
   unknown.call({}, "issue", "view", "7");
   unknown.call({}, "issue", "edit", "7", "-R", "o/x", "--add-label", "l");
   unknown.call({}, "issue", "view", "7");
   assert.equal(unknown.calls().filter((c) => c === "issue view 7").length, 2, "a read naming no repository is dropped by a write to a named one");
-  for (const args of [["issue", "edit", "7", "--add-label", "l"], ["api", "-X", "PATCH", "user"], ["api", "graphql", "-f", "query=mutation { x }"], ["some-unknown-verb"]]) {
-    const sandbox = host();
-    readOf(sandbox, "o/x");
-    readOf(sandbox, "o/y");
-    sandbox.call({}, ...args);
-    readOf(sandbox, "o/x");
-    readOf(sandbox, "o/y");
-    assert.equal(countOf(sandbox, "o/x") + countOf(sandbox, "o/y"), 4, `${args.join(" ")}: names no repository, so both X and Y were read again`);
-  }
+  for (const args of [["issue", "edit", "7", "--add-label", "l"], ["api", "-X", "PATCH", "user"], ["api", "graphql", "-f", "query=mutation { x }"], ["some-unknown-verb"]]) assertUnnamedWriteDropsBoth(args);
 });
 
 /**
@@ -302,13 +318,21 @@ test("A11-482: a read cache this process cannot write is skipped in silence: the
   const cache = join(sandbox.root, "read-only-cache");
   mkdirSync(join(cache, "e"), { recursive: true });
   chmodSync(join(cache, "e"), 0o555);
+  assertReadSkipsUnwritableCache(sandbox, cache);
+});
+
+function assertReadSkipsUnwritableCache(sandbox: ReturnType<typeof host>, cache: string): void {
   try {
-    const read = sandbox.call({ A11Y_GH_READ_CACHE_DIR: cache }, "pr", "list", "--json", "number");
-    assert.equal(read.status, 0, read.stderr);
-    assert.equal(read.stdout, `${HIT}1\n`, "the read itself is unchanged");
-    assert.equal(read.stderr, "stderr-of-call-1\n", "only gh's own stderr: the failed store prints nothing");
-    assert.deepEqual(readdirSync(join(cache, "e")), [], "and nothing was stored");
+    assertReadAnsweredInSilence(sandbox, cache);
   } finally {
     chmodSync(join(cache, "e"), 0o755);
   }
-});
+}
+
+function assertReadAnsweredInSilence(sandbox: ReturnType<typeof host>, cache: string): void {
+  const read = sandbox.call({ A11Y_GH_READ_CACHE_DIR: cache }, "pr", "list", "--json", "number");
+  assert.equal(read.status, 0, read.stderr);
+  assert.equal(read.stdout, `${HIT}1\n`, "the read itself is unchanged");
+  assert.equal(read.stderr, "stderr-of-call-1\n", "only gh's own stderr: the failed store prints nothing");
+  assert.deepEqual(readdirSync(join(cache, "e")), [], "and nothing was stored");
+}

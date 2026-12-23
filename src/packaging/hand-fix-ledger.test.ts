@@ -119,11 +119,15 @@ test("#2939 a bot is the org's: `a11ign-bot` is not a hand fix, and neither is t
 
 const BUMP = "chore(deps): bump left-pad from 1.3.0 to 1.3.1";
 
+function assertBotBumpIsClean(author: string, commit: string) {
+  assert.equal(classifyLogin(author), "automation", author);
+  assert.equal(classifyLogin(commit), "automation", commit);
+  assert.deepEqual(judgeChange(change({ author, actors: [commit, commit], title: BUMP })), { verdict: "clean" }, `${author} / ${commit}`);
+}
+
 test("#560 a pull request a dependency bot opened is CLEAN: `app/dependabot` as author, `dependabot[bot]` as commit, and Renovate", () => {
   for (const [author, commit] of [["app/dependabot", "dependabot[bot]"], ["app/renovate", "renovate[bot]"], ["dependabot", "dependabot"]]) {
-    assert.equal(classifyLogin(author), "automation", author);
-    assert.equal(classifyLogin(commit), "automation", commit);
-    assert.deepEqual(judgeChange(change({ author, actors: [commit, commit], title: BUMP })), { verdict: "clean" }, `${author} / ${commit}`);
+    assertBotBumpIsClean(author, commit);
   }
   const ledger = buildLedger([change({ number: 7, author: "app/dependabot", actors: ["dependabot[bot]"], title: BUMP })]);
   assert.equal(ledger.count, 0, "not counted");
@@ -183,33 +187,37 @@ test("#2939 the Hand-fix line's shape: an em dash and both halves, in any of the
   const ok = [`Hand-fix: a ${EM} b`, `- Hand-fix: a ${EM} b`, `**Hand-fix:** a ${EM} b`, `> hand-fix: a ${EM} b`];
   for (const line of ok) assert.equal(declarationsIn(line).handFixes.length, 1, line);
   const bad = ["Hand-fix: a - b", "Hand-fix: a -- b", `Hand-fix: ${EM} b`, `Hand-fix: a ${EM}`, "Hand-fix:", "Hand-fix: just prose"];
-  for (const line of bad) {
-    const read = declarationsIn(line);
-    assert.equal(read.handFixes.length, 0, `${line} does not count`);
-    assert.deepEqual(read.malformed, [line], `${line} is REPORTED, not silently dropped`);
-  }
+  for (const line of bad) assertMalformedHandFixLine(line);
   assert.deepEqual(declarationsIn("the Hand-fix: word mid-line is prose"), { handFixes: [], notHandFixes: [], malformed: [] });
 });
 
+function assertMalformedHandFixLine(line: string) {
+  const read = declarationsIn(line);
+  assert.equal(read.handFixes.length, 0, `${line} does not count`);
+  assert.deepEqual(read.malformed, [line], `${line} is REPORTED, not silently dropped`);
+}
+
+function assertPrOpenRefusesMalformedHandFix(mode: string) {
+  const sent: string[][] = [];
+  const out: string[] = [];
+  const err: string[] = [];
+  let acceptance = 0;
+  const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses #2939\nHand-fix: the gate did not file it - hyphen\n";
+  const code = prOpen([mode, ...(mode === "create" ? ["--draft"] : ["7"]), "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
+    run: (a: string[]) => { sent.push(a); }, git: () => "x", prHead: () => ({ ref: "x", oid: "x" }),
+    runAcceptance: () => { acceptance += 1; return 0; }, owner: () => "ceo",
+    out: (line: string) => { out.push(line); }, err: (line: string) => { err.push(line); },
+  });
+  const said = err.join("");
+  assert.equal(code, EXIT_NOTHING_SENT, mode);
+  assert.deepEqual(sent, [], `${mode}: nothing was sent`);
+  assert.equal(acceptance, 0, `${mode}: refused before the Acceptance ran`);
+  assert.ok(said.includes(HAND_FIX_FORMAT), "the exact format is printed");
+  assert.ok(said.includes("IGNORED: Hand-fix: the gate did not file it - hyphen"), "the offending line is quoted");
+}
+
 test("#2939 pr-open REFUSES a malformed Hand-fix line, naming the format, and sends nothing", () => {
-  for (const mode of ["create", "edit"]) {
-    const sent: string[][] = [];
-    const out: string[] = [];
-    const err: string[] = [];
-    let acceptance = 0;
-    const body = "## Acceptance\n\nnode -e \"process.exit(0)\"\n\nCloses #2939\nHand-fix: the gate did not file it - hyphen\n";
-    const code = prOpen([mode, ...(mode === "create" ? ["--draft"] : ["7"]), "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
-      run: (a: string[]) => { sent.push(a); }, git: () => "x", prHead: () => ({ ref: "x", oid: "x" }),
-      runAcceptance: () => { acceptance += 1; return 0; }, owner: () => "ceo",
-      out: (line: string) => { out.push(line); }, err: (line: string) => { err.push(line); },
-    });
-    const said = err.join("");
-    assert.equal(code, EXIT_NOTHING_SENT, mode);
-    assert.deepEqual(sent, [], `${mode}: nothing was sent`);
-    assert.equal(acceptance, 0, `${mode}: refused before the Acceptance ran`);
-    assert.ok(said.includes(HAND_FIX_FORMAT), "the exact format is printed");
-    assert.ok(said.includes("IGNORED: Hand-fix: the gate did not file it - hyphen"), "the offending line is quoted");
-  }
+  for (const mode of ["create", "edit"]) assertPrOpenRefusesMalformedHandFix(mode);
 });
 
 test("#2939 pr-open ACCEPTS a well-formed Hand-fix line, and a body with none is untouched", () => {

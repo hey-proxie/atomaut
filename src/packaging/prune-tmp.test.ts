@@ -9,20 +9,19 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ACTIVITY_WINDOW_MS, REVIEW_PREFIXES, SCRATCHPAD_ROOT,
   classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests,
-  processStrings, pruneTmp as pruneTmpWithClaims, removePath, selfSessions, sweepablePaths,
+  processStrings, removePath, selfSessions, sweepablePaths,
 } from "../prune-tmp.ts";
-import { claimRefusal, recordRemoval, REMOVAL_LOG_ENV } from "../worktree-removal.ts";
+import { REMOVAL_LOG_ENV } from "../worktree-removal.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTmp, rootWithDeadScratchpad, scratchpad } from "./prune-tmp/prune-tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { homeProjectDeclaration } from "../project-config.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 
 afterEach(() => forgetActivation());
@@ -41,65 +40,16 @@ function listingOf(open: number[]) {
 
 process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("removal-log-"), "worktree-removals");
 
-/**
- * Every test that removes an entry or reads a claim runs through this wrapper, which hands the tool an always-free claim.
- * The tests about either pass their own `claim` and `record`, and read the log they pointed the removal log at.
- * @param root the disposable tmp root to sweep
- * @param deps the seams a test overrides, merged over the defaults
- */
-const pruneTmp = (root: string, deps: NonNullable<Parameters<typeof pruneTmpWithClaims>[1]> = {}) =>
-  pruneTmpWithClaims(root, { claim: () => ({ refused: false }), ...deps });
-
 const CLI = fileURLToPath(new URL("../prune-tmp.ts", import.meta.url));
 
 /** The session that runs the sweep. No process names its uuid and nothing holds it open, so the own-scratchpad refusal is the only guard against a sweep deleting its own working directory. */
 const LIVE_SESSION = "5913388d-3a80-4a63-9453-b4c7583486f6";
-const DEAD_SESSION = "0b472b7e-ba86-4a9d-9f77-6793dc60461a";
-const PROJECT = "-home-agent-repos-a11y-witness";
-const HOUR_MS = 3_600_000;
 
 /** Authorities with nothing live in them -- each test names the one it is actually about. */
 const NOTHING_LIVE = {
   openPrs: new Set<number>(), held: new Set<string>(), selfSessions: new Set<string>(),
   now: Date.now(), mtime: () => Date.now() - 100 * HOUR_MS,
 };
-
-/** A disposable tmp root, removed after the test that made it. */
-const makeRoot = (): string => tmpDir("prune-tmp-fixture-");
-
-/** A root holding one dead session's scratchpad, aged past the prune threshold. */
-function rootWithDeadScratchpad(): { root: string, dead: string } {
-  const root = makeRoot();
-  const dead = scratchpad(root, DEAD_SESSION);
-  age(dead, 100);
-  return { root, dead };
-}
-
-/**
- * Backdates every mtime `newestMtimeMs` reads, two levels beneath the entry included.
- * A fixture built now sits inside the activity window, so a test not about the window ages what should go cold.
- * @param path the entry to backdate
- * @param hours how many hours ago its mtimes are set
- */
-function age(path: string, hours: number): void {
-  const when = new Date(Date.now() - hours * HOUR_MS);
-  const walk = (target: string, depth: number): void => {
-    for (const child of childrenOf(target)) if (depth > 0) walk(join(target, child), depth - 1);
-    utimesSync(target, when, when);
-  };
-  walk(path, 2);
-}
-
-function scratchpad(root: string, session: string): string {
-  const path = join(root, SCRATCHPAD_ROOT, PROJECT, session);
-  mkdirSync(join(path, "scratchpad"), { recursive: true });
-  writeFileSync(join(path, "scratchpad", "notes.txt"), "work in progress\n");
-  return path;
-}
-
-function childrenOf(dir: string): string[] {
-  try { return readdirSync(dir, { withFileTypes: true }).map((entry) => entry.name); } catch { return []; }
-}
 
 function leftover(root: string, name: string): string {
   const path = join(root, name);
@@ -191,17 +141,21 @@ test("REFUSED: a path a REAL running process holds open, read through the REAL /
   try {
     waitFor(() => heldEntries([held], processStrings()) !== "unknown"
       && (heldEntries([held], processStrings()) as Set<string>).has(held));
-    const strings = processStrings();
-    const verdict = classifyEntry(held, root, { ...NOTHING_LIVE, held: heldEntries([held, other], strings) });
-    assert.equal(verdict.verdict, "refuse");
-    assert.equal(verdict.reason,
-      "a running process holds this open, names it in its argv, or is standing in it");
-    assert.equal(classifyEntry(other, root, { ...NOTHING_LIVE, held: heldEntries([held, other], strings) }).verdict,
-      "remove");
+    assertHeldRefusedBeside(held, other, root);
   } finally {
     child.kill("SIGKILL");
   }
 });
+
+function assertHeldRefusedBeside(held: string, other: string, root: string): void {
+  const strings = processStrings();
+  const verdict = classifyEntry(held, root, { ...NOTHING_LIVE, held: heldEntries([held, other], strings) });
+  assert.equal(verdict.verdict, "refuse");
+  assert.equal(verdict.reason,
+    "a running process holds this open, names it in its argv, or is standing in it");
+  assert.equal(classifyEntry(other, root, { ...NOTHING_LIVE, held: heldEntries([held, other], strings) }).verdict,
+    "remove");
+}
 
 test("REFUSED: a path written inside the window, however dead its session looks", () => {
   const root = makeRoot();
@@ -222,12 +176,14 @@ test("REFUSED: every authority that cannot answer refuses, and none of them defa
     [pad, { held: "unknown" }, /\/proc could not be listed/],
     [pad, { mtime: () => "unknown" }, /newest write time could not be read, so it is not known to be cold/],
   ];
-  for (const [path, override, reason] of cases) {
-    const verdict = classifyEntry(path, root, { ...NOTHING_LIVE, ...override } as never);
-    assert.equal(verdict.verdict, "refuse", `${path} under ${JSON.stringify(Object.keys(override))}`);
-    assert.match(verdict.reason, reason);
-  }
+  for (const [path, override, reason] of cases) assertRefusedUnder({ root, path, override, reason });
 });
+
+function assertRefusedUnder({ root, path, override, reason }: { root: string; path: string; override: object; reason: RegExp; }): void {
+  const verdict = classifyEntry(path, root, { ...NOTHING_LIVE, ...override } as never);
+  assert.equal(verdict.verdict, "refuse", `${path} under ${JSON.stringify(Object.keys(override))}`);
+  assert.match(verdict.reason, reason);
+}
 
 test("REFUSED: a name no family owns, and anything outside the root that was walked", () => {
   const root = makeRoot();
@@ -356,18 +312,26 @@ test("the delete re-checks containment itself, because no walk can hand it a pat
   const root = makeRoot();
   const outside = tmpDir("prune-tmp-elsewhere-");
   try {
-    let asked: string | null = null;
-    const failure = removePath(outside, root, (target) => { asked = target; });
-    assert.match(String(failure), /refused at the delete: .* is not under /);
-    assert.equal(asked, null, "the remove must not even be attempted");
-    assert.ok(existsSync(outside), "and nothing outside the root moved");
-    const inside = scratchpad(root, DEAD_SESSION);
-    assert.equal(removePath(inside, root), null);
-    assert.equal(existsSync(inside), false);
+    assertOutsideRefused(root, outside);
+    assertInsideRemoved(root);
   } finally {
     rmSync(outside, { recursive: true, force: true });
   }
 });
+
+function assertOutsideRefused(root: string, outside: string): void {
+  let asked: string | null = null;
+  const failure = removePath(outside, root, (target) => { asked = target; });
+  assert.match(String(failure), /refused at the delete: .* is not under /);
+  assert.equal(asked, null, "the remove must not even be attempted");
+  assert.ok(existsSync(outside), "and nothing outside the root moved");
+}
+
+function assertInsideRemoved(root: string): void {
+  const inside = scratchpad(root, DEAD_SESSION);
+  assert.equal(removePath(inside, root), null);
+  assert.equal(existsSync(inside), false);
+}
 
 test("formatReport prints the examined count and every refusal's reason, rather than counting them", () => {
   const root = makeRoot();
@@ -439,91 +403,3 @@ function waitFor(ready: () => boolean, timeoutMs = 10_000): void {
   }
   assert.fail("the child process never appeared in /proc holding its fd");
 }
-
-/**
- * A worktree planted inside `dir`, with the gitdir pointer and `HEAD` that `worktreeBranch` reads, and an owner file.
- * @param dir the scratchpad the worktree is planted in
- * @param name the worktree's directory name under `scratchpad/`
- * @param branch the branch its `HEAD` points at
- * @param owner the text of its owner file, or `null` for none
- */
-function plantWorktree(dir: string, name: string, branch: string, owner: string | null): string {
-  const tree = join(dir, "scratchpad", name);
-  const gitdir = join(dir, "scratchpad", ".gitdirs", name);
-  mkdirSync(tree, { recursive: true });
-  mkdirSync(gitdir, { recursive: true });
-  writeFileSync(join(tree, ".git"), `gitdir: ${gitdir}\n`);
-  writeFileSync(join(gitdir, "HEAD"), `ref: refs/heads/${branch}\n`);
-  if (owner !== null) writeFileSync(join(tree, ".a11y-owner"), `${owner}\n`);
-  return tree;
-}
-/**
- * Installs a fake code host holding the home tracker's rows, each number mapped to its labels, all open; a row left out is one the claim read cannot find.
- * @param rows the row numbers to the labels each one carries
- */
-function seededRows(rows: Record<number, string[]>): void {
-  const host = createFakeCodeHost();
-  const world = host.rowsWorld;
-  world.repo = homeProjectDeclaration().tracker.find((tracker) => tracker.key === "")?.repo ?? world.repo;
-  for (const [number, labels] of Object.entries(rows)) world.rows.set(Number(number), fakeRow(world, Number(number), { labels }));
-  substituteCodeHost(host);
-}
-
-test("#2782 DONE-WHEN 3: a dead scratchpad HOLDING a worktree whose row is claimed is REFUSED whole; one holding an unclaimed row's is removed", () => {
-  const root = makeRoot();
-  const claimed = scratchpad(root, DEAD_SESSION);
-  const free = scratchpad(root, "9a1f2b3c-4d5e-4f60-8a7b-0c1d2e3f4a5b");
-  plantWorktree(claimed, "wt-2623", "agent/2623-followup", null);
-  plantWorktree(free, "wt-2000", "agent/done-2000", "worker-2000");
-  for (const path of [claimed, free]) age(path, 100);
-  seededRows({ 2623: ["in-progress", "session:worker-2623"], 2000: [] });
-  const log = join(root, "removals.log");
-  const report = pruneTmp(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
-    claim: (tree) => claimRefusal(tree), record: (line) => recordRemoval(line, { env: { [REMOVAL_LOG_ENV]: log } }) });
-  assert.ok(existsSync(claimed), "the scratchpad holding a claimed row's worktree is still there: with a nested `.git` file its delete takes the tree with it");
-  assert.ok(report.refused.some((entry) => entry.path === claimed && /row #2623, which still carries session:worker-2623/.test(entry.reason)));
-  assert.equal(existsSync(free), false, "an unclaimed row's scratchpad must still be removed");
-  assert.deepEqual(report.removed, [free]);
-});
-
-test("#2782 DONE-WHEN 1: a removal is logged BEFORE the delete, names the worktrees inside it and what their owner files read", () => {
-  const root = makeRoot();
-  const dead = scratchpad(root, DEAD_SESSION);
-  const tree = plantWorktree(dead, "wt-2000", "agent/done-2000", "worker-2000");
-  age(dead, 100);
-  const log = join(root, "removals.log");
-  const linesAtDelete: string[] = [];
-  pruneTmp(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
-    record: (line) => recordRemoval(line, { env: { [REMOVAL_LOG_ENV]: log } }),
-    remove: () => { linesAtDelete.push(readFileSync(log, "utf8")); } });
-  const lines = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(lines.map((entry) => entry.event), ["removing", "removed"]);
-  assert.equal(lines[0].path, dead);
-  assert.equal(lines[0].caller, "prune-tmp.ts");
-  assert.match(lines[0].owner, new RegExp(`${tree}=worker-2000`), "the owner file is read before the tree is gone");
-  assert.match(lines[0].detail, /holds worktree\(s\)/);
-  assert.match(linesAtDelete[0], /"event":"removing"/, "the line was already on disk when the delete ran");
-});
-
-test("#2782: a log that cannot be written refuses the removal", () => {
-  const { root, dead } = rootWithDeadScratchpad();
-  const refused = pruneTmp(root, { dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
-    record: () => { throw new Error("ENOSPC"); } });
-  assert.ok(existsSync(dead), "nothing was deleted");
-  assert.deepEqual(refused.removed, []);
-  assert.match(refused.failed[0].reason, /removal log could not be written/);
-});
-
-test("#2782: the DRY RUN lists a claimed row's scratchpad as REFUSED -- a path it calls removable is one --apply removes -- and writes no line", () => {
-  const root = makeRoot();
-  const claimed = scratchpad(root, DEAD_SESSION);
-  plantWorktree(claimed, "wt-2623", "agent/2623-followup", null);
-  age(claimed, 100);
-  const lines: unknown[] = [];
-  seededRows({ 2623: ["session:worker-2623"] });
-  const report = pruneTmp(root, { dryRun: true, procRoot: "/proc", env: {}, run: () => "[]",
-    claim: (tree) => claimRefusal(tree), record: (line) => { lines.push(line); } });
-  assert.deepEqual(report.removable, []);
-  assert.ok(report.refused.some((entry) => entry.path === claimed && /session:worker-2623/.test(entry.reason)));
-  assert.deepEqual(lines, [], "a listing removes nothing, so it logs no removal");
-});

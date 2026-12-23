@@ -18,17 +18,11 @@ import { changedFiles } from "../lib/changed-files.ts";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-
-/** Makes `root` a primary that builds: a `.git` directory and a root `package.json` declaring `scripts.build`. A checkout without one is moved and not built (HEY-224). */
-const buildablePrimary = (root: string) => {
-  mkdirSync(join(root, ".git"));
-  writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { build: "true" } }));
-};
+import { buildablePrimary, inTempDir } from "./update-primary-fixture.ts";
 
 test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and dist must follow", () => {
   const calls: string[][] = [];
-  const root = mkdtempSync(join(tmpdir(), "a11y-primary-build-"));
-  try {
+  inTempDir("a11y-primary-build-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
     updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; }, (cwd) => built.push(cwd));
@@ -36,12 +30,11 @@ test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and d
     const order = calls.map((c) => c[0]);
     assert.deepEqual(order, [...UPDATE_PRIMARY_VERBS],
       "and it runs AFTER the checkout -- building the tree you are about to move is building the wrong tree");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#749 a FAILED build throws, naming what it means, and does NOT roll the checkout back", () => {
-  const root = mkdtempSync(join(tmpdir(), "a11y-primary-buildfail-"));
-  try {
+  inTempDir("a11y-primary-buildfail-", (root) => {
     buildablePrimary(root);
     const calls: string[][] = [];
     assert.throws(
@@ -53,18 +46,17 @@ test("#749 a FAILED build throws, naming what it means, and does NOT roll the ch
       "the fast-forward already happened and is correct; a failed build must not revert a checkout "
       + "somebody else may already be reading");
     assert.ok(!calls.some((c) => c[0] === "reset" || c[0] === "revert"));
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#749 MUTATION TARGET: without the build call the source moves and dist does not, silently", () => {
   const calls: string[][] = [];
-  const root = mkdtempSync(join(tmpdir(), "a11y-primary-mutation-"));
-  try {
+  inTempDir("a11y-primary-mutation-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
     updatePrimary(root, (args) => { calls.push(args); return "abc123\n"; }, (cwd) => built.push(cwd));
     assert.notDeepEqual(built, [], "if this passes with an empty list, the build is no longer wired");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 
@@ -75,11 +67,10 @@ test("#749 MUTATION TARGET: without the build call the source moves and dist doe
  */
 function driveUpdate(reply: (args: string[]) => string) {
   const calls: string[][] = [];
-  const root = mkdtempSync(join(tmpdir(), "a11y-primary-main-"));
-  try {
+  inTempDir("a11y-primary-main-", (root) => {
     buildablePrimary(root);
     updatePrimary(root, (args) => { calls.push(args); return reply(args); }, () => {});
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
   return calls;
 }
 
@@ -118,18 +109,18 @@ test("CONTROL: a `main` already at the target writes nothing -- no ref update, n
 });
 
 test("neither argv assertion carries its own copy of the list -- the fact is stated once", () => {
-  const here = (name: string) =>
-    readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
-  for (const name of ["update-primary.test.ts", "primary-checkout-guard.test.ts"]) {
-    const src = here(name);
-    assert.match(src, /UPDATE_PRIMARY_(ARGV|VERBS)/,
-      `${name} must assert THROUGH the shared list`);
-    assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ""),
-      /\["checkout", "--detach", "origin\/main", "--quiet"\]/,
-      `${name} carries its own copy of the argv list -- that is the fact stated twice, and the copy `
-      + "that survives is the one nobody is looking at");
-  }
+  for (const name of ["update-primary.test.ts", "primary-checkout-guard.test.ts"]) assertArgvIsShared(name);
 });
+
+function assertArgvIsShared(name: string) {
+  const src = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+  assert.match(src, /UPDATE_PRIMARY_(ARGV|VERBS)/,
+    `${name} must assert THROUGH the shared list`);
+  assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ""),
+    /\["checkout", "--detach", "origin\/main", "--quiet"\]/,
+    `${name} carries its own copy of the argv list -- that is the fact stated twice, and the copy `
+    + "that survives is the one nobody is looking at");
+}
 
 
 type Asked = { range: string[]; pathspec: string[] };
@@ -150,8 +141,7 @@ function driveMove(changedAnswer: string[], npm: (args: string[]) => void = () =
   const npmCalls: string[][] = [];
   let headReads = 0;
   let thrown: unknown;
-  const root = mkdtempSync(join(tmpdir(), "a11y-primary-lockfile-"));
-  try {
+  inTempDir("a11y-primary-lockfile-", (root) => {
     buildablePrimary(root);
     const run = (args: string[]) => {
       git.push(args);
@@ -159,12 +149,15 @@ function driveMove(changedAnswer: string[], npm: (args: string[]) => void = () =
       return args[0] === "rev-parse" ? "new222\n" : "";
     };
     const changed = (range: string[], pathspec: string[]) => { asked.push({ range, pathspec }); return changedAnswer; };
-    try {
-      updatePrimary(root, run, (_cwd, args) => { npmCalls.push(args); npm(args); }, changed);
-    } catch (error) {
-      thrown = error;
-    }
-  } finally { rmSync(root, { recursive: true, force: true }); }
+    const attempt = () => {
+      try {
+        updatePrimary(root, run, (_cwd, args) => { npmCalls.push(args); npm(args); }, changed);
+      } catch (error) {
+        thrown = error;
+      }
+    };
+    attempt();
+  });
   return { git, asked, npmCalls, thrown };
 }
 
@@ -199,12 +192,11 @@ test("#1384 the install is NEVER npm ci -- it would delete node_modules from und
 test("#1384 a HEAD that did not move asks no lockfile question at all", () => {
   const npmCalls: string[][] = [];
   const asked: Asked[] = [];
-  const root = mkdtempSync(join(tmpdir(), "a11y-primary-unmoved-"));
-  try {
+  inTempDir("a11y-primary-unmoved-", (root) => {
     buildablePrimary(root);
     updatePrimary(root, () => "same333\n", (_cwd, args) => npmCalls.push(args),
       (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; });
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
   assert.deepEqual(asked, [], "a range from a commit to itself is empty by construction, so it is not asked");
   assert.deepEqual(npmCalls, [["pnpm", "run", "build"]]);
 });
@@ -261,6 +253,15 @@ test("#1384 lockfileMoved through the REAL changed-files helper: the root lockfi
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
+function inPrimaryAndOrigin(body: (fixture: ReturnType<typeof primaryAndOrigin>) => void) {
+  const fixture = primaryAndOrigin();
+  try {
+    body(fixture);
+  } finally {
+    rmSync(fixture.base, { recursive: true, force: true });
+  }
+}
+
 /** An origin with `a.txt`, and a clone of it standing at `origin/main`. `advance()` lands a newer commit on origin and fetches it. */
 function primaryAndOrigin() {
   const base = mkdtempSync(join(tmpdir(), "a11y-primary-drift-"));
@@ -289,25 +290,23 @@ test("#2781 a CLEAN primary at origin/main reads current -- the control every si
 });
 
 test("#2781 ACCEPTANCE: a tracked edit that CONFLICTS with a newer origin/main makes updatePrimary fail, and the read then names the path", () => {
-  const { base, primary, advance } = primaryAndOrigin();
-  try {
+  inPrimaryAndOrigin(({ primary, advance }) => {
     writeFileSync(join(primary, "a.txt"), "an interactive session's edit\n");
     advance();
     assert.throws(() => updatePrimary(primary, undefined, () => {}), /would be overwritten|local changes/i,
       "the failure the journal recorded 2,652 times is reproduced, not assumed");
     const drift = readPrimaryDrift(primary)!;
     assert.deepEqual({ behind: drift.behind, dirty: drift.dirty }, { behind: 1, dirty: ["a.txt"] });
-  } finally { rmSync(base, { recursive: true, force: true }); }
+  });
 });
 
 test("#2781 done-when 4: a dirty primary is read BEFORE any update fails -- no newer origin/main is needed", () => {
-  const { base, primary } = primaryAndOrigin();
-  try {
+  inPrimaryAndOrigin(({ primary }) => {
     writeFileSync(join(primary, "a.txt"), "edited\n");
     const drift = readPrimaryDrift(primary)!;
     assert.equal(drift.behind, 0, "origin has not moved, so the update would still succeed");
     assert.deepEqual(drift.dirty, ["a.txt"]);
-  } finally { rmSync(base, { recursive: true, force: true }); }
+  });
 });
 
 test("#2781 an UNTRACKED file is not a dirty path: the build writes them here and the checkout never refuses over one", () => {
@@ -319,24 +318,22 @@ test("#2781 an UNTRACKED file is not a dirty path: the build writes them here an
 });
 
 test("#2781 a primary AHEAD of origin/main (an unpushed commit) is reported as ahead", () => {
-  const { base, primary } = primaryAndOrigin();
-  try {
+  inPrimaryAndOrigin(({ primary }) => {
     writeFileSync(join(primary, "b.txt"), "local\n");
     git(primary, "add", "b.txt");
     git(primary, "commit", "-q", "-m", "local only");
     assert.equal(readPrimaryDrift(primary)!.ahead, 1);
-  } finally { rmSync(base, { recursive: true, force: true }); }
+  });
 });
 
 test("#2781 UNASKABLE is null, never a clean reading: a linked worktree, and a repository with no origin/main", () => {
-  const { base, primary } = primaryAndOrigin();
-  try {
+  inPrimaryAndOrigin(({ base, primary }) => {
     mkdirSync(join(base, "not-primary"));
     writeFileSync(join(base, "not-primary", ".git"), "gitdir: elsewhere\n");
     assert.equal(readPrimaryDrift(join(base, "not-primary")), null, "its .git is a file, as in a linked worktree");
     git(primary, "update-ref", "-d", "refs/remotes/origin/main");
     assert.equal(readPrimaryDrift(primary), null, "no origin/main to compare against");
-  } finally { rmSync(base, { recursive: true, force: true }); }
+  });
 });
 
 test("#2781 the CLI `--drift` only READS: from a worktree it answers asked:false and moves nothing", () => {
@@ -356,145 +353,14 @@ test("#2781 done-when 3: the `-` on ExecStartPre may stay ONLY while the gate re
   const gate = workGateSource();
   assert.ok(/^ExecStartPre=.*primary:update/m.test(unit), "control: the unit still runs the update, so this test is asking about something");
   if (silent) {
-    assert.match(gate, /readPrimaryDriftNow\(\)/, "a silent update with no reader is the 22 hours");
-    assert.match(gate, /cause: "primary-stale"/);
-    assert.match(unit, /primary-stale/, "and the unit says where its failure is reported");
+    assertStaleIsReported(unit, gate);
   }
 });
 
-/**
- * #3566 -- THE BUILD RAN ON EVERY TICK, WHETHER OR NOT THE PRIMARY MOVED.
- *
- * Measured 2026-10-06 on a scratch clone at an idle host: `pnpm run build` with nothing changed took 11.6 to
- * 12.4 s of wall and 27.6 to 29.9 s of CPU, run by the `work-tick` unit's `ExecStartPre` 30 times an hour.
- * The skip needs all three of: HEAD unmoved, the last SUCCESSFUL build was of this sha, its output still there.
- */
-const SHA = "abc123";
-const STAMP = join(".git", "primary-build-stamp.json");
-
-/**
- * A primary checkout holding one built package (`packages/cli/dist`), unless `dist: false`.
- * @param given the options
- * @param given.dist whether the built package's output is written, true by default
- */
-function primaryWithDist({ dist = true } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "a11y-primary-skip-"));
-  buildablePrimary(root);
-  if (dist) {
-    mkdirSync(join(root, "packages", "cli", "dist"), { recursive: true });
-    writeFileSync(join(root, "packages", "cli", "dist", "index.js"), "x");
-  }
-  return root;
-}
-
-/**
- * One tick of `primary:update` at `root`, returning how many builds it ran and how many it was asked for.
- * @param root the primary checkout to tick
- * @param given the options
- * @param given.before the sha HEAD was at before the move
- * @param given.failBuild whether the build throws
- */
-function tick(root: string, { before = SHA, failBuild = false } = {}) {
-  let builds = 0;
-  const attempt = () => {
-    updatePrimary(root, gitAnswering(before), () => { builds += 1; if (failBuild) throw new Error("boom"); }, () => []);
-  };
-  if (failBuild) assert.throws(attempt, /primary moved, but `pnpm run build` failed/);
-  else attempt();
-  return builds;
-}
-
-/** A `run` that answers `before` to the first `rev-parse HEAD` (the checkout before the move) and `SHA` to everything else. */
-function gitAnswering(before: string) {
-  let heads = 0;
-  return (args: string[]) => (args[0] === "rev-parse" && args[1] === "HEAD" && heads++ === 0 ? `${before}\n` : `${SHA}\n`);
-}
-
-test("#3566 ACCEPTANCE: a second update at the SAME sha does not build again", () => {
-  const root = primaryWithDist();
-  try {
-    assert.equal(tick(root), 1, "the first tick at a sha builds: nothing is recorded yet");
-    assert.equal(tick(root), 0, "the second changed nothing, and 12 s of wall and 28 s of CPU were the price of finding out");
-    assert.equal(tick(root), 0, "and so is the third");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3566 CONTROL: a FAILED build leaves no stamp, so the next tick builds again -- a loud failure never goes quiet", () => {
-  const root = primaryWithDist();
-  try {
-    assert.equal(tick(root, { failBuild: true }), 1);
-    assert.ok(!existsSync(join(root, STAMP)), "no stamp for a build that did not succeed");
-    assert.equal(tick(root), 1, "HEAD is already at the target, and the build is still retried");
-    assert.equal(tick(root), 0, "and once it has succeeded, it is not");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3566 CONTROL: a MOVED sha builds, and the stamp follows it", () => {
-  const root = primaryWithDist();
-  try {
-    assert.equal(tick(root), 1);
-    assert.equal(tick(root, { before: "old999" }), 1, "HEAD moved: the source is not the one the stamp names");
-    assert.equal(tick(root), 0, "the stamp now names the new sha");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3566 CONTROL: a stamp for ANOTHER sha does not license a skip", () => {
-  const root = primaryWithDist();
-  try {
-    writeFileSync(join(root, STAMP), JSON.stringify({ sha: "someone-else", outputs: [join("packages", "cli", "dist")] }));
-    assert.equal(tick(root), 1);
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3566 CONTROL: a stamp that names the sha but whose `dist` is GONE builds -- a stamp cannot see a deleted output", () => {
-  const root = primaryWithDist();
-  try {
-    assert.equal(tick(root), 1);
-    rmSync(join(root, "packages", "cli", "dist"), { recursive: true });
-    assert.equal(tick(root), 1, "stamp present, output missing: the silent-stale case `buildAt` forbids");
-    mkdirSync(join(root, "packages", "cli", "dist"), { recursive: true });
-    assert.equal(tick(root), 1, "an EMPTY dist is a missing one");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3566 CONTROL: a build that left NO output records none, and never licenses a skip", () => {
-  const root = primaryWithDist({ dist: false });
-  try {
-    assert.equal(tick(root), 1);
-    assert.equal(tick(root), 1, "nothing to see, so nothing to trust");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3566 CONTROL: an unreadable or unusable stamp builds, and is replaced by a good one", () => {
-  const root = primaryWithDist();
-  try {
-    for (const junk of ["not json", "null", JSON.stringify({ sha: SHA }), JSON.stringify({ sha: SHA, outputs: [7] })]) {
-      writeFileSync(join(root, STAMP), junk);
-      assert.equal(tick(root), 1, `stamp ${junk}`);
-    }
-    assert.equal(tick(root), 0);
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3566 the stamp lives inside .git: it is not a tracked file and `git status` cannot report it", () => {
-  const root = primaryWithDist();
-  try {
-    execFileSync("git", ["init", "-q"], { cwd: root, env: sandboxGitEnv() });
-    tick(root);
-    assert.ok(existsSync(join(root, STAMP)));
-    assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" })
-      .split("\n").filter((line) => line.includes("primary-build-stamp")).length, 0);
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-/** Runs `body` with a fresh directory made from `prefix`, and removes it. */
-function inTempDir(prefix: string, body: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  try {
-    body(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+function assertStaleIsReported(unit: string, gate: string) {
+  assert.match(gate, /readPrimaryDriftNow\(\)/, "a silent update with no reader is the 22 hours");
+  assert.match(gate, /cause: "primary-stale"/);
+  assert.match(unit, /primary-stale/, "and the unit says where its failure is reported");
 }
 
 test("HEY-224 a checkout whose package.json declares no build script is moved and not built", () => {

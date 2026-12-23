@@ -36,10 +36,26 @@ interface Run { status: number | null; posted: string[]; stderr: string }
 function runDoor(verdict: string, opener: string, body: string): Run {
   const dir = mkdtempSync(join(tmpdir(), "env-verdict-"));
   try {
-    const file = join(dir, "verdict.md");
-    writeFileSync(file, `${opener}\n\n${body}`);
-    writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
-    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
+    return runDoorInDirectory({ dir, verdict, opener, body });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function runDoorInDirectory({ dir, verdict, opener, body }: { dir: string; verdict: string; opener: string; body: string }): Run {
+  const file = join(dir, "verdict.md");
+  writeFileSync(file, `${opener}\n\n${body}`);
+  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeGhStub(dir);
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
+  delete env.GH_REPO;
+  const run = spawnSync("bash", [DOOR, "7", verdict, file], { env, encoding: "utf8" });
+  const calls = readGhCalls(dir);
+  return { status: run.status, posted: calls.filter((c) => c === "pr review"), stderr: run.stderr };
+}
+
+function writeGhStub(dir: string): void {
+  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
 D="${dir}"
 printf '%s %s\\n' "$1" "$2" >> "$D/log"
 case "$1 $2" in
@@ -48,15 +64,11 @@ case "$1 $2" in
   *) exit 0 ;;
 esac
 `, { mode: 0o755 });
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
-    delete env.GH_REPO;
-    const run = spawnSync("bash", [DOOR, "7", verdict, file], { env, encoding: "utf8" });
-    const log = join(dir, "log");
-    const calls = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
-    return { status: run.status, posted: calls.filter((c) => c === "pr review"), stderr: run.stderr };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+}
+
+function readGhCalls(dir: string): string[] {
+  const log = join(dir, "log");
+  return existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
 }
 
 test("#1398 POSITIVE CONTROL: an (environment) verdict that quotes its command is posted", { skip: NEEDS_JQ }, () => {

@@ -68,16 +68,22 @@ function fourUnder(hostJson: string | null): Four {
 function readFourUnder(hostJson: string | null) {
   const dir = mkdtempSync(join(tmpdir(), "state-dir-wiring-"));
   try {
-    const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: hostJson === null ? process.env[HOST_ENV] : undefined };
-    if (hostJson !== null) {
-      const file = join(dir, "host.json");
-      writeFileSync(file, hostJson.replace(FIXTURE_CHECKOUT, REAL_CHECKOUT));
-      env.ATOMAUT_HOST = file;
-    }
-    return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: env as NodeJS.ProcessEnv, encoding: "utf8" });
+    return spawnSync(process.execPath, ["--input-type=module", "-e", READER], { env: readerEnv(hostJson, dir) as NodeJS.ProcessEnv, encoding: "utf8" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function readerEnv(hostJson: string | null, dir: string) {
+  const env: Record<string, string | undefined> = { ...process.env, HOME: FIXTURE_HOME, ATOMAUT_HOST: hostJson === null ? process.env[HOST_ENV] : undefined };
+  if (hostJson !== null) env.ATOMAUT_HOST = writeHostFile(dir, hostJson);
+  return env;
+}
+
+function writeHostFile(dir: string, hostJson: string): string {
+  const file = join(dir, "host.json");
+  writeFileSync(file, hostJson.replace(FIXTURE_CHECKOUT, REAL_CHECKOUT));
+  return file;
 }
 
 test("#2799: with no `stateDir` each of the four resolves to exactly today's string", () => {

@@ -49,17 +49,19 @@ const WITHOUT = declared();
 const WITH = declared(DOCS);
 
 test("a docs-only Region is `org` with no adopterDocs (CONTROL) and `adopter` with the file named on the a11ign/a11ign entry", () => {
-  for (const file of DOCS) {
-    const before = adopterRowKind([`a11ign:${file}`], WITHOUT);
-    assert.equal(before.kind, "org", `CONTROL: ${file} is org without the key`);
-    assert.match(String(before.because), new RegExp(`\`a11ign:${file.replace(/\./g, "\\.")}\` lies under no releasable path of an adopter-facing repository`), "the reason a filer reads is unchanged");
-    assert.deepEqual(adopterRowKind([`a11ign:${file}`], WITH), { kind: "adopter", unreadable: false, because: null }, `${file} is adopter with it`);
-  }
+  for (const file of DOCS) assertAdopterOnlyWithTheKey(file);
   assert.equal(adopterRowKind(["a11ign:README.md"], declared(["README.md"])).kind, "adopter", "the one-file declaration the row names");
   assert.equal(adopterRowKind(["a11ign:docs/try-it.md"], declared(["README.md"])).kind, "org", "a file the list does not name stays org");
   assert.equal(adopterRowKind(["a11ign:docs/try-it.md"], declared(["docs/"])).kind, "adopter", "a directory prefix covers what is under it, by `regionCovers`");
   assert.equal(adopterRowKind(["a11ign:docsite/x.md"], declared(["docs/"])).kind, "org", "and not what merely shares its spelling");
 });
+
+function assertAdopterOnlyWithTheKey(file: string): void {
+  const before = adopterRowKind([`a11ign:${file}`], WITHOUT);
+  assert.equal(before.kind, "org", `CONTROL: ${file} is org without the key`);
+  assert.match(String(before.because), new RegExp(`\`a11ign:${file.replace(/\./g, "\\.")}\` lies under no releasable path of an adopter-facing repository`), "the reason a filer reads is unchanged");
+  assert.deepEqual(adopterRowKind([`a11ign:${file}`], WITH), { kind: "adopter", unreadable: false, because: null }, `${file} is adopter with it`);
+}
 
 test("ONE entry under adopterDocs is enough, and the key is the repository's: a docs entry of another repository does not count", () => {
   assert.equal(adopterRowKind(["atomaut:docs/messaging.md", "a11ign:README.md"], WITH).kind, "adopter", "one of two entries");
@@ -114,16 +116,19 @@ test("isReleasable and isShipped answer the SAME for README.md with and without 
     } as Any;
     return JSON.stringify(measureRepository(repo, readers, NOW)).includes("\"changes\":1") ? 1 : 0;
   };
-  for (const adopterDocs of [undefined, DOCS]) {
-    const repo = repository(adopterDocs);
-    for (const file of DOCS) {
-      assert.equal(isShipped(file, repo.releasablePaths), false, `isShipped ${file} (adopterDocs ${adopterDocs === undefined ? "absent" : "named"})`);
-      assert.equal(countedFor(repo, [file]), 0, `isReleasable ${file} (adopterDocs ${adopterDocs === undefined ? "absent" : "named"})`);
-    }
-    assert.equal(isShipped("packages/cli/src/run.ts", repo.releasablePaths), true, "positive control: a releasable path still ships");
-    assert.equal(countedFor(repo, ["packages/cli/src/run.ts"]), 1, "positive control: and the DORA reading counts it");
-  }
+  for (const adopterDocs of [undefined, DOCS]) assertDocsNeverReleasable(adopterDocs, { repo: repository(adopterDocs), countedFor });
 });
+
+function assertDocsNeverReleasable(adopterDocs: string[] | undefined, { repo, countedFor }: { repo: Any; countedFor: (repo: Any, paths: string[]) => number }): void {
+  for (const file of DOCS) assertNotReleasable(file, adopterDocs, { repo, countedFor });
+  assert.equal(isShipped("packages/cli/src/run.ts", repo.releasablePaths), true, "positive control: a releasable path still ships");
+  assert.equal(countedFor(repo, ["packages/cli/src/run.ts"]), 1, "positive control: and the DORA reading counts it");
+}
+
+function assertNotReleasable(file: string, adopterDocs: string[] | undefined, { repo, countedFor }: { repo: Any; countedFor: (repo: Any, paths: string[]) => number }): void {
+  assert.equal(isShipped(file, repo.releasablePaths), false, `isShipped ${file} (adopterDocs ${adopterDocs === undefined ? "absent" : "named"})`);
+  assert.equal(countedFor(repo, [file]), 0, `isReleasable ${file} (adopterDocs ${adopterDocs === undefined ? "absent" : "named"})`);
+}
 
 test("the 60% product share is NOT widened: productRegionsOf is deepEqual with and without adopterDocs, by choice", () => {
   assert.deepEqual(productRegionsOf(WITH), productRegionsOf(WITHOUT));

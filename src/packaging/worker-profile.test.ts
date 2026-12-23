@@ -99,16 +99,20 @@ test("no CLAUDE worker starts on opus -- reserved for a measured failure that ha
   }
 });
 
+function assertEffortIsOwn(cause: string, profile: (typeof PROFILES)[string]) {
+  const allowed = (EFFORTS as unknown as Record<string, readonly string[]>)[profile.kind];
+  assert.ok(allowed, `${cause}: "${profile.kind}" is not an agent kind with a known effort vocabulary`);
+  assert.ok(allowed.includes(profile.effort),
+    `${cause}: "${profile.effort}" is not valid for ${profile.kind} (${allowed.join(", ")})`);
+  if (profile.kind === "claude") {
+    assert.ok(MODELS.includes(profile.model) || profile.model.includes("-"),
+      `${cause}: "${profile.model}" is not a claude alias or full id`);
+  }
+}
+
 test("every profile names an effort ITS OWN product accepts -- the two vocabularies differ", () => {
   for (const [cause, profile] of Object.entries(PROFILES)) {
-    const allowed = (EFFORTS as unknown as Record<string, readonly string[]>)[profile.kind];
-    assert.ok(allowed, `${cause}: "${profile.kind}" is not an agent kind with a known effort vocabulary`);
-    assert.ok(allowed.includes(profile.effort),
-      `${cause}: "${profile.effort}" is not valid for ${profile.kind} (${allowed.join(", ")})`);
-    if (profile.kind === "claude") {
-      assert.ok(MODELS.includes(profile.model) || profile.model.includes("-"),
-        `${cause}: "${profile.model}" is not a claude alias or full id`);
-    }
+    assertEffortIsOwn(cause, profile);
   }
 });
 

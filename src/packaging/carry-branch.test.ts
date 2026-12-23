@@ -56,11 +56,11 @@ function buildTopology(): Topology {
   execFileSync("git", ["init", "--quiet", "--bare", origin], { env: sandboxGitEnv() });
   execFileSync("git", ["clone", "--quiet", origin, primary], { env: sandboxGitEnv() });
   git(primary, ["symbolic-ref", "HEAD", "refs/heads/main"]);
-  commit(primary, "README.md", "primary\n", "initial commit on main");
+  commit({ cwd: primary, path: "README.md", content: "primary\n", message: "initial commit on main" });
   git(primary, ["push", "-q", "-u", "origin", "main"]);
   const mainSha = git(primary, ["rev-parse", "main"]).trim();
   git(primary, ["checkout", "-q", "-b", branch]);
-  commit(primary, "owner-work.txt", "the owner's own work\n", "start the branch");
+  commit({ cwd: primary, path: "owner-work.txt", content: "the owner's own work\n", message: "start the branch" });
   git(primary, ["push", "-q", "-u", "origin", branch]);
   const branchSha = git(primary, ["rev-parse", branch]).trim();
   git(primary, ["checkout", "-q", "main"]);
@@ -77,11 +77,33 @@ function git(cwd: string, args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
 }
 
-function commit(cwd: string, path: string, content: string, message: string): void {
+function commit({ cwd, path, content, message }: { cwd: string; path: string; content: string; message: string }): void {
   execFileSync("bash", ["-c", `printf '%s' ${JSON.stringify(content)} > ${JSON.stringify(path)}`], { cwd });
   git(cwd, ["add", path]);
   git(cwd, ["-c", "user.name=Carry Test", "-c", "user.email=carry-test@example.invalid",
     "commit", "-q", "-m", message]);
+}
+
+function assertCarryStampedOnce({ primary, branch, workDir }: { primary: string; branch: string; workDir: string }): void {
+  const seen: { dir: string, session: string }[] = [];
+  const result = carryBranch(primary, branch,
+    { workDir, stamp: (dir: string, session: string) => { seen.push({ dir, session }); } });
+  assert.equal(result.carried, true, `expected the carry to succeed; got: ${JSON.stringify(result)}`);
+  assert.deepEqual(seen.map((s) => s.dir), [workDir],
+    "the carry must stamp the tree it created, exactly once -- and the injected stamper is what "
+    + "makes this an assertion about the CALL rather than about a file this test wrote itself");
+  assert.ok(seen[0].session.length > 0,
+    "a stamp with an empty session would read as UNSTAMPED, which is the one answer the writer must "
+    + "never produce");
+}
+
+function withScratchDir(prefix: string, use: (dir: string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    use(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -131,7 +153,7 @@ test("REPRODUCES THE #614 COLLISION: an ordinary (non-detached) worktree add for
 test("#656 ACCEPTANCE: carryBranch succeeds against a REAL held branch -- no collision, because the "
   + "carry never checks the branch out by NAME", () => {
   const { origin, primary, branch } = topo;
-  commit(primary, "main-moved-on.txt", "main advanced\n", "main moves on");
+  commit({ cwd: primary, path: "main-moved-on.txt", content: "main advanced\n", message: "main moves on" });
   git(primary, ["push", "-q", "origin", "main"]);
   const result = carryBranch(primary, branch);
   assert.equal(result.carried, true, `expected the carry to succeed; got: ${JSON.stringify(result)}`);
@@ -139,21 +161,18 @@ test("#656 ACCEPTANCE: carryBranch succeeds against a REAL held branch -- no col
     "the diffstat must name what origin/main actually contributed, not just report a clean exit -- "
     + "#232's own lesson: a clean exit can still have dropped what mattered");
 
-  const check = mkdtempSync(join(tmpdir(), "carry-branch-verify-"));
-  try {
+  withScratchDir("carry-branch-verify-", (check) => {
     execFileSync("git", ["clone", "--quiet", "--branch", branch, origin, check], { env: sandboxGitEnv() });
     const files = git(check, ["ls-files"]);
     assert.match(files, /owner-work\.txt/, "the owner's own work must survive the carry");
     assert.match(files, /main-moved-on\.txt/, "origin/main's contribution must be present after the carry");
-  } finally {
-    rmSync(check, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#656: THE ORDINARY CASE IS UNTOUCHED -- the owner's own linked worktree is unaffected by a carry, "
   + "still checked out on the branch, nothing about it disturbed", () => {
   const { primary, owner, branch } = topo;
-  commit(primary, "main-moved-on.txt", "main advanced\n", "main moves on");
+  commit({ cwd: primary, path: "main-moved-on.txt", content: "main advanced\n", message: "main moves on" });
   git(primary, ["push", "-q", "origin", "main"]);
 
   const before = git(owner, ["rev-parse", "HEAD"]).trim();
@@ -169,27 +188,21 @@ test("#656: THE ORDINARY CASE IS UNTOUCHED -- the owner's own linked worktree is
 test("#656 MUTATION: the ref-lock is READ, never forced past -- a push that lands from elsewhere while "
   + "the carry is in flight is a REFUSAL, not overridden", () => {
   const { origin, primary, branch } = topo;
-  const rival = mkdtempSync(join(tmpdir(), "carry-branch-rival-"));
-  try {
+  withScratchDir("carry-branch-rival-", (rival) => {
     execFileSync("git", ["clone", "--quiet", "--branch", branch, origin, rival], { env: sandboxGitEnv() });
-    commit(rival, "rival-push.txt", "a concurrent push\n", "the owner's own concurrent push");
+    commit({ cwd: rival, path: "rival-push.txt", content: "a concurrent push\n", message: "the owner's own concurrent push" });
     git(rival, ["push", "-q", "origin", branch]);
-  } finally {
-    rmSync(rival, { recursive: true, force: true });
-  }
+  });
 
   const result = carryBranch(primary, branch);
   assert.equal(result.carried, false, "a stale carry must be refused, never forced through");
   assert.match((result as { reason: string }).reason, /push refused|ref-lock/i);
 
-  const check = mkdtempSync(join(tmpdir(), "carry-branch-verify-rival-"));
-  try {
+  withScratchDir("carry-branch-verify-rival-", (check) => {
     execFileSync("git", ["clone", "--quiet", "--branch", branch, origin, check], { env: sandboxGitEnv() });
     assert.match(git(check, ["ls-files"]), /rival-push\.txt/,
       "a force-past carry would have overwritten this; its survival IS the proof");
-  } finally {
-    rmSync(check, { recursive: true, force: true });
-  }
+  });
 });
 
 test("carryBranch cleans up its own throwaway detached worktree after a successful carry", () => {
@@ -254,17 +267,8 @@ test("#1128: the carry STAMPS the worktree it creates, because a failed cleanup 
   () => {
     const { primary, branch } = topo;
     const workDir = mkdtempSync(join(tmpdir(), "carry-branch-stamped-"));
-    const seen: { dir: string, session: string }[] = [];
     try {
-      const result = carryBranch(primary, branch,
-        { workDir, stamp: (dir: string, session: string) => { seen.push({ dir, session }); } });
-      assert.equal(result.carried, true, `expected the carry to succeed; got: ${JSON.stringify(result)}`);
-      assert.deepEqual(seen.map((s) => s.dir), [workDir],
-        "the carry must stamp the tree it created, exactly once -- and the injected stamper is what "
-        + "makes this an assertion about the CALL rather than about a file this test wrote itself");
-      assert.ok(seen[0].session.length > 0,
-        "a stamp with an empty session would read as UNSTAMPED, which is the one answer the writer must "
-        + "never produce");
+      assertCarryStampedOnce({ primary, branch, workDir });
     } finally {
       try {
         git(primary, ["worktree", "remove", "--force", workDir]);

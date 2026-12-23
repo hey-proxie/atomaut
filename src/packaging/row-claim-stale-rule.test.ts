@@ -9,29 +9,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript";
+import { join, resolve } from "node:path";
 
-import { staleRuleReason, ruleFiles, rulePathspec, ruleDirOf, workTreeOf, installedLayoutOf }
+import { staleRuleReason, ruleFiles, rulePathspec, ruleDirOf, workTreeOf }
   from "../row-claim/stale-rule-guard.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
+import { at, importFresh, REPO, removingAfter, setRef, syntheticRepo, TOOL_ROOT } from "./row-claim-stale-rule-fixture.ts";
 
-/**
- * THE TOOL'S ROOT AND ITS REPOSITORY, found from this file's own location and git, never by counting directories (#3041). `src/packaging/..` is
- * the tool root in the standalone `agent-org` repository AND in the project's `packages/agent-org/`; `PREFIX` is what lies between it and the
- * repository root: empty in the first, `packages/agent-org` in the second.
- */
-const TOOL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const REPO = workTreeOf(TOOL_ROOT) as string;
-const PREFIX = relative(REPO, TOOL_ROOT).split(sep).join("/");
-const at = (path: string) => (PREFIX === "" ? path : `${PREFIX}/${path}`);
-
-const setRef = (root: string, ref: string, sha: string) =>
-  execFileSync("git", ["update-ref", ref, sha], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
 /**
  * A release the host can run: the tag `update-tool` selects by, cut at `sha`. A pre-release tag or a moving name such as `latest` is never a release.
  * @param root the repository the tag is cut in
@@ -122,17 +109,17 @@ testEach("#1014: a checkout BEHIND origin/main is REFUSED", [
   },
 ], (scenario) => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     scenario.arrange({ root, commit });
     const reason = staleRuleReason({ repoRoot: root, files: SPEC });
     assert.ok(reason, scenario.okMessage);
     scenario.check(reason);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#1014: a checkout behind on UNRELATED files answers normally -- this is not a staleness refusal", () => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     const base = commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n");
     setRef(root, "refs/remotes/origin/main", base);
     const ahead = commit("docs/operational-lessons.md", "a paragraph nobody's verdict is computed from\n");
@@ -142,23 +129,23 @@ test("#1014: a checkout behind on UNRELATED files answers normally -- this is no
     assert.equal(staleRuleReason({ repoRoot: root, files: SPEC }), null,
       "a worktree cut before the last docs commit still holds the CURRENT rule, and refusing there would "
       + "make the tool unusable in every checkout that is not seconds old");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#1014: a checkout LEVEL with origin/main answers normally", () => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     const base = commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n");
     setRef(root, "refs/remotes/origin/main", base);
     detach(root, base);
     assert.equal(staleRuleReason({ repoRoot: root, files: SPEC }), null);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#1014: NO origin/main is CANNOT ASK, never 'up to date' -- the answer this repo most often conflates",
   () => {
     const { root, commit } = syntheticRepo();
-    try {
+    removingAfter(root, () => {
       const base = commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n");
       detach(root, base);
 
@@ -167,13 +154,13 @@ test("#1014: NO origin/main is CANNOT ASK, never 'up to date' -- the answer this
       assert.match(reason, /CANNOT ASK/);
       assert.doesNotMatch(reason, /COMMIT\(S\) BEHIND/,
         "and it must not invent a count -- 'could not ask' and 'behind by N' are different reports");
-    } finally { rmSync(root, { recursive: true, force: true }); }
+    });
   });
 
 test("#1014: MUTATION TARGET -- comparing the checkout against ITSELF must stop refusing the stale case",
   () => {
     const { root, commit } = syntheticRepo();
-    try {
+    removingAfter(root, () => {
       const { base, moved } = movedOnOrigin({ root, commit }, ["packages/agent-org/src/row-claim/runner-rule.ts", "export const runnerReason = () => null;\n"],
         ["packages/agent-org/src/row-claim/runner-rule.ts", "export const runnerReason = () => 'no';\n"]);
       release(root, moved);
@@ -188,12 +175,12 @@ test("#1014: MUTATION TARGET -- comparing the checkout against ITSELF must stop 
       assert.ok(staleRuleReason({ repoRoot: root, files: SPEC }),
         "and the SAME fixture through the real range refuses, so the two are telling different stories "
         + "about the same tree rather than agreeing for the wrong reason");
-    } finally { rmSync(root, { recursive: true, force: true }); }
+    });
   });
 
 test("#889: a rule file on main that NO release holds yet does not refuse -- and is logged by name", () => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     const base = commit("packages/agent-org/src/row-claim/own-pr-health-rule.ts", "export const inBuildReason = () => null;\n");
     release(root, base);
     const unreleased = commit("packages/agent-org/src/row-claim/own-pr-health-rule.ts", "export const inBuildReason = () => 'merged, not released';\n");
@@ -209,12 +196,12 @@ test("#889: a rule file on main that NO release holds yet does not refuse -- and
 
     release(root, unreleased, "v1.0.1");
     assert.match(staleRuleReason({ repoRoot: root, files: SPEC, log: () => {} }) as string, /1 COMMIT\(S\) BEHIND THE RELEASE THE HOST RUNS \(v1\.0\.1\)/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#889: with nothing unreleased on the rule files the claim is let through SILENTLY -- the log line is for a fact, not for every claim", () => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     const base = commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n");
     release(root, base);
     setRef(root, "refs/remotes/origin/main", commit("docs/operational-lessons.md", "main moved on documentation only\n"));
@@ -222,12 +209,12 @@ test("#889: with nothing unreleased on the rule files the claim is let through S
     const logged: string[] = [];
     assert.equal(staleRuleReason({ repoRoot: root, files: SPEC, log: (line: string) => logged.push(line) }), null);
     assert.deepEqual(logged, []);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#889: the release is the NEWEST tag by number, and a checkout behind it is refused naming only what the RELEASE moved", () => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     const rule = "packages/agent-org/src/row-claim/runner-rule.ts";
     const base = commit(rule, "export const runnerReason = () => null;\n");
     release(root, base, "v0.9.0");
@@ -241,12 +228,12 @@ test("#889: the release is the NEWEST tag by number, and a checkout behind it is
     assert.match(reason, /BEHIND THE RELEASE THE HOST RUNS \(v0\.10\.0\)/);
     assert.match(reason, /blocked-by-rule\.ts/, "what the release moved");
     assert.doesNotMatch(reason, /template-fields-rule\.ts/, "and NOT what only main holds, which no checkout the host can start has");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#889: NO release tag cannot tell the release from main: let through and LOGGED, never refused and never silent", () => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     const { base, moved } = movedOnOrigin({ root, commit }, ["packages/agent-org/src/row-claim/runner-rule.ts", "export const runnerReason = () => null;\n"],
       ["packages/agent-org/src/row-claim/runner-rule.ts", "export const runnerReason = () => 'no';\n"]);
     detach(root, base);
@@ -258,7 +245,7 @@ test("#889: NO release tag cannot tell the release from main: let through and LO
     assert.equal(logged.length, 1, "the fail-open says so");
     assert.match(logged[0], /no release tag/);
     assert.match(logged[0], /runner-rule\.ts/, "naming the files it saw");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#1014: the rule-file list is DERIVED from row-claim's own import closure, not typed", () => {
@@ -281,7 +268,7 @@ test("#1014: a BLINDED closure walker still refuses -- the one tree this guard i
     "the derivation collapses to the entry, and the RULE DIRECTORY is what is left holding it");
 
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     commit("packages/agent-org/src/row-claim.ts", "export const claim = () => null;\n");
     const { base, moved } = movedOnOrigin({ root, commit }, ["packages/agent-org/src/row-claim/template-fields-rule.ts", "export const templateFieldsReason = () => null;\n"],
       ["packages/agent-org/src/row-claim/template-fields-rule.ts", "export const templateFieldsReason = () => 'x';\n"]);
@@ -293,7 +280,7 @@ test("#1014: a BLINDED closure walker still refuses -- the one tree this guard i
     assert.equal(staleRuleReason({ repoRoot: root, files: ["packages/agent-org/src/row-claim.ts"] }), null,
       "and WITHOUT the directory in the pathspec it does not -- which is what makes the union "
       + "load-bearing rather than decoration");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 /**
@@ -314,42 +301,9 @@ async function guardInTool(prefix: string) {
   return { root, commit, base, guard, rule: `${prefix}src/row-claim/own-pr-health-rule.ts` };
 }
 
-/**
- * An import of a path built at run time, which rstest cannot resolve as a bare absolute path (it looks for the module under its own dist) but imports as a `file:` URL.
- * The query keeps one fixture's copy from being another's (`import.meta.url` is the point of these tests).
- * @param path the absolute path of the module to import
- * @param query the query string that keeps one fixture's copy apart from another's
- */
-function importFresh(path: string, query: string) {
-  return import(`${pathToFileURL(path).href}?${query}`);
-}
-
-/**
- * A REAL GIT REPOSITORY, not a stubbed `run`. The thing under test is a claim about what `git rev-list`
- * and `git diff` say over a pathspec, and a hand-written stub of git is a second copy of the predicate
- * wearing git's name -- it would agree with whatever I believed while writing it. `-c user.name=` is
- * per-invocation: a CI runner has no global identity and `commit` refuses without one.
- */
-function syntheticRepo(): { root: string; commit: (path: string, text: string) => string } {
-  const root = mkdtempSync(join(tmpdir(), "a11y-stale-rule-"));
-  const env = sandboxGitEnv();
-  const git = (args: string[]) =>
-    execFileSync("git", ["-c", "user.name=stale-rule-fixture", "-c", "user.email=fixture@example.invalid",
-      ...args], { cwd: root, encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }).trim();
-  git(["init", "--quiet", "-b", "main"]);
-  const commit = (path: string, text: string) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-    git(["add", path]);
-    git(["commit", "--quiet", "-m", `touch ${path}`]);
-    return git(["rev-parse", "HEAD"]);
-  };
-  return { root, commit };
-}
-
 test("#3041: a guard in the STANDALONE layout (`<root>/src/row-claim/`) derives its own root and refuses BEHIND, never an ENOENT", async () => {
   const { root, commit, base, guard, rule } = await guardInTool("");
-  try {
+  removingAfter(root, () => {
     assert.equal(guard.staleRuleReason(), null, "POSITIVE CONTROL: origin/main equal to HEAD is the PASS, and it is reachable");
     releaseMove({ root, commit }, rule, "export const inBuildReason = () => 'B2';\n");
     detach(root, base);
@@ -359,17 +313,17 @@ test("#3041: a guard in the STANDALONE layout (`<root>/src/row-claim/`) derives 
     assert.match(reason, /1 COMMIT\(S\) BEHIND/);
     assert.match(reason, /src\/row-claim\/own-pr-health-rule\.ts/, "naming what moved");
     assert.doesNotMatch(reason, /ENOENT|packages\/agent-org/, "and nothing of the monorepo's layout");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#3041: a guard in the MONOREPO layout (`<root>/packages/agent-org/src/row-claim/`) still resolves to the same root and refuses BEHIND", async () => {
   const { root, commit, base, guard, rule } = await guardInTool("packages/agent-org/");
-  try {
+  removingAfter(root, () => {
     assert.equal(guard.staleRuleReason(), null, "the PASS is reachable here too");
     releaseMove({ root, commit }, rule, "export const inBuildReason = () => 'B2';\n");
     detach(root, base);
     assert.match(guard.staleRuleReason(), /packages\/agent-org\/src\/row-claim\/own-pr-health-rule\.ts/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#3041: the rule directory is the one BESIDE the entry, whatever the layout", () => {
@@ -379,19 +333,21 @@ test("#3041: the rule directory is the one BESIDE the entry, whatever the layout
 
 test("#3041: a pathspec that matches NO tracked file is CANNOT ASK by name, never 'up to date' -- an empty list and a list of untracked paths alike", () => {
   const { root, commit } = syntheticRepo();
-  try {
+  removingAfter(root, () => {
     const base = commit("src/elsewhere.mjs", "export {};\n");
     setRef(root, "refs/remotes/origin/main", base);
-    for (const files of [[], ["packages/agent-org/src/row-claim.ts", "packages/agent-org/src/row-claim/"]]) {
-      const reason = staleRuleReason({ repoRoot: root, files });
-      assert.ok(reason, `files ${JSON.stringify(files)} must not read as up to date`);
-      assert.match(reason, /CANNOT ASK/);
-      assert.match(reason, /matches no tracked file/);
-    }
+    for (const files of [[], ["packages/agent-org/src/row-claim.ts", "packages/agent-org/src/row-claim/"]]) assertCannotAsk(root, files);
     assert.equal(staleRuleReason({ repoRoot: root, files: ["src/elsewhere.mjs"] }), null,
       "POSITIVE CONTROL: the same repository with a pathspec that DOES match is up to date, so the refusals above are the pathspec's and not the repository's");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
+
+function assertCannotAsk(root: string, files: string[]) {
+  const reason = staleRuleReason({ repoRoot: root, files });
+  assert.ok(reason, `files ${JSON.stringify(files)} must not read as up to date`);
+  assert.match(reason, /CANNOT ASK/);
+  assert.match(reason, /matches no tracked file/);
+}
 
 test("#3041: a directory that is not a git work tree is CANNOT ASK by name, not a Node error", () => {
   const dir = mkdtempSync(join(tmpdir(), "a11y-not-a-tree-"));
@@ -400,101 +356,3 @@ test("#3041: a directory that is not a git work tree is CANNOT ASK by name, not 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-/**
- * THE INSTALLED LAYOUT (#3188), in the shape that broke: a consumer repository that tracks NOTHING under `node_modules/`, holding the tool at
- * pnpm's real path, which is where `import.meta.url` points. The guard files are written, never committed -- a committed copy would make the
- * pathspec match a tracked file and hide the defect this test exists for.
- */
-const SHA = "fdb27f9190678ff9ab77806a839915c15011717c";
-const PNPM_DIR = (sha: string) => `node_modules/.pnpm/agent-org@https+++codeload.github.com+a11ign+agent-org+tar.gz+${sha}_typescript@6.0.3/node_modules/agent-org`;
-
-/**
- * Writes the guard and its modules under `dir` and imports the guard from there. The imported modules are transpiled to JavaScript, because Node 24 will not strip types under node_modules.
- * The guard reads row-claim.ts and the rule file as text, so those two stay TypeScript. The guard is a leaf and spawns no `gh`, so the question for GitHub is handed to it by its caller.
- * @param dir the install directory the tool is written under
- */
-async function guardInstalled(dir: string = PNPM_DIR(SHA)) {
-  const { root, commit } = syntheticRepo();
-  setRef(root, "refs/remotes/origin/main", commit("package.json", "{}\n"));
-  const source = (rel: string) => readFileSync(join(TOOL_ROOT, rel), "utf8");
-  const built = (rel: string) => ts.transpileModule(source(rel), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
-  const files = { "package.json": '{"type":"module"}\n',
-    "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
-    "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-env.js": built("src/lib/git-env.ts"),
-    "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
-    "src/lib/release-tag.js": built("src/lib/release-tag.ts"),
-    "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
-    "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };
-  for (const [rel, text] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, dir, rel)), { recursive: true });
-    writeFileSync(join(root, dir, rel), text);
-  }
-  const guard = await importFresh(join(root, dir, "src/row-claim/stale-rule-guard.js"), `installed=${encodeURIComponent(root)}`);
-  return { root, guard };
-}
-
-const RULE = "src/row-claim/own-pr-health-rule.ts";
-
-test("#3188: the installed layout names the install and never answers 'matches no tracked file'", async () => {
-  const { root, guard } = await guardInstalled();
-  try {
-    const asked: string[] = [];
-    const level = guard.staleRuleReason({ compare: (sha: string) => { asked.push(sha); return { status: "identical", files: [] }; } });
-    assert.equal(level, null, "POSITIVE CONTROL: an install level with main is the PASS, and it is reachable from a layout git does not track");
-    assert.deepEqual(asked, [SHA], "the question put to GitHub is about the commit the install directory names");
-
-    const unreadable = guard.staleRuleReason({ compare: () => null });
-    assert.match(unreadable, /CANNOT ASK/);
-    assert.match(unreadable, /INSTALLED copy/);
-    assert.doesNotMatch(unreadable, /matches no tracked file/, "the refusal this row exists to remove");
-
-    const unasked = guard.staleRuleReason();
-    assert.match(unasked, /CANNOT ASK.*INSTALLED copy[\s\S]*nothing was given to ask GitHub with/, "named, so a caller that forgot the question is not read as a network outage");
-    assert.equal(guard.REPOSITORY, "a11ign/agent-org", "the repository the caller aims the code host's compare at");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3188: POSITIVE CONTROL -- an installed pin BEHIND main on a rule file is REFUSED as stale, naming the file and the commit", async () => {
-  const { root, guard } = await guardInstalled();
-  try {
-    const reason = guard.staleRuleReason({ compare: () => ({ status: "ahead", files: [RULE, "src/dora.ts"] }) });
-    assert.ok(reason, "a pin behind main on a rule module must not produce a verdict");
-    assert.match(reason, /INSTALLED COPY OF THE RULE/);
-    assert.match(reason, new RegExp(SHA.slice(0, 12)));
-    assert.match(reason, /src\/row-claim\/own-pr-health-rule\.ts/, "naming what moved");
-    assert.doesNotMatch(reason, /dora\.ts/, "and only the rule files, not everything main changed");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3188: an installed pin behind main on UNRELATED files is current -- not a blanket refusal", async () => {
-  const { root, guard } = await guardInstalled();
-  try {
-    assert.equal(guard.staleRuleReason({ compare: () => ({ status: "ahead", files: ["src/dora.ts", "README.md"] }) }), null);
-    assert.equal(guard.staleRuleReason({ compare: () => ({ status: "behind", files: [] }) }), null, "an install AHEAD of main is not stale");
-    assert.ok(guard.staleRuleReason({ compare: () => ({ status: "ahead", files: ["src/row-claim.ts"] }) }), "the entry file itself is a rule file");
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3188: a compare list at GitHub's cap may have been cut, so it cannot clear the pin", async () => {
-  const { root, guard } = await guardInstalled();
-  try {
-    const files = Array.from({ length: 300 }, (_, i) => `src/other-${i}.ts`);
-    assert.match(guard.staleRuleReason({ compare: () => ({ status: "ahead", files }) }), /BEHIND/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3188: an install directory that names no commit is CANNOT ASK by name, not a pathspec refusal", async () => {
-  const { root, guard } = await guardInstalled("node_modules/agent-org");
-  try {
-    const reason = guard.staleRuleReason({ compare: () => ({ status: "identical", files: [] }) });
-    assert.match(reason, /CANNOT ASK/);
-    assert.match(reason, /names no commit/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
-test("#3188: installedLayoutOf reads the sha off pnpm's directory and says 'not installed' for a checkout", () => {
-  assert.deepEqual(installedLayoutOf(`/c/${PNPM_DIR(SHA)}/src/row-claim.ts`),
-    { installed: true, sha: SHA, packageRoot: `/c/${PNPM_DIR(SHA)}` });
-  assert.equal(installedLayoutOf("/r/src/row-claim.ts").installed, false);
-  assert.equal(installedLayoutOf("/r/packages/agent-org/src/row-claim.ts").installed, false);
-});

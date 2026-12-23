@@ -256,12 +256,15 @@ test("positive control: each copy with ONE thing broken is refused by the proper
     ["permissions+ui", "ui-attach given pull-requests: write", (w) => withFieldAt(w, "jobs.ui-attach.permissions", { contents: "write", "pull-requests": "write" })],
   ];
   for (const [owners, what, mutate] of mutants) {
-    const broken = mutate(clone(REAL));
-    const found = problemsOf(broken);
-    for (const owner of owners.split("+")) assert.ok(found.some((p) => p.startsWith(`${owner}:`)), `${what}: not refused by the ${owner} property (${JSON.stringify(found)})`);
-    assert.ok(found.every((p) => owners.split("+").some((owner) => p.startsWith(`${owner}:`))), `${what}: refused by a property that does not own it (${JSON.stringify(found)})`);
+    assertRefusedByOwners(owners, what, mutate(clone(REAL)));
   }
 });
+
+function assertRefusedByOwners(owners: string, what: string, broken: Workflow): void {
+  const found = problemsOf(broken);
+  for (const owner of owners.split("+")) assert.ok(found.some((p) => p.startsWith(`${owner}:`)), `${what}: not refused by the ${owner} property (${JSON.stringify(found)})`);
+  assert.ok(found.every((p) => owners.split("+").some((owner) => p.startsWith(`${owner}:`))), `${what}: refused by a property that does not own it (${JSON.stringify(found)})`);
+}
 
 test("the real release.yml attaches the two UI files and nothing else to a Release: the reach property sees the uploads only when they are not exactly the two lines", () => {
   assert.deepEqual(reachProblems(REAL), []);

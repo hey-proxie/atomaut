@@ -76,28 +76,6 @@ test("NEGATIVE CONTROL: a read that fails is `null`, never `[]` -- and a tracker
 const SEARCH_FLAGS = new Set(["--label", "-l", "--search", "-S", "--author", "-A", "--assignee", "-a"]);
 
 /**
- * The call-shaped array literals that LIST rows with a search-backed flag: `["issue", "list", ..., "--label", ...]`.
- *
- * @param source the TypeScript source to read
- */
-function searchBackedLists(source: string): string[] {
-  const file = ts.createSourceFile("x.ts", source, ts.ScriptTarget.Latest, true);
-  const found: string[] = [];
-  const text = (node: ts.Node | undefined): string | null => (node !== undefined && ts.isStringLiteralLike(node) ? node.text : null);
-  const visit = (node: ts.Node): void => {
-    if (ts.isArrayLiteralExpression(node)) {
-      const strings = node.elements.map(text);
-      const lists = (strings[0] === "issue" || strings[0] === "pr") && strings[1] === "list";
-      const flags = strings.filter((s) => s !== null && SEARCH_FLAGS.has(s));
-      if (lists && flags.length > 0) found.push(`${strings[0]} list ${flags.join(" ")} (line ${file.getLineAndCharacterOfPosition(node.getStart()).line + 1})`);
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(file);
-  return found;
-}
-
-/**
  * The other two gate files list nothing with a flag, and stay walked so the first one added is seen.
  * `fleet-gated-nightly.ts` lists through `work-gate.ts`'s selector and is its own row, so it is not listed here.
  */
@@ -177,6 +155,29 @@ const GATE_READS: { name: string; read: () => unknown; }[] = [
   { name: "readRecentlyClosed", read: () => readRecentlyClosed(noGh) },
 ];
 
+test("POSITIVE CONTROL: every list the gate reads answers from the code host's rows (that none is a search is the plugin's: rows-by-label.test.ts)", () => {
+  trackerOfTheGate();
+  for (const { name, read } of GATE_READS) assert.notEqual(read(), null, `${name} answered`);
+  assert.deepEqual((readReadyRows(noGh) ?? []).map((row) => row.number), [7], "the ready list is the open rows carrying `ready`");
+  assert.deepEqual((readClaimedRowComments(noGh, TRACKER) ?? []).map((row) => row.number), [7], "and the claimed rows' comments are those of the open rows carrying the claim label");
+});
+
+test("NEGATIVE CONTROL: a gate list read that FAILS is `null`, never `[]` -- for every reader", () => {
+  for (const reader of GATE_READS) assertFailedReadIsNull(reader);
+});
+
+/**
+ * Fails the tracker's reads and asserts that the reader answers null, never an empty list.
+ * @param reader the gate read to fail, with its name
+ * @param reader.name the name of the read, named in a failure
+ * @param reader.read the gate read to call
+ */
+function assertFailedReadIsNull({ name, read }: { name: string; read: () => unknown }): void {
+  const world = trackerOfTheGate();
+  for (const operation of ["readRowsByLabel", "closedRowsCarryingLabels", "labelNamesWithPrefix", "recentlyClosedRowsOf", "closedClaimedRowsOf"]) world.failures.set(operation, new Error("gh: 502"));
+  assert.equal(read(), null, `${name} answers null for a failed read`);
+}
+
 /** The tracker as the gate reads it: an open row on every lane it lists, and a closed row carrying a claim label and an answer label. */
 function trackerOfTheGate() {
   const host = createFakeCodeHost();
@@ -186,21 +187,6 @@ function trackerOfTheGate() {
   substituteCodeHost(host);
   return world;
 }
-
-test("POSITIVE CONTROL: every list the gate reads answers from the code host's rows (that none is a search is the plugin's: rows-by-label.test.ts)", () => {
-  trackerOfTheGate();
-  for (const { name, read } of GATE_READS) assert.notEqual(read(), null, `${name} answered`);
-  assert.deepEqual((readReadyRows(noGh) ?? []).map((row) => row.number), [7], "the ready list is the open rows carrying `ready`");
-  assert.deepEqual((readClaimedRowComments(noGh, TRACKER) ?? []).map((row) => row.number), [7], "and the claimed rows' comments are those of the open rows carrying the claim label");
-});
-
-test("NEGATIVE CONTROL: a gate list read that FAILS is `null`, never `[]` -- for every reader", () => {
-  for (const { name, read } of GATE_READS) {
-    const world = trackerOfTheGate();
-    for (const operation of ["readRowsByLabel", "closedRowsCarryingLabels", "labelNamesWithPrefix", "recentlyClosedRowsOf", "closedClaimedRowsOf"]) world.failures.set(operation, new Error("gh: 502"));
-    assert.equal(read(), null, `${name} answers null for a failed read`);
-  }
-});
 
 /**
  * A backlog row as the open list gives it (`gh issue list --json`).
@@ -260,24 +246,71 @@ const TWELVE = ["ready-label-audit.ts", "untiered-ready-rows.ts", "board-snapsho
 const CONNECTION_IMPORT = /from "(?:\.\.?\/)+(?:ticket-port\/rows-(?:by-label|since)|plugins\/rows)\.ts"/;
 const readsThroughConnections = (source: string): boolean => CONNECTION_IMPORT.test(source);
 
+/**
+ * Asserts that `file` lists nothing through a search, and that a `--label` list appended to it is seen.
+ * @param file the file of the twelve to check
+ */
+function assertLabelListIsSeen(file: string): void {
+  const source = moduleSource(file);
+  assert.deepEqual(searchBackedLists(source), [], `${file} lists nothing through a search today`);
+  const mutated = `${source}\nexport const regress = (run) => run(["issue", "list", "--repo", r, "--state", "open", "--label", "ready", "--json", "number"]);\n`;
+  assert.equal(searchBackedLists(mutated).length, 1, `${file} with a \`--label\` list appended turns the guard red`);
+}
+
+/**
+ * The call-shaped array literals that LIST rows with a search-backed flag: `["issue", "list", ..., "--label", ...]`.
+ *
+ * @param source the TypeScript source to read
+ */
+function searchBackedLists(source: string): string[] {
+  const file = ts.createSourceFile("x.ts", source, ts.ScriptTarget.Latest, true);
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isArrayLiteralExpression(node)) {
+      const line = searchListLine(node, file);
+      if (line !== null) found.push(line);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function searchListLine(node: ts.ArrayLiteralExpression, file: ts.SourceFile): string | null {
+  const strings = node.elements.map(literalText);
+  const lists = (strings[0] === "issue" || strings[0] === "pr") && strings[1] === "list";
+  const flags = strings.filter((s) => s !== null && SEARCH_FLAGS.has(s));
+  if (!lists || flags.length === 0) return null;
+  return `${strings[0]} list ${flags.join(" ")} (line ${file.getLineAndCharacterOfPosition(node.getStart()).line + 1})`;
+}
+
+/**
+ * The literal text of a string node, or null for any other node.
+ * @param node the node to read
+ */
+function literalText(node: ts.Node | undefined): string | null {
+  return node !== undefined && ts.isStringLiteralLike(node) ? node.text : null;
+}
+
+/**
+ * Asserts that `file` reads through a connection reader, and that the marker stops passing once its import is removed.
+ * @param file the file of the twelve to check
+ */
+function assertReadsThroughConnection(file: string): void {
+  const source = moduleSource(file);
+  assert.ok(readsThroughConnections(source), `${file} reads through ticket-port/rows-by-label.ts or rows-since.ts, or asks the code host's rows`);
+  const without = source.replace(/^import .*(?:ticket-port\/rows-(?:by-label|since)|plugins\/rows)\.ts.*$/gm, "");
+  assert.equal(readsThroughConnections(without), false, `the marker notices the import gone from ${file}: it is not a marker that passes whatever is there`);
+}
+
 test("POSITIVE CONTROL (source, #5076): the twelve are walked, and each reads through a connection reader -- the marker is tested with the import there and with it removed", () => {
   assert.ok(TWELVE.every((file) => COVERED.includes(file)), "the guard walks all twelve");
   assert.equal(new Set(TWELVE).size, 12, "twelve distinct files: an empty or short list would pass for the wrong reason");
-  for (const file of TWELVE) {
-    const source = moduleSource(file);
-    assert.ok(readsThroughConnections(source), `${file} reads through ticket-port/rows-by-label.ts or rows-since.ts, or asks the code host's rows`);
-    const without = source.replace(/^import .*(?:ticket-port\/rows-(?:by-label|since)|plugins\/rows)\.ts.*$/gm, "");
-    assert.equal(readsThroughConnections(without), false, `the marker notices the import gone from ${file}: it is not a marker that passes whatever is there`);
-  }
+  for (const file of TWELVE) assertReadsThroughConnection(file);
 });
 
 test("NEGATIVE CONTROL (source, #5076): a `--label` or `--search` list added to any of the twelve is SEEN by the walk", () => {
-  for (const file of TWELVE) {
-    const source = moduleSource(file);
-    assert.deepEqual(searchBackedLists(source), [], `${file} lists nothing through a search today`);
-    const mutated = `${source}\nexport const regress = (run) => run(["issue", "list", "--repo", r, "--state", "open", "--label", "ready", "--json", "number"]);\n`;
-    assert.equal(searchBackedLists(mutated).length, 1, `${file} with a \`--label\` list appended turns the guard red`);
-  }
+  for (const file of TWELVE) assertLabelListIsSeen(file);
 });
 
 const SINCE_ISO = "2026-10-11T10:00:00.000Z";
@@ -294,16 +327,32 @@ test("POSITIVE CONTROL: the readers of a window and of a label answer from the c
   for (const number of [1, 2, 3]) world.rows.set(number, fakeRow(world, number, { labels: ["ready"], comments: [] }));
   world.rows.set(9, fakeRow(world, 9, { state: "CLOSED", closedAt: ago(10), updatedAt: ago(10), labels: ["tier:haiku"] }));
   substituteCodeHost(host);
+  assertWindowAndLabelReadersAnswer(merged);
+});
+
+/**
+ * Asserts what the window and label readers answer from the substituted code host, then forgets the substitution.
+ * @param merged records a merged pull request of the fake code host, given its number and its merge and update times
+ */
+function assertWindowAndLabelReadersAnswer(merged: (number: number, mergedAt: string, updatedAt: string) => unknown): void {
   try {
-    assert.deepEqual(readClosedRows(SINCE_MS, SINCE_MS + 3_600_000).map((row) => [row.number, row.haiku]), [[9, true]], "the haiku report's closed rows answered: the row closed inside its window");
-    assert.deepEqual(readClosedRows(SINCE_MS + 7_200_000, SINCE_MS + 10_800_000), [], "control: none was closed in a later window");
-    assert.deepEqual((readMergedSince("a11ign/a11ign", SINCE_MS) as { number: number }[]).map((pr) => pr.number), [3], "the retrospective's merged list answered: only the row MERGED in the window");
-    assert.deepEqual(fetchReadyIssueNumbers(), [3, 2, 1], "the board snapshot's ready list answered");
-    assert.deepEqual(ghReadyReader({ key: "", repo: "a11ign/a11ign" }).listRows().map((row) => row.number), [3, 2, 1], "and the untiered count's");
-    const recently = new Date(Date.now() - 10 * 60_000).toISOString();
-    merged(4, recently, recently);
-    assert.deepEqual(mergedPrsInWindow("a11ign/a11ign", 45).map((pr) => pr.number), [4], "the sweep's window read answered");
+    assertClosedAndMergedRowsAnswer();
+    assertBoardAndSweepRowsAnswer(merged);
   } finally {
     forgetActivation();
   }
-});
+}
+
+function assertClosedAndMergedRowsAnswer(): void {
+  assert.deepEqual(readClosedRows(SINCE_MS, SINCE_MS + 3_600_000).map((row) => [row.number, row.haiku]), [[9, true]], "the haiku report's closed rows answered: the row closed inside its window");
+  assert.deepEqual(readClosedRows(SINCE_MS + 7_200_000, SINCE_MS + 10_800_000), [], "control: none was closed in a later window");
+  assert.deepEqual((readMergedSince("a11ign/a11ign", SINCE_MS) as { number: number }[]).map((pr) => pr.number), [3], "the retrospective's merged list answered: only the row MERGED in the window");
+}
+
+function assertBoardAndSweepRowsAnswer(merged: (number: number, mergedAt: string, updatedAt: string) => unknown): void {
+  assert.deepEqual(fetchReadyIssueNumbers(), [3, 2, 1], "the board snapshot's ready list answered");
+  assert.deepEqual(ghReadyReader({ key: "", repo: "a11ign/a11ign" }).listRows().map((row) => row.number), [3, 2, 1], "and the untiered count's");
+  const recently = new Date(Date.now() - 10 * 60_000).toISOString();
+  merged(4, recently, recently);
+  assert.deepEqual(mergedPrsInWindow("a11ign/a11ign", 45).map((pr) => pr.number), [4], "the sweep's window read answered");
+}

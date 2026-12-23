@@ -29,16 +29,38 @@ interface Run { status: number | null; stderr: string; reviewCalls: number; memo
 function runDoor(failures: string[], { memo = true }: { memo?: boolean } = {}): Run {
   const dir = mkdtempSync(join(tmpdir(), "door-mint-"));
   try {
-    const tokens = join(dir, "tokens");
-    mkdirSync(tokens);
-    if (memo) writeFileSync(join(tokens, "reviewer.failed"), `${Math.floor(Date.now() / 1000)}\n`);
-    const verdict = join(dir, "verdict.md");
-    writeFileSync(verdict, `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: convinced (CI run 41)**\n\nbody\n`);
-    writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
-    writeFileSync(join(dir, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
-    writeFileSync(join(dir, "reviews.json"), "[]");
-    writeFileSync(join(dir, "failures"), failures.map((line) => `${line}\n`).join(""));
-    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
+    return runDoorIn(dir, failures, { memo });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function runDoorIn(dir: string, failures: string[], { memo }: { memo: boolean }): Run {
+  const tokens = join(dir, "tokens");
+  const verdict = writeMemoAndVerdict({ dir, tokens, memo });
+  writeAnswers(dir, failures);
+  writeGhStub(dir);
+  const run = spawnDoor(dir, tokens, verdict);
+  return { status: run.status, stderr: run.stderr, ...postsMadeIn(dir) };
+}
+
+function writeMemoAndVerdict({ dir, tokens, memo }: { dir: string; tokens: string; memo: boolean }): string {
+  mkdirSync(tokens);
+  if (memo) writeFileSync(join(tokens, "reviewer.failed"), `${Math.floor(Date.now() / 1000)}\n`);
+  const verdict = join(dir, "verdict.md");
+  writeFileSync(verdict, `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: convinced (CI run 41)**\n\nbody\n`);
+  return verdict;
+}
+
+function writeAnswers(dir: string, failures: string[]): void {
+  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeFileSync(join(dir, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
+  writeFileSync(join(dir, "reviews.json"), "[]");
+  writeFileSync(join(dir, "failures"), failures.map((line) => `${line}\n`).join(""));
+}
+
+function writeGhStub(dir: string): void {
+  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
 D="${dir}"
 a="$*"; printf '%s\\n' "$a" >> "$D/log"
 jq_arg=""; prev=""
@@ -56,19 +78,20 @@ case "$a" in
   *"/pulls/7/reviews?"*) jq -r "$jq_arg" "$D/reviews.json" ;;
 esac
 `, { mode: 0o755 });
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", A11Y_APP_TOKEN_DIR: tokens, GH_REPO: "a11ign/agent-org" };
-    const run = spawnSync("bash", [DOOR, "7", "convinced", verdict], { env, encoding: "utf8" });
-    const calls = join(dir, "calls");
-    const memoLog = join(dir, "memo");
-    return {
-      status: run.status,
-      stderr: run.stderr,
-      reviewCalls: existsSync(calls) ? Number(readFileSync(calls, "utf8").trim()) : 0,
-      memoAtCall: existsSync(memoLog) ? readFileSync(memoLog, "utf8").split("\n").filter(Boolean) : [],
-    };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+}
+
+function spawnDoor(dir: string, tokens: string, verdict: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", A11Y_APP_TOKEN_DIR: tokens, GH_REPO: "a11ign/agent-org" };
+  return spawnSync("bash", [DOOR, "7", "convinced", verdict], { env, encoding: "utf8" });
+}
+
+function postsMadeIn(dir: string): Pick<Run, "reviewCalls" | "memoAtCall"> {
+  const calls = join(dir, "calls");
+  const memoLog = join(dir, "memo");
+  return {
+    reviewCalls: existsSync(calls) ? Number(readFileSync(calls, "utf8").trim()) : 0,
+    memoAtCall: existsSync(memoLog) ? readFileSync(memoLog, "utf8").split("\n").filter(Boolean) : [],
+  };
 }
 
 test("a post refused for its token is retried once: the memo is cleared first, and the second post is made", { skip: NEEDS_JQ }, () => {

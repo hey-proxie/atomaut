@@ -13,14 +13,6 @@ import { RESOURCES } from "../project-vocabulary.ts";
 const SKIP_NO_RESOURCES = RESOURCES.length > 0 ? false
   : "the project declares no vocabulary.resources (the acceptance fixture has none by design), so there is no fleet/lab/corpus refusal to assert";
 
-/**
- * A fake `commandExists` that only ever finds the named tokens -- deterministic, independent of $PATH.
- * @param names the tokens the fake finds
- */
-function onlyResolves(...names: string[]) {
-  return (token: string) => names.includes(token);
-}
-
 test("classifyCommand: THE MEASUREMENT -- a prose summary line is prose, not runnable", () => {
   const result = classifyCommand("full suite green, 3306 pass 0 fail", { commandExists: onlyResolves() });
   assert.equal(result.verdict, "prose");
@@ -46,12 +38,22 @@ test("classifyCommand: THE ECHO CASE -- a real executable command, flagged becau
 });
 
 test("classifyCommand: every named unverifiable builtin is caught, not just echo", () => {
-  for (const builtin of ["echo", "true", ":", "test", "time", "["]) {
-    const result = classifyCommand(`${builtin} something`, { commandExists: onlyResolves(builtin) });
-    assert.equal(result.verdict, "prose", `${builtin} must be flagged`);
-    assert.match(((result)).reason, /cannot verify anything/, builtin);
-  }
+  for (const builtin of ["echo", "true", ":", "test", "time", "["]) assertFlaggedAsUnverifiable(builtin);
 });
+
+function assertFlaggedAsUnverifiable(builtin: string): void {
+  const result = classifyCommand(`${builtin} something`, { commandExists: onlyResolves(builtin) });
+  assert.equal(result.verdict, "prose", `${builtin} must be flagged`);
+  assert.match(((result)).reason, /cannot verify anything/, builtin);
+}
+
+/**
+ * A fake `commandExists` that only ever finds the named tokens -- deterministic, independent of $PATH.
+ * @param names the tokens the fake finds
+ */
+function onlyResolves(...names: string[]) {
+  return (token: string) => names.includes(token);
+}
 
 test("classifyCommand: `:` alone (no arguments) is still caught -- the exit-0-silently case", () => {
   const result = classifyCommand(":", { commandExists: onlyResolves(":") });

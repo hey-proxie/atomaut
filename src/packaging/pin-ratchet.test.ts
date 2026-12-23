@@ -47,19 +47,20 @@ const LEGACY_EXACT = (dir: string): string[] =>
  */
 function mergeAddingQ(box: GitSandbox, reason: string | null): void {
   seed(box);
-  branchAdding(box, "adds-q", "q", reason);
+  branchAdding({ box, branch: "adds-q", name: "q", reason });
   box.run(["checkout", "-q", "main"]);
   merge(box, "adds-q");
 }
 
 /**
  * A branch off `main` adding ONE entry, declared unless `reason` is null, and bumping the shared total as its author honestly would.
- * @param box the sandbox holding the repository
- * @param branch the name of the branch to create
- * @param name the entry to add to the population
- * @param reason the declared reason for the entry, or null to leave it undeclared
+ * @param options the sandbox, the branch, the entry and its reason
+ * @param options.box the sandbox holding the repository
+ * @param options.branch the name of the branch to create
+ * @param options.name the entry to add to the population
+ * @param options.reason the declared reason for the entry, or null to leave it undeclared; by default a reason that names the entry
  */
-function branchAdding(box: GitSandbox, branch: string, name: string, reason: string | null = `reason for ${name}`): void {
+function branchAdding({ box, branch, name, reason = `reason for ${name}` }: { box: GitSandbox; branch: string; name: string; reason?: string | null }): void {
   box.run(["checkout", "-q", "-b", branch, "main"]);
   write(box, `pop/${name}`, "");
   declare(box, [...declarationsIn(box.dir).map((d) => `${d.name}: ${d.reason}`), ...(reason === null ? [] : [`${name}: ${reason}`])]);
@@ -126,8 +127,8 @@ function ratchetAt(dir: string, env: NodeJS.ProcessEnv = QUEUE) {
 
 function twoBranches(box: GitSandbox): void {
   seed(box);
-  branchAdding(box, "adds-c", "c");
-  branchAdding(box, "adds-p", "p");
+  branchAdding({ box, branch: "adds-c", name: "c" });
+  branchAdding({ box, branch: "adds-p", name: "p" });
 }
 
 test("POSITIVE CONTROL: the seed is green under both forms, and the ratchet read a BASE", () => {
@@ -254,6 +255,18 @@ test("resolveBase: HEAD^1 on merge_group, the merge-base with origin/main on a p
 });
 
 /**
+ * Judges the laid-out copy under `env`, where the strict form must run and grandfather nothing.
+ * @param box the sandbox whose `pop` directory stands for the laid-out copy
+ * @param label the case being judged, named in a failure
+ * @param env the environment variables to judge under, added to the queue's
+ */
+function assertGrandfathersNothing(box: GitSandbox, label: string, env: NodeJS.ProcessEnv): void {
+  const strict = judgedFromLaidOutCopy(box, env);
+  assert.match(strict.judged, /^strictly, with nothing grandfathered \(/, label);
+  assert.ok(strict.undeclared.includes("legacy-entry"), `${label}: nothing is grandfathered where no base was read`);
+}
+
+/**
  * A pin whose tool directory is NOT a repository (it sits inside `box`'s, as the gate's laid-out copy sits inside the project's), judged under `env`.
  * @param box the sandbox whose `pop` directory stands for the laid-out copy
  * @param env the environment variables to judge under, added to the queue's
@@ -278,9 +291,7 @@ test("POSITIVE CONTROL (#3245): the variable unset, empty, absent or naming a di
     const missing = join(box.dir, "no-such-directory");
     const inside = join(box.dir, "pop");
     for (const [label, env] of [["unset", {}], ["empty", { [TOOL_REPO_ENV]: "" }], ["absent", { [TOOL_REPO_ENV]: missing }], ["inside another repository", { [TOOL_REPO_ENV]: inside }]] as const) {
-      const strict = judgedFromLaidOutCopy(box, env);
-      assert.match(strict.judged, /^strictly, with nothing grandfathered \(/, label);
-      assert.ok(strict.undeclared.includes("legacy-entry"), `${label}: nothing is grandfathered where no base was read`);
+      assertGrandfathersNothing(box, label, env);
     }
   });
 });

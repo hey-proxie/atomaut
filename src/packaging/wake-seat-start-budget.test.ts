@@ -41,6 +41,12 @@ function clockedHerdr(labels: [string, string][], startsTake: number[] = []) {
   let starts = 0;
   const calls: string[][] = [];
   const live = new Map(labels);
+  const startSeat = (args: string[]): string => {
+    clock += startsTake[starts] ?? 0;
+    starts += 1;
+    live.set(args[4], "idle");
+    return "{}";
+  };
   const run = (args: string[]): string => {
     calls.push(args);
     const [group, verb] = [args[2], args[3]];
@@ -50,12 +56,7 @@ function clockedHerdr(labels: [string, string][], startsTake: number[] = []) {
       return JSON.stringify({ result: { workspace: { workspace_id: "w100" }, root_pane: { pane_id: "w100:p1" } } });
     }
     if (group === "workspace" && verb === "close") return "{}";
-    if (group === "agent" && verb === "start") {
-      clock += startsTake[starts] ?? 0;
-      starts += 1;
-      live.set(args[4], "idle");
-      return "{}";
-    }
+    if (group === "agent" && verb === "start") return startSeat(args);
     throw new Error(`unexpected herdr call ${args.join(" ")}`);
   };
   return {

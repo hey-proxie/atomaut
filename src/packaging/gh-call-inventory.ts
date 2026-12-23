@@ -150,6 +150,17 @@ export function render(inventory: Inventory): string {
  * @param root the tree to describe, the checkout by default
  */
 export function buildInventory(root: string = REPO_ROOT): Inventory {
+  const files = ghCallingFiles(root);
+  const { spawns, calls, shapes } = totalsOf(files);
+  return {
+    generatedBy: "src/packaging/gh-call-inventory.ts",
+    summary: { files: Object.keys(files).length, spawns, calls, shapes },
+    files,
+    causes: causesOf(root, files),
+  };
+}
+
+function ghCallingFiles(root: string): Record<string, FileEntry> {
   const files: Record<string, FileEntry> = {};
   for (const file of sourceFiles(root)) {
     const entry = readFile(root, file);
@@ -159,9 +170,12 @@ export function buildInventory(root: string = REPO_ROOT): Inventory {
     const entry = shellEntry(root, file);
     if (makesGhCalls(entry)) files[file] = entry;
   }
+  return files;
+}
+
+function totalsOf(files: Record<string, FileEntry>): { spawns: number; calls: number; shapes: Record<string, number> } {
   const shapes: Record<string, number> = {};
-  let spawns = 0;
-  let calls = 0;
+  let spawns = 0, calls = 0;
   for (const entry of Object.values(files)) {
     spawns += entry.spawns;
     for (const [shape, count] of Object.entries(entry.calls)) {
@@ -169,7 +183,14 @@ export function buildInventory(root: string = REPO_ROOT): Inventory {
       calls += count;
     }
   }
-  const ordered = Object.fromEntries(Object.entries(shapes).sort(([a, x], [b, y]) => y - x || a.localeCompare(b)));
+  return { spawns, calls, shapes: byCountThenName(shapes) };
+}
+
+function byCountThenName(shapes: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(Object.entries(shapes).sort(([a, x], [b, y]) => y - x || a.localeCompare(b)));
+}
+
+function causesOf(root: string, files: Record<string, FileEntry>): Record<string, CauseEntry> {
   const declared = declaredCauses(root);
   const causes: Record<string, CauseEntry> = {};
   const literals = new Map(Object.keys(files).filter((file) => SOURCE_FILE.test(file)).map((file) => [file, literalsOf(root, file)] as const));
@@ -179,12 +200,7 @@ export function buildInventory(root: string = REPO_ROOT): Inventory {
       namedIn: Object.keys(files).filter((file) => file !== "src/cause-declaration.ts" && literals.get(file)?.has(cause)),
     };
   }
-  return {
-    generatedBy: "src/packaging/gh-call-inventory.ts",
-    summary: { files: Object.keys(files).length, spawns, calls, shapes: ordered },
-    files,
-    causes,
-  };
+  return causes;
 }
 
 /**
@@ -257,43 +273,57 @@ function shellEntry(root: string, file: string): FileEntry {
  * @param file the file's path from `root`
  */
 function readFile(root: string, file: string): FileEntry {
-  const source = parse(root, file);
-  const entry: FileEntry = { spawns: 0, calls: {}, labels: [], parsesCloses: false };
-  const labels = new Set<string>();
-  const countCall = (node: ts.CallExpression): void => {
-    if (spawnsGh(node)) entry.spawns += 1;
-    const callee = node.expression;
-    if (ts.isIdentifier(callee) && callee.text === "RegExp") {
-      const [pattern] = node.arguments;
-      if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
-    }
-  };
-  const countNew = (node: ts.NewExpression): void => {
-    const [pattern] = node.arguments ?? [];
-    if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
-  };
-  const countArray = (node: ts.ArrayLiteralExpression): void => {
-    const shape = shapeOf(node);
-    if (shape !== null) entry.calls[shape] = (entry.calls[shape] ?? 0) + 1;
-    for (const name of flaggedLabels(node)) labels.add(name);
-  };
-  const countIdentifier = (node: ts.Identifier): void => {
-    if (LABEL_CONSTANT.test(node.text)) labels.add(`$${node.text}`);
-    if (node.text === CLOSES_FIELD) entry.parsesCloses = true;
-  };
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node)) countCall(node);
-    else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "RegExp") countNew(node);
-    else if (ts.isArrayLiteralExpression(node)) countArray(node);
-    else if (ts.isRegularExpressionLiteral(node) && NAMES_CLOSES.test(node.text)) entry.parsesCloses = true;
-    else if (ts.isIdentifier(node)) countIdentifier(node);
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  entry.labels = [...labels].sort();
-  entry.calls = Object.fromEntries(Object.entries(entry.calls).sort(([a], [b]) => a.localeCompare(b)));
-  return entry;
+  const scan: FileScan = { source: parse(root, file), entry: { spawns: 0, calls: {}, labels: [], parsesCloses: false }, labelNames: new Set<string>() };
+  visitNodes(scan.source, scan);
+  scan.entry.labels = [...scan.labelNames].sort();
+  scan.entry.calls = Object.fromEntries(Object.entries(scan.entry.calls).sort(([a], [b]) => a.localeCompare(b)));
+  return scan.entry;
 }
+
+function visitNodes(node: ts.Node, scan: FileScan): void {
+  countNode(node, scan);
+  ts.forEachChild(node, (child) => visitNodes(child, scan));
+}
+
+function countNode(node: ts.Node, scan: FileScan): void {
+  const { entry } = scan;
+  if (ts.isCallExpression(node)) countCall(node, scan);
+  else if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "RegExp") countNew(node, scan);
+  else if (ts.isArrayLiteralExpression(node)) countArray(node, scan);
+  else if (ts.isRegularExpressionLiteral(node) && NAMES_CLOSES.test(node.text)) entry.parsesCloses = true;
+  else if (ts.isIdentifier(node)) countIdentifier(node, scan);
+}
+
+function countCall(node: ts.CallExpression, scan: FileScan): void {
+  const { entry, source } = scan;
+  if (spawnsGh(node)) entry.spawns += 1;
+  const callee = node.expression;
+  if (ts.isIdentifier(callee) && callee.text === "RegExp") {
+    const [pattern] = node.arguments;
+    if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
+  }
+}
+
+function countNew(node: ts.NewExpression, scan: FileScan): void {
+  const { entry, source } = scan;
+  const [pattern] = node.arguments ?? [];
+  if (pattern !== undefined && NAMES_CLOSES.test(pattern.getText(source))) entry.parsesCloses = true;
+}
+
+function countArray(node: ts.ArrayLiteralExpression, scan: FileScan): void {
+  const { entry, labelNames } = scan;
+  const shape = shapeOf(node);
+  if (shape !== null) entry.calls[shape] = (entry.calls[shape] ?? 0) + 1;
+  for (const name of flaggedLabels(node)) labelNames.add(name);
+}
+
+function countIdentifier(node: ts.Identifier, scan: FileScan): void {
+  const { entry, labelNames } = scan;
+  if (LABEL_CONSTANT.test(node.text)) labelNames.add(`$${node.text}`);
+  if (node.text === CLOSES_FIELD) entry.parsesCloses = true;
+}
+
+type FileScan = { source: ts.SourceFile; entry: FileEntry; labelNames: Set<string> };
 
 /**
  * The first argument is the literal command `gh`: a spawn, however the callee is spelled (`execFileSync`, `spawnSync`, `run`, `guardedRunner`).
@@ -314,18 +344,19 @@ function flaggedLabels(array: ts.ArrayLiteralExpression): string[] {
   const out: string[] = [];
   const elements = array.elements;
   elements.forEach((element, index) => {
-    if (!isString(element)) return;
-    const flag = LABEL_FLAG.exec(element.text);
-    if (flag === null) return;
-    if (flag[1] !== undefined) {
-      if (flag[1] !== "") out.push(flag[1]);
-      return;
-    }
-    const value = elements[index + 1];
-    const isPositional = value !== undefined && isString(value) && value.text !== "" && !value.text.startsWith("-");
-    if (isPositional) out.push(value.text);
+    const label = flaggedLabelOf(element, elements[index + 1]);
+    if (label !== null) out.push(label);
   });
   return out;
+}
+
+function flaggedLabelOf(element: ts.Expression, next: ts.Expression | undefined): string | null {
+  if (!isString(element)) return null;
+  const flag = LABEL_FLAG.exec(element.text);
+  if (flag === null) return null;
+  if (flag[1] !== undefined) return flag[1] !== "" ? flag[1] : null;
+  const isPositional = next !== undefined && isString(next) && next.text !== "" && !next.text.startsWith("-");
+  return isPositional ? next.text : null;
 }
 
 /**
@@ -358,25 +389,33 @@ function parse(root: string, file: string): ts.SourceFile {
  * @param root the tree whose `src/cause-declaration.ts` is read
  */
 function declaredCauses(root: string): { cause: string; group: string }[] {
-  let source: ts.SourceFile;
-  try {
-    source = parse(root, "src/cause-declaration.ts");
-  } catch {
-    return [];
-  }
+  const source = causeDeclarationSource(root);
+  if (source === null) return [];
   const found: { cause: string; group: string }[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "declareCause") {
-      const [name, group] = node.arguments;
-      const isNamedAccess = name !== undefined && isString(name) && group !== undefined && ts.isPropertyAccessExpression(group);
-      if (isNamedAccess) {
-        found.push({ cause: name.text, group: group.name.text });
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
+  collectDeclaredCauses(source, found);
   return found;
+}
+
+function collectDeclaredCauses(node: ts.Node, found: { cause: string; group: string }[]): void {
+  if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "declareCause") {
+    const declared = declaredCauseOf(node);
+    if (declared !== null) found.push(declared);
+  }
+  ts.forEachChild(node, (child) => collectDeclaredCauses(child, found));
+}
+
+function causeDeclarationSource(root: string): ts.SourceFile | null {
+  try {
+    return parse(root, "src/cause-declaration.ts");
+  } catch {
+    return null;
+  }
+}
+
+function declaredCauseOf(call: ts.CallExpression): { cause: string; group: string } | null {
+  const [name, group] = call.arguments;
+  const isNamedAccess = name !== undefined && isString(name) && group !== undefined && ts.isPropertyAccessExpression(group);
+  return isNamedAccess ? { cause: name.text, group: group.name.text } : null;
 }
 
 /**

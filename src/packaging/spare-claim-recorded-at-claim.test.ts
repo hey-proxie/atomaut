@@ -86,7 +86,69 @@ function makeFixture(): Fixture {
 
 const teardown = (fixture: Fixture) => rmSync(fixture.dir, { recursive: true, force: true, maxRetries: 5 });
 
-function claim(fixture: Fixture, session: string, row: number, command = "claim") {
+function assertIncidentRefused(fixture: Fixture) {
+  writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
+  const first = claim({ fixture, session: "worker-9", row: FIRST });
+  assert.doesNotMatch(first.stdout, /NOT CLAIMED/, `the first claim lands; stdout ${first.stdout} stderr ${first.stderr}`);
+  release(fixture, "worker-9", FIRST);
+  const second = claim({ fixture, session: "worker-9", row: SECOND });
+  assert.match(second.stdout, REFUSAL, `stdout ${second.stdout} stderr ${second.stderr}`);
+  assert.equal(second.status, 1);
+  assert.deepEqual(registered(fixture)["worker-9"].rows, [FIRST], "the refused claim wrote nothing to the registry");
+}
+
+function assertResumedClaimRecordedOnce(fixture: Fixture) {
+  writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
+  const first = claim({ fixture, session: "worker-9", row: FIRST });
+  assert.doesNotMatch(first.stdout, /NOT CLAIMED/, `no earlier row: nothing to refuse; stdout ${first.stdout} stderr ${first.stderr}`);
+  assert.deepEqual(registered(fixture)["worker-9"], { spawnedAt: 1, rows: [FIRST] }, "the claim is on the registry from the first second, spawnedAt untouched");
+  const again = claim({ fixture, session: "worker-9", row: FIRST });
+  assert.doesNotMatch(again.stdout, /NOT CLAIMED: one instance/, `resuming its own row is not a second one; stdout ${again.stdout}`);
+  assert.deepEqual(registered(fixture)["worker-9"].rows, [FIRST], "a row is recorded once");
+}
+
+function assertUnregisteredSpareAndStandingEngineer(fixture: Fixture) {
+  claim({ fixture, session: "worker-9", row: FIRST });
+  assert.deepEqual(registered(fixture)["worker-9"].rows, [FIRST], "a registry with no line for the instance gets one");
+  const standing = claim({ fixture, session: "worker-tooling", row: SECOND });
+  assert.doesNotMatch(standing.stdout, /NOT CLAIMED/, `stdout ${standing.stdout} stderr ${standing.stderr}`);
+  release(fixture, "worker-tooling", SECOND);
+  const next = claim({ fixture, session: "worker-tooling", row: FIRST + 1 });
+  assert.doesNotMatch(next.stdout, /NOT CLAIMED: one instance/, "the standing three claim by hand: the roster's spare mark decides");
+  assert.equal(registered(fixture)["worker-tooling"], undefined, "a standing engineer is not a registry line");
+}
+
+function assertUnreadableRegistryNamed(fixture: Fixture) {
+  writeFileSync(fixture.registry, "not json\n");
+  const unreadable = claim({ fixture, session: "worker-9", row: FIRST });
+  assert.doesNotMatch(unreadable.stdout, /NOT CLAIMED/, `stdout ${unreadable.stdout} stderr ${unreadable.stderr}`);
+  assert.match(unreadable.stderr, new RegExp(`could not record #${FIRST} as a row worker-9 holds`), "an unreadable registry is named");
+  assert.equal(readFileSync(fixture.registry, "utf8"), "not json\n", "and left as it was found");
+}
+
+function assertUnwritableRegistryNamed(fixture: Fixture) {
+  rmSync(fixture.registry);
+  release(fixture, "worker-9", FIRST);
+  chmodSync(dirname(fixture.registry), 0o555);
+  const unwritable = claim({ fixture, session: "worker-9", row: SECOND });
+  chmodSync(dirname(fixture.registry), 0o755);
+  assert.doesNotMatch(unwritable.stdout, /NOT CLAIMED/, `stdout ${unwritable.stdout} stderr ${unwritable.stderr}`);
+  assert.match(unwritable.stderr, new RegExp(`could not record #${SECOND} as a row worker-9 holds`), "an unwritable one is named");
+  assert.equal(existsSync(fixture.registry), false, "nothing was half-written");
+}
+
+function assertDispatchIsNotAClaim(fixture: Fixture) {
+  writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
+  const dispatched = claim({ fixture, session: "worker-9", row: FIRST, command: "dispatch" });
+  assert.match(dispatched.stdout, /DISPATCHED/, `the dispatch lands; stdout ${dispatched.stdout} stderr ${dispatched.stderr}`);
+  assert.deepEqual(registered(fixture)["worker-9"].rows, [], "an offer the worker has not taken is not a row it holds");
+  release(fixture, "worker-9", FIRST);
+  const later = claim({ fixture, session: "worker-9", row: SECOND });
+  assert.doesNotMatch(later.stdout, /NOT CLAIMED/, `stdout ${later.stdout} stderr ${later.stderr}`);
+  assert.deepEqual(registered(fixture)["worker-9"].rows, [SECOND]);
+}
+
+function claim({ fixture, session, row, command = "claim" }: { fixture: Fixture; session: string; row: number; command?: string }) {
   return spawnSync(process.execPath, [fixture.entry, command, String(row), `--session=${session}`], {
     encoding: "utf8",
     env: { ...sandboxGitEnv(), ...fixture.env, HOME: fixture.dir, GH_STATE: join(fixture.dir, "gh-state.json"),
@@ -113,14 +175,7 @@ const registered = (fixture: Fixture) => JSON.parse(readFileSync(fixture.registr
 test("#4387 THE INCIDENT: a spare claims A, releases A and claims B before any tick -- B is refused, naming A", () => {
   const fixture = makeFixture();
   try {
-    writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
-    const first = claim(fixture, "worker-9", FIRST);
-    assert.doesNotMatch(first.stdout, /NOT CLAIMED/, `the first claim lands; stdout ${first.stdout} stderr ${first.stderr}`);
-    release(fixture, "worker-9", FIRST);
-    const second = claim(fixture, "worker-9", SECOND);
-    assert.match(second.stdout, REFUSAL, `stdout ${second.stdout} stderr ${second.stderr}`);
-    assert.equal(second.status, 1);
-    assert.deepEqual(registered(fixture)["worker-9"].rows, [FIRST], "the refused claim wrote nothing to the registry");
+    assertIncidentRefused(fixture);
   } finally {
     teardown(fixture);
   }
@@ -129,13 +184,7 @@ test("#4387 THE INCIDENT: a spare claims A, releases A and claims B before any t
 test("#4387 POSITIVE CONTROLS: a spare with no earlier row claims, and one RESUMING its row claims again without recording it twice", () => {
   const fixture = makeFixture();
   try {
-    writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
-    const first = claim(fixture, "worker-9", FIRST);
-    assert.doesNotMatch(first.stdout, /NOT CLAIMED/, `no earlier row: nothing to refuse; stdout ${first.stdout} stderr ${first.stderr}`);
-    assert.deepEqual(registered(fixture)["worker-9"], { spawnedAt: 1, rows: [FIRST] }, "the claim is on the registry from the first second, spawnedAt untouched");
-    const again = claim(fixture, "worker-9", FIRST);
-    assert.doesNotMatch(again.stdout, /NOT CLAIMED: one instance/, `resuming its own row is not a second one; stdout ${again.stdout}`);
-    assert.deepEqual(registered(fixture)["worker-9"].rows, [FIRST], "a row is recorded once");
+    assertResumedClaimRecordedOnce(fixture);
   } finally {
     teardown(fixture);
   }
@@ -144,14 +193,7 @@ test("#4387 POSITIVE CONTROLS: a spare with no earlier row claims, and one RESUM
 test("#4387 POSITIVE CONTROL: a spare no tick has registered yet is recorded too, and a standing engineer is never recorded or refused", () => {
   const fixture = makeFixture();
   try {
-    claim(fixture, "worker-9", FIRST);
-    assert.deepEqual(registered(fixture)["worker-9"].rows, [FIRST], "a registry with no line for the instance gets one");
-    const standing = claim(fixture, "worker-tooling", SECOND);
-    assert.doesNotMatch(standing.stdout, /NOT CLAIMED/, `stdout ${standing.stdout} stderr ${standing.stderr}`);
-    release(fixture, "worker-tooling", SECOND);
-    const next = claim(fixture, "worker-tooling", FIRST + 1);
-    assert.doesNotMatch(next.stdout, /NOT CLAIMED: one instance/, "the standing three claim by hand: the roster's spare mark decides");
-    assert.equal(registered(fixture)["worker-tooling"], undefined, "a standing engineer is not a registry line");
+    assertUnregisteredSpareAndStandingEngineer(fixture);
   } finally {
     teardown(fixture);
   }
@@ -160,20 +202,8 @@ test("#4387 POSITIVE CONTROL: a spare no tick has registered yet is recorded too
 test("#4387: a registry that cannot be read or written does not stop the claim, and stderr says so", () => {
   const fixture = makeFixture();
   try {
-    writeFileSync(fixture.registry, "not json\n");
-    const unreadable = claim(fixture, "worker-9", FIRST);
-    assert.doesNotMatch(unreadable.stdout, /NOT CLAIMED/, `stdout ${unreadable.stdout} stderr ${unreadable.stderr}`);
-    assert.match(unreadable.stderr, new RegExp(`could not record #${FIRST} as a row worker-9 holds`), "an unreadable registry is named");
-    assert.equal(readFileSync(fixture.registry, "utf8"), "not json\n", "and left as it was found");
-
-    rmSync(fixture.registry);
-    release(fixture, "worker-9", FIRST);
-    chmodSync(dirname(fixture.registry), 0o555);
-    const unwritable = claim(fixture, "worker-9", SECOND);
-    chmodSync(dirname(fixture.registry), 0o755);
-    assert.doesNotMatch(unwritable.stdout, /NOT CLAIMED/, `stdout ${unwritable.stdout} stderr ${unwritable.stderr}`);
-    assert.match(unwritable.stderr, new RegExp(`could not record #${SECOND} as a row worker-9 holds`), "an unwritable one is named");
-    assert.equal(existsSync(fixture.registry), false, "nothing was half-written");
+    assertUnreadableRegistryNamed(fixture);
+    assertUnwritableRegistryNamed(fixture);
   } finally {
     chmodSync(dirname(fixture.registry), 0o755);
     teardown(fixture);
@@ -183,14 +213,7 @@ test("#4387: a registry that cannot be read or written does not stop the claim, 
 test("#4387: a DISPATCH is not a claim -- dispatch, decline, then a later claim by the same spare is not refused", () => {
   const fixture = makeFixture();
   try {
-    writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
-    const dispatched = claim(fixture, "worker-9", FIRST, "dispatch");
-    assert.match(dispatched.stdout, /DISPATCHED/, `the dispatch lands; stdout ${dispatched.stdout} stderr ${dispatched.stderr}`);
-    assert.deepEqual(registered(fixture)["worker-9"].rows, [], "an offer the worker has not taken is not a row it holds");
-    release(fixture, "worker-9", FIRST);
-    const later = claim(fixture, "worker-9", SECOND);
-    assert.doesNotMatch(later.stdout, /NOT CLAIMED/, `stdout ${later.stdout} stderr ${later.stderr}`);
-    assert.deepEqual(registered(fixture)["worker-9"].rows, [SECOND]);
+    assertDispatchIsNotAClaim(fixture);
   } finally {
     teardown(fixture);
   }

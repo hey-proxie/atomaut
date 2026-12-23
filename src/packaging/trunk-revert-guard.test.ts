@@ -223,15 +223,7 @@ test("POSITIVE CONTROL: the fixture really holds the shapes the two verdicts bel
 
 test("ACCEPTANCE (#411, criterion 2): the incident shape is REFUSED, naming the three deleted "
   + "paths no branch commit ever touched", () => {
-  let out;
-  try {
-    execFileSync("node", [SCRIPT, INCIDENT_ARG], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" });
-    assert.fail("expected the guard to refuse and exit non-zero");
-  } catch (cause) {
-    const err = cause as { status?: number, stderr?: string };
-    assert.equal(err.status, EXIT.REFUSE);
-    out = err.stderr ?? "";
-  }
+  const out = assertIncidentRefusalStderr();
   for (const p of INCIDENT_PATHS) assert.ok(out.includes(p), `expected the refusal to name ${p}, got:\n${out}`);
   assert.ok(!out.includes(RETIRED_PATH), "and only the paths the merge deleted");
   assert.ok(out.includes(`git checkout ${MERGES.incident}^1 -- <path>`),
@@ -240,6 +232,21 @@ test("ACCEPTANCE (#411, criterion 2): the incident shape is REFUSED, naming the 
     `expected the refusal to say the org fixes forward, got:\n${out}`);
   assert.doesNotMatch(out, /git revert/, `a refusal that tells a reader to revert contradicts the ruling:\n${out}`);
 });
+
+function assertIncidentRefusalStderr(): string {
+  try {
+    execFileSync("node", [SCRIPT, INCIDENT_ARG], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" });
+    assert.fail("expected the guard to refuse and exit non-zero");
+  } catch (cause) {
+    return assertRefusedStderr(cause);
+  }
+}
+
+function assertRefusedStderr(cause: unknown): string {
+  const err = cause as { status?: number, stderr?: string };
+  assert.equal(err.status, EXIT.REFUSE);
+  return err.stderr ?? "";
+}
 
 test("ACCEPTANCE (#411, criterion 3): a legitimate deletion (the #354 shape) is NOT refused -- the half "
   + "that decides whether this survives a week", () => {
@@ -264,12 +271,7 @@ test("trunk-revert-guard.ts refuses to run without --merge", () => {
 });
 
 test("C3 ACCEPTANCE, COMPOSED: the incident REFUSAL, once trunkGate fails on it, WAKES A FIXER", () => {
-  let status: number | undefined;
-  try {
-    execFileSync("node", [SCRIPT, INCIDENT_ARG], { cwd: FIXTURE, stdio: "pipe" });
-  } catch (cause) {
-    status = (cause as { status?: number }).status;
-  }
+  const status = exitStatusOfIncidentRun();
   assert.equal(status, EXIT.REFUSE,
     `expected REFUSE (${EXIT.REFUSE}); PASS (${EXIT.PASS}) would mean the guard did not flag it and `
     + `CANNOT_ASK (${EXIT.CANNOT_ASK}) is an unanswerable question, not a refusal -- reading the second as `
@@ -286,6 +288,15 @@ test("C3 ACCEPTANCE, COMPOSED: the incident REFUSAL, once trunkGate fails on it,
   assert.match(order.prompt, /FIX FORWARD -- DO NOT REVERT/);
   assert.match(order.prompt, /`trunkGate`/, "the order must name the job that failed");
 });
+
+function exitStatusOfIncidentRun(): number | undefined {
+  try {
+    execFileSync("node", [SCRIPT, INCIDENT_ARG], { cwd: FIXTURE, stdio: "pipe" });
+    return undefined;
+  } catch (cause) {
+    return (cause as { status?: number }).status;
+  }
+}
 
 test("C3 ACCEPTANCE, COMPOSED, POSITIVE CONTROL: an ordinary merge's PASS never even reaches trunkRecheck", () => {
   const out = execFileSync("node", [SCRIPT, LEGIT_ARG], { cwd: FIXTURE, encoding: "utf8", stdio: "pipe" });

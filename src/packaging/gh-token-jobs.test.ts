@@ -23,13 +23,23 @@ type Job = { name: string; globs: string[]; hasToken: boolean };
 function offendersAt(root: string): string[] {
   const offenders: string[] = [];
   for (const job of jobs(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))) {
-    const entries = job.globs.flatMap((glob) => filesMatching(root, glob));
-    const reaching = entries.filter((f) => reachesGh(f));
+    const reaching = filesReachingGh(root, job);
     if (reaching.length > 0 && !job.hasToken) {
       offenders.push(`${job.name} (via ${reaching.map((f) => f.slice(root.length + 1)).join(", ")})`);
     }
   }
   return offenders;
+}
+
+/**
+ * The test files of a job, under `root`, whose walk reaches a `gh` spawn.
+ *
+ * @param root the project directory the job's globs are relative to
+ * @param job a job with its literal test globs
+ */
+function filesReachingGh(root: string, job: Job): string[] {
+  const entries = job.globs.flatMap((glob) => filesMatching(root, glob));
+  return entries.filter((f) => reachesGh(f));
 }
 
 /**
@@ -46,14 +56,38 @@ function jobs(ciText: string): Job[] {
   const found: Job[] = [];
   let cur: Job | null = null;
   for (const line of ciText.split("\n")) {
-    const head = line.match(/^ {2}([a-zA-Z][\w-]*):\s*$/);
-    if (head) { found.push(...(cur === null ? [] : [cur])); cur = { name: head[1], globs: [], hasToken: false }; }
-    if (!cur) continue;
-    if (/GH_TOKEN:/.test(line)) cur.hasToken = true;
-    for (const m of line.matchAll(/["'](packages\/[^"']*\.test\.ts)["']/g)) cur.globs.push(m[1]);
+    cur = readJobLine(found, cur, line);
   }
   if (cur) found.push(cur);
   return found;
+}
+
+/**
+ * Reads one line of a ci.yml into the job it belongs to, closing the previous job into `found` at a job header.
+ *
+ * @param found the jobs already closed, which a job header appends the previous job to
+ * @param cur the job the lines so far belong to, or null before the first job header
+ * @param line one line of a ci.yml
+ */
+function readJobLine(found: Job[], cur: Job | null, line: string): Job | null {
+  const head = line.match(/^ {2}([a-zA-Z][\w-]*):\s*$/);
+  const job = head ? openJob(found, cur, head[1]) : cur;
+  if (job === null) return null;
+  if (/GH_TOKEN:/.test(line)) job.hasToken = true;
+  for (const m of line.matchAll(/["'](packages\/[^"']*\.test\.ts)["']/g)) job.globs.push(m[1]);
+  return job;
+}
+
+/**
+ * Starts a job named `name`, after closing the job before it into `found`.
+ *
+ * @param found the jobs already closed, which the previous job is appended to
+ * @param previous the job before this one, or null when this is the first
+ * @param name the job's name, from its header line
+ */
+function openJob(found: Job[], previous: Job | null, name: string): Job {
+  if (previous !== null) found.push(previous);
+  return { name, globs: [], hasToken: false };
 }
 
 /**
@@ -160,16 +194,25 @@ test("a job whose tests can reach a `gh` spawn is an offender until it declares 
 test("#1449: the walker reaches a gh spawn made through `execFile`, and not an `execFile` of another command", () => {
   const dir = mkdtempSync(join(tmpdir(), "gh-token-jobs-"));
   try {
-    const entry = join(dir, "spawns.mjs");
-    writeFileSync(entry, `import { execFile } from "node:child_process";\nexecFile("${["g", "h"].join("")}", ["issue", "list"], () => {});\n`);
-    assert.ok(reachesGh(entry), "an execFile spawn of gh must count, or a job running it is missed");
-    const control = join(dir, "other.mjs");
-    writeFileSync(control, `import { execFile } from "node:child_process";\nexecFile("${["gi", "t"].join("")}", ["status"], () => {});\n`);
-    assert.equal(reachesGh(control), false, "CONTROL: an execFile spawn of another command does not");
+    assertExecFileSpawnsCounted(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/**
+ * Writes a `gh` spawn and a spawn of another command into `dir`, and checks that only the first one is reached.
+ *
+ * @param dir an empty directory the two fixture files are written into
+ */
+function assertExecFileSpawnsCounted(dir: string): void {
+  const entry = join(dir, "spawns.mjs");
+  writeFileSync(entry, `import { execFile } from "node:child_process";\nexecFile("${["g", "h"].join("")}", ["issue", "list"], () => {});\n`);
+  assert.ok(reachesGh(entry), "an execFile spawn of gh must count, or a job running it is missed");
+  const control = join(dir, "other.mjs");
+  writeFileSync(control, `import { execFile } from "node:child_process";\nexecFile("${["gi", "t"].join("")}", ["status"], () => {});\n`);
+  assert.equal(reachesGh(control), false, "CONTROL: an execFile spawn of another command does not");
+}
 
 test("#1449: this guard reads the token charge's ONE spawn regex -- it imports SPAWNS_GH and declares none of its own", () => {
   const source = readFileSync(fileURLToPath(import.meta.url), "utf8");

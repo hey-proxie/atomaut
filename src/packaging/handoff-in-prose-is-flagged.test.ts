@@ -104,6 +104,12 @@ test("absence is not proof: unread evidence lists the handoff question UNREAD an
   assert.deepEqual([notAsked.unread, notAsked.findings], [[], []], "no `proseEvidence` key: the caller did not ask");
 });
 
+function holdComment(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], dayComment: Parameters<typeof dayOf>[0]["comments"][number]) {
+  const held = world.rows.get(dayComment.number) ?? fakeRow(world, dayComment.number, { createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z", openedBy: "a11ign-ai-workers" });
+  world.rows.set(dayComment.number, held);
+  held.comments.push({ id: held.comments.length + 1, body: dayComment.body, createdAt: dayComment.createdAt, author: dayComment.author.login });
+}
+
 /**
  * The fake code host holding the day's read: `comments` are what the org accounts posted (each on its row), `created` the rows filed in the day (who filed them, when, and the title they carry) and `events` the labels
  * applied to row #4090. The row #4090 itself was filed long before the day. `calls` is every operation of the rows that was called, with the request; `record` is what was posted on the day's record row, #928.
@@ -121,11 +127,7 @@ function dayOf({ comments, created = [], events = [], table = [] }: { comments: 
   world.now = () => NOW;
   world.rows.set(928, fakeRow(world, 928, { title: "The record", labels: ["meta"], createdAt: "2026-09-01T00:00:00Z", updatedAt: "2026-09-01T00:00:00Z",
     comments: table.map((body, id) => ({ id: 9000 + id, body, createdAt: new Date(NOW - 60 * MINUTE).toISOString() })) }));
-  for (const dayComment of comments) {
-    const held = world.rows.get(dayComment.number) ?? fakeRow(world, dayComment.number, { createdAt: "2026-10-01T00:00:00Z", updatedAt: "2026-10-01T00:00:00Z", openedBy: "a11ign-ai-workers" });
-    world.rows.set(dayComment.number, held);
-    held.comments.push({ id: held.comments.length + 1, body: dayComment.body, createdAt: dayComment.createdAt, author: dayComment.author.login });
-  }
+  for (const dayComment of comments) holdComment(world, dayComment);
   created.forEach(({ author, createdAt, text }, index) => world.rows.set(5000 + index, fakeRow(world, 5000 + index, { title: text, body: "", openedBy: author, createdAt })));
   if (events.length > 0) world.gate.events.set(4090, events.map((e) => ({ event: "labeled" as const, label: e.label, actor: e.actor, at: e.createdAt })));
   const watched = watchedRows(host);

@@ -94,6 +94,20 @@ const prOf = (world: World = {}) => {
   };
 };
 
+function assertRequeuedWithoutHolder(what: string, labels: readonly string[], body: string) {
+  const { arming, gh, port, orders } = tick({ number: 5115, body, labels: [...labels], changed: [".agent-org/roles/product-manager.md", ".acceptance/agent~pm-brief-tests-first-5109.md"] });
+  assert.deepEqual(armCalls(gh), [`armPullAuto ${HOME}#5115`], `${what}: armed once, by the gate`);
+  assert.equal(arming.ejections.size, 0, `${what}: it left the ejected set`);
+  assert.deepEqual(orders, [], `${what}: no manager is woken`);
+  assert.deepEqual(port.comments.map((c) => c.decision.kind), ["pr-ejected-requeued"], `${what}: and the record says so`);
+}
+
+function assertStillEjectedNotArmed(name: string, groups: World["groups"]) {
+  const read = tick({ groups });
+  assert.deepEqual([...read.arming.ejections.keys()], [5124], `${name}: still ejected`);
+  assert.deepEqual(armCalls(read.gh), [], `${name}: nothing armed`);
+}
+
 /**
  * One tick's arming read, as `decide` is handed it.
  * @param world the fixture's overrides, as the pull request and the queue hold them
@@ -175,11 +189,7 @@ test("a PR ejected by its own test wakes its holder with the failing test, and i
 test("the #5115 shape: ejected, its row CLOSED by a sibling pull request in the other repository, NO holder, green and approved, is re-queued within one tick", () => {
   const body = "Closes #5109\n\nAcceptance: see .acceptance/agent~pm-brief-tests-first-5109.md";
   for (const [what, labels] of [["no label at all", []], ["a `session:` label of a session that no longer exists", ["session:worker-5109"]]] as const) {
-    const { arming, gh, port, orders } = tick({ number: 5115, body, labels: [...labels], changed: [".agent-org/roles/product-manager.md", ".acceptance/agent~pm-brief-tests-first-5109.md"] });
-    assert.deepEqual(armCalls(gh), [`armPullAuto ${HOME}#5115`], `${what}: armed once, by the gate`);
-    assert.equal(arming.ejections.size, 0, `${what}: it left the ejected set`);
-    assert.deepEqual(orders, [], `${what}: no manager is woken`);
-    assert.deepEqual(port.comments.map((c) => c.decision.kind), ["pr-ejected-requeued"], `${what}: and the record says so`);
+    assertRequeuedWithoutHolder(what, labels, body);
   }
   const held = tick({ number: 5115, body, labels: ["hold:orchestrator"] });
   assert.deepEqual(armCalls(held.gh), [], "a held pull request is not armed by the gate");
@@ -190,9 +200,7 @@ test("main is not green yet, or not known to be: the PR stays ejected and nothin
   const running = [{ head_branch: "gh-readonly-queue/main/pr-5130-ddd", conclusion: null, created_at: "2026-10-11T17:30:00Z" }];
   const older = [{ head_branch: "gh-readonly-queue/main/pr-5120-eee", conclusion: "success", created_at: "2026-10-11T16:00:00Z" }];
   for (const [name, groups] of Object.entries({ red: RED_AFTER, running, older, none: [] })) {
-    const read = tick({ groups });
-    assert.deepEqual([...read.arming.ejections.keys()], [5124], `${name}: still ejected`);
-    assert.deepEqual(armCalls(read.gh), [], `${name}: nothing armed`);
+    assertStillEjectedNotArmed(name, groups);
   }
 });
 
@@ -320,15 +328,8 @@ test("the order goes to product-manager once per (row, half), names both and the
 test("the order's subject is the half's repository KEY, not the basename of its repository (reviewer-agent-org-1060)", () => {
   const dir = mkdtempSync(join(tmpdir(), "closed-under-half-key-"));
   try {
-    const HALF_ON = withMachineryFlag(emptyCanaryState(), { name: CLOSED_UNDER_HALF_FLAG, on: true });
-    const half = (key: string, repo: string, closes: number) => ({ number: 7, isDraft: false, repo, repoKey: key, body: `Closes ${HOME}#${closes}` });
-    const prs = [half("layer", "acme/other", 5101), half("layer2", "elsewhere/other", 5102)];
-    const orders = closedUnderHalfOrders({ prs, trackers: [{ repo: HOME, rows: [] }], homeRepo: HOME, stateDir: dir, state: HALF_ON, log: () => {} });
-    assert.deepEqual(orders.map((order) => order.subject).sort(), ["pr-layer#7", "pr-layer2#7"]);
-    assert.equal(new Set(orders.map((order) => order.causeKey)).size, 2, "two halves, two routing identities");
-    assert.match(orders.find((order) => order.subject === "pr-layer#7")!.prompt, /acme\/other#7/, "the prompt keeps the full repository");
-    const own = rowsClosedUnderOpenHalf({ prs: [HALF_5115], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME });
-    assert.equal("halfKey" in own[0], false);
+    assertHalfOrdersUseRepositoryKeys(dir);
+    assertOwnHalfCarriesNoKey();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -337,18 +338,41 @@ test("the order's subject is the half's repository KEY, not the basename of its 
 test("the order carries its own cause, row-closed-under-open-half, and never ready-row-unclaimable (agent-org#1060)", () => {
   const dir = mkdtempSync(join(tmpdir(), "closed-under-half-cause-"));
   try {
-    const HALF_ON = withMachineryFlag(emptyCanaryState(), { name: CLOSED_UNDER_HALF_FLAG, on: true });
-    const orders = closedUnderHalfOrders({ prs: [HALF_5115], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME, stateDir: dir, state: HALF_ON, log: () => {} });
-    assert.equal(orders.length, 1);
-    assert.equal(orders[0].cause, "row-closed-under-open-half");
-    assert.notEqual(orders[0].cause, "ready-row-unclaimable", "a refused claim and a closed row are two causes, and the trace reads them apart");
-    assert.ok(CAUSES.includes("row-closed-under-open-half"));
-    assert.ok(JUDGMENT_CAUSES.includes("row-closed-under-open-half"), "durable, so wake's expiry does not re-ask it");
-    assert.ok(JUDGMENT_CAUSES.includes("ready-row-unclaimable"), "its one meaning, a refused claim, is unchanged");
+    assertClosedUnderHalfOrderCarriesItsCause(dir);
+    assertCauseListsKeepHalfCausesApart();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertHalfOrdersUseRepositoryKeys(dir: string) {
+  const HALF_ON = withMachineryFlag(emptyCanaryState(), { name: CLOSED_UNDER_HALF_FLAG, on: true });
+  const half = (key: string, repo: string, closes: number) => ({ number: 7, isDraft: false, repo, repoKey: key, body: `Closes ${HOME}#${closes}` });
+  const prs = [half("layer", "acme/other", 5101), half("layer2", "elsewhere/other", 5102)];
+  const orders = closedUnderHalfOrders({ prs, trackers: [{ repo: HOME, rows: [] }], homeRepo: HOME, stateDir: dir, state: HALF_ON, log: () => {} });
+  assert.deepEqual(orders.map((order) => order.subject).sort(), ["pr-layer#7", "pr-layer2#7"]);
+  assert.equal(new Set(orders.map((order) => order.causeKey)).size, 2, "two halves, two routing identities");
+  assert.match(orders.find((order) => order.subject === "pr-layer#7")!.prompt, /acme\/other#7/, "the prompt keeps the full repository");
+}
+
+function assertOwnHalfCarriesNoKey() {
+  const own = rowsClosedUnderOpenHalf({ prs: [HALF_5115], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME });
+  assert.equal("halfKey" in own[0], false);
+}
+
+function assertClosedUnderHalfOrderCarriesItsCause(dir: string) {
+  const HALF_ON = withMachineryFlag(emptyCanaryState(), { name: CLOSED_UNDER_HALF_FLAG, on: true });
+  const orders = closedUnderHalfOrders({ prs: [HALF_5115], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME, stateDir: dir, state: HALF_ON, log: () => {} });
+  assert.equal(orders.length, 1);
+  assert.equal(orders[0].cause, "row-closed-under-open-half");
+  assert.notEqual(orders[0].cause, "ready-row-unclaimable", "a refused claim and a closed row are two causes, and the trace reads them apart");
+}
+
+function assertCauseListsKeepHalfCausesApart() {
+  assert.ok(CAUSES.includes("row-closed-under-open-half"));
+  assert.ok(JUDGMENT_CAUSES.includes("row-closed-under-open-half"), "durable, so wake's expiry does not re-ask it");
+  assert.ok(JUDGMENT_CAUSES.includes("ready-row-unclaimable"), "its one meaning, a refused claim, is unchanged");
+}
 
 function assertOrderedOncePerHalf(dir: string): void {
   const said: string[] = [];

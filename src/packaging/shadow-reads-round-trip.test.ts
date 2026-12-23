@@ -26,17 +26,26 @@ const FIXTURE_ARGS = () => ({
  * The clock is pinned so that only the round trip can differ between the two calls.
  * @param args the tick's arguments, as decide is handed them
  */
-const survives =(args: unknown) => {
+const survives = (args: unknown) => atPinnedClock(() => {
+  const clone = JSON.parse(JSON.stringify(args));
+  assert.deepEqual(clone, args, "the structure survives the round trip");
+  assert.deepEqual(decide(clone as Parameters<typeof decide>[0]), decide(args as Parameters<typeof decide>[0]), "and so does what `decide` says about it");
+});
+
+function atPinnedClock<T>(body: () => T): T {
+  const restore = pinClock();
+  try {
+    return body();
+  } finally {
+    restore();
+  }
+}
+
+function pinClock(): () => void {
   const now = Date.now;
   Date.now = () => FIRST_TICK;
-  try {
-    const clone = JSON.parse(JSON.stringify(args));
-    assert.deepEqual(clone, args, "the structure survives the round trip");
-    assert.deepEqual(decide(clone as Parameters<typeof decide>[0]), decide(args as Parameters<typeof decide>[0]), "and so does what `decide` says about it");
-  } finally {
-    Date.now = now;
-  }
-};
+  return () => { Date.now = now; };
+}
 
 test("the JSON round trip of `args` leaves `decide`'s answer unchanged on a fixture tick -- and that check can fail (positive control)", () => {
   const args = FIXTURE_ARGS();
@@ -60,15 +69,7 @@ const CLEARING_ARGS = () => ({
   closings: new Map([[2846, CLOSED_AN_HOUR_AGO]]),
 });
 
-const decideAt = (args: unknown) => {
-  const now = Date.now;
-  Date.now = () => FIRST_TICK;
-  try {
-    return decide(args as Parameters<typeof decide>[0]);
-  } finally {
-    Date.now = now;
-  }
-};
+const decideAt = (args: unknown) => atPinnedClock(() => decide(args as Parameters<typeof decide>[0]));
 const blockerCleared = (orders: { cause: string }[]) => orders.filter((order) => order.cause === "blocker-cleared");
 
 /** Write `args` with the real tap into a scratch open window and read the file back the way the runner does. */
@@ -76,12 +77,16 @@ function viaTheTap(args: unknown): { args: { closings?: Map<number, number> }; t
   const dir = mkdtempSync(join(tmpdir(), "shadow-reads-rt-"));
   try {
     writeFileSync(join(dir, SHADOW_WINDOW_MARKER), "");
-    const result = tapShadowReads({ args, orders: [], tick: FIRST_TICK, stateDir: dir, log: () => undefined });
-    const text = readFileSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`), "utf8");
-    return { args: parseShadowRecord(text).args, text, diagnostic: result.diagnostic };
+    return readBackTapped(dir, args);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function readBackTapped(dir: string, args: unknown): { args: { closings?: Map<number, number> }; text: string; diagnostic?: string } {
+  const result = tapShadowReads({ args, orders: [], tick: FIRST_TICK, stateDir: dir, log: () => undefined });
+  const text = readFileSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`), "utf8");
+  return { args: parseShadowRecord(text).args, text, diagnostic: result.diagnostic };
 }
 
 test("`decide` over the REVIVED arguments returns the same orders as over the original, with a blocker clearing (#2858)", () => {

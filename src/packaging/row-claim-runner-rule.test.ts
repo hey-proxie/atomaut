@@ -68,12 +68,16 @@ test("#1828: orchestrator itself is unaffected -- still claimable exactly as bef
   assert.equal(decideClaim(captureRow, "orchestrator").proceed, true);
 });
 
+function assertRefusedOutsideThePool(outsider: string): void {
+  const reason = laneReason(captureRow, outsider);
+  assert.ok(reason, `${outsider} must still be refused a fleet-gated row -- it is not in the routed pool`);
+  assert.match(reason as string, /orchestrator/);
+  assert.equal(decideClaim(captureRow, outsider).proceed, false);
+}
+
 test("#2506: the pool is one name -- every other session, a generic spare included, is refused", () => {
   for (const outsider of ["worker-judge", "worker-tooling", "worker-9"]) {
-    const reason = laneReason(captureRow, outsider);
-    assert.ok(reason, `${outsider} must still be refused a fleet-gated row -- it is not in the routed pool`);
-    assert.match(reason as string, /orchestrator/);
-    assert.equal(decideClaim(captureRow, outsider).proceed, false);
+    assertRefusedOutsideThePool(outsider);
   }
 });
 

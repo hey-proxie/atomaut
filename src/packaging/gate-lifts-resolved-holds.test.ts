@@ -37,6 +37,21 @@ const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW
 
 const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - 3 * HOUR_MS), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
 
+function assertRearmOnlyWhereMarked(dir: string, state: string): void {
+  writeFileSync(join(dir, "gh"), FAKE_GH);
+  chmodSync(join(dir, "gh"), 0o755);
+  writeFileSync(state, JSON.stringify({ calls: [], prs: { 3155: { labels: ["hold:ceo", "rearm-on-release"], armed: false }, 3156: { labels: ["hold:ceo"], armed: false } } }));
+  process.env.PATH = `${dir}:${process.env.PATH}`;
+  process.env.FAKE_GH_STATE = state;
+  const stale = ["3155", "3156"].flatMap((n) => staleOf(heldPr(["hold:ceo"], ["closed #3220"], { number: Number(n) }), { "#3220": resolved("closed") }));
+  assert.equal(stale.length, 2);
+  const remaining = liftResolvedHolds(stale, { now: NOW, log: () => {} });
+  const after = JSON.parse(readFileSync(state, "utf8"));
+  assert.deepEqual(remaining, [], `both released; calls: ${after.calls.join(" | ")}`);
+  assert.deepEqual(after.prs["3155"], { labels: [], armed: true }, "the PR that carried rearm-on-release is re-armed and the marker is spent");
+  assert.deepEqual(after.prs["3156"], { labels: [], armed: false }, "the PR that did not is left unarmed: putting auto-merge on it would arm something nobody armed");
+}
+
 /**
  * A pull request held by `labels`, declaring `waits` in its hold marker (or none).
  * @param labels the hold labels the pull request carries
@@ -178,18 +193,7 @@ test("THROUGH THE HOLD MODULE'S RELEASE: a pull request that carried `rearm-on-r
   const state = join(dir, "state.json");
   const previous = { PATH: process.env.PATH, FAKE_GH_STATE: process.env.FAKE_GH_STATE };
   try {
-    writeFileSync(join(dir, "gh"), FAKE_GH);
-    chmodSync(join(dir, "gh"), 0o755);
-    writeFileSync(state, JSON.stringify({ calls: [], prs: { 3155: { labels: ["hold:ceo", "rearm-on-release"], armed: false }, 3156: { labels: ["hold:ceo"], armed: false } } }));
-    process.env.PATH = `${dir}:${process.env.PATH}`;
-    process.env.FAKE_GH_STATE = state;
-    const stale = ["3155", "3156"].flatMap((n) => staleOf(heldPr(["hold:ceo"], ["closed #3220"], { number: Number(n) }), { "#3220": resolved("closed") }));
-    assert.equal(stale.length, 2);
-    const remaining = liftResolvedHolds(stale, { now: NOW, log: () => {} });
-    const after = JSON.parse(readFileSync(state, "utf8"));
-    assert.deepEqual(remaining, [], `both released; calls: ${after.calls.join(" | ")}`);
-    assert.deepEqual(after.prs["3155"], { labels: [], armed: true }, "the PR that carried rearm-on-release is re-armed and the marker is spent");
-    assert.deepEqual(after.prs["3156"], { labels: [], armed: false }, "the PR that did not is left unarmed: putting auto-merge on it would arm something nobody armed");
+    assertRearmOnlyWhereMarked(dir, state);
   } finally {
     Object.entries(previous).forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
     rmSync(dir, { recursive: true, force: true });

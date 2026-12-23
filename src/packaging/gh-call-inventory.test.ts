@@ -24,20 +24,7 @@ const COMMAND = "gh";
 /** The independent reader: every non-test source file with a call whose FIRST argument is the quoted command, comments stripped. */
 const CALL_NAMING_COMMAND = new RegExp(`\\b(?!HostConfigRefusal\\b)\\w+\\(\\s*(['"\`])${COMMAND}\\1\\s*,`);
 
-/**
- * Files the independent reader finds that `inventory` does not list.
- * @param root the tree the inventory was built from
- * @param inventory the inventory to check against the reader
- */
-function missingFromInventory(root: string, inventory: Inventory): string[] {
-  return filesSpawningGh(root).filter((file) => !Object.hasOwn(inventory.files, file));
-}
-
-function filesSpawningGh(root: string): string[] {
-  return sourceFiles(root).filter((file) => CALL_NAMING_COMMAND.test(blankComments(readFileSync(join(root, file), "utf8"))));
-}
-
-const spawn = (callee: string, args: string[]): string =>
+const spawn =(callee: string, args: string[]): string =>
   `${callee}("${COMMAND}", [${args.map((arg) => JSON.stringify(arg)).join(", ")}]);\n`;
 
 const REMOVE_ATTEMPTS = 5;
@@ -69,35 +56,39 @@ function mergesInBothOrders({ committed }: { committed: boolean }): { aThenB: bo
     "src/base.ts": spawn("execFileSync", ["issue", "list"]),
   });
   try {
-    const regenerate = (): void => {
-      if (committed) {
-        mkdirSync(join(root, "docs"), { recursive: true });
-        writeFileSync(join(root, INVENTORY_PATH), render(buildInventory(root)));
-      }
-    };
-    gitSucceeds(root, "init", "-q", "-b", "main");
-    regenerate();
-    gitSucceeds(root, "add", "-A");
-    assert.ok(gitSucceeds(root, "commit", "-q", "-m", "base"), "the base commits");
-    const branch = (name: string, file: string, args: string[]): void => {
-      assert.ok(gitSucceeds(root, "checkout", "-q", "-b", name, "main"));
-      writeFileSync(join(root, file), spawn("spawnSync", args));
-      regenerate();
-      gitSucceeds(root, "add", "-A");
-      assert.ok(gitSucceeds(root, "commit", "-q", "-m", name), `${name} commits`);
-    };
-    branch("a", "src/a.ts", ["pr", "view"]);
-    branch("b", "src/b.ts", ["run", "list"]);
-    const merge = (first: string, second: string): boolean => {
-      assert.ok(gitSucceeds(root, "checkout", "-q", "-B", `${first}-then-${second}`, "main"));
-      const clean = gitSucceeds(root, "merge", "--no-edit", first) && gitSucceeds(root, "merge", "--no-edit", second);
-      if (!clean) gitSucceeds(root, "merge", "--abort");
-      return clean;
-    };
-    return { aThenB: merge("a", "b"), bThenA: merge("b", "a") };
+    return mergeBranchesInEitherOrder({ root, committed });
   } finally {
     done();
   }
+}
+
+function mergeBranchesInEitherOrder({ root, committed }: { root: string; committed: boolean }): { aThenB: boolean; bThenA: boolean } {
+  const regenerate = (): void => {
+    if (committed) {
+      mkdirSync(join(root, "docs"), { recursive: true });
+      writeFileSync(join(root, INVENTORY_PATH), render(buildInventory(root)));
+    }
+  };
+  gitSucceeds(root, "init", "-q", "-b", "main");
+  regenerate();
+  gitSucceeds(root, "add", "-A");
+  assert.ok(gitSucceeds(root, "commit", "-q", "-m", "base"), "the base commits");
+  const branch = (name: string, file: string, args: string[]): void => {
+    assert.ok(gitSucceeds(root, "checkout", "-q", "-b", name, "main"));
+    writeFileSync(join(root, file), spawn("spawnSync", args));
+    regenerate();
+    gitSucceeds(root, "add", "-A");
+    assert.ok(gitSucceeds(root, "commit", "-q", "-m", name), `${name} commits`);
+  };
+  branch("a", "src/a.ts", ["pr", "view"]);
+  branch("b", "src/b.ts", ["run", "list"]);
+  const merge = (first: string, second: string): boolean => {
+    assert.ok(gitSucceeds(root, "checkout", "-q", "-B", `${first}-then-${second}`, "main"));
+    const clean = gitSucceeds(root, "merge", "--no-edit", first) && gitSucceeds(root, "merge", "--no-edit", second);
+    if (!clean) gitSucceeds(root, "merge", "--abort");
+    return clean;
+  };
+  return { aThenB: merge("a", "b"), bThenA: merge("b", "a") };
 }
 
 /**
@@ -181,46 +172,68 @@ test("shell scripts are read by their command words: a comment, a path, a differ
     "src/packaging/fixtures/x/fixture.sh": `#!/bin/sh\n${COMMAND} pr list\n`,
   });
   try {
-    assert.deepEqual(shellFiles(root), ["host/mentions.sh", "host/no-extension", "host/runs.sh"], "scripts by extension or shebang; a template and a fixture are not read");
-    const inventory = buildInventory(root);
-    assert.deepEqual(Object.keys(inventory.files).sort(), ["host/no-extension", "host/runs.sh"]);
-    assert.equal(inventory.files["host/runs.sh"]!.spawns, 3, "a plain command, a command substitution and a path to the binary");
-    assert.equal(inventory.files["host/no-extension"]!.spawns, 1);
+    assertShellCommandWords(root);
   } finally {
     done();
   }
 });
 
+function assertShellCommandWords(root: string): void {
+  assert.deepEqual(shellFiles(root), ["host/mentions.sh", "host/no-extension", "host/runs.sh"], "scripts by extension or shebang; a template and a fixture are not read");
+  const inventory = buildInventory(root);
+  assert.deepEqual(Object.keys(inventory.files).sort(), ["host/no-extension", "host/runs.sh"]);
+  assert.equal(inventory.files["host/runs.sh"]!.spawns, 3, "a plain command, a command substitution and a path to the binary");
+  assert.equal(inventory.files["host/no-extension"]!.spawns, 1);
+}
+
 test("the scan reads src/, scripts/ and plugins/, and a missing directory is not an error", () => {
   const { root, done } = tree({ "src/a.ts": spawn("execFileSync", ["issue", "list"]), "scripts/b.ts": spawn("execFileSync", ["pr", "view"]), "plugins/p/c.ts": spawn("spawnSync", ["run", "list"]), "docs/d.ts": spawn("spawnSync", ["pr", "list"]) });
-  try {
-    assert.deepEqual(sourceFiles(root), ["plugins/p/c.ts", "scripts/b.ts", "src/a.ts"]);
-  } finally {
-    done();
-  }
   const bare = tree({ "src/a.ts": "export const x = 1;\n" });
   try {
-    assert.deepEqual(sourceFiles(bare.root), ["src/a.ts"], "a tree with no scripts/ or plugins/ is read");
+    assertSourceDirectoriesRead({ root, bare: bare.root });
   } finally {
+    done();
     bare.done();
   }
 });
+
+function assertSourceDirectoriesRead({ root, bare }: { root: string; bare: string }): void {
+  assert.deepEqual(sourceFiles(root), ["plugins/p/c.ts", "scripts/b.ts", "src/a.ts"]);
+  assert.deepEqual(sourceFiles(bare), ["src/a.ts"], "a tree with no scripts/ or plugins/ is read");
+}
 
 test("negative control: a fixture tree with one extra file that spawns the command makes the check report that file as missing", () => {
   const base = { "src/a.ts": spawn("execFileSync", ["issue", "list"]), "src/b.ts": "export const none = 1;\n" };
   const without = tree(base);
   const withExtra = tree({ ...base, "src/extra.ts": spawn("spawnSync", ["pr", "view"]) });
   try {
-    const inventory = buildInventory(without.root);
-    assert.deepEqual(Object.keys(inventory.files), ["src/a.ts"], "the base tree lists its one spawner");
-    assert.deepEqual(missingFromInventory(without.root, inventory), [], "positive control: the base tree is complete against itself");
-    assert.deepEqual(missingFromInventory(withExtra.root, inventory), ["src/extra.ts"]);
-    assert.deepEqual(missingFromInventory(withExtra.root, buildInventory(withExtra.root)), [], "and regenerating lists it again");
+    assertExtraSpawnerReported({ withoutRoot: without.root, withExtraRoot: withExtra.root });
   } finally {
     without.done();
     withExtra.done();
   }
 });
+
+function assertExtraSpawnerReported({ withoutRoot, withExtraRoot }: { withoutRoot: string; withExtraRoot: string }): void {
+  const inventory = buildInventory(withoutRoot);
+  assert.deepEqual(Object.keys(inventory.files), ["src/a.ts"], "the base tree lists its one spawner");
+  assert.deepEqual(missingFromInventory(withoutRoot, inventory), [], "positive control: the base tree is complete against itself");
+  assert.deepEqual(missingFromInventory(withExtraRoot, inventory), ["src/extra.ts"]);
+  assert.deepEqual(missingFromInventory(withExtraRoot, buildInventory(withExtraRoot)), [], "and regenerating lists it again");
+}
+
+/**
+ * Files the independent reader finds that `inventory` does not list.
+ * @param root the tree the inventory was built from
+ * @param inventory the inventory to check against the reader
+ */
+function missingFromInventory(root: string, inventory: Inventory): string[] {
+  return filesSpawningGh(root).filter((file) => !Object.hasOwn(inventory.files, file));
+}
+
+function filesSpawningGh(root: string): string[] {
+  return sourceFiles(root).filter((file) => CALL_NAMING_COMMAND.test(blankComments(readFileSync(join(root, file), "utf8"))));
+}
 
 test("test files are not listed, and neither are fixtures", () => {
   const { root, done } = tree({
@@ -229,15 +242,19 @@ test("test files are not listed, and neither are fixtures", () => {
     "src/real.test.mjs": spawn("execFileSync", ["issue", "view"]),
     "src/packaging/fixtures/host-units/scripts/release.ts": spawn("execFileSync", ["release", "create"]),
   });
+  const listed = Object.keys(buildInventory(judgedRoot()).files);
   try {
-    assert.deepEqual(Object.keys(buildInventory(root).files), ["src/real.ts"]);
-    assert.deepEqual(sourceFiles(root), ["src/real.ts"]);
+    assertTestFilesUnlisted({ root, listed });
   } finally {
     done();
   }
-  const listed = Object.keys(buildInventory(judgedRoot()).files);
-  assert.deepEqual(listed.filter((file) => /\.test\.(?:ts|mjs)$/.test(file) || file.includes("/fixtures/")), []);
 });
+
+function assertTestFilesUnlisted({ root, listed }: { root: string; listed: string[] }): void {
+  assert.deepEqual(Object.keys(buildInventory(root).files), ["src/real.ts"]);
+  assert.deepEqual(sourceFiles(root), ["src/real.ts"]);
+  assert.deepEqual(listed.filter((file) => /\.test\.(?:ts|mjs)$/.test(file) || file.includes("/fixtures/")), []);
+}
 
 test("what a file's entry says: shapes, spawns, labels and a Closes parse; a command in a comment or a string is not a spawn", () => {
   const { root, done } = tree({
@@ -260,39 +277,47 @@ test("what a file's entry says: shapes, spawns, labels and a Closes parse; a com
     ].join("\n"),
   });
   try {
-    const inventory = buildInventory(root);
-    assert.deepEqual(Object.keys(inventory.files), ["src/wrapper.ts"]);
-    assert.deepEqual(inventory.files["src/wrapper.ts"], {
-      spawns: 1,
-      calls: { "api graphql": 1, "api rest": 1, "issue list": 2 },
-      labels: ["$READY_LABEL", "in-progress"],
-      parsesCloses: true,
-    }, "`[\"run\", \"corpus:release\"]` is `pnpm run`, not a shape, and a file that only mentions the command is not listed");
-    assert.deepEqual(inventory.summary.shapes, { "issue list": 2, "api graphql": 1, "api rest": 1 });
+    assertWrapperEntry(root);
   } finally {
     done();
   }
 });
+
+function assertWrapperEntry(root: string): void {
+  const inventory = buildInventory(root);
+  assert.deepEqual(Object.keys(inventory.files), ["src/wrapper.ts"]);
+  assert.deepEqual(inventory.files["src/wrapper.ts"], {
+    spawns: 1,
+    calls: { "api graphql": 1, "api rest": 1, "issue list": 2 },
+    labels: ["$READY_LABEL", "in-progress"],
+    parsesCloses: true,
+  }, "`[\"run\", \"corpus:release\"]` is `pnpm run`, not a shape, and a file that only mentions the command is not listed");
+  assert.deepEqual(inventory.summary.shapes, { "issue list": 2, "api graphql": 1, "api rest": 1 });
+}
 
 test("a file a layout overlays beside the tool is not in the inventory: the judged tree is the checkout the gate names, not the copy it walks", () => {
   const own = { "src/a.ts": spawn("execFileSync", ["issue", "list"]), "src/lib/b.ts": spawn("spawnSync", ["pr", "view"]) };
   const checkout = tree(own);
   const laidOut = tree({ ...own, "src/packaging/zz-overlay.mjs": spawn("execFileSync", ["release", "download"]) });
   try {
-    const env = { [TOOL_REPO_ENV]: checkout.root };
-    assert.equal(judgedRoot(env), checkout.root);
-    const committed = render(buildInventory(checkout.root));
-    assert.equal(render(buildInventory(judgedRoot(env))), committed);
-    assert.deepEqual(Object.keys(JSON.parse(committed).files), ["src/a.ts", "src/lib/b.ts"], "positive control: the files the scan SHOULD count still are");
-    assert.notEqual(render(buildInventory(laidOut.root)), committed);
-    assert.deepEqual(Object.keys(buildInventory(laidOut.root).files), ["src/a.ts", "src/lib/b.ts", "src/packaging/zz-overlay.mjs"]);
-    assert.equal(judgedRoot({}), REPO_ROOT);
-    assert.equal(judgedRoot({ [TOOL_REPO_ENV]: "" }), REPO_ROOT);
+    assertOverlayNotInventoried({ checkoutRoot: checkout.root, laidOutRoot: laidOut.root });
   } finally {
     checkout.done();
     laidOut.done();
   }
 });
+
+function assertOverlayNotInventoried({ checkoutRoot, laidOutRoot }: { checkoutRoot: string; laidOutRoot: string }): void {
+  const env = { [TOOL_REPO_ENV]: checkoutRoot };
+  assert.equal(judgedRoot(env), checkoutRoot);
+  const committed = render(buildInventory(checkoutRoot));
+  assert.equal(render(buildInventory(judgedRoot(env))), committed);
+  assert.deepEqual(Object.keys(JSON.parse(committed).files), ["src/a.ts", "src/lib/b.ts"], "positive control: the files the scan SHOULD count still are");
+  assert.notEqual(render(buildInventory(laidOutRoot)), committed);
+  assert.deepEqual(Object.keys(buildInventory(laidOutRoot).files), ["src/a.ts", "src/lib/b.ts", "src/packaging/zz-overlay.mjs"]);
+  assert.equal(judgedRoot({}), REPO_ROOT);
+  assert.equal(judgedRoot({ [TOOL_REPO_ENV]: "" }), REPO_ROOT);
+}
 
 test("a cause is looked up through the files that name it", () => {
   const { root, done } = tree({
@@ -305,14 +330,18 @@ test("a cause is looked up through the files that name it", () => {
     ].join("\n"),
     "src/arm.ts": `${spawn("execFileSync", ["pr", "merge"])}export const cause = "pr-green-unarmed";\n`,
   });
+  const real = buildInventory(judgedRoot()).causes;
   try {
-    assert.deepEqual(buildInventory(root).causes, {
-      "pr-green-unarmed": { group: "ACTION", namedIn: ["src/arm.ts"] },
-      "never-emitted": { group: "JUDGMENT", namedIn: [] },
-    });
+    assertCauseLookup({ root, real });
   } finally {
     done();
   }
-  const real = buildInventory(judgedRoot()).causes;
-  assert.ok(Object.keys(real).length >= 30, `src/cause-declaration.ts declares ${Object.keys(real).length} causes; the header counts 30`);
 });
+
+function assertCauseLookup({ root, real }: { root: string; real: Inventory["causes"] }): void {
+  assert.deepEqual(buildInventory(root).causes, {
+    "pr-green-unarmed": { group: "ACTION", namedIn: ["src/arm.ts"] },
+    "never-emitted": { group: "JUDGMENT", namedIn: [] },
+  });
+  assert.ok(Object.keys(real).length >= 30, `src/cause-declaration.ts declares ${Object.keys(real).length} causes; the header counts 30`);
+}

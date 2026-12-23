@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { survey, render, DEFAULT_READ_LIMIT } from "../survey.ts";
+import { survey, render, DEFAULT_READ_LIMIT, type Result } from "../survey.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -42,6 +42,84 @@ const FILES = {
   "b.txt": Array.from({ length: 20 }, (_unused, i) => `line ${i + 1}`).join("\n") + "\n",
 };
 
+function substituteRecordingHost(): { asked: unknown[]; ran: string[][] } {
+  const host = createFakeCodeHost();
+  const asked: unknown[] = [];
+  const ran: string[][] = [];
+  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: (request) => { asked.push(request); return (args) => { ran.push([...args]); return '{"state":"OPEN"}'; }; } } });
+  return { asked, ran };
+}
+
+function assertBatchAnswers({ results, ran, asked, root }: { results: Result[]; ran: string[][]; asked: unknown[]; root: string }): void {
+  assert.equal(results.length, 3, "one result per task, in the order given");
+  assert.deepEqual(ran, [["issue", "view", "1", "--json", "state"]], "the gh task runs exactly once, with the arguments exactly as given -- batching must not repeat a call");
+  assert.deepEqual(asked, [{ cwd: root, maxBuffer: 8 * 1024 * 1024 }], "from the directory the survey was aimed at, and `gh`'s output capped at 8 MiB");
+  assert.ok(results[0].ok && results[0].output.includes("TARGET here"),
+    "grep: the same line a lone `git grep -n` would answer");
+  assert.deepEqual(results[1].ok && results[1].output.split("\n"), ["5\tline 5", "6\tline 6", "7\tline 7"],
+    "read: the same three lines a lone `Read` with offset=5 limit=3 would answer");
+  assert.equal(results[2].ok && results[2].output, '{"state":"OPEN"}', "gh: passed through exactly as given");
+}
+
+function refusingGhBatch(): () => Result[] {
+  const host = createFakeCodeHost();
+  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: () => () => { throw new Error("Command failed: gh issue view 99\nHTTP 404: Not Found"); } } });
+  return () => survey([{ kind: "gh", args: ["issue", "view", "99"] }, { kind: "read", path: "x" }], { cwd: "/", run: execRun, readFile: (() => "hello\n") as never });
+}
+
+function assertRefusedGhIsOwnEntry(results: Result[]): void {
+  assert.deepEqual(results[0], { task: { kind: "gh", args: ["issue", "view", "99"] }, ok: false, error: "Command failed: gh issue view 99" });
+  assert.equal(results[1].ok, true, "one task's failure must not discard the other's answer");
+}
+
+function assertDefaultReadWindow(root: string): void {
+  const [result] = survey([{ kind: "read", path: "many.txt" }], { cwd: root, run: execRun });
+  const lines = (result.ok ? result.output : "").split("\n");
+  assert.equal(lines.length, DEFAULT_READ_LIMIT);
+  assert.equal(lines[0], "1\tL1");
+  assert.equal(lines[DEFAULT_READ_LIMIT - 1], `${DEFAULT_READ_LIMIT}\tL${DEFAULT_READ_LIMIT}`);
+}
+
+function assertBatchedCallAnswers(root: string, tasksFile: string): number {
+  writeFileSync(tasksFile, JSON.stringify([
+    { kind: "grep", pattern: "TARGET", paths: ["a.txt"] },
+    { kind: "read", path: "b.txt", offset: 1, limit: 2 },
+    { kind: "grep", pattern: "line 9$", paths: ["b.txt"] },
+  ]));
+  let batchedSpawns = 0;
+  batchedSpawns += 1;
+  const batched = spawnSync(process.execPath, [SURVEY_CLI, `--tasks=${tasksFile}`, `--repo=${root}`], { encoding: "utf8" });
+  assert.equal(batched.status, 0, batched.stderr);
+  assert.match(batched.stdout, /TARGET here/);
+  assert.match(batched.stdout, /1\tline 1/);
+  assert.match(batched.stdout, /b\.txt:9:line 9/);
+  assert.equal(batchedSpawns, 1, "one survey CLI call answers all three checks");
+  return batchedSpawns;
+}
+
+function assertUnbatchedAnswers(root: string, batchedSpawns: number): void {
+  const { spawns: unbatchedSpawns, r1, r2, r3 } = unbatchedChecks(root);
+  for (const r of [r1, r2, r3]) assert.equal(r.status, 0, r.stderr);
+  assert.ok(r1.stdout.includes("TARGET here"));
+  assert.ok(r2.stdout.startsWith("line 1"));
+  assert.ok(r3.stdout.includes("line 9"));
+  assert.equal(unbatchedSpawns, 3, "the unbatched equivalent needs one spawn per check");
+  assert.ok(batchedSpawns < unbatchedSpawns, "batching must cost FEWER process spawns for the same answers");
+}
+
+function unbatchedChecks(root: string) {
+  let spawns = 0;
+  spawns += 1;
+  const r1 = spawnSync("git", ["grep", "-n", "-e", "TARGET", "--", "a.txt"], { cwd: root, encoding: "utf8" });
+  spawns += 1;
+  const r2 = spawnSync(process.execPath, ["-e",
+    `process.stdout.write(require("fs").readFileSync(${JSON.stringify(join(root, "b.txt"))}, "utf8").split("\\n").slice(0, 2).join("\\n"))`],
+    { encoding: "utf8" });
+  spawns += 1;
+  const r3 = spawnSync("git", ["grep", "-n", "-e", "line 9$", "--", "b.txt"], { cwd: root, encoding: "utf8" });
+  return { spawns, r1, r2, r3 };
+}
+
 /**
  * The run every call site passes explicitly, so survey.ts's real `git` spawn is never left to its own default. A guard cannot tell a call that needs no `gh` from one that forgot to inject, so every call site passes one.
  * @param cmd the program to run
@@ -53,24 +131,14 @@ const execRun = (cmd: string, args: string[], opts: Parameters<typeof execFileSy
 
 test("#2690: a batch of grep + read + gh returns the same content the three would separately, in one call", () => {
   const root = fixtureRepo(FILES);
-  const host = createFakeCodeHost();
-  const asked: unknown[] = [];
-  const ran: string[][] = [];
-  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: (request) => { asked.push(request); return (args) => { ran.push([...args]); return '{"state":"OPEN"}'; }; } } });
+  const { asked, ran } = substituteRecordingHost();
   try {
     const results = survey([
       { kind: "grep", pattern: "TARGET", paths: ["a.txt"] },
       { kind: "read", path: "b.txt", offset: 5, limit: 3 },
       { kind: "gh", args: ["issue", "view", "1", "--json", "state"] },
     ], { cwd: root, run: execRun });
-    assert.equal(results.length, 3, "one result per task, in the order given");
-    assert.deepEqual(ran, [["issue", "view", "1", "--json", "state"]], "the gh task runs exactly once, with the arguments exactly as given -- batching must not repeat a call");
-    assert.deepEqual(asked, [{ cwd: root, maxBuffer: 8 * 1024 * 1024 }], "from the directory the survey was aimed at, and `gh`'s output capped at 8 MiB");
-    assert.ok(results[0].ok && results[0].output.includes("TARGET here"),
-      "grep: the same line a lone `git grep -n` would answer");
-    assert.deepEqual(results[1].ok && results[1].output.split("\n"), ["5\tline 5", "6\tline 6", "7\tline 7"],
-      "read: the same three lines a lone `Read` with offset=5 limit=3 would answer");
-    assert.equal(results[2].ok && results[2].output, '{"state":"OPEN"}', "gh: passed through exactly as given");
+    assertBatchAnswers({ results, ran, asked, root });
   } finally {
     forgetActivation();
     rmSync(root, { recursive: true, force: true });
@@ -78,12 +146,9 @@ test("#2690: a batch of grep + read + gh returns the same content the three woul
 });
 
 test("#2690: a `gh` task the code host refuses is that task's named failure (the first line of why), and the rest of the batch is answered", () => {
-  const host = createFakeCodeHost();
-  substituteCodeHost({ ...host, rows: { ...host.rows!, runnerWith: () => () => { throw new Error("Command failed: gh issue view 99\nHTTP 404: Not Found"); } } });
+  const runBatch = refusingGhBatch();
   try {
-    const results = survey([{ kind: "gh", args: ["issue", "view", "99"] }, { kind: "read", path: "x" }], { cwd: "/", run: execRun, readFile: (() => "hello\n") as never });
-    assert.deepEqual(results[0], { task: { kind: "gh", args: ["issue", "view", "99"] }, ok: false, error: "Command failed: gh issue view 99" });
-    assert.equal(results[1].ok, true, "one task's failure must not discard the other's answer");
+    assertRefusedGhIsOwnEntry(runBatch());
   } finally {
     forgetActivation();
   }
@@ -127,11 +192,7 @@ test("#2690: an unrecognised task kind is refused as its OWN entry, and does not
 test("#2690: a read task with no offset/limit defaults to the range engineer.md names (from line 1, 200 lines)", () => {
   const root = fixtureRepo({ "many.txt": `${Array.from({ length: 250 }, (_unused, i) => `L${i + 1}`).join("\n")}\n` });
   try {
-    const [result] = survey([{ kind: "read", path: "many.txt" }], { cwd: root, run: execRun });
-    const lines = (result.ok ? result.output : "").split("\n");
-    assert.equal(lines.length, DEFAULT_READ_LIMIT);
-    assert.equal(lines[0], "1\tL1");
-    assert.equal(lines[DEFAULT_READ_LIMIT - 1], `${DEFAULT_READ_LIMIT}\tL${DEFAULT_READ_LIMIT}`);
+    assertDefaultReadWindow(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -152,37 +213,8 @@ test("#2690: ONE `survey` CLI call answers what several separate CLI calls would
   const root = fixtureRepo(FILES);
   const tasksFile = join(root, "tasks.json");
   try {
-    writeFileSync(tasksFile, JSON.stringify([
-      { kind: "grep", pattern: "TARGET", paths: ["a.txt"] },
-      { kind: "read", path: "b.txt", offset: 1, limit: 2 },
-      { kind: "grep", pattern: "line 9$", paths: ["b.txt"] },
-    ]));
-
-    let batchedSpawns = 0;
-    batchedSpawns += 1;
-    const batched = spawnSync(process.execPath, [SURVEY_CLI, `--tasks=${tasksFile}`, `--repo=${root}`], { encoding: "utf8" });
-    assert.equal(batched.status, 0, batched.stderr);
-    assert.match(batched.stdout, /TARGET here/);
-    assert.match(batched.stdout, /1\tline 1/);
-    assert.match(batched.stdout, /b\.txt:9:line 9/);
-    assert.equal(batchedSpawns, 1, "one survey CLI call answers all three checks");
-
-    let unbatchedSpawns = 0;
-    unbatchedSpawns += 1;
-    const r1 = spawnSync("git", ["grep", "-n", "-e", "TARGET", "--", "a.txt"], { cwd: root, encoding: "utf8" });
-    unbatchedSpawns += 1;
-    const r2 = spawnSync(process.execPath, ["-e",
-      `process.stdout.write(require("fs").readFileSync(${JSON.stringify(join(root, "b.txt"))}, "utf8").split("\\n").slice(0, 2).join("\\n"))`],
-      { encoding: "utf8" });
-    unbatchedSpawns += 1;
-    const r3 = spawnSync("git", ["grep", "-n", "-e", "line 9$", "--", "b.txt"], { cwd: root, encoding: "utf8" });
-    for (const r of [r1, r2, r3]) assert.equal(r.status, 0, r.stderr);
-    assert.ok(r1.stdout.includes("TARGET here"));
-    assert.ok(r2.stdout.startsWith("line 1"));
-    assert.ok(r3.stdout.includes("line 9"));
-    assert.equal(unbatchedSpawns, 3, "the unbatched equivalent needs one spawn per check");
-
-    assert.ok(batchedSpawns < unbatchedSpawns, "batching must cost FEWER process spawns for the same answers");
+    const batchedSpawns = assertBatchedCallAnswers(root, tasksFile);
+    assertUnbatchedAnswers(root, batchedSpawns);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

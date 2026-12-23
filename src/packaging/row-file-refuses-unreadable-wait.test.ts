@@ -27,14 +27,18 @@ const READABLE = [
   "tagged v0.85.7", "manual",
 ];
 
+function assertRefusedNamingTheForms(line: string): void {
+  const reason = fileRefusalReason(withWait(line));
+  assert.match(String(reason), /REFUSING to file/, line);
+  for (const form of ["closed #n", "merged #n", "labelled|unlabelled <label> #n", "published <pkg>@<dist-tag>", "<pkg> latest = next", "tagged <tag>", "manual", "answer:<session>"]) {
+    assert.ok(String(reason).includes(form), `the refusal names \`${form}\`: ${reason}`);
+  }
+  assert.ok(String(reason).includes(line.replace(/^Waiting-for:\s*/, "").slice(0, 40)), "and quotes the line it refused");
+}
+
 test("1. THE FAILING CASE: #4090's own sentence is refused, with the forms and the answer:<session> remedy named", () => {
   for (const line of [STATE_4090, "Waiting-for: ceo's dispatched run ends", "Waiting-for: soon", "Waiting-for: closed the freeze row"]) {
-    const reason = fileRefusalReason(withWait(line));
-    assert.match(String(reason), /REFUSING to file/, line);
-    for (const form of ["closed #n", "merged #n", "labelled|unlabelled <label> #n", "published <pkg>@<dist-tag>", "<pkg> latest = next", "tagged <tag>", "manual", "answer:<session>"]) {
-      assert.ok(String(reason).includes(form), `the refusal names \`${form}\`: ${reason}`);
-    }
-    assert.ok(String(reason).includes(line.replace(/^Waiting-for:\s*/, "").slice(0, 40)), "and quotes the line it refused");
+    assertRefusedNamingTheForms(line);
   }
   assert.match(String(promoteRefusalReason(withWait(STATE_4090), 4090)), /REFUSING to (promote|file)[\s\S]*answer:<session>/, "a row that already exists is refused the same way");
 });

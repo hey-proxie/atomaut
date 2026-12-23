@@ -131,33 +131,51 @@ const GIT_WRITER = `
 
 test("#2606 POSITIVE CONTROL: teardown completes while a writer is still creating files inside the fixture's `.git`", () => {
   const dir = mkdtempSync(join(tmpdir(), "row-claim-one-row-"));
-  const objects = join(dir, "checkout/.git/objects");
-  mkdirSync(objects, { recursive: true });
+  const objects = makeObjectsDir(dir);
   const writer = spawn(process.execPath, ["-e", GIT_WRITER, objects], { stdio: "ignore" });
   try {
-    for (const deadline = Date.now() + 5000; readdirSync(objects).length === 0; ) {
-      assert.ok(Date.now() < deadline, "the writer never started, so this control would prove nothing");
-    }
-    removeFixture(dir);
-    assert.equal(existsSync(dir), false, "the fixture is gone although a writer was inside it when removal began");
+    assertWriterStarts(objects);
+    assertRemovalSurvivesWriter(dir);
   } finally {
     writer.kill();
     removeFixture(dir);
   }
 });
 
+function makeObjectsDir(dir: string): string {
+  const objects = join(dir, "checkout/.git/objects");
+  mkdirSync(objects, { recursive: true });
+  return objects;
+}
+
+function assertWriterStarts(objects: string): void {
+  for (const deadline = Date.now() + 5000; readdirSync(objects).length === 0; ) {
+    assert.ok(Date.now() < deadline, "the writer never started, so this control would prove nothing");
+  }
+}
+
+function assertRemovalSurvivesWriter(dir: string): void {
+  removeFixture(dir);
+  assert.equal(existsSync(dir), false, "the fixture is gone although a writer was inside it when removal began");
+}
+
 test("#2606: the fixture repo is created with auto-maintenance OFF, so no detached git child outlives its commit", () => {
   const dir = mkdtempSync(join(tmpdir(), "row-claim-one-row-"));
   try {
     const { entry } = copyClosureAsRepo(join(dir, "checkout"));
-    const config = (key: string) => execFileSync("git", ["config", "--get", key], { cwd: join(dir, "checkout"), env: sandboxGitEnv(), encoding: "utf8" }).trim();
-    assert.ok(entry.startsWith(dir), "the copy is the one this test built");
-    assert.equal(config("maintenance.auto"), "false");
-    assert.equal(config("gc.auto"), "0");
+    assertAutoMaintenanceOff(dir, entry);
   } finally {
     removeFixture(dir);
   }
 });
+
+function assertAutoMaintenanceOff(dir: string, entry: string): void {
+  const checkout = join(dir, "checkout");
+  const config = (key: string) => execFileSync("git", ["config", "--get", key], { cwd: checkout, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+  assert.ok(entry.startsWith(dir), "the copy is the one this test built");
+  assert.equal(config("maintenance.auto"), "false");
+  assert.equal(config("gc.auto"), "0");
+}
 
 const refusedFor = (ran: ReturnType<typeof claimProcess>) => REFUSAL.test(ran.stdout);
 
@@ -172,21 +190,29 @@ const refusedFor = (ran: ReturnType<typeof claimProcess>) => REFUSAL.test(ran.st
 function claimProcess(session: string, { registry = null, held = [] }: { registry?: Record<string, unknown> | null; held?: number[] }) {
   const dir = mkdtempSync(join(tmpdir(), "row-claim-one-row-"));
   try {
-    writeFileSync(join(dir, "gh"), GH_READY_ROW);
-    chmodSync(join(dir, "gh"), 0o755);
-    if (registry !== null) {
-      mkdirSync(join(dir, ".cache/atomaut"), { recursive: true });
-      writeFileSync(sparePathsFrom(join(dir, ".cache/atomaut/wake-ledger")).registry, `${JSON.stringify(registry)}\n`);
-    }
-    const { entry, env } = copyClosureAsRepo(join(dir, "checkout"));
-    return spawnSync(process.execPath, [entry, "claim", String(ROW), `--session=${session}`], {
-      encoding: "utf8",
-      env: { ...sandboxGitEnv(), ...env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#2407 drives the CLI",
-        HELD_ROWS: connectionOf(held.map((number) => ({ number, labels: [`session:${session}`, "in-progress"] }))) },
-    });
+    seedFixtureHome(dir, registry);
+    return runClaimCli(dir, session, held);
   } finally {
     removeFixture(dir);
   }
+}
+
+function seedFixtureHome(dir: string, registry: Record<string, unknown> | null): void {
+  writeFileSync(join(dir, "gh"), GH_READY_ROW);
+  chmodSync(join(dir, "gh"), 0o755);
+  if (registry !== null) {
+    mkdirSync(join(dir, ".cache/atomaut"), { recursive: true });
+    writeFileSync(sparePathsFrom(join(dir, ".cache/atomaut/wake-ledger")).registry, `${JSON.stringify(registry)}\n`);
+  }
+}
+
+function runClaimCli(dir: string, session: string, held: number[]) {
+  const { entry, env } = copyClosureAsRepo(join(dir, "checkout"));
+  return spawnSync(process.execPath, [entry, "claim", String(ROW), `--session=${session}`], {
+    encoding: "utf8",
+    env: { ...sandboxGitEnv(), ...env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#2407 drives the CLI",
+      HELD_ROWS: connectionOf(held.map((number) => ({ number, labels: [`session:${session}`, "in-progress"] }))) },
+  });
 }
 
 /**

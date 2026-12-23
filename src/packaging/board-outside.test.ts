@@ -124,6 +124,12 @@ test("#1574: the summary check posts once however many actors run it, in either 
   assert.match(freshTracker.bodies()[1], /no summary for 2026-10-17/);
 });
 
+function assertLooksForSummary(name: string, run: Parameters<typeof runCommand>[2]) {
+  const done = runCommand("board-document.ts", ["--discussion"], run);
+  assert.doesNotMatch(done.out, /nothing written/, name);
+  assert.notEqual(done.status, 0, `${name}: with no committed summary for today the command refuses rather than skipping (${done.err.slice(0, 120)})`);
+}
+
 /**
  * A project the tool serves: a directory holding the real project's declaration and the switches under test, with a fake `gh` first on PATH that logs every call.
  * The host file names this project, since the monorepo's `beside` layout would otherwise answer first.
@@ -197,9 +203,7 @@ test("#1574: board:document --discussion on a scheduled run with the flag on and
     "a dispatch": { flag: true, event: "workflow_dispatch", posted: false, edition: true },
     "flag off": { flag: false, event: "schedule", posted: false, edition: true },
   })) {
-    const done = runCommand("board-document.ts", ["--discussion"], run);
-    assert.doesNotMatch(done.out, /nothing written/, name);
-    assert.notEqual(done.status, 0, `${name}: with no committed summary for today the command refuses rather than skipping (${done.err.slice(0, 120)})`);
+    assertLooksForSummary(name, run);
   }
 });
 
@@ -234,11 +238,12 @@ test("#1574: the workflow mints only after the flag is read on, never falls back
   assert.ok(index(flag) < index(mint), "the flag is read before the mint");
   const writers = steps.filter((s) => s.env?.GH_TOKEN !== undefined);
   assert.ok(writers.length >= 4, "the republish check, the edition and the two summary checks");
-  for (const writer of writers) {
+  const assertWritesWithMintedToken = (writer: Step) => {
     assert.equal(writer.env?.GH_TOKEN, "${{ steps.octo-sts.outputs.token }}", `${writer.name}: the minted token`);
     assert.ok(index(mint) < index(writer), `${writer.name}: after the mint`);
     assert.match(String(writer.if), /steps\.flag\.outputs\.on == 'true'/, `${writer.name}: only with the flag on`);
-  }
+  };
+  for (const writer of writers) assertWritesWithMintedToken(writer);
   assert.doesNotMatch(withoutComments(workflowText), /github\.token|secrets\.GITHUB_TOKEN/, "no fallback to the token that cannot write the project");
   assert.deepEqual(workflow.jobs.act.permissions, { contents: "read", "id-token": "write" });
 });

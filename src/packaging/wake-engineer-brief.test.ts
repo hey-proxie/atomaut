@@ -191,6 +191,13 @@ test("the nested-rules list is not empty (the positive control for the two tests
   assert.ok(NESTED.length > 0, "at least one nested CLAUDE.md is checked");
 });
 
+function assertPathNamedInHead(file: string, head: string, path: string) {
+  assert.ok(existsSync(`${ROOT}/${path}`), `${path} is a real path`);
+  const fromItsDirectory = relative(dirname(file), path);
+  assert.ok(head.includes(path) || head.includes(fromItsDirectory),
+    `the section's first lines name ${path} (or ${fromItsDirectory}, from the file's own directory)`);
+}
+
 for (const { file, heading, governs } of NESTED) {
   test(`${file}: the addition names the paths it governs in its first lines`, { skip: SKIP_FIXTURE }, () => {
     const text = read(file);
@@ -198,10 +205,7 @@ for (const { file, heading, governs } of NESTED) {
     assert.ok(at >= 0, `the section exists in ${file}`);
     const head = text.slice(at).split("\n").slice(0, 4).join("\n");
     for (const path of governs) {
-      assert.ok(existsSync(`${ROOT}/${path}`), `${path} is a real path`);
-      const fromItsDirectory = relative(dirname(file), path);
-      assert.ok(head.includes(path) || head.includes(fromItsDirectory),
-        `the section's first lines name ${path} (or ${fromItsDirectory}, from the file's own directory)`);
+      assertPathNamedInHead(file, head, path);
     }
   });
 

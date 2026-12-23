@@ -7,19 +7,14 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText as real_shippedUnitText, shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
-import { hostUnitsInstall } from "../host-units.ts";
 import { HARD_STOP_MS, WINDOW_TICKS, armWindow, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../shadow-window.ts";
 import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../shadow-reads.ts";
-import { homeHostConfig } from "../host-config.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
 
 const RUNNER = fileURLToPath(new URL("../shadow-window.ts", import.meta.url));
 const REPO_SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -27,114 +22,6 @@ const MINUTE = 60_000;
 const TICK = 2 * MINUTE;
 const T0 = Date.parse("2026-10-02T12:00:00Z");
 const TIMER = "a11ign-shadow-window.timer";
-const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
-/** The digest of the work-tick unit the host runs today, restated from `host-tool-install.test.ts` so this file's claim is checkable alone. */
-const TODAYS_WORK_TICK_SHA = "1b1e446961eda27b22f54163c9c52370119a722b5093d3aebb396661551be6f9";
-/** a11ign's host with no `tool`, so the digest above is of the template whether or not the cut has set the key. */
-const plainHost = (() => {
-  const plain: Record<string, unknown> = { ...homeHostConfig() };
-  delete plain.tool;
-  return Object.freeze(plain);
-})() as never;
-
-/**
- * `shippedUnitText` on the plain host by default, since with `tool` set it reads the host's absolute `checkout`, which no CI runner has.
- * @param unit the unit's file name
- * @param deps the inputs that override the plain host's defaults
- */
-const shippedUnitText = (unit: string, deps: Record<string, unknown> = {}): string | null =>
-  real_shippedUnitText(unit, { host: plainHost, ...deps });
-
-/**
- * What systemd reads out of a unit's non-comment lines.
- * @param unit the unit's full text
- */
-const directives = (unit: string) => unit.split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
-
-/** #1650: these subtests assert the shadow pair and the live work-tick pair under a11ign's `a11ign-` unit prefix (docs/project-tree-dependency.md, row 1650). The fixture's `units.prefix` is `fixture-`, so the shipped units are `fixture-*` and no `a11ign-*` unit exists to read or install. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
-  : "the fixture's units.prefix is fixture-, so the shipped units are fixture-* and no a11ign-* unit exists: these subtests assert the a11ign-shadow-window and a11ign-work-tick units that only a11ign's prefix ships";
-
-test("the shadow pair is shipped as two templates, classified as the tool's, and renders beside the work-tick pair", { skip: SKIP_FIXTURE }, () => {
-  assert.ok(TOOL_ENTRIES.includes("shadow-window.service.in") && TOOL_ENTRIES.includes("shadow-window.timer.in"));
-  const names = shippedUnits();
-  for (const name of ["a11ign-shadow-window.service", "a11ign-shadow-window.timer", "a11ign-work-tick.service", "a11ign-work-tick.timer"]) {
-    assert.ok(names.includes(name), `${name} is shipped: ${names.join(", ")}`);
-  }
-  const service = shippedUnitText("a11ign-shadow-window.service") ?? "";
-  const timer = shippedUnitText(TIMER) ?? "";
-  assert.ok(service !== "" && timer !== "", "both render");
-  assert.doesNotMatch(service + timer, /@@/, "no placeholder is left unfilled");
-  assert.match(service, /^Type=oneshot$/m);
-  assert.match(timer, /^OnUnitActiveSec=2min$/m, "the live timer's own cadence");
-  assert.match(shippedUnitText("a11ign-work-tick.timer") ?? "", /^OnUnitActiveSec=2min$/m, "POSITIVE CONTROL: the live timer says the same line, so the equality above is of two real lines");
-});
-
-test("installing the pair changes no byte of the work-tick unit: it matches today's digest AND a rendering of the host directory without the pair", { skip: SKIP_FIXTURE }, () => {
-  const withoutPair = mkdtempSync(join(tmpdir(), "a11y-shadow-arm-without-"));
-  try {
-    readdirSync(SHIPPED_DIR).forEach((name) => { if (!name.startsWith("shadow-window.")) cpSync(join(SHIPPED_DIR, name), join(withoutPair, name)); });
-    assert.equal(readdirSync(withoutPair).length, readdirSync(SHIPPED_DIR).length - 2, "POSITIVE CONTROL: the copy lacks exactly the two shadow templates");
-    for (const unit of ["a11ign-work-tick.service", "a11ign-work-tick.timer"]) {
-      assert.equal(shippedUnitText(unit), shippedUnitText(unit, { shippedDir: withoutPair, projectUnitsDir: null }), `${unit}: the same text with and without the pair`);
-    }
-  } finally {
-    rmSync(withoutPair, { recursive: true, force: true });
-  }
-  const installed = mkdtempSync(join(tmpdir(), "a11y-shadow-arm-installed-"));
-  try {
-    const calls: string[] = [];
-    hostUnitsInstall({ host: plainHost, installedDir: installed, systemctl: (args: string[]) => (calls.push(args.join(" ")), ""), out: () => undefined });
-    assert.equal(sha256(readFileSync(join(installed, "a11ign-work-tick.service"), "utf8")), TODAYS_WORK_TICK_SHA, "the installed live service is today's bytes");
-    for (const unit of ["a11ign-shadow-window.service", TIMER]) assert.ok(existsSync(join(installed, unit)), `${unit} was installed`);
-    assert.ok(calls.includes(`enable --now ${TIMER}`), `the timer is enabled with --now, as every timer is: ${calls.join(" | ")}`);
-  } finally {
-    rmSync(installed, { recursive: true, force: true });
-  }
-});
-
-/**
- * systemd's rule for whether an exit status is a success: 0, plus the listed statuses.
- * @param unit the unit's full text, read for its `SuccessExitStatus` line
- * @param status the exit status to judge
- */
-function succeeds(unit: string, status: number): boolean {
-  const listed = /^SuccessExitStatus=(.*)$/m.exec(unit)?.[1].split(/\s+/).map(Number) ?? [];
-  return status === 0 || listed.includes(status);
-}
-
-test("a failing shadow run fails the SHADOW service and not the live tick: no coupling, and the same exit 2 is a success only for the live unit", { skip: SKIP_FIXTURE }, () => {
-  const shadow = shippedUnitText("a11ign-shadow-window.service") ?? "";
-  const live = shippedUnitText("a11ign-work-tick.service") ?? "";
-  const liveExit2Succeeds = succeeds(live, 2), shadowExit2Succeeds = succeeds(shadow, 2);
-  assert.equal(liveExit2Succeeds, true, "POSITIVE CONTROL: the live tick treats 2 as an ordinary state");
-  assert.equal(shadowExit2Succeeds, false, "the shadow service treats 2 as a failed run");
-  const coupled = directives(shadow).filter((line) => /work-tick|^(After|Before|Requires|Wants|BindsTo|PartOf|OnFailure|Upholds|Conflicts)=.*work-tick/.test(line));
-  assert.deepEqual(coupled, [], "nothing in the shadow service names the live tick");
-  assert.notEqual(directives(live).length, 0, "POSITIVE CONTROL: the filter reads real directives");
-  assert.deepEqual(directives(shadow).filter((line) => /^(After|Before|Requires|BindsTo|PartOf|OnFailure)=/.test(line)), ["After=herdr.service"],
-    "the shadow service's only ordering is the one the live unit also has");
-  assert.deepEqual(directives(shippedUnitText(TIMER) ?? "").filter((line) => /work-tick/.test(line)), [], "nor does its timer");
-});
-
-test("the rendered service carries memory and CPU caps, the swap cap that makes the memory cap hold, and the host declaration", { skip: SKIP_FIXTURE }, () => {
-  const service = shippedUnitText("a11ign-shadow-window.service") ?? "";
-  for (const key of ["MemoryHigh", "MemoryMax", "CPUQuota", "TasksMax"]) assert.match(service, new RegExp(`^${key}=\\S+$`, "m"), `${key} is present`);
-  assert.match(service, /^MemorySwapMax=0$/m, "MemoryMax alone let a runaway put 7.9 GB into swap for 19 s (measured 2026-10-01)");
-  assert.match(service, /^Environment=NODE_OPTIONS=--max-old-space-size=\d+$/m, "the heap cap, which the candidate child inherits");
-  assert.match(service, /^Environment=ATOMAUT_HOST=\/\S+\/\.agent-org\/host\.json$/m, "the candidate resolves a11ign's project from the host declaration (#2873)");
-  assert.match(service, /^Environment=NODE_COMPILE_CACHE=%h\/\.cache\/node-compile-cache$/m);
-  const exec = /^ExecStart=(.*)$/m.exec(service)?.[1] ?? "";
-  assert.match(exec, /--window-timer=a11ign-shadow-window\.timer\b/, "the runner is told which timer to disable");
-  assert.match(exec, /--candidate=\S+\/repos\/agent-org\/src\/work-gate\.ts\b/, "the candidate is the #2866 clone's gate");
-  const scratch = [/--copy-dir=(\S+)/, /--record=(\S+)/].map((flag) => flag.exec(exec)?.[1] ?? "");
-  for (const path of scratch) {
-    assert.match(path, /\.local\/state\/a11ign-shadow-window\//, `${path} is in the scratch area the runner owns`);
-    assert.doesNotMatch(path, /\.cache\/a11ign\//, `${path} is not inside the live state directory`);
-  }
-  const without = service.replace(/^MemoryMax=.*$/m, "");
-  assert.doesNotMatch(without, /^MemoryMax=/m, "POSITIVE CONTROL: removing the line is noticed by the same reader");
-});
 
 const DECIDE = "(args) => args.rows.map((r) => ({ causeKey: `row:${r}`, cause: 'ready-row', session: 's', subject: r, discriminator: 'd', prompt: 'p' }))";
 
@@ -157,13 +44,17 @@ function rig(): Rig {
   writeFileSync(join(live, "wake-ledger"), "line-1\n");
   const gate = `import { helper } from "./lib/helper.mjs";\nexport const decide = (args) => helper(${DECIDE})(args);\n`;
   for (const base of [join(root, "candidate"), join(root, "runner")]) {
-    mkdirSync(join(base, "src", "lib"), { recursive: true });
-    writeFileSync(join(base, "src", "work-gate.ts"), gate);
-    writeFileSync(join(base, "src", "lib", "helper.mjs"), "export const helper = (decide) => decide;\n");
-    writeFileSync(join(base, "src", "unrelated.mjs"), "export const x = 1;\n");
+    writeGateClosure(base, gate);
   }
   return { root, live, copy: join(root, "copy"), record: join(root, "out", "diff.jsonl"), candidate: join(root, "candidate", "src", "work-gate.ts"),
     tool: join(root, "runner"), stopped: [] };
+}
+
+function writeGateClosure(base: string, gate: string): void {
+  mkdirSync(join(base, "src", "lib"), { recursive: true });
+  writeFileSync(join(base, "src", "work-gate.ts"), gate);
+  writeFileSync(join(base, "src", "lib", "helper.mjs"), "export const helper = (decide) => decide;\n");
+  writeFileSync(join(base, "src", "unrelated.mjs"), "export const x = 1;\n");
 }
 
 /**

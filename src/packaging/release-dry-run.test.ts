@@ -83,12 +83,18 @@ function writeProblems(workflow: Workflow): string[] {
   if (checkout?.with?.["persist-credentials"] !== false) problems.push("the checkout keeps its credential (persist-credentials is not false)");
   for (const step of stepsOf(workflow)) {
     if (step.uses !== undefined && !ALLOWED_ACTIONS.some((prefix) => step.uses?.startsWith(prefix))) problems.push(`step uses ${step.uses}, which is not a checkout, pnpm or Node setup`);
-    const run = step.run ?? "";
-    [/\bgit\s+push\b/, /\bgit\s+(?:tag|commit)\b/, /\bgh\s/, /\$\{\{\s*(?:secrets|github\.token)/i, /GITHUB_TOKEN|GH_TOKEN|NODE_AUTH_TOKEN/, /id-token/].forEach((forbidden) => {
-      if (forbidden.test(run)) problems.push(`step "${step.name}" matches ${forbidden}: the dry run writes and pushes nothing`);
-    });
+    problems.push(...forbiddenRunProblems(step));
   }
   return problems;
+}
+
+function forbiddenRunProblems(step: Step): string[] {
+  const run = step.run ?? "";
+  const found: string[] = [];
+  [/\bgit\s+push\b/, /\bgit\s+(?:tag|commit)\b/, /\bgh\s/, /\$\{\{\s*(?:secrets|github\.token)/i, /GITHUB_TOKEN|GH_TOKEN|NODE_AUTH_TOKEN/, /id-token/].forEach((forbidden) => {
+    if (forbidden.test(run)) found.push(`step "${step.name}" matches ${forbidden}: the dry run writes and pushes nothing`);
+  });
+  return found;
 }
 
 /**
@@ -235,6 +241,12 @@ const LOCK_WITHOUT_CLI = `${LOCKFILE_HEAD}  .: {}\n`;
 
 type Fixture = "with-cli" | "without-cli" | "no-lockfile" | "lockfile-disagrees";
 
+function assertTouchedOutput(path: string, outputs: string): void {
+  const ran = runStep(touchedStep(CI), repo("with-cli", path));
+  assert.equal(ran.status, 0, `${path}: ${ran.output}`);
+  assert.equal(ran.outputs, outputs, `${path} should give ${outputs}`);
+}
+
 /**
  * A repository whose last commit changes `changedPath` on top of a base commit: what a pull request's merge ref looks like to `git diff HEAD^1 HEAD`.
  * The change is a blank line, because git records it and every fixture format accepts it.
@@ -328,9 +340,7 @@ test("`touched` is true for each of the four paths and false for a change that c
     [".github/CODEOWNERS", false],
   ];
   for (const [path, expected] of cases) {
-    const ran = runStep(touchedStep(CI), repo("with-cli", path));
-    assert.equal(ran.status, 0, `${path}: ${ran.output}`);
-    assert.equal(ran.outputs, `touched=${expected}`, `${path} should give touched=${expected}`);
+    assertTouchedOutput(path, `touched=${expected}`);
   }
   assert.ok(cases.some(([, expected]) => expected) && cases.some(([, expected]) => !expected));
 });

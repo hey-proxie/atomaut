@@ -94,17 +94,29 @@ const LOADS_CODE_HOST_ROWS = join("src", "plugins", "rows.ts");
 export function copyToolAndProject(entry: string, files: Iterable<string>, copyRoot: string): { entry: string; env: Record<string, string> } {
   const copied = [...files];
   for (const file of copied) copyInto(join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, file)), file);
-  if (copied.some((file) => relative(TOOL_ROOT, file) === LOADS_CODE_HOST_ROWS)) {
-    for (const path of pluginFilesUnder(join("plugins", "github"))) copyInto(join(copyRoot, TOOL_DIR, path), join(TOOL_ROOT, path));
-  }
+  copyCodeHostPluginIfLoaded(copied, copyRoot);
   writeFileSync(join(copyRoot, TOOL_DIR, "package.json"), '{"type":"module"}');
   for (const [file, root] of projectFiles()) copyInto(join(copyRoot, file), join(root, file));
+  const hostPath = writeCopyHost(copyRoot);
+  linkToolchainIfImported(copied, copyRoot);
+  return { entry: join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, entry)), env: { [HOST_ENV]: hostPath, HOME: copyRoot } };
+}
+
+function copyCodeHostPluginIfLoaded(copied: string[], copyRoot: string): void {
+  if (!copied.some((file) => relative(TOOL_ROOT, file) === LOADS_CODE_HOST_ROWS)) return;
+  for (const path of pluginFilesUnder(join("plugins", "github"))) copyInto(join(copyRoot, TOOL_DIR, path), join(TOOL_ROOT, path));
+}
+
+function writeCopyHost(copyRoot: string): string {
   const hostSource = process.env[HOST_ENV] ?? join(HOME_SETTINGS, ".agent-org/host.json");
   const host = withoutStateDir(readFileSync(hostSource, "utf8"));
   const hostPath = join(copyRoot, ".agent-org/host.json");
   writeFileSync(hostPath, JSON.stringify({ ...host, projects: [{ id: host.primary, checkout: copyRoot }] }));
+  return hostPath;
+}
+
+function linkToolchainIfImported(copied: string[], copyRoot: string): void {
   if (copied.some((file) => /\b(?:from|import)\s*\(?\s*["']@a11ign\/toolchain\//.test(readFileSync(file, "utf8")))) linkToolchain(copyRoot);
-  return { entry: join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, entry)), env: { [HOST_ENV]: hostPath, HOME: copyRoot } };
 }
 
 /** Every non-test file under `directory`, as paths from `TOOL_ROOT`. */

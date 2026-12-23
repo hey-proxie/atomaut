@@ -171,14 +171,18 @@ const runWithDriftAfter = (firstCallsBeforeDrift: number) => {
   return (_cmd: string, args: string[]): string => {
     if (args[0] === "for-each-ref") {
       forEachRefCalls += 1;
-      sweeps += 1;
-      const rows = ["agent/a\taaaaaaa\t2026-09-13T00:00:00Z"];
-      if (forEachRefCalls > firstCallsBeforeDrift) rows.push("agent/b\tbbbbbbb\t2026-09-13T00:01:00Z");
-      return rows.join("\n");
+      return sweptBranchList(forEachRefCalls, firstCallsBeforeDrift);
     }
     if (args[0] === "rev-list") return "3";
     return "";
   };
+};
+
+const sweptBranchList = (call: number, firstCallsBeforeDrift: number): string => {
+  sweeps += 1;
+  const rows = ["agent/a\taaaaaaa\t2026-09-13T00:00:00Z"];
+  if (call > firstCallsBeforeDrift) rows.push("agent/b\tbbbbbbb\t2026-09-13T00:01:00Z");
+  return rows.join("\n");
 };
 
 /** The fake code host (installed as the active one) the report reads the pull requests, rows and timelines of: nothing is open until a test seeds it. */

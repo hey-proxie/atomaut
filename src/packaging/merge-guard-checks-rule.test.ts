@@ -142,20 +142,33 @@ test("#902: a run carrying NO id keeps the previous behaviour -- last in array o
   assert.deepEqual(newestPerName(noIds).map((r) => r.conclusion), ["success"]);
 });
 
-test("#902 MUTATION TARGET: the fix is in the RULE, and `lookupCheckRuns` must carry the id it needs", () => {
+function assertMutationTarget(host: ReturnType<typeof seededMutationHost>) {
+  try {
+    assertNewestGateRuns(host);
+  } finally {
+    forgetActivation();
+  }
+}
+
+function assertNewestGateRuns(host: ReturnType<typeof seededMutationHost>) {
+  const runs = lookupCheckRuns(pr.headRefOid);
+  assert.deepEqual(runs?.map((run) => (run as { id?: number }).id), [11, 12], "lookupCheckRuns no longer carries `id`, so newest-per-name has no ordering key and silently reverts");
+  assert.deepEqual(checkReasons(pr, ["gate"], runs!), [], "the newer attempt of `gate` is the verdict");
+  host.rowsWorld.failures.set("checkRunsOfCommit", new Error("HTTP 502"));
+  assert.equal(lookupCheckRuns(pr.headRefOid), null, "a refused read is null -- could not ask -- and never an empty list of runs");
+}
+
+function seededMutationHost() {
   const host = createFakeCodeHost();
   host.rowsWorld.pulls.set(1, { number: 1, body: "", headRefName: "b", labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-09-07T00:00:00Z", comments: [], headRefOid: pr.headRefOid,
     checkRuns: [{ id: 11, name: "gate", status: "completed", conclusion: "failure", completedAt: "2026-09-07T00:10:00Z" }, { id: 12, name: "gate", status: "completed", conclusion: "success", completedAt: "2026-09-07T00:20:00Z" }] });
   substituteCodeHost(host);
-  try {
-    const runs = lookupCheckRuns(pr.headRefOid);
-    assert.deepEqual(runs?.map((run) => (run as { id?: number }).id), [11, 12], "lookupCheckRuns no longer carries `id`, so newest-per-name has no ordering key and silently reverts");
-    assert.deepEqual(checkReasons(pr, ["gate"], runs!), [], "the newer attempt of `gate` is the verdict");
-    host.rowsWorld.failures.set("checkRunsOfCommit", new Error("HTTP 502"));
-    assert.equal(lookupCheckRuns(pr.headRefOid), null, "a refused read is null -- could not ask -- and never an empty list of runs");
-  } finally {
-    forgetActivation();
-  }
+  return host;
+}
+
+test("#902 MUTATION TARGET: the fix is in the RULE, and `lookupCheckRuns` must carry the id it needs", () => {
+  const host = seededMutationHost();
+  assertMutationTarget(host);
 });
 
 /**

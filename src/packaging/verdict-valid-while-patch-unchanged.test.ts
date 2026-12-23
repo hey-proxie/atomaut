@@ -134,22 +134,31 @@ type Delivery = { delivered: number, resets: number, keys: string[] };
 function runTicks(steps: { pr: Pr, seed: Seed }[]): Delivery {
   const dir = mkdtempSync(join(tmpdir(), "patch-ledger-"));
   try {
-    const ledger = join(dir, "ledger");
-    const emitted = join(dir, "emitted");
-    const start = Date.parse("2026-10-02T17:46:00Z");
-    steps.forEach(({ pr: pull, seed }, stepIndex) => {
-      const at = start + stepIndex * 2 * 60 * 1000;
-      const orders = awaiting(ordersOf(pull, seed));
-      const todo = undelivered(orders, readLedger(ledger, readFileSync, at));
-      for (const key of endedRuns(orders.map((o) => o.causeKey), emitted)) appendFileSync(ledger, `${at}\t${RESET}\t${key}\n`);
-      for (const o of todo) appendFileSync(ledger, ledgerLine(at, o.causeKey, o.session));
-    });
-    const lines = readFileSync(ledger, "utf8").split("\n").filter((line) => line !== "");
-    return { delivered: lines.filter((line) => !line.includes(`\t${RESET}\t`)).length, resets: lines.filter((line) => line.includes(`\t${RESET}\t`)).length,
-      keys: [...new Set(lines.filter((line) => !line.includes(`\t${RESET}\t`)).map((line) => line.split("\t")[1]))] };
+    return replayTicks(dir, steps);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function replayTicks(dir: string, steps: { pr: Pr, seed: Seed }[]): Delivery {
+  const ledger = join(dir, "ledger");
+  const emitted = join(dir, "emitted");
+  const start = Date.parse("2026-10-02T17:46:00Z");
+  steps.forEach(({ pr: pull, seed }, stepIndex) => replayStep({ pull, seed, at: start + stepIndex * 2 * 60 * 1000, ledger, emitted }));
+  return deliveryOf(readFileSync(ledger, "utf8"));
+}
+
+function replayStep({ pull, seed, at, ledger, emitted }: { pull: Pr; seed: Seed; at: number; ledger: string; emitted: string }) {
+  const orders = awaiting(ordersOf(pull, seed));
+  const todo = undelivered(orders, readLedger(ledger, readFileSync, at));
+  for (const key of endedRuns(orders.map((o) => o.causeKey), emitted)) appendFileSync(ledger, `${at}\t${RESET}\t${key}\n`);
+  for (const o of todo) appendFileSync(ledger, ledgerLine(at, o.causeKey, o.session));
+}
+
+function deliveryOf(text: string): Delivery {
+  const lines = text.split("\n").filter((line) => line !== "");
+  return { delivered: lines.filter((line) => !line.includes(`\t${RESET}\t`)).length, resets: lines.filter((line) => line.includes(`\t${RESET}\t`)).length,
+    keys: [...new Set(lines.filter((line) => !line.includes(`\t${RESET}\t`)).map((line) => line.split("\t")[1]))] };
 }
 
 /**
@@ -269,12 +278,13 @@ const RED_AT_AUTHORED = { [AUTHORED]: ["ts / run", "gate"] };
 
 /**
  * A dependency PR with no labels, refused by a review (not a comment) at the older head.
- * @param head the pull request's head commit
- * @param state the review's state, `CHANGES_REQUESTED` by default
- * @param word the verdict word in the refusal's body, `not convinced` by default
- * @param extra fields set over the pull request's defaults
+ * @param options the pull request's head commit, the review and the refusal
+ * @param options.head the pull request's head commit
+ * @param options.state the review's state, `CHANGES_REQUESTED` by default
+ * @param options.word the verdict word in the refusal's body, `not convinced` by default
+ * @param options.extra fields set over the pull request's defaults
  */
-const dependabot = (head: string, state = "CHANGES_REQUESTED", word = "not convinced", extra: Pr = {}): Pr => pr(3154, head, {
+const dependabot = ({ head, state = "CHANGES_REQUESTED", word = "not convinced", extra = {} }: { head: string; state?: string; word?: string; extra?: Pr }): Pr => pr(3154, head, {
   author: { login: "dependabot[bot]" }, labels: [], comments: [], reviewDecision: state,
   reviews: [{ state, commit: { oid: AUTHORED }, submittedAt: "2026-10-03T10:02:16Z", body: `**Review of #3154 at \`${AUTHORED.slice(0, 8)}\`, by reviewer-3154: ${word}.**` }],
   ...extra,
@@ -282,7 +292,7 @@ const dependabot = (head: string, state = "CHANGES_REQUESTED", word = "not convi
 const causes = (orders: Order[]) => orders.map((o) => o.cause);
 
 test("#3199 (2) POSITIVE: the refusal posted for a failing check, equal patch, green head: the reviewer seat is ordered and no rework is assigned", () => {
-  const orders = ordersOf(dependabot(MERGES[0]), fakeGhWithChecks(RED_AT_AUTHORED));
+  const orders = ordersOf(dependabot({ head: MERGES[0] }), fakeGhWithChecks(RED_AT_AUTHORED));
   assert.equal(awaiting(orders).length, 1, "the PR is offered to its reviewer seat for a fresh look");
   assert.equal(awaiting(orders)[0].session, "reviewer-3154");
   assert.ok(!causes(orders).includes("verdict-not-convinced"), "no order says the verdict stands");
@@ -290,39 +300,39 @@ test("#3199 (2) POSITIVE: the refusal posted for a failing check, equal patch, g
 });
 
 test("#3199 (5b) NEGATIVE: the refused commit's checks were all green (the #3033 shape): the refusal STANDS and there is no fresh look", () => {
-  const orders = ordersOf(dependabot(MERGES[0]), fakeGhWithChecks({}));
+  const orders = ordersOf(dependabot({ head: MERGES[0] }), fakeGhWithChecks({}));
   assert.deepEqual(awaiting(orders), []);
   assert.ok(causes(orders).includes("verdict-not-convinced"));
 });
 
 test("#3199 (5c) NEGATIVE: the head still fails a check: the refusal STANDS", () => {
-  const orders = ordersOf(dependabot(MERGES[0]), fakeGhWithChecks({ ...RED_AT_AUTHORED, [MERGES[0]]: ["ts / run"] }));
+  const orders = ordersOf(dependabot({ head: MERGES[0] }), fakeGhWithChecks({ ...RED_AT_AUTHORED, [MERGES[0]]: ["ts / run"] }));
   assert.deepEqual(awaiting(orders), []);
   assert.ok(causes(orders).includes("verdict-not-convinced"));
 });
 
 test("#3199 (5d) NEGATIVE: the earlier verdict was an APPROVAL, however red the older commit: it stands, and no check is even read", () => {
   const calls: string[] = [];
-  const approved = dependabot(MERGES[0], "APPROVED", "convinced");
+  const approved = dependabot({ head: MERGES[0], state: "APPROVED", word: "convinced" });
   assert.deepEqual(awaiting(ordersOf(approved, fakeGhWithChecks(RED_AT_AUTHORED, calls))), []);
   assert.deepEqual(calls, []);
 });
 
 test("#3199 (5e) NEGATIVE: a check-runs read that fails is not a green check: the refusal STANDS", () => {
   const calls: string[] = [];
-  const orders = ordersOf(dependabot(MERGES[0]), fakeGhWithChecks(RED_AT_AUTHORED, calls, { unreadable: true }));
+  const orders = ordersOf(dependabot({ head: MERGES[0] }), fakeGhWithChecks(RED_AT_AUTHORED, calls, { unreadable: true }));
   assert.deepEqual(awaiting(orders), []);
   assert.ok(causes(orders).includes("verdict-not-convinced"));
   assert.ok(calls.length > 0, "the read WAS attempted: the standing refusal is the failure's doing and not an unread branch");
 });
 
 test("#3199 (3) the fresh verdict at the head is what stands afterwards, so the order stops once the reviewer has answered", () => {
-  const answered = dependabot(MERGES[0], "CHANGES_REQUESTED", "not convinced", {
+  const answered = dependabot({ head: MERGES[0], state: "CHANGES_REQUESTED", word: "not convinced", extra: {
     reviews: [
       { state: "CHANGES_REQUESTED", commit: { oid: AUTHORED }, submittedAt: "2026-10-03T10:02:16Z", body: `**Review of #3154 at \`${AUTHORED.slice(0, 8)}\`, by reviewer-3154: not convinced.**` },
       { state: "APPROVED", commit: { oid: MERGES[0] }, submittedAt: "2026-10-03T11:04:23Z", body: `**Review of #3154 at \`${MERGES[0].slice(0, 8)}\`, by reviewer-3154: convinced.**` },
     ],
-  });
+  } });
   assert.deepEqual(awaiting(ordersOf(answered, fakeGhWithChecks(RED_AT_AUTHORED))), []);
   assert.ok(!causes(ordersOf(answered, fakeGhWithChecks(RED_AT_AUTHORED))).includes("verdict-not-convinced"));
 });
@@ -336,12 +346,12 @@ test("#3199 (4) cost: only an equal-patch refusal reads check runs, one per comm
   assert.deepEqual(read(pr(3033, MERGES[0], { comments: [verdictAt(3033, AUTHORED, "convinced")] }), RED_AT_AUTHORED), [], "a verdict that is not a refusal");
   assert.deepEqual(read(pr(3033, MERGES[0]), RED_AT_AUTHORED), [], "no verdict at all: the common path adds no call");
   const changedReads: string[] = [];
-  ordersOf(dependabot(MERGES[0]), seedOf({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, [], { calls: changedReads }));
+  ordersOf(dependabot({ head: MERGES[0] }), seedOf({ [AUTHORED]: PATCH_A(), [MERGES[0]]: PATCH_B }, [], { calls: changedReads }));
   assert.deepEqual(changedReads, [], "a CHANGED patch reads no check run");
-  const lifted = read(dependabot(MERGES[0]), RED_AT_AUTHORED);
+  const lifted = read(dependabot({ head: MERGES[0] }), RED_AT_AUTHORED);
   assert.equal(lifted.length, 2, "the refused commit and the head, though the commit is named twice (its full oid and the opener's abbreviation)");
   assert.ok(lifted[0].includes(AUTHORED) && lifted[1].includes(MERGES[0]));
-  assert.equal(read(dependabot(MERGES[0]), {}).length, 1, "an all-green refused commit: the head is not read");
+  assert.equal(read(dependabot({ head: MERGES[0] }), {}).length, 1, "an all-green refused commit: the head is not read");
 });
 
 test("#3199 (2) `pr-review-blocked`: a lifted refusal never says the rework is the author's, for a labelled PR or the unlabelled set", () => {

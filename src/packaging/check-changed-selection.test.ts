@@ -15,6 +15,12 @@ import { changedSince, describePlan, mergeBaseOf, needsSlot, parseArguments, pla
 
 type Tree = Record<string, string>;
 
+function assertSelectsNoTest(path: string): void {
+  const selection = select(CHAIN, [path]);
+  assert.deepEqual(selectedFiles(selection), [], path);
+  assert.deepEqual(selection.kind === "selected" ? selection.unreached : [], [path]);
+}
+
 /** Select the tests for `changed` over a tree of `files`; a path in `changed` that is not in `files` is a deleted file. */
 function select(files: Tree, changed: string[]): TestSelection {
   const root = writeTree(files);
@@ -152,9 +158,7 @@ test("a test that imports a changed test helper's data reader reaches it through
 
 test("notes, changesets and the UI package select no test and do not fall back", () => {
   for (const path of [".changeset/a-change.md", ".acceptance/a-branch.md", "docs/guide.md", "README.md", "AGENTS.md", "ui/src/page.astro"]) {
-    const selection = select(CHAIN, [path]);
-    assert.deepEqual(selectedFiles(selection), [], path);
-    assert.deepEqual(selection.kind === "selected" ? selection.unreached : [], [path]);
+    assertSelectsNoTest(path);
   }
 });
 

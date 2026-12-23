@@ -47,20 +47,24 @@ function entryOverBudget(lines: number, budget: number = ENTRY_LINE_BUDGET): str
 
 /**
  * One sentence per import of `file` that lands in a sibling cause module or the entry; empty when it imports neither. The result is a list of sentences.
- * @param file the absolute path of the cause module being checked
- * @param source the module's text
- * @param entry the absolute path of the gate's entry module
- * @param causesDir the absolute path of the folder of cause modules
+ * @param options what the module is checked against
+ * @param options.file the absolute path of the cause module being checked
+ * @param options.source the module's text
+ * @param options.entry the absolute path of the gate's entry module
+ * @param options.causesDir the absolute path of the folder of cause modules
  */
-function causeCouplings(file: string, source: string, entry: string = ENTRY, causesDir: string = CAUSES): string[] {
+function causeCouplings({ file, source, entry = ENTRY, causesDir = CAUSES }: { file: string; source: string; entry?: string; causesDir?: string }): string[] {
   const found: string[] = [];
-  for (const spec of specifiersOf(source)) {
-    if (!spec.startsWith(".")) continue;
-    const target = resolve(dirname(file), spec);
-    if (target === entry) found.push(`${basename(file)} imports the entry (${spec}): a cycle, since the entry imports the cause modules`);
-    else if (target.startsWith(causesDir + sep) && target !== file) found.push(`${basename(file)} imports another cause module (${spec}): move the shared code to a base module beside causes/`);
-  }
+  for (const spec of specifiersOf(source)) found.push(...couplingOf({ file, spec, entry, causesDir }));
   return found;
+}
+
+function couplingOf({ file, spec, entry, causesDir }: { file: string; spec: string; entry: string; causesDir: string }): string[] {
+  if (!spec.startsWith(".")) return [];
+  const target = resolve(dirname(file), spec);
+  if (target === entry) return [`${basename(file)} imports the entry (${spec}): a cycle, since the entry imports the cause modules`];
+  if (target.startsWith(causesDir + sep) && target !== file) return [`${basename(file)} imports another cause module (${spec}): move the shared code to a base module beside causes/`];
+  return [];
 }
 
 /** The module specifiers `source` imports or re-exports from, static or dynamic, with comments removed so a header that quotes an import does not enlist the file. */
@@ -93,13 +97,13 @@ test("CONTROL (both directions): the budget fails an entry one line over and pas
 test("no cause module imports another cause module or the entry", () => {
   const modules = causeModules();
   assert.ok(modules.length >= FEWEST_CAUSE_MODULES, `POSITIVE CONTROL for the loop below: ${modules.length} cause modules found under ${relative(SRC, CAUSES)}, expected at least ${FEWEST_CAUSE_MODULES}`);
-  const couplings = modules.flatMap((file) => causeCouplings(file, readFileSync(file, "utf8")));
+  const couplings = modules.flatMap((file) => causeCouplings({ file, source: readFileSync(file, "utf8") }));
   assert.deepEqual(couplings, []);
 });
 
 test("CONTROL (both directions): a sibling import, an entry import and a re-export from a sibling are each named, and base-module, package and type-only-from-base imports are not", () => {
   const file = join(CAUSES, "pr-checks.ts");
-  const coupled = (source: string) => causeCouplings(file, source);
+  const coupled = (source: string) => causeCouplings({ file, source });
   assert.equal(coupled(`import { x } from "./rows-offer.ts";`).length, 1, "a sibling cause module");
   assert.equal(coupled(`export { y } from "./pr-reviews.ts";`).length, 1, "a re-export is an import");
   assert.equal(coupled(`import type { T } from "./rows-offer.ts";`).length, 1, "a type import couples the files as much as a value one");

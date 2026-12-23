@@ -27,35 +27,53 @@ const REPO = HOME_CHECKOUT;
 
 test("no two recorded entries share an identity or an order", () => {
   for (const [kind, identity] of [["gates", "command"], ["achievements", "issue"]] as const) {
-    const dir = path.join(REPO, "docs/board/reported", kind);
-    if (!existsSync(dir)) continue;
-    const entries = readdirSync(dir).filter((f) => f.endsWith(".json"))
-      .map((f) => ({ file: f, body: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }));
-
-    const byIdentity = new Map<string, string[]>();
-    const byOrder = new Map<number, string[]>();
-    for (const { file, body } of entries) {
-      const id = String(body[identity]);
-      byIdentity.set(id, [...(byIdentity.get(id) ?? []), file]);
-      byOrder.set(body.order, [...(byOrder.get(body.order) ?? []), file]);
-      assert.ok(typeof body.order === "number",
-        `${kind}/${file} has no numeric order. An entry with no place in the sequence is appended `
-        + "silently, and the document renders in that order — so it would move what the board reads "
-        + "without anybody choosing to");
-    }
-    for (const [id, files] of byIdentity) {
-      assert.equal(files.length, 1,
-        `${kind}: ${files.length} files carry ${identity} ${JSON.stringify(id)} — ${files.join(", ")}. `
-        + "Editing an identity writes a new file and leaves the old one, and BOTH are read, so the "
-        + "document would quote the same measurement twice. Delete the stale file.");
-    }
-    for (const [order, files] of byOrder) {
-      assert.equal(files.length, 1,
-        `${kind}: ${files.length} files share order ${order} — ${files.join(", ")}. The tie-break `
-        + "between them is the filename, which is not a decision anybody made about what the board reads.");
-    }
+    assertUniqueEntries(kind, identity);
   }
 });
+
+function assertUniqueEntries(kind: string, identity: string) {
+  const dir = path.join(REPO, "docs/board/reported", kind);
+  if (!existsSync(dir)) return;
+  const { byIdentity, byOrder } = indexEntries(kind, identity, readEntries(dir));
+  for (const [id, files] of byIdentity) {
+    assert.equal(files.length, 1,
+      `${kind}: ${files.length} files carry ${identity} ${JSON.stringify(id)} — ${files.join(", ")}. `
+      + "Editing an identity writes a new file and leaves the old one, and BOTH are read, so the "
+      + "document would quote the same measurement twice. Delete the stale file.");
+  }
+  for (const [order, files] of byOrder) {
+    assert.equal(files.length, 1,
+      `${kind}: ${files.length} files share order ${order} — ${files.join(", ")}. The tie-break `
+      + "between them is the filename, which is not a decision anybody made about what the board reads.");
+  }
+}
+
+function readEntries(dir: string) {
+  return readdirSync(dir).filter((f) => f.endsWith(".json"))
+    .map((f) => ({ file: f, body: JSON.parse(readFileSync(path.join(dir, f), "utf8")) }));
+}
+
+function indexEntries(kind: string, identity: string, entries: ReturnType<typeof readEntries>) {
+  const byIdentity = new Map<string, string[]>();
+  const byOrder = new Map<number, string[]>();
+  for (const { file, body } of entries) {
+    addToIndex(byIdentity, String(body[identity]), file);
+    addOrderedEntry(byOrder, body.order, { kind, file });
+  }
+  return { byIdentity, byOrder };
+}
+
+function addOrderedEntry(byOrder: Map<number, string[]>, order: number, { kind, file }: { kind: string; file: string }) {
+  addToIndex(byOrder, order, file);
+  assert.ok(typeof order === "number",
+    `${kind}/${file} has no numeric order. An entry with no place in the sequence is appended `
+    + "silently, and the document renders in that order — so it would move what the board reads "
+    + "without anybody choosing to");
+}
+
+function addToIndex<Key>(index: Map<Key, string[]>, key: Key, file: string) {
+  index.set(key, [...(index.get(key) ?? []), file]);
+}
 
 test("every entry directory on disk is named in REPORTED_KINDS", async () => {
   const { REPORTED_KINDS, reported } = await import("../board-data.ts");

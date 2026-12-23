@@ -23,17 +23,6 @@ const DECLARATION = {
 };
 const PRODUCT_REGIONS = productRegionsOf(DECLARATION);
 
-/**
- * A Ready row whose Region is the given entries, one per line in a fence.
- * It carries the Acceptance and Open-check sections the claim demands, or `partitionUnclaimed` shelves the row as a template defect.
- * @param number the row's number
- * @param region the Region entries, one per line; none makes a Region section naming no path
- */
-function ready(number: number, ...region: string[]) {
-  const regionSection = region.length === 0 ? "## Region\n\nNo file.\n" : `## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n`;
-  const body = `${regionSection}\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n`;
-  return { number, title: `row ${number}`, labels: [{ name: "ready" }], body };
-}
 const PRODUCT = ready(30, "packages/judge/src/score.ts");
 const ORG = ready(20, "packages/guards/src/rule.ts");
 
@@ -107,33 +96,67 @@ test("a gate not given the starts or the declaration offers as it always did", (
 test("recording starts: a worker's in-progress row once, never a seat's, and only the last ten kept", () => {
   const stateDir = mkdtempSync(join(tmpdir(), "product-share-"));
   try {
-    const claimed = (n: number, session: string, region: string) => ({ ...ready(n, region), labels: [{ name: "in-progress" }, { name: `session:${session}` }] });
-    const open = [claimed(1, "worker-1", "packages/judge/a.ts"), claimed(2, "worker-2", "packages/guards/a.ts"), claimed(3, "ceo", "packages/judge/b.ts"), ready(4, "packages/judge/c.ts"), { ...ready(5, "packages/judge/d.ts"), labels: [{ name: "session:worker-5" }] }];
-    const log = () => undefined;
-    const first = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 1000, log });
-    assert.deepEqual(first.map((s: { row: string; kind: string }) => [s.row, s.kind]), [["1", "product"], ["2", "org"]], "ceo holds a row and starts nothing; an unclaimed row is not a start, even one still carrying a worker label");
-    const again = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 2000, log });
-    assert.deepEqual(again, first, "a row already recorded is not a second start, and keeps its first time");
-    const many = Array.from({ length: 12 }, (_, i) => claimed(10 + i, `worker-${10 + i}`, "packages/cli/a.ts"));
-    const last = recordEngineerStarts([...open, ...many], { stateDir, declaration: DECLARATION, now: 3000, log });
-    assert.equal(last.length, PRODUCT_SHARE_WINDOW);
-    assert.equal(Object.keys(JSON.parse(readFileSync(join(stateDir, ENGINEER_STARTS_FILE), "utf8"))).length, PRODUCT_SHARE_WINDOW, "and what is kept on disk is the same ten");
+    const open = assertFirstStartsRecorded(stateDir);
+    assertLastTenKept(stateDir, open);
   } finally {
     rmSync(stateDir, { recursive: true, force: true });
   }
 });
 
+function assertFirstStartsRecorded(stateDir: string) {
+  const open = openStartRows();
+  const log = () => undefined;
+  const first = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 1000, log });
+  assert.deepEqual(first.map((s: { row: string; kind: string }) => [s.row, s.kind]), [["1", "product"], ["2", "org"]], "ceo holds a row and starts nothing; an unclaimed row is not a start, even one still carrying a worker label");
+  const again = recordEngineerStarts(open, { stateDir, declaration: DECLARATION, now: 2000, log });
+  assert.deepEqual(again, first, "a row already recorded is not a second start, and keeps its first time");
+  return open;
+}
+
+function openStartRows() {
+  return [claimedRow(1, "worker-1", "packages/judge/a.ts"), claimedRow(2, "worker-2", "packages/guards/a.ts"), claimedRow(3, "ceo", "packages/judge/b.ts"),
+    ready(4, "packages/judge/c.ts"), { ...ready(5, "packages/judge/d.ts"), labels: [{ name: "session:worker-5" }] }];
+}
+
+function assertLastTenKept(stateDir: string, open: ReturnType<typeof openStartRows>) {
+  const log = () => undefined;
+  const many = Array.from({ length: 12 }, (_, i) => claimedRow(10 + i, `worker-${10 + i}`, "packages/cli/a.ts"));
+  const last = recordEngineerStarts([...open, ...many], { stateDir, declaration: DECLARATION, now: 3000, log });
+  assert.equal(last.length, PRODUCT_SHARE_WINDOW);
+  assert.equal(Object.keys(JSON.parse(readFileSync(join(stateDir, ENGINEER_STARTS_FILE), "utf8"))).length, PRODUCT_SHARE_WINDOW, "and what is kept on disk is the same ten");
+}
+
+function claimedRow(number: number, session: string, region: string) {
+  return { ...ready(number, region), labels: [{ name: "in-progress" }, { name: `session:${session}` }] };
+}
+
 test("recording starts never throws: an unwritable directory says so and reads as no history", () => {
   const dir = mkdtempSync(join(tmpdir(), "product-share-"));
   try {
-    writeFileSync(join(dir, "not-a-directory"), "");
-    const lines: string[] = [];
-    const claimed = { ...ready(1, "packages/judge/a.ts"), labels: [{ name: "in-progress" }, { name: "session:worker-1" }] };
-    const read = recordEngineerStarts([claimed], { stateDir: join(dir, "not-a-directory"), declaration: DECLARATION, now: 1, log: (line: string) => lines.push(line) });
-    assert.deepEqual(read, []);
-    assert.equal(lines.length, 1);
-    assert.match(lines[0], /^engineer-starts: could not run/);
+    assertUnwritableReadsAsNoHistory(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertUnwritableReadsAsNoHistory(dir: string) {
+  writeFileSync(join(dir, "not-a-directory"), "");
+  const lines: string[] = [];
+  const claimed = { ...ready(1, "packages/judge/a.ts"), labels: [{ name: "in-progress" }, { name: "session:worker-1" }] };
+  const read = recordEngineerStarts([claimed], { stateDir: join(dir, "not-a-directory"), declaration: DECLARATION, now: 1, log: (line: string) => lines.push(line) });
+  assert.deepEqual(read, []);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^engineer-starts: could not run/);
+}
+
+/**
+ * A Ready row whose Region is the given entries, one per line in a fence.
+ * It carries the Acceptance and Open-check sections the claim demands, or `partitionUnclaimed` shelves the row as a template defect.
+ * @param number the row's number
+ * @param region the Region entries, one per line; none makes a Region section naming no path
+ */
+function ready(number: number, ...region: string[]) {
+  const regionSection = region.length === 0 ? "## Region\n\nNo file.\n" : `## Region\n\n\`\`\`\n${region.join("\n")}\n\`\`\`\n`;
+  const body = `${regionSection}\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n`;
+  return { number, title: `row ${number}`, labels: [{ name: "ready" }], body };
+}

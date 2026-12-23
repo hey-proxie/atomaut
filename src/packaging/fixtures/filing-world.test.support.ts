@@ -21,9 +21,11 @@ export const noProgram = (_cmd: string, args: string[]): string => { throw new E
 export function seedFiledRow(world: FakeRowsWorld, body: string): void {
   const filed = fakeRow(world, 900, { body });
   world.rows.set(900, filed);
-  for (const repo of TRACKERS) {
-    world.filing.milestones.set(repo, [{ title: "CI reset" }]);
-    world.filing.rowMilestones.set(`${repo}#900`, "CI reset");
-    world.foreignRows.set(`${repo}#900`, filed);
-  }
+  for (const repo of TRACKERS) seedTracker(world, repo, filed);
+}
+
+function seedTracker(world: FakeRowsWorld, repo: string, filed: ReturnType<typeof fakeRow>): void {
+  world.filing.milestones.set(repo, [{ title: "CI reset" }]);
+  world.filing.rowMilestones.set(`${repo}#900`, "CI reset");
+  world.foreignRows.set(`${repo}#900`, filed);
 }

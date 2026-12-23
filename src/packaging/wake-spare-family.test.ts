@@ -39,8 +39,10 @@ const noSettle = () => {};
  * A transcript root that holds nothing: a per-row instance's order reads its own transcripts to decide `/compact`, and the default root is the host's real `~/.claude/projects`, so the verdict would depend on who has been working on the host.
  */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
-  settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+const deliver: typeof settlingDeliver = (...args) => {
+  const [orders, agents, roster, deps] = args;
+  return settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+};
 
 const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
@@ -163,34 +165,46 @@ test("#2403 ACCEPTANCE (2): the family predicate accepts every number from 4 and
   assert.equal(file.live.filter((e) => e.family !== undefined).length, SPARE_FAMILIES.length);
 });
 
+const armed = (label: string) => {
+  const pull = armRowFor(label);
+  const errors: string[] = [];
+  const restore = captureConsoleErrors(errors);
+  try {
+    const { refused } = labelArmedPr({ number: "9001", repo: "org/repo", prBody: "Closes #2403\n" });
+    return { refused, edited: pull.labels.includes(label), errors };
+  } finally {
+    restore();
+    forgetActivation();
+  }
+};
+
+function armRowFor(label: string) {
+  const host = createFakeCodeHost();
+  const { rowsWorld: world } = host;
+  world.repo = "org/repo";
+  world.rows.set(2403, fakeRow(world, 2403, { labels: [label] }));
+  const pull = fakePull(world, 9001);
+  substituteCodeHost(host);
+  return pull;
+}
+
+function captureConsoleErrors(errors: string[]): () => void {
+  const original = console.error;
+  console.error = (line: string) => { errors.push(String(line)); };
+  return () => { console.error = original; };
+}
+
+function assertArmingRefused(got: ReturnType<typeof armed>, name: string): void {
+  assert.deepEqual([got.refused, got.edited], [true, false], `${name} is refused and nothing is applied`);
+  assert.match(got.errors.join("\n"), /every worker-<n> for n from 4/, "and the refusal names the family it would have accepted");
+}
+
 test("#2403 ACCEPTANCE (2), reader 1 -- arm-pr's live check: `session:worker-<n>` arms the PR, `session:worker-3` does not", () => {
-  const armed = (label: string) => {
-    const host = createFakeCodeHost();
-    const { rowsWorld: world } = host;
-    world.repo = "org/repo";
-    world.rows.set(2403, fakeRow(world, 2403, { labels: [label] }));
-    const pull = fakePull(world, 9001);
-    substituteCodeHost(host);
-    const errors: string[] = [];
-    const original = console.error;
-    console.error = (line: string) => { errors.push(String(line)); };
-    try {
-      const { refused } = labelArmedPr({ number: "9001", repo: "org/repo", prBody: "Closes #2403\n" });
-      return { refused, edited: pull.labels.includes(label), errors };
-    } finally {
-      console.error = original;
-      forgetActivation();
-    }
-  };
   for (const name of ["worker-4", "worker-9", "worker-11"]) {
     const got = armed(`session:${name}`);
     assert.deepEqual([got.refused, got.edited], [false, true], `${name} labels the PR`);
   }
-  for (const name of ["worker-3", "worker-09"]) {
-    const got = armed(`session:${name}`);
-    assert.deepEqual([got.refused, got.edited], [true, false], `${name} is refused and nothing is applied`);
-    assert.match(got.errors.join("\n"), /every worker-<n> for n from 4/, "and the refusal names the family it would have accepted");
-  }
+  for (const name of ["worker-3", "worker-09"]) assertArmingRefused(armed(`session:${name}`), name);
 });
 
 test("#2403 ACCEPTANCE (2), reader 2 -- the unknown-label check", () => {
@@ -252,6 +266,25 @@ test("#2403: `row-claim` creates `session:worker-<n>` before adding it, so the f
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
 const HOUR = 3_600_000;
 
+function assertFamilyEndsLikeFour(dir: string): void {
+  const fourCycle = endedCycle("worker-4", join(dir, "four"));
+  const elevenCycle = endedCycle("worker-11", join(dir, "eleven"));
+  assert.equal(fourCycle.closed.length, 1);
+  assert.equal(elevenCycle.closed.length, 1, "the family member's workspace is closed");
+  assert.deepEqual(elevenCycle.got.ended.map((c) => c.role), ["worker-11"]);
+}
+
+function assertLedgersAlike(four: string, eleven: string): void {
+  const [lineFour] = readSpareCycles(four);
+  const [lineEleven] = readSpareCycles(eleven);
+  assert.deepEqual(Object.keys(lineEleven).sort(), Object.keys(lineFour).sort(), "the same fields");
+  assert.deepEqual(JSON.parse(JSON.stringify(lineEleven).replaceAll("worker-11", "worker-4")), lineFour,
+    "and the same values apart from the address, which the `why` names too");
+  assert.deepEqual(consecutiveClean(readSpareCycles(eleven)), { run: 1, empty: false });
+  assert.deepEqual(consecutiveClean([...readSpareCycles(four), ...readSpareCycles(eleven)]),
+    { run: 2, empty: false }, "#1950's count continues across the family");
+}
+
 /**
  * One instance that finished its row, ended the way `wake-spare-teardown.test.ts` ends `worker-4`.
  * @param label the address the instance holds
@@ -280,22 +313,8 @@ function endedCycle(label: string, ledger: string) {
 test("#2403 ACCEPTANCE (3): `endFinishedSpares` ends worker-11 as it ends worker-4, and both ledger lines read back alike", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-family-"));
   try {
-    const four = join(dir, "four");
-    const eleven = join(dir, "eleven");
-    const fourCycle = endedCycle("worker-4", four);
-    const elevenCycle = endedCycle("worker-11", eleven);
-    assert.equal(fourCycle.closed.length, 1);
-    assert.equal(elevenCycle.closed.length, 1, "the family member's workspace is closed");
-    assert.deepEqual(elevenCycle.got.ended.map((c) => c.role), ["worker-11"]);
-
-    const [lineFour] = readSpareCycles(four);
-    const [lineEleven] = readSpareCycles(eleven);
-    assert.deepEqual(Object.keys(lineEleven).sort(), Object.keys(lineFour).sort(), "the same fields");
-    assert.deepEqual(JSON.parse(JSON.stringify(lineEleven).replaceAll("worker-11", "worker-4")), lineFour,
-      "and the same values apart from the address, which the `why` names too");
-    assert.deepEqual(consecutiveClean(readSpareCycles(eleven)), { run: 1, empty: false });
-    assert.deepEqual(consecutiveClean([...readSpareCycles(four), ...readSpareCycles(eleven)]),
-      { run: 2, empty: false }, "#1950's count continues across the family");
+    assertFamilyEndsLikeFour(dir);
+    assertLedgersAlike(join(dir, "four"), join(dir, "eleven"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -320,16 +339,26 @@ test("#2403 (3) POSITIVE CONTROL: a standing engineer and a number below the fam
  */
 function compactsFromHostTranscript(deliverTo: (run: (args: string[]) => string) => unknown): boolean {
   const home = overThresholdHome();
+  const realHome = swapHome(home);
+  const calls = callsDuringDelivery(deliverTo, home, realHome);
+  return calls.some((call) => call.includes("/compact"));
+}
+
+function swapHome(home: string): string | undefined {
   const realHome = process.env.HOME;
   process.env.HOME = home;
+  return realHome;
+}
+
+function callsDuringDelivery(deliverTo: (run: (args: string[]) => string) => unknown, home: string, realHome: string | undefined): string[] {
   const calls: string[] = [];
   try {
     deliverTo((args) => { calls.push(args.join(" ")); return "{}"; });
+    return calls;
   } finally {
     process.env.HOME = realHome;
     rmSync(home, { recursive: true, force: true });
   }
-  return calls.some((call) => call.includes("/compact"));
 }
 
 /** A transcript under `$HOME/.claude/projects` that says `worker-2403`'s last turn read more than the compact threshold. */

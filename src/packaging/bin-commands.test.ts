@@ -120,15 +120,19 @@ for (const [what, argv, pattern] of [
   test(`(c) ${what} REFUSES and lists the commands, in a directory that holds no project`, () => {
     const scratch = mkdtempSync(join(tmpdir(), "bin-commands-"));
     try {
-      const run = spawnSync(process.execPath, [BIN, ...argv], { cwd: scratch, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
-      assert.equal(run.status, REFUSED, run.stderr);
-      assert.match(run.stderr, pattern);
-      for (const command of ["row-file", "pr:open", "board:settle"]) assert.ok(run.stderr.includes(`  ${command}\n`), `${command} is not listed:\n${run.stderr}`);
-      assert.equal(run.stdout, "", "a refusal ran something");
+      assertRefusesAndListsCommands(scratch, argv, pattern);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+}
+
+function assertRefusesAndListsCommands(cwd: string, argv: readonly string[], pattern: RegExp) {
+  const run = spawnSync(process.execPath, [BIN, ...argv], { cwd, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
+  assert.equal(run.status, REFUSED, run.stderr);
+  assert.match(run.stderr, pattern);
+  for (const command of ["row-file", "pr:open", "board:settle"]) assert.ok(run.stderr.includes(`  ${command}\n`), `${command} is not listed:\n${run.stderr}`);
+  assert.equal(run.stdout, "", "a refusal ran something");
 }
 
 /**

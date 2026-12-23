@@ -24,6 +24,15 @@ const order = (session: string) => ({ session, cause: "changes-requested", cause
 /** Real `~/.claude/projects` is a shared host's live state, so this fixed path keeps every test below it off the real transcripts. */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2546-no-transcripts");
 
+function withTranscriptRoot(label: string, cacheRead: number | undefined, check: (dir: string) => void): void {
+  const dir = cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor(label, cacheRead);
+  try {
+    check(dir);
+  } finally {
+    if (cacheRead !== undefined) rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /**
  * One transcript file naming `label`, whose last turn read `cacheRead` tokens.
  * @param label the org label the transcript names
@@ -63,17 +72,14 @@ testEach("#2546 (2) THROUGH deliver: /clear, wait, sleep(CLEAR_SETTLE_MS), and o
     between: "the settle sits BETWEEN the wait and the order, exactly as it does for /clear",
     notAgain: /^prompt:(?!\/compact)/ },
 ], (scenario) => {
-  const dir = scenario.cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor(scenario.label, scenario.cacheRead);
-  try {
+  withTranscriptRoot(scenario.label, scenario.cacheRead, (dir) => {
     const recording = recorder();
     const got = deliver([order(scenario.label)], agents([scenario.label]), ROSTER, { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
     assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
     assert.equal(recording.log.length, 4, `exactly four events, in order: ${JSON.stringify(recording.log)}`);
     assert.deepEqual(recording.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`], scenario.between);
     assert.match(recording.log[3], scenario.notAgain, `the order is the last thing typed, and it is not another ${scenario.command}`);
-  } finally {
-    if (scenario.cacheRead !== undefined) rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 testEach("#2546 (2) the same seam reaches deliverHandoffs and clearThenPrompt, each waiting exactly CLEAR_SETTLE_MS once", [
@@ -81,24 +87,19 @@ testEach("#2546 (2) the same seam reaches deliverHandoffs and clearThenPrompt, e
   { name: "#2688 /compact for an over-threshold instance", handoffLabel: "worker-11", directLabel: "reviewer-2546", command: "/compact",
     cacheRead: COMPACT_THRESHOLD_TOKENS + 1 },
 ], (scenario) => {
-  const handoffDir = scenario.cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor(scenario.handoffLabel, scenario.cacheRead);
-  const directDir = scenario.cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor(scenario.directLabel, scenario.cacheRead);
-  try {
-    const handed = recorder();
-    const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }],
-      agents([scenario.handoffLabel]), ROSTER, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDir });
-    assert.deepEqual(out.refused, [], `delivered: ${JSON.stringify(out)}`);
-    assert.deepEqual(handed.log.filter((e) => e.startsWith("sleep")), [`sleep:${CLEAR_SETTLE_MS}`]);
+  withTranscriptRoot(scenario.handoffLabel, scenario.cacheRead, (handoffDir) => {
+    withTranscriptRoot(scenario.directLabel, scenario.cacheRead, (directDir) => {
+      const handed = recorder();
+      const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }],
+        agents([scenario.handoffLabel]), ROSTER, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDir });
+      assert.deepEqual(out.refused, [], `delivered: ${JSON.stringify(out)}`);
+      assert.deepEqual(handed.log.filter((e) => e.startsWith("sleep")), [`sleep:${CLEAR_SETTLE_MS}`]);
 
-    const direct = recorder();
-    assert.equal(clearThenPrompt(direct.run, scenario.directLabel, ORDER_TEXT, { sleep: direct.sleep, contextRoot: directDir }), null);
-    assert.deepEqual(direct.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`]);
-  } finally {
-    if (scenario.cacheRead !== undefined) {
-      rmSync(handoffDir, { recursive: true, force: true });
-      rmSync(directDir, { recursive: true, force: true });
-    }
-  }
+      const direct = recorder();
+      assert.equal(clearThenPrompt(direct.run, scenario.directLabel, ORDER_TEXT, { sleep: direct.sleep, contextRoot: directDir }), null);
+      assert.deepEqual(direct.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`]);
+    });
+  });
 });
 
 testEach("#2546 (2) CONTROL: a per-row instance is not cleared, so it does not settle either", [
@@ -107,24 +108,20 @@ testEach("#2546 (2) CONTROL: a per-row instance is not cleared, so it does not s
   { name: "#2688 an instance below the threshold", cacheRead: COMPACT_THRESHOLD_TOKENS,
     msg: "AT the threshold is not OVER it, so nothing is sent and nothing settles" },
 ], (scenario) => {
-  const dir = scenario.cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor("reviewer-2546", scenario.cacheRead);
-  try {
+  withTranscriptRoot("reviewer-2546", scenario.cacheRead, (dir) => {
     const recording = recorder();
     deliver([order("reviewer-2546")], agents(["reviewer-2546"]), ROSTER,
       { run: recording.run, sleep: recording.sleep, record: () => {}, contextRoot: dir });
     assert.deepEqual(recording.log.filter((e) => e.startsWith("sleep") || e === "wait"), [], scenario.msg);
     assert.equal(recording.log.length, 1, "one event: the order itself");
-  } finally {
-    if (scenario.cacheRead !== undefined) rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 testEach("#2546 (3) THE DEFAULT IS REAL: deliver with no sleep dependency waits at least CLEAR_SETTLE_MS (five seconds, on purpose)", [
   { name: "/clear", label: "ceo", cacheRead: undefined },
   { name: "#2688 /compact for an over-threshold instance", label: "reviewer-2546", cacheRead: COMPACT_THRESHOLD_TOKENS + 1 },
 ], (scenario) => {
-  const dir = scenario.cacheRead === undefined ? NO_TRANSCRIPTS : transcriptRootFor(scenario.label, scenario.cacheRead);
-  try {
+  withTranscriptRoot(scenario.label, scenario.cacheRead, (dir) => {
     const recording = recorder();
     const started = process.hrtime.bigint();
     const got = deliver([order(scenario.label)], agents([scenario.label]), ROSTER, { run: recording.run, record: () => {}, contextRoot: dir });
@@ -132,7 +129,5 @@ testEach("#2546 (3) THE DEFAULT IS REAL: deliver with no sleep dependency waits 
     assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
     assert.ok(elapsedMs >= CLEAR_SETTLE_MS,
       `no sleep injected, so the settle must really wait: ${elapsedMs.toFixed(0)} ms elapsed against ${CLEAR_SETTLE_MS}`);
-  } finally {
-    if (scenario.cacheRead !== undefined) rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });

@@ -80,6 +80,15 @@ type Shape = { name: string; boundMs: number; reason: string; kind: "pr" | "row"
 const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", status: "done" }];
 const listing = (worker: string, status: string) => [...STANDING, { label: worker, status }];
 const NOTHING_DONE = (claimedAt: number): Moves => ({ claimedAt, comment: null, commit: null, push: null, openPrs: [], mergedAt: null });
+function assertUnreadListingReadsUnknown(what: string, agents: HoldersIn["agents"]): void {
+  const at = 100 * MINUTE_MS;
+  const held = { ...heldRow(3495, at), holders: { ...heldRow(3495, at).holders, agents } };
+  const reading = rowReading(held);
+  assert.deepEqual(reading, { reason: "claimed", raised: 0, unread: ["the herdr listing"] }, what);
+  const facts = overdueFacts({ prsRead: [], openRowsRead: held.rows, claimedComments: held.comments, required: REQUIRED, now: NOW, holders: { ...held.holders, now: NOW } as never });
+  assert.equal(overdueReading({ now: NOW, ...facts }).status, "unknown", `${what}: unknown`);
+}
+
 /**
  * A claimed row of `number`, held by `worker-<number>`, claimed `age` ago, its `status` in herdr and its `moves` over the untouched ones.
  * @param number the row's issue number
@@ -210,18 +219,19 @@ test("CONTROL: a `Not-before` still in the FUTURE with the worker idle is a wait
 
 test("CONTROL: a REFUSED or PARTIAL herdr listing is reported UNREAD and names nothing -- the reading is unknown, never clear and never a trip", () => {
   const at = 100 * MINUTE_MS;
-  for (const [what, agents] of [["refused", null], ["partial (no standing pane)", [{ label: "worker-3495", status: "idle" }]]] as const) {
-    const held = { ...heldRow(3495, at), holders: { ...heldRow(3495, at).holders, agents: agents as HoldersIn["agents"] } };
-    const reading = rowReading(held);
-    assert.deepEqual(reading, { reason: "claimed", raised: 0, unread: ["the herdr listing"] }, what);
-    const facts = overdueFacts({ prsRead: [], openRowsRead: held.rows, claimedComments: held.comments, required: REQUIRED, now: NOW, holders: { ...held.holders, now: NOW } as never });
-    assert.equal(overdueReading({ now: NOW, ...facts }).status, "unknown", `${what}: unknown`);
-  }
+  for (const [what, agents] of [["refused", null], ["partial (no standing pane)", [{ label: "worker-3495", status: "idle" }]]] as const) assertUnreadListingReadsUnknown(what, agents as HoldersIn["agents"]);
   const idle = heldRow(3495, at);
   const facts = overdueFacts({ prsRead: [], openRowsRead: idle.rows, claimedComments: idle.comments, required: REQUIRED, now: NOW, holders: { ...idle.holders, now: NOW } as never });
   assert.equal(overdueReading({ now: NOW, ...facts }).status, "tripped", "POSITIVE CONTROL: the same row with a whole listing is read, and is raised at the idle bound");
   assert.equal(rowReading(idle).reason, IDLE_CLAIM_REASON.NEVER_STARTED);
 });
+
+function assertOverdueAtPrBound(reason: string, pr: Record<string, unknown>): void {
+  const full = { ...pr, number: 100, createdAt: iso(NOW - PR_BOUND_MS), comments: [] };
+  assert.equal(stallReasonOf(full, REQUIRED, NOW), reason, `the fixture for ${reason} is really ${reason}`);
+  assert.equal(clock({ prs: [full] }).orders.length, 1, `${reason} is overdue at the bound -- the two states the old net exempted included`);
+  assert.deepEqual(clock({ prs: [{ ...full, createdAt: iso(NOW - PR_BOUND_MS + 1) }] }).orders, [], `${reason} is not overdue a millisecond under`);
+}
 
 test("A claim-stall tick that read NO claim is reported unread, and a caller that passes no holders is silent (the rows are `claimed`/`held` only)", () => {
   const held = heldRow(3495, 100 * MINUTE_MS);
@@ -354,12 +364,7 @@ test("NO STATE EXEMPTS: every reason the classifier can give has a PR that is ov
     [STALL_REASON.HELD_ON_PURPOSE]: { ...base, labels: label("hold:ceo") },
   };
   assert.deepEqual(Object.keys(byReason).sort(), Object.values(STALL_REASON).sort(), "a reason added to the classifier has no case here until one is written");
-  for (const [reason, pr] of Object.entries(byReason)) {
-    const full = { ...pr, number: 100, createdAt: iso(NOW - PR_BOUND_MS), comments: [] };
-    assert.equal(stallReasonOf(full, REQUIRED, NOW), reason, `the fixture for ${reason} is really ${reason}`);
-    assert.equal(clock({ prs: [full] }).orders.length, 1, `${reason} is overdue at the bound -- the two states the old net exempted included`);
-    assert.deepEqual(clock({ prs: [{ ...full, createdAt: iso(NOW - PR_BOUND_MS + 1) }] }).orders, [], `${reason} is not overdue a millisecond under`);
-  }
+  for (const [reason, pr] of Object.entries(byReason)) assertOverdueAtPrBound(reason, pr);
 });
 
 test("a row's clock runs from its NEWEST claim record, a release is no claim, and a claimed row with no record has no age", () => {
@@ -416,26 +421,38 @@ test("a row and a PR are judged against THEIR OWN bound: a row at 100 minutes is
   assert.equal(clock(SHAPES[0].at(ROW_BOUND_MS)).orders.length, 1, "135 min is far over the PR bound");
 });
 
+function assertHeldPrRaisedToCeo(dir: string): void {
+  const ran = runGateOnHeldPr(dir);
+  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
+  const offered = orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE);
+  assert.equal(offered.length, 1, ran.stderr);
+  assert.match(offered[0].prompt, /#149 \(PR, held-on-purpose, open 3 h, owner worker-149\)/);
+  const calls = readFileSync(join(dir, "calls.log"), "utf8").split("\n").filter(Boolean);
+  assert.equal(calls.some((c) => c.startsWith("api repos/") && c.includes("/commits/")), false, "the clock needs no head-commit read");
+}
+
+function runGateOnHeldPr(dir: string) {
+  const now = Date.now();
+  const pr = { ...base, number: 149, labels: label("session:worker-149", "hold:ceo"), createdAt: iso(now - 3 * 60 * MINUTE_MS), headRefName: "agent/x-149",
+    comments: [{ createdAt: iso(now - MINUTE_MS), author: BOT }], author: BOT };
+  stubHostCommands(dir, pr);
+  return spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
+}
+
+function stubHostCommands(dir: string, pr: Record<string, unknown>): void {
+  writeFileSync(join(dir, "pr.json"), JSON.stringify([pr]));
+  writeFileSync(join(dir, "calls.log"), "");
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${dir}/calls.log"\ncase "$*" in\n  "pr list --state open"*) cat "${dir}/pr.json" ;;\n`
+    + `  "pr list"*|"issue list"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n`);
+  writeFileSync(join(dir, "journalctl"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(dir, "gh"), STUB_MODE);
+  chmodSync(join(dir, "journalctl"), STUB_MODE);
+}
+
 test("THE GATE AS A PROCESS raises #149's shape -- a HELD PR with a fresh comment -- to ceo from a stub `gh`, and makes NO call to read a head commit", () => {
   const dir = mkdtempSync(join(tmpdir(), "outcome-clock-gate-"));
   try {
-    const now = Date.now();
-    const pr = { ...base, number: 149, labels: label("session:worker-149", "hold:ceo"), createdAt: iso(now - 3 * 60 * MINUTE_MS), headRefName: "agent/x-149",
-      comments: [{ createdAt: iso(now - MINUTE_MS), author: BOT }], author: BOT };
-    writeFileSync(join(dir, "pr.json"), JSON.stringify([pr]));
-    writeFileSync(join(dir, "calls.log"), "");
-    writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> "${dir}/calls.log"\ncase "$*" in\n  "pr list --state open"*) cat "${dir}/pr.json" ;;\n`
-      + `  "pr list"*|"issue list"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n`);
-    writeFileSync(join(dir, "journalctl"), "#!/bin/sh\nexit 1\n");
-    chmodSync(join(dir, "gh"), STUB_MODE);
-    chmodSync(join(dir, "journalctl"), STUB_MODE);
-    const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
-    const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
-    const offered = orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE);
-    assert.equal(offered.length, 1, ran.stderr);
-    assert.match(offered[0].prompt, /#149 \(PR, held-on-purpose, open 3 h, owner worker-149\)/);
-    const calls = readFileSync(join(dir, "calls.log"), "utf8").split("\n").filter(Boolean);
-    assert.equal(calls.some((c) => c.startsWith("api repos/") && c.includes("/commits/")), false, "the clock needs no head-commit read");
+    assertHeldPrRaisedToCeo(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

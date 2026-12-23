@@ -31,7 +31,16 @@ const bothFields = [
   { name: "Refutation", extract: extractRefutationSection },
 ];
 
-for (const { name, extract } of bothFields) {
+type BothField = (typeof bothFields)[number];
+
+function testHeadingForms(field: BothField) {
+  testRealHeadingFixture(field);
+  testBareTitleAndColonForm(field);
+  testUntitledAndDashlessHeadings(field);
+  testNoneOptOuts(field);
+}
+
+function testRealHeadingFixture({ name, extract }: BothField) {
   test(`extractSection(${name}): THE #500 REAL FIXTURE -- a heading title with no colon is NEVER a command`, () => {
     const body = [
       `## ${name} — old read vs new, on the live queue`,
@@ -43,7 +52,9 @@ for (const { name, extract } of bothFields) {
     assert.deepEqual(extract(body),
       { kind: "commands", commands: ["node packages/agent-org/src/merge-guard.ts --armed-check=<a green-and-behind branch>"] });
   });
+}
 
+function testBareTitleAndColonForm({ name, extract }: BothField) {
   test(`extractSection(${name}): THE MEASUREMENT -- a title-only heading with NOTHING below is MISSING, never the title`, () => {
     const body = `## ${name} — old read vs new, on the live queue`;
     assert.deepEqual(extract(body), { kind: "missing" });
@@ -52,7 +63,9 @@ for (const { name, extract } of bothFields) {
   test(`extractSection(${name}): the COLON form still works -- "## ${name}: npm test" -> commands ["npm test"]`, () => {
     assert.deepEqual(extract(`## ${name}: npm test`), { kind: "commands", commands: ["npm test"] });
   });
+}
 
+function testUntitledAndDashlessHeadings({ name, extract }: BothField) {
   test(`extractSection(${name}): a bare heading with no title at all is unchanged (#419)`, () => {
     const body = `## ${name}\n\nnpm test\n`;
     assert.deepEqual(extract(body), { kind: "commands", commands: ["npm test"] });
@@ -62,7 +75,9 @@ for (const { name, extract } of bothFields) {
     const body = [`## ${name} and how I checked it`, "", "npm test", ""].join("\n");
     assert.deepEqual(extract(body), { kind: "commands", commands: ["npm test"] });
   });
+}
 
+function testNoneOptOuts({ name, extract }: BothField) {
   test(`extractSection(${name}): a colon-form "none" opt-out is unaffected by the heading fix`, () => {
     assert.deepEqual(extract(`## ${name}: none — nothing to run`), { kind: "none", reason: "nothing to run" });
   });
@@ -72,6 +87,8 @@ for (const { name, extract } of bothFields) {
     assert.deepEqual(extract(body), { kind: "commands", commands: ["none — nothing to run"] });
   });
 }
+
+for (const field of bothFields) testHeadingForms(field);
 
 test("MUTATION TARGET: the #500 heading, without the fix, would read its own title as the command", () => {
   const preFixSingleGroupCapture = /^\s*(?:#{1,6}\s+Acceptance:?|(?:\*\*|__)?Acceptance:(?:\*\*|__)?)\s*(.*)$/;

@@ -138,13 +138,17 @@ async function verdictsOfAll(project: string, basenames: readonly string[]): Pro
   const queue = [...basenames];
   const worker = async (): Promise<void> => {
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-      const found = await verdictsOf(project, next);
-      assert.ok(found.size > 0, `${next} produced no verdicts at all: a runner that finds no tests cannot show independence`);
-      for (const [key, verdict] of found) all.set(key, verdict);
+      await addVerdictsOf(project, next, all);
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
   return all;
+}
+
+async function addVerdictsOf(project: string, next: string, all: Map<string, boolean>): Promise<void> {
+  const found = await verdictsOf(project, next);
+  assert.ok(found.size > 0, `${next} produced no verdicts at all: a runner that finds no tests cannot show independence`);
+  for (const [key, verdict] of found) all.set(key, verdict);
 }
 
 /**
@@ -168,27 +172,34 @@ async function verdictsOf(project: string, basename: string): Promise<Map<string
 export function parseTap(file: string, tap: string): Map<string, boolean> {
   const verdicts = new Map<string, boolean>();
   const seen = new Map<string, number>();
-  for (const line of tap.split("\n")) {
-    const match = /^(\s*)(not ok|ok) \d+ - (.*?)(?: # (?:SKIP|TODO).*)?$/.exec(line);
-    if (!match) continue;
-    const [, indent, status, title] = match;
-    const base = `${file} | ${indent.length / 4} | ${title}`;
-    const ordinal = seen.get(base) ?? 0;
-    seen.set(base, ordinal + 1);
-    verdicts.set(`${base} | #${ordinal}`, status === "ok");
-  }
+  for (const line of tap.split("\n")) recordTapLine({ file, line, verdicts, seen });
   return verdicts;
+}
+
+function recordTapLine({ file, line, verdicts, seen }: { file: string; line: string; verdicts: Map<string, boolean>; seen: Map<string, number> }): void {
+  const match = /^(\s*)(not ok|ok) \d+ - (.*?)(?: # (?:SKIP|TODO).*)?$/.exec(line);
+  if (!match) return;
+  const [, indent, status, title] = match;
+  const base = `${file} | ${indent.length / 4} | ${title}`;
+  const ordinal = seen.get(base) ?? 0;
+  seen.set(base, ordinal + 1);
+  verdicts.set(`${base} | #${ordinal}`, status === "ok");
 }
 
 const projects = new Map<string, string>();
 function projectAt(ref: string): string {
   let project = projects.get(ref);
   if (project === undefined) {
-    project = cloneAt(ref);
-    layOutTool(project);
-    writeControl(project);
+    project = cloneAndLayOut(ref);
     projects.set(ref, project);
   }
+  return project;
+}
+
+function cloneAndLayOut(ref: string): string {
+  const project = cloneAt(ref);
+  layOutTool(project);
+  writeControl(project);
   return project;
 }
 

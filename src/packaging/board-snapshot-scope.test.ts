@@ -219,16 +219,15 @@ test("#1275: an issue NOT on the board is recorded as such, and the mutation sti
   assert.deepEqual(JSON.parse(written[0]).notOnBoard, [393]);
 });
 
+function messageThrownBy(run: () => void): string {
+  try { run(); return ""; } catch (error) { return (error as Error).message; }
+}
+
 test("#1275: a token that cannot read the Project is REFUSED, and the close path still classifies it as project-unreadable", () => {
   forgetScopedSnapshots();
   const fake = board([1275], { failure: failedProcess("Command failed: gh api graphql ...", CAPTURED_NO_PROJECT) });
   let ran = false;
-  let message = "";
-  try {
-    withScopedSnapshot(() => { ran = true; }, [1275], contextOf(NO_REQUEST));
-  } catch (error) {
-    message = (error as Error).message;
-  }
+  const message = messageThrownBy(() => withScopedSnapshot(() => { ran = true; }, [1275], contextOf(NO_REQUEST)));
   assert.equal(ran, false, "no snapshot, no mutation (#399)");
   assert.equal(fake.reads(), 1);
   assert.match(message, /NOT_FOUND \(organization\.projectV2\): Could not resolve to a ProjectV2 with the number 999/,

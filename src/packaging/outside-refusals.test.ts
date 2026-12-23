@@ -58,15 +58,17 @@ test("the flag is `outside.refusals`, and only the literal `true` in an object o
   ] as const) assert.equal(outsideRefusalsOn(declared(name, text), quiet), false, `${name} reads off`);
 });
 
+function assertOffSettlesNothing(switchesPath: string, flag: false | undefined): void {
+  const stateDir = fresh();
+  const asked: number[] = [];
+  const result = settleOutsideRefusals([pr(1), pr(2)], base(stateDir, { switchesPath, ...(flag === undefined ? {} : { on: flag }), verdictOf: verdicts({}, asked) }));
+  assert.deepEqual(result.recorded, []);
+  assert.deepEqual(asked, [], "no verdict was asked");
+  assert.equal(existsSync(stateDir), false, "no state directory was made");
+}
+
 test("OFF asks nothing, reads nothing and writes nothing, whatever the pull requests are", () => {
-  for (const [switchesPath, flag] of [[off, undefined], [declared("never-written.json", null), undefined], [on, false]] as const) {
-    const stateDir = fresh();
-    const asked: number[] = [];
-    const result = settleOutsideRefusals([pr(1), pr(2)], base(stateDir, { switchesPath, ...(flag === undefined ? {} : { on: flag }), verdictOf: verdicts({}, asked) }));
-    assert.deepEqual(result.recorded, []);
-    assert.deepEqual(asked, [], "no verdict was asked");
-    assert.equal(existsSync(stateDir), false, "no state directory was made");
-  }
+  for (const [switchesPath, flag] of [[off, undefined], [declared("never-written.json", null), undefined], [on, false]] as const) assertOffSettlesNothing(switchesPath, flag);
 });
 
 

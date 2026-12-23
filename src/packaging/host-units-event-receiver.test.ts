@@ -35,15 +35,17 @@ const noEventsHost = () => hostWith({});
 const listed = (host: ReturnType<typeof hostWith>) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host });
 const shippedText = (host: ReturnType<typeof hostWith>) => shippedUnitText(UNIT, { host, units: UNITS, projectUnitsDir: null }) ?? "";
 
+function assertReceiverNotShipped(name: string, host: ReturnType<typeof hostWith>, withReceiver: string[]) {
+  const without = listed(host);
+  assert.equal(without.includes(UNIT), false, `NEGATIVE CONTROL: a ${name} host is not shipped the unit`);
+  assert.deepEqual(withReceiver.filter((unit) => unit !== UNIT), without, `${name}: the declaration adds the one service and changes nothing else`);
+}
+
 test("agent-org#980: with `events.source: webhook` the receiver's unit is in `shippedUnits`; with `poll` and with no `events` block it is not, and nothing else moves", () => {
   const withReceiver = listed(webhookHost());
   assert.ok(withReceiver.includes(UNIT), "POSITIVE CONTROL: a webhook host IS shipped the unit, so the absences below are the declaration's doing and not a template that never ships");
   assert.ok(withReceiver.length > 1, "and the list is more than the one unit, so 'nothing else moves' compares two populations");
-  for (const [name, host] of [["poll", pollHost()], ["no events block", noEventsHost()]] as const) {
-    const without = listed(host);
-    assert.equal(without.includes(UNIT), false, `NEGATIVE CONTROL: a ${name} host is not shipped the unit`);
-    assert.deepEqual(withReceiver.filter((unit) => unit !== UNIT), without, `${name}: the declaration adds the one service and changes nothing else`);
-  }
+  for (const [name, host] of [["poll", pollHost()], ["no events block", noEventsHost()]] as const) assertReceiverNotShipped(name, host, withReceiver);
 });
 
 test("agent-org#980: the template is classified as the tool's, long-running with no timer, and keyed on the HOST declaration, so it is never UNCLASSIFIED", () => {

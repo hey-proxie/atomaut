@@ -33,17 +33,8 @@ test("#1128: two worktrees stamped differently, and the answer names the right o
   const treeA = join(base, "tree-a");
   const treeB = join(base, "tree-b");
   try {
-    git("worktree", "add", "--detach", treeA, "HEAD");
-    git("worktree", "add", "--detach", treeB, "HEAD");
-    stampWorktree(treeA, "worker-capture");
-    stampWorktree(treeB, "worker-judge");
-
-    assert.equal(worktreeOwner(treeA), "worker-capture");
-    assert.equal(worktreeOwner(treeB), "worker-judge");
-    assert.match(whoseWorktree(treeA, "worker-capture"), /yours \(worker-capture\)/);
-    assert.match(whoseWorktree(treeB, "worker-capture"), /worker-judge's -- NOT yours/,
-      "the answer must name the OTHER session, not merely say 'not yours' -- the incident's reviewer "
-      + "needed to know whom they were about to disturb");
+    addDetachedWorktrees(treeA, treeB);
+    assertTwoTreesNameTheirOwners(treeA, treeB);
   } finally {
     [treeA, treeB].forEach((tree) => { try { git("worktree", "remove", "--force", tree); } catch {
       // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
@@ -57,13 +48,8 @@ test("#1128 MUTATION TARGET: stamped with the WRONG session, the answer changes"
   const base = mkdtempSync(join(tmpdir(), "owner-"));
   const worktree = join(base, "tree");
   try {
-    git("worktree", "add", "--detach", worktree, "HEAD");
-    stampWorktree(worktree, "worker-capture");
-    assert.match(whoseWorktree(worktree, "worker-capture"), /yours/);
-    stampWorktree(worktree, "orchestrator");
-    assert.match(whoseWorktree(worktree, "worker-capture"), /orchestrator's -- NOT yours/,
-      "the stamp is what is read, not the asker -- if these do not move together the command answers "
-      + "the same whatever the file says");
+    addDetachedWorktrees(worktree);
+    assertStampDecidesTheAnswer(worktree);
   } finally {
     try { git("worktree", "remove", "--force", worktree); } catch {
       // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
@@ -90,6 +76,64 @@ test("#1128: an empty stamp file is UNSTAMPED, not an owner named the empty stri
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
+function addDetachedWorktrees(...trees: string[]) {
+  for (const tree of trees) {
+    git("worktree", "add", "--detach", tree, "HEAD");
+  }
+}
+
+function assertTwoTreesNameTheirOwners(treeA: string, treeB: string) {
+  stampWorktree(treeA, "worker-capture");
+  stampWorktree(treeB, "worker-judge");
+
+  assert.equal(worktreeOwner(treeA), "worker-capture");
+  assert.equal(worktreeOwner(treeB), "worker-judge");
+  assert.match(whoseWorktree(treeA, "worker-capture"), /yours \(worker-capture\)/);
+  assert.match(whoseWorktree(treeB, "worker-capture"), /worker-judge's -- NOT yours/,
+    "the answer must name the OTHER session, not merely say 'not yours' -- the incident's reviewer "
+    + "needed to know whom they were about to disturb");
+}
+
+function assertStampDecidesTheAnswer(worktree: string) {
+  stampWorktree(worktree, "worker-capture");
+  assert.match(whoseWorktree(worktree, "worker-capture"), /yours/);
+  stampWorktree(worktree, "orchestrator");
+  assert.match(whoseWorktree(worktree, "worker-capture"), /orchestrator's -- NOT yours/,
+    "the stamp is what is read, not the asker -- if these do not move together the command answers "
+    + "the same whatever the file says");
+}
+
+function assertCliStampIsReadBack(worktree: string) {
+  const stamped = cli(["--stamp", worktree], { A11Y_SESSION: "worker-capture" });
+  assert.equal(stamped.status, 0, stamped.err);
+  assert.match(stamped.out, /stamped worker-capture/);
+
+  const asked = cli([worktree], { A11Y_SESSION: "worker-judge" });
+  assert.match(asked.out, /worker-capture's -- NOT yours/,
+    "the reader must see what the writer wrote, through the filesystem rather than through a shared "
+    + "variable -- two processes are the whole point");
+}
+
+function assertStampRefusesWithoutSession(base: string) {
+  const refused = cli(["--stamp", base], { A11Y_SESSION: undefined });
+  assert.equal(refused.status, 2);
+  assert.match(refused.err, /A11Y_SESSION is not set/);
+  assert.equal(existsSync(join(base, OWNER_FILE)), false,
+    "refusing and then writing anyway is the failure this assertion exists for");
+  assert.equal(worktreeOwner(base), null);
+}
+
+function assertStampLeavesWorktreeClean(worktree: string) {
+  assert.equal(execFileSync("git", ["status", "--porcelain"],
+    { cwd: worktree, env: sandboxGitEnv(), encoding: "utf8" }).trim(), "",
+    "control: a fresh worktree is clean, so a dirty reading below is the stamp and not the checkout");
+  stampWorktree(worktree, "worker-capture");
+  assert.equal(execFileSync("git", ["status", "--porcelain"],
+    { cwd: worktree, env: sandboxGitEnv(), encoding: "utf8" }).trim(), "",
+    "the stamp must be invisible to the clean check -- if this fails, `.a11y-owner` is missing from "
+    + ".gitignore and every worktree prune now reports work that does not exist");
+}
+
 /**
  * The CLI, run the way a session runs it -- argv and env, never the exported functions.
  *
@@ -107,15 +151,8 @@ test("#1128 THE CALLER: `--stamp` writes the stamp, and the read then names the 
     const base = mkdtempSync(join(tmpdir(), "owner-cli-"));
     const worktree = join(base, "tree");
     try {
-      git("worktree", "add", "--detach", worktree, "HEAD");
-      const stamped = cli(["--stamp", worktree], { A11Y_SESSION: "worker-capture" });
-      assert.equal(stamped.status, 0, stamped.err);
-      assert.match(stamped.out, /stamped worker-capture/);
-
-      const asked = cli([worktree], { A11Y_SESSION: "worker-judge" });
-      assert.match(asked.out, /worker-capture's -- NOT yours/,
-        "the reader must see what the writer wrote, through the filesystem rather than through a shared "
-        + "variable -- two processes are the whole point");
+      addDetachedWorktrees(worktree);
+      assertCliStampIsReadBack(worktree);
     } finally {
       try { git("worktree", "remove", "--force", worktree); } catch {
         // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
@@ -128,12 +165,7 @@ test("#1128 THE CALLER: `--stamp` writes the stamp, and the read then names the 
 test("#1128: `--stamp` with no A11Y_SESSION REFUSES and writes nothing", () => {
   const base = mkdtempSync(join(tmpdir(), "owner-nosession-"));
   try {
-    const refused = cli(["--stamp", base], { A11Y_SESSION: undefined });
-    assert.equal(refused.status, 2);
-    assert.match(refused.err, /A11Y_SESSION is not set/);
-    assert.equal(existsSync(join(base, OWNER_FILE)), false,
-      "refusing and then writing anyway is the failure this assertion exists for");
-    assert.equal(worktreeOwner(base), null);
+    assertStampRefusesWithoutSession(base);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 
@@ -145,15 +177,8 @@ const PROJECT_HAS_GITIGNORE = existsSync(join(REPO, ".gitignore"));
   const base = mkdtempSync(join(tmpdir(), "owner-clean-"));
   const worktree = join(base, "tree");
   try {
-    git("worktree", "add", "--detach", worktree, "HEAD");
-    assert.equal(execFileSync("git", ["status", "--porcelain"],
-      { cwd: worktree, env: sandboxGitEnv(), encoding: "utf8" }).trim(), "",
-      "control: a fresh worktree is clean, so a dirty reading below is the stamp and not the checkout");
-    stampWorktree(worktree, "worker-capture");
-    assert.equal(execFileSync("git", ["status", "--porcelain"],
-      { cwd: worktree, env: sandboxGitEnv(), encoding: "utf8" }).trim(), "",
-      "the stamp must be invisible to the clean check -- if this fails, `.a11y-owner` is missing from "
-      + ".gitignore and every worktree prune now reports work that does not exist");
+    addDetachedWorktrees(worktree);
+    assertStampLeavesWorktreeClean(worktree);
   } finally {
     try { git("worktree", "remove", "--force", worktree); } catch {
       // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)

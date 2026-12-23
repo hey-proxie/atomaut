@@ -33,13 +33,20 @@ const ACCEPTANCE_TEXT = "option: on\n";
 /** `gh` and `journalctl` answer nothing, so every other read the tick makes is refused (a reading that says so), and HOME is empty. */
 function installRefusingTools() {
   const bin = tmpDirForFile("retro-kept-tools-");
-  for (const name of ["gh", "journalctl"]) {
-    const script = join(bin, name);
-    writeFileSync(script, "#!/bin/sh\nexit 1\n");
-    chmodSync(script, 0o755);
-  }
+  for (const name of ["gh", "journalctl"]) writeRefusingTool(bin, name);
   process.env.PATH = `${bin}:${process.env.PATH}`;
   process.env.HOME = tmpDirForFile("retro-kept-home-");
+}
+
+/**
+ * Writes `name` into `bin` as an executable that exits 1.
+ * @param bin the directory the script is written into
+ * @param name the file name of the script
+ */
+function writeRefusingTool(bin: string, name: string): void {
+  const script = join(bin, name);
+  writeFileSync(script, "#!/bin/sh\nexit 1\n");
+  chmodSync(script, 0o755);
 }
 installRefusingTools();
 
@@ -94,14 +101,14 @@ test("THE CUT: a read that dies on the 21st file keeps the twenty it read, and t
 /**
  * One gate tick of the daily retrospective with the inert read's acceptance files as the class that spends the clock: `costMs` on the fake clock for each file read. `readRetroClasses`
  * is given the inert read directly, so the other classes are the real ones, refused as the tool says.
- * @param stateDir the state directory the tick reads and writes
- * @param now the time of the tick
- * @param timing the fake clock and what each file read costs on it
- * @param timing.clock the clock the tick's budget is read from
- * @param timing.costMs the milliseconds each acceptance file read advances the clock by
- * @param readFile the acceptance reader the inert read calls
+ * @param options the state directory, the time, the clock, the cost and the reader of the tick
+ * @param options.stateDir the state directory the tick reads and writes
+ * @param options.now the time of the tick
+ * @param options.clock the clock the tick's budget is read from
+ * @param options.costMs the milliseconds each acceptance file read advances the clock by
+ * @param options.readFile the acceptance reader the inert read calls
  */
-function tickWith(stateDir: string, now: number, { clock, costMs }: { clock: FakeClock; costMs: number }, readFile: ReturnType<typeof acceptanceFile>["readFile"]) {
+function tickWith({ stateDir, now, clock, costMs, readFile }: { stateDir: string; now: number; clock: FakeClock; costMs: number; readFile: ReturnType<typeof acceptanceFile>["readFile"] }) {
   forge();
   const said: string[] = [];
   const orders = orgRetro.retrospectiveTick({
@@ -144,7 +151,7 @@ test("A CLASS PAST THE BUDGET STOPS INSIDE ITSELF: six files are read, the class
   const dir = tmpDir("retro-kept-budget-");
   const clock = new FakeClock(NOW);
   const files = acceptanceFile();
-  const first = tickWith(dir, NOW, { clock, costMs: 10 * 1000 }, files.readFile);
+  const first = tickWith({ stateDir: dir, now: NOW, clock, costMs: 10 * 1000, readFile: files.readFile });
   assert.equal(first.orders.length, 0, "no order while the class is cut");
   assert.equal(first.said.includes("org-retro: inert options stopped after 6 of 40 files; no org-retrospective order until every class is read.\n"), true, first.said.join(""));
   assert.equal(files.reads(), 6, "the reads that began inside the budget, and no more");
@@ -156,11 +163,11 @@ test("A CLASS PAST THE BUDGET STOPS INSIDE ITSELF: six files are read, the class
 test("THE RESUME: the next tick reads the thirty-four files the first did not reach, and offers the order", () => {
   const dir = tmpDir("retro-kept-resume-");
   const clock = new FakeClock(NOW);
-  tickWith(dir, NOW, { clock, costMs: 10 * 1000 }, acceptanceFile().readFile);
+  tickWith({ stateDir: dir, now: NOW, clock, costMs: 10 * 1000, readFile: acceptanceFile().readFile });
 
   clock.set(NEXT_TICK);
   const rest = acceptanceFile();
-  const second = tickWith(dir, NEXT_TICK, { clock, costMs: 0 }, rest.readFile);
+  const second = tickWith({ stateDir: dir, now: NEXT_TICK, clock, costMs: 0, readFile: rest.readFile });
   assert.equal(rest.reads(), 34, "the six kept texts are not read again");
   assert.equal(second.orders.length, 1, "every class is read, so the order is offered once");
   assert.equal(second.said.some((line) => line.includes("stopped after")), false);

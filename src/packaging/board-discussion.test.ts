@@ -150,19 +150,20 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
   const editionScripts = [
     "board-document.ts", "board-summary-check.ts", "board-schedule-liveness.ts", "board-report.ts",
   ];
-  for (const file of editionScripts) {
+  const assertTakesDayFromEditionDay = (file: string) => {
     assert.doesNotMatch(edition(file), LONDON_DAY, `${file} computes a London day of its own instead of importing editionDay`);
     assert.doesNotMatch(edition(file), UTC_DAY, `${file} computes a UTC day of its own instead of importing editionDay`);
     assert.match(edition(file), /\beditionDay\(/, `${file} must take its day from editionDay`);
-  }
+  };
+  for (const file of editionScripts) assertTakesDayFromEditionDay(file);
   const boardScripts = readdirSync(TOOL_SRC).filter((f) => /^board-.*\.ts$/.test(f) && f !== "board-discussion.ts");
   assert.ok(["board-schedule-liveness.ts", "board-summary-check.ts", "board-report.ts"].every((f) => boardScripts.includes(f)),
     `POSITIVE CONTROL: the glob reaches the files named above -- it found ${boardScripts.join(", ")}`);
-  for (const file of boardScripts) {
-    const path = `${file}`;
+  const assertComputesNoDay = (path: string) => {
     assert.doesNotMatch(edition(path), LONDON_DAY, `${path} computes a London day of its own`);
     assert.doesNotMatch(edition(path), UTC_DAY, `${path} computes a UTC day of its own`);
-  }
+  };
+  for (const file of boardScripts) assertComputesNoDay(`${file}`);
   assert.match(code("board-discussion.ts"), LONDON_DAY);
   assert.match("const day = new Date(t).toISOString().slice(0, 10);", UTC_DAY);
 });

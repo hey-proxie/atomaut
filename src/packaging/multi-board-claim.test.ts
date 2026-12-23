@@ -230,14 +230,16 @@ test("#2617: a claim in another tracker must NAME its worktree and session with 
   assert.match(refusal("worker-7", "../wt-agent-org-7") ?? "", /`worker-7` is the name of the session that holds the FIRST tracker's row 7.*`worker-agent-org-7`/);
   assert.equal(refusal("worker-agent-org-7", "../wt-agent-org-7"), null, "correct names reach the write, and the write is built (agent-org#575)");
   assert.equal(trackerClaimRefusal({ mode: "decline", key: "agent-org", number: 7 }, TWO_TRACKERS), null, "so does a decline");
-  for (const mode of ["dispatch", "conflict"] as const) {
-    assert.equal(trackerClaimRefusal({ mode, key: "agent-org", number: 7, session: "worker-agent-org-7" }, TWO_TRACKERS), null,
-      `${mode}: no "not built" refusal is left in a keyed tracker`);
-    const wrong = trackerClaimRefusal({ mode, key: "agent-org", number: 7, session: "worker-7" }, TWO_TRACKERS) ?? "";
-    assert.match(wrong, /`worker-7` is the name of the session that holds the FIRST tracker's row 7/, `${mode}: the names check stays`);
-    assert.doesNotMatch(wrong, /not built/, mode);
-  }
+  for (const mode of ["dispatch", "conflict"] as const) assertKeyedNamesChecked(mode);
 });
+
+function assertKeyedNamesChecked(mode: "dispatch" | "conflict") {
+  assert.equal(trackerClaimRefusal({ mode, key: "agent-org", number: 7, session: "worker-agent-org-7" }, TWO_TRACKERS), null,
+    `${mode}: no "not built" refusal is left in a keyed tracker`);
+  const wrong = trackerClaimRefusal({ mode, key: "agent-org", number: 7, session: "worker-7" }, TWO_TRACKERS) ?? "";
+  assert.match(wrong, /`worker-7` is the name of the session that holds the FIRST tracker's row 7/, `${mode}: the names check stays`);
+  assert.doesNotMatch(wrong, /not built/, mode);
+}
 
 test("#2617: an undeclared tracker key is REFUSED listing what IS declared -- never read as the first tracker", () => {
   const found = trackerFor("nvda-worker", TWO_TRACKERS);
@@ -279,12 +281,14 @@ test("#2617: a mix of bare and qualified rows is read, in order", () => {
 
 test("#2617 done-when 2: a MALFORMED cross-repository form is REFUSED, each one a different way to get it wrong", () => {
   for (const bad of ["Closes a11ign#7", "Closes a11ign/#7", "Closes /a11ign#7", "Closes a11ign/a11ign#", "Closes a/b/c#7",
-    "Closes a11ign/a11ign #7", "Closes #7, a11ign#8"]) {
-    const report = closesDeclarationReport(`${ACCEPTANCE}\n${bad}\n`);
-    assert.equal(report.ok, false, bad);
-    assert.match(report.line, /^CLOSES: MALFORMED/, bad);
-  }
+    "Closes a11ign/a11ign #7", "Closes #7, a11ign#8"]) assertMalformedClosesRefused(bad);
 });
+
+function assertMalformedClosesRefused(bad: string) {
+  const report = closesDeclarationReport(`${ACCEPTANCE}\n${bad}\n`);
+  assert.equal(report.ok, false, bad);
+  assert.match(report.line, /^CLOSES: MALFORMED/, bad);
+}
 
 test("#2617: a body that names only bare rows is read EXACTLY as it always was -- no `references` key appears", () => {
   assert.deepEqual(extractClosesDeclaration("Closes #451, #452"), { kind: "closes", numbers: [451, 452] });

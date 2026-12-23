@@ -118,6 +118,16 @@ test("#486: `pr review --body X` and `pr comment --body X` are rewritten the sam
   assert.deepEqual(sandbox.received(), ["pr", "comment", "34", "-b", `a note\n\n${MARK}`]);
 }));
 
+function assertScratchCopyNamed(sandbox: ReturnType<typeof host>, flag: string, path: string): void {
+  rmSync(join(sandbox.root, "bodyfile"), { force: true });
+  sandbox.run({}, "", "issue", "comment", "12", flag);
+  const args = sandbox.received();
+  assert.ok(args, "POSITIVE CONTROL: gh-real was reached");
+  assert.equal(args.length, 4, flag);
+  assert.ok(!args[3].includes(path), `${flag}: the argument names the scratch copy, not the caller's file`);
+  assert.equal(sandbox.bodyfile(), `from a file\n\n${MARK}\n`, flag);
+}
+
 test("#486: every spelling of the body flag is rewritten: `--body=X`, `-bX`, `-b=X`, `--body-file=P`, `-FP`, `-F P`", withHost((sandbox) => {
   const path = join(sandbox.root, "body.md");
   writeFileSync(path, "from a file");
@@ -125,15 +135,7 @@ test("#486: every spelling of the body flag is rewritten: `--body=X`, `-bX`, `-b
     sandbox.run({}, "", "issue", "comment", "12", flag);
     assert.deepEqual(sandbox.received(), ["issue", "comment", "12", expected], flag);
   }
-  for (const flag of [`--body-file=${path}`, `-F${path}`, `-F=${path}`]) {
-    rmSync(join(sandbox.root, "bodyfile"), { force: true });
-    sandbox.run({}, "", "issue", "comment", "12", flag);
-    const args = sandbox.received();
-    assert.ok(args, "POSITIVE CONTROL: gh-real was reached");
-    assert.equal(args.length, 4, flag);
-    assert.ok(!args[3].includes(path), `${flag}: the argument names the scratch copy, not the caller's file`);
-    assert.equal(sandbox.bodyfile(), `from a file\n\n${MARK}\n`, flag);
-  }
+  for (const flag of [`--body-file=${path}`, `-F${path}`, `-F=${path}`]) assertScratchCopyNamed(sandbox, flag, path);
   rmSync(join(sandbox.root, "bodyfile"), { force: true });
   sandbox.run({}, "", "issue", "comment", "12", "-F", path);
   assert.equal(sandbox.bodyfile(), `from a file\n\n${MARK}\n`);

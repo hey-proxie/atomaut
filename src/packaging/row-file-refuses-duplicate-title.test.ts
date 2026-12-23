@@ -40,6 +40,29 @@ const DUPLICATE_READ_LIMIT = 200;
 
 type Row = { number: number; title: string; state: "OPEN" | "CLOSED" };
 
+function assertVariantRefused(variant: string): void {
+  const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
+  const result = filing(file(variant), stub.deps);
+  assert.equal(result.code, 1, JSON.stringify(variant));
+  assert.equal(stub.creates(), 0, JSON.stringify(variant));
+  assert.match(result.stderr, /an open row #4222 already has this title/, JSON.stringify(variant));
+}
+
+function assertUnreadableListRefuses(name: string, answer: Error | string): void {
+  const stub = tracker([]);
+  stub.world.filing.openRowsAnswer = answer;
+  const result = filing(file(TITLE), stub.deps);
+  assert.equal(result.code, 1, name);
+  assert.equal(stub.creates(), 0, `${name}: nothing filed`);
+  assert.match(result.stderr, /could not be read, so whether one already has the title/, name);
+}
+
+function assertSpellingIsRead(argv: string[]): void {
+  assert.equal(titleFromArgv(argv), TITLE, JSON.stringify(argv));
+  const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
+  assert.match(String(duplicateTitleRefusal(argv, { repo: "a11ign/a11ign" } as never, stub.deps.run)), /#4222/, JSON.stringify(argv));
+}
+
 /**
  * The fake code host with `rows` open or closed in the tracker `a11ign/a11ign`, and `creates` counting the create calls. The list of newest open rows honours the open state, so the closed-row case proves the tool asked for open rows. The claimed rows are read by label through `run`, not from the code host, and an outage fails them too. The fake host has no network, so nothing here reaches a real tracker.
  * @param rows the tracker's rows, each open or closed
@@ -86,15 +109,23 @@ const file = (title: string, extra: string[] = []) => ["--title", title, "--body
  * @param deps the collaborators `createIssue` is given
  */
 function filing(argv: string[], deps: Parameters<typeof createIssue>[1]) {
+  return capturingStderr(() => createIssue(argv, deps));
+}
+
+function capturingStderr(run: () => number): { code: number; stderr: string } {
+  const capture = captureStderr();
+  try {
+    return { code: run(), stderr: capture.text() };
+  } finally {
+    capture.restore();
+  }
+}
+
+function captureStderr(): { text: () => string; restore: () => void } {
   let stderr = "";
   const original = process.stderr.write;
   process.stderr.write = ((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write;
-  try {
-    const code = createIssue(argv, deps);
-    return { code, stderr };
-  } finally {
-    process.stderr.write = original;
-  }
+  return { text: () => stderr, restore: () => { process.stderr.write = original; } };
 }
 
 test("1. THE LAYOUT CASE: the same title filed twice while the first is open is refused on the second run, naming the first row, with zero creates after", { skip: SKIP_NO_PACKAGES }, () => {
@@ -127,13 +158,7 @@ test("3. a title equal to a CLOSED row's is not refused (a reopened-and-refiled 
 });
 
 test("4. a title differing only in case or surrounding space IS refused", { skip: SKIP_NO_PACKAGES }, () => {
-  for (const variant of [TITLE.toUpperCase(), `  ${TITLE}  `, `${TITLE}\t`, TITLE.replace(/ /g, "  ")]) {
-    const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
-    const result = filing(file(variant), stub.deps);
-    assert.equal(result.code, 1, JSON.stringify(variant));
-    assert.equal(stub.creates(), 0, JSON.stringify(variant));
-    assert.match(result.stderr, /an open row #4222 already has this title/, JSON.stringify(variant));
-  }
+  for (const variant of [TITLE.toUpperCase(), `  ${TITLE}  `, `${TITLE}\t`, TITLE.replace(/ /g, "  ")]) assertVariantRefused(variant);
 });
 
 test("5. a failed list read REFUSES rather than files, and says so (CANNOT_ASK, never \"no duplicate\")", { skip: SKIP_NO_PACKAGES }, () => {
@@ -141,22 +166,11 @@ test("5. a failed list read REFUSES rather than files, and says so (CANNOT_ASK, 
     ["an outage", new Error("HTTP 502")],
     ["output that is not JSON", "Bad gateway"],
     ["JSON that is not a list", "{}"],
-  ] as const) {
-    const stub = tracker([]);
-    stub.world.filing.openRowsAnswer = answer;
-    const result = filing(file(TITLE), stub.deps);
-    assert.equal(result.code, 1, name);
-    assert.equal(stub.creates(), 0, `${name}: nothing filed`);
-    assert.match(result.stderr, /could not be read, so whether one already has the title/, name);
-  }
+  ] as const) assertUnreadableListRefuses(name, answer);
 });
 
 test("6. the title is read in every spelling gh takes, and a filing with no title has nothing to compare", () => {
-  for (const argv of [["--title", TITLE], [`--title=${TITLE}`], ["-t", TITLE], [`-t=${TITLE}`], [`-t${TITLE}`], ["--title", "other", "--title", TITLE]]) {
-    assert.equal(titleFromArgv(argv), TITLE, JSON.stringify(argv));
-    const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
-    assert.match(String(duplicateTitleRefusal(argv, { repo: "a11ign/a11ign" } as never, stub.deps.run)), /#4222/, JSON.stringify(argv));
-  }
+  for (const argv of [["--title", TITLE], [`--title=${TITLE}`], ["-t", TITLE], [`-t=${TITLE}`], [`-t${TITLE}`], ["--title", "other", "--title", TITLE]]) assertSpellingIsRead(argv);
   const stub = tracker([{ number: 4222, title: TITLE, state: "OPEN" }]);
   assert.equal(titleFromArgv(["--web"]), null);
   assert.equal(duplicateTitleRefusal(["--web"], { repo: "a11ign/a11ign" } as never, stub.deps.run), null);
@@ -176,15 +190,7 @@ test("7. `--allow-same-title` files the second row, asks nothing, and is not pas
 
 test("8. `--promote --allow-same-title` is refused, naming the flag, and nothing is read or written", () => {
   const calls: string[][] = [];
-  let stderr = "";
-  const original = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write;
-  let code: number;
-  try {
-    code = promoteRow(["--promote=4294", "--allow-same-title"], { run: (_cmd: string, args: string[]) => { calls.push(args); return ""; } });
-  } finally {
-    process.stderr.write = original;
-  }
+  const { code, stderr } = capturingStderr(() => promoteRow(["--promote=4294", "--allow-same-title"], { run: (_cmd: string, args: string[]) => { calls.push(args); return ""; } }));
   assert.equal(code, 1);
   assert.match(stderr, /REFUSING to promote[\s\S]*--allow-same-title/);
   assert.deepEqual(calls, [], "a refused promotion reads and writes nothing");

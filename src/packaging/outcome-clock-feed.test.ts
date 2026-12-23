@@ -61,25 +61,33 @@ const claimedRow = (number: number): Row => ({ number, labels: label("in-progres
 function gate({ prs = [], rows = [], claimed = [] }: { prs?: Record<string, unknown>[]; rows?: Row[]; claimed?: Record<string, unknown>[] | "refused" }) {
   const dir = mkdtempSync(join(tmpdir(), "outcome-clock-feed-gate-"));
   try {
-    writeFileSync(join(dir, "prs.json"), JSON.stringify(prs));
-    writeFileSync(join(dir, "rows.json"), JSON.stringify(rows));
-    writeFileSync(join(dir, "claimed.json"), claimed === "refused" ? "[]" : connectionOf(claimed as FakeRow[]));
-    writeFileSync(join(dir, "none.json"), connectionOf([]));
-    const claimedRead = `"api graphql"*'states:OPEN,labels:[$label]'*"label=in-progress"*`;
-    const claimedCase = claimed === "refused" ? `  ${claimedRead}) exit 1 ;;\n` : `  ${claimedRead}) cat "${dir}/claimed.json" ;;\n`;
-    writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in\n  "pr list --state open"*) cat "${dir}/prs.json" ;;\n${claimedCase}`
-      + `  "api graphql"*'labels:[$label]'*) cat "${dir}/none.json" ;;\n`
-      + `  "api graphql"*'issues(states:CLOSED,first:$first,orderBy'*) printf '%s' '{"data":{"repository":{"issues":{"nodes":[]}}}}' ;;\n`
-      + `  "issue list --state open --limit 500"*) cat "${dir}/rows.json" ;;\n  "pr list"*|"issue list"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n`);
-    writeFileSync(join(dir, "journalctl"), "#!/bin/sh\nexit 1\n");
-    chmodSync(join(dir, "gh"), STUB_MODE);
-    chmodSync(join(dir, "journalctl"), STUB_MODE);
-    const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
-    const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
-    return { clock: orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE), stderr: ran.stderr };
+    writeGateStub(dir, { prs, rows, claimed });
+    return runGate(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeGateStub(dir: string, { prs, rows, claimed }: { prs: Record<string, unknown>[]; rows: Row[]; claimed: Record<string, unknown>[] | "refused" }): void {
+  writeFileSync(join(dir, "prs.json"), JSON.stringify(prs));
+  writeFileSync(join(dir, "rows.json"), JSON.stringify(rows));
+  writeFileSync(join(dir, "claimed.json"), claimed === "refused" ? "[]" : connectionOf(claimed as FakeRow[]));
+  writeFileSync(join(dir, "none.json"), connectionOf([]));
+  const claimedRead = `"api graphql"*'states:OPEN,labels:[$label]'*"label=in-progress"*`;
+  const claimedCase = claimed === "refused" ? `  ${claimedRead}) exit 1 ;;\n` : `  ${claimedRead}) cat "${dir}/claimed.json" ;;\n`;
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in\n  "pr list --state open"*) cat "${dir}/prs.json" ;;\n${claimedCase}`
+    + `  "api graphql"*'labels:[$label]'*) cat "${dir}/none.json" ;;\n`
+    + `  "api graphql"*'issues(states:CLOSED,first:$first,orderBy'*) printf '%s' '{"data":{"repository":{"issues":{"nodes":[]}}}}' ;;\n`
+    + `  "issue list --state open --limit 500"*) cat "${dir}/rows.json" ;;\n  "pr list"*|"issue list"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n`);
+  writeFileSync(join(dir, "journalctl"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(dir, "gh"), STUB_MODE);
+  chmodSync(join(dir, "journalctl"), STUB_MODE);
+}
+
+function runGate(dir: string): { clock: Order[]; stderr: string } {
+  const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, A11IGN_ORG_HEALTH_SUPPRESSION: "off", HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` } });
+  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as Order);
+  return { clock: orders.filter((o) => o.cause === "org-health" && o.subject === SIGNALS.OVERDUE), stderr: ran.stderr };
 }
 
 const UNREAD = /org-health: overdue UNKNOWN -- the claimed rows' comments could not be read/;

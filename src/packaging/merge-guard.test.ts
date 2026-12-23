@@ -219,31 +219,35 @@ test("no file in the merge-guard tree reads mergeStateStatus, not even to cross-
     "../merge-guard/reconciliation.ts",
     "../../plugins/github/rows/merge-guard-reads.ts",
   ];
-  for (const file of files) {
-    const src = readFileSync(new URL(file, import.meta.url), "utf8");
-    const code = src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
-    assert.doesNotMatch(code, /--json[^\n]*mergeStateStatus/,
-      `${file}: requesting the field at all invites the next reader to use it`);
-    assert.doesNotMatch(code, /\.mergeStateStatus\b/,
-      `${file}: reading it -- even alongside the real check -- reintroduces the failure mode this tool `
-      + "exists to avoid");
-  }
+  for (const file of files) assertNeverReadsMergeStateStatus(file);
 });
 
+function assertNeverReadsMergeStateStatus(file: string) {
+  const src = readFileSync(new URL(file, import.meta.url), "utf8");
+  const code = src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
+  assert.doesNotMatch(code, /--json[^\n]*mergeStateStatus/,
+    `${file}: requesting the field at all invites the next reader to use it`);
+  assert.doesNotMatch(code, /\.mergeStateStatus\b/,
+    `${file}: reading it -- even alongside the real check -- reintroduces the failure mode this tool `
+    + "exists to avoid");
+}
+
 test("both real behindBy fetches are oriented main...head, never the reverse (#188)", () => {
-  for (const file of ["../merge-guard.ts", "../merge-guard/armed-race-rule.ts"]) {
-    const src = readFileSync(new URL(file, import.meta.url), "utf8");
-    assert.match(src, /behindByOf\(\{ repo: REPO, head: pr\.headRefOid/,
-      `${file}: must ask the code host how far main is ahead of THIS head, not of anything else`);
-    const code = src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
-    assert.doesNotMatch(code, /compare\//, `${file}: the comparison is the code host's, not written here`);
-  }
+  for (const file of ["../merge-guard.ts", "../merge-guard/armed-race-rule.ts"]) assertBehindByAsksForThisHead(file);
   const plugin = readFileSync(new URL("../../plugins/github/rows/merge-guard-reads.ts", import.meta.url), "utf8");
   assert.match(plugin, /compare\/main\.\.\.\$\{head\}/,
     "behindByOf must ask GitHub how far main is ahead of this head, not the reverse");
   assert.doesNotMatch(plugin, /compare\/\$\{head\}\.\.\.main/,
     "the reversed orientation returns a different, equally plausible-looking number for the same pair");
 });
+
+function assertBehindByAsksForThisHead(file: string) {
+  const src = readFileSync(new URL(file, import.meta.url), "utf8");
+  assert.match(src, /behindByOf\(\{ repo: REPO, head: pr\.headRefOid/,
+    `${file}: must ask the code host how far main is ahead of THIS head, not of anything else`);
+  const code = src.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
+  assert.doesNotMatch(code, /compare\//, `${file}: the comparison is the code host's, not written here`);
+}
 
 /** `mergeReadiness`'s other inputs, all benign, so only the check-run population is under test. */
 const readinessInputs = {

@@ -23,6 +23,13 @@ const ended = () => (session: string) => session !== "engineers" && ENDED.has(se
 /** A closed row as the world holds it: the labels it carries are the `answer:` ones the read finds it by. */
 type ClosedRow = { number: number; title: string; state: string; labels: string[] };
 
+function assertEveryLabelAsked(goneTest: Parameters<typeof readClosedAnswerRows>[1]): void {
+  const { run, asked } = fakeRun();
+  assert.deepEqual(readClosedAnswerRows(run, goneTest), []);
+  assert.equal(asked.length, 2);
+  for (const read of asked) assert.deepEqual(read.names, LABELS);
+}
+
 /**
  * The fake code host (A11-160, step 6; a stub `gh` before) holding the repository's answer labels and `rows` closed carrying them. `asked` is every closed read made of it (its kind and the labels it was asked for),
  * `all` is every read of the three, in order (`label list`, `issues`, `pullRequests`), and `world.failures` refuses a read by name. The `run` it returns throws: nothing reaches `gh`.
@@ -54,10 +61,7 @@ test("#1636: the issues and the pull requests are asked for the labels of sessio
 
 test("#1636 CONTROL: with no goneTest, or one that cannot say, every label is asked for", () => {
   for (const goneTest of [undefined, () => null]) {
-    const { run, asked } = fakeRun();
-    assert.deepEqual(readClosedAnswerRows(run, goneTest), []);
-    assert.equal(asked.length, 2);
-    for (const read of asked) assert.deepEqual(read.names, LABELS);
+    assertEveryLabelAsked(goneTest);
   }
 });
 

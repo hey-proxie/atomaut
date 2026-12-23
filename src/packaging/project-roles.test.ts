@@ -52,12 +52,16 @@ const validProfile = { kind: "claude" as const, model: "sonnet", effort: "high",
 function roleBriefInMissingDir(): unknown {
   const root = mkdtempSync(join(tmpdir(), "project-roles-missing-dir-"));
   try {
-    mkdirSync(join(root, ".agent-org"), { recursive: true });
-    writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ roles: { dir: ".agent-org/roles" } }));
+    writeProjectDeclaringMissingRoles(root);
     return roleBriefPath("engineer.md", root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+function writeProjectDeclaringMissingRoles(root: string) {
+  mkdirSync(join(root, ".agent-org"), { recursive: true });
+  writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ roles: { dir: ".agent-org/roles" } }));
 }
 
 testEach("a refusal is REFUSED naming what it refuses", [
@@ -171,12 +175,16 @@ test("START_CAUSES (re-exported by work-gate.ts) equals today's 9, by value", { 
 test("PROFILES (re-exported by worker-profile.ts) has one entry per cause, each with kind/model/effort/why", { skip: SKIP_FIXTURE }, () => {
   assert.deepEqual(Object.keys(PROFILES).sort(), [...EXPECTED_CAUSES].sort());
   for (const [cause, profile] of Object.entries(PROFILES)) {
-    assert.ok(["claude", "codex"].includes(profile.kind), `${cause}'s kind`);
-    assert.ok(typeof profile.model === "string" && profile.model.length > 0, `${cause}'s model`);
-    assert.ok(typeof profile.effort === "string" && profile.effort.length > 0, `${cause}'s effort`);
-    assert.ok(typeof profile.why === "string" && profile.why.length > 0, `${cause}'s why`);
+    assertProfileFilled(cause, profile);
   }
 });
+
+function assertProfileFilled(cause: string, profile: (typeof PROFILES)[keyof typeof PROFILES]) {
+  assert.ok(["claude", "codex"].includes(profile.kind), `${cause}'s kind`);
+  assert.ok(typeof profile.model === "string" && profile.model.length > 0, `${cause}'s model`);
+  assert.ok(typeof profile.effort === "string" && profile.effort.length > 0, `${cause}'s effort`);
+  assert.ok(typeof profile.why === "string" && profile.why.length > 0, `${cause}'s why`);
+}
 
 test("POSITIVE CONTROL: the a11ign cause list is asserted to contain `fleet-batch-due`", { skip: SKIP_FIXTURE }, () => {
   assert.ok(CAUSES.includes("fleet-batch-due"));

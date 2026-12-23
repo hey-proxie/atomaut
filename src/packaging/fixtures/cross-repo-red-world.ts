@@ -76,22 +76,48 @@ export type LabOptions = {
  */
 export function labWorld(options: LabOptions = {}) {
   const { prLeg = "failure", prLog = logOf(...FILES), trunkLeg = "success", trunkLog = "", comments = [], body = BODY, seat = { armed: false, queued: false, merged: false } } = options;
+  const host = labHost();
+  const { rowsWorld: world } = host;
+  const pull = fakePull(world, 81, { body, author: "worker-1", headRefOid: PR_HEAD, comments: [...comments], armed: seat.armed, merged: seat.merged });
+  if (seat.queued) world.queue.entries = [{ state: "QUEUED", enqueuedAt: "2026-10-13T10:00:00Z", position: 1, headSha: PR_HEAD, pull: 81, pullId: "PR_fake_81" }];
+  seedCi(world.ci, { prLeg, prLog, trunkLeg, trunkLog, totalCount: options.totalCount });
+  refuseOperations(world.failures, options.refuse);
+  substituteCodeHost(host);
+  return { host, world, pull };
+}
+
+type RowsWorld = ReturnType<typeof createFakeCodeHost>["rowsWorld"];
+
+function labHost() {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
   world.repo = LAB;
   world.foreignRows.set(`${PRIMARY}#5078`, fakeRow(world, 5078));
-  const pull = fakePull(world, 81, { body, author: "worker-1", headRefOid: PR_HEAD, comments: [...comments], armed: seat.armed, merged: seat.merged });
-  if (seat.queued) world.queue.entries = [{ state: "QUEUED", enqueuedAt: "2026-10-13T10:00:00Z", position: 1, headSha: PR_HEAD, pull: 81, pullId: "PR_fake_81" }];
+  return host;
+}
+
+type CiSeed = { prLeg: string | null; prLog: string | Error; trunkLeg: string | null; trunkLog: string | Error; totalCount: number | undefined };
+
+function seedCi(ci: RowsWorld["ci"], { prLeg, prLog, trunkLeg, trunkLog, totalCount }: CiSeed): void {
+  seedPrChecks(ci, prLeg, totalCount);
+  seedTrunkRuns(ci, trunkLeg);
+  ci.logs.set(PR_RUN, prLog);
+  ci.logs.set(String(TRUNK_RUN), trunkLog);
+}
+
+function seedPrChecks(ci: RowsWorld["ci"], prLeg: string | null, totalCount: number | undefined): void {
   const checks = [{ name: "gate", conclusion: "success", details_url: `https://github.com/${LAB}/actions/runs/${PR_RUN}/job/1` },
     ...(prLeg === null ? [] : [{ name: LEG, conclusion: prLeg, details_url: `https://github.com/${LAB}/actions/runs/${PR_RUN}/job/114504845032` }])];
-  world.ci.checks.set(PR_HEAD, { checks, total: options.totalCount ?? checks.length });
+  ci.checks.set(PR_HEAD, { checks, total: totalCount ?? checks.length });
+}
+
+function seedTrunkRuns(ci: RowsWorld["ci"], trunkLeg: string | null): void {
   const common = { head_sha: "77283f6e", status: "completed", html_url: `https://github.com/${LAB}/actions/runs/${TRUNK_RUN}` };
-  world.ci.runs.set("ci.yml|event=push", [{ ...common, id: TRUNK_RUN, conclusion: "success", created_at: "2026-10-11T15:35:54Z", event: "push" }]);
-  world.ci.runs.set("ci.yml|event=schedule", [{ ...common, id: 38133429541, conclusion: "success", created_at: "2026-10-11T10:51:00Z", event: "schedule" }]);
-  world.ci.jobs.set(String(TRUNK_RUN), [{ name: "gate", conclusion: "success" }, ...(trunkLeg === null ? [] : [{ name: LEG, conclusion: trunkLeg }])]);
-  world.ci.logs.set(PR_RUN, prLog);
-  world.ci.logs.set(String(TRUNK_RUN), trunkLog);
-  for (const operation of options.refuse ?? []) world.failures.set(operation, new Error("HTTP 502"));
-  substituteCodeHost(host);
-  return { host, world, pull };
+  ci.runs.set("ci.yml|event=push", [{ ...common, id: TRUNK_RUN, conclusion: "success", created_at: "2026-10-11T15:35:54Z", event: "push" }]);
+  ci.runs.set("ci.yml|event=schedule", [{ ...common, id: 38133429541, conclusion: "success", created_at: "2026-10-11T10:51:00Z", event: "schedule" }]);
+  ci.jobs.set(String(TRUNK_RUN), [{ name: "gate", conclusion: "success" }, ...(trunkLeg === null ? [] : [{ name: LEG, conclusion: trunkLeg }])]);
+}
+
+function refuseOperations(failures: RowsWorld["failures"], operations: string[] = []): void {
+  for (const operation of operations) failures.set(operation, new Error("HTTP 502"));
 }
