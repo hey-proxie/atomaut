@@ -1,0 +1,129 @@
+// @ts-check
+/**
+ * module: the scheduled-runs source of the board's signals (HEY-342): a scheduled workflow that failed on a default branch, which turns no pull request red
+ *
+ * At most once every {@link READ_EVERY_MS} for each repository the board serves, it makes one listing of that repository's scheduled runs (`recentWorkflowRuns` with the event `schedule`, contract 4.19), judges it (`judge.ts`), and
+ * writes one `scheduled-run-failed` signal for each red workflow, which `needs_attention` lists. The fix ticket is asked for by the dependency sweep (`fix-request.ts`). Only for a workflow that is red are two further reads made:
+ * its file (`readRepoPath`), to drop one that is gone or no longer scheduled, and its standing (`readWorkflowStanding`), since a push or a manual run that passed is not in the listing. A read that fails changes nothing.
+ */
+import { firstErrorLine } from "../../lib/first-error-line.ts";
+import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.ts";
+import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { errorLinesOfLog } from "../../ci-log-lines.ts";
+import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { log } from "../pool-state.ts";
+import { UNREAD_LINE } from "../release-runs/sweep.ts";
+import type { DeclaredIn } from "../workflow-startups/detect.ts";
+import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
+import { judged } from "./judge.ts";
+import {
+  isRed, loadScheduledRuns, type RedWorkflow, redWorkflows, runAddress, saveScheduledRuns, type ScheduledRunsRecord, scheduledRunsPath, type WorkflowRecord,
+} from "./state.ts";
+
+/** How often each repository's scheduled runs are listed. */
+export const READ_EVERY_MS = 60 * 60 * 1000;
+/** How many of the newest scheduled runs are listed: one page. */
+export const RUNS_READ = 100;
+/** What acts on a signal. */
+export const ACT = "the board asks for a fix ticket when tickets.fixRedMain is on; the next run of the workflow that passes on the default branch clears this";
+
+const KIND = "scheduled-run-failed";
+
+/** What the sweep reads beside the code host: the repositories the board serves (`owner/name`), and where a line is said. A test gives its own. */
+export type ScheduledReads = Readonly<{ repositories: (ctx: PoolContext) => Promise<readonly string[]>; say: (line: string) => void }>;
+
+/** The boards whose read is under way: a refresh that starts meanwhile leaves it to finish. */
+const running = new WeakSet<PoolContext>();
+
+/** Write the scheduled-runs record and signals of `ctx`'s board, when a repository's listing is due and no read is under way, from the repositories and through the log `reads` gives. */
+export async function syncScheduledRuns(ctx: PoolContext, reads: ScheduledReads = { repositories: servedRepositories, say: log }): Promise<void> {
+  if (ctx.codeHost.recentWorkflowRuns === undefined || running.has(ctx)) return;
+  running.add(ctx);
+  await readDue(ctx, reads).finally(() => running.delete(ctx));
+}
+
+/** List each repository of `ctx`'s board that is due, through `reads`, and keep the others as they were. */
+async function readDue(ctx: PoolContext, reads: ScheduledReads): Promise<void> {
+  const { settings: { stateDir }, now } = ctx;
+  const path = scheduledRunsPath(stateDir);
+  const before = loadScheduledRuns(path);
+  const at = now();
+  const after = Object.fromEntries(await inTurn(await reads.repositories(ctx), async (repository) =>
+    [repository, await recordOf({ codeHost: ctx.codeHost, say: reads.say, repository }, before[repository], at)] as const));
+  if (Object.values(after).every(({ listedAt }) => listedAt !== at)) return;
+  saveScheduledRuns(path, after);
+  setSignals(stateDir, "scheduled-runs", signalsOf(after));
+}
+
+/** The record of the repository of `read` at the time `at`: the one `known`, until its listing is due again. */
+async function recordOf(read: RepositoryRead, known: ScheduledRunsRecord[string] | undefined, at: number): Promise<ScheduledRunsRecord[string]> {
+  if (known !== undefined && at - known.listedAt < READ_EVERY_MS) return known;
+  return { listedAt: at, workflows: await workflowsOf(read, known?.workflows ?? {}) };
+}
+
+/** What `read` answers for each of `items`, one at a time, so a board's reads do not all go out at once. */
+async function inTurn<Item, Answer>(items: readonly Item[], read: (item: Item) => Promise<Answer>): Promise<Answer[]> {
+  const answers: Answer[] = [];
+  for (const item of items) answers.push(await read(item));
+  return answers;
+}
+
+/** What one repository is read with. */
+type RepositoryRead = Readonly<{ codeHost: CodeHost; say: ScheduledReads["say"]; repository: string }>;
+
+/** The workflows of the repository of `read` after its listing, over those `known`; those `known` when it cannot be listed. */
+async function workflowsOf(read: RepositoryRead, known: Readonly<Record<string, WorkflowRecord>>): Promise<Readonly<Record<string, WorkflowRecord>>> {
+  const runs = await read.codeHost.recentWorkflowRuns!(read.repository, RUNS_READ, "schedule").catch(() => null);
+  if (runs === null) {
+    read.say(`scheduled runs: the scheduled runs of ${read.repository} could not be listed, so what was found of it stands until the next read`);
+    return known;
+  }
+  return confirmed(read, judged(known, runs));
+}
+
+/** `workflows` of the repository of `read` with each red one checked against its file and its standing: dropped, cleared, or kept with its error lines. */
+async function confirmed(read: RepositoryRead, workflows: Readonly<Record<string, WorkflowRecord>>): Promise<Record<string, WorkflowRecord>> {
+  const red = Object.entries(workflows).flatMap(([workflow, record]) => (isRed(record) ? [{ workflow }] : []));
+  const declared = await declaredBy(read.codeHost, read.repository, red);
+  const after = await inTurn(Object.entries(workflows), async ([path, record]) => {
+    if (!isRed(record)) return [[path, record] as const];
+    return isUnscheduled(declared.get(path)) ? [] : [[path, await stood(read, path, record)] as const];
+  });
+  return Object.fromEntries(after.flat());
+}
+
+/** Whether a workflow file, by the events it `declared`, can start no further scheduled run: it is gone, or names no `schedule`. A file that could not be told of is not. PURE. */
+const isUnscheduled = (declared: DeclaredIn | undefined): boolean => declared === "missing" || (declared !== undefined && declared !== null && !declared.has("schedule"));
+
+/** The record of the workflow at `path`, `red` until now, by how it stands on the default branch of the repository of `read`: a pass of any run clears it. */
+async function stood(read: RepositoryRead, path: string, red: RedWorkflow): Promise<WorkflowRecord> {
+  const standing = await standingOf(read, path.slice(path.lastIndexOf("/") + 1));
+  if (standing === null) return red;
+  if (standing.kind !== "failed") return { clearedRun: red.scheduledRun, clearedAt: red.scheduledAt };
+  const [job] = standing.jobs;
+  return { ...red, shownRun: standing.runId, ...await errorLinesOf(read.codeHost, job) };
+}
+
+/** How `workflow` (a file name) of `repository` stands, read through `codeHost`, or null when the host cannot say. */
+async function standingOf({ codeHost, repository }: RepositoryRead, workflow: string): Promise<WorkflowStanding | null> {
+  try {
+    return await codeHost.readWorkflowStanding?.(repository, workflow) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The first and last error lines of the log of `job`, read through `codeHost`, or none when there is no job or log to read. */
+async function errorLinesOf(codeHost: CodeHost, job: QueueFailureJob | undefined): Promise<Pick<RedWorkflow, "firstError" | "errorLines">> {
+  const text = job === undefined ? null : await codeHost.readCheckLog(job.detailsUrl).catch(() => null);
+  if (text === null) return { firstError: null, errorLines: [] };
+  const first = firstErrorLine(text);
+  return { firstError: "line" in first ? first.line : null, errorLines: errorLinesOfLog(text).slice(-MAX_LINES) };
+}
+
+/** One signal for each red workflow of `record`. PURE. */
+export const signalsOf = (record: ScheduledRunsRecord): BoardSignal[] => redWorkflows(record).map(({ repository, path, red }) => {
+  const reason = `${repository} ${red.name} (${path}) has been red on its schedule since ${new Date(red.since).toISOString()}: ${red.firstError ?? UNREAD_LINE} (${runAddress(repository, red.shownRun)})`;
+  return { kind: KIND, key: null, reason, since: red.since, act: ACT, target: `${repository}:${path}` };
+});

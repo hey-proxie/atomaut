@@ -116,7 +116,7 @@ Each Needs-you card for a `needs-human`, a `handedBack`, a `mergeNote`, a `revie
 | `dependency-updates/settle.ts:65`, `:103` (`refuse`, `:69`) | The writer made no ticket, more than one, or one and a failure; the queue refused the ticket | none | the no-ticket case retries; the rest are asked of the writer again once with the refusal's words (A11-498) | none |
 | `dependency-updates/settle.ts:59` | The writer run made a ticket and a person stopped it on the board | none (the person's own stop) | the ticket is left unqueued as the person left it; asking again would undo their stop | by design |
 | `dependency-updates/request.ts:35`, `sweep.ts:42`, `:56` | Only the last writer slot is free; the state file is unreadable; the queue is paused | none | asked again at the next sweep | none |
-| `main-red/fix-request.ts`, `ci-spend/budget.ts:26`, `ci-spend/hold.ts:25` | A check red on main; spend at twice the budget | none | a fix ticket is filed; the hold releases after `HOLD_PASSES` | none |
+| `main-red/fix-request.ts`, `scheduled-runs/fix-request.ts`, `ci-spend/budget.ts:26`, `ci-spend/hold.ts:25` | A check red on main; spend at twice the budget | none | a fix ticket is filed; the hold releases after `HOLD_PASSES` | none |
 | `host-alerts.ts:151`, `:168`, `flakes.ts:14`, `preflight.ts`, `watchdog-defect.ts:48` | Serve missing, `/tmp` full, a flaky test, a failing preflight, repeated watchdog restarts | none | prune timer, retries every 60 s, an automatic defect ticket | none |
 
 ## F. Work gate (`src/work-gate/`)

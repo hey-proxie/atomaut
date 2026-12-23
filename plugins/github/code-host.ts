@@ -112,7 +112,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams & Read
     readCiRun: (repository, runId) => readCiRunAsync(repository, runId, ghAsync),
     readRunArtifacts: (repository, runId, name) => readRunArtifactsAsync({ repository, runId, name }, ghAsync),
     readBranchCi: (repository, branch, settled) => readBranchCi(repository, branch, settled, restAsync),
-    recentWorkflowRuns: (repository, limit) => recentWorkflowRuns(repository, limit, restAsync),
+    recentWorkflowRuns: (repository, limit, event) => recentWorkflowRuns({ repository, limit, event }, restAsync),
     readWorkflowStanding: (repository, workflow) => readWorkflowStanding(repository, workflow, restAsync),
     readStackSettles: (repository, since) => stackSettles(repository, since),
     readArtifactFile: (repository, artifactName, fileName) => readArtifactFile({ repository, artifactName, fileName }, ghAsync),
