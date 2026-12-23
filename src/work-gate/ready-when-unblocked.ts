@@ -46,29 +46,35 @@ export function promoteReadyWhenUnblocked({ clearings, notStartable, now }: { cl
 
 function stepClearing({ clearing, result, io, notStartable, now }: { clearing: { row: any; }; result: ReadyResult; io: ReadyIo; notStartable: readonly string[]; now: number; }): { name: string; }[] | null {
   try {
-    const why = tryPromote(clearing, io, notStartable, now);
-    if (why !== null) { result.kept.push({ number: Number(clearing.row.number), reason: why }); return null; }
-    result.promoted.push(Number(clearing.row.number));
-    return [READY_LABEL, ...labelsOf(clearing.row).filter((label) => label !== BACKLOG_LABEL)].map((name) => ({ name }));
+    return recordOutcome({ clearing, result, why: tryPromote({ row: clearing.row, io, notStartable, now }) });
   } catch (error) {
     result.errors.push({ number: Number(clearing.row.number), message: error instanceof Error ? error.message.split("\n")[0] : String(error) });
     return null;
   }
 }
 
+function recordOutcome({ clearing, result, why }: { clearing: Parameters<typeof stepClearing>[0]["clearing"]; result: ReadyResult; why: string | null; }): { name: string; }[] | null {
+  if (why !== null) {
+    result.kept.push({ number: Number(clearing.row.number), reason: why });
+    return null;
+  }
+  result.promoted.push(Number(clearing.row.number));
+  return [READY_LABEL, ...labelsOf(clearing.row).filter((label) => label !== BACKLOG_LABEL)].map((name) => ({ name }));
+}
+
 /**
  * ONE ROW: the checks, then the promotion. THROWS on a failed read or an unexpected promote failure, which the caller records NAMING the row. A closed edge is not proof the row is still true, so the declared line starts the checks and never replaces them. A refusal at any step leaves the row as it was, so product-manager is asked about it as before.
- * @param clearing the cleared row the tick found
- * @param clearing.row the row as the tick read it
- * @param io the reads and the promotion, against GitHub or a fake
- * @param notStartable the labels that mean a row is not startable
- * @param now the tick's time, in milliseconds
+ * @param options the row as the tick read it, the reads and the promotion, and the labels and time the checks use
+ * @param options.row the row as the tick read it
+ * @param options.io the reads and the promotion, against GitHub or a fake
+ * @param options.notStartable the labels that mean a row is not startable
+ * @param options.now the tick's time, in milliseconds
  *     @returns why the row was left alone, or `null` when promoted
  */
-function tryPromote({ row }: { row: any; }, io: ReadyIo, notStartable: readonly string[], now: number): string | null {
+function tryPromote({ row, io, notStartable, now }: { row: any; io: ReadyIo; notStartable: readonly string[]; now: number; }): string | null {
   const number = Number(row.number);
   const live = io.read(number);
-  const why = notPromotable(number, live, notStartable, now) ?? ineligibility({ number, body: live.body }, live.labels, io.mergedClosers);
+  const why = notPromotable({ number, live, notStartable, now }) ?? ineligibility({ number, body: live.body }, live.labels, io.mergedClosers);
   if (why !== null) return why;
   const promoted = io.promote(number);
   return promoted.ok ? null : promoted.refusal;
@@ -76,12 +82,13 @@ function tryPromote({ row }: { row: any; }, io: ReadyIo, notStartable: readonly 
 
 /**
  * WHY A FRESHLY READ ROW IS NOT THIS MODULE'S TO PROMOTE, or `null`. The tick's copy is seconds old; a label or an amendment made since is exactly the "since" the body check exists for. `row-file --promote` does not look at edges, so an edge that reopened since the tick read it is a wait again.
- * @param number the row's number
- * @param live the row as a fresh read gives it
- * @param notStartable the labels that mean a row is not startable
- * @param now the tick's time, in milliseconds
+ * @param options the row's number, its fresh read, and the labels and time the checks use
+ * @param options.number the row's number
+ * @param options.live the row as a fresh read gives it
+ * @param options.notStartable the labels that mean a row is not startable
+ * @param options.now the tick's time, in milliseconds
  */
-function notPromotable(number: number, live: LiveRow, notStartable: readonly string[], now: number): string | null {
+function notPromotable({ number, live, notStartable, now }: { number: number; live: LiveRow; notStartable: readonly string[]; now: number; }): string | null {
   if (live.state !== "OPEN") return `#${number} is ${live.state}`;
   const standing = [CLAIM_LABEL, READY_LABEL, PARKED, NEEDS_CHAIRMAN_LABEL, ...notStartable].filter((label) => live.labels.includes(label));
   const answer = live.labels.find((label) => label.startsWith(ANSWER_PREFIX));

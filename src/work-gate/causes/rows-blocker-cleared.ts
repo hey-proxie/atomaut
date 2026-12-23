@@ -59,6 +59,10 @@ export function staleClearing({ row, cleared, causeKey, closings, claimFacts, no
   if (refused !== null || closings === null || claimFacts === null) {
     return { drop: null, log: [`blocker-cleared ${subjectMention(row)}: order KEPT -- ${refused}, so nothing was checked against it\n`] };
   }
+  return decideClearingDrop({ row, cleared, causeKey, closings, claimFacts, nowMs });
+}
+
+function decideClearingDrop({ row, cleared, causeKey, closings, claimFacts, nowMs }: { row: Parameters<typeof staleClearing>[0]["row"]; cleared: number[]; causeKey: string; closings: Closings; claimFacts: import("../../work-gate/claim-stall-tick.ts").ClaimFactsOfTick; nowMs: number; }): { drop: BlockerClearedDrop | null; log: string[]; } {
   const moves = (claimFacts.moves.get(Number(row.number)) as import("../../work-gate/claim-stall-tick.ts").ClaimMoves);
   const { at: clearedAtMs, boundedBy } = newestClosing(cleared, closings);
   const closed = boundedBy === null ? `blockers closed ${isoOf(clearedAtMs)}`
@@ -199,19 +203,24 @@ export type Closings = Map<number, number> & { closedNoLaterThan?: number };
  */
 export function readRecentlyClosed(run: (args: string[]) => string = defaultRun): Closings | null {
   try {
-    const parsed = rows().recentlyClosedRowsOf({ limit: RECENTLY_CLOSED_LIMIT, run });
-    if (parsed === null) return null;
-    const closings: Closings = new Map();
-    parsed.forEach((closedRow) => {
-      const at = Date.parse(String(closedRow?.closedAt));
-      if (Number.isFinite(at)) closings.set(Number(closedRow.number), at);
-    });
-    const bound = oldestUpdatedWhenOrdered(parsed);
-    if (bound !== undefined) closings.closedNoLaterThan = bound;
-    return closings;
+    return closingsOf(rows().recentlyClosedRowsOf({ limit: RECENTLY_CLOSED_LIMIT, run }));
   } catch {
     return null;
   }
+}
+
+type RecentlyClosedRows = ReturnType<ReturnType<typeof rows>["recentlyClosedRowsOf"]>;
+
+function closingsOf(parsed: RecentlyClosedRows): Closings | null {
+  if (parsed === null) return null;
+  const closings: Closings = new Map();
+  parsed.forEach((closedRow) => {
+    const at = Date.parse(String(closedRow?.closedAt));
+    if (Number.isFinite(at)) closings.set(Number(closedRow.number), at);
+  });
+  const bound = oldestUpdatedWhenOrdered(parsed);
+  if (bound !== undefined) closings.closedNoLaterThan = bound;
+  return closings;
 }
 
 /**
@@ -286,13 +295,17 @@ export function unclaimedBlockerClearedOrders(rows: any[], today: string = today
     session: string; cause: string; subject: string; discriminator: string;
     prompt: string; causeKey: string;
 }[] {
-  const orders = [];
+  const orders: ReturnType<typeof promotionOrder>[] = [];
   for (const { row, cleared } of unclaimedClearings(rows, today, now)) {
-    const window = clearingAskWindow(cleared, now, closings);
-    if (window) orders.push(promotionOrder(row, cleared, window.suffix, head));
+    orders.push(...askOrderFor({ row, cleared, closings, now, head }));
     if (orders.length >= MAX_ROW_ORDERS_PER_TICK) break;
   }
   return orders;
+}
+
+function askOrderFor({ row, cleared, closings, now, head }: { row: ClearingRow; cleared: number[]; closings: Map<number, number> | null; now: number; head: string | null; }): ReturnType<typeof promotionOrder>[] {
+  const window = clearingAskWindow(cleared, now, closings);
+  return window ? [promotionOrder({ row, cleared, suffix: window.suffix, head })] : [];
 }
 
 /**
@@ -349,15 +362,17 @@ function clearedAt(cleared: number[], closings: Map<number, number>) {
 export function unclaimedClearings(rows: any[], today: string = todayIso(), nowMs: number = Date.now()): { row: any; cleared: number[]; }[] {
   const found = [];
   for (const row of rows ?? []) {
-    const labels = labelsOf(row);
     const cleared = declaredBlockers(row);
-    if (labels.includes(CLAIM_LABEL) || labels.includes(READY_LABEL) || cleared === null) continue;
-    if (labels.includes(CHAIRMAN_LABEL)) continue;
-    if (labels.includes(PARKED_LABEL)) continue;
-    if (waitingOn(row, today, nowMs)) continue;
-    found.push({ row, cleared });
+    if (cleared !== null && isAskableClearing({ row, today, nowMs })) found.push({ row, cleared });
   }
   return found;
+}
+
+function isAskableClearing({ row, today, nowMs }: { row: ClearingRow; today: string; nowMs: number; }): boolean {
+  const labels = labelsOf(row);
+  if (labels.includes(CLAIM_LABEL) || labels.includes(READY_LABEL)) return false;
+  if (labels.includes(CHAIRMAN_LABEL) || labels.includes(PARKED_LABEL)) return false;
+  return !waitingOn(row, today, nowMs);
 }
 
 /**
@@ -374,38 +389,57 @@ export function unclaimedClearings(rows: any[], today: string = todayIso(), nowM
  *
  * `hiding` is re-derived from the row rather than passed in, because a helper that describes a row cannot be handed labels belonging to a different one.
  * The `Head:` line stands on its own line, because the class reads it with a line-anchored pattern.
- * @param row the row the order is for
- * @param cleared the rows it declared a dependency on, now closed
- * @param [suffix] which re-ask this is -- `""` for the first, `@6h` for the one due six hours on
- * @param [head] the `origin/main` commit the gate read; a `Head: <sha>` line when it is a hex sha, no line otherwise (#1129)
+ * @param options the row the order is for, what it cleared, and which re-ask and head it carries
+ * @param options.row the row the order is for
+ * @param options.cleared the rows it declared a dependency on, now closed
+ * @param [options.suffix] which re-ask this is -- `""` for the first, `@6h` for the one due six hours on
+ * @param [options.head] the `origin/main` commit the gate read; a `Head: <sha>` line when it is a hex sha, no line otherwise (#1129)
  */
-function promotionOrder(row: any, cleared: number[], suffix: string = "", head: string | null = null) {
-  const hiding = labelsOf(row).filter((n) => NOT_PICKABLE.includes(n));
+function promotionOrder({ row, cleared, suffix = "", head = null }: { row: ClearingRow; cleared: number[]; suffix?: string; head?: string | null; }) {
   const key = cleared.join(".");
   return {
     session: "product-manager",
     cause: "unclaimed-blocker-cleared",
     subject: `row-${subjectRef(row.repoKey, row.number)}`,
     discriminator: key,
-    prompt: `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} IS UNCLAIMED AND NO LONGER BLOCKED. `
-      + `Every row it declared a dependency on is now closed: ${cleared.map((n) => `#${n}`).join(", ")}.\n`
-      + "NOTHING ELSE IN THIS ORG WILL SAY SO. `blocker-cleared` addresses the session HOLDING a row and "
-      + "nobody holds this one; `lane-backlog-unpromoted` addresses a lane OWNER; `ready-queue-empty` "
-      + "fires only when the Ready shelf is EMPTY. Depth is not throughput.\n"
-      + `PROMOTE IT, OR RECORD WHY NOT AS DATA. A \`${READY_LABEL}\` label is the promotion; anything else goes in a `
-      + `FIELD and not a comment -- \`gh issue edit ${row.number} --add-blocked-by <n>\`, a `
-      + `\`Not-before: YYYY-MM-DDTHH:MM:SSZ\` line in the body, or \`${ANSWER_PREFIX}<session>\` if it `
-      + "waits on a ruling. Each clears itself, each stops this being asked again, and nothing in this "
-      + "org reads comments.\n"
-      + (hiding.length > 0
-        ? `IT STILL CARRIES ${hiding.map((n) => `\`${n}\``).join(", ")}, AND THAT IS WHAT NOW HIDES IT `
-          + "-- the edge cleared itself and the label did not. "
-          + `Take the label off if its condition has become true; if the wait is real, record it in `
-          + "one of the three fields above, so that it clears itself.\n"
-        : "")
-      + "THIS IS NOT A SURVEY OF THE BACKLOG. One row, one clearing, already named -- if the answer is "
-      + "\"it stays in backlog\", say so in a field and this stops asking."
-      + (head !== null && HEAD_SHA.test(head) ? `\nHead: ${head}` : ""),
+    prompt: promotionPrompt({ row, cleared, head }),
     causeKey: `product-manager/unclaimed-blocker-cleared/row-${subjectRef(row.repoKey, row.number)}/${key}${suffix}`,
   };
 }
+
+function promotionPrompt({ row, cleared, head }: { row: ClearingRow; cleared: number[]; head: string | null; }): string {
+  return `${subjectMention(row)}${row.title ? ` (${row.title})` : ""} IS UNCLAIMED AND NO LONGER BLOCKED. `
+    + `Every row it declared a dependency on is now closed: ${cleared.map((n) => `#${n}`).join(", ")}.\n`
+    + UNCLAIMED_ASK_NOTHING_ELSE_SAYS
+    + promoteOrRecordAsk(row)
+    + hiddenByLabelsNote(row)
+    + UNCLAIMED_ASK_NOT_A_SURVEY
+    + (head !== null && HEAD_SHA.test(head) ? `\nHead: ${head}` : "");
+}
+
+const UNCLAIMED_ASK_NOTHING_ELSE_SAYS = "NOTHING ELSE IN THIS ORG WILL SAY SO. `blocker-cleared` addresses the session HOLDING a row and "
+  + "nobody holds this one; `lane-backlog-unpromoted` addresses a lane OWNER; `ready-queue-empty` "
+  + "fires only when the Ready shelf is EMPTY. Depth is not throughput.\n";
+
+const UNCLAIMED_ASK_NOT_A_SURVEY = "THIS IS NOT A SURVEY OF THE BACKLOG. One row, one clearing, already named -- if the answer is "
+  + "\"it stays in backlog\", say so in a field and this stops asking.";
+
+function promoteOrRecordAsk(row: ClearingRow): string {
+  return `PROMOTE IT, OR RECORD WHY NOT AS DATA. A \`${READY_LABEL}\` label is the promotion; anything else goes in a `
+    + `FIELD and not a comment -- \`gh issue edit ${row.number} --add-blocked-by <n>\`, a `
+    + `\`Not-before: YYYY-MM-DDTHH:MM:SSZ\` line in the body, or \`${ANSWER_PREFIX}<session>\` if it `
+    + "waits on a ruling. Each clears itself, each stops this being asked again, and nothing in this "
+    + "org reads comments.\n";
+}
+
+function hiddenByLabelsNote(row: ClearingRow): string {
+  const hiding = labelsOf(row).filter((n) => NOT_PICKABLE.includes(n));
+  return hiding.length > 0
+    ? `IT STILL CARRIES ${hiding.map((n) => `\`${n}\``).join(", ")}, AND THAT IS WHAT NOW HIDES IT `
+      + "-- the edge cleared itself and the label did not. "
+      + `Take the label off if its condition has become true; if the wait is real, record it in `
+      + "one of the three fields above, so that it clears itself.\n"
+    : "";
+}
+
+type ClearingRow = ReturnType<typeof unclaimedClearings>[number]["row"];
