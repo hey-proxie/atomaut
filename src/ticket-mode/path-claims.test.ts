@@ -39,8 +39,8 @@ test("A11-212: the scaffolding directories, the plan's own and the other tickets
 
 test("A11-212: a plan's paths are its Paths bullets and every step section's, each once", () => {
   const plan = "# Plan\n\n### Step 1 of 2: shell\n\n- `agent-org:b.ts`\n- `agent-org:c/`\n\n### Step 2 of 2: page\n\n- `agent-org:d.ts`\n\n## Paths\n\n- `agent-org:a/`\n- `agent-org:b.ts`\n";
-  assert.deepEqual(planClaimPaths(plan), ["agent-org:a/", "agent-org:b.ts", "agent-org:c/", "agent-org:d.ts"]);
-  assert.deepEqual(planClaimPaths("# Plan with no paths\n"), []);
+  assert.deepEqual(planClaimPaths(plan, "A-1"), ["agent-org:a/", "agent-org:b.ts", "agent-org:c/", "agent-org:d.ts"]);
+  assert.deepEqual(planClaimPaths("# Plan with no paths\n", "A-1"), []);
 });
 
 test("A11-212: the ask names the folder, who else writes in it and where, and the narrower forms; one ask per folder", () => {
@@ -60,7 +60,7 @@ test("A11-212: the board's refusal says the planner was asked once, when the ret
 
 test("A11-212: the hook's retry ask names each ticket's plan folder and the outcome file to write again, and says it is the one retry", () => {
   const folders = folderClaimMisses(["agent-org:ui/e2e/"], [FIXTURES]);
-  const ask = claimsRetryAsk([{ key: "A11-212", planDir: "/d/plan", folders }], "/d/outcome.json");
+  const ask = claimsRetryAsk([{ key: "A11-212", planDir: "/d/plan", folders, others: [] }], "/d/outcome.json");
   for (const part of ["A11-212 (plan in /d/plan)", "`agent-org:ui/e2e/` is a folder A11-198", "`## Paths` section", "write /d/outcome.json again as the last thing you do", "the one automatic retry"]) {
     assert.ok(ask.includes(part), `the ask says ${part}`);
   }

@@ -131,7 +131,7 @@ export const holdersOf = (queue: Queue): readonly ViewEntry[] => queue.entries.m
 function holderWhileReserving(entry: ViewEntry): ViewEntry {
   const reserved = narrowReservationOf(entry);
   if (reserved === null) return { ...entry, phase: "starting" };
-  return reserved.length === 0 ? entry : { ...entry, phase: "starting", paths: reserved, stepPaths: undefined, pullFiles: {}, regionPaths: [], committedFiles: undefined };
+  return reserved.length === 0 ? entry : { ...entry, phase: "starting", reservedFiles: reserved };
 }
 
 /**
