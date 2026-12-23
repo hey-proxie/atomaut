@@ -6,6 +6,7 @@ import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
+import { logOf } from "./queue/run-log.ts";
 
 const REPOSITORY = "a11ign/announcement-emulator";
 const URL_18 = fakePullUrl(REPOSITORY, 18);
@@ -98,4 +99,29 @@ test("A11-298: a pull request already read merged is not asked about again", asy
   run.host.calls.length = 0;
   await run.pool.watchFeedback();
   assert.ok(!run.host.calls.some((call) => call.startsWith("readPullState")));
+});
+
+test("HEY-305: a start that finds the merge completed the ticket drops the round as a round, not by removing it", async () => {
+  const run = stale("merged");
+  run.store.set({ ...run.store.get(), entries: run.entries().map(({ pathsFailure: _held, ...entry }) => entry) });
+  await run.source.setState?.(ROUND, "Done");
+  await run.pool.tick();
+  assert.equal(run.entry(ROUND).phase, "finished");
+  assert.ok(logOf(run.store.get(), ROUND).some((event) => event.kind === "round-dropped"));
+});
+
+test("HEY-305: a round of a completed ticket whose pull request cannot be read stays queued, unstarted", async () => {
+  const run = stale(null);
+  run.store.set({ ...run.store.get(), entries: run.entries().map(({ pathsFailure: _held, ...entry }) => entry) });
+  await run.source.setState?.(ROUND, "Done");
+  await run.pool.tick();
+  assert.equal(run.entry(ROUND).phase, "queued");
+});
+
+test("HEY-305: a round of a completed ticket whose pull request is still open is removed, as before", async () => {
+  const run = stale("open");
+  run.store.set({ ...run.store.get(), entries: run.entries().map(({ pathsFailure: _held, ...entry }) => entry) });
+  await run.source.setState?.(ROUND, "Done");
+  await run.pool.tick();
+  assert.equal(run.entries().some((entry) => entry.ticket.key === ROUND), false);
 });

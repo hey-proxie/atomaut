@@ -47,11 +47,15 @@ function drop(queue: Queue, entry: Entry, states: Readonly<Record<string, PullSt
   const review = entry.review ?? [];
   // What holds a queued round back, and since when, is not the finished run's.
   const round = withoutKeys(entry, "waitSince", "sessionWait", "fitWait", "stoppedForBlocker", "ciHold", "pathsFailure", "pathsRetryAt");
-  const dropped = logEvent(replace(queue, entry.ticket.key, () => round), entry.ticket.key, now, { kind: "round-dropped", ...queuedRoundCause(queue, entry.ticket.key) });
+  const dropped = logEvent(replace(queue, entry.ticket.key, () => round), entry.ticket.key, now, { kind: "round-dropped", ...droppedCause(queue, entry), merged: review.map(({ url }) => url).filter((url) => states[url] === "merged") });
   const ended = finish(dropped, entry.ticket.key, { kind: "reviewed", prs: review }, now);
   const read = review.flatMap(({ url }) => (states[url] === undefined ? [] : [[url, states[url]] as const]));
   return recordPullStates(ended, new Map([[entry.ticket.key, Object.fromEntries(read)]]), now);
 }
+
+/** What the dropped round `entry` was to answer: the Decisions it gained while it waited, else what its `round` event in the log of `queue` says ({@link queuedRoundCause}). PURE. */
+const droppedCause = (queue: Queue, entry: Entry): Readonly<{ cause: RoundCause | null; reason: string | null }> =>
+  (entry.decisionsAsked === undefined ? queuedRoundCause(queue, entry.ticket.key) : { cause: "decisions", reason: entry.decisionsAsked });
 
 /** The cause and reason of the newest `round` event in the `queue` log of `key` with no `started` event after it: the round that was queued and never ran. Both are null when the log holds none. PURE. */
 function queuedRoundCause(queue: Queue, key: string): Readonly<{ cause: RoundCause | null; reason: string | null }> {

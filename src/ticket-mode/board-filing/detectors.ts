@@ -2,7 +2,7 @@
 /**
  * Which board signals the board files a ticket for, and what the ticket says (A11-554). PURE.
  *
- * Three kinds are filed: `workflow-not-starting`, `ticketless-pull` and `stalled`, each a detector's item that nothing else acts on. Never `tracker-full`, which is about the tracker's paid plan (the escalation list's `access`
+ * Four kinds are filed: `workflow-not-starting`, `ticketless-pull`, `stalled` and `round-not-done` (HEY-305), each a detector's item that nothing else acts on. Never `tracker-full`, which is about the tracker's paid plan (the escalation list's `access`
  * item), and never a run kind (`needs-you`, `crashed`, `not-merging`, `pull-red`, `pull-conflict`, `session-ask`), each about a ticket that already exists. The held items the sweep writes itself (`filing-held`) are never filed
  * either: a ticket for a held ticket would be filed from the guard rail that held it. A `stalled` item that names a ticket (`key` is not null: a run, or a pull request a run holds) is about a ticket that exists, so it is left to
  * that ticket's own run and the operator run; only a stalled pull request no ticket holds is filed.
@@ -16,7 +16,7 @@ import { TITLE_CHARS } from "../tracker-write-route.ts";
 import { detectorId } from "./ledger.ts";
 
 /** The kinds of signal the board files a ticket for. */
-export const FILED_KINDS: readonly BoardSignalKind[] = ["workflow-not-starting", "ticketless-pull", "stalled"];
+export const FILED_KINDS: readonly BoardSignalKind[] = ["workflow-not-starting", "ticketless-pull", "stalled", "round-not-done"];
 
 /** One detector item the board may file: its kind and target, the repository it is about (`owner/name`, or null when its target names none), the signal's words, what acts on it, and since when (ms, or null). */
 export type Candidate = Readonly<{ id: string; kind: BoardSignalKind; target: string; repository: string | null; reason: string; act: string; since: number | null }>;
@@ -58,7 +58,7 @@ function candidateOf(signal: BoardSignal): Candidate {
 }
 
 /**
- * The repository the item of `kind` about `target` is about, or null. A pull request's target is its address; a workflow's is `<owner/name>:<workflow path>` (`workflowTarget`). PURE.
+ * The repository the item of `kind` about `target` is about, or null. A pull request's target is its address, and a dropped round's starts with one; a workflow's is `<owner/name>:<workflow path>` (`workflowTarget`). PURE.
  * @param kind the signal's kind
  * @param target what it is about
  */

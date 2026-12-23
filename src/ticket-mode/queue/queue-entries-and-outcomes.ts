@@ -456,6 +456,8 @@ export type Entry = Readonly<{
   asked?: boolean;
   /** Set on a review round that answers a change of the ticket's Decisions, one the board started for it (A11-305) or one already waiting when they changed (HEY-135): it makes the pull requests meet the new lines, or replies quoting why they already do, and it waits ahead of the queued runs. See {@link decisionsRound}. */
   decisions?: boolean;
+  /** The first line of the Decisions a round already queued gained (HEY-305): no `round` event names it, so a round dropped unstarted says it from here. */
+  decisionsAsked?: string;
   /**
    * Set on a finished run whose ticket's Decisions gained lines that no round has answered yet (A11-305): when the board noticed, and the lines. The first-merge-flow card waits while it is set, since the pull request is about to change. A round
    * of the run drops it (a round is built from the fields it names), and so does a ticket whose Decisions read as the run was briefed with again.

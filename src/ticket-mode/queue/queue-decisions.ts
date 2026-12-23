@@ -45,7 +45,7 @@ const isAnsweringWorkerRound = (entry: Entry): boolean => (entry.feedback !== un
 export function decisionsRound(queue: Queue, key: string, added: readonly string[], now: number): Queue {
   const entry = find(queue, key);
   if (entry === undefined) return queue;
-  if (awaitsDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...entry, decisions: true }) };
+  if (awaitsDecisionsPlace(entry)) return { ...queue, entries: withDecisionsRound(queue.entries, { ...entry, decisions: true, decisionsAsked: shortReason(added[0] ?? "") ?? "" }) };
   if (entry.phase !== "finished") return queue;
   if (roundRefusal(entry, key) !== null) return replace(queue, key, (e) => (sameLines(e.decisionsPending?.added, added) ? e : { ...e, decisionsPending: { at: e.decisionsPending?.at ?? now, added } }));
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), decisions: true, ...(entry.rounds === undefined ? {} : { rounds: entry.rounds }) };

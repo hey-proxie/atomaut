@@ -80,9 +80,9 @@ type EventBody =
   /** `link` is the ticket's address, where the plan is attached. */
   | Readonly<{ kind: "planned"; link: string | null }>
   | Readonly<{ kind: "started"; model: string; effort: string; instance: string | null }>
-  /** `reason` is the first line of the feedback or the conflict, or null for a round no text started. `round-dropped` is a queued round whose pull requests all merged or closed before it started (HEY-196): its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none. */
+  /** `reason` is the first line of the feedback or the conflict, or null for a round no text started. `round-dropped` is a queued round whose pull requests all merged or closed before it started (HEY-196): its `cause` and `reason` are those of the `round` event that queued it, or null when the log holds none; `merged` is the pull requests of it that had merged, by address (HEY-305). */
   | Readonly<{ kind: "round"; cause: RoundCause; reason: string | null }>
-  | Readonly<{ kind: "round-dropped"; cause: RoundCause | null; reason: string | null }>
+  | Readonly<{ kind: "round-dropped"; cause: RoundCause | null; reason: string | null; merged?: readonly string[] }>
   | Readonly<{ kind: "pr-opened"; url: string }>
   | Readonly<{ kind: "verdict"; url: string; head: string; review: "approved" | "changes-requested" }>
   /**

@@ -1,6 +1,9 @@
 import { passOfRun } from "./board-view/plan-steps.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { log, messageOf, update } from "./pool-state.ts";
+import { readStates } from "./pool-round-pulls.ts";
+import { openPulls } from "./board-view/view-types-and-filters.ts";
+import { isQueuedRound, roundSettled, settleRoundPulls } from "./queue/queue-round-pulls.ts";
 import { type Entry, remove, SETTLED } from "./queue/queue-entries-and-outcomes.ts";
 import { withinTime } from "../install/time-limit.ts";
 
@@ -20,7 +23,7 @@ export async function withoutSettled(ctx: PoolContext, entries: readonly Entry[]
   const types = await readTypes(ctx, keys);
   if (types === undefined) return [...entries];
   const settled = new Set(entries.filter((entry) => droppedIn(entry).has(types.get(entry.ticket.key) ?? "")).map(({ ticket }) => ticket.key));
-  for (const key of settled) dropEntry(ctx, key, types.get(key) ?? "");
+  for (const entry of entries.filter(({ ticket }) => settled.has(ticket.key))) await dropEntry(ctx, entry, types.get(entry.ticket.key) ?? "");
   return entries.filter(({ ticket }) => !settled.has(ticket.key));
 }
 
@@ -41,10 +44,26 @@ async function readTypes(ctx: PoolContext, keys: readonly string[]): Promise<Sta
   }
 }
 
-/** Take `key`'s queued entry off `ctx`'s queue, and say its ticket is `type` in the tracker. */
-function dropEntry(ctx: PoolContext, key: string, type: string): void {
+/**
+ * Take `entry` off `ctx`'s queue, and say its ticket is `type` in the tracker. A round is read first (HEY-305): the tracker completes a ticket as its pull request merges, and a round removed for that would go with nothing said of what it was
+ * for. One whose pull requests ended is dropped as the watch drops it, and one whose pull requests could not all be read stays queued, unstarted, for the next look.
+ */
+async function dropEntry(ctx: PoolContext, entry: Entry, type: string): Promise<void> {
+  const { key } = entry.ticket;
+  if (isQueuedRound(entry) && await settledAsRound(ctx, entry)) return;
   update(ctx, (queue) => remove(queue, key, ctx.now()));
   log(`${key}: its ticket is ${type} in the tracker, so the board dropped its queued run instead of starting it`);
+}
+
+/** Whether the queued round `entry` of the board `ctx` is not to be removed: its pull requests ended, so it was dropped as a round, or one of them could not be read. */
+async function settledAsRound(ctx: PoolContext, entry: Entry): Promise<boolean> {
+  const { key } = entry.ticket;
+  const states = await readStates(ctx, entry);
+  if (openPulls(entry).some(({ url }) => states[url] === undefined)) return true;
+  if (roundSettled(ctx.store.get(), key, states)?.dropped !== true) return false;
+  update(ctx, (queue) => settleRoundPulls(queue, key, states, ctx.now()));
+  log(`${key}: the pull requests of its queued round merged or closed, so the round was dropped instead of started`);
+  return true;
 }
 
 /** The state type of each of `keys`, in one call when `ctx.source` has it, else one read each; `ctx` is the pool's context. A key the tracker does not know has none. */
