@@ -9,6 +9,7 @@
 // `githubCalls` is how many calls the code host has made to GitHub (A11-365): in total, in the last minute, by kind, and how many a conditional read had answered as unchanged. It is the code host's own count (the board thread
 // holds the code host), and null for a host that counts none.
 import type { BoardLoad, BoardLoadView } from "./board-load/board-load.ts";
+import type { EventSourceRow } from "./change-hints/event-source.ts";
 import { startLoopMonitor, type LoopMonitor, type LoopMonitorDeps, type LoopReading } from "./loop-delay.ts";
 import { createBlockingLedger, type BlockingLedger, type BlockingSite } from "./blocking-ledger.ts";
 import { addCallFigures, callOutcomes, totalOf, type CallFigures, type CallLedger } from "./call-outcomes.ts";
@@ -82,10 +83,12 @@ export type RequestHealthView = Readonly<{
   githubCalls: GithubCallCounts | null;
   /** The board's own load (HEY-274): what it wrote and the longest its loop was held in each of the last minutes, and its share of the host's disk and CPU. Null before a snapshot that carries it. */
   load: BoardLoadView | null;
+  /** Each repository's source of GitHub changes and why (HEY-287). Null before a snapshot that carries them. */
+  eventSources: readonly EventSourceRow[] | null;
 }>;
 
 /** The latest snapshot as the request thread holds it, and when it came, in ms since the epoch. */
-export type LatestSnapshot = Readonly<{ snapshot: Pick<BoardSnapshot, "loop" | "blocking"> & Partial<Pick<BoardSnapshot, "figures" | "githubCalls" | "load">>; receivedAt: number }>;
+export type LatestSnapshot = Readonly<{ snapshot: Pick<BoardSnapshot, "loop" | "blocking"> & Partial<Pick<BoardSnapshot, "figures" | "githubCalls" | "load" | "eventSources">>; receivedAt: number }>;
 
 export type RequestHealthDeps = Readonly<{ latest: () => LatestSnapshot; now?: () => number; err?: (line: string) => void; watchdog?: () => WatchdogView | null }>
   & Pick<LoopMonitorDeps, "every" | "onWindow">;
@@ -117,5 +120,5 @@ export function requestHealthView(requests: LoopReading, latest: LatestSnapshot,
   const figures = latest.snapshot.figures ?? null;
   // The request thread's own calls to Linear and GitHub (the page's reads) are added to the board thread's: both are the instance's calls.
   return { loop: { requests, board: latest.snapshot.loop }, boardSnapshotAgeMs: Math.max(0, now - latest.receivedAt), blocking: latest.snapshot.blocking, requestThreadSyncCalls: syncCalls,
-    figures: figures === null || pageCalls === null ? figures : withCalls(figures, addCallFigures(figures.calls, pageCalls)), watchdog, githubCalls: latest.snapshot.githubCalls ?? null, load: latest.snapshot.load ?? null };
+    figures: figures === null || pageCalls === null ? figures : withCalls(figures, addCallFigures(figures.calls, pageCalls)), watchdog, githubCalls: latest.snapshot.githubCalls ?? null, load: latest.snapshot.load ?? null, eventSources: latest.snapshot.eventSources ?? null };
 }

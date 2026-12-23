@@ -1,3 +1,4 @@
+import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
 import type { Answer } from "./answer.ts";
 import { mutate } from "./mutate.ts";
 import { send, type Fetch, type Target } from "./request.ts";
@@ -79,6 +80,7 @@ export function createClient(connection: ViewConnection | null, { fetch: fetchWi
     /** The model and effort the queue footer suggests for the selected tickets, from how past runs of their kind went (A11-435): advisory, the person still chooses. */
     suggestion: (keys: readonly string[], signal?: AbortSignal) => read<SuggestionView>(`/api/suggestion?${new URLSearchParams({ keys: keys.join(",") })}`)(signal),
     settings: read<SettingsView>("/api/settings"),
+    health: read<Readonly<{ eventSources?: readonly EventSourceRow[] | null }>>("/api/health"),
     plugins: read<PluginsAnswer>("/api/plugins"),
     /** The plugins, with the instance asked to run their checks again (A11-270): what a person's Retry and "Read the plugins again" send. */
     pluginsCheckedAgain: read<PluginsAnswer>("/api/plugins?check"),

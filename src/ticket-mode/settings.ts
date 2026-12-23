@@ -27,6 +27,8 @@ import type { Catalog } from "../plugins/manifest.ts";
 import type { ReviewCommentMatcher } from "../plugins/contracts/review-comments.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../plugins/registry.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { eventSourcesOf } from "./change-hints/setting.ts";
+import type { EventSourceSetting } from "./change-hints/event-source.ts";
 import { neverHoldOf } from "./never-hold/setting.ts";
 import { defaultTicketStateDir, HOST_FILE_ENV, hostFilePath } from "./jobserver/ticket-state-dir.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
@@ -202,6 +204,8 @@ export type TicketSettings = Readonly<{
    * and a session may spend `maxBudgetUsd` at most.
    */
   operator: OperatorSettings;
+  /** What `tickets.eventSources` names (HEY-287): the source of change hints of each repository it lists; the rest are `auto`. */
+  eventSources: Readonly<Record<string, EventSourceSetting>>;
   /** Where the optional monitoring stack is (HEY-289), or null when the host file names none. */
   monitoring: MonitoringSettings | null;
   /** How many decided past runs of one model and effort, of a kind, the queue footer needs before it suggests them (A11-435, `suggest-model.ts`). */
@@ -436,6 +440,7 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     takenStates: takenStatesOf(takenSetting.value, takenSetting.at, defaultTakenStates(workingState.value, plannedSetting.value)),
     connectors: Object.freeze([...connectorPatterns(trackerConnectors.value, trackerConnectors.at), ...otherConnectors]),
     neverHold: neverHoldOf(tickets.neverHold, Object.keys(repos)),
+    eventSources: eventSourcesOf(tickets.eventSources, Object.keys(repos)),
     publish: publisherOf(publish),
     drafts: draftsOf(tickets.drafts),
     designTools: designToolsOf(tickets.designTools),

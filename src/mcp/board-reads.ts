@@ -7,6 +7,7 @@ import type { LiveRun } from "../ticket-mode/queue/live-runs.ts";
 import type { LogKind } from "../ticket-mode/board-log-kinds.ts";
 import type { BoardLogRead } from "../ticket-mode/board-log.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.ts";
+import { eventSourcesLine, type EventSourceRow } from "../ticket-mode/change-hints/event-source.ts";
 import type { HostRead } from "../ticket-mode/host-route.ts";
 import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";
 import type { PaneRead } from "../ticket-mode/pane-route.ts";
@@ -42,8 +43,11 @@ export type QueueRead = Readonly<{
 /** What `GET /api/queue/<key>` answers: the run in full and its log, oldest event first. */
 export type EntryRead = Readonly<{ entry: ViewEntry & Readonly<{ ticket: Readonly<{ title?: string }> }>; runLog: readonly RunEvent[] }>;
 
-/** What `GET /api/health` answers that the tools read: the rolling figures, the watchdog's record and the board's own load (HEY-274), each null when the board has none yet. */
-export type HealthRead = Readonly<{ figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null }>;
+/** What `GET /api/health` answers that the tools read: the rolling figures, the watchdog's record and the board's own load (HEY-274) and each repository's source of GitHub changes (HEY-287), each null when the board has none yet. */
+export type HealthRead = Readonly<{ figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null; eventSources?: readonly EventSourceRow[] | null }>;
+
+/** How many repositories have each source of GitHub changes (HEY-287); no line when `health` does not say. PURE. */
+export const eventSourceLines = (health: HealthRead | null): string[] => (health?.eventSources?.length ? [eventSourcesLine(health.eventSources)] : []);
 
 /** What `GET /api/config` answers that the tools read: the saved choice and the version. */
 export type ConfigRead = Readonly<{ choice: Readonly<{ model: string; effort: string }>; version?: string | null; max?: number }>;
