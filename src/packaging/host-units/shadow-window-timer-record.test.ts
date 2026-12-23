@@ -13,14 +13,15 @@ import { systemctlStub, WITHOUT_MESSAGING, shippedText } from "./host-units-fixt
 import { shippedUnits, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { unitState, unitDrift, windowEnd } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall } from "../../host-units.ts";
+import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { windowEndNotes } from "../../host-units/gh-wrapper-and-notes.ts";
 
 const WINDOW_TIMER = "a11ign-shadow-window.timer";
 const STOP_ROW = '{"kind":"stop","cause":"cancelled-by-chairman-ruling","ticks":355,"at":"2026-10-02T06:52:12.000Z"}';
 const TICK_ROW = '{"tickMs":1,"tick":"t","differences":[]}';
 const MARKER_PATH = "/nowhere/shadow-window-open";
-/** An installed directory that exists on no machine: the fixture serves the SHIPPED text for it, so the copy is current on a CI runner as on a host. */
-const FAKE_INSTALLED_DIR = "/nowhere/installed";
+/** An empty installed directory of this file's own: the fixture serves the SHIPPED text for it, so the copy is current on a CI runner as on a host. */
+const FAKE_INSTALLED_DIR = tmpDirForFile("host-units-window-");
 
 /**
  * The real shipped pair, with only the record and the marker faked: where the record lives is read off the rendered service, not typed here.

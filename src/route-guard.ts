@@ -1,33 +1,35 @@
-// agent-org#724 (item 4 of a11ign/a11ign#4875): WHERE ENGINEER STARTS WENT BY ROUTE, AND A GUARD ON EACH LOWER TIER'S FIRST-PASS MERGE AGAINST SONNET/HIGH'S. #4875 made routing decide on the provider's
-// probabilities, so Haiku/high and Sonnet/medium now take many more starts; this is the instrument that says whether that was worth it.
-//
-// THE ROUTE OF A ROW IS THE DECISION LOG'S, NOT A LABEL. `haiku-tier-report.ts` tells Haiku from "others" by the `tier:haiku` label a human puts on a row, which a provider-routed start never carries,
-// and it cannot tell Sonnet/medium from Sonnet/high at all. The route is on the outcome line `engineer-route.ts` writes (`route <route> window <w> via <via> (...)`), joined to the row by the decision's
-// `id` (`row-<n>`, or `row-<key>-<n>` for another tracker's row, agent-org#756). A ROW ROUTED MORE THAN ONCE COUNTS UNDER ITS LAST ROUTE: that is the one whose worker built it. The starts reading counts
-// the route LINES, which is what the row's open-check counts.
-//
-// ANOTHER TRACKER'S ROW IS A START AND NOT YET A RESULT. `row-agent-org-724` is a start like any other and is counted in the starts by route, but `readClosedRows` reads the first tracker's closed rows
-// only, so it is never joined to a first-pass result, and above all never to the first tracker's row of the same NUMBER. Each tier's reading says how many such rows it left out, so a rate over the
-// first tracker's rows is not read as a rate over every start.
-//
-// ONLY THE PROVIDER'S ROUTES (`via jev`) ARE COMPARED. A fallback is the Region's file count, a refusal and an override are a rule and a human; none of them is a start the thresholds below decided, so
-// a Sonnet/medium that the fallback chose could not be repaired by raising a constant and would blur the one comparison this guard makes: the provider's lower tiers against the provider's Sonnet/high.
-//
-// FIRST-PASS IS THE REPORT'S DEFINITION, NOT A NEW ONE: a pull request merged with no `CHANGES_REQUESTED` review (`pullOutcome` in `haiku-tier-report.ts`). The decision log carries no
-// `merged-first-pass` line (`recordRouteOutcome` has no caller), so it is read from the trace store's events, which is also where the report reads it.
-//
-// A TIER IS READABLE AT `minRows` MERGED ROWS (the report's `MIN_RATE_ROWS`, handed in so this reading does not import the report, which resolves the host's checkout on import) AND SO MUST
-// SONNET/HIGH BE, since the gap is between two rates. A tier that is not readable says so and files nothing. The gap is compared in integers, so "more than 5 points" is not decided by a float.
-//
-// THE GUARD NEVER EDITS A THRESHOLD (a threshold is a decision). It files ONE ledger incident per tier, and the ref names no day, so a standing breach is one line and the second day's reading of it
-// files nothing (`recordFailures` skips a (class, ref) pair it holds). The cost of that is deliberate: a breach fixed and returned is still the same line until someone clears it, the opposite choice
-// of `engineer-route.ts`'s per-day cost incident, because a gap that is read over a trailing window is the same gap tomorrow.
-//
-// DIRECTION: the four constants the row names are not all "raise". `MEDIUM_MAX_P_SUBSYSTEMS` is a CEILING (Sonnet/medium needs P(subsystems) BELOW it), so sending fewer rows to Sonnet/medium means
-// LOWERING it; the incident says which way each goes.
-//
-// THE POST rides the announcement path of `decision-confidence-post.ts` (a11ign/a11ign#4742, #4755): told, never asked, one per UTC day, nothing at all without a provider. Its delivery code is
-// copied below, and says so, because that file is outside this row's Region.
+/**
+ * agent-org#724 (item 4 of a11ign/a11ign#4875): WHERE ENGINEER STARTS WENT BY ROUTE, AND A GUARD ON EACH LOWER TIER'S FIRST-PASS MERGE AGAINST SONNET/HIGH'S. #4875 made routing decide on the provider's
+ * probabilities, so Haiku/high and Sonnet/medium now take many more starts; this is the instrument that says whether that was worth it.
+ *
+ * THE ROUTE OF A ROW IS THE DECISION LOG'S, NOT A LABEL. `haiku-tier-report.ts` tells Haiku from "others" by the `tier:haiku` label a human puts on a row, which a provider-routed start never carries,
+ * and it cannot tell Sonnet/medium from Sonnet/high at all. The route is on the outcome line `engineer-route.ts` writes (`route <route> window <w> via <via> (...)`), joined to the row by the decision's
+ * `id` (`row-<n>`, or `row-<key>-<n>` for another tracker's row, agent-org#756). A ROW ROUTED MORE THAN ONCE COUNTS UNDER ITS LAST ROUTE: that is the one whose worker built it. The starts reading counts
+ * the route LINES, which is what the row's open-check counts.
+ *
+ * ANOTHER TRACKER'S ROW IS A START AND NOT YET A RESULT. `row-agent-org-724` is a start like any other and is counted in the starts by route, but `readClosedRows` reads the first tracker's closed rows
+ * only, so it is never joined to a first-pass result, and above all never to the first tracker's row of the same NUMBER. Each tier's reading says how many such rows it left out, so a rate over the
+ * first tracker's rows is not read as a rate over every start.
+ *
+ * ONLY THE PROVIDER'S ROUTES (`via jev`) ARE COMPARED. A fallback is the Region's file count, a refusal and an override are a rule and a human; none of them is a start the thresholds below decided, so
+ * a Sonnet/medium that the fallback chose could not be repaired by raising a constant and would blur the one comparison this guard makes: the provider's lower tiers against the provider's Sonnet/high.
+ *
+ * FIRST-PASS IS THE REPORT'S DEFINITION, NOT A NEW ONE: a pull request merged with no `CHANGES_REQUESTED` review (`pullOutcome` in `haiku-tier-report.ts`). The decision log carries no
+ * `merged-first-pass` line (`recordRouteOutcome` has no caller), so it is read from the trace store's events, which is also where the report reads it.
+ *
+ * A TIER IS READABLE AT `minRows` MERGED ROWS (the report's `MIN_RATE_ROWS`, handed in so this reading does not import the report, which resolves the host's checkout on import) AND SO MUST
+ * SONNET/HIGH BE, since the gap is between two rates. A tier that is not readable says so and files nothing. The gap is compared in integers, so "more than 5 points" is not decided by a float.
+ *
+ * THE GUARD NEVER EDITS A THRESHOLD (a threshold is a decision). It files ONE ledger incident per tier, and the ref names no day, so a standing breach is one line and the second day's reading of it
+ * files nothing (`recordFailures` skips a (class, ref) pair it holds). The cost of that is deliberate: a breach fixed and returned is still the same line until someone clears it, the opposite choice
+ * of `engineer-route.ts`'s per-day cost incident, because a gap that is read over a trailing window is the same gap tomorrow.
+ *
+ * DIRECTION: the four constants the row names are not all "raise". `MEDIUM_MAX_P_SUBSYSTEMS` is a CEILING (Sonnet/medium needs P(subsystems) BELOW it), so sending fewer rows to Sonnet/medium means
+ * LOWERING it; the incident says which way each goes.
+ *
+ * THE POST rides the announcement path of `decision-confidence-post.ts` (a11ign/a11ign#4742, #4755): told, never asked, one per UTC day, nothing at all without a provider. Its delivery code is
+ * copied below, and says so, because that file is outside this row's Region.
+ */
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -40,6 +42,7 @@ import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResu
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { parseWindow } from "./provider-confidence.ts";
 import { rows } from "./plugins/rows.ts";
+import type { MessagingOn } from "./messaging/config.ts";
 
 export const ROUTES = Object.freeze(["haiku/high", "sonnet/medium", "sonnet/high"] as const);
 export type Route = (typeof ROUTES)[number];
@@ -68,12 +71,10 @@ const isRoute = (value: string): value is Route => (ROUTES as readonly string[])
 type Window = { now: number; windowMs: number };
 /** One routing the log holds: the row, when, and what its outcome line says (`via` as written, `route` as written). `tracker` is the key of another tracker's row, absent for the first tracker's. */
 export type RouteStart = { row: number; tracker?: string; at: number; route: string; via: string };
-/** A row's identity across trackers: `agent-org#7` and the first tracker's `#7` are two rows. */
+/** A row's identity across trackers: `agent-org#7` and the first tracker's `#7` are two rows. `row` is the row's number and `tracker` the key of another tracker, absent for the first tracker's. */
 const rowKey = ({ row, tracker }: Pick<RouteStart, "row" | "tracker">): string => `${tracker ?? ""}#${row}`;
 
 const inWindow = (start: RouteStart, { now, windowMs }: Window): boolean => start.at >= now - windowMs && start.at <= now;
-
-// --- the starts by route ---
 
 export type RouteShares = {
   since: number; until: number;
@@ -87,8 +88,6 @@ export type RouteShares = {
   /** Starts the provider did not decide, by how they were decided; `unrecognised` is a `via` or a provider route this reading has no name for. */
   apart: Readonly<Record<"fallback" | "refused" | "override" | "unrecognised", number>>;
 };
-
-// --- first-pass merge by route ---
 
 /** What the caller read of a routed row once it closed: `merged` with its `CHANGES_REQUESTED` count, or not merged. `unresolved` is a closing pull request whose repository could not be read
  * (agent-org#689): not a row that did not merge, so it is counted apart and never in the merged or unmerged. */
@@ -107,52 +106,67 @@ export type GuardVerdict =
   | { route: LowerTier; state: "ok" | "breach"; gapPoints: number }
   | { route: LowerTier; state: "not-readable"; why: string };
 
-// --- the reading as text ---
-
 const percent = (share: number): string => `${Math.round(share * PERCENT)}%`;
 const minute = (at: number): string => `${new Date(at).toISOString().slice(0, MINUTE_LENGTH)}Z`;
 const utcDay = (at: number): string => new Date(at).toISOString().slice(0, DAY_LENGTH);
 
-// --- the daily post ---
-
 const NOTHING_ASKED = "Told, not asked: nothing here needs an answer.";
 export const markerFor = (day: string): string => `<!-- route-guard-post: ${day} -->`;
 
-// --- the CLI ---
-//
-// `node src/route-guard.ts [--log=<decisions>] [--store=<events.ndjson>] [--since=7d] [--record] [--post]` prints both readings. `--record` files the guard's incidents beside the decision log;
-// `--post` posts the day's announcement. Everything the host knows is imported when it is needed, so the readings above and their test refuse on no machine for want of `ATOMAUT_HOST`.
 const EXIT = { OK: 0, NOT_SENT: 1, CANNOT: 2 };
 const GH_TIMEOUT_MS = 60_000;
 /** What `execFileSync` let a program print before it cut it off (1 MiB), which the post has always been held to. */
 const EXEC_FILE_BUFFER = 1024 * 1024;
 
+/**
+ * `node src/route-guard.ts [--log=<decisions>] [--store=<events.ndjson>] [--since=7d] [--record] [--post]` prints both readings. `--record` files the guard's incidents beside the decision log;
+ * `--post` posts the day's announcement. Everything the host knows is imported when it is needed, so the readings above and their test refuse on no machine for want of `ATOMAUT_HOST`.
+ */
 async function main(): Promise<void> {
   refuseUnknownFlags(["--log=", "--store=", "--since=", "--record", "--post"], { entry: import.meta.url, command: "node src/route-guard.ts" });
-  const since = flagValue(process.argv, "since");
-  const windowMs = since === undefined ? DEFAULT_WINDOW_MS : parseWindow(since);
-  if (windowMs === undefined) cannot(`--since takes a number and m, h or d (30m, 24h, 7d), not ${JSON.stringify(since)}.`);
+  const windowMs = windowFromFlag();
   const now = Date.now();
   const host = await hostFacts();
   const logPath = flagValue(process.argv, "log") ?? await host.logPath();
+  const { reading, verdicts, unread } = await readingOf({ logPath, window: { now, windowMs } });
+  process.stdout.write(`${formatRouteGuard(reading)}\n`);
+  const exit = await exitCodeOf({ providerDeclared: host.providerDeclared, logPath, reading, verdicts, unread, now });
+  process.exit(exit);
+}
+
+function windowFromFlag(): number {
+  const since = flagValue(process.argv, "since");
+  const windowMs = since === undefined ? DEFAULT_WINDOW_MS : parseWindow(since);
+  if (windowMs === undefined) cannot(`--since takes a number and m, h or d (30m, 24h, 7d), not ${JSON.stringify(since)}.`);
+  return windowMs;
+}
+
+async function readingOf({ logPath, window }: { logPath: string; window: Window }) {
   const lines = readLog(logPath);
-  const window = { now, windowMs };
   const { MIN_RATE_ROWS } = await import("./trace/haiku-tier-report.ts");
   const routed = providerRoutedRows(lines, window);
   const { results, unread } = await resultsOrUnread(routed, flagValue(process.argv, "store"));
   const tiers = firstPassByRoute(routed, results ?? new Map(), MIN_RATE_ROWS);
   const verdicts = guardVerdicts(tiers, MIN_RATE_ROWS);
   const reading = { shares: routeShares(lines, window), tiers, verdicts, minRows: MIN_RATE_ROWS, unread };
-  process.stdout.write(`${formatRouteGuard(reading)}\n`);
-  // A first-pass read that failed is not a clean run: a scheduled `--record` must not look as though the guard looked.
+  return { reading, verdicts, unread };
+}
+
+/**
+ * The exit code of the run, once the reading is written. A first-pass read that failed is not a clean run: a scheduled `--record` must not look as though the guard looked.
+ * `providerDeclared` is whether the host declares a provider, `logPath` the decision log, `reading` what was written, `verdicts` the guard's verdicts, `unread` why the first-pass read failed (absent when it did not), and `now` the instant.
+ */
+async function exitCodeOf({ providerDeclared, logPath, reading, verdicts, unread, now }: {
+  providerDeclared: boolean; logPath: string; reading: Parameters<typeof renderRouteGuardPost>[0]; verdicts: GuardVerdict[]; unread: string | undefined; now: number;
+}): Promise<number> {
   let exit = unread === undefined ? EXIT.OK : EXIT.CANNOT;
   if (process.argv.includes("--record") && unread === undefined) {
     if (recordFailuresOfDay({ logPath, verdicts, now }) === EXIT.NOT_SENT) exit = EXIT.NOT_SENT;
   }
-  if (process.argv.includes("--post") && host.providerDeclared) {
+  if (process.argv.includes("--post") && providerDeclared) {
     if (await postOfDay({ reading, now })) exit = EXIT.NOT_SENT;
   }
-  process.exit(exit);
+  return exit;
 }
 
 async function resultsOrUnread(routed: ReturnType<typeof providerRoutedRows>, storePath: string | undefined): Promise<{ results: Map<number, RowResult> | undefined; unread: string | undefined }> {
@@ -192,17 +206,24 @@ export async function deliveryFromHost(now: number, checkout?: string): Promise<
 
 // COPIED FROM `decision-confidence-post.ts`'s `messengerDelivery` and `deliveryFromHost`, for the reason `postThroughMessenger` is.
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
-  const { MessagingConfigRefusal, readMessagingConfig } = await import("./messaging/config.ts");
+  const config = await readConfigOrCannot(checkout);
   const { trackerRepo, defaultLedgerPath } = await import("./messaging/state.ts");
-  let config;
+  if (!config.enabled) return { via: "tracker", repo: trackerRepo(checkout), run: rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: EXEC_FILE_BUFFER }) };
+  return messengerDelivery({ config, now, defaultLedgerPath });
+}
+
+/** `checkout` is the host's checkout. A declaration that cannot be read is not "no messaging configured": the epic is for the second, and posting there would hide the first. */
+async function readConfigOrCannot(checkout: string) {
+  const { MessagingConfigRefusal, readMessagingConfig } = await import("./messaging/config.ts");
   try {
-    config = readMessagingConfig(checkout);
+    return readMessagingConfig(checkout);
   } catch (error) {
-    // A declaration that cannot be read is not "no messaging configured": the epic is for the second, and posting there would hide the first.
     if (error instanceof MessagingConfigRefusal) return cannot(error.message);
     throw error;
   }
-  if (!config.enabled) return { via: "tracker", repo: trackerRepo(checkout), run: rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: EXEC_FILE_BUFFER }) };
+}
+
+async function messengerDelivery({ config, now, defaultLedgerPath }: { config: MessagingOn; now: number; defaultLedgerPath: (home: string) => string }): Promise<Delivery> {
   const { SecretFileRefusal } = await import("./messaging/secret.ts");
   const { messagingProvider } = await import("./messaging/plugin.ts");
   try {
@@ -227,7 +248,7 @@ async function hostFacts(): Promise<{ providerDeclared: boolean; logPath: () => 
   }
 }
 
-/** The rows' results from `gh` (the rows closed since the earliest routing) and the trace store (their pull requests' reviews and merges). A row `gh` did not return has not closed. */
+/** The rows' results from `gh` (the rows closed since the earliest routing) and the trace store (their pull requests' reviews and merges). A row `gh` did not return has not closed. `rows` are the routed starts and `storePath` the trace store's file, when one was given. */
 async function readResults(rows: readonly RouteStart[], storePath: string | undefined): Promise<Map<number, RowResult>> {
   const [{ readStore }, { defaultStore }, { readClosedRows, pullOutcome }] = await Promise.all([import("./trace/store.ts"), import("./trace/otel-receiver.ts"), import("./trace/haiku-tier-report.ts")]);
   const wanted = new Set(rows.filter((start) => start.tracker === undefined).map((start) => start.row));
@@ -237,23 +258,25 @@ async function readResults(rows: readonly RouteStart[], storePath: string | unde
   return new Map(closed.map((row) => [row.number, row.unresolved === true ? { merged: false, rejections: 0, unresolved: true } : pullOutcome(pulls, row.pr)] as const));
 }
 
-/** An absent log is the provider never having been asked; any other failure to read it is not that. */
+/** An absent log is the provider never having been asked; any other failure to read it is not that. `path` is the decision log. */
 function readLog(path: string): unknown[] {
   try {
-    return readFileSync(path, "utf8").split("\n").filter((line) => line !== "").map((line) => {
-      try {
-        return JSON.parse(line) as unknown;
-      } catch {
-        return undefined;
-      }
-    });
+    return readFileSync(path, "utf8").split("\n").filter((line) => line !== "").map(parseLine);
   } catch (error) {
     if ((error as { code?: string })?.code === "ENOENT") return [];
     return cannot(`the decision log could not be read (${(error as { code?: string })?.code ?? "unknown error"}). That is a failed read, NOT a provider asked nothing.`);
   }
 }
 
-/** THE POST: nothing without a provider; otherwise one announcement for the UTC day of `now`, wherever the delivery sends it. */
+function parseLine(line: string): unknown {
+  try {
+    return JSON.parse(line) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** THE POST: nothing without a provider; otherwise one announcement for the UTC day of `now`, wherever the delivery sends it. `text` is the post, `providerDeclared` whether the host declares a provider, and `delivery` where it goes. */
 export async function postRouteGuard({ text, providerDeclared, delivery, now }: { text: string; providerDeclared: boolean; delivery: Delivery; now: number }): Promise<PostResult> {
   if (!providerDeclared) return { posted: false, why: "no-provider" };
   const day = utcDay(now);
@@ -262,7 +285,7 @@ export async function postRouteGuard({ text, providerDeclared, delivery, now }: 
 }
 
 // COPIED FROM `decision-confidence-post.ts` (a11ign/a11ign#4755): its `postThroughMessenger` and `postToTracker` are not exported and that file is outside this row's Region. The only changes are the key,
-// the marker and that the text is handed in. When that file exports them, delete these two.
+/** The changes are the key, the marker and that the text is handed in: `delivery`, `key`, `text` and `now` are that file's arguments, passed through. When that file exports them, delete these two. */
 async function postThroughMessenger({ delivery, key, text, now }: { delivery: Extract<Delivery, { via: "messenger" }>; key: string; text: string; now: number }): Promise<PostResult> {
   const { provider, ledger, config = CONFIDENCE_CONFIG } = delivery;
   const messenger = createMessenger({ provider, ledger, now: () => now, config });
@@ -282,7 +305,7 @@ function postToTracker({ delivery, text, day }: { delivery: Extract<Delivery, { 
   return posted.posted ? { posted: true, destination: "tracker-comment", ref: posted.ref, key: marker, text } : { posted: false, why: "already-posted" };
 }
 
-/** BOTH READINGS as lines. `results === null` is a reading whose rows could not be read (no store, no `gh`): it says so and shows no first-pass figure it did not see. */
+/** BOTH READINGS as lines. `results === null` is a reading whose rows could not be read (no store, no `gh`): it says so and shows no first-pass figure it did not see. `shares`, `tiers`, `verdicts` and `minRows` are the reading, and `unread` says why the first-pass figure was not read. */
 export function formatRouteGuard({ shares, tiers, verdicts, minRows, unread }: { shares: RouteShares; tiers: Record<Route, TierReading>; verdicts: readonly GuardVerdict[]; minRows: number; unread?: string }): string {
   const firstPass = unread === undefined
     ? [...ROUTES.map((route) => tierText(tiers[route])), `Guard (a tier is read at ${minRows} merged rows or more; over the line is more than ${ROUTE_FIRST_PASS_GAP_POINTS} points under ${BASELINE}):`, ...verdicts.map(verdictText)]
@@ -311,18 +334,18 @@ function sharesText(reading: RouteShares): string[] {
     `  not the provider's: ${other.length === 0 ? "none" : other.join(", ")}`];
 }
 
-/** One short text per day, the same shape on a quiet day. Every `?` is removed at the end: this is an announcement and must ask nothing, whatever a row's route text carries. */
+/** One short text per day, the same shape on a quiet day. Every `?` is removed at the end: this is an announcement and must ask nothing, whatever a row's route text carries. `reading` is what `formatRouteGuard` renders. */
 export function renderRouteGuardPost(reading: Parameters<typeof formatRouteGuard>[0]): string {
   return `${formatRouteGuard(reading)}\n${NOTHING_ASKED}`.replaceAll("?", "");
 }
 
-/** The ledger events: one per breaching tier, its ref naming the tier and what to change. No day in the ref, so a standing breach is one line. */
+/** The ledger events: one per breaching tier, its ref naming the tier and what to change. No day in the ref, so a standing breach is one line. `verdicts` are the guard's verdicts. */
 export function guardEvents(verdicts: readonly GuardVerdict[]): FailureEvent[] {
   return verdicts.filter((verdict) => verdict.state === "breach").map(({ route }) => ({ classKey: ROUTE_FIRST_PASS_GAP,
     ref: `${route} first-pass merge over ${ROUTE_FIRST_PASS_GAP_POINTS} points under ${BASELINE}: ${TUNING[route as LowerTier]} in engineer-route.ts` }));
 }
 
-/** THE GUARD: one verdict per lower tier. A tier (or the baseline) under `minRows` merged rows is not readable and decides nothing. */
+/** THE GUARD: one verdict per lower tier. A tier (or the baseline) under `minRows` merged rows is not readable and decides nothing. `readings` are the tiers by route. */
 export function guardVerdicts(readings: Record<Route, TierReading>, minRows: number): GuardVerdict[] {
   const baseline = readings[BASELINE];
   return LOWER_TIERS.map((route): GuardVerdict => {
@@ -334,16 +357,15 @@ export function guardVerdicts(readings: Record<Route, TierReading>, minRows: num
   });
 }
 
-/** The tier's gap under the baseline in points, exactly: `null` unless both are rates. `over` is whether it is MORE than {@link ROUTE_FIRST_PASS_GAP_POINTS}, decided on integers. */
+/** The tier's gap under the baseline in points, exactly: `null` unless both are rates. `over` is whether it is MORE than {@link ROUTE_FIRST_PASS_GAP_POINTS}, decided on integers. The gap is `baseline.firstPass / baseline.merged - tier.firstPass / tier.merged`, over a common denominator; `tier` is the tier's reading and `baseline` Sonnet/high's. */
 function gapOf(tier: TierReading, baseline: TierReading): { points: number; over: boolean } {
-  // baseline.firstPass/baseline.merged - tier.firstPass/tier.merged, over a common denominator
   const numerator = baseline.firstPass * tier.merged - tier.firstPass * baseline.merged;
   const denominator = baseline.merged * tier.merged;
   return { points: (numerator * PERCENT) / denominator, over: numerator * PERCENT > ROUTE_FIRST_PASS_GAP_POINTS * denominator };
 }
 
 /** FIRST-PASS MERGE BY ROUTE: each of the first tracker's routed rows joined to its result by number. A row with no entry in `results` has not closed. Another tracker's row is counted apart and
- * never joined, so it cannot take the result of the first tracker's row of the same number. `minRows` is the report's floor for a readable rate. */
+ * never joined, so it cannot take the result of the first tracker's row of the same number. `routed` are the routed starts, `results` each closed row's outcome by number, and `minRows` is the report's floor for a readable rate. */
 export function firstPassByRoute(routed: readonly RouteStart[], results: ReadonlyMap<number, RowResult>, minRows: number): Record<Route, TierReading> {
   const reading = (route: Route): TierReading => {
     const ofRoute = routed.filter((start) => start.route === route);
@@ -357,7 +379,7 @@ export function firstPassByRoute(routed: readonly RouteStart[], results: Readonl
   return Object.fromEntries(ROUTES.map((route) => [route, reading(route)])) as Record<Route, TierReading>;
 }
 
-/** The rows the provider routed in the window, each under its LAST route line (a row routed twice is one row); a row whose last line is not the provider's, or names no route this reading knows, is not one. */
+/** The rows the provider routed in the window, each under its LAST route line (a row routed twice is one row); a row whose last line is not the provider's, or names no route this reading knows, is not one. `lines` is the decision log and `window` the span read. */
 export function providerRoutedRows(lines: readonly unknown[], window: Window): (RouteStart & { route: Route })[] {
   const last = new Map<string, RouteStart>();
   for (const start of routeStartsIn(lines).filter((s) => inWindow(s, window))) last.set(rowKey(start), start);
@@ -366,7 +388,7 @@ export function providerRoutedRows(lines: readonly unknown[], window: Window): (
 
 /**
  * Every `model-routing` outcome line that names a route, for a row, in file order, at the outcome line's own time. A line that is not a route (`merged-first-pass`, `window too small`, a request
- * line) is not a start. Read here and not through `decision-provider.ts`'s `decisionsIn`, which resolves the host's checkout on import: this reading needs no pairing of requests to outcomes.
+ * line) is not a start. Read here and not through `decision-provider.ts`'s `decisionsIn`, which resolves the host's checkout on import: this reading needs no pairing of requests to outcomes. `lines` is the decision log, read one line at a time.
  */
 export function routeStartsIn(lines: readonly unknown[]): RouteStart[] {
   return (lines as { use?: unknown; id?: unknown; outcome?: unknown; at?: unknown }[]).flatMap((line) => {
@@ -379,9 +401,17 @@ export function routeStartsIn(lines: readonly unknown[]): RouteStart[] {
   });
 }
 
-/** THE STARTS BY ROUTE over the trailing window: the provider's by route and share, the fallback, refused and override starts counted apart. */
+/** THE STARTS BY ROUTE over the trailing window: the provider's by route and share, the fallback, refused and override starts counted apart. `lines` is the decision log and `window` the span read. */
 export function routeShares(lines: readonly unknown[], window: Window): RouteShares {
   const read = routeStartsIn(lines).filter((start) => inWindow(start, window));
+  const { provider, apart } = countStarts(read);
+  const providerStarts = ROUTES.reduce((sum, route) => sum + provider[route], 0);
+  const shares = providerStarts === 0 ? null : (Object.fromEntries(ROUTES.map((route) => [route, provider[route] / providerStarts])) as Record<Route, number>);
+  return { since: window.now - window.windowMs, until: window.now, starts: read.length, rows: new Set(read.map(rowKey)).size,
+    otherTracker: read.filter((start) => start.tracker !== undefined).length, providerStarts, provider, shares, apart };
+}
+
+function countStarts(read: readonly RouteStart[]): { provider: Record<Route, number>; apart: RouteShares["apart"] } {
   const provider: Record<Route, number> = { "haiku/high": 0, "sonnet/medium": 0, "sonnet/high": 0 };
   const apart = { fallback: 0, refused: 0, override: 0, unrecognised: 0 };
   for (const { via, route } of read) {
@@ -389,10 +419,7 @@ export function routeShares(lines: readonly unknown[], window: Window): RouteSha
     else if (via === "fallback" || via === "refused" || via === "override") apart[via] += 1;
     else apart.unrecognised += 1;
   }
-  const providerStarts = ROUTES.reduce((sum, route) => sum + provider[route], 0);
-  const shares = providerStarts === 0 ? null : (Object.fromEntries(ROUTES.map((route) => [route, provider[route] / providerStarts])) as Record<Route, number>);
-  return { since: window.now - window.windowMs, until: window.now, starts: read.length, rows: new Set(read.map(rowKey)).size,
-    otherTracker: read.filter((start) => start.tracker !== undefined).length, providerStarts, provider, shares, apart };
+  return { provider, apart };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await main();

@@ -12,6 +12,7 @@ import { hostWith, hasLine, shippedText, WITHOUT_MESSAGING } from "./host-units-
 import { shippedUnits, SHIPPED_DIR, shippedUnitText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { ghSpawnReachedFrom, unitsSpendingGh } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall } from "../../host-units.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
 
 /**
  * The `ExecStart=` lines of a unit text. The prune unit runs one pass over each checkout, each named by the host declaration: `tool` is the working directory of the first, and the argument of the last names the project.
@@ -137,7 +138,7 @@ test("#2000: which shipped timers run their service at `host:install`, and which
     + "The weekly report's timer is the second member: its service comments on the record issue. The kernel reboot's is the third: its service reboots the host. The confidence reading's is the fourth: its service posts the day's reading");
   const calls: string[][] = [];
   hostUnitsInstall({
-    installedDir: "/installed",
+    installedDir: tmpDir("host-units-prune-timers-"),
     systemctl: ((args: string[]) => { calls.push(args); return ""; }) as never,
     write: (() => undefined) as never,
     mkdir: (() => undefined) as never,

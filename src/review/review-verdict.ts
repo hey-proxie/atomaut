@@ -101,31 +101,33 @@ const AUTHOR_IN_CONVENTION = /,\s*by\s+`?([A-Za-z][\w-]*)`?:/;
  *
  * A REFUSAL AT AN OLDER HEAD THAT `refusalLifted` says no longer applies IS NOT A VERDICT HERE (a11ign#3199): the pull request is then
  * as unreviewed as at a head nobody answered, so the reviewer is asked for a fresh look instead of the author being told the work is theirs.
- * @param pr @param {string[]} heads
+ * @param pr the pull request as `gh` returned it
+ * @param heads the heads to read, the current head first
  */
 export function verdictAmong(pr: any, heads: string[]) {
-  // #3030: comments AND review bodies, since the door posts the verdict as a review alone.
   const bearers = verdictBearers(pr);
   const at = (head: string) => verdictAtHead({ comments: bearers, head, prAuthor: pr.author?.login ?? null });
   let found = at(heads[0]);
   for (const head of heads.slice(1)) {
     if (found.verdict !== null) break;
-    const here = at(head);
-    if (here.verdict === "not-convinced" && refusalLiftedAt(pr, head)) continue;
-    found = here;
+    found = verdictUnlessLifted({ kept: found, older: at(head), lifted: () => refusalLiftedAt(pr, head) });
   }
   return found;
+}
+
+function verdictUnlessLifted({ kept, older, lifted }: { kept: ReturnType<typeof verdictAtHead>; older: ReturnType<typeof verdictAtHead>; lifted: () => boolean; }): ReturnType<typeof verdictAtHead> {
+  return older.verdict === "not-convinced" && lifted() ? kept : older;
 }
 
 /**
  * a11ign#3199: whether the refusal posted at `oid` is lifted at this pull request's current head, from `pr.failingChecks` (oid -> the names
  * of the check runs that concluded `failure` there, attached by `withFailingChecks` for the equal-patch refusals only). A commit nobody read
- * is absent from it, and absent is not green (`refusalLifted`).
+ * is absent from it, and absent is not green (`refusalLifted`). A head is found BY PREFIX, as heads compare everywhere here: a verdict's `at <head8>`
+ * and a review's full oid are one commit, and the read was made at one of them.
  * @param pr @param {string | null | undefined} oid @returns {boolean}
  */
 export function refusalLiftedAt(pr: any, oid: string | null | undefined): boolean {
   const checks = pr?.failingChecks ?? {};
-  // BY PREFIX, as heads compare everywhere here: a verdict's `at <head8>` and a review's full oid are one commit, and the read was made at one of them.
   const at = (sha: string | null | undefined) => {
     const key = sha ? Object.keys(checks).find((k) => headMatches(k, sha)) : undefined;
     return key === undefined ? null : checks[key];
@@ -135,7 +137,8 @@ export function refusalLiftedAt(pr: any, oid: string | null | undefined): boolea
 
 /**
  * Whether a verdict's head names the PR's head. PREFIX, EITHER WAY ROUND -- see the header.
- * @param stated @param {string} actual
+ * @param stated the head a verdict names, or `null`
+ * @param actual the head it is compared with
  */
 export function headMatches(stated: string | null, actual: string) {
   if (!stated || !actual) return false;
@@ -201,6 +204,8 @@ export function refusalLifted({ refused, failingThen, failingNow }: { refused: b
  * comment matching ``at `<head8>` ``) while the API returns forty, and `reviewVerdict` accepts 7-40. The
  * shorter being a prefix of the longer is the whole test; equality would find nothing.
  *
+ * `comments` are the pull request's comments and reviews, oldest first; `head` is the head to read, and `prAuthor` the login of its author.
+ *
  * @returns
  */
 export function verdictAtHead({ comments, head, prAuthor = null }: { comments: { body: string; id?: number | string; author?: string | null; review?: boolean; }[]; head: string; prAuthor?: string | null; }): {
@@ -208,31 +213,43 @@ export function verdictAtHead({ comments, head, prAuthor = null }: { comments: {
     byIsAuthor: boolean | null; id: number | string | null; examined: number;
 } {
   const examined = comments?.length ?? 0;
-  const none = { verdict: (null as null), by: null, byIsAuthor: (null as null),
-    id: null, examined };
-  if (!head || examined === 0) return none;
-  // NEWEST WINS. `reviewer.md` settles a re-review by the LAST verdict at the head ("a PR you reviewed
-  // earlier whose head has moved since is not done"), and a reviewer who writes `not-convinced` and then
-  // `convinced` at the same head has changed their mind, not written two verdicts.
-  for (let commentIndex = comments.length - 1; commentIndex >= 0; commentIndex -= 1) {
-    const comment = comments[commentIndex];
-    const parsed = verdictHereAt(comment, head, prAuthor);
-    if (!parsed) continue;
-    return {
-      verdict: parsed.verdict as Verdict,
-      by: parsed.author,
-      // `null`, NOT `false`, when the opener named nobody -- see the header. This is the field callers get
-      // wrong, so it is the one that refuses to guess.
-      byIsAuthor: parsed.author === null || prAuthor === null ? null : parsed.author === prAuthor,
-      id: comment?.id ?? null,
-      examined,
-    };
-  }
-  return none;
+  const newest = !head || examined === 0 ? null : newestVerdictAt({ comments, head, prAuthor });
+  if (newest === null) return {
+    verdict: null, by: null, byIsAuthor: null, id: null, examined,
+  };
+  return verdictFrom({ ...newest, prAuthor, examined });
 }
 
 /**
- * Whether this comment carries a real verdict at `head`. Extracted so `verdictAtHead` stays under the
+ * NEWEST WINS. `reviewer.md` settles a re-review by the LAST verdict at the head ("a PR you reviewed
+ * earlier whose head has moved since is not done"), and a reviewer who writes `not-convinced` and then
+ * `convinced` at the same head has changed their mind, not written two verdicts. `comments` are read newest last, and each is judged
+ * against `head` and `prAuthor`.
+ */
+function newestVerdictAt({ comments, head, prAuthor }: {
+  comments: { body: string; id?: number | string; author?: string | null; review?: boolean; }[]; head: string; prAuthor: string | null;
+}): { comment: { id?: number | string; }; parsed: ReturnType<typeof reviewVerdict>; } | null {
+  for (let commentIndex = comments.length - 1; commentIndex >= 0; commentIndex -= 1) {
+    const parsed = verdictHereAt(comments[commentIndex], head, prAuthor);
+    if (parsed) return { comment: comments[commentIndex], parsed };
+  }
+  return null;
+}
+
+function verdictFrom({ comment, parsed, prAuthor, examined }: {
+  comment: { id?: number | string; }; parsed: ReturnType<typeof reviewVerdict>; prAuthor: string | null; examined: number;
+}) {
+  return {
+    verdict: parsed.verdict as Verdict,
+    by: parsed.author,
+    byIsAuthor: parsed.author === null || prAuthor === null ? null : parsed.author === prAuthor,
+    id: comment?.id ?? null,
+    examined,
+  };
+}
+
+/**
+ * Whether `comment` carries a real verdict at `head`, judged against `prAuthor`. Extracted so `verdictAtHead` stays under the
  * complexity ceiling -- the loop was doing the finding and the judging in one function.
  *
  * agent-org#1381: a REVIEW BODY is a verdict as it stands. A COMMENT is one only when it opens in the reviewer's form
@@ -249,7 +266,7 @@ function verdictHereAt(comment: any, head: string, prAuthor: string | null) {
   return parsed;
 }
 
-/** A login compared the way GitHub compares them: case-insensitively. An absent login on either side is not a match. */
+/** Whether logins `a` and `b` are one account, compared the way GitHub compares them: case-insensitively. An absent login on either side is not a match. */
 function sameAccount(a: string | null | undefined, b: string | null | undefined) {
   return !!a && !!b && a.toLowerCase() === b.toLowerCase();
 }
@@ -272,7 +289,7 @@ function openerLine(text: string): string | null {
  * fail worse -- a verdict written without a header would go invisible -- so the limit is stated here
  * rather than closed.
  *
- * `head` and `author` come from the opener line only (#1259) and are `null` when that line does not carry them.
+ * `body` is the comment's text. `head` and `author` come from the opener line only (#1259) and are `null` when that line does not carry them.
  *
  * @returns
  */
@@ -282,24 +299,40 @@ export function reviewVerdict(body: string): {
 } {
   const text = typeof body === "string" ? body : "";
   const opener = openerLine(text);
-  const head = opener ? firstCapture(opener, [HEAD_AFTER_AT, HEAD]) : null;
-  const author = opener ? firstCapture(opener, [AUTHOR_IN_CONVENTION, AUTHOR]) : null;
-  const asked = opener ? NEEDS_DECISION.exec(opener) : null;
-  if (asked) return { verdict: "needs-decision", word: asked[1], head, author };
-  const match = WORDS.exec(text);
-  if (match) {
-    const word = match[0].toLowerCase().replace(/\s+/g, " ");
-    // NEGATION IS A SEPARATE MECHANISM FROM THE BOUNDARY, and conflating them is how one gets fixed by
-    // breaking the other. `\bconvinced\b` is TRUE for "not convinced yet" and correctly so -- the word IS
-    // present. What decides the verdict is which of the three alternatives above matched.
-    return { verdict: word === "convinced" ? "convinced" : "not-convinced", word: match[0], head, author };
-  }
-  return OPENER.test(text)
-    ? { verdict: "unrecognised", word: null, head, author }
-    : { verdict: "none", word: null, head, author };
+  const fields = openerFields(opener);
+  return needsDecisionReading(opener, fields) ?? wordReading(text, fields) ?? unmatchedReading(text, fields);
 }
 
-/** @param line @param {RegExp[]} patterns @returns {string | null} the first pattern's capture that matches */
+function openerFields(opener: string | null): { head: string | null; author: string | null; } {
+  return {
+    head: opener ? firstCapture(opener, [HEAD_AFTER_AT, HEAD]) : null,
+    author: opener ? firstCapture(opener, [AUTHOR_IN_CONVENTION, AUTHOR]) : null,
+  };
+}
+
+function needsDecisionReading(opener: string | null, fields: ReturnType<typeof openerFields>): ReturnType<typeof reviewVerdict> | null {
+  const asked = opener ? NEEDS_DECISION.exec(opener) : null;
+  return asked ? { verdict: "needs-decision", word: asked[1], head: fields.head, author: fields.author } : null;
+}
+
+/**
+ * NEGATION IS A SEPARATE MECHANISM FROM THE BOUNDARY, and conflating them is how one gets fixed by
+ * breaking the other. `\bconvinced\b` is TRUE for "not convinced yet" and correctly so -- the word IS
+ * present. What decides the verdict is which of the three alternatives of `WORDS` matched in `text`; `fields` are the opener's head and author.
+ */
+function wordReading(text: string, fields: ReturnType<typeof openerFields>): ReturnType<typeof reviewVerdict> | null {
+  const match = WORDS.exec(text);
+  if (match === null) return null;
+  const word = match[0].toLowerCase().replace(/\s+/g, " ");
+  return { verdict: word === "convinced" ? "convinced" : "not-convinced", word: match[0], head: fields.head, author: fields.author };
+}
+
+function unmatchedReading(text: string, fields: ReturnType<typeof openerFields>): ReturnType<typeof reviewVerdict> {
+  if (OPENER.test(text)) return { verdict: "unrecognised", word: null, head: fields.head, author: fields.author };
+  return { verdict: "none", word: null, head: fields.head, author: fields.author };
+}
+
+/** The capture of the first of `patterns` that matches `line`, or `null` when none does. */
 function firstCapture(line: string, patterns: RegExp[]): string | null {
   for (const pattern of patterns) {
     const match = pattern.exec(line);
@@ -322,39 +355,41 @@ function firstCapture(line: string, patterns: RegExp[]): string | null {
  * no readable time sorts OLDEST and keeps its place among its peers (the sort is stable), so a list with
  * no times at all reads in the order it was given, as `verdictAtHead` did before.
  *
+ * `pr` is the pull request as `gh` returned it: its `comments` and its `reviews`. `author` is the login (`gh` gives `{ login }`, a test may give
+ * the string), and `review` marks a review body, which `verdictHereAt` takes as a verdict as it stands; a comment is judged by its opener and its
+ * author there. A DISMISSED review is a verdict somebody ruled out (agent-org#586): left in, the gate acted on it for as long as it was the newest,
+ * ordering rework the ruling said was not owed, so only the state `DISMISSED` leaves a review out; a review with no `state` field still counts.
+ *
  * @returns
  */
 export function verdictBearers(pr: { comments?: any[] | null; reviews?: any[] | null; }): { body: string; id?: number | string; author: string | null; review: boolean; }[] {
-  // agent-org#1381: `author` is the login (`gh` gives `{ login }`, a test may give the string), and `review` marks a review body,
-  // which `verdictHereAt` takes as a verdict as it stands. A comment is judged by its opener and its author there.
   const login = (author: any): string | null => (typeof author === "string" ? author : author?.login ?? null);
   const timed = (item: any, field: string, { review }: { review: boolean; }) =>
     ({ at: Date.parse(item?.[field] ?? ""), body: item?.body ?? "", id: item?.id, author: login(item?.author), review });
-  // A DISMISSED review is a verdict somebody ruled out (agent-org#586): left in, the gate acted on it for as long as
-  // it was the newest, ordering rework the ruling said was not owed. Only the state `DISMISSED` leaves; a review with
-  // no `state` field (the shape older callers and tests pass) still counts.
   const standing = (r: any) => r?.state !== "DISMISSED";
   const items = [
     ...(pr?.comments ?? []).map((c: any) => timed(c, "createdAt", { review: false })),
     ...(pr?.reviews ?? []).filter(standing).map((r: any) => timed(r, "submittedAt", { review: true })),
   ];
+  return oldestFirst(items).map(({ body, id, author, review }) => ({ body, id, author, review }));
+}
+
+function oldestFirst<T extends { at: number; }>(items: T[]): T[] {
   const key = (item: { at: number; }) => (Number.isFinite(item.at) ? item.at : -Infinity);
-  return items
-    .sort((a, b) => (key(a) === key(b) ? 0 : key(a) < key(b) ? -1 : 1))
-    .map(({ body, id, author, review }) => ({ body, id, author, review }));
+  return items.sort((a, b) => (key(a) === key(b) ? 0 : key(a) < key(b) ? -1 : 1));
 }
 
 /**
  * a11ign#3199: THE OLDER EQUAL-PATCH HEADS AT WHICH A REFUSAL STANDS -- the only commits whose check runs are worth a read, so the common
- * path (no refusal at an equal patch) makes no call. Newest verdict per head, as `verdictAmong` reads it.
+ * path (no refusal at an equal patch) makes no call. Newest verdict per head, as `verdictAmong` reads it. One read per commit: a review's full oid and a
+ * verdict's `at <head8>` are the same commit, and `evidenceHeads` keeps both spellings, so a head that matches one already found is skipped.
  * @param pr @returns {string[]}
  */
 export function refusalHeads(pr: any): string[] {
   const bearers = verdictBearers(pr);
   const found: string[] = [];
   for (const head of equivalentHeads(pr).slice(1)) {
-    // ONE READ PER COMMIT: a review's full oid and a verdict's `at <head8>` are the same commit, and `evidenceHeads` keeps both spellings.
-    if (found.some((seen) => headMatches(seen, head))) continue;
+      if (found.some((seen) => headMatches(seen, head))) continue;
     if (verdictAtHead({ comments: bearers, head, prAuthor: pr.author?.login ?? null }).verdict === "not-convinced") found.push(head);
   }
   return found;
@@ -384,16 +419,20 @@ const FILE_HEADER_LINE = /^(diff --git |rename |new file mode|deleted file mode|
 export function patchIdOfDiff(diff: unknown): string | null {
   if (typeof diff !== "string") return null;
   const hash = createHash("sha256");
-  let inHunk = false;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("@@")) {
-      inHunk = true;
-      continue;
-    }
-    if (line.startsWith("diff --git ")) inHunk = false;
-    if (inHunk ? /^[+-]/.test(line) : FILE_HEADER_LINE.test(line)) hash.update(`${line}\n`);
+  for (const line of patchLinesOf(diff)) {
+    hash.update(`${line}\n`);
   }
   return hash.digest("hex");
+}
+
+function patchLinesOf(diff: string): string[] {
+  const kept: string[] = [];
+  let inHunk = false;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("@@") || line.startsWith("diff --git ")) inHunk = line.startsWith("@@");
+    if (inHunk ? /^[+-]/.test(line) : FILE_HEADER_LINE.test(line)) kept.push(line);
+  }
+  return kept;
 }
 
 /**

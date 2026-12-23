@@ -1,4 +1,6 @@
-// #4635: review depth. A fake `fetch`, a fake `readKey` and a fake diagnostic only: no network, no real key, no corpus.
+/**
+ * #4635: review depth. A fake `fetch`, a fake `readKey` and a fake diagnostic only: no network, no real key, no corpus.
+ */
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -29,12 +31,22 @@ const deps = (fn?: typeof fetch, triage: unknown = JEV, { enabled = true }: { en
 });
 const unasked = (): { fn: typeof fetch; calls: number } => { const o = { calls: 0, fn: (async () => { o.calls++; throw new Error("asked"); }) as unknown as typeof fetch }; return o; };
 
+async function assertRiskyPathIsFull(path: string): Promise<void> {
+  const net = unasked();
+  const out = await reviewDepth(state([path, "README.md"]), deps(net.fn));
+  assert.deepEqual([path, out.depth, out.by, net.calls], [path, "full", "code", 0]);
+}
+
+async function assertNormalAndAsksNobody(name: string, make: (fn: typeof fetch) => ReturnType<typeof deps>): Promise<void> {
+  const net = unasked();
+  const out = await reviewDepth(state(["README.md"]), make(net.fn));
+  assert.deepEqual([name, out.depth, out.by, net.calls], [name, "normal", "none", 0]);
+}
+
 test("code decides first: each risky path is full and nobody is asked, with a negative control", async () => {
   const risky = [".github/workflows/ci.yml", "src/auth.ts", "src/lib/token-store.ts", "SECURITY.md", ".claude/rules/agent-practices.md", "packages/x/SECURITY.md"];
   for (const path of risky) {
-    const net = unasked();
-    const out = await reviewDepth(state([path, "README.md"]), deps(net.fn));
-    assert.deepEqual([path, out.depth, out.by, net.calls], [path, "full", "code", 0]);
+    await assertRiskyPathIsFull(path);
   }
   for (const path of ["src/author-list.ts", "src/tokenizer.ts", "docs/guide.md", "src/wake.ts"]) assert.equal(fullByCode(state([path])), undefined, path);
 });
@@ -47,8 +59,6 @@ test("a Closes with a gate-bearing path is full, and one without is not", async 
 });
 
 test("provider-absent, key-missing and use-switched-off are normal, and ask nobody", async () => {
-  // Each case gets a `fetch` that counts. `deps(undefined, undefined)` once stood for "no triage block", but a default parameter takes `undefined`, so it
-  // was the JEV block with no fetch, and the real one reached api.typesafe.ai.
   const cases: [string, (fn: typeof fetch) => ReturnType<typeof deps>][] = [
     ["no triage block", (fn) => ({ ...deps(fn), host: hostWith() })],
     ["provider none", (fn) => deps(fn, { provider: "none" })],
@@ -56,9 +66,7 @@ test("provider-absent, key-missing and use-switched-off are normal, and ask nobo
     ["key missing", (fn) => ({ ...deps(fn), readKey: () => { throw new Error("ENOENT /fake/key"); } })],
   ];
   for (const [name, make] of cases) {
-    const net = unasked();
-    const out = await reviewDepth(state(["README.md"]), make(net.fn));
-    assert.deepEqual([name, out.depth, out.by, net.calls], [name, "normal", "none", 0]);
+    await assertNormalAndAsksNobody(name, make);
   }
 });
 

@@ -9,6 +9,9 @@
  *
  * The explicit identities below are the host's declaration as a test writes it: `declaredIdentities()` reads the machine's own `hosts.yml`,
  * and a test does not read that.
+ *
+ * The door test reads `host-units.ts` as text, because that module reads git history and this test does not import it (the history ratchet
+ * in `src/packaging/work-gate.test.ts`).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -44,7 +47,13 @@ const ROLE_FILE = ".agent-org/roles/reviewer.md";
 const ROSTER: string[] = [];
 const DECLARED: DeclaredIdentities = { exact: ["worker-1"], pattern: [DEPENDENCY_BOT_LOGIN, AUTOMATION_WRITER_LOGIN] };
 
-/** A pull request as `gh pr list --json` returns it. `crossRepository` is GitHub's own `isCrossRepository`: true for a fork. */
+/**
+ * A pull request as `gh pr list --json` returns it. `crossRepository` is GitHub's own `isCrossRepository`: true for a fork.
+ * @param number The pull request number.
+ * @param options The fork flag and the author's login.
+ * @param options.crossRepository Whether the pull request comes from a fork.
+ * @param options.login The login of the pull request's author.
+ */
 const pullRequest = (number: number, { crossRepository, login }: { crossRepository: boolean; login: string; }) => ({
   number, headRefOid: HEAD, isDraft: false, statusCheckRollup: GREEN, updatedAt: "2026-10-13T09:50:00Z", mergeable: "MERGEABLE",
   mergeStateStatus: "CLEAN", headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [],
@@ -61,17 +70,23 @@ function reviewOrderFor(pr: ReturnType<typeof pullRequest>): Order {
 
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 
-/** The variable NAMES a `workspace create` carries, in order: the environment a pane is started with. */
+/**
+ * The variable NAMES a `workspace create` carries, in order: the environment a pane is started with.
+ * @param create The arguments of the `workspace create` call.
+ */
 const envNames = (create: string[]) => create.flatMap((arg, i) => (create[i - 1] === "--env" ? [arg.split("=")[0]] : []));
 const envValue = (create: string[], name: string) => create.find((arg, i) => create[i - 1] === "--env" && arg.startsWith(`${name}=`))?.slice(name.length + 1);
 
-/** A verdict block as an outside reviewer writes it at the end of a review, with `head` as the head it names. */
+/**
+ * A verdict block as an outside reviewer writes it at the end of a review, with `head` as the head it names.
+ * @param pr The pull request number the block is for.
+ * @param head The head the block names.
+ * @param verdict The verdict word.
+ */
 function verdictPane(pr: number, head = HEAD, verdict = "convinced") {
   return ["some review output", `BEGIN REVIEW VERDICT #${pr} at ${head}`, `verdict: ${verdict}`,
     `**Review of #${pr} at \`${head.slice(0, 8)}\``, "Acceptance: read, not run.", `END REVIEW VERDICT #${pr}`].join("\n");
 }
-
-// --- the decision
 
 test("#1311: INSIDE only when the pull request is not from a fork AND its author is declared; everything else is OUTSIDE", () => {
   const cases: [string, unknown, { isCrossRepository?: unknown; author?: { login?: unknown; } | null; }, ReviewTrust][] = [
@@ -108,8 +123,6 @@ test("agent-org#2023: the Copilot coding agent's pull requests are the org's own
   assert.equal(reviewTrustOf({ isCrossRepository: true, author: { login: "app/copilot-swe-agent" } }, declared), OUTSIDE, "a fork is still a stranger's");
 });
 
-// --- the read-only shape of an outside reviewer
-
 test("#1311: an outside reviewer's codex runs read-only: every sandbox pair is replaced by one read-only pair, last", () => {
   assert.deepEqual(outsideReviewArgs(["exec", "-c", 'sandbox_mode="workspace-write"', "-m", "gpt-5.6-luna"]),
     ["exec", "-m", "gpt-5.6-luna", "-c", 'sandbox_mode="read-only"']);
@@ -134,16 +147,12 @@ test("#1311: an outside reviewer's pane carries no account: no GH_CONFIG_DIR, no
 });
 
 test("#1311: the door the gate posts through is the door the host installs -- one reviewerDoorPath, re-exported by host-units", () => {
-  // host-units reads git history, so this test does not import it (the history ratchet in src/packaging/work-gate.test.ts). It reads
-  // the one definition the gate and the host both call, and checks host-units re-exports that definition rather than writing its own.
   const hostUnits = moduleSource("host-units.ts");
   assert.match(hostUnits, /import \{ reviewerDoorPath \} from "\.\.\/reviewer\/reviewer-door-path\.ts";/);
   assert.match(hostUnits, /export \{ reviewerDoorPath \};/);
   assert.doesNotMatch(hostUnits, /export function reviewerDoorPath/);
   assert.equal(reviewerDoorPath({ reviewerBin: "/x/bin" }), "/x/bin/pr-review-verdict");
 });
-
-// --- the order path: perPullRequestOrders decides the trust
 
 test("#1311: the order path carries the trust: a fork is OUTSIDE, a same-repository undeclared author is OUTSIDE, a declared author INSIDE", () => {
   const fork = reviewOrderFor(pullRequest(7100, { crossRepository: true, login: "worker-1" }));
@@ -156,8 +165,6 @@ test("#1311: the order path carries the trust: a fork is OUTSIDE, a same-reposit
   assert.doesNotMatch(inside.prompt, /READ-ONLY sandbox/, "an inside order's prompt is the one it was");
 });
 
-// --- the spawn path: deliver starts the reviewer, through recorders
-
 testEach("#1311 (fork): a fork pull request is started READ-ONLY: codex sandboxed read-only, no account in the pane, no dependency link, a read-only prompt", [
   { name: "fork pull request", number: 7100, crossRepository: true, login: "worker-1" },
   { name: "same repository, undeclared human: read-only too, the same as a fork", number: 7101, crossRepository: false, login: "mallory-human" },
@@ -168,7 +175,12 @@ testEach("#1311 (fork): a fork pull request is started READ-ONLY: codex sandboxe
   assertOutsideStart(scene, `reviewer-${scenario.number}`, scenario.number);
 });
 
-/** What an outside start must show, all of it: the recorder is the only witness, so each claim reads one recorded call. */
+/**
+ * What an outside start must show, all of it: the recorder is the only witness, so each claim reads one recorded call.
+ * @param scene The seams of the reviewer path, with the recorders.
+ * @param session The reviewer's session name.
+ * @param pr The pull request number.
+ */
 function assertOutsideStart(scene: ReturnType<typeof world>, session: string, pr: number) {
   const pane = callWith(scene.h, "workspace create");
   assert.deepEqual(envNames(pane).sort(), ["A11Y_REVIEWER_SESSION", "DBUS_SESSION_BUS_ADDRESS"], `no account in the pane, got ${JSON.stringify(envNames(pane))}`);
@@ -192,14 +204,20 @@ function assertOutsideStart(scene: ReturnType<typeof world>, session: string, pr
   assert.deepEqual(scene.registered, [[session, OUTSIDE]], "the start is registered as outside, for the verdict reader");
 }
 
-/** The argument list herdr received for the call that contains `verb`, or fails the test. */
+/**
+ * The argument list herdr received for the call that contains `verb`, or fails the test.
+ * @param herdr The recording herdr of the test.
+ */
 function callWith(herdr: ReturnType<typeof recordingHerdr>, verb: string): string[] {
   const found = herdr.calls.find((c) => c.join(" ").includes(verb));
   assert.ok(found, `no herdr call with "${verb}"`);
   return found;
 }
 
-/** A `herdr` that records every call and answers `workspace create` with a pane, as the live org does. */
+/**
+ * A `herdr` that records every call and answers `workspace create` with a pane, as the live org does.
+ * @param events The event log the calls are added to.
+ */
 function recordingHerdr(events: Events = []) {
   const calls: string[][] = [];
   const pane = startedPanes();
@@ -227,7 +245,10 @@ function world() {
   return { h: herdr, co, events, registered, deps };
 }
 
-/** A `git` that records what was asked and keeps the tree set in memory: a checkout is a path and the head it is at. */
+/**
+ * A `git` that records what was asked and keeps the tree set in memory: a checkout is a path and the head it is at.
+ * @param events The event log the calls are added to.
+ */
 function fakeCheckout(events: Events = []) {
   const trees = new Map<string, string>();
   const git = (_cmd: string, args: string[]) => {
@@ -300,8 +321,6 @@ test("#1311: a LIVE reviewer keeps the trust it was started with: an outside pul
   assert.match(reverse.refused[0], /was started outside the org, and this pull request is inside: not sent/);
 });
 
-// --- the verdict path: the gate reads the pane and posts through the door
-
 test("#1311: the verdict block is the LAST complete block for its pull request, at the head it names", () => {
   const pane = [verdictPane(7020, HEAD, "not-convinced"), verdictPane(7020, OTHER_HEAD, "convinced")].join("\n");
   assert.deepEqual(outsideVerdictBlock(pane, 7020), {
@@ -363,8 +382,7 @@ test("#1311: the gate reads ONLY the outside reviewers' panes, and posts their v
   const doorCalls: { args: string[]; env: Record<string, string>; body: string; }[] = [];
   const run = (args: string[]) => {
     if (args.includes("read")) {
-      const label = args[args.indexOf("read") + 1];
-      reads.push(label);
+      reads.push(args[args.indexOf("read") + 1]);
       return verdictPane(7002);
     }
     return "{}";
@@ -384,19 +402,34 @@ test("#1311: the gate reads ONLY the outside reviewers' panes, and posts their v
   assert.deepEqual(lines, [`posted the convinced verdict for #7002 at ${HEAD_SHORT} from outside reviewer reviewer-7002`]);
 });
 
+/**
+ * Writes a `hosts.yml` under each of the workers' and leads' `gh` directories of `root`, and declares the identities those files name.
+ * @param root The folder the two directories are made in.
+ */
+function declaredFromGhDirectories(root: string): DeclaredIdentities {
+  for (const [dir, login] of [["workers", "org-workers"], ["leads", "org-leads"]]) {
+    mkdirSync(join(root, dir, "gh"), { recursive: true });
+    writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    git_protocol: https\n`);
+  }
+  const host = { gh: { workers: join(root, "workers"), leads: join(root, "leads"), leadsHeader: [], leadsWorkspaces: [] } } as unknown as HostConfig;
+  return declaredIdentities({ host });
+}
+
+/**
+ * The declared logins of the workers' and leads' accounts are the org's own, and a stranger's is not.
+ * @param declared The identities declared from the `gh` directories.
+ */
+function assertDeclaredWorkersAndLeads(declared: DeclaredIdentities) {
+  assert.equal(isDeclaredLogin("org-workers", declared), true, JSON.stringify(declared.exact));
+  assert.equal(isDeclaredLogin("org-leads", declared), true, JSON.stringify(declared.exact));
+  assert.equal(reviewTrustOf({ isCrossRepository: false, author: { login: "org-workers" } }, declared), INSIDE);
+  assert.equal(reviewTrustOf({ isCrossRepository: false, author: { login: "a-stranger" } }, declared), OUTSIDE);
+}
+
 test("the workers' and leads' accounts are declared from their `gh` config directories (`<dir>/gh`), so a worker's pull request is the org's own", () => {
   const root = mkdtempSync(join(tmpdir(), "declared-identities-"));
   try {
-    for (const [dir, login] of [["workers", "org-workers"], ["leads", "org-leads"]]) {
-      mkdirSync(join(root, dir, "gh"), { recursive: true });
-      writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    git_protocol: https\n`);
-    }
-    const host = { gh: { workers: join(root, "workers"), leads: join(root, "leads"), leadsHeader: [], leadsWorkspaces: [] } } as unknown as HostConfig;
-    const declared = declaredIdentities({ host });
-    assert.equal(isDeclaredLogin("org-workers", declared), true, JSON.stringify(declared.exact));
-    assert.equal(isDeclaredLogin("org-leads", declared), true, JSON.stringify(declared.exact));
-    assert.equal(reviewTrustOf({ isCrossRepository: false, author: { login: "org-workers" } }, declared), INSIDE);
-    assert.equal(reviewTrustOf({ isCrossRepository: false, author: { login: "a-stranger" } }, declared), OUTSIDE);
+    assertDeclaredWorkersAndLeads(declaredFromGhDirectories(root));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

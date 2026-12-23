@@ -1193,8 +1193,8 @@ test("#1348 (3a): a failed refresh is RETURNED, labelled, so `main` can say whic
 
 test("#1348 (3b): `main` hands `deliver` the refresh, once, and the same minter the spawn uses (a SOURCE pin on this one wire: `main` is not driven whole by any test)", () => {
   const source = moduleSource("wake.ts");
-  assert.equal(source.split("reviewerRefresh: (live) => refreshLiveReviewerTokens(live, reviewerRegistry, reviewerMint),").length - 1, 1, "one wire, in `main`");
-  assert.equal(source.split("reviewerToken: reviewerMint,").length - 1, 1, "the spawn's minter is the same one");
+  assert.equal(source.split("reviewerRefresh: (live) => refreshLiveReviewerTokens(live, wiring.reviewer.reviewerRegistry, wiring.reviewer.reviewerMint),").length - 1, 1, "one wire, in `main`");
+  assert.equal(source.split("reviewerToken: wiring.reviewer.reviewerMint,").length - 1, 1, "the spawn's minter is the same one");
 });
 
 test("#1348 (4): an UNREADABLE host declaration is NOT 'no app': the reviewer's app is unknown, and every mint is refused by name, with no directory made", () => {

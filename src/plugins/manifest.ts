@@ -1,12 +1,14 @@
 // @ts-check
-// module: what an atomaut plugin declares, and what the registry knows of one (A11-158)
-//
-// A MANIFEST HAS TWO HALVES. The DATA half is JSON, the `agentOrg` field of the plugin package's `package.json`: its concern, contract version, description, entry
-// module, settings (each in `config-schema.ts`'s `SchemaEntry` shape, so the Settings page can draw the section) and agent tooling. It is read synchronously, because
-// `resolveProviders` is, and without importing any plugin code: "loads only enabled ones". The CODE half is the entry module's export (`PluginModule`), imported
-// only for an enabled plugin. The plugin's name is its package's directory name.
-//
-// A PLUGIN IMPORTS CORE'S TYPES ONLY (ADR 0001). Every runtime helper reaches it through `create(settings, deps)`.
+/**
+ * module: what an atomaut plugin declares, and what the registry knows of one (A11-158)
+ *
+ * A MANIFEST HAS TWO HALVES. The DATA half is JSON, the `agentOrg` field of the plugin package's `package.json`: its concern, contract version, description, entry
+ * module, settings (each in `config-schema.ts`'s `SchemaEntry` shape, so the Settings page can draw the section) and agent tooling. It is read synchronously, because
+ * `resolveProviders` is, and without importing any plugin code: "loads only enabled ones". The CODE half is the entry module's export (`PluginModule`), imported
+ * only for an enabled plugin. The plugin's name is its package's directory name.
+ *
+ * A PLUGIN IMPORTS CORE'S TYPES ONLY (ADR 0001). Every runtime helper reaches it through `create(settings, deps)`.
+ */
 import type { Secret } from "../messaging/secret.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
 import type { CallOptions } from "../ticket-mode/outside-client.ts";
@@ -153,7 +155,7 @@ export type ReviewJudge = Readonly<{
  * refusal on a host where the reviewer's gate does not load, as the read always did.
  */
 export type CodeHostPolicy = Readonly<{
-  /** The checks of a pull request, from the rollup of its runs and contexts, that are red, each with when it failed (epoch ms, or NaN). */
+  /** The checks of `pr`, a pull request, from the rollup of its runs and contexts, that are red, each with when it failed (epoch ms, or NaN). */
   redChecksOf(pr: Readonly<{ rollup: readonly unknown[]; labels: readonly unknown[] }>): readonly Readonly<{ name: string; failedAt: number }>[];
   /** Whether check run `candidate` is at least as new as `baseline`, which decides the newest run of a check name. */
   isAtLeastAsNew(candidate: Readonly<Record<string, unknown>>, baseline: Readonly<Record<string, unknown>>): boolean;
@@ -191,25 +193,25 @@ export type ListedReviewer = { label: string; status: string; paneless?: boolean
  */
 export type ReviewerGate = Readonly<{
   wake: Readonly<{
-    /** Starts the gate's reviewer in a workspace of the session `order.session` names, with `options.cwd` as its checkout: its label, workspace and profile, or the refusal. `options.tmpBase` is the base its private `TMPDIR` is made under (A11-303). */
+    /** Starts the gate's reviewer for `order`, in a workspace of the session `order.session` names, among the seats `agents` lists, with `options` (its `cwd` is its checkout): its label, workspace and profile, or the refusal. `options.tmpBase` is the base its private `TMPDIR` is made under (A11-303). */
     spawnReviewer(order: Readonly<{ session: string; cause?: string; causeKey?: string; trust?: ReviewTrust }>, agents: { label: string; status: string }[],
       options: Readonly<{ run?: (args: string[]) => string; env?: Record<string, string>; cwd: string; tmpBase?: string }>): Readonly<{ label: string; workspace: string; profile: Readonly<{ kind: string; model: string; effort: string }> }> | Readonly<{ refusal: string }>;
-    /** Makes (or re-points) the seat's review checkout at the pull request's head: its path and head, or the refusal. `repoRoot` is a clone the project does not declare. */
+    /** Makes (or re-points) the seat's review checkout at the head of the pull request `options` names: its path and head, or the refusal. `repoRoot` is a clone the project does not declare. */
     prepareReviewCheckout(options: Readonly<{ pr: number; session: string; trust?: ReviewTrust; repoRoot?: string }>): Readonly<{ path: string; head: string }> | Readonly<{ refusal: string }>;
-    /** Removes the seat's review checkout: null, or why it could not be removed. */
+    /** Removes the seat's review checkout that `options` names: null, or why it could not be removed. */
     removeReviewCheckout(options: Readonly<{ pr: number; session: string; key?: string; repoRoot?: string }>): string | null;
     uncommittedPathsOf(path: string): string[];
     reviewCheckoutPath(session: string): string;
-    /** Closes every workspace under the seat's label: whether they all closed. */
+    /** Closes every workspace under the label of `session`, using `deps`: whether they all closed. */
     closeReviewer(session: string, deps: Readonly<{ run: (args: string[]) => string; warn: (line: string) => void }>): boolean;
-    /** The environment the reviewer role runs with, `override` laid over it, in the checkout `tree`. */
+    /** The environment the reviewer role of `session` runs with, `override` laid over it, in the checkout `tree`. */
     reviewerEnvironment(session: string, override?: Record<string, string>, tree?: string): Record<string, string>;
-    /** The reviewer App's token mint: what it answers for a checkout is the reason it could not, or null when the checkout has a token. */
+    /** The reviewer App's token mint for `app`: what it answers for a checkout is the reason it could not, or null when the checkout has a token. */
     reviewerTokenMinter(app: unknown): (tree: string) => string | null;
     reviewerAppOf(): unknown;
     /**
      * The same steps without holding the loop (A11-379, reviewer contract 2.0): each answers what the member above answers, as a promise, over the async runners (`git`, the install, the mint and `herdr` run through `execAsync`). The port makes no
-     * synchronous spawn; the members above stay for row mode (`wake.ts`). `expected` is the pull request's reported head and its branch: the async checkout alone takes it, and fetches the branch when the pull reference cannot be (HEY-262).
+     * synchronous spawn; the members above stay for row mode (`wake.ts`). `expected` is the pull request's reported head and its branch: the async checkout alone takes it, and fetches the branch when the pull reference cannot be (HEY-262). `order`, `agents` and `options` are what the member above takes.
      */
     spawnReviewerAsync(order: Readonly<{ session: string; cause?: string; causeKey?: string; trust?: ReviewTrust; model?: string }>, agents: { label: string; status: string }[],
       options: Readonly<{ run?: (args: string[]) => Promise<string>; env?: Record<string, string>; cwd: string; tmpBase?: string }>): Promise<Readonly<{ label: string; workspace: string; profile: Readonly<{ kind: string; model: string; effort: string }> }> | Readonly<{ refusal: string }>>;
@@ -225,10 +227,10 @@ export type ReviewerGate = Readonly<{
   config: Readonly<{ homeProjectDeclaration(): Readonly<{ code: readonly Readonly<{ key: string; repo: string }>[] }> }>;
   identity: Readonly<{ REPO: string }>;
   orders: Readonly<{
-    /** The gate's own verdict prompt for a pull request (as the code host read it, plus its repository's key) and its heads. */
+    /** The gate's own verdict prompt for `pr`, a pull request (as the code host read it, plus its repository's key), and its `heads`. */
     awaitingVerdictPrompt(pr: Readonly<Record<string, any>>, heads: any): string;
     reviewHeadsOf(pr: Readonly<Record<string, any>>, head: string, wait: "settled" | "running"): any;
-    /** The reviewer role file a pull request's reviewer reads, as the gate's prompt names it. */
+    /** The reviewer role file that `pr`'s reviewer reads, as the gate's prompt names it. */
     reviewerRoleFile(pr: Readonly<Record<string, any>>): string;
   }>;
   doorPath: Readonly<{ reviewerDoorPath(): string }>;
@@ -267,34 +269,34 @@ export type ReviewerBoard = Readonly<{
   /** When each OTHER instance was last seen under the claim's context on any head (epoch ms, by instance name), which the pool keeps across a restart (A11-172): a restart within the lease still knows a second instance is there. */
   seen: Map<string, number>;
   attribution: Readonly<{
-    /** The seat a reviewer's label names: the key of its repository (`""` for the primary's) and its pull request's number, or null for a label that is no reviewer's. */
+    /** The seat that `label` names: the key of its repository (`""` for the primary's) and its pull request's number, or null for a label that is no reviewer's. */
     reviewerInstance(label: string): Readonly<{ key: string; number: number }> | null;
     reviewerSeat(seat: Readonly<{ repoKey: string; number: number }>): string;
-    /** The reviewer key of each of the host's clones by the clone's name, made from the name and distinct from every other clone's and from `declared`, the project's keys (A11-259). */
+    /** The reviewer key of each of `clones` (the host's clones by the clone's name), made from the name and distinct from every other clone's and from `declared`, the project's keys (A11-259). */
     cloneKeys(clones: Readonly<Record<string, string>>, declared: readonly string[]): ReadonlyMap<string, string>;
   }>;
   herdr: Readonly<{
     ORG_SESSION: string;
     firstLine(error: unknown): string;
-    /** The name herdr addresses a seat's agent by, made from its label (A11-241): the label itself when herdr accepts it, else a shortened one. */
+    /** The name herdr addresses a seat's agent by, made from `label` (A11-241): the label itself when herdr accepts it, else a shortened one. */
     agentName(label: string): string;
-    /** The agents herdr lists in `session`, or null when it lists none it can read. */
+    /** The agents herdr lists, through `run`, in the session `options` names, or null when it lists none it can read. */
     readAgents(run: (args: string[]) => string, options: Readonly<{ session: string }>): ListedReviewer[] | null;
-    /** {@link readAgents} over an async runner (A11-379): the same listing, as a promise. */
+    /** {@link readAgents} over an async `run` (A11-379) and the same `options`: the same listing, as a promise. */
     readAgentsAsync(run: (args: string[]) => Promise<string>, options: Readonly<{ session: string }>): Promise<ListedReviewer[] | null>;
-    /** The dialog a pane's text shows (contract 1.6, A11-221): its paragraph's lines, which are the question as the pane draws it, and the lines above them, or null when the text shows none. */
+    /** The dialog a pane's text shows (contract 1.6, A11-221): its paragraph's lines, which are the question as the pane draws it, and the lines above them, or null when `pane` shows none. */
     readDialogLines(pane: string | null): Readonly<{ dialog: Readonly<{ question: string; choices: readonly string[] }>; paragraph: readonly string[]; above: readonly string[] }> | null;
   }>;
   claims: Readonly<{
     REVIEW_LEASE_MS: number;
     claimHead(claim: Readonly<{ instance: string; now: number; read: () => Promise<readonly Readonly<{ id: number; description: string; created: number }>[]>; write: (description: string) => Promise<void>; wait?: (ms: number) => Promise<void>; rereview?: boolean; otherSeen?: () => number | null }>): Promise<ReviewerClaimAnswer>;
-    /** The other instances among a head's claim entries, each with when it was last seen (A11-172). */
+    /** The other instances among the claim entries of `seen`, each with when it was last seen (A11-172). */
     othersSeenIn(seen: Readonly<{ entries: readonly Readonly<{ id: number; description: string; created: number }>[]; instance: string }>): Map<string, number>;
     releasedDescriptionOf(release: Readonly<{ instance: string; now: number }>): string;
   }>;
   verdict: Readonly<{
     headMatches(stated: string | null | undefined, head: string): boolean;
-    /** The verdict a line of text carries: its word (`convinced`, `not-convinced`, or another reading) and the head it names. */
+    /** The verdict that `text` carries: its word (`convinced`, `not-convinced`, or another reading) and the head it names. */
     reviewVerdict(text: string): Readonly<{ verdict: string; head?: string | null }>;
     /** Whether `login` is the account the gate's reviewer posts as here, however GitHub spells an App's (`<slug>[bot]` or `app/<slug>`): its reviews are the standing ones, and any other account's are not (HEY-146). */
     isReviewerAuthor(login: string): boolean;
@@ -449,7 +451,7 @@ export type PluginModule = Readonly<{
   onboardSteps: readonly OnboardStep[];
   keep?(settings: PluginSettings, deps: PluginDeps): readonly StepResult[];
   release?(settings: PluginSettings, deps: PluginDeps): StepResult;
-  /** The inverse of `release` (A11-162), called with what `release` answered when the change it was for is refused AFTER it ran: the plugin is put back on the machine, so the host file still naming it is true. */
+  /** The inverse of `release` (A11-162), given `settings`, `deps` and `released` (what `release` answered), called when the change it was for is refused AFTER it ran: the plugin is put back on the machine, so the host file still naming it is true. */
   restore?(settings: PluginSettings, deps: PluginDeps, released: StepResult): StepResult;
   /** A messaging plugin's own step of `messaging:pair` (messaging contract 1.1): the one-time code, and the chairman file written once it comes back right. */
   pair?: MessagingPair;

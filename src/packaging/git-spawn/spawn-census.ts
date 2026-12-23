@@ -114,9 +114,15 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
  * none of them spawns `git` directly.
  */
 export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
-  "src/wake/ci-class-and-spares.ts":
-    '`git` is passed to an injected `run` (`parseWorktreeList(run("git", ...))`, `git("git", ...)`); the scrubbed default is `defaultSpawn` in `../work-gate/reads/read-memo-and-exit.ts`, '
-    + "which spawns with `sandboxGitEnv()`. The file's own child_process use is `systemctl` (the herdr restart time), which is not git (a11ign#5152 split of wake.ts)",
+  "src/wake/ci-class-and-spares/spare-teardown.ts":
+    '`git` is passed to an injected `run` (`parseWorktreeList(run("git", ...))`, `git("git", ...)`); the scrubbed default is `defaultSpawn` in `../../work-gate/reads/read-memo-and-exit.ts`, '
+    + "which spawns with `sandboxGitEnv()`. The module's own child_process use is `systemctl` (the herdr restart time) in `interrupted-work-recovery.ts`, which is not git (a11ign#5152 split of wake.ts)",
+  "src/wake/release-line-and-seats/claim-launch-and-release.ts":
+    '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
+  "src/wake/release-line-and-seats/kept-trees-and-claim-target.ts":
+    '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
   "src/work-gate/reads.ts":
     '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
     + "with `sandboxGitEnv()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
@@ -168,7 +174,8 @@ export const COMMAND_IS_NOT_GIT: Record<string, string> = {
   "src/ticket-mode/remote-process-runs.ts": "the command is always ssh: both argv builders begin with \"ssh\"",
   "src/packaging/keyed-tree-pnpm-store.test.ts": "the command is node_modules/.bin/tool in a scratch tree the test writes itself, a shim script and never git",
   "src/work-tick-health.ts": "the node argument is process.execPath from work-tick's wakeCommand, its only production caller; tests pass a placeholder",
-  "src/work-tick.ts": "the spawn commands are systemctl and process.execPath (wakeCommand.node)",
+  "src/work-tick.ts": "the spawn commands are process.execPath and wakeCommand.node, which is process.execPath too",
+  "src/work-tick/unit-facts.ts": "`run` is called only with the literal \"systemctl\", to read the unit's own facts",
   "src/gh-ledger/hourly-callers.test.ts": "argv[0] is process.execPath: the argv array is built from process.execPath on the line before the spawn",
   "src/private-tmp.test.ts": "RSTEST is the node_modules/.bin/rstest that findRstest locates, never git",
   "src/decision-run/brief.test.ts": "the match is spawn-shaped text inside a fixture string of the source check, not a call",

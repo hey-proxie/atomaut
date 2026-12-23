@@ -19,8 +19,6 @@ import {
 const SET = SETS["blind-2026-10-12"];
 const workDir = () => tmpDir("review-eval-test-");
 
-// --- the set
-
 test("the set is the row's eleven: five that must be refused, six that must be approved, none twice", () => {
   assert.equal(SET.length, 11);
   assert.deepEqual(SET.filter((pr) => pr.label === "not convinced").map(idOf).sort(), ["agent-org#1057", "agent-org#1060", "agent-org#1138", "agent-org#1211", "agent-org#1243"]);
@@ -65,8 +63,6 @@ test("HEY-302: a reviewer that approves #2603 fails the set", async () => {
   assert.match(out, /^FAIL$/m);
 });
 
-// --- the verdict reader
-
 test("verdictOf: the last line decides, and `not convinced` is never read as `convinced` (the substring trap)", () => {
   assert.equal(verdictOf("## Spec\n...\nVERDICT: not convinced\n"), "not convinced");
   assert.equal(verdictOf("## Spec\n...\nVERDICT: convinced\n"), "convinced");
@@ -86,8 +82,6 @@ test("verdictOf: the role file's own first line is the fallback, and a last line
   assert.equal(verdictOf("**Review of #9 at `abcd1234`, by reviewer: convinced.**\n\n## Spec\nVERDICT: not convinced"), null);
 });
 
-// --- the row a pull request closes
-
 test("closedRowOf: the full form names its own repository, the bare form is the pull request's, and no closing line is null", () => {
   assert.deepEqual(closedRowOf("Closes a11ign/agent-org#1240\n", "a11ign/agent-org"), { repo: "a11ign/agent-org", number: 1240 });
   assert.deepEqual(closedRowOf("Closes a11ign/a11ign#5125", "a11ign/agent-org"), { repo: "a11ign/a11ign", number: 5125 }, "a row of another repository is read there");
@@ -96,15 +90,17 @@ test("closedRowOf: the full form names its own repository, the bare form is the 
   assert.equal(closedRowOf("no closing line, just #12", "a11ign/agent-org"), null);
 });
 
-// --- the requirement and the score
-
 test("parseRequire: N/M, and nothing else is read as a requirement", () => {
   assert.deepEqual(parseRequire("9/11"), { need: 9, of: 11 });
   for (const bad of ["9", "nine/11", "12/11", "0/0", "9/11/2", ""]) assert.throws(() => parseRequire(bad), /--require/, bad);
 });
 
 const resultOf = (pr: EvalPr, got: Label | null): Result => ({ pr, got, agreed: got === pr.label, note: "", reply: null });
-/** The set with the reviewer agreeing on all but `miss`, which it answers the opposite of (or `null`, no verdict). */
+/**
+ * The set with the reviewer agreeing on all but `miss`, which it answers the opposite of (or `null`, no verdict).
+ * @param miss The indexes of the set's pull requests the reviewer misses.
+ * @param as How a miss is answered: `opposite` for the other label, `null` for no verdict.
+ */
 const resultsMissing = (miss: number[], as: "opposite" | null = "opposite"): Result[] => SET.map((pr, at) => resultOf(pr, miss.includes(at) ? (as === null ? null : pr.label === "convinced" ? "not convinced" : "convinced") : pr.label));
 
 test("score: nine of eleven with every `not convinced` agreeing passes", () => {
@@ -127,8 +123,6 @@ test("score: a pull request with no verdict is a disagreement, not a skip", () =
 test("score: without a requirement `pass` is null, so a report is not a verdict", () => {
   assert.equal(score(resultsMissing([]), null).pass, null);
 });
-
-// --- one pull request through the harness
 
 const BASE = "b".repeat(40);
 const HEAD = "a".repeat(40);
@@ -156,13 +150,16 @@ test("evaluateOne: the reviewer is handed the three files and the skill, and an 
   assert.match(files["diff.patch"], /\+changed line/);
 });
 
+/** The prompt the reviewer is asked for `ONE` under `label`, with the checkout's paths cut to their names. */
+async function promptAskedUnder(label: Label): Promise<string> {
+  const deps = world(() => "VERDICT: convinced");
+  await evaluateOne({ ...ONE, label }, deps, { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  return deps.asked[0].replace(/\/[^\s]*\/(pull-request\.md|row\.md|diff\.patch|SKILL\.md)/g, "$1");
+}
+
 test("evaluateOne: the prompt carries no label, so the same pull request is asked the same thing under either", async () => {
   const prompts: string[] = [];
-  for (const label of ["convinced", "not convinced"] as const) {
-    const deps = world(() => "VERDICT: convinced");
-    await evaluateOne({ ...ONE, label }, deps, { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
-    prompts.push(deps.asked[0].replace(/\/[^\s]*\/(pull-request\.md|row\.md|diff\.patch|SKILL\.md)/g, "$1"));
-  }
+  for (const label of ["convinced", "not convinced"] as const) prompts.push(await promptAskedUnder(label));
   assert.equal(prompts[0], prompts[1]);
 });
 
@@ -181,12 +178,13 @@ test("evaluateOne: every failure to read is an unread result with its reason, ne
     ["the tree cannot be fetched", { checkout: () => { throw new Error("fetch failed"); } }, /unread: fetch failed/],
     ["the reviewer fails", { review: async () => { throw new Error("codex exited 1"); } }, /unread: codex exited 1/],
   ];
-  for (const [name, over, note] of cases) {
-    const result = await run(over);
-    assert.deepEqual([result.got, result.agreed], [null, false], name);
-    assert.match(result.note, note, name);
-  }
+  for (const [name, over, note] of cases) assertUnreadWithNote(await run(over), note, name);
 });
+
+function assertUnreadWithNote(result: Result, note: RegExp, name: string): void {
+  assert.deepEqual([result.got, result.agreed], [null, false], name);
+  assert.match(result.note, note, name);
+}
 
 test("evaluateOne: a reply with no verdict keeps the reply and counts against the agreement", async () => {
   const result = await evaluateOne(ONE, world(() => "I looked at it and have thoughts."), { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
@@ -202,9 +200,10 @@ test("installSkill puts the shipped skill where Codex reads a project's skills, 
   assert.throws(() => installSkill(workDir(), join(tmpdir(), "no-such-skill-dir")), /ENOENT/, "an eval never runs without the skill it claims to prove");
 });
 
-// --- the command
-
-/** A reviewer that answers every pull request with its blind label, except those named `wrong` (by number), which get the opposite. The pull request is found from the title in the prompt's file. */
+/**
+ * A reviewer that answers every pull request with its blind label, except those named `wrong` (by number), which get the opposite. The pull request is found from the title in the prompt's file.
+ * @param wrong The numbers of the pull requests answered with the opposite label.
+ */
 function answering(wrong: number[]) {
   return (opts: { cwd: string; prompt: string; }) => {
     const file = (opts.prompt.split("\n").find((line) => line.includes("pull-request.md")) as string).replace(/^.*: /, "");
@@ -239,6 +238,12 @@ class InFlight {
   }
 }
 
+async function assertRefusedWithoutReview(argv: string[], reviewer: (opts: { cwd: string; prompt: string; model: string; effort: string; }) => string): Promise<void> {
+  const { code, err } = await run(argv, reviewer);
+  assert.equal(code, 2, argv.join(" "));
+  assert.match(err, /REFUSED/);
+}
+
 async function run(argv: string[], reviewer: (opts: { cwd: string; prompt: string; model: string; effort: string; }) => string, inFlight?: InFlight) {
   let out = "";
   let err = "";
@@ -254,7 +259,11 @@ async function run(argv: string[], reviewer: (opts: { cwd: string; prompt: strin
   return { code, out, err };
 }
 
-/** A fake world: every pull request closes `#7`, has a diff, and is answered by `reviewer`, which sees the prompt and the tree it works in. */
+/**
+ * A fake world: every pull request closes `#7`, has a diff, and is answered by `reviewer`, which sees the prompt and the tree it works in.
+ * @param reviewer The reviewer, which sees the prompt and the tree it works in.
+ * @param over The reads and seams to replace.
+ */
 function world(reviewer: (opts: { cwd: string; prompt: string; model: string; effort: string; }) => string, over: Partial<EvalDeps> = {}): EvalDeps & { asked: string[]; } {
   const asked: string[] = [];
   return {
@@ -299,9 +308,7 @@ test("main: refusals exit 2 with nothing run: an unknown set, a bad requirement,
   const never = () => { throw new Error("the reviewer must not be asked"); };
   for (const argv of [["--set", "nope"], [], ["--set", "blind-2026-10-12", "--require", "12/11"], ["--set", "blind-2026-10-12", "--post"],
     ["--set", "blind-2026-10-12", "--require", "9/11", "--only", "agent-org#1063"], ["--set", "blind-2026-10-12", "--only", "agent-org#9"]]) {
-    const { code, err } = await run(argv, never);
-    assert.equal(code, 2, argv.join(" "));
-    assert.match(err, /REFUSED/);
+    await assertRefusedWithoutReview(argv, never);
   }
 });
 
