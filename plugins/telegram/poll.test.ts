@@ -10,11 +10,9 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { describe, test } from "node:test";
 
 import { acquireLock, ListenerLockHeld, main, processStart, EXIT } from "../../src/messaging/listen.ts";
 import { createInbound } from "../../src/messaging/inbound.ts";
@@ -26,6 +24,7 @@ import {
   ALLOWED_UPDATES, BACKOFF_CEILING_MS, BACKOFF_INITIAL_MS, createTelegramPollingProvider as create, LONG_POLL_SECONDS, nextBackoff,
   nextCursor, PollConflictError, runListener,
 } from "./poll.ts";
+import { CHAIRMAN, fakeTelegram, freshDirectory, reply, TOKEN, update, type Reply, type Request } from "./poll-fixture.ts";
 
 /**
  * The polling provider, given the core's `redactingFetch` that a plugin receives in `deps.messaging`.
@@ -33,26 +32,11 @@ import {
  */
 const createTelegramPollingProvider = (options: Omit<Parameters<typeof create>[0], "redactingFetch">) => create({ ...options, redactingFetch });
 
-const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
-const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const STRANGER = 9001;
 const GROUP_ID = -1001234;
 const CHANNEL_ID = -1005678;
 const MS = 1000;
 const PASSWORD_LINE = "password: hunter2";
-/** The tool's own unit template, not a project file. */
-const UNIT = fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url));
-
-const scratch = mkdtempSync(join(tmpdir(), "messaging-poll-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextDirectory = 0;
-/** @returns a fresh directory, so no test reads another's lock, offset or ledger */
-const freshDirectory = (): string => {
-  const path = join(scratch, `t${nextDirectory += 1}`);
-  mkdirSync(path, { recursive: true });
-  return path;
-};
-
 /**
  * A button press under one of the bot's messages.
  * @param id the update id
@@ -64,15 +48,6 @@ function press(id: number, { from = CHAIRMAN.userId, queryId = `q${id}` }: { fro
   return { update_id: id, callback_query: { id: queryId, from: { id: from }, data: "ans:A", message: { message_id: 5, chat: { id: CHAIRMAN.chatId, type: "private" } } } };
 }
 
-/** @typedef {{ method: string, body: Record<string, any>, url: string }} Request */
-/** @typedef {{ status: number, body: Record<string, any> } | Error | "ok"} Reply  `"ok"` is an ordinary answer in the middle of a script */
-
-/**
- * @param status the HTTP status of the reply
- * @param body the JSON the reply carries
- */
-const reply = (status: number, body: Record<string, any>) => ({ ok: status >= 200 && status < 300, status, json: async () => body, headers: { get: () => null } });
-
 /** A fresh directory, a fake Telegram holding the update `id`, and a listener that has run once over them: the run before a restart. */
 async function firstRun(id: number) {
   const telegram = fakeTelegram({ updates: [update(id)] });
@@ -80,46 +55,6 @@ async function firstRun(id: number) {
   const before = listener({ directory, telegram });
   await before.run();
   return { telegram, directory, before };
-}
-
-/**
- * Telegram as far as the listener can tell: `pending` is redelivered by every `getUpdates` until a later one's `offset` is past it, and an update of a type the request did not list is not sent, so a listener that stops asking for one stops seeing it.
- * `script` answers the first `getUpdates` calls instead (a failure, or a 409). After `stopAfter` calls the listener's signal is aborted, which is
- * how a test ends a loop that a real long poll would hold open; `arm(n)` does the same for the next `n` calls of a run after a restart.
- * @param [options] the fake's settings, all optional
- * @param options.updates the updates Telegram holds for the bot, in order
- * @param options.script the answers to the first `getUpdates` calls, a failure or a 409 among them
- * @param options.stopAfter the number of `getUpdates` calls after which the run's signal is aborted
- */
-function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: { updates?: any[]; script?: Reply[]; stopAfter?: number; } = {}) {
-  const requests: Request[] = [];
-  let pending = [...updates];
-  let polls = 0;
-  let nextMessageId = 700;
-  let stop = new AbortController();
-  let stopAt = stopAfter;
-  const fetchImpl = ((async (url: string, init: { body: string; }) => {
-    const method = url.split("/").pop() ?? "";
-    const body = JSON.parse(init.body);
-    requests.push({ method, body, url });
-    if (method !== "getUpdates") return reply(200, { ok: true, result: method === "sendMessage" ? { message_id: nextMessageId += 1 } : true });
-    polls += 1;
-    if (polls >= stopAt) stop.abort();
-    const scripted = script.shift();
-    if (scripted instanceof Error) throw scripted;
-    if (scripted !== undefined && scripted !== "ok") return reply(scripted.status, scripted.body);
-    if (body.offset !== undefined) pending = pending.filter((each) => each.update_id >= body.offset);
-    const asked: string[] | undefined = body.allowed_updates;
-    const wanted = (each: Record<string, any>) => asked === undefined || Object.keys(each).some((key) => key !== "update_id" && asked.includes(key));
-    return reply(200, { ok: true, result: pending.filter(wanted) });
-  }));
-  return {
-    fetch: fetchImpl, requests,
-    get signal() { return stop.signal; },
-    arm(calls: number) { stop = new AbortController(); stopAt = polls + calls; },
-    calls: (method: string): Request[] => requests.filter((request) => request.method === method),
-    deliver(...more: any[]) { pending.push(...more); },
-  };
 }
 
 /**
@@ -146,15 +81,6 @@ function listener({ directory, telegram }: { directory: string; telegram: Return
       });
     },
   };
-}
-
-/**
- * A message from the chairman in their own private chat.
- * @param id the update id, also used as the message id
- * @param more the fields added to the message, overriding its defaults
- */
-function update(id: number, more: Record<string, any> = {}) {
-  return { update_id: id, message: { message_id: id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: `hello ${id}`, ...more } };
 }
 
 /**
@@ -449,9 +375,18 @@ describe("the provider", () => {
  * @param options.paired whether the chairman is paired, so a chairman file exists
  * @param options.withKey whether the project declares a messaging key
  */
-function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withKey = true }: { script?: Reply[]; stopAfter?: number; updates?: any[]; paired?: boolean; withKey?: boolean; } = {}) {
+export function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withKey = true }: { script?: Reply[]; stopAfter?: number; updates?: any[]; paired?: boolean; withKey?: boolean; } = {}) {
   const home = freshDirectory();
   const root = freshDirectory();
+  writeHarnessFiles({ home, root, paired, withKey });
+  const telegram = fakeTelegram({ script, stopAfter, updates });
+  return {
+    home, state: join(home, ".local", "state", "atomaut", "messaging"), telegram,
+    ...mainRunnerOf({ root, home, telegram }),
+  };
+}
+
+function writeHarnessFiles({ home, root, paired, withKey }: { home: string; root: string; paired: boolean; withKey: boolean; }) {
   const secrets = join(home, ".config", "agent-org");
   mkdirSync(secrets, { recursive: true, mode: 0o700 });
   mkdirSync(join(root, ".agent-org"), { recursive: true });
@@ -459,18 +394,20 @@ function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withK
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify(withKey ? { messaging } : {}));
   writeFileSync(join(secrets, "token"), `${TOKEN}\n`, { mode: 0o600 });
   if (paired) writeFileSync(join(secrets, "chairman.json"), `${JSON.stringify(CHAIRMAN)}\n`, { mode: 0o600 });
-  const telegram = fakeTelegram({ script, stopAfter, updates });
+}
+
+function mainRunnerOf({ root, home, telegram }: { root: string; home: string; telegram: ReturnType<typeof fakeTelegram>; }) {
   const errors: string[] = [];
   const outputs: string[] = [];
-  const state = join(home, ".local", "state", "atomaut", "messaging");
   const consumed: number[] = [];
   return {
-    home, state, telegram, errors, outputs, consumed,
+    errors, outputs, consumed,
     run: ({ env = { GH_CONFIG_DIR: "/the/unit/gh" } }: { env?: Record<string, string | undefined>; } = {}) => main({
       root, home, env, converse: (accepted) => { consumed.push(accepted.updateId); }, fetch: telegram.fetch, signal: telegram.signal, sleep: async () => {}, out: (line) => outputs.push(line), err: (line) => errors.push(line),
     }),
   };
 }
+
 
 describe("main", () => {
   test("it polls, keeps the offset and the ledger under the state directory, releases the lock, and exits 0 when told to stop", async () => {
@@ -509,35 +446,5 @@ describe("main", () => {
     assert.equal(await harness.run(), EXIT.refused);
     assert.match(harness.errors.join("\n"), new RegExp(`pid ${process.ppid}`));
     assert.equal(harness.telegram.requests.length, 0);
-  });
-});
-
-describe("the unit (done-when 5)", () => {
-  function problemsWith(unit: string): string[] {
-    const active = unit.split("\n").filter((line) => !line.trimStart().startsWith("#"));
-    const problems = [];
-    for (const directive of ["ListenStream", "ListenDatagram", "ListenSequentialPacket", "Port", "Socket", "SocketBindAllow", "EnvironmentFile"]) {
-      if (active.some((line) => line.trimStart().startsWith(`${directive}=`))) problems.push(`has ${directive}`);
-    }
-    if (active.some((line) => /^Environment=.*(TOKEN|SECRET|PASSWORD|KEY)/i.test(line.trim()))) problems.push("has a secret-named Environment");
-    if (active.some((line) => /\d{6,}:[\w-]{20,}/.test(line))) problems.push("has a token-shaped string");
-    return problems;
-  }
-
-  test("the unit has no ListenStream, no Port and no secret", () => {
-    assert.deepEqual(problemsWith(readFileSync(UNIT, "utf8")), []);
-  });
-
-  test("POSITIVE CONTROL: the same check finds each of them in a unit that has them", () => {
-    const bad = `[Service]\nListenStream=8080\nPort=80\nEnvironment=BOT_TOKEN=abc\nExecStart=/bin/true --token ${TOKEN}\nEnvironmentFile=/x\n`;
-    assert.deepEqual(problemsWith(bad), ["has ListenStream", "has Port", "has EnvironmentFile", "has a secret-named Environment", "has a token-shaped string"]);
-  });
-
-  test("it is Type=simple, restarts on failure and not on a refusal, and starts the listener by the script's name", () => {
-    const unit = readFileSync(UNIT, "utf8");
-    assert.match(unit, /^Type=simple$/m);
-    assert.match(unit, /^Restart=on-failure$/m);
-    assert.match(unit, new RegExp(`^RestartPreventExitStatus=${EXIT.refused}$`, "m"));
-    assert.match(unit, /^ExecStart=%h\/\.local\/bin\/pnpm run messaging:listen$/m);
   });
 });
