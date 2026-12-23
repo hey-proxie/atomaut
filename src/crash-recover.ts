@@ -1,18 +1,20 @@
-// THE AFTER-CRASH UNIT (a11ign#5127): the agents host recovers from a hard crash by itself.
-//
-// On 2026-10-11 18:05:24Z the host went down with no shutdown lines. Afterwards the primary checkout's `project.json` was 0 bytes (every tick crashed
-// `ProjectDeclarationRefusal`), the tool checkout's `.git` had 16 empty files, and every agent pane was dead. The chairman repaired it by hand in about
-// 20 minutes; this module is that repair, run by `a11ign-crash-recover.service` before the work-tick timer.
-//
-// THE ORDER IS THE DESIGN: files first, because everything below reads `project.json`; git second; panes third, because a resumed seat reads the files;
-// `reset-failed` fourth, so the tick units failed by the broken files start again; the announcement last, so it lists what was actually repaired.
-//
-// THIS FILE DOES NOT IMPORT `host-config.ts` OR `project-config.ts` AT THE TOP, and reads `host.json` as plain JSON: a recovery that needs the
-// declarations it exists to restore would crash on exactly the boot it was written for. `wake.ts` and `worker-profile.ts` (launch flags) are imported
-// by `resumeFlags`' default, which runs only after the files are back.
+/**
+ * THE AFTER-CRASH UNIT (a11ign#5127): the agents host recovers from a hard crash by itself.
+ *
+ * On 2026-10-11 18:05:24Z the host went down with no shutdown lines. Afterwards the primary checkout's `project.json` was 0 bytes (every tick crashed
+ * `ProjectDeclarationRefusal`), the tool checkout's `.git` had 16 empty files, and every agent pane was dead. The chairman repaired it by hand in about
+ * 20 minutes; this module is that repair, run by `a11ign-crash-recover.service` before the work-tick timer.
+ *
+ * THE ORDER IS THE DESIGN: files first, because everything below reads `project.json`; git second; panes third, because a resumed seat reads the files;
+ * `reset-failed` fourth, so the tick units failed by the broken files start again; the announcement last, so it lists what was actually repaired.
+ *
+ * THIS FILE DOES NOT IMPORT `host-config.ts` OR `project-config.ts` AT THE TOP, and reads `host.json` as plain JSON: a recovery that needs the
+ * declarations it exists to restore would crash on exactly the boot it was written for. `wake.ts` and `worker-profile.ts` (launch flags) are imported
+ * by `resumeFlags`' default, which runs only after the files are back.
+ */
 
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -21,36 +23,19 @@ import { recordFailures } from "./failure-ledger.ts";
 import { herdrRun } from "./herdr-agents.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
+import { planPaneActions, resumeCommand, type HerdrAgent, type LaunchProfile, type PaneAction } from "./crash-recover/pane-plan.ts";
+import { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked, type Git, type GitRepair } from "./crash-recover/git-repair.ts";
+
+export { emptyGitFiles, moveAside, planPaneActions, repairGit, resumeCommand, restoreTruncated, truncatedTracked };
+export type { Git, GitRepair, HerdrAgent, LaunchProfile, PaneAction };
 
 export const HARD_CRASH_CLASS = "host-hard-crash";
 const WEEK_MS = 7 * 24 * 3_600_000;
 const UNCLEAN_MARK = "uncleanly shut down";
 const DIAGNOSTIC_TAIL_LINES = 20;
-const SHA_PATTERN = /^[0-9a-f-]{36}$/;
-const SEATS = ["ceo", "product-manager", "orchestrator", "liaison"];
 
-// --- DETECTION
 export type Detection = { unclean: boolean; newPstore: string[]; reasons: string[] };
 
-// --- (a) TRUNCATED TRACKED FILES
-export type Git = (cwd: string, args: string[]) => { ok: boolean; out: string };
-
-// --- (b) EMPTY GIT FILES
-const OBJECT_DIR = /^[0-9a-f]{2}$/;
-const WORKTREE_META = ["HEAD", "gitdir", "commondir"];
-
-export type GitRepair = { checkout: string; moved: number; fetched: boolean; fsck: "clean" | "failed" | "skipped" };
-
-// --- (c) PANES
-/** One row of `herdr agent list`: `agent` is truthy while a process lives in the pane. */
-export type HerdrAgent = { name: string; pane_id: string; agent?: string | null; agent_session?: { agent?: string; value?: string } | null };
-export type LaunchProfile = { model?: string; effort?: string; autocompact?: number };
-export type PaneAction =
-  | { kind: "resume"; name: string; paneId: string; sessionId: string; role: "seat" | "worker"; profile: LaunchProfile }
-  | { kind: "close"; name: string; paneId: string }
-  | { kind: "skip"; name: string; why: string };
-
-// --- THE RUN
 export type Ports = {
   now: () => number;
   pstoreIds: () => string[];
@@ -84,15 +69,16 @@ export type Report = {
 
 const EMPTY_REPORT = (detection: Detection): Report => ({ detection, restored: [], git: [], resumed: [], closed: [], skipped: [], repeat: false, resetFailed: false });
 
-// --- THE REAL PORTS AND THE ENTRY POINT
 const PSTORE_DIR = "/var/lib/systemd/pstore";
 
 export type HostFile = { tool?: string; stateDir?: string; projects?: { checkout: string; settings?: string }[]; crashRecover?: boolean };
 
+/**
+ * The default host path is the home checkout's, resolved here and only as a path (never parsed as a declaration), so the import stays out of the
+ * top of the file: the boot this runs on may not have the declarations yet.
+ */
 export async function main(): Promise<number> {
   const home = homedir();
-  // The default host path is the home checkout's, resolved here and only as a path (never parsed as a declaration), so the import stays out of the
-  // top of the file: the boot this runs on may not have the declarations yet.
   const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project-config.ts");
   const host = readJson<HostFile>(process.env.ATOMAUT_HOST ?? join(resolveHomeCheckout(), HOST_DECLARATION), {});
   if (!crashRecoverEnabled(host)) { process.stderr.write("crash-recover: host.crashRecover is false; nothing done\n"); return 0; }
@@ -102,7 +88,11 @@ export async function main(): Promise<number> {
   return 0;
 }
 
-/** Launch flags need `wake.ts`, which reads the declarations: imported only here, after the files are restored. The host path comes from `host-config.ts`, the resolver `spawnEnvironment` calls, for the same reason. */
+/**
+ * Launch flags need `wake.ts`, which reads the declarations: imported only here, after the files are restored. The host path comes from `host-config.ts`, the resolver `spawnEnvironment` calls, for the same reason.
+ * @param ports the ports the recovery runs on, with the launch flags and the host path added
+ * @param tool the tool checkout whose modules are imported
+ */
 export function withLaunchFlags(ports: Ports, tool: string): Ports {
   let release: any;
   let profile: any;
@@ -136,44 +126,120 @@ function readJson<T>(path: string, fallback: T): T {
 
 async function realPorts(host: HostFile, home: string): Promise<Ports> {
   const stateDir = await recoveryStateDir(host, home);
-  const seenPath = join(stateDir, "crash-recover-seen.json");
-  const primary = host.projects?.[0]?.checkout ?? "";
-  const settings = host.projects?.[0]?.settings ?? primary;
-  const tool = host.tool ?? "";
-  const herdrOrg = (args: string[]) => herdrRun(["--session", "org", ...args], 320_000);
-  const run = (cmd: string, args: string[]) => { try { return execFileSync(cmd, args, { encoding: "utf8", timeout: 60_000 }); } catch { return ""; } };
-  const failureLog = join(stateDir, "failure-ledger");
+  return {
+    ...sensorPorts(host),
+    ...statePorts({ home, stateDir }),
+    ...herdrPorts({ host, stateDir }),
+    ...actionPorts({ host, stateDir }),
+  };
+}
+
+function sensorPorts(host: HostFile): Pick<Ports, "now" | "pstoreIds" | "readPstore" | "journalText" | "git" | "checkouts"> {
   return {
     now: () => Date.now(),
-    pstoreIds: () => { try { return readdirSync(PSTORE_DIR).filter((n) => /^\d+$/.test(n)); } catch { return []; } },
-    readPstore: (id) => { try { return readFileSync(join(PSTORE_DIR, id, "dmesg.txt"), "utf8"); } catch { return ""; } },
-    journalText: () => run("journalctl", ["--user", "-b", "-1", "--no-pager", "-n", "200"]) + run("journalctl", ["-b", "0", "--no-pager", "-g", UNCLEAN_MARK]),
+    pstoreIds: listPstoreIds,
+    readPstore: readPstoreText,
+    journalText: () => runOrEmpty("journalctl", ["--user", "-b", "-1", "--no-pager", "-n", "200"]) + runOrEmpty("journalctl", ["-b", "0", "--no-pager", "-g", UNCLEAN_MARK]),
     git: realGit,
     checkouts: () => recoveredFolders(host),
+  };
+}
+
+function statePorts({ home, stateDir }: { home: string; stateDir: string }): Pick<Ports, "asideDir" | "seenPath" | "readSeen" | "writeSeen"> {
+  const seenPath = join(stateDir, "crash-recover-seen.json");
+  return {
     asideDir: join(home, `crash-${new Date().toISOString().slice(0, 10)}`),
     seenPath,
     readSeen: () => readJson(seenPath, []),
-    writeSeen: (seen) => { mkdirSync(stateDir, { recursive: true }); writeFileAtomic(seenPath, `${JSON.stringify(seen)}\n`); },
-    herdrAgents: () => JSON.parse(herdrOrg(["agent", "list"])).result.agents,
-    herdr: (args) => { herdrOrg(args); },
-    seatProfiles: () => {
-      const roster = readJson<{ live?: ({ name: string } & LaunchProfile)[] }>(join(settings, ".agent-org/roles/sessions.json"), {});
-      return new Map((roster.live ?? []).map((s) => [s.name, { model: s.model, effort: s.effort, autocompact: s.autocompact }]));
-    },
-    traced: () => { try { return lastTurnProfiles(readFileSync(join(stateDir, "trace/events.ndjson"), "utf8")); } catch { return new Map(); } },
-    prepare: async () => {},
-    flagsFor: () => [],
-    hostPath: () => undefined,
-    resetFailed: () => { execFileSync("systemctl", ["--user", "reset-failed"], { timeout: 30_000 }); },
-    announce: (text) => { runToolVerb(tool, primary, ["chairman:reply", text]); },
-    fileIncident: (title, body) => {
+    writeSeen: (seen) => {
       mkdirSync(stateDir, { recursive: true });
-      writeFileAtomic(join(stateDir, `crash-incident-${Date.now()}.txt`), `${title}\n\n${body}\n`);
-      recordFailures({ logPath: failureLog, events: [{ classKey: HARD_CRASH_CLASS, ref: title }], now: Date.now() });
+      writeFileAtomic(seenPath, `${JSON.stringify(seen)}\n`);
     },
-    wakeCeo: (text) => { wakeCeoThrough(tool, primary, text); },
+  };
+}
+
+function herdrPorts({ host, stateDir }: { host: HostFile; stateDir: string }): Pick<Ports, "herdrAgents" | "herdr" | "seatProfiles" | "traced"> {
+  const settings = host.projects?.[0]?.settings ?? primaryCheckout(host);
+  return {
+    herdrAgents: () => JSON.parse(herdrOrg(["agent", "list"])).result.agents,
+    herdr: (args) => {
+      herdrOrg(args);
+    },
+    seatProfiles: () => seatProfilesIn(settings),
+    traced: () => tracedProfiles(stateDir),
+  };
+}
+
+function actionPorts({ host, stateDir }: { host: HostFile; stateDir: string }): Pick<Ports, "prepare" | "flagsFor" | "hostPath" | "resetFailed" | "announce" | "fileIncident" | "wakeCeo" | "log"> {
+  const tool = host.tool ?? "";
+  const primary = primaryCheckout(host);
+  return {
+    ...launchPlaceholders(),
+    resetFailed: resetFailedUnits,
+    announce: (text) => runToolVerb(tool, primary, ["chairman:reply", text]),
+    fileIncident: (title, body) => fileCrashIncident(stateDir, title, body),
+    wakeCeo: (text) => wakeCeoThrough(tool, primary, text),
     log: (line) => process.stderr.write(`crash-recover: ${line}\n`),
   };
+}
+
+function launchPlaceholders(): Pick<Ports, "prepare" | "flagsFor" | "hostPath"> {
+  return { prepare: async () => undefined, flagsFor: () => [], hostPath: () => undefined };
+}
+
+function primaryCheckout(host: HostFile): string {
+  return host.projects?.[0]?.checkout ?? "";
+}
+
+function herdrOrg(args: string[]) {
+  return herdrRun(["--session", "org", ...args], 320_000);
+}
+
+function runOrEmpty(cmd: string, args: string[]): string {
+  try {
+    return execFileSync(cmd, args, { encoding: "utf8", timeout: 60_000 });
+  } catch {
+    return "";
+  }
+}
+
+function listPstoreIds(): string[] {
+  try {
+    return readdirSync(PSTORE_DIR).filter((n) => /^\d+$/.test(n));
+  } catch {
+    return [];
+  }
+}
+
+function readPstoreText(id: string): string {
+  try {
+    return readFileSync(join(PSTORE_DIR, id, "dmesg.txt"), "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function seatProfilesIn(settings: string): Map<string, LaunchProfile> {
+  const roster = readJson<{ live?: ({ name: string } & LaunchProfile)[] }>(join(settings, ".agent-org/roles/sessions.json"), {});
+  return new Map((roster.live ?? []).map((s) => [s.name, { model: s.model, effort: s.effort, autocompact: s.autocompact }]));
+}
+
+function tracedProfiles(stateDir: string): Map<string, LaunchProfile> {
+  try {
+    return lastTurnProfiles(readFileSync(join(stateDir, "trace/events.ndjson"), "utf8"));
+  } catch {
+    return new Map();
+  }
+}
+
+function resetFailedUnits(): void {
+  execFileSync("systemctl", ["--user", "reset-failed"], { timeout: 30_000 });
+}
+
+function fileCrashIncident(stateDir: string, title: string, body: string): void {
+  mkdirSync(stateDir, { recursive: true });
+  writeFileAtomic(join(stateDir, `crash-incident-${Date.now()}.txt`), `${title}\n\n${body}\n`);
+  recordFailures({ logPath: join(stateDir, "failure-ledger"), events: [{ classKey: HARD_CRASH_CLASS, ref: title }], now: Date.now() });
 }
 
 /**
@@ -214,23 +280,32 @@ export function recoveredFolders(host: HostFile): string[] {
   return [...new Set([project?.checkout, project?.settings, host.tool])].filter((folder): folder is string => Boolean(folder));
 }
 
-// --- ATOMIC WRITES (row item 2)
 /**
  * Write `text` to `path` so a crash leaves the OLD file or the NEW one and never an empty one: temp file in the same directory (a rename never crosses
  * a filesystem), fsync, rename, then fsync the directory so the rename itself survives. The 0-byte `project.json` of 2026-10-11 was a plain
  * `writeFileSync` that the kernel had truncated and not yet filled.
+ * @param path the file to replace
+ * @param text the whole new content of `path`
  */
 export function writeFileAtomic(path: string, text: string): void {
   const temporary = `${path}.${process.pid}.tmp`;
-  const fd = openSync(temporary, "w");
+  writeAndSync(temporary, text);
+  renameSync(temporary, path);
+  syncDirectory(dirname(path));
+}
+
+function writeAndSync(path: string, text: string): void {
+  const fd = openSync(path, "w");
   try {
     writeSync(fd, text);
     fsyncSync(fd);
   } finally {
     closeSync(fd);
   }
-  renameSync(temporary, path);
-  const dir = openSync(dirname(path), "r");
+}
+
+function syncDirectory(path: string): void {
+  const dir = openSync(path, "r");
   try {
     fsyncSync(dir);
   } finally {
@@ -238,7 +313,10 @@ export function writeFileAtomic(path: string, text: string): void {
   }
 }
 
-/** The last model/effort per transcript id, from the trace's `turn` events. A line that is not JSON is a torn write from the crash and is skipped. */
+/**
+ * The last model/effort per transcript id, from the trace's `turn` events. A line that is not JSON is a torn write from the crash and is skipped.
+ * @param ndjson the trace file's text, one JSON event per line
+ */
 export function lastTurnProfiles(ndjson: string): Map<string, LaunchProfile> {
   const last = new Map<string, LaunchProfile>();
   for (const line of ndjson.split("\n")) {
@@ -269,33 +347,61 @@ function realGit(cwd: string, args: string[]): { ok: boolean; out: string } {
   }
 }
 
-/** `host.crashRecover` is ON when absent: the flag is the off switch, so a host that never wrote it is protected. */
+/**
+ * `host.crashRecover` is ON when absent: the flag is the off switch, so a host that never wrote it is protected.
+ * @param host the host declaration as read, with the `crashRecover` flag
+ */
 export function crashRecoverEnabled(host: HostFile): boolean {
   return host.crashRecover !== false;
 }
 
-/** The boot-time procedure. An error in one step is logged and does not stop the next: a half repair that resumes the seats beats a clean abort. */
+/**
+ * The boot-time procedure. An error in one step is logged and does not stop the next: a half repair that resumes the seats beats a clean abort.
+ * @param ports the reads, writes and actions the procedure runs on
+ */
 export async function recover(ports: Ports): Promise<Report> {
+  const report = EMPTY_REPORT(detectBoot(ports));
+  if (!report.detection.unclean) { ports.log("clean boot: nothing to repair"); return report; }
+  runStep(ports, "restore", () => restoreEveryCheckout(ports, report));
+  runStep(ports, "git-repair", () => repairEveryCheckout(ports, report));
+  await prepareLaunch(ports);
+  runStep(ports, "panes", () => resumePanes(ports, report));
+  runStep(ports, "reset-failed", () => (report.resetFailed = resetFailedUnitsDone(ports)));
+  runStep(ports, "crashes", () => (report.repeat = flagCrashes(ports, report.detection)) && wakeRepeatCrash(ports));
+  runStep(ports, "announce", () => ports.announce(announcement(report)));
+  return report;
+}
+
+function detectBoot(ports: Ports): Detection {
   const seen = new Set(ports.readSeen().map(({ id }) => id));
-  const detection = detectUncleanBoot({ pstoreIds: ports.pstoreIds(), seen, journalText: ports.journalText() });
-  const report = EMPTY_REPORT(detection);
-  if (!detection.unclean) { ports.log("clean boot: nothing to repair"); return report; }
-  const step = (name: string, run: () => void) => {
-    const done = attempt(run);
-    if (!done.ok) ports.log(`${name} failed: ${String((done.error as Error).message).split("\n")[0]}`);
-  };
-  step("restore", () => { for (const c of ports.checkouts()) report.restored.push(...restoreTruncated(c, ports.git).map((p) => `${basename(c)}:${p}`)); });
-  step("git-repair", () => { for (const c of ports.checkouts()) report.git.push(repairGit({ checkout: c, git: ports.git, aside: ports.asideDir })); });
+  return detectUncleanBoot({ pstoreIds: ports.pstoreIds(), seen, journalText: ports.journalText() });
+}
+
+function runStep(ports: Ports, name: string, run: () => void): void {
+  const done = attempt(run);
+  if (!done.ok) ports.log(`${name} failed: ${String((done.error as Error).message).split("\n")[0]}`);
+}
+
+function restoreEveryCheckout(ports: Ports, report: Report): void {
+  for (const c of ports.checkouts()) report.restored.push(...restoreTruncated(c, ports.git).map((p) => `${basename(c)}:${p}`));
+}
+
+function repairEveryCheckout(ports: Ports, report: Report): void {
+  for (const c of ports.checkouts()) report.git.push(repairGit({ checkout: c, git: ports.git, aside: ports.asideDir }));
+}
+
+async function prepareLaunch(ports: Ports): Promise<void> {
   const prepared = await attemptAsync(() => ports.prepare());
   if (!prepared.ok) ports.log(`prepare failed: ${String((prepared.error as Error).message).split("\n")[0]}`);
-  step("panes", () => resumePanes(ports, report));
-  step("reset-failed", () => { ports.resetFailed(); report.resetFailed = true; });
-  step("crashes", () => {
-    report.repeat = flagCrashes(ports, detection);
-    if (report.repeat) ports.wakeCeo(REPEAT_CRASH_WAKE);
-  });
-  step("announce", () => ports.announce(announcement(report)));
-  return report;
+}
+
+function resetFailedUnitsDone(ports: Ports): boolean {
+  ports.resetFailed();
+  return true;
+}
+
+function wakeRepeatCrash(ports: Ports): void {
+  ports.wakeCeo(REPEAT_CRASH_WAKE);
 }
 
 export function announcement(report: Report): string {
@@ -325,81 +431,6 @@ export function detectUncleanBoot({ pstoreIds, seen, journalText }: { pstoreIds:
   return { unclean: reasons.length > 0, newPstore, reasons };
 }
 
-/** Restore each truncated file from HEAD. A file that is 0 bytes holds no edit to lose, so `checkout HEAD --` is safe here and only here. */
-export function restoreTruncated(checkout: string, git: Git): string[] {
-  const restored: string[] = [];
-  for (const path of truncatedTracked(checkout, git)) {
-    if (git(checkout, ["checkout", "HEAD", "--", path]).ok) restored.push(path);
-  }
-  return restored;
-}
-
-/** @returns the tracked paths that are 0 bytes on disk and non-empty at HEAD, which is the signature of a write the crash cut short. */
-export function truncatedTracked(checkout: string, git: Git): string[] {
-  const listed = git(checkout, ["ls-files", "-z"]);
-  if (!listed.ok) return [];
-  return listed.out.split("\0").filter(Boolean).filter((path) => isEmptyFile(join(checkout, path)) && headSize(checkout, path, git) > 0);
-}
-
-function headSize(checkout: string, path: string, git: Git): number {
-  const size = git(checkout, ["cat-file", "-s", `HEAD:${path}`]);
-  return size.ok ? Number(size.out.trim()) || 0 : 0;
-}
-
-function isEmptyFile(path: string): boolean {
-  try {
-    const stat = lstatSync(path);
-    return stat.isFile() && stat.size === 0;
-  } catch {
-    return false;
-  }
-}
-
-/** Move the empty files aside, refetch what they held (`--refetch`: a plain fetch negotiates "I have it" for a commit whose blob is gone and transfers nothing), and read the connectivity back. Skips a checkout with no `.git` directory (a linked worktree has a file). */
-export function repairGit({ checkout, git, aside }: { checkout: string; git: Git; aside: string }): GitRepair {
-  const gitDir = join(checkout, ".git");
-  if (!existsSync(gitDir) || !lstatSync(gitDir).isDirectory()) return { checkout, moved: 0, fetched: false, fsck: "skipped" };
-  const files = emptyGitFiles(gitDir);
-  if (files.length === 0) return { checkout, moved: 0, fetched: false, fsck: "skipped" };
-  moveAside({ gitDir, files, aside: join(aside, basename(checkout)) });
-  const fetched = git(checkout, ["fetch", "--quiet", "--refetch", "--tags", "--force", "origin"]).ok;
-  const fsck = git(checkout, ["fsck", "--connectivity-only", "--no-progress"]).ok ? "clean" : "failed";
-  return { checkout, moved: files.length, fetched, fsck };
-}
-
-/** Move (never delete) each empty git file into `aside`, named by its path under `.git` with `/` as `~`, so the chairman can see what the crash took. */
-export function moveAside({ gitDir, files, aside }: { gitDir: string; files: string[]; aside: string }): string[] {
-  mkdirSync(aside, { recursive: true });
-  return files.map((file) => {
-    const target = join(aside, file.slice(gitDir.length + 1).replaceAll("/", "~"));
-    renameSync(file, target);
-    return target;
-  });
-}
-
-/** Empty object files, refs, FETCH_HEAD and linked-worktree metadata under a `.git` directory. `.keep` markers and the rest of `.git` are legitimately empty and left alone. */
-export function emptyGitFiles(gitDir: string): string[] {
-  const objects = readdirSync(gitDir.concat("/objects")).filter((name) => OBJECT_DIR.test(name) || name === "pack").flatMap((name) => walkEmpty(join(gitDir, "objects", name), (file) => !file.endsWith(".keep")));
-  const refs = walkEmpty(join(gitDir, "refs"));
-  const fetchHead = isEmptyFile(join(gitDir, "FETCH_HEAD")) ? [join(gitDir, "FETCH_HEAD")] : [];
-  const worktrees = existsSync(join(gitDir, "worktrees")) ? walkEmpty(join(gitDir, "worktrees"), (name) => WORKTREE_META.includes(name)) : [];
-  return [...objects, ...refs, ...fetchHead, ...worktrees];
-}
-
-function walkEmpty(dir: string, accept: (name: string) => boolean = () => true): string[] {
-  let entries: import("node:fs").Dirent[];
-  try {
-    entries = readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  return entries.flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return walkEmpty(path, accept);
-    return entry.isFile() && accept(entry.name) && isEmptyFile(path) ? [path] : [];
-  });
-}
-
 function resumePanes(ports: Ports, report: Report): void {
   const actions = planPaneActions({ agents: ports.herdrAgents(), seatProfiles: ports.seatProfiles(), traced: ports.traced() });
   for (const action of actions) {
@@ -417,42 +448,6 @@ function notePaneAction({ action, ports, report }: { action: PaneAction; ports: 
   else { ports.herdr(["pane", "run", action.paneId, resumeCommand(action, ports.flagsFor(action), ports.hostPath())]); report.resumed.push(action.name); }
 }
 
-/**
- * The shell command typed into the pane: `claude --resume <id>` plus the org's own launch flags for the role. A pane started again after a crash
- * does not hold the variables the spawn gave the first one, so `ATOMAUT_HOST` goes in front as a shell assignment (#1484); without a `hostPath`
- * the command keeps its old form.
- */
-export function resumeCommand(action: Extract<PaneAction, { kind: "resume" }>, flags: string[], hostPath?: string): string {
-  const env = hostPath === undefined ? [] : [`ATOMAUT_HOST=${shellWord(hostPath)}`];
-  return [...env, "claude", "--resume", action.sessionId, ...flags].join(" ");
-}
-
-/** A word the shell reads as itself: bare when it has no metacharacters, single-quoted otherwise, so a path with a space still reaches the variable whole. */
-function shellWord(text: string): string {
-  return /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`;
-}
-
-/**
- * What to do with every pane whose agent is gone. A seat is resumed with its roster entry (`sessions.json`), a worker with the model and effort of its
- * last traced turn, and a reviewer pane is CLOSED, not resumed: the gate respawns `reviewer-<n>` for a PR that still needs one, and a resumed reviewer
- * would hold a verdict slot for a head that may have moved. Anything else, or a pane with no session id, is skipped BY NAME rather than guessed at.
- */
-export function planPaneActions({ agents, seatProfiles, traced }: {
-  agents: HerdrAgent[]; seatProfiles: ReadonlyMap<string, LaunchProfile>; traced: ReadonlyMap<string, LaunchProfile>;
-}): PaneAction[] {
-  return agents.filter((a) => !a.agent).map((agent): PaneAction => {
-    if (agent.name.startsWith("reviewer-")) return { kind: "close", name: agent.name, paneId: agent.pane_id };
-    const session = agent.agent_session;
-    if (session?.agent !== "claude" || !SHA_PATTERN.test(session.value ?? "")) {
-      return { kind: "skip", name: agent.name, why: `no resumable claude session (${session?.agent ?? "none"} ${session?.value ?? ""})`.trim() };
-    }
-    const sessionId = session.value as string;
-    if (SEATS.includes(agent.name)) return { kind: "resume", name: agent.name, paneId: agent.pane_id, sessionId, role: "seat", profile: seatProfiles.get(agent.name) ?? {} };
-    if (agent.name.startsWith("worker-")) return { kind: "resume", name: agent.name, paneId: agent.pane_id, sessionId, role: "worker", profile: traced.get(sessionId) ?? {} };
-    return { kind: "skip", name: agent.name, why: "not a seat, a worker or a reviewer" };
-  });
-}
-
 const REPEAT_CRASH_WAKE = "Two hard crashes of the agents host inside seven days. Treat it as a hardware-health question (memory, disk, PSU) and brief the chairman; the pstore records are listed in the incident rows.";
 
 /** Records the new pstore crashes `detection` found as seen through `ports`, files an incident row for each, and says whether this is a repeat: a second hard crash inside seven days. */
@@ -467,14 +462,22 @@ function flagCrashes(ports: Ports, detection: Detection): boolean {
   return repeatCrash([...seen, ...added].map(({ at }) => at), now);
 }
 
-/** The incident text: the record's last lines, which are the kernel's own last words. */
+/**
+ * The incident text: the record's last lines, which are the kernel's own last words.
+ * @param id the pstore record, with its `recordText`
+ * @param id.id the pstore record's id
+ * @param id.recordText the record's text
+ */
 export function incidentBody({ id, recordText }: { id: string; recordText: string }): string {
   const tail = recordText.split("\n").filter(Boolean).slice(-DIAGNOSTIC_TAIL_LINES).join("\n");
   return `Hard crash recorded by pstore (${id}). Last lines of the record:\n${tail}`;
 }
 
-// --- (e) REPEAT CRASHES (row item 3)
-/** Two hard crashes inside seven days is a hardware-health question, not two incidents. @param atMs the instants of the recorded crashes */
+/**
+ * Two hard crashes inside seven days is a hardware-health question, not two incidents.
+ * @param atMs the instants of the recorded crashes
+ * @param now the instant the check runs at
+ */
 export function repeatCrash(atMs: number[], now: number): boolean {
   return atMs.filter((at) => at >= now - WEEK_MS && at <= now).length >= 2;
 }

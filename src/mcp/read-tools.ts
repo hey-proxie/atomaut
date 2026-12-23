@@ -1,63 +1,64 @@
 // @ts-check
-// module: `atomaut mcp`'s read tools (A11-467): board_status, needs_attention, ticket, search_tickets and run_log (board_log is `log-tools.ts`'s)
-//
-// CONCISE BY DEFAULT. Each answers a few lines of at most 2 KB (`cap.ts`), the lines an agent acts on; `detail: true` answers the full record the routes gave as JSON of at most 200 KB, trimmed to fit
-// by whole items with an `omitted` note that says how to read the rest (A11-474). `board_status`'s detail leaves the finished runs out unless `finished: true` asks for a page of them. A board that does not answer is an answer to
-// `board_status` ("not answering: <why>"), since whether the board is up is the question it is for; every other tool is refused with the reason.
-import { currentStepOf } from "../ticket-mode/board-view/plan-steps.ts";
-import { idleFillText } from "../ticket-mode/board-view/idle-fill-text.ts";
-import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
-import { runStatus, waitNote } from "../ticket-mode/board-view/pull-status-and-notes.ts";
-import { reasonOf } from "../ticket-mode/board-view/run-reason.ts";
-import { type PullHead, pullsOf, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunFigures } from "../ticket-mode/health-figures.ts";
+/**
+ * `atomaut mcp`'s read tools (A11-467): board_status, needs_attention, ticket, search_tickets and run_log (board_log is `log-tools.ts`'s).
+ *
+ * CONCISE BY DEFAULT. Each answers a few lines of at most 2 KB (`cap.ts`), the lines an agent acts on; `detail: true` answers the full record the routes gave as JSON of at most 200 KB, trimmed to fit
+ * by whole items with an `omitted` note that says how to read the rest (A11-474). `board_status`'s detail leaves the finished runs out unless `finished: true` asks for a page of them. A board that does not answer is an answer to
+ * `board_status` ("not answering: <why>"), since whether the board is up is the question it is for; every other tool is refused with the reason.
+ */
+import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
+import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalPositive, optionalText, textArg, timeArg, timeSchema, wantsDetail } from "./args.ts";
 import { type BoardClient, BoardRefusal, failureText } from "./board-client.ts";
-import { placeWords } from "../ticket-mode/start-order/place-words.ts";
-import type { HostRead } from "../ticket-mode/host-route.ts";
-import { eventSourceLines, type ConfigRead, entryOf, type EntryRead, type FoundTicket, type HealthRead, liveRuns, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch } from "./board-reads.ts";
-import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
+import { entryOf, type EntryRead, type FoundTicket, type QueueRead, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch } from "./board-reads.ts";
 import { agoWords, CONCISE_BYTES, detailText, FINISHED_PAGE, fitLines, oneLine, type TrimmableList } from "./cap.ts";
-import { minuteText } from "../ticket-mode/board-load/words.ts";
-import { hostLines } from "./host-lines.ts";
-import { shortRunLines } from "./attention/short-run-waiting.ts";
 import { attentionItems, type LanedItem } from "./needs-attention.ts";
 import { ATTENTION_LANES, type AttentionLane, countsOf } from "./attention/lanes.ts";
 import { answerOrRefusal, type Tool, type ToolAnswer } from "./protocol.ts";
 import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./ticket-text.ts";
+import { runLines } from "./read-tools/run-lines.ts";
+import { statusText } from "./read-tools/status-text.ts";
 
 /** What the read tools need: the board, and the clock their "ago" and "since" are read against. */
 export type ReadDeps = Readonly<{ board: BoardClient; now: () => number }>;
 
 export const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
-const MINUTE_MS = 60_000;
 const LOG_TAIL = 10;
 
 /** The longest `board_status` waits for the host's health (A11-478): the board thread answers `/api/host`, and a status must not wait on a busy board thread for the queue it already has. */
 export const HOST_READ_MS = 5_000;
-
-/** What a queued run's line says while the board holds every queued run on purpose: the reason itself is printed once, on the Holding line (A11-473). */
-const HELD_BY_BOARD = "held by the board (see Holding)";
-
-/** What `board_status` read: the queue, and each other read or null with why it failed. */
-type StatusReads = Readonly<{ queue: QueueRead; config: ConfigRead | null; health: HealthRead | null; healthFailure: string | null; host: HostRead | null; hostFailure: string | null; signals: readonly BoardSignal[] | null }>;
 
 /** Which finished runs a `board_status` detail lists: none, or one page of them. */
 type FinishedAsk = Readonly<{ finished: boolean; page: number }>;
 
 const isFinished = (entry: ViewEntry): boolean => entry.phase === "finished";
 
-/** Two times in ascending order, an unknown time first; never NaN. PURE. */
+/**
+ * Two times in ascending order, an unknown time first; never NaN. PURE.
+ * @param one the first time, or undefined
+ * @param two the second time, or undefined
+ */
 const ascending = (one: number | undefined, two: number | undefined): number => Math.sign((one ?? -Infinity) - (two ?? -Infinity)) || 0;
 
-/** Newest finished first; a run with no finish time last. PURE. */
+/**
+ * Newest finished first; a run with no finish time last. PURE.
+ * @param first the first run
+ * @param second the second run
+ */
 const newestFinishedFirst = (first: ViewEntry, second: ViewEntry): number => ascending(second.finishedAt, first.finishedAt);
 
-/** Which runs a too-large detail drops first: finished, then queued, then the runs that are starting or running. PURE. */
+/**
+ * Which runs a too-large detail drops first: finished, then queued, then the runs that are starting or running. PURE.
+ * @param entry the run
+ */
 const dropRank = (entry: ViewEntry): number => (isFinished(entry) ? 0 : entry.phase === "queued" ? 1 : 2);
 
-/** The order a too-large `board_status` detail drops its runs in: finished runs, oldest finished first; then queued runs, oldest queued first; live runs last. PURE. */
+/**
+ * The order a too-large `board_status` detail drops its runs in: finished runs, oldest finished first; then queued runs, oldest queued first; live runs last. PURE.
+ * @param first the first run
+ * @param second the second run
+ */
 function dropFirst(first: unknown, second: unknown): number {
   const [one, two] = [first as ViewEntry, second as ViewEntry];
   const rank = dropRank(one) - dropRank(two);
@@ -70,7 +71,11 @@ const BOARD_RUNS: TrimmableList = {
   get: () => "ticket with each key under keys",
 };
 
-/** One item as a line: kind, ticket, reason, how long, and what acts on it. PURE. */
+/**
+ * One item as a line: kind, ticket, reason, how long, and what acts on it. PURE.
+ * @param item an attention item, with its lane, key and reason
+ * @param now the time (ms) the age is told from
+ */
 const itemLine = (item: LanedItem, now: number): string =>
   `- [${item.kind}] ${item.key ?? "board"}: ${oneLine(item.reason, 220)}${item.since === null ? "" : ` (${agoWords(item.since, now)})`} -> ${item.act}`;
 
@@ -85,38 +90,61 @@ const ANY_STATE = "any";
 
 /** The read tools, over `deps`. */
 export function readTools(deps: ReadDeps): Tool[] {
-  return [
-    readTool(deps, { name: "board_status", title: "Board status", inputSchema: objectSchema({ detail: DETAIL_SCHEMA,
+  return [boardStatusTool(deps), needsAttentionTool(deps), ticketTool(deps), searchTicketsTool(deps), runLogTool(deps)];
+}
+
+function boardStatusTool(deps: ReadDeps): Tool {
+  return readTool(deps, { name: "board_status", title: "Board status", inputSchema: objectSchema({ detail: DETAIL_SCHEMA,
       finished: { type: "boolean", description: `with detail: true, also list finished runs, ${FINISHED_PAGE} a page, newest finished first; the detail leaves them out otherwise and counts them under finishedRuns` },
       page: { type: "integer", minimum: 1, description: "with finished: true, which page of finished runs; 1 when not given" },
       request: { type: "string", description: "a new-ticket request's id: answer that request alone, whole, with its full text" } }),
       description: "Whether the atomaut board is up, its version, slots used and free, whether it is paused, running and queued counts, why the board holds every queued run on purpose when it does, why each queued new-ticket, check, publish and deciding run waits, and why each queued ticket is not starting, the last hour's failed outside calls, loop holds and watchdog restarts, how many repositories send their GitHub changes by webhook and how many are polled, when a run last started, "
-        + "and the host: its load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran." }, boardStatus),
-    readTool(deps, { name: "needs_attention", title: "Needs attention", inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
-      description: "Everything on the board to act on, most urgent first: session asks, Needs-you cards, crashed runs and the tickets they hold, approved pull requests stuck out of the merge queue (green and unqueued, armed and BLOCKED, or not armed, for more than 20 minutes), a board that starts nothing it could, a new-ticket, check, publish or deciding run that has waited more than 20 minutes, a board that holds every queued run on purpose for longer than the watchdog's no-start window, a queue held behind a run waiting on a person, a repository the board holds, with the queued runs it holds, a tracker near or at its issue limit, a workflow whose runs never start, an open pull request no ticket holds that a review or a red check has blocked for more than 20 minutes, a pull request approved at an older commit whose head no reviewer has started on, for more than 20 minutes, any run or open pull request with no new event for longer than its stall timeout (3 h by default), a running run, idle in a wait it declared, whose wait ends more than 60 minutes from now, a ticket the board or a worker would file that a guard rail holds, and open pull requests that conflict or are red. Each item names the tool that acts on it." }, needsAttention),
-    readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA,
+        + "and the host: its load against its cores, each atomaut service's state, the deployed version against the newest release, and when auto-update last ran." }, boardStatus);
+}
+
+function needsAttentionTool(deps: ReadDeps): Tool {
+  return readTool(deps, { name: "needs_attention", title: "Needs attention", inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
+      description: "Everything on the board to act on, most urgent first: session asks, Needs-you cards, crashed runs and the tickets they hold, approved pull requests stuck out of the merge queue (green and unqueued, armed and BLOCKED, or not armed, for more than 20 minutes), a board that starts nothing it could, a new-ticket, check, publish or deciding run that has waited more than 20 minutes, a board that holds every queued run on purpose for longer than the watchdog's no-start window, a queue held behind a run waiting on a person, a repository the board holds, with the queued runs it holds, a tracker near or at its issue limit, a workflow whose runs never start, an open pull request no ticket holds that a review or a red check has blocked for more than 20 minutes, a pull request approved at an older commit whose head no reviewer has started on, for more than 20 minutes, any run or open pull request with no new event for longer than its stall timeout (3 h by default), a running run, idle in a wait it declared, whose wait ends more than 60 minutes from now, a ticket the board or a worker would file that a guard rail holds, and open pull requests that conflict or are red. Each item names the tool that acts on it." }, needsAttention);
+}
+
+function ticketTool(deps: ReadDeps): Tool {
+  return readTool(deps, { name: "ticket", title: "Ticket", inputSchema: objectSchema({ key: KEY_SCHEMA,
       text: { type: "boolean", description: "also the ticket's own text, read from the tracker through the board: its Decisions sections, the rest of its description cut to fit, and its newest 3 comments" },
       detail: DETAIL_SCHEMA }, ["key"]),
       description: "One run on the board: its phase, status, outcome, plan step, card line, blockers, each pull request with its state, review and checks, and the last 10 run-log events. A ticket with no run on the board is "
         + "read from the tracker instead: its title, state and address. text: true adds the ticket's Decisions, description and newest comments (the run-log tail then left out); detail: true gives the whole "
-        + "description and every comment as JSON." }, ticket),
-    readTool(deps, { name: "search_tickets", title: "Search tickets", inputSchema: objectSchema({ query: { type: "string", description: "words to search the tracker's tickets for" },
+        + "description and every comment as JSON." }, ticket);
+}
+
+function searchTicketsTool(deps: ReadDeps): Tool {
+  return readTool(deps, { name: "search_tickets", title: "Search tickets", inputSchema: objectSchema({ query: { type: "string", description: "words to search the tracker's tickets for" },
       state: { type: "string", description: "\"any\" to include closed tickets (completed, canceled, duplicate) in every state; another value, such as \"Done\", includes closed tickets and keeps those whose state contains it; left out, open tickets only" },
       project: { type: "string", description: "keep tickets whose project contains this" },
       assignee: { type: "string", description: "keep tickets whose assignee's name contains this" }, detail: DETAIL_SCHEMA }, ["query"]),
       description: "Search the workspace's tickets through the board (the board's /api/search): open ones only, unless state is given (state: \"any\" includes closed ones, to check whether work was already done). Answers each ticket's state and whether it has a run on the board. "
-        + "With detail: true the answer is the list of tickets, or `{ items, omitted }` when it is trimmed to fit." }, searchTickets),
-    readTool(deps, { name: "run_log", title: "Run log", inputSchema: objectSchema({ key: KEY_SCHEMA, since: timeSchema("only events after this"), until: timeSchema("only events at or before this"), detail: DETAIL_SCHEMA }, ["key"]),
-      description: "A run's log on the board, newest last, after `since` and up to `until` when they are given. With detail: true the answer is the list of events, or `{ items, omitted }` when it is trimmed to fit, oldest dropped first." }, runLog),
-  ];
+        + "With detail: true the answer is the list of tickets, or `{ items, omitted }` when it is trimmed to fit." }, searchTickets);
 }
 
-/** A read-only tool whose every failure is the board's own sentence, answered as a refusal. */
+function runLogTool(deps: ReadDeps): Tool {
+  return readTool(deps, { name: "run_log", title: "Run log", inputSchema: objectSchema({ key: KEY_SCHEMA, since: timeSchema("only events after this"), until: timeSchema("only events at or before this"), detail: DETAIL_SCHEMA }, ["key"]),
+      description: "A run's log on the board, newest last, after `since` and up to `until` when they are given. With detail: true the answer is the list of events, or `{ items, omitted }` when it is trimmed to fit, oldest dropped first." }, runLog);
+}
+
+/**
+ * A read-only tool whose every failure is the board's own sentence, answered as a refusal.
+ * @param deps the board and the clock
+ * @param spec the tool's name, title, input schema and description
+ * @param run the read the tool answers with
+ */
 export function readTool(deps: ReadDeps, spec: Omit<Tool, "call" | "annotations">, run: (deps: ReadDeps, args: Args) => Promise<ToolAnswer>): Tool {
   return { ...spec, annotations: READ_ONLY, call: (args) => answerOrRefusal(() => run(deps, args)) };
 }
 
-/** `run_log(key, since?, until?)`: the run's log after `since` and up to `until`, newest last. */
+/**
+ * `run_log(key, since?, until?)`: the run's log after `since` and up to `until`, newest last.
+ * @param deps the board and the clock
+ * @param args the tool's arguments
+ */
 async function runLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const since = timeArg(args, "since", deps.now());
@@ -128,7 +156,10 @@ async function runLog(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   return { text: fitLines(head, events.map(eventLine), CONCISE_BYTES, { fromEnd: true }) };
 }
 
-/** The trimmable run log at `path` of a run's record: oldest first, read again by `run_log` up to the newest event dropped. */
+/**
+ * The trimmable run log at `path` of a run's record: oldest first, read again by `run_log` up to the newest event dropped.
+ * @param key the run's key
+ */
 function runLogList(key: string, path: readonly string[]): TrimmableList {
   const newest = (dropped: readonly unknown[]): number => dropped.reduce<number>((latest, event) => Math.max(latest, Number((event as RunEvent).at)) || latest, -Infinity);
   return {
@@ -140,7 +171,10 @@ function runLogList(key: string, path: readonly string[]): TrimmableList {
   };
 }
 
-/** A log event as one line: its time, kind and its other fields. PURE. */
+/**
+ * A log event as one line: its time, kind and its other fields. PURE.
+ * @param event one entry of the run log
+ */
 function eventLine(event: RunEvent): string {
   const { at, kind, ...rest } = event as RunEvent & Readonly<Record<string, unknown>>;
   const fields = Object.entries(rest).filter(([, value]) => value !== null && value !== undefined).map(([name, value]) => `${name}=${fieldWords(name, value)}`);
@@ -153,7 +187,11 @@ function fieldWords(name: string, value: unknown): string {
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-/** The log's words for the window it was read in, such as ` since 2026-12-04T14:59Z`. PURE. */
+/**
+ * The log's words for the window it was read in, such as ` since 2026-12-04T14:59Z`. PURE.
+ * @param since the start of the window (ms), or undefined
+ * @param until the end of the window (ms), or undefined
+ */
 function windowWords(since: number | undefined, until: number | undefined): string {
   const at = (time: number): string => `${new Date(time).toISOString().slice(0, 16)}Z`;
   return `${since === undefined ? "" : ` since ${at(since)}`}${until === undefined ? "" : ` until ${at(until)}`}`;
@@ -162,6 +200,8 @@ function windowWords(since: number | undefined, until: number | undefined): stri
 /**
  * `search_tickets(query, filters?)`: the board's search, narrowed by the filters, with whether each ticket has a run on the board. With no state it reads open tickets only; `state: "any"` reads closed ones too and
  * keeps every state; any other state reads closed ones too and keeps the tickets in that state, so a closed state such as Done can be named (A11-476).
+ * @param deps the board and the clock
+ * @param args the tool's arguments
  */
 async function searchTickets(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const query = textArg(args, "query");
@@ -170,16 +210,25 @@ async function searchTickets(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const [found, queue] = await Promise.all([state === undefined ? readSearch(deps.board, query) : openThenClosed(deps.board, query), settled(readQueue(deps.board))]);
   const shown = found.filter((each) => matchesFilters(each, filters));
   if (wantsDetail(args)) return { text: detailText(shown, [FOUND_TICKETS], "search_tickets with a narrower query") };
-  const onBoard = (key: string): string => {
-    if (queue.value === null) return "board unread";
-    const entry = entryOf(queue.value, key);
-    return entry === undefined ? "not on the board" : `on the board: ${runStatus(entry, queue.value.entries)}`;
-  };
   const head = `${shown.length} ticket${shown.length === 1 ? "" : "s"} match "${oneLine(query, 60)}"${shown.length < found.length ? ` (${found.length - shown.length} more filtered out)` : ""}:`;
-  return { text: fitLines(head, shown.map((each) => `- ${each.key} [${each.status}] ${oneLine(each.title, 90)} (${each.taken ? `taken: ${each.taken}` : onBoard(each.key)})`)) };
+  return { text: fitLines(head, shown.map((each) => `- ${each.key} [${each.status}] ${oneLine(each.title, 90)} (${each.taken ? `taken: ${each.taken}` : onBoardWords(queue.value, each.key)})`)) };
 }
 
-/** A read that failed is null, with why, so one route down does not lose the rest of an answer. */
+/**
+ * What the board says of a found ticket's `key`: its run's status, or that it has no run, or that the board was not read. PURE.
+ * @param queue the queue as the board holds it, or null when it was not read
+ * @param key the ticket's key
+ */
+function onBoardWords(queue: QueueRead | null, key: string): string {
+  if (queue === null) return "board unread";
+  const entry = entryOf(queue, key);
+  return entry === undefined ? "not on the board" : `on the board: ${runStatus(entry, queue.entries)}`;
+}
+
+/**
+ * A read that failed is null, with why, so one route down does not lose the rest of an answer.
+ * @param read the read to wait for
+ */
 async function settled<T>(read: Promise<T>): Promise<Readonly<{ value: T | null; failure: string | null }>> {
   try {
     return { value: await read, failure: null };
@@ -188,7 +237,11 @@ async function settled<T>(read: Promise<T>): Promise<Readonly<{ value: T | null;
   }
 }
 
-/** Whether a found ticket passes the filters: each named filter matches, case ignored, as a part of the field. PURE. */
+/**
+ * Whether a found ticket passes the filters: each named filter matches, case ignored, as a part of the field. PURE.
+ * @param found the ticket found by the search
+ * @param filters the filters the search is narrowed by
+ */
 function matchesFilters(found: FoundTicket, filters: Readonly<{ state?: string; project?: string; assignee?: string }>): boolean {
   const has = (field: string | null | undefined, wanted: string | undefined) => wanted === undefined || (field ?? "").toLowerCase().includes(wanted.toLowerCase());
   return (has(found.status, filters.state) || has(found.statusType, filters.state)) && has(found.project, filters.project) && has(found.assignee?.name, filters.assignee);
@@ -197,6 +250,8 @@ function matchesFilters(found: FoundTicket, filters: Readonly<{ state?: string; 
 /**
  * The open matches, then the closed search's matches that are not among them (A11-476). The closed search is a bounded first page that closed tickets can fill, so it alone could crowd out the open
  * tickets a named state such as Todo keeps: the open search is read too, as it always was.
+ * @param board the board to search through
+ * @param query the words to search for
  */
 async function openThenClosed(board: ReadDeps["board"], query: string): Promise<readonly FoundTicket[]> {
   const [open, closed] = await Promise.all([readSearch(board, query), readSearch(board, query, { closed: true })]);
@@ -237,115 +292,11 @@ function ticketText(read: EntryRead, now: number): string {
   return fitLines(head.join("\n"), runLog.slice(-LOG_TAIL).map((event) => `  ${eventLine(event)}`), CONCISE_BYTES, { fromEnd: true });
 }
 
-/** The lines of a run's `entry` without its run log, its card read at `now`: title, phase and outcome, plan step, card, question, blockers and pull requests. PURE. */
-function runLines({ entry, runLog }: EntryRead, now: number): string[] {
-  const status = runStatus(entry, [entry]);
-  const { line, question } = reasonOf(entry, now);
-  const step = currentStepOf(entry);
-  const outcome = endedOutcome(entry, runLog) ?? (entry.outcome === undefined ? "none yet" : `${entry.outcome.kind}${entry.outcome.reason ? `: ${oneLine(entry.outcome.reason, 200)}` : ""}`);
-  const blockers = (entry.blockers ?? []).map(({ key, status: state }) => `${key} (${state})`);
-  return [
-    `${entry.ticket.key}: ${oneLine(String(entry.ticket.title ?? ""), 120)}`,
-    `Phase: ${entry.phase}; status: ${status}; outcome: ${outcome}`,
-    ...(step === null ? [] : [`Plan step: ${step}${entry.planSteps ? ` of ${entry.planSteps}` : ""}${(entry.steps ?? []).length > 0 ? ` (merged: ${(entry.steps ?? []).map(({ step: done }) => done).join(", ")})` : ""}`]),
-    ...(line === null ? [] : [`Card: ${oneLine(line, 240)}`]),
-    ...(question === null ? [] : [`Question: ${oneLine(question, 240)}`]),
-    ...(blockers.length === 0 ? [] : [`Blockers: ${blockers.join(", ")}`]),
-    ...(pullsOf(entry).length === 0 ? [] : ["Pull requests:", ...pullsOf(entry).map(({ url }) => pullLine(entry, url, runLog))]),
-  ];
-}
-
 /**
- * What the run's outcome reads once its pull requests have ended (HEY-171), or null while any is open or the run holds none: the kind the worker wrote, then each pull request that merged (`merged #121 at 11:42Z (abc1234)`, from the `merged`
- * event of the run log, which holds the commit and the time) and each that closed unmerged. A reader of the `Phase` line no longer takes `ready-pr` for "pull request open". PURE.
- * @param entry the run
- * @param runLog the run's whole log
+ * `needs_attention`: the list of what to act on, most urgent first.
+ * @param deps the board and the clock
+ * @param args the tool's arguments
  */
-function endedOutcome(entry: ViewEntry, runLog: readonly RunEvent[]): string | null {
-  const urls = pullsOf(entry).map(({ url }) => url);
-  if (entry.outcome === undefined || urls.length === 0 || !urls.every((url) => entry.pullStates?.[url] === "merged" || entry.pullStates?.[url] === "closed")) return null;
-  const words = urls.map((url) => (entry.pullStates?.[url] === "closed" ? `closed ${numberOf(url)}` : mergedWords(url, runLog)));
-  return `${wroteOf(entry.outcome)}, then ${words.join("; ")}`;
-}
-
-/**
- * What the worker wrote, as the outcome line says it: the kind alone for a pull request outcome, whose reason says only that it opened one, and the kind with its reason for any other, which says why the run stopped. PURE.
- * @param outcome the run's outcome
- */
-const wroteOf = (outcome: NonNullable<ViewEntry["outcome"]>): string =>
-  outcome.kind === "ready-pr" || outcome.kind === "draft-pr" || !outcome.reason ? outcome.kind : `${outcome.kind}: ${oneLine(outcome.reason, 200)}`;
-
-/**
- * A merged pull request as the outcome says it: `merged #121 at 11:42Z (abc1234)`, with the time and the commit the run log's `merged` event holds, and without what the host did not say. PURE.
- * @param url the pull request's address
- * @param runLog the run's whole log
- */
-function mergedWords(url: string, runLog: readonly RunEvent[]): string {
-  const merged = runLog.find((event) => event.kind === "merged" && event.url === url);
-  const at = merged?.kind === "merged" ? clockOf(merged.mergedAt) : "";
-  const sha = merged?.kind === "merged" ? shortSha(merged.commit) : "";
-  return `merged ${numberOf(url)}${at === "" ? "" : ` at ${at}`}${sha === "" ? "" : ` (${sha})`}`;
-}
-
-/**
- * The pull request's number as `#121`, or its whole address for one that is none. PURE.
- * @param url the pull request's address
- */
-function numberOf(url: string): string {
-  const number = /\/pull\/(\d+)/.exec(url)?.[1];
-  return number === undefined ? url : `#${number}`;
-}
-
-/**
- * The first seven characters of a commit, or none for a merge that has no commit. PURE.
- * @param commit the commit's full SHA, or null
- */
-const shortSha = (commit: string | null | undefined): string => (typeof commit === "string" ? commit.slice(0, 7) : "");
-
-/**
- * The time of an ISO time as `HH:MMZ`, or none when the host did not say (HEY-171). PURE.
- * @param iso the ISO time, or null
- */
-const clockOf = (iso: string | null | undefined): string => {
-  const clock = typeof iso === "string" ? /T(\d\d:\d\d)/.exec(iso)?.[1] : undefined;
-  return clock === undefined ? "" : `${clock}Z`;
-};
-
-/**
- * A pull request of a run as one line: its state, review and checks, and a conflict. PURE.
- * @param entry the run
- * @param url the pull request's address
- * @param runLog the run's whole log
- */
-function pullLine(entry: ViewEntry, url: string, runLog: readonly RunEvent[]): string {
-  const head = entry.pullHeads?.[url];
-  const conflict = head?.conflict === undefined ? "" : `, conflicts with ${head.conflict.base ?? "its base"}`;
-  return `  ${pullLabel(url)}: ${stateWords(entry, url, runLog)}, review ${head?.review ?? (head?.approved ? "approved" : "none")}, checks ${checksWords(head)}${conflict}`;
-}
-
-/**
- * A pull request's state as one line says it: `merged at <ISO> as <sha7>` for a merge the run log holds the time and commit of (HEY-171), else the state the tracker reads, or `state unread`. PURE.
- * @param entry the run
- * @param url the pull request's address
- * @param runLog the run's whole log
- */
-function stateWords(entry: ViewEntry, url: string, runLog: readonly RunEvent[]): string {
-  const state = entry.pullStates?.[url] ?? "state unread";
-  const merged = state === "merged" ? runLog.find((event) => event.kind === "merged" && event.url === url) : undefined;
-  if (merged?.kind !== "merged") return state;
-  const sha = shortSha(merged.commit);
-  return `merged${typeof merged.mergedAt === "string" ? ` at ${merged.mergedAt}` : ""}${sha === "" ? "" : ` as ${sha}`}`;
-}
-
-/** A pull request's required checks at its head as the last watch read them: unread, red, running or green. PURE. */
-function checksWords(head: PullHead | undefined): string {
-  if (head === undefined) return "unread";
-  if ((head.red?.length ?? 0) > 0) return `red: ${head.red?.join(", ")}`;
-  if ((head.pending?.length ?? 0) > 0) return `running: ${head.pending?.join(", ")}`;
-  return "green";
-}
-
-/** `needs_attention`: the list of what to act on, most urgent first. */
 async function needsAttention(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const [asks, queue, health, signals, filings] = await Promise.all([readAsks(deps.board), readQueue(deps.board), settled(readHealth(deps.board)), settled(readBoardSignals(deps.board)), settled(readFilings(deps.board))]);
   const now = deps.now();
@@ -382,7 +333,11 @@ function unreadWords(healthFailure: string | null, signalsFailure: string | null
   return `${health}${signals}${filings}`;
 }
 
-/** `board_status`: whether the board is up, its version, slots, pause, runs and why each queued one waits, the last hour's failures, the last start, and the host's health (A11-478). */
+/**
+ * `board_status`: whether the board is up, its version, slots, pause, runs and why each queued one waits, the last hour's failures, the last start, and the host's health (A11-478).
+ * @param deps the board and the clock
+ * @param args the tool's arguments
+ */
 async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   const ask = finishedAsk(args);
   const [queue, config, health, host, signals] = await Promise.all([settled(readQueue(deps.board)), settled(readConfig(deps.board)), settled(readHealth(deps.board)), settled(within(readHost(deps.board), HOST_READ_MS)), settled(readBoardSignals(deps.board))]);
@@ -395,92 +350,21 @@ async function boardStatus(deps: ReadDeps, args: Args): Promise<ToolAnswer> {
   return { text: statusText({ queue: queue.value, config: config.value, health: health.value, healthFailure: health.failure, host: host.value, hostFailure: host.failure, signals: signals.value?.signals ?? null }, deps.now()) };
 }
 
-/** `read`, or a failure that says the board thread did not answer within `ms`. */
+/**
+ * `read`, or a failure that says the board thread did not answer within `ms`.
+ * @param read the read to wait for
+ * @param ms the longest wait (ms)
+ */
 function within<T>(read: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_done, fail) => { timer = setTimeout(() => fail(new Error(`no answer within ${ms / 1000} s: the board thread is busy`)), ms); });
   return Promise.race([read, late]).finally(() => clearTimeout(timer));
 }
 
-/** The concise status of a board that answered. PURE. */
-function statusText(reads: StatusReads, now: number): string {
-  const { queue, config, health, healthFailure } = reads;
-  const live = liveRuns(queue).length;
-  const queued = queue.entries.filter(({ phase }) => phase === "queued");
-  const runs = health?.figures?.runs;
-  const free = runs?.freeSlots ?? Math.max(0, queue.max - live);
-  const since = runs?.sinceLastStartMs;
-  const head = [
-    `Board: active, version ${config?.version ?? queue.update?.version ?? "unknown"}, ${queue.paused === true ? "PAUSED" : "not paused"}`,
-    `Slots: ${queue.max - free} of ${queue.max} used, ${free} free`,
-    `Runs: ${live} running, ${queued.length} queued${runs === undefined ? "" : ` (${runs.startable} startable)`}`,
-    ...holdingLines(runs),
-    ...(queue.idleFill === undefined ? [] : [idleFillText(queue.idleFill)]),
-    `Last start: ${lastStartWords(since, now)}`,
-    hourLine(health, healthFailure),
-    ...boardLoadLines(health), ...eventSourceLines(health),
-    ...hostLines(reads.host, reads.hostFailure, { now }),
-    ...pressureCauseLines(reads.signals, now),
-    ...shortRunLines(queue, { health, host: reads.host }, now),
-    ...(queued.length === 0 ? [] : ["Queued, and why each is not starting:"]),
-  ].join("\n");
-  return fitLines(head, queued.map((entry) => `  ${entry.ticket.key}: ${oneLine(queuedReason(entry, queue, health, free), 140)}`), CONCISE_BYTES);
-}
-
 /**
- * One line for each `pressure-cause` signal that stands (HEY-159): the run whose command holds the disk or CPU while starts wait. None when there is no signal or the signals could not be read (null). PURE.
- *
- * @param signals the board's signals, or null when they could not be read
- * @param now the time the status is read
+ * The finished-run arguments of `board_status`. THROWS a sentence naming the argument when one is given without what it needs. PURE.
+ * @param args the tool's arguments
  */
-function pressureCauseLines(signals: readonly BoardSignal[] | null, now: number): string[] {
-  return (signals ?? []).filter(({ kind }) => kind === "pressure-cause").map(({ reason, since }) => `Pressure cause: ${reason}${since === null ? "" : ` (since ${Math.max(0, Math.round((now - since) / MINUTE_MS))} min)`}`);
-}
-
-/** When a run last started, from how long ago the health figures say: unknown when they are unread, none since the board started when none has. PURE. */
-function lastStartWords(sinceMs: number | null | undefined, now: number): string {
-  if (sinceMs === undefined) return "unknown";
-  if (sinceMs === null) return "none since the board started";
-  return `${agoWords(now - sinceMs, now)} ago (${new Date(now - sinceMs).toISOString().slice(0, 16)}Z)`;
-}
-
-/** What the board wrote in the last minute and the longest its loop was held (HEY-274), as `health` says; no line when it does not. PURE. */
-const boardLoadLines = (health: HealthRead | null): string[] => (health?.load ? [minuteText(health.load)] : []);
-
-/** The figures line of the last hour: outside calls that failed, loop holds and watchdog restarts. PURE. */
-function hourLine(health: HealthRead | null, failure: string | null): string {
-  if (health === null) return `Last hour: unknown (/api/health: ${failure ?? "not served"})`;
-  const calls = health.figures?.outsideCalls;
-  const parts = [calls === undefined ? "outside calls unknown" : `${calls.failures} of ${calls.calls} outside calls failed`,
-    health.figures ? `${health.figures.syncHolds.lastHour} loop holds` : "loop holds unknown",
-    health.watchdog ? `${health.watchdog.restartsLastHour} watchdog restarts` : "0 watchdog restarts on record"];
-  return `Last hour: ${parts.join(", ")}`;
-}
-
-/** The line that says why the board holds every queued run on purpose, and for how long when it says so, or none when nothing holds (A11-473). PURE. */
-function holdingLines(runs: RunFigures | undefined): string[] {
-  if (!runs?.holding) return [];
-  const forWords = typeof runs.holdingForMs === "number" ? ` (for ${Math.round(runs.holdingForMs / MINUTE_MS)} min)` : "";
-  return [`Holding: ${runs.holding}${forWords}`];
-}
-
-/**
- * Why a queued run is not starting, in the card's words: its place for the next free slot and why, when it can start and the board holds nothing on purpose (HEY-276); what the board's last pass held it for; that the board is paused; its wait note (a blocker, an overlap or a stack, which outlasts a board-wide hold); that the
- * board holds every queued run on purpose; else that it waits for a free slot when none is free, or for the board's next pass when one is (A11-473). PURE.
- */
-function queuedReason(entry: ViewEntry, queue: QueueRead, health: HealthRead | null, free: number): string {
-  const holding = health?.figures?.runs.holding;
-  if (entry.startPlace !== undefined && !holding) return placeWords(entry.startPlace);
-  const held = health?.figures?.fill.held.find(({ key }) => key === entry.ticket.key)?.reason;
-  const note = held ?? (queue.paused === true ? "the board is paused" : waitNote(entry, queue.entries));
-  if (note !== null) return note;
-  if (holding) return HELD_BY_BOARD;
-  const status = runStatus(entry, queue.entries);
-  if (status !== "queued") return status;
-  return free === 0 ? "waits for a free slot" : "waits for the board's next pass";
-}
-
-/** The finished-run arguments of `board_status`. THROWS a sentence naming the argument when one is given without what it needs. PURE. */
 function finishedAsk(args: Args): FinishedAsk {
   const finished = optionalFlag(args, "finished") === true;
   const page = optionalPositive(args, "page");
@@ -490,7 +374,13 @@ function finishedAsk(args: Args): FinishedAsk {
   return { finished, page: page ?? 1 };
 }
 
-/** The queue as `board_status`'s detail lists it: the unfinished runs, then the page of finished runs asked for, and what `finishedRuns` says of them. PURE. */
+/**
+ * The queue as `board_status`'s detail lists it: the unfinished runs, then the page of finished runs asked for, and what `finishedRuns` says of them. PURE.
+ * @param queue the queue as the board holds it
+ * @param finished the finished-run ask: whether the finished runs are listed, and the `page` of them
+ * @param finished.finished whether the finished runs are listed
+ * @param finished.page the page of finished runs listed
+ */
 function queueDetail(queue: QueueRead, { finished, page }: FinishedAsk): Readonly<{ queue: QueueRead; finishedRuns: Readonly<Record<string, unknown>> }> {
   const done = queue.entries.filter(isFinished).sort(newestFinishedFirst);
   const unfinished = queue.entries.filter((entry) => !isFinished(entry));
