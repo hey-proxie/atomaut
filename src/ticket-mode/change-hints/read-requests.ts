@@ -28,8 +28,8 @@ export type ReadRequestDeps = Readonly<{
   later: (run: () => void, ms: number) => void;
 }>;
 
-/** The pull requests of each repository waiting for the end of its window (a repository with no entry has no window open), and the merges being read. */
-type Waiting = Readonly<{ windows: Map<string, Set<string>>; merging: Set<string> }>;
+/** The pull requests of each repository waiting for the end of its window (a repository with no entry has no window open), and the reads of how a pull request ended that are under way. */
+type Waiting = Readonly<{ windows: Map<string, Set<string>>; ending: Map<string, Promise<void>> }>;
 
 /** What the reads of some hints are made with. */
 type Asking = Readonly<{ deps: ReadRequestDeps; waiting: Waiting }>;
@@ -39,7 +39,7 @@ type Asking = Readonly<{ deps: ReadRequestDeps; waiting: Waiting }>;
  * @param deps the board's reads, the log and the timer
  */
 export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint[]) => void {
-  const asking: Asking = { deps, waiting: { windows: new Map(), merging: new Set() } };
+  const asking: Asking = { deps, waiting: { windows: new Map(), ending: new Map() } };
   return (hints) => {
     const open = deps.reads.openPulls();
     const wanted = new Map<string, string[]>();
@@ -49,7 +49,8 @@ export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint
 }
 
 /**
- * Takes one hint: a closed pull request's merge is read now, and the rest add to what is `wanted` of their repository. A hint for a repository with no pull request open on the board is dropped.
+ * Takes one hint: a closed pull request's merge is read now, and the rest add to what is `wanted` of their repository. A hint for a repository with no pull request open on the board is dropped, but a reopened pull request is asked about first:
+ * the board may hold it as closed, and then does not count it open.
  * @param asking the deps and what is waiting
  * @param taken the hint, the board's open pull requests, and the reads gathered so far
  * @param taken.hint the hint
@@ -58,6 +59,7 @@ export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint
  */
 function takeHint(asking: Asking, { hint, open, wanted }: Readonly<{ hint: ChangeHint; open: readonly HeldPull[]; wanted: Map<string, string[]> }>): void {
   const repo = hint.repo.toLowerCase();
+  if (hint.kind === "reopened") readReopened(asking, hint);
   const held = open.filter(({ url }) => repositorySlugOf(url)?.toLowerCase() === repo);
   if (held.length === 0) return;
   if (hint.kind === "closed") return readMerge(asking, held, hint);
@@ -99,10 +101,30 @@ function namedBy(held: readonly HeldPull[], hint: ChangeHint): Readonly<{ url: s
  */
 function readMerge(asking: Asking, held: readonly HeldPull[], hint: ChangeHint): void {
   const { url, isHeld } = namedBy(held, hint);
-  const { merging } = asking.waiting;
-  if (!isHeld || merging.has(url)) return;
-  merging.add(url);
-  void saidOnFailure(asking.deps, `how ${url} ended could not be recorded`, () => asking.deps.reads.recordMerge(url)).then(() => merging.delete(url));
+  if (isHeld && !asking.waiting.ending.has(url)) readEnding(asking, url);
+}
+
+/**
+ * Reads how the reopened pull request the `hint` numbers stands, after any read of it under way, which may have begun while it was closed.
+ * @param asking the deps and what is waiting
+ * @param hint a reopened pull request's hint
+ */
+function readReopened(asking: Asking, hint: ChangeHint): void {
+  readEnding(asking, namedBy([], hint).url);
+}
+
+/**
+ * Has the board read and record how the pull request at `url` stands, after the read of it under way, if there is one.
+ * @param asking the deps and what is waiting
+ * @param url the pull request's address
+ */
+function readEnding(asking: Asking, url: string): void {
+  const { ending } = asking.waiting;
+  const read = () => saidOnFailure(asking.deps, `how ${url} ended could not be recorded`, () => asking.deps.reads.recordMerge(url));
+  const reading: Promise<void> = (ending.get(url)?.then(read) ?? read()).then(() => {
+    if (ending.get(url) === reading) ending.delete(url);
+  });
+  ending.set(url, reading);
 }
 
 /**

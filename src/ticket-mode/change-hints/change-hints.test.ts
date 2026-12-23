@@ -96,6 +96,25 @@ test("HEY-287: a pull request recorded closed follows the tracker when it is reo
   assert.equal(reopened.entries[0].pullStates?.[board.url], "open");
 });
 
+test("HEY-287: a pull request closed and opened again is read again and recorded open, though the board no longer counts it open", async () => {
+  const board = await hintedBoard();
+  board.host.pullAt(board.url)!.state = "closed";
+  await board.deliver({ action: "closed" });
+  board.host.pullAt(board.url)!.state = "open";
+  await board.deliver({ deliveryId: "d-2", action: "reopened" });
+  assert.equal(board.entry().pullStates?.[board.url], "open");
+});
+
+test("HEY-287: a reopen that arrives while the close is being read is read after it", async () => {
+  const made = asked(OPEN);
+  made.hint([on(1, null, "closed")]);
+  made.hint([on(1, null, "reopened")]);
+  assert.deepEqual(made.merges, [url(1)]);
+  made.finishMerge();
+  await settled();
+  assert.equal(made.merges.length, 2);
+});
+
 test("HEY-287: with an old heartbeat the source says so once, the stored delivery still reads, and the poll reads as it does today", async () => {
   const board = await hintedBoard({ green: false });
   board.clock.now = T0 + 120_000;
@@ -139,6 +158,7 @@ test("HEY-287: a delivery becomes the hint the table names, or none", () => {
   assert.deepEqual([kind("pull_request", "closed"), kind("pull_request", "opened"), kind("pull_request_review", "submitted")], ["closed", "pull", "pull"]);
   assert.deepEqual([kind("issue_comment", "created"), kind("issues", "edited")], ["issue", "issue"]);
   assert.deepEqual([kind("check_run", "completed"), kind("check_suite", "requested"), kind("workflow_run", "in_progress"), kind("merge_group", "checks_requested")], ["check", null, null, null]);
+  assert.equal(kind("pull_request", "reopened"), "reopened");
   assert.equal(hintOf(line({ repo: null })), null);
   assert.equal(hintOf(line({ number: null })), null);
 });
@@ -159,7 +179,7 @@ function asked(open: readonly HeldPull[]) {
 
 const url = (number: number, repo = "o/r") => `https://github.com/${repo}/pull/${number}`;
 const OPEN: HeldPull[] = [{ url: url(1), heads: ["a"] }, { url: url(2), heads: ["b"] }];
-const on = (number: number | null, sha: string | null = null, kind: "pull" | "check" | "issue" | "closed" = "pull") => ({ kind, repo: "O/R", number, sha });
+const on = (number: number | null, sha: string | null = null, kind: "pull" | "check" | "issue" | "closed" | "reopened" = "pull") => ({ kind, repo: "O/R", number, sha });
 
 test("HEY-287: the first hint for a repository reads at once, and those within 20 seconds join one read at the end", () => {
   const made = asked(OPEN);

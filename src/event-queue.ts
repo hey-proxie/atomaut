@@ -32,7 +32,7 @@ export function readNewEvents({ queuePath, cursorPath }: { queuePath: string; cu
   const cursor = readCursor(cursorPath);
   const inode = inodeOf(queuePath);
   if (inode === undefined) return { events: [], unreadable: 0, through: cursor.offset };
-  const rotated = cursor.inode !== undefined && cursor.inode !== inode;
+  const rotated = wasRenamed(queuePath, cursor, inode);
   const before = rotated ? unreadOfRenamed(`${queuePath}.1`, cursor) : NOTHING;
   const after = readLines(queuePath, rotated ? 0 : cursor.offset);
   return { events: [...before.events, ...after.events], unreadable: before.unreadable + after.unreadable, through: after.through, inode };
@@ -44,9 +44,19 @@ const NOTHING: Lines = { events: [], unreadable: 0, through: 0 };
 
 const inodeOf = (path: string): number | undefined => statSync(path, { throwIfNoEntry: false })?.ino;
 
+/**
+ * Whether the file `cursor` is in has been renamed away from `queuePath`, now the file `inode`. A cursor written before the queue was ever renamed holds no inode: one past the end of the queue, and within `<queue>.1`, was in that file.
+ */
+function wasRenamed(queuePath: string, cursor: Cursor, inode: number): boolean {
+  if (cursor.inode !== undefined) return cursor.inode !== inode;
+  return cursor.offset > sizeOf(queuePath) && cursor.offset <= sizeOf(`${queuePath}.1`);
+}
+
+const sizeOf = (path: string): number => statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+
 /** What is left after `cursor` in the renamed queue at `path`, or nothing when it is not the cursor's file. */
 function unreadOfRenamed(path: string, cursor: Cursor): Lines {
-  return inodeOf(path) === cursor.inode ? readLines(path, cursor.offset) : NOTHING;
+  return cursor.inode === undefined || inodeOf(path) === cursor.inode ? readLines(path, cursor.offset) : NOTHING;
 }
 
 /** The complete lines of `path` from the offset `start`, and the offset just past the last of them. */

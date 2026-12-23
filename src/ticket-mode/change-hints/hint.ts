@@ -5,9 +5,9 @@
 import type { QueueLine } from "../../event-receiver.ts";
 
 /**
- * "Read this now": a pull request that closed (`closed`), one that changed (`pull`), a number that is an issue or a pull request (`issue`), or a finished check of a commit (`check`). A hint never says what the state is: the read does.
+ * "Read this now": a pull request that closed (`closed`) or was opened again (`reopened`), one that changed (`pull`), a number that is an issue or a pull request (`issue`), or a finished check of a commit (`check`). A hint never says what the state is: the read does.
  */
-export type ChangeHint = Readonly<{ kind: "closed" | "pull" | "issue" | "check"; repo: string; number: number | null; sha: string | null }>;
+export type ChangeHint = Readonly<{ kind: "closed" | "reopened" | "pull" | "issue" | "check"; repo: string; number: number | null; sha: string | null }>;
 
 /** Where hints come from. `start` reports them as they arrive and returns what stops the source. `poll` is the board's own timers, which report none. */
 export type ChangeHintSource = Readonly<{ name: "webhook" | "poll"; start(report: (hints: readonly ChangeHint[]) => void): () => void }>;
@@ -35,7 +35,7 @@ export function hintOf(delivery: QueueLine): ChangeHint | null {
  */
 function kindOf(delivery: QueueLine): ChangeHint["kind"] | null {
   const { event, action } = delivery;
-  if (event === "pull_request") return action === "closed" ? "closed" : "pull";
+  if (event === "pull_request") return action === "closed" || action === "reopened" ? action : "pull";
   if (event === "pull_request_review") return "pull";
   if (ISSUE_EVENTS.includes(event)) return "issue";
   return CHECK_EVENTS.includes(event) && action === "completed" ? "check" : null;

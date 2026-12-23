@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { CodeHost, PullMerge } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { samePull } from "../board-view/pull-url.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { OUTCOME_FILE } from "../outcome.ts";
 import type { PoolContext } from "../pool-context.ts";
@@ -67,17 +68,49 @@ export async function syncPullMerges(ctx: PoolContext): Promise<void> {
 }
 
 /**
- * Ask the code host now how the pull request at `url` ended, because a delivery said it closed (HEY-287), and record the answer in each finished run that holds it open: without the pass's ten minutes. No finished run holding it open, nothing is asked.
+ * Ask the code host now how the pull request at `url` stands, because a delivery said it closed or was opened again (HEY-287), and record the answer in each finished run that holds it, without the pass's ten minutes. No finished run holding
+ * it short of merged, nothing is asked. A run that recorded it closed records it open again when the host reads it so: the tracker is asked no more about a run that all its pull requests closed.
  * @param ctx the pool
  * @param url the pull request's address
  */
 export async function recordPullMergeNow(ctx: PoolContext, url: string): Promise<void> {
-  const holders = finishedRuns(ctx).filter((entry) => openPullsOf(entry).includes(url));
-  if (holders.length === 0) return;
-  const read = await readEnded(ctx, url);
-  if (read === null || read.state === "open") return;
+  const holders = holdersOf(ctx, url);
+  const read = holders.length === 0 ? null : await readEnded(ctx, url);
+  if (read === null) return;
   const pass: Pass = { ctx, memory: memoryOf(ctx), budget: new Budget() };
-  for (const { ticket } of holders) recordEnded(pass, { pull: { key: ticket.key, url }, read, at: ctx.now() });
+  for (const { pull, recorded } of holders) recordStanding(pass, { pull, read, at: ctx.now() }, recorded);
+}
+
+/**
+ * The finished runs of `ctx` that hold the pull request at `url` and have not recorded it merged: the pull request as each holds it, and the state it recorded.
+ * @param ctx the pool
+ * @param url the pull request's address
+ */
+const holdersOf = (ctx: PoolContext, url: string) => finishedRuns(ctx).flatMap((entry) => pullsOf(entry)
+  .filter((pull) => samePull(pull.url, url) && entry.pullStates?.[pull.url] !== "merged")
+  .map((pull) => ({ pull: { key: entry.ticket.key, url: pull.url }, recorded: entry.pullStates?.[pull.url] })));
+
+/**
+ * Record what the host reads of a pull request a run holds, where it differs from the state `recorded`: that it ended, or that a closed one is open again.
+ * @param pass what the pass works on
+ * @param standing the pull request, what the host read of it, and the time
+ * @param recorded the state the run holds
+ */
+function recordStanding(pass: Pass, standing: Ended, recorded: string | undefined): void {
+  if (standing.read.state === "open") {
+    if (recorded === "closed") recordReopened(pass, standing.pull);
+  } else if (recorded !== standing.read.state) recordEnded(pass, standing);
+}
+
+/**
+ * Record that a pull request recorded closed is open again.
+ * @param pass what the pass works on
+ * @param pull the pull request
+ */
+function recordReopened(pass: Pass, pull: Pull): void {
+  pass.memory.closedTimes.delete(pull.url);
+  update(pass.ctx, (queue) => replace(queue, pull.key, (entry) => ({ ...entry, pullStates: { ...entry.pullStates, [pull.url]: "open" } })));
+  log(`${pull.key}: ${pullLabel(pull.url)} open again (read from the code host)`);
 }
 
 /**
