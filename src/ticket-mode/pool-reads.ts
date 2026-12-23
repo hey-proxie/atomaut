@@ -17,10 +17,13 @@ export async function readEach<T, R>(items: readonly T[], read: (item: T, at: nu
       answers[at] = await read(items[at], at);
     }
   };
-  const settled = await Promise.allSettled(Array.from({ length: Math.min(limit, items.length) }, worker));
+  throwFirstRefusal(await Promise.allSettled(Array.from({ length: Math.min(limit, items.length) }, worker)));
+  return answers;
+}
+
+function throwFirstRefusal(settled: PromiseSettledResult<void>[]): void {
   const refused = settled.find((each): each is PromiseRejectedResult => each.status === "rejected");
   if (refused !== undefined) throw refused.reason;
-  return answers;
 }
 
 /**

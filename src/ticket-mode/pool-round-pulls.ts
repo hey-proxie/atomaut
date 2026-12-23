@@ -18,18 +18,24 @@ const STATES: Readonly<Record<string, PullState>> = { OPEN: "open", MERGED: "mer
  * @param ctx the pool's context
  */
 export async function settleQueuedRounds(ctx: PoolContext): Promise<void> {
-  const { now, store, tickState } = ctx;
+  const { store, tickState } = ctx;
   if (tickState.busy) return;
   for (const entry of queuedRounds(store.get())) {
-    const key = entry.ticket.key;
-    const states = await readStates(ctx, entry);
-    if (tickState.busy) return;
-    const settled = roundSettled(store.get(), key, states);
-    if (settled === null) continue;
-    update(ctx, (queue) => settleRoundPulls(queue, key, states, now()));
-    const named = settled.left.map((url) => `${pullLabel(url)} ${states[url]}`).join(", ");
-    log(`${key}: ${named}, so ${settled.dropped ? "its queued round was dropped and the ticket is back on the board for the next step" : "it is no longer open for the queued round, which goes on with the pull requests still open"}`);
+    if (await settleEntryRound(ctx, entry)) return;
   }
+}
+
+async function settleEntryRound(ctx: PoolContext, entry: Entry): Promise<boolean> {
+  const { now, store, tickState } = ctx;
+  const key = entry.ticket.key;
+  const states = await readStates(ctx, entry);
+  if (tickState.busy) return true;
+  const settled = roundSettled(store.get(), key, states);
+  if (settled === null) return false;
+  update(ctx, (queue) => settleRoundPulls(queue, key, states, now()));
+  const named = settled.left.map((url) => `${pullLabel(url)} ${states[url]}`).join(", ");
+  log(`${key}: ${named}, so ${settled.dropped ? "its queued round was dropped and the ticket is back on the board for the next step" : "it is no longer open for the queued round, which goes on with the pull requests still open"}`);
+  return false;
 }
 
 /**
