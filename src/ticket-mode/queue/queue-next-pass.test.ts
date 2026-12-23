@@ -182,18 +182,18 @@ test("HEY-301: a `checked` pass that left a pull request open is left as it is",
   assert.equal(continuationOf(entry), null);
 });
 
-/** Pass 3 of step 3, whose run ended with no outcome, with `over` on top. */
-const crashed = (over: Record<string, unknown> = {}): Entry => checked({ outcome: { kind: "no-outcome" }, ...over });
+/** Pass 3 of step 3, whose run ended with no outcome. */
+const CRASHED = checked({ outcome: { kind: "no-outcome" } });
 
 test("HEY-301: a pass a person or the board retries is still that pass", () => {
   for (const why of ["retry", "crash-retry", "network-recovered", "fallback"] as const) {
-    const [again] = retry(queueOf(crashed()), "HEY-1", 10, why).entries;
+    const [again] = retry(queueOf(CRASHED), "HEY-1", 10, why).entries;
     assert.deepEqual([again.phase, again.continues, currentStepOf(again)], ["queued", { prs: [EARLIER], remains: words(3) }, 3], why);
   }
 });
 
 test("HEY-301: a retried pass counts towards the limit as the pass it is", () => {
   const spent: RunEvent[] = [QUEUED, { kind: "requeued", why: "next-pass", at: 2 }, { kind: "requeued", why: "next-pass", at: 3 }];
-  const retried = retry(queueOf(crashed(), spent), "HEY-1", 10);
+  const retried = retry(queueOf(CRASHED, spent), "HEY-1", 10);
   assert.match(afterPass(retried, checked()).entries[0].handedBack ?? "", /3 passes in a row merged nothing, the last one pass 3:/);
 });

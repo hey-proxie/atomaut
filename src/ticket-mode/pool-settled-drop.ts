@@ -6,7 +6,7 @@ import { withinTime } from "../install/time-limit.ts";
 
 type StateTypes = ReadonlyMap<string, string | undefined>;
 
-/** The tracker states that say nobody wants a repeating step's next pass, or what remains of a merged partial run: not Done, which the tracker's integration sets on a pass's merge (A11-178). */
+/** The tracker states that say nobody wants a repeating step's next pass, or what remains of a merged partial run: not Done, which the tracker's integration sets on a partial pull request's merge (A11-178). */
 const ABANDONED: ReadonlySet<string> = new Set(["canceled", "duplicate"]);
 
 /**
