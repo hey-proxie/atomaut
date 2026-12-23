@@ -483,7 +483,7 @@ export interface CodeHost extends CodeHostPort {
   recentWorkflowRuns?(repository: string, limit: number): Promise<readonly WorkflowRunBrief[] | null>;
   /**
    * How the workflow in file `workflow` (a name such as `release.yml`) of `repository` (`owner/name`) stands on its default branch (contract 4.16), or null for "could not ask": a repository the host cannot read, a refused read and an
-   * answer it cannot read are all null, never `none`. A host without it is asked nothing, and the board then lists no failed release.
+   * answer it cannot read are all null, never `none`. Null too while an unsettled re-run leaves it untold ({@link WorkflowStanding}). A host without it is asked nothing, and the board then lists no failed release.
    */
   readWorkflowStanding?(repository: string, workflow: string): Promise<WorkflowStanding | null>;
   /**
