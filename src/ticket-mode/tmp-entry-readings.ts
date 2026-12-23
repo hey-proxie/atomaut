@@ -5,8 +5,8 @@
  *
  * A FAILED READ IS A LINE TOO, with `count: null` and why: it can never read as a count under the limit. A day with no line is a gap, not a zero.
  *
- * THE FILE HOLDS {@link TMP_READINGS_KEEP_MS} AND NO MORE. It is appended to, and rewritten (a temporary file, then `rename`) on the first read after a start and whenever the oldest line it kept has aged out.
- * Once it holds the full span that is every read, of about 700 KB.
+ * THE FILE HOLDS UP TO A DAY MORE THAN {@link TMP_READINGS_KEEP_MS}. It is appended to, and cut back to that span (a temporary file, then `rename`) on the first read after a start, and after that only once its oldest line is more than a day past it.
+ * So a full history is rewritten about once a day. Cut as soon as a line aged out, it was rewritten whole at every read.
  * @module
  */
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -16,10 +16,12 @@ import { log } from "./pool-state.ts";
 /** The history's name in the host's state directory. */
 export const TMP_READINGS_FILE = "tmp-entry-readings.jsonl";
 
-/** How long a line is kept: the 7 days a check reads, and a day of margin. */
+/** How old a line may be and still be kept by a cut: the 7 days a check reads, and a day of margin. */
 export const TMP_READINGS_KEEP_MS = 8 * 24 * 60 * 60_000;
 
 const DAY_MS = 24 * 60 * 60_000;
+/** How far past {@link TMP_READINGS_KEEP_MS} the oldest line may be before a running board cuts the file. */
+const TRIM_SLACK_MS = DAY_MS;
 const ERROR_CHARS = 200;
 
 /** What one read of `/tmp` found: its count of entries, or why there is none. */
@@ -30,13 +32,13 @@ export type TmpDay = Readonly<{ day: string; readings: number; highest: number |
 
 type Reading = Readonly<{ at: number; count: number | null }>;
 
-/** One board's writer of the history: it remembers how old the file's oldest line is, so that the file is rewritten only when a line has to go. */
+/** One board's writer of the history: it remembers how old the file's oldest line is, so that the file is rewritten about once a day and not at each read. */
 export class TmpHistory {
   #oldestAt: number | null = null;
   #saidFailure = false;
 
   /**
-   * Add one read to the history and drop the lines older than {@link TMP_READINGS_KEEP_MS}. NEVER THROWS: the history must not break the alert that is read with it, so a failure is logged, once, and dropped.
+   * Add one read to the history, and now and then drop the lines older than {@link TMP_READINGS_KEEP_MS}. NEVER THROWS: the history must not break the alert that is read with it, so a failure is logged, once, and dropped.
    * @param stateDir the host's state directory
    * @param at when the read started, in ms since the epoch
    * @param read what it found
@@ -50,14 +52,14 @@ export class TmpHistory {
   }
 
   /**
-   * Append `line` to the history in `stateDir`, then drop the lines older than `cutoff` when one may have aged out.
+   * Append `line` to the history in `stateDir`, then drop the lines older than `cutoff`: at the first line after a start, and later only once the oldest is more than {@link TRIM_SLACK_MS} older than `cutoff`.
    * A write cut short by a crash leaves no newline, so the first line after a start begins its own; the trim drops the empty line that leaves when there was none.
    */
   #appendAndTrim(stateDir: string, line: string, cutoff: number): void {
     const path = join(stateDir, TMP_READINGS_FILE);
     mkdirSync(stateDir, { recursive: true });
     appendFileSync(path, `${this.#oldestAt === null ? "\n" : ""}${line}\n`);
-    if (this.#oldestAt === null || this.#oldestAt < cutoff) this.#oldestAt = trim(path, cutoff);
+    if (this.#oldestAt === null || this.#oldestAt < cutoff - TRIM_SLACK_MS) this.#oldestAt = trim(path, cutoff);
   }
 
   #sayOnce(error: unknown): void {
