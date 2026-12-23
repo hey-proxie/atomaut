@@ -67,7 +67,7 @@ export function mayWriteBoardFile(command: string, { files, sure, place }: Board
   const judged: Judged = { names, scripts, variables: new Map() };
   const given = seen.map((each) => noteAndFill(each, judged));
   if (given.some((each) => writesByPath(each, judged))) return true;
-  return (!sure || isCodeRun(given, judged)) && reachesBoardFolders(command, names, place);
+  return (!sure || isGivenCode(given, judged)) && reachesBoardFolders(command, names, place);
 }
 
 /** The commands `command` runs, in reading order, and the texts the reader read as scripts. */
@@ -200,7 +200,7 @@ function pathsGiven({ words, seen }: Given): readonly string[] {
 }
 
 /** Whether a program of `given` that may run it is given text that has one of the board's `names`, is no plain path and is not among the `scripts` read. What is piped to a command is walked only when some command holds such text: the walk grows with the square of a pipeline's length. */
-function isCodeRun(given: readonly Given[], { names, scripts }: Judged): boolean {
+function isGivenCode(given: readonly Given[], { names, scripts }: Judged): boolean {
   const isCode = (text: string): boolean => names.named.test(text) && !names.isPath(text) && !scripts.has(text);
   const textsOf = ({ words, hereStrings, heredocs }: ShellCommand): string[] => [...words, ...hereStrings, ...heredocs.map(({ body }) => body)];
   const coded = new Set(given.map(({ seen }) => seen.command).filter((command) => textsOf(command).some(isCode)));
