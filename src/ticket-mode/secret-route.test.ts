@@ -45,13 +45,20 @@ function board() {
 /** What the instance writes on its stderr (its log) while `work` runs. */
 async function stderrOf<T>(work: () => Promise<T>): Promise<{ value: T; log: string }> {
   const written: string[] = [];
-  const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  const restore = captureStderrInto(written);
   try {
     return { value: await work(), log: written.join("") };
   } finally {
-    process.stderr.write = write;
+    restore();
   }
+}
+
+function captureStderrInto(written: string[]): () => void {
+  const write = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((chunk: string | Uint8Array) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  return () => {
+    process.stderr.write = write;
+  };
 }
 
 test("A11-445: POST /api/plugins/secret stores the secret and answers the plugin's check, and neither the answer, the plugins read after it nor the instance's log carries it", async () => {

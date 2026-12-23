@@ -74,14 +74,18 @@ export type ReviewerApp = { app: AppIdentity | null; } | { unknown: string; };
  * is refused by name by `reviewerTokenMinter` in `reviewer-gate-sync.ts`. Reading the declaration is `read`, so a test can make it fail.
  */
 export function reviewerAppOf(read: () => ReturnType<typeof homeHostConfig> = homeHostConfig): ReviewerApp {
-  let declared: ReturnType<typeof homeHostConfig>;
+  const declaration = declarationOf(read);
+  if ("unknown" in declaration) return declaration;
+  const identity = roleIdentity(declaration.declared, "reviewer");
+  return { app: identity.mode === "github-apps" ? identity : null };
+}
+
+function declarationOf(read: () => ReturnType<typeof homeHostConfig>): { declared: ReturnType<typeof homeHostConfig>; } | { unknown: string; } {
   try {
-    declared = read();
+    return { declared: read() };
   } catch (cause) {
     return { unknown: `the host's declaration cannot be read, so the reviewer's app is unknown: ${firstLine(cause instanceof Error ? cause.message : String(cause))}` };
   }
-  const identity = roleIdentity(declared, "reviewer");
-  return { app: identity.mode === "github-apps" ? identity : null };
 }
 
 /**

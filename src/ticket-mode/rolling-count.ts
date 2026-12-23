@@ -15,21 +15,27 @@ export type RollingCount = Readonly<{
  */
 export function rollingCount(windowMs: number, now: () => number = Date.now): RollingCount {
   const buckets = new Map<number, number>();
-  const prune = (at: number): void => {
-    for (const start of buckets.keys()) if (start + BUCKET_MS <= at - windowMs) buckets.delete(start);
-  };
   return {
-    add: (times = 1) => {
-      const at = now();
-      const start = Math.floor(at / BUCKET_MS) * BUCKET_MS;
-      buckets.set(start, (buckets.get(start) ?? 0) + times);
-      prune(at);
-    },
-    total: () => {
-      prune(now());
-      let sum = 0;
-      for (const count of buckets.values()) sum += count;
-      return sum;
-    },
+    add: (times = 1) => addEvents({ buckets, windowMs, at: now(), times }),
+    total: () => totalAt({ buckets, windowMs, at: now() }),
   };
+}
+
+type BucketsAt = { buckets: Map<number, number>; windowMs: number; at: number; };
+
+function addEvents({ buckets, windowMs, at, times }: BucketsAt & { times: number; }): void {
+  const start = Math.floor(at / BUCKET_MS) * BUCKET_MS;
+  buckets.set(start, (buckets.get(start) ?? 0) + times);
+  pruneBuckets(buckets, windowMs, at);
+}
+
+function totalAt({ buckets, windowMs, at }: BucketsAt): number {
+  pruneBuckets(buckets, windowMs, at);
+  let sum = 0;
+  for (const count of buckets.values()) sum += count;
+  return sum;
+}
+
+function pruneBuckets(buckets: Map<number, number>, windowMs: number, at: number): void {
+  for (const start of buckets.keys()) if (start + BUCKET_MS <= at - windowMs) buckets.delete(start);
 }

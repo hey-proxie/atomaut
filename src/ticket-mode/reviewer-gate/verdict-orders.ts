@@ -140,14 +140,18 @@ export function awaitingVerdictPrompt(pr: any, { head8, key, all, wait }: Review
   const state = pr.isDraft ? "Draft" : "Ready (not a draft)";
   const checks = wait === "settled" ? "has settled green checks and no verdict at that head"
     : "has no verdict at that head, and its checks are re-running on a head that adds no work to the one before it";
-  const same = all.length > 1
-    ? ` Its patch (\`${key}\`) is the same at ${all.length} heads: a verdict at any of them stands, `
-      + "so write yours at the head you actually read and do not re-review work you have already answered."
-    : "";
+  const same = sameAtHeadsNote(key, all);
   const role = reviewerRoleFile(pr);
   return `${state} ${subjectMention(pr)} at \`${head8}\` ${checks}.${same} `
     + (rowReviewSkill ? `Review it with the \`row-review\` skill, then post the verdict per ${role}.`
       : `Review it per ${role} and post the verdict as it says.`);
+}
+
+function sameAtHeadsNote(key: string, all: string[]): string {
+  return all.length > 1
+    ? ` Its patch (\`${key}\`) is the same at ${all.length} heads: a verdict at any of them stands, `
+      + "so write yours at the head you actually read and do not re-review work you have already answered."
+    : "";
 }
 
 /**
