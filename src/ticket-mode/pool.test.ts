@@ -1489,7 +1489,7 @@ test("a machine that names no working state moves nothing", async () => {
 test("a move the tracker refuses, or one its team has no state for, goes to the board's log, and the run carries on", async () => {
   for (const [note, failure, line] of [
     ["NBF-1's team has no state named In Progress, so it stays in Todo", null, "ticket:serve: NBF-1's team has no state named In Progress, so it stays in Todo\n"],
-    [null, "Linear answered 500", "ticket:serve: NBF-1 could not be moved to In Progress: Linear answered 500\n"],
+    [null, "Linear answered 500", "ticket:serve: NBF-1 could not be moved to In Progress: Linear answered 500 error=tracker-write-failed ticket=NBF-1\n"],
   ] as const) {
     const { tracker } = startTracker(note, failure);
     const { entry, written } = await startingOn(tracker);
@@ -1502,7 +1502,7 @@ test("a tracker that throws before it answers the move cannot stop the run, and 
   const throwing: TicketSource = { ...source, moveToWorkingState: () => { throw new Error("not ready"); } };
   const { entry, written } = await startingOn(throwing);
   assert.equal(entry("NBF-1").phase, "running");
-  assert.ok(written.includes("ticket:serve: NBF-1 could not be moved to In Progress: not ready\n"));
+  assert.ok(written.includes("ticket:serve: NBF-1 could not be moved to In Progress: not ready error=tracker-write-failed ticket=NBF-1\n"));
   const plain = setup(1, ["NBF-1"], { workingState: "In Progress" });
   await plain.pool.tick();
   assert.equal(plain.entry("NBF-1").phase, "running", "a source without the move starts the run as before");

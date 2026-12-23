@@ -1,0 +1,115 @@
+// @ts-check
+/**
+ * The board's side of the monitoring stack (HEY-289), once for each tracker refresh: the alerts firing in Grafana replace the `failure-alerts` list of the board's signals, and the board's counts of its calls to
+ * other services are sent to the store. With no `tickets.monitoring` it makes no request and writes no signal.
+ * @module
+ */
+import { hostname } from "node:os";
+import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { CALL_SERVICES } from "../call-outcomes.ts";
+import type { MonitoringSettings } from "../monitoring-settings.ts";
+import type { PoolContext } from "../pool-context.ts";
+import { log, messageOf } from "../pool-state.ts";
+import { type Alert, alertSignals, firingAlerts } from "./grafana.ts";
+import { sendSamples, type Sample } from "./remote-write.ts";
+
+/** How long the last items stand while Grafana cannot be read, before one item says so. */
+export const UNREAD_AFTER_MS = 3_600_000;
+const SOURCE = "failure-alerts";
+
+type Board = Pick<PoolContext, "settings" | "now" | "calls">;
+
+/** Since when each part of a board's stack has failed, so that a failure is logged once and its hour is counted. A restart forgets it, and starts the hour again. */
+const unreadSince = new WeakMap<Board, number>();
+const unsent = new WeakSet<Board>();
+
+/**
+ * Write the board's alert items and send its counts.
+ * @param ctx the board
+ */
+export async function syncFailureAlerts(ctx: Board): Promise<void> {
+  const { monitoring } = ctx.settings;
+  await Promise.all([syncItems(ctx, monitoring), sendCounts(ctx, monitoring)]);
+}
+
+async function syncItems(ctx: Board, monitoring: MonitoringSettings | null): Promise<void> {
+  const { grafana = null, tokenFile = null } = monitoring ?? {};
+  if (grafana === null || tokenFile === null) return clearItems(ctx.settings.stateDir);
+  return readItems(ctx, { grafana, tokenFile });
+}
+
+/** Replace the items with what `stack`'s Grafana says fires now, or note on `ctx` that it could not be read. */
+async function readItems(ctx: Board, stack: Readonly<{ grafana: string; tokenFile: string }>): Promise<void> {
+  try {
+    listAlerts(ctx, stack.grafana, await firingAlerts(stack));
+  } catch (error) {
+    noteUnread(ctx, stack.grafana, error);
+  }
+}
+
+/** Write the items of `alerts`, read from `grafana`, on the board of `ctx`. */
+function listAlerts(ctx: Board, grafana: string, alerts: readonly Alert[]): void {
+  unreadSince.delete(ctx);
+  write(ctx.settings.stateDir, alertSignals(alerts, actWords(grafana)));
+}
+
+const actWords = (grafana: string): string =>
+  `open ${grafana}/d/hosts-and-failures (or run \`atomaut errors\`) to read its lines; then find the ticket that fixes it (search_tickets), or file one (file_ticket)`;
+
+/**
+ * Keep the last items of `ctx`'s board while `grafana` has not been read for under {@link UNREAD_AFTER_MS}, logging the first `error`; after that, one item says so in their place.
+ */
+function noteUnread(ctx: Board, grafana: string, error: unknown): void {
+  const since = unreadSince.get(ctx);
+  if (since === undefined) return startUnread(ctx, `monitoring: the alerts could not be read from ${grafana}: ${messageOf(error)}`);
+  if (ctx.now() - since >= UNREAD_AFTER_MS) write(ctx.settings.stateDir, [unreadItem(grafana, since, error)]);
+}
+
+/** Count the hour of `ctx`'s unread Grafana from now, and say `line` once. */
+function startUnread(ctx: Board, line: string): void {
+  unreadSince.set(ctx, ctx.now());
+  log(line);
+}
+
+/** The one item of a `grafana` not read since `since`, for `error`. */
+const unreadItem = (grafana: string, since: number, error: unknown): BoardSignal => ({ kind: "failure-repeats", key: null, since, target: "monitoring-unread",
+  reason: `the monitoring alerts have not been read from ${grafana} since ${new Date(since).toISOString().slice(11, 16)}Z (${messageOf(error)}), so no failure is listed`,
+  act: "check that Grafana runs and that tickets.monitoring names its address and token file (docs/guide/monitoring.md)" });
+
+const listed = (stateDir: string): boolean => loadSignals(stateDir).some(({ kind }) => kind === "failure-repeats");
+
+/** Write `signals` as this source's list in `stateDir`. Nothing is written while nothing is, and was not, listed. */
+function write(stateDir: string, signals: readonly BoardSignal[]): void {
+  if (signals.length > 0 || listed(stateDir)) setSignals(stateDir, SOURCE, signals);
+}
+
+/** Drop the items an earlier setting left in `stateDir`. */
+function clearItems(stateDir: string): void {
+  write(stateDir, []);
+}
+
+async function sendCounts(ctx: Board, monitoring: MonitoringSettings | null): Promise<void> {
+  const metrics = monitoring?.metrics ?? null;
+  if (metrics === null) return;
+  return trySend(ctx, metrics);
+}
+
+/** Send the counts of `ctx` to `metrics`, saying a failure once until one gets through. */
+async function trySend(ctx: Board, metrics: string): Promise<void> {
+  try {
+    await sendSamples(metrics, countsOf(ctx), ctx.now()).then(() => unsent.delete(ctx));
+  } catch (error) {
+    if (!unsent.has(ctx)) log(`monitoring: the board's counts could not be sent to ${metrics}: ${messageOf(error)}`);
+    unsent.add(ctx);
+  }
+}
+
+/** The board's calls and failed calls of the last hour (`calls`), by service. */
+function countsOf({ calls }: Board): Sample[] {
+  const figures = calls.figures();
+  const host = hostname();
+  return CALL_SERVICES.flatMap((service) => [
+    { labels: { __name__: "atomaut_calls_last_hour", host, service }, value: figures[service].calls },
+    { labels: { __name__: "atomaut_call_failures_last_hour", host, service }, value: figures[service].failures },
+  ]);
+}

@@ -1,0 +1,123 @@
+/** HEY-289: a firing alert is one item of needs_attention, raised once while it fires and gone when it ends; the replay's seven alerts are seven items */
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage } from "node:http";
+import { join } from "node:path";
+import { attentionItems } from "../../mcp/needs-attention.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
+import { createCallLedger } from "../call-outcomes.ts";
+import type { MonitoringSettings } from "../monitoring-settings.ts";
+import type { Alert } from "./grafana.ts";
+import { syncFailureAlerts, UNREAD_AFTER_MS } from "./sweep.ts";
+
+type Request = Readonly<{ url: string; authorization: string | undefined; body: Buffer }>;
+
+const servers: { close: () => void }[] = [];
+after(() => servers.forEach((server) => server.close()));
+
+/** A stand-in Grafana and metrics store on one port, answering the alerts `alerts` holds. */
+async function standIn() {
+  const state: { alerts: Alert[]; status: number; requests: Request[] } = { alerts: [], status: 200, requests: [] };
+  const server = createServer(async (request: IncomingMessage, response) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(chunk as Buffer);
+    state.requests.push({ url: request.url ?? "", authorization: request.headers.authorization, body: Buffer.concat(chunks) });
+    response.writeHead(state.status).end(JSON.stringify({ data: { alerts: state.alerts } }));
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  servers.push(server);
+  return { state, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+}
+
+function board(monitoring: MonitoringSettings | null) {
+  const stateDir = tmpDir("failure-alerts-");
+  const clock = { at: Date.parse("2026-12-23T03:00:00Z") };
+  const calls = createCallLedger(() => clock.at);
+  return { stateDir, clock, ctx: { settings: { stateDir, monitoring }, now: () => clock.at, calls } as never, calls };
+}
+
+function reading(url: string): MonitoringSettings {
+  const tokenFile = join(tmpDir("failure-alerts-token-"), "viewer_token");
+  writeFileSync(tokenFile, "made-up-token\n");
+  return { grafana: url, tokenFile, logs: null, metrics: null };
+}
+
+function alert(unit: string, host = "agents", over: Partial<Alert["labels"]> = {}): Alert {
+  const labels = { alertname: "A unit keeps failing", rule: "keeps-failing", host, unit, kind: "unit-failed", ...over };
+  return { state: "Alerting", labels, annotations: { summary: `${unit} on ${host} keeps failing: 40 in 3 h` }, activeAt: "2026-12-23T02:00:00Z" };
+}
+
+/** The rows the replay of the ticket's 24 hours fires (`src/monitoring/replay.host.test.ts`). */
+const REPLAYED = [
+  alert("atomaut-instance.service", "agents", { kind: "ticket:serve: the comment on HEY-<N> (<UUID>) failed: Entity not found" }),
+  alert("atomaut-terminal.service"),
+  alert("a11ign-event-tunnel.service"),
+  alert("atomaut-chairman-listen.service", "ai-server"),
+  alert("atomaut-chairman-watch.service", "ai-server"),
+  alert("atomaut-trace-ingest.service", "ai-server"),
+  alert("atomaut-trace-publish.service", "ai-server"),
+];
+
+const itemsOf = (stateDir: string) => attentionItems({ asks: [], queue: { entries: [] } as never, health: null, signals: loadSignals(stateDir) }, Date.parse("2026-12-23T03:00:00Z"));
+
+test("the seven alerts of the replay are seven items for the managing agent", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = REPLAYED;
+  const { ctx, stateDir } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  const items = itemsOf(stateDir);
+  assert.equal(items.length, 7);
+  assert.ok(items.every((item) => item.kind === "failure-repeats" && item.lane === "watching"));
+  assert.match(items.map((item) => item.reason).join("\n"), /atomaut-terminal\.service on agents keeps failing: 40 in 3 h/);
+  assert.match(items[0]?.act ?? "", new RegExp(`${grafana.url}/d/hosts-and-failures.*file_ticket`));
+  assert.equal(grafana.state.requests[0]?.authorization, "Bearer made-up-token");
+});
+
+test("an alert is raised once, not again while it fires, and its item is gone when a success ends it", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = [alert("atomaut-terminal.service"), { ...alert("atomaut-terminal.service", "agents", { rule: "new-and-repeats" }), annotations: { summary: "a new way" } }];
+  const { ctx, stateDir } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir).map((signal) => signal.reason), ["a new way; atomaut-terminal.service on agents keeps failing: 40 in 3 h"], "one item for both rules");
+  grafana.state.alerts = [{ ...alert("atomaut-terminal.service"), state: "Normal" }];
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir), []);
+});
+
+test("a Grafana that cannot be read keeps the last items for an hour, then is one item that says so", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = [alert("atomaut-terminal.service")];
+  const { ctx, stateDir, clock } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  grafana.state.status = 500;
+  await syncFailureAlerts(ctx);
+  clock.at += UNREAD_AFTER_MS - 1;
+  await syncFailureAlerts(ctx);
+  assert.match(loadSignals(stateDir)[0]?.reason ?? "", /atomaut-terminal/);
+  clock.at += 1;
+  await syncFailureAlerts(ctx);
+  assert.equal(loadSignals(stateDir).length, 1);
+  assert.match(loadSignals(stateDir)[0]?.reason ?? "", /have not been read .* since 03:00Z .*answered 500/);
+});
+
+test("with no tickets.monitoring the source makes no request and writes no signal", async () => {
+  const grafana = await standIn();
+  const { ctx, stateDir } = board(null);
+  await syncFailureAlerts(ctx);
+  assert.equal(grafana.state.requests.length, 0);
+  assert.equal(existsSync(boardSignalsPath(stateDir)), false);
+});
+
+test("the board's calls and failed calls are sent to the metrics address by remote write", async () => {
+  const store = await standIn();
+  const { ctx, calls } = board({ grafana: null, tokenFile: null, logs: null, metrics: store.url });
+  calls.record("linear", true);
+  await syncFailureAlerts(ctx);
+  assert.equal(store.state.requests[0]?.url, "/api/v1/write");
+  const body = store.state.requests[0]?.body.toString("latin1") ?? "";
+  assert.match(body, /atomaut_call_failures_last_hour/);
+  assert.match(body, /linear/);
+});

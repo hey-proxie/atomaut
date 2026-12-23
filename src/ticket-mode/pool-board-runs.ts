@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "./worker-files.ts";
 import { publishRetryable, retryIdOf, retryPublish, retryWriter, writerRetryable } from "./failed-retry.ts";
 import { noteFiled } from "./tracker-upkeep/sweep.ts";
+import { errorLine } from "./error-line.ts";
 
 /**
  * The run's outcome, read once its agent is idle (A11-135). The run filed its own tickets, so the outcome names the keys it made: each is checked against
@@ -263,15 +264,28 @@ export function endWriter(ctx: PoolContext, run: WriterRun, failure: string): vo
  */
 export function retryWriterOnce(ctx: PoolContext, id: string, filedProblem: string | null): void {
   const run = writerOf(ctx.store.get(), id);
-  if (run === undefined || filedProblem !== null || !writerRetryable(run)) return;
-  if (existsSync(join(writerPlace(ctx, run).dir, FILING_FILE))) return log(`new-ticket run ${id} failed (${run.failure}) after the board began filing its tickets: not queued again`);
+  if (run === undefined) return;
+  const refusal = notTriedAgain(ctx, run, filedProblem);
+  const words = refusal === null ? queueAgain(ctx, run) : `new-ticket run ${id} failed (${run.failure})${refusal}`;
+  if (run.failure !== undefined) log(errorLine(words, { code: "new-ticket-run-failed", run: id }));
+}
+
+/** Why the ended writer `run` of the pool `ctx` is not queued again, as its log line ends, or null when it is. `filedProblem` is why the record of its tickets could not be read, or null. */
+function notTriedAgain(ctx: PoolContext, run: WriterRun, filedProblem: string | null): string | null {
+  if (filedProblem !== null || !writerRetryable(run)) return ": not queued again";
+  return existsSync(join(writerPlace(ctx, run).dir, FILING_FILE)) ? " after the board began filing its tickets: not queued again" : null;
+}
+
+/** Queue the failed writer `run` of the pool `ctx` again, and say what came of it. */
+function queueAgain(ctx: PoolContext, run: WriterRun): string {
   let refused: string | undefined;
   update(ctx, (queue) => {
-    const retried = retryWriter(queue, id, ctx.now());
+    const retried = retryWriter(queue, run.id, ctx.now());
     refused = retried.refused;
     return retried.queue;
   });
-  log(refused === undefined ? `new-ticket run ${id} failed (${run.failure}): queued again once as ${retryIdOf(id)}` : `new-ticket run ${id} failed (${run.failure}), and was not queued again: ${refused}`);
+  const outcome = refused === undefined ? `: queued again once as ${retryIdOf(run.id)}` : `, and was not queued again: ${refused}`;
+  return `new-ticket run ${run.id} failed (${run.failure})${outcome}`;
 }
 
 /**
@@ -292,6 +306,7 @@ export function endPublish(ctx: PoolContext, publish: PublishRun, result: Readon
   if (publish.workspace) closeWorkspaceLater(ctx, publish.workspace);
   forgetRun(ctx, name);
   update(ctx, (queue) => ("links" in result ? publishDone(queue, result.links, now()) : publishFailed(queue, result.failure, now())));
+  if ("failure" in result) log(errorLine(`the publish run failed (${result.failure})`, { code: "publish-run-failed", run: publish.id }));
   retryPublishOnce(ctx);
 }
 
@@ -303,5 +318,5 @@ export function retryPublishOnce(ctx: PoolContext): void {
   const { publish } = ctx.store.get();
   if (publish === undefined || !publishRetryable(publish) || existsSync(join(publishPlace(ctx, publish).dir, PUBLISHED_FILE))) return;
   update(ctx, (queue) => retryPublish(queue, ctx.now()));
-  log(`the publish run failed (${publish.failure}): started again once`);
+  log("the publish run is started again once");
 }

@@ -25,6 +25,7 @@ import { plannedChecksLeniently } from "./plan-section.ts";
 import { stackSettlesSaid, type KeptSettles } from "./stack-settles-read.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks, loadLoopReadings, saveChecks } from "./store.ts";
 import { adoptChecks } from "./adopted.ts";
+import { errorLine } from "../error-line.ts";
 
 /**
  * One sweep, run at the end of each tracker refresh: every After-merge line a run listed (A11-173) that has no record yet becomes an open check, with what its ticket's plan says of it, so a check outlives its run's
@@ -293,6 +294,6 @@ async function sendClose(ctx: PoolContext, path: string, check: CheckRecord): Pr
     if ((await postOnTicket(boardGuard(settings.stateDir, now), check.key, post)) === GONE) changeChecks(path, (file) => markUnpostable(file, check.id));
   } catch (err) {
     changeChecks(path, (file) => releasePost(file, check.id));
-    log(`${check.key}: its After-merge check ${check.id} could not be posted as a comment, and is tried again at the next refresh: ${messageOf(err)}`);
+    log(errorLine(`${check.key}: its After-merge check ${check.id} could not be posted as a comment, and is tried again at the next refresh: ${messageOf(err)}`, { code: "tracker-comment-failed", ticket: check.key }));
   }
 }

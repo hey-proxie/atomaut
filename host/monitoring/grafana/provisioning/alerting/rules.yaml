@@ -2,6 +2,7 @@
 # A failure is a unit systemd marked failed (kind `unit-failed`), or an error line of the board's instance or watchdog (kind: its text with numbers and ids collapsed). The other units' lines repeat
 # what `unit-failed` already says. A success is a `Finished` line: a `Started` line is written for a service that then crashes, too.
 # Each query keeps only what must fire, so a row is an alert. `host` + `unit` + `kind` is a failure's identity.
+# A line that ends `error=<code>` (`src/ticket-mode/error-line.ts`) is counted under that code, not under its words.
 # A query sees only its `relativeTimeRange`, whatever its own `_time` filters say: each range covers all they look back over.
 # "New" and "far above" compare the last hour with the 7 days before the last day, not before the last hour: else an incident's own earlier lines would end its alert.
 # They stay silent for a host until the store holds its lines from before those 8 days (the `host:in(...)` filter), so a new install raises nothing false.
@@ -54,6 +55,7 @@ groups:
               expr: >-
                 _time:3h level:=error event:=log unit:~"-(instance|watchdog)\\.service$" !_msg:~"^(Failed to start |[^ ]+\\.service: )"
                 | copy _msg kind | collapse_nums at kind prettify
+                | extract_regexp " error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$" from _msg | format if (code:*) "error=<code>" as kind
                 | stats by (host, unit, kind) count() failures, count() if (_time:1h) recent
                 | filter failures:>=20 recent:>=1
                 | fields host, unit, kind, failures
@@ -76,7 +78,8 @@ groups:
               expr: >-
                 host:in(_time:1d offset 8d | fields host) _time:8d
                 (event:=failed OR (level:=error event:=log unit:~"-(instance|watchdog)\\.service$" !_msg:~"^(Failed to start |[^ ]+\\.service: )"))
-                | copy _msg kind | collapse_nums at kind prettify | format if (event:=failed) "unit-failed" as kind
+                | copy _msg kind | collapse_nums at kind prettify
+                | extract_regexp " error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$" from _msg | format if (code:*) "error=<code>" as kind | format if (event:=failed) "unit-failed" as kind
                 | stats by (host, unit, kind) count() total, count() if (_time:1h) recent, count() if (_time:1d) today
                 | math (total - today) as before
                 | filter recent:>=5 before:=0
@@ -101,7 +104,8 @@ groups:
               expr: >-
                 host:in(_time:1d offset 8d | fields host) _time:8d
                 (event:=failed OR (level:=error event:=log unit:~"-(instance|watchdog)\\.service$" !_msg:~"^(Failed to start |[^ ]+\\.service: )"))
-                | copy _msg kind | collapse_nums at kind prettify | format if (event:=failed) "unit-failed" as kind
+                | copy _msg kind | collapse_nums at kind prettify
+                | extract_regexp " error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$" from _msg | format if (code:*) "error=<code>" as kind | format if (event:=failed) "unit-failed" as kind
                 | stats by (host, unit, kind) count() total, count() if (_time:1h) recent, count() if (_time:1d) today
                 | math (recent * 168 - (total - today) * 10) as excess
                 | filter recent:>=50 excess:>0

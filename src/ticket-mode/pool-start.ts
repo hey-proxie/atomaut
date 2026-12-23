@@ -67,6 +67,7 @@ import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { errorLine } from "./error-line.ts";
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */
 const START_TIMEOUT_MS = 90_000;
@@ -945,7 +946,7 @@ function moveTicketToWorkingState(ctx: PoolContext, key: string): void {
     .then(({ moved, note }) => {
       if (moved !== null) update(ctx, (queue) => recordMove(queue, key, moved));
       if (note !== null) log(note);
-    }, (err) => log(`${key} could not be moved to ${workingState}: ${messageOf(err)}`));
+    }, (err) => log(errorLine(`${key} could not be moved to ${workingState}: ${messageOf(err)}`, { code: "tracker-write-failed", ticket: key })));
   pendingMoves.set(key, pending);
   void pending.then(() => { if (pendingMoves.get(key) === pending) pendingMoves.delete(key); });
 }
