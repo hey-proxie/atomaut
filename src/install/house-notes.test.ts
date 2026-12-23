@@ -62,6 +62,11 @@ test("A11-173: the opening-a-pull-request line says a partial is a plan step and
   assert.ok(line.includes("pull requests that finish the ticket together each say `Refs`, with the others named in their `Partial:` line and no `partial` in the outcome)"));
 });
 
+test("HEY-343: the opening-a-pull-request line sends workers to pr:open, whose checks a raw gh call would skip", () => {
+  const line = WORKER_NOTES.split("\n").find((text) => text.startsWith("- **Opening a pull request:**")) ?? "";
+  assert.ok(line.includes("use the `pr:open` command your brief gives, not `gh` directly"), line);
+});
+
 test("A11-245: the shipped working lines say to declare a wait the board reads and end the turn, to write no wait loop, and keep the line for a worker's own background work", () => {
   const lines = WORKER_NOTES.split("\n");
   const declared = lines.find((line) => line.startsWith("- Waiting on events the board reads for you")) ?? "";
