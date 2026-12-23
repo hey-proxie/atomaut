@@ -48,7 +48,7 @@ export type RunRecord = Readonly<{
   costUsd: number;
 }>;
 
-/** The ledger: the runs of the last {@link KEEP_DAYS} days, oldest first. */
+/** Runs of the ledger, oldest first: all an older release's file holds, or those a caller asked the database for. */
 export type OperatorLedger = Readonly<{ runs: readonly RunRecord[] }>;
 
 /** A ledger that holds nothing. */

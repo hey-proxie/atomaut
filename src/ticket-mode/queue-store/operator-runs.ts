@@ -22,7 +22,7 @@ export type RunsPlace = Readonly<{ stateDir: string; log: (line: string) => void
 const KEEP_MS = KEEP_DAYS * 24 * 60 * 60 * 1000;
 
 /**
- * The runs that started after `since`, oldest first, or null when the board has no database yet. THROWS when they cannot be had: read as none, they would start a session at every turn and lose the day's count.
+ * The runs that started after `since`, oldest first, or null when the board has no database yet. The first call on a database moves the old file's runs into it. THROWS when they cannot be had: read as none, they would start a session at every turn and lose the day's count.
  * @param place where the runs are
  * @param since a time (ms)
  */
