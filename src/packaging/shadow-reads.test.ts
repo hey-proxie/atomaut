@@ -5,6 +5,7 @@
  * The directory named like the oldest record makes `unlink` fail (EISDIR) for any user, root included.
  */
 import { test } from "node:test";
+import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,16 +29,110 @@ const FIXTURE_ARGS = () => ({
   promotableRows: [], chairmanBlocked: [], prFiles: [], drain: false,
 });
 
+function assertMarkerGatesWrites(closed: string, open: string) {
+  const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: closed, log: quiet });
+  assert.deepEqual(result, { recorded: false });
+  assert.deepEqual(readdirSync(closed), [], "nothing at all was created, the directory included");
+  const written = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: open, log: quiet });
+  assert.equal(written.recorded, true);
+  assert.deepEqual(recordsIn(open), [`${FIRST_TICK}.json`]);
+}
+
+function assertFirstCallWritesRecord(dir: string, args: ReturnType<typeof FIXTURE_ARGS>, orders: Array<{ cause: string; session: string }>) {
+  tapShadowReads({ args, orders, tick: FIRST_TICK, stateDir: dir, log: quiet });
+  const firstFile = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
+  const firstBytes = readFileSync(firstFile, "utf8");
+  assert.deepEqual(JSON.parse(firstBytes), { tick: FIRST_TICK, args, orders });
+}
+
+function assertSecondCallAddsRecord(dir: string, args: ReturnType<typeof FIXTURE_ARGS>) {
+  const firstFile = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
+  const firstBytes = readFileSync(firstFile, "utf8");
+  const second = FIRST_TICK + TWO_MINUTES;
+  tapShadowReads({ args, orders: [], tick: second, stateDir: dir, log: quiet });
+  assert.deepEqual(recordsIn(dir), [`${FIRST_TICK}.json`, `${second}.json`]);
+  assert.equal(readFileSync(firstFile, "utf8"), firstBytes, "the first record is byte-identical after the second call");
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, SHADOW_READS_DIR, `${second}.json`), "utf8")).orders, []);
+}
+
+function assertBoundedAtKeepTicks(dir: string) {
+  const ticks = Array.from({ length: KEEP_TICKS + 1 }, (_, i) => FIRST_TICK + i * TWO_MINUTES);
+  for (const tick of ticks.slice(0, KEEP_TICKS)) tapShadowReads({ args: {}, orders: [], tick, stateDir: dir, log: quiet });
+  assert.equal(recordsIn(dir).length, KEEP_TICKS, "thirty calls keep all thirty -- the bound has not fired early");
+  tapShadowReads({ args: {}, orders: [], tick: ticks[KEEP_TICKS], stateDir: dir, log: quiet });
+  const names = recordsIn(dir);
+  assert.equal(names.length, KEEP_TICKS);
+  assert.ok(!names.includes(`${ticks[0]}.json`), "the oldest went");
+  assert.ok(names.includes(`${ticks[1]}.json`) && names.includes(`${ticks[KEEP_TICKS]}.json`), "the second-oldest and the newest stayed");
+  assert.deepEqual(names.filter((name) => name.endsWith(".tmp")), [], "no temp name survives a successful write");
+}
+
+function assertPrunerRemovesOnlyOldest(dir: string) {
+  const ticks = [999_999_999, ...Array.from({ length: KEEP_TICKS }, (_, i) => 1_000_000_000 + i)];
+  for (const tick of ticks) writeFileSync(join(dir, `${tick}.json`), "{}");
+  const { removed, diagnostics } = pruneShadowReads(dir);
+  assert.deepEqual(removed, ["999999999.json"]);
+  assert.deepEqual(diagnostics, []);
+  assert.equal(readdirSync(dir).length, KEEP_TICKS);
+}
+
+function assertTempDebrisSwept(dir: string) {
+  writeFileSync(join(dir, ".123.json.tmp"), "half");
+  writeFileSync(join(dir, "README"), "not ours");
+  writeFileSync(join(dir, "456.json"), "{}");
+  const { removed } = pruneShadowReads(dir);
+  assert.deepEqual(removed, [".123.json.tmp"]);
+  assert.deepEqual(readdirSync(dir).sort(), ["456.json", "README"]);
+}
+
+function assertUnwritableRecordDiagnosed(dir: string) {
+  writeFileSync(join(dir, SHADOW_READS_DIR), "in the way");
+  const lines: string[] = [];
+  const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, log: (line) => lines.push(line) });
+  assert.equal(result.recorded, false);
+  assert.match(result.diagnostic ?? "", /could not record tick 1790000000000/);
+  assert.match(result.diagnostic ?? "", /EEXIST|ENOTDIR/, "it names the cause, not just the failure");
+  assert.equal(lines.length, 1, "and it said so once on the log");
+  assert.match(lines[0], /^shadow-reads: .*EEXIST|ENOTDIR/);
+}
+
+function assertFailedPruneReported(dir: string) {
+  mkdirSync(join(dir, SHADOW_READS_DIR, "1.json"), { recursive: true });
+  const lines: string[] = [];
+  const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, keep: 1, log: (line) => lines.push(line) });
+  assert.equal(result.recorded, true, "the record is on disk, so the tap succeeded");
+  assert.equal(result.path, join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`));
+  assert.match(result.diagnostic ?? "", /could not remove .*1\.json/, "the pruning failure reaches the caller, not only stderr");
+  assert.match(result.diagnostic ?? "", /EISDIR|EPERM/, "and names its cause");
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^shadow-reads: could not remove .*1\.json/);
+  assert.ok(existsSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), "the newest record stayed");
+}
+
+function assertCircularArgsDiagnosed(dir: string) {
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+  const result = tapShadowReads({ args: circular, orders: [], tick: FIRST_TICK, stateDir: dir, log: quiet });
+  assert.equal(result.recorded, false);
+  assert.match(result.diagnostic ?? "", /circular/i);
+  assert.equal(existsSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), false, "and no record was left behind");
+  assert.deepEqual(readdirSync(join(dir, SHADOW_READS_DIR)).filter((name) => name.endsWith(".json")), []);
+}
+
+function assertUnwritableStateDirRefused(dir: string, context: TestContext) {
+  mkdirSync(join(dir, SHADOW_READS_DIR));
+  chmodSync(join(dir, SHADOW_READS_DIR), 0o500);
+  if (process.getuid?.() === 0) return context.skip("running as root: mode bits do not bind, the file-in-the-way test above covers the failure");
+  const result = tapShadowReads({ args: {}, orders: [], tick: FIRST_TICK, stateDir: dir, log: quiet });
+  assert.equal(result.recorded, false);
+  assert.match(result.diagnostic ?? "", /EACCES/);
+}
+
 test("marker ABSENT: a tap writes nothing and creates no directory -- and the same call with the marker present writes (the control)", () => {
   const closed = closedStateDir();
   const open = openStateDir();
   try {
-    const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: closed, log: quiet });
-    assert.deepEqual(result, { recorded: false });
-    assert.deepEqual(readdirSync(closed), [], "nothing at all was created, the directory included");
-    const written = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: open, log: quiet });
-    assert.equal(written.recorded, true);
-    assert.deepEqual(recordsIn(open), [`${FIRST_TICK}.json`]);
+    assertMarkerGatesWrites(closed, open);
   } finally {
     rmSync(closed, { recursive: true, force: true });
     rmSync(open, { recursive: true, force: true });
@@ -46,19 +141,11 @@ test("marker ABSENT: a tap writes nothing and creates no directory -- and the sa
 
 test("marker present: one call writes one `<tick>.json` carrying `args` and `orders`, and a second writes a second and rewrites neither", () => {
   const dir = openStateDir();
+  const args = FIXTURE_ARGS();
+  const orders = [{ cause: "ready-row-unclaimed", session: "worker-4" }];
   try {
-    const args = FIXTURE_ARGS();
-    const orders = [{ cause: "ready-row-unclaimed", session: "worker-4" }];
-    tapShadowReads({ args, orders, tick: FIRST_TICK, stateDir: dir, log: quiet });
-    const firstFile = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
-    const firstBytes = readFileSync(firstFile, "utf8");
-    assert.deepEqual(JSON.parse(firstBytes), { tick: FIRST_TICK, args, orders });
-
-    const second = FIRST_TICK + TWO_MINUTES;
-    tapShadowReads({ args, orders: [], tick: second, stateDir: dir, log: quiet });
-    assert.deepEqual(recordsIn(dir), [`${FIRST_TICK}.json`, `${second}.json`]);
-    assert.equal(readFileSync(firstFile, "utf8"), firstBytes, "the first record is byte-identical after the second call");
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, SHADOW_READS_DIR, `${second}.json`), "utf8")).orders, []);
+    assertFirstCallWritesRecord(dir, args, orders);
+    assertSecondCallAddsRecord(dir, args);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -67,15 +154,7 @@ test("marker present: one call writes one `<tick>.json` carrying `args` and `ord
 test("bounded: the thirty-first call leaves 30 files and removes the OLDEST; no `.tmp` name survives", () => {
   const dir = openStateDir();
   try {
-    const ticks = Array.from({ length: KEEP_TICKS + 1 }, (_, i) => FIRST_TICK + i * TWO_MINUTES);
-    for (const tick of ticks.slice(0, KEEP_TICKS)) tapShadowReads({ args: {}, orders: [], tick, stateDir: dir, log: quiet });
-    assert.equal(recordsIn(dir).length, KEEP_TICKS, "thirty calls keep all thirty -- the bound has not fired early");
-    tapShadowReads({ args: {}, orders: [], tick: ticks[KEEP_TICKS], stateDir: dir, log: quiet });
-    const names = recordsIn(dir);
-    assert.equal(names.length, KEEP_TICKS);
-    assert.ok(!names.includes(`${ticks[0]}.json`), "the oldest went");
-    assert.ok(names.includes(`${ticks[1]}.json`) && names.includes(`${ticks[KEEP_TICKS]}.json`), "the second-oldest and the newest stayed");
-    assert.deepEqual(names.filter((name) => name.endsWith(".tmp")), [], "no temp name survives a successful write");
+    assertBoundedAtKeepTicks(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -84,12 +163,7 @@ test("bounded: the thirty-first call leaves 30 files and removes the OLDEST; no 
 test("the pruner, given 31 files, removes exactly one -- the oldest, by NUMBER and not by name (positive control)", () => {
   const dir = closedStateDir();
   try {
-    const ticks = [999_999_999, ...Array.from({ length: KEEP_TICKS }, (_, i) => 1_000_000_000 + i)];
-    for (const tick of ticks) writeFileSync(join(dir, `${tick}.json`), "{}");
-    const { removed, diagnostics } = pruneShadowReads(dir);
-    assert.deepEqual(removed, ["999999999.json"]);
-    assert.deepEqual(diagnostics, []);
-    assert.equal(readdirSync(dir).length, KEEP_TICKS);
+    assertPrunerRemovesOnlyOldest(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -98,12 +172,7 @@ test("the pruner, given 31 files, removes exactly one -- the oldest, by NUMBER a
 test("the pruner sweeps temp debris an interrupted write left, and leaves files that are not ticks alone", () => {
   const dir = closedStateDir();
   try {
-    writeFileSync(join(dir, ".123.json.tmp"), "half");
-    writeFileSync(join(dir, "README"), "not ours");
-    writeFileSync(join(dir, "456.json"), "{}");
-    const { removed } = pruneShadowReads(dir);
-    assert.deepEqual(removed, [".123.json.tmp"]);
-    assert.deepEqual(readdirSync(dir).sort(), ["456.json", "README"]);
+    assertTempDebrisSwept(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -112,14 +181,7 @@ test("the pruner sweeps temp debris an interrupted write left, and leaves files 
 test("a write that cannot happen returns a diagnostic naming the cause, writes it to the log, and does not throw", () => {
   const dir = openStateDir();
   try {
-    writeFileSync(join(dir, SHADOW_READS_DIR), "in the way");
-    const lines: string[] = [];
-    const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, log: (line) => lines.push(line) });
-    assert.equal(result.recorded, false);
-    assert.match(result.diagnostic ?? "", /could not record tick 1790000000000/);
-    assert.match(result.diagnostic ?? "", /EEXIST|ENOTDIR/, "it names the cause, not just the failure");
-    assert.equal(lines.length, 1, "and it said so once on the log");
-    assert.match(lines[0], /^shadow-reads: .*EEXIST|ENOTDIR/);
+    assertUnwritableRecordDiagnosed(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -128,16 +190,7 @@ test("a write that cannot happen returns a diagnostic naming the cause, writes i
 test("a record written but a prune that fails: recorded true, the path, AND the diagnostic returned, and the log line (not stderr alone)", () => {
   const dir = openStateDir();
   try {
-    mkdirSync(join(dir, SHADOW_READS_DIR, "1.json"), { recursive: true });
-    const lines: string[] = [];
-    const result = tapShadowReads({ args: FIXTURE_ARGS(), orders: [], tick: FIRST_TICK, stateDir: dir, keep: 1, log: (line) => lines.push(line) });
-    assert.equal(result.recorded, true, "the record is on disk, so the tap succeeded");
-    assert.equal(result.path, join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`));
-    assert.match(result.diagnostic ?? "", /could not remove .*1\.json/, "the pruning failure reaches the caller, not only stderr");
-    assert.match(result.diagnostic ?? "", /EISDIR|EPERM/, "and names its cause");
-    assert.equal(lines.length, 1);
-    assert.match(lines[0], /^shadow-reads: could not remove .*1\.json/);
-    assert.ok(existsSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), "the newest record stayed");
+    assertFailedPruneReported(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -146,13 +199,7 @@ test("a record written but a prune that fails: recorded true, the path, AND the 
 test("an `args` that cannot be serialised is a diagnostic too, not a thrown error out of the tick", () => {
   const dir = openStateDir();
   try {
-    const circular: Record<string, unknown> = {};
-    circular.self = circular;
-    const result = tapShadowReads({ args: circular, orders: [], tick: FIRST_TICK, stateDir: dir, log: quiet });
-    assert.equal(result.recorded, false);
-    assert.match(result.diagnostic ?? "", /circular/i);
-    assert.equal(existsSync(join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`)), false, "and no record was left behind");
-    assert.deepEqual(readdirSync(join(dir, SHADOW_READS_DIR)).filter((name) => name.endsWith(".json")), []);
+    assertCircularArgsDiagnosed(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -161,12 +208,7 @@ test("an `args` that cannot be serialised is a diagnostic too, not a thrown erro
 test("an unwritable state directory is a diagnostic as well (skipped honestly when the process may write anyway)", (context) => {
   const dir = openStateDir();
   try {
-    mkdirSync(join(dir, SHADOW_READS_DIR));
-    chmodSync(join(dir, SHADOW_READS_DIR), 0o500);
-    if (process.getuid?.() === 0) return context.skip("running as root: mode bits do not bind, the file-in-the-way test above covers the failure");
-    const result = tapShadowReads({ args: {}, orders: [], tick: FIRST_TICK, stateDir: dir, log: quiet });
-    assert.equal(result.recorded, false);
-    assert.match(result.diagnostic ?? "", /EACCES/);
+    assertUnwritableStateDirRefused(dir, context);
   } finally {
     chmodSync(join(dir, SHADOW_READS_DIR), 0o700);
     rmSync(dir, { recursive: true, force: true });
@@ -181,12 +223,15 @@ test("an unwritable state directory is a diagnostic as well (skipped honestly wh
 function tapAndRead(args: unknown, lines: string[] = []) {
   const dir = openStateDir();
   try {
-    const result = tapShadowReads({ args, orders: [], tick: FIRST_TICK, stateDir: dir, log: (line) => lines.push(line) });
-    const file = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
-    return { result, text: existsSync(file) ? readFileSync(file, "utf8") : null };
+    return tapIntoStateDir(dir, args, lines);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+function tapIntoStateDir(dir: string, args: unknown, lines: string[]) {
+  const result = tapShadowReads({ args, orders: [], tick: FIRST_TICK, stateDir: dir, log: (line) => lines.push(line) });
+  const file = join(dir, SHADOW_READS_DIR, `${FIRST_TICK}.json`);
+  return { result, text: existsSync(file) ? readFileSync(file, "utf8") : null };
 }
 /** A fresh state directory with the marker that opens the window. */
 function openStateDir(): string {

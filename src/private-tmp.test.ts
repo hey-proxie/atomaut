@@ -37,10 +37,13 @@ const FILE_SETUP = fileURLToPath(new URL("./private-tmp-setup.ts", import.meta.u
  */
 function findRstest(from: string): string {
   for (let dir = from; ; dir = dirname(dir)) {
-    const candidate = join(dir, "node_modules", ".bin", "rstest");
-    if (existsSync(candidate)) return candidate;
+    if (existsSync(rstestIn(dir))) return rstestIn(dir);
     if (dirname(dir) === dir) throw new Error(`no node_modules/.bin/rstest in ${from} or any directory above it`);
   }
+}
+
+function rstestIn(dir: string): string {
+  return join(dir, "node_modules", ".bin", "rstest");
 }
 const RSTEST = findRstest(REPO);
 
@@ -200,17 +203,25 @@ test("NEGATIVE CONTROL: an entry that vanishes between the directory read and th
   const locked = join(dir, "c-locked");
   mkdirSync(locked);
   chmodSync(locked, 0o000);
+  await readUnreadableEntry(runRoot, base, locked);
+});
+
+async function readUnreadableEntry(runRoot: string, base: string, locked: string): Promise<void> {
   try {
-    const read = await findLeaks(runRoot, base, { now: NOW });
-    assert.ok(read[0]?.entries.includes("c-locked"), "an unreadable entry is still a leak");
-    const detail = read[0]?.details.find(({ name }) => name === "c-locked");
-    assert.deepEqual(detail, { name: "c-locked", kind: "unreadable", reason: "EACCES" });
-    assert.match(leakReport(read)[1] ?? "", /c-locked: unreadable \(EACCES\)/);
+    await assertUnreadableEntryLeaks(runRoot, base);
   } finally {
     chmodSync(locked, 0o700);
     await removeRunRoot(runRoot, base);
   }
-});
+}
+
+async function assertUnreadableEntryLeaks(runRoot: string, base: string): Promise<void> {
+  const read = await findLeaks(runRoot, base, { now: NOW });
+  assert.ok(read[0]?.entries.includes("c-locked"), "an unreadable entry is still a leak");
+  const detail = read[0]?.details.find(({ name }) => name === "c-locked");
+  assert.deepEqual(detail, { name: "c-locked", kind: "unreadable", reason: "EACCES" });
+  assert.match(leakReport(read)[1] ?? "", /c-locked: unreadable \(EACCES\)/);
+}
 
 test("a tidy run and a directory holding only the runtime's caches report nothing and stay green; a leak is red by default and green under `report`", async () => {
   const tidy = await leakerDir("policy-tidy", "/p/src/tidy.test.ts");

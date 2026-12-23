@@ -15,13 +15,21 @@ import { splitRefusals } from "./wake/merge-queue-wait.ts";
 import { spareLabelForRow } from "./wake/pull-request-spawn-orders.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
+type DeliverArgs = { orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]; roster: Parameters<typeof settlingDeliver>[2]; deps?: Parameters<typeof settlingDeliver>[3] };
+const deliver = ({ orders, agents, roster, deps }: DeliverArgs) => settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 
 const orderFor = (row: number, extra: Record<string, unknown> = {}) => ({
   session: "engineers", cause: "ready-row-unclaimed", causeKey: `engineers/ready-row-unclaimed/${row}`,
   prompt: `Ready row #${row} is unclaimed.`, ...extra,
 });
+
+function offerOneRow(row: number, sent: string[], calls: string[]) {
+  const herdr = recordingHerdr();
+  const got = deliver({ orders: [orderFor(row)], agents: agents({ ...BUSY, "worker-4466": "idle" }), roster: [], deps: { run: herdr.run, ineligibleReason: pool(), claimer: claimer() } });
+  sent.push(...got.sent);
+  calls.push(...herdr.calls());
+}
 
 /**
  * A `herdr` that records every call and answers a pane start; `prompted` is the sessions a prompt was typed into.
@@ -75,8 +83,8 @@ const BUSY = { ceo: "working" };
 
 test("#459 CONTROL: a spare's OWN row still goes to that spare when it is idle -- the refused-first-prompt case `withSpareInstances` exists for", () => {
   const herdr = recordingHerdr();
-  const got = deliver([orderFor(4466)], agents({ ...BUSY, "worker-4466": "idle" }), [],
-    { run: herdr.run, ineligibleReason: pool(), claimer: claimer() });
+  const got = deliver({ orders: [orderFor(4466)], agents: agents({ ...BUSY, "worker-4466": "idle" }), roster: [],
+    deps: { run: herdr.run, ineligibleReason: pool(), claimer: claimer() } });
 
   assert.deepEqual(got.refused, []);
   assert.match(got.sent[0], /^worker-4466 <- engineers\/ready-row-unclaimed\/4466/);
@@ -85,8 +93,8 @@ test("#459 CONTROL: a spare's OWN row still goes to that spare when it is idle -
 
 test("#459: an idle spare that never claimed is NOT prompted for another row; a fresh worker is started for it (the worker-4466 path)", () => {
   const herdr = recordingHerdr();
-  const got = deliver([orderFor(4475)], agents({ ...BUSY, "worker-4466": "idle" }), [],
-    { run: herdr.run, ineligibleReason: pool(), claimer: claimer() });
+  const got = deliver({ orders: [orderFor(4475)], agents: agents({ ...BUSY, "worker-4466": "idle" }), roster: [],
+    deps: { run: herdr.run, ineligibleReason: pool(), claimer: claimer() } });
 
   assert.deepEqual(got.refused, []);
   assert.equal(got.sent.length, 1);
@@ -99,12 +107,7 @@ test("#459: an offer never targets a session that is not a fresh worker -- five 
   const rows = [4475, 4408, 4275, 449, 4275];
   const sent: string[] = [];
   const calls: string[] = [];
-  for (const row of rows) {
-    const herdr = recordingHerdr();
-    const got = deliver([orderFor(row)], agents({ ...BUSY, "worker-4466": "idle" }), [], { run: herdr.run, ineligibleReason: pool(), claimer: claimer() });
-    sent.push(...got.sent);
-    calls.push(...herdr.calls());
-  }
+  for (const row of rows) offerOneRow(row, sent, calls);
 
   assert.equal(sent.length, rows.length);
   for (const line of sent) assert.doesNotMatch(line, /^worker-4466 /);
@@ -114,8 +117,8 @@ test("#459: an offer never targets a session that is not a fresh worker -- five 
 test("#459: when no fresh worker can start either, the refusal names the row, the reason and the holders -- the spare is named for ITS row", () => {
   const herdr = recordingHerdr();
   const claimsNothing = { ...claimer(), claim: () => ({ refusal: "B4: overlaps an open pull request" }) };
-  const got = deliver([orderFor(4475)], agents({ ...BUSY, "worker-4466": "idle", "worker-4202": "working" }), [],
-    { run: herdr.run, ineligibleReason: pool({ "worker-4202": [4202] }), claimer: claimsNothing });
+  const got = deliver({ orders: [orderFor(4475)], agents: agents({ ...BUSY, "worker-4466": "idle", "worker-4202": "working" }), roster: [],
+    deps: { run: herdr.run, ineligibleReason: pool({ "worker-4202": [4202] }), claimer: claimsNothing } });
 
   assert.deepEqual(got.sent, []);
   assert.equal(got.refused.length, 1);
@@ -128,8 +131,8 @@ test("#459: when no fresh worker can start either, the refusal names the row, th
 
 test("#459: a deferral behind a spare that waits for its own row is a CAPACITY wait, named with the row, reason and holders -- not a fault", () => {
   const herdr = recordingHerdr();
-  const got = deliver([orderFor(4475), orderFor(4408)], agents({ ...BUSY, "worker-4466": "idle", "worker-4202": "working" }), [],
-    { run: herdr.run, ineligibleReason: pool(), claimer: claimer() });
+  const got = deliver({ orders: [orderFor(4475), orderFor(4408)], agents: agents({ ...BUSY, "worker-4466": "idle", "worker-4202": "working" }), roster: [],
+    deps: { run: herdr.run, ineligibleReason: pool(), claimer: claimer() } });
   const split = splitRefusals(got.refused);
 
   assert.equal(got.sent.length, 1);
@@ -145,8 +148,8 @@ test("#459: a deferral behind a spare that waits for its own row is a CAPACITY w
 test("#459 CONTROL (change 2): a holder does not occupy the slot a fresh start needs -- idle, done or working, the same row is started on a fresh worker", () => {
   const results = ["idle", "done", "working"].map((status) => {
     const herdr = recordingHerdr();
-    const got = deliver([orderFor(4475)], agents({ ...BUSY, "worker-4202": status }), [],
-      { run: herdr.run, ineligibleReason: pool({ "worker-4202": [4202] }), claimer: claimer() });
+    const got = deliver({ orders: [orderFor(4475)], agents: agents({ ...BUSY, "worker-4202": status }), roster: [],
+      deps: { run: herdr.run, ineligibleReason: pool({ "worker-4202": [4202] }), claimer: claimer() } });
     return { status, sent: got.sent, refused: got.refused };
   });
 
@@ -159,8 +162,8 @@ test("#459 CONTROL (change 2): a holder does not occupy the slot a fresh start n
 test("#459 (change 2) THE ADDRESS: a holder at the address the row would be named for -- idle and done are offered the row, working is deferred", () => {
   const seat = (status: string, held: Record<string, number[]> = {}) => {
     const herdr = recordingHerdr();
-    const got = deliver([orderFor(4475)], agents({ ...BUSY, "worker-4475": status }), [],
-      { run: herdr.run, ineligibleReason: pool(held), claimer: claimer() });
+    const got = deliver({ orders: [orderFor(4475)], agents: agents({ ...BUSY, "worker-4475": status }), roster: [],
+      deps: { run: herdr.run, ineligibleReason: pool(held), claimer: claimer() } });
     return { ...got, started: herdr.started(), prompted: herdr.calls().filter((c) => c.includes("worker-4475")) };
   };
 
@@ -178,8 +181,8 @@ test("#459 (change 2) THE ADDRESS: a holder at the address the row would be name
 });
 
 test("#459 (change 2) THE ADDRESS, `done`: a spare that finished its turn without claiming its row is offered that row, not deferred behind itself", () => {
-  const got = deliver([orderFor(4475)], agents({ ...BUSY, "worker-4475": "done" }), [],
-    { run: recordingHerdr().run, ineligibleReason: pool(), claimer: claimer() });
+  const got = deliver({ orders: [orderFor(4475)], agents: agents({ ...BUSY, "worker-4475": "done" }), roster: [],
+    deps: { run: recordingHerdr().run, ineligibleReason: pool(), claimer: claimer() } });
 
   assert.deepEqual(got.refused, []);
   assert.match(got.sent[0], /^worker-4475 <- engineers\/ready-row-unclaimed\/4475/);
@@ -188,7 +191,7 @@ test("#459 (change 2) THE ADDRESS, `done`: a spare that finished its turn withou
 test("#459 (change 3): a ready `tier:haiku` row is offered in the same circumstances as a Sonnet row, and starts on the Haiku profile", () => {
   const seats = agents({ ...BUSY, "worker-4202": "working", "worker-4372": "idle", "worker-4466": "idle" });
   const eligibility = pool({ "worker-4202": [4202], "worker-4372": [4372] });
-  const start = (row: number) => deliver([orderFor(row)], seats, [], { run: recordingHerdr().run, ineligibleReason: eligibility, claimer: claimer([4442]) });
+  const start = (row: number) => deliver({ orders: [orderFor(row)], agents: seats, roster: [], deps: { run: recordingHerdr().run, ineligibleReason: eligibility, claimer: claimer([4442]) } });
 
   const sonnet = start(4475);
   const haiku = start(4442);

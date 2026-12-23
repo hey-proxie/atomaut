@@ -30,8 +30,10 @@ const noSettle = () => {};
 /** A transcript root that holds nothing: a per-row instance's order reads its own transcripts to decide `/compact` (#2688), and the default root is the
  * host's real `~/.claude/projects`, so the verdict would depend on who has been working on the host (#3549). */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
-const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, agents, roster, deps) =>
-  settlingDeliverHandoffs(handoffs, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+const deliverHandoffs: typeof settlingDeliverHandoffs = (...args) => {
+  const [handoffs, agents, roster, deps] = args;
+  return settlingDeliverHandoffs(handoffs, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+};
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-09-25T07:30:00Z");
@@ -44,8 +46,8 @@ const ENDED = new Map([["worker-12", AT_TEARDOWN]]);
 const noHolder = () => { throw new Error("no lookup was expected"); };
 
 test("an order to an ENDED session is dropped with a RECORD, and stops counting as waiting", () => scratch((dir) => {
-  const dead = order("worker-12", "PR #2444 has a mutation-line problem; please fix");
-  const bare = order("worker-12", "an order that names nothing at all");
+  const dead = order({ session: "worker-12", text: "PR #2444 has a mutation-line problem; please fix" });
+  const bare = order({ session: "worker-12", text: "an order that names nothing at all" });
   const path = queueWith(dir, [bare]);
   const before = readFileSync(path, "utf8");
 
@@ -71,7 +73,7 @@ test("an order to an ENDED session is dropped with a RECORD, and stops counting 
 }));
 
 test("an order that names a row is RE-ADDRESSED to the live session holding it, before any drop", () => scratch((dir) => {
-  const named = order("worker-12", "PR #2444 is dead; the fix is in #2449", 7.1, { decision: true });
+  const named = order({ session: "worker-12", text: "PR #2444 is dead; the fix is in #2449", ageHours: 7.1, extra: { decision: true } });
   const path = queueWith(dir, [named]);
   const asked: number[] = [];
   const holder = (ref: number) => {
@@ -99,7 +101,7 @@ test("an order that names a row is RE-ADDRESSED to the live session holding it, 
 }));
 
 test("a holder that is not LIVE is not a home: the order is dropped, with the references it looked at named", () => scratch((dir) => {
-  const named = order("worker-12", "see #2444");
+  const named = order({ session: "worker-12", text: "see #2444" });
   const path = queueWith(dir, [named]);
   const out = resolveEndedHandoffs([named], { agents: agents({ "worker-11": "idle" }), ended: ENDED,
     holder: () => ({ open: true, sessions: ["worker-99"] }), queuePath: path, now: NOW });
@@ -109,7 +111,7 @@ test("a holder that is not LIVE is not a home: the order is dropped, with the re
 }));
 
 test("a lookup that CANNOT ASK drops nothing: an order is dropped only when GitHub said nobody holds it", () => scratch((dir) => {
-  const named = order("worker-12", "see #2444");
+  const named = order({ session: "worker-12", text: "see #2444" });
   const path = queueWith(dir, [named]);
   const before = readFileSync(path, "utf8");
   const out = resolveEndedHandoffs([named], { agents: agents({ "worker-11": "idle" }), ended: ENDED,
@@ -120,7 +122,7 @@ test("a lookup that CANNOT ASK drops nothing: an order is dropped only when GitH
 }));
 
 test("ABSENT IS NOT ENDED: an order to a target that has never existed stays queued -- the twin of the drop", () => scratch((dir) => {
-  const first = order("reviewer-2500", "PR #2500 is ready for your review");
+  const first = order({ session: "reviewer-2500", text: "PR #2500 is ready for your review" });
   const path = queueWith(dir, [first]);
   const before = readFileSync(path, "utf8");
   const state = targetState("reviewer-2500", agents({ "worker-11": "idle" }), ENDED);
@@ -149,7 +151,7 @@ test("a label that STARTED AGAIN after its ending is not ended: spare labels are
 });
 
 test("a LIVE target is never touched, busy or idle: #1966 still holds", () => scratch((dir) => {
-  const mine = order("worker-11", "a report");
+  const mine = order({ session: "worker-11", text: "a report" });
   const path = queueWith(dir, [mine]);
   const before = readFileSync(path, "utf8");
   for (const status of ["working", "idle"]) {
@@ -166,8 +168,8 @@ test("a LIVE target is never touched, busy or idle: #1966 still holds", () => sc
 }));
 
 test("the backlog line stops giving the wrong advice for a session that is not there", () => {
-  const gone = order("worker-12", "an order", 7.1);
-  const live = order("worker-11", "an order", 7.1);
+  const gone = order({ session: "worker-12", text: "an order", ageHours: 7.1 });
+  const live = order({ session: "worker-11", text: "an order", ageHours: 7.1 });
   assert.ok(NOW - Number(gone.queuedAt) >= HANDOFF_STALE_MS, "fixture is stale");
   const say = (h: typeof gone, present: Record<string, string>) =>
     backlogReport(handoffBacklog([h], NOW), agents(present)).join("");
@@ -264,16 +266,17 @@ function scratch<T>(body: (dir: string) => T): T {
  * @param session the session the order is queued to
  * @param text the order's own text
  */
-const real = (session: string, text: string) => order(session, text, 7.1, { queuedAt: Date.now() - 7.1 * HOUR });
+const real = (session: string, text: string) => order({ session, text, ageHours: 7.1, extra: { queuedAt: Date.now() - 7.1 * HOUR } });
 
 /**
  * The shape of the real entry: `prompt-session`'s attribution line, then the order.
- * @param session the session the order is queued to
- * @param text the order's own text
- * @param ageHours how many hours before NOW the order was queued
- * @param extra fields merged over the entry, such as `decision` or `queuedAt`
+ * @param options what the order is made of
+ * @param options.session the session the order is queued to
+ * @param options.text the order's own text
+ * @param options.ageHours how many hours before NOW the order was queued
+ * @param options.extra fields merged over the entry, such as `decision` or `queuedAt`
  */
-function order(session: string, text: string, ageHours = 7.1, extra: object = {}) {
+function order({ session, text, ageHours = 7.1, extra = {} }: { session: string; text: string; ageHours?: number; extra?: object }) {
   const prompt = `Sent to you by \`product-manager\` (reply by messaging that session, or on the row), through \`prompt:session\`:\n\n${text}`;
   return { id: handoffId(session, prompt), session, prompt, queuedAt: NOW - ageHours * HOUR, decision: false, ...extra };
 }
@@ -321,16 +324,26 @@ test("no teardown record, no drop: the ended-session signal is the record and no
 /** Whether `deliverTo` made herdr see a `/compact` while `$HOME` holds that transcript. */
 function compactsFromHostTranscript(deliverTo: (run: (args: string[]) => string) => unknown): boolean {
   const home = overThresholdHome();
+  const realHome = swapHome(home);
+  const calls = callsDuringDelivery(deliverTo, home, realHome);
+  return calls.some((call) => call.includes("/compact"));
+}
+
+function swapHome(home: string): string | undefined {
   const realHome = process.env.HOME;
   process.env.HOME = home;
+  return realHome;
+}
+
+function callsDuringDelivery(deliverTo: (run: (args: string[]) => string) => unknown, home: string, realHome: string | undefined): string[] {
   const calls: string[] = [];
   try {
     deliverTo((args) => { calls.push(args.join(" ")); return "{}"; });
+    return calls;
   } finally {
     process.env.HOME = realHome;
     rmSync(home, { recursive: true, force: true });
   }
-  return calls.some((call) => call.includes("/compact"));
 }
 
 /** #3549: a transcript under `$HOME/.claude/projects` that says `worker-11`'s last turn read more than the compact threshold. */
@@ -347,8 +360,8 @@ function overThresholdHome(): string {
 
 
 test("#3549 THE WRAPPER DOES NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS through the default", () => {
-  assert.equal(compactsFromHostTranscript((run) => deliverHandoffs([order("worker-11", "a report")], agents({ "worker-11": "idle" }), ["worker-11"], { run, now: NOW })), false, "the wrapper's empty root: nothing to compact");
-  assert.equal(compactsFromHostTranscript((run) => settlingDeliverHandoffs([order("worker-11", "a report")], agents({ "worker-11": "idle" }), ["worker-11"], { run, now: NOW, sleep: noSettle })), true,
+  assert.equal(compactsFromHostTranscript((run) => deliverHandoffs([order({ session: "worker-11", text: "a report" })], agents({ "worker-11": "idle" }), ["worker-11"], { run, now: NOW })), false, "the wrapper's empty root: nothing to compact");
+  assert.equal(compactsFromHostTranscript((run) => settlingDeliverHandoffs([order({ session: "worker-11", text: "a report" })], agents({ "worker-11": "idle" }), ["worker-11"], { run, now: NOW, sleep: noSettle })), true,
     "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 });
 
