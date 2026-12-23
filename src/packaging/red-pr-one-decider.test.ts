@@ -59,12 +59,15 @@ function isPartOf(file: string, module: string): boolean {
   return file === module || file.startsWith(`${module.replace(/\.ts$/, "")}/`);
 }
 
+/** A fixture the tests of `packaging/` share: it is test code, as the `*.test.ts` files it was moved out of are. */
+const TEST_FIXTURE = /^packaging\/.*-fixture\.ts$/;
+
 /**
- * Every atomaut module outside the tests, with its source. A module split into a directory of its own is in the population through any of its files.
+ * Every atomaut module outside the tests and their fixtures, with its source. A module split into a directory of its own is in the population through any of its files.
  */
 function agentOrgModules(): { file: string; source: string }[] {
   const listed = readdirSync(ATOMAUT_SRC, { recursive: true, encoding: "utf8" }).filter((f) => /\.(mjs|ts)$/.test(f) && !f.includes("node_modules"));
-  return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(ATOMAUT_SRC, file), "utf8") }));
+  return listed.filter((f) => !/\.test\.(mjs|ts)$/.test(f) && !TEST_FIXTURE.test(f) && f !== SELF).map((file) => ({ file, source: readFileSync(join(ATOMAUT_SRC, file), "utf8") }));
 }
 
 test("#2956 ONE DECIDER: every atomaut module that reads red PR state imports `isBrokenRed` or is exempt WITH A REASON; the exemptions only shrink", () => {
