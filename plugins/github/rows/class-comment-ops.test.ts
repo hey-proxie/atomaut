@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run` that records the argument list (or an answering one that records its standard input); nothing here spawns `gh` or reaches the network
 /**
  * A11-160 (step 9): WHAT THE DAILY CONFIDENCE POST AND THE SAFE TRACKER-COMMENT TOOL SAY TO `gh`, and how a comment is told from a 404, which core's tests of those callers used to assert over a stubbed `gh` and which are
@@ -13,8 +14,6 @@ import { recording } from "./recording-run.test.support.ts";
 
 const A_COMMENT = JSON.stringify({ id: 42, body: "the original text" });
 const A_404 = JSON.stringify({ message: "Not Found", documentation_url: "https://docs.github.com/rest" });
-
-// --- decision-confidence-post.ts and route-guard.ts
 
 const MARKER = "<!-- decision-confidence-post: 2026-10-10 -->";
 
@@ -36,8 +35,6 @@ test("a day's comment that is already there is not posted twice (even among blan
   assert.throws(() => postMarkedIssueComment({ repo: "o/r", issue: 4627, marker: MARKER, day: "2026-10-10", text: "t", run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);
   assert.throws(() => postMarkedIssueComment({ repo: "o/r", issue: 4627, marker: MARKER, day: "2026-10-10", text: "t", run: (args) => { if (args[0] === "issue") throw new Error("HTTP 403"); return ""; } }), /HTTP 403/);
 });
-
-// --- tracker-comment.ts
 
 test("the path is issues/comments/{id} -- the one the incident got wrong -- of the repository asked", () => {
   const seen = recording(A_COMMENT);
@@ -77,9 +74,14 @@ function assertNotACommentWithoutMessage(answer: string): void {
   assert.equal((read as { said: unknown }).said, null, `${answer}: it carries no message of the code host's`);
 }
 
-// --- host-kernel.ts
-
-/** An answering `run` that records each call's arguments and standard input. */
+/**
+ * An answering `run` that records each call's arguments and standard input.
+ * @param answer what the program answers with: its status, what it printed, and any error
+ * @param answer.status the program's exit status, or null when it did not run
+ * @param answer.stdout what the program printed on standard output
+ * @param answer.stderr what the program printed on standard error
+ * @param answer.error why the program could not start
+ */
 function answering(answer: { status: number | null; stdout?: string; stderr?: string; error?: string }) {
   const called: { args: readonly string[]; input: string | undefined }[] = [];
   const run: AnsweringRun = (args, options) => { called.push({ args, input: options?.input }); return { stdout: "", stderr: "", ...answer }; };

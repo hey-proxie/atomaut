@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `perPullRequestOrders` and `decide` over in-memory pull requests, and a child `node` whose state directory is a throwaway copy; nothing reaches `gh`, `git`, herdr or the fleet
 /**
  * agent-org#1187: `holds.recheck` IS WIRED TO ITS FLAG, AND THE FLAG HAS A SWITCH.
@@ -41,7 +42,10 @@ const RELEASE = /#149 is held behind #148 \(`Waiting-for: merged`\), but it no l
 const prOf = (number: number, paths: string[], over: Partial<Pr> = {}): Pr => ({
   number, files: paths.map((path) => ({ path })), changedFiles: paths.length, headRefName: `agent/some-slug-${number}`, labels: [{ name: `session:worker-${number}` }],
   body: "", comments: [], mergeStateStatus: "CLEAN", statusCheckRollup: [], reviewDecision: null, isDraft: false, ...over });
-/** #148 dropped the shared file; #149 is still held behind it. The only fact the flag changes the reading of. */
+/**
+ * #148 dropped the shared file; #149 is still held behind it. The only fact the flag changes the reading of.
+ * The fixture pull requests have no `isCrossRepository: false`, so a held one reads as outside and its release is withheld while owner routing is on. An omitted reading is the host's `prs.ownerRouting` (#1325), which is ON here, so the calls pin it OFF.
+ */
 const HELD = (): Pr[] => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, { name: "hold:worker-149" }], body: "Waiting-for: merged #148" })];
 /** The same two with the overlap still there: a sequence the hold is doing its job for, which the flag leaves alone. */
 const OVERLAPPING = (): Pr[] => [prOf(148, ["src/a.ts", "src/shared.ts"]), HELD()[1]];
@@ -74,7 +78,6 @@ test("(1) ON changes nothing for a hold that is still a sequence, which is the c
 });
 
 test("(2) decide passes the reading through: `recheck: true` orders the release, `false` does not, and the order is the one perPullRequestOrders made", () => {
-  // prOwnerRouting pinned OFF: an omitted reading is the host's `prs.ownerRouting` (#1325), ON here, and the fixture PRs have no `isCrossRepository: false`, so the held PR reads as outside and its release is withheld.
   const ordersOf = ({ recheck }: { recheck: boolean }) => decide({ prs: HELD(), readyRows: [], nowMs: NOW, recheck, prOwnerRouting: false }) as Order[];
   assert.equal(releases(ordersOf({ recheck: true })).length, 1, "on");
   assert.equal(releases(ordersOf({ recheck: false })).length, 0, "off");
@@ -92,7 +95,11 @@ test("(2) recheckFlagOn: a caller's reading wins, and absent it the flag is read
   assert.equal(recheckFlagOn({ asked: true }, read), true, "and a caller that passes `true` is not overridden by it");
 });
 
-/** The state directory a child `node` is given as its own: the shadow runner's way (`SHADOW_STATE_DIR_ENV`), the only one `decide` has. */
+/**
+ * The state directory a child `node` is given as its own: the shadow runner's way (`SHADOW_STATE_DIR_ENV`), the only one `decide` has.
+ * @param stateDir the state directory the child process is given through `SHADOW_STATE_DIR_ENV`
+ * @param scratch the directory the child script and its pull requests file are written in
+ */
 function releasesFromChild(stateDir: string, scratch: string): number {
   const prsFile = join(scratch, "prs.json");
   const script = join(scratch, "tick-child.mjs");

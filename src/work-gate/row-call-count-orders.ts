@@ -1,13 +1,8 @@
 // @ts-check
-// module: the row-call-count orders -- the gate asks a claimed row's session to split when its calls pass the threshold (#2898)
-//
-// MOVED OUT OF `work-gate.ts`, NOT REWRITTEN (#2898, the fourth split of #928's lever 2a): the live call-count signal
-// (#2691), the assessed-calls marker a session leaves after judging, the order text, and the helpers only they use.
-// Measured on #2898: six rows waited behind ONE pull request (#2819), and it edited nothing but these definitions.
-//
-// THE BOUNDARY, as `work-gate/pr-orders.ts` states it: what only this family uses lives here; what a family that
-// stayed behind also uses is IMPORTED from `work-gate.ts`, the cycle that module documents, safe while nothing here
-// reads an imported binding at load time. `work-gate.ts` re-exports every name this file exports that it exported before.
+/**
+ * Nothing here may read an imported binding at load time: `work-gate.ts` imports this file back, and that cycle is safe only while nothing does.
+ * `work-gate.ts` re-exports every name this file exports that it exported before.
+ */
 import { labelsOf, PARKED_LABEL } from "./vocabulary.ts";
 import { holderWaitingOn } from "./causes/rows-blocker-cleared.ts";
 import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
@@ -38,8 +33,8 @@ export const ROW_CALL_COUNT_SPLIT_THRESHOLD = 100;
  * `readEvidenceLabelledAt` also reads), and a `Not-before:` or `Fleet-hold-until:` that has now passed, whose own instant is the
  * clearing -- `rowDeclaresWait` reads both as a wait, so both must be datable or an expired hold keeps charging the hold's calls. A cleared
  * `blockedBy` edge is NOT dated: the events carry no close of the blocker, so that wait reads as `0`, today's behaviour.
- * @param row @param {(args: string[]) => string} [run]
- * @returns
+ * @param row the row, with its number and body
+ * @param run runs a `gh` call and returns its output
  */
 export function readWaitClearedAt(row: any, run: (args: string[]) => string = defaultRun): number | null {
   try {
@@ -57,7 +52,8 @@ export function readWaitClearedAt(row: any, run: (args: string[]) => string = de
 
 /**
  * Whether `name` is a label that declares a wait -- the label half of `rowDeclaresWait`, for reading when one was lifted.
- * @param name @returns {boolean}
+ * @param name the label name to test
+ * @returns whether the label declares a wait
  */
 function isWaitLabel(name: string): boolean {
   return [NEEDS_CHAIRMAN_LABEL, PARKED_LABEL, BLOCKED_LABEL].includes(name) || name.startsWith(HOLD_PREFIX) || name.startsWith(ANSWER_PREFIX);
@@ -91,9 +87,9 @@ const notRead = () => 0;
  * @param [options]
  *   `waitClearedAt` is `readWaitClearedAt` -- passed by the gate's tick, and NOT the default: a default that reached `gh` would
  *   make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
- * @param options.threshold Every open row whose claimed session has passed `threshold` CALLS made WHILE HOLDING THAT ROW -- from its own claim record's `createdAt` up to whichever comes first, now or the same session's NEXT claim, never the claiming session's whole lifetime (#2710).
- * @param options.now the number
- * @param options.waitClearedAt `waitClearedAt` is `readWaitClearedAt` -- passed by the gate's tick, and NOT the default: a default that reached `gh` would make every caller's test a live read of this tracker's issues (#3384), so the default counts from the claim.
+ * @param options.threshold the calls past which a row is a split candidate
+ * @param options.now the time the windows are read at, in epoch ms
+ * @param options.waitClearedAt the clearing time of a row's last wait, or null when it is not read
  * @returns most calls first
  */
 export function rowCallCountSignals(openRows: any[], turns: import("../token-audit.ts").Turn[], claimedComments: any[] | null = [], options: { threshold?: number; now?: number; waitClearedAt?: (row: any) => number | null; } = {}): { row: number; session: string; calls: number; }[] {
@@ -104,7 +100,7 @@ export function rowCallCountSignals(openRows: any[], turns: import("../token-aud
   for (const anchor of anchors) {
     if (rowDeclaresWait(anchor.record, now)) continue;
     const end = windowEnd(anchor, anchors);
-    const count = (/** @type {number} */ since: number) => turns.filter((t) => t.session === anchor.session && t.at >= since && t.at < end).length;
+    const count = (since: number) => turns.filter((t) => t.session === anchor.session && t.at >= since && t.at < end).length;
     const calls = callsAfterWait(anchor, { count, threshold, waitClearedAt });
     if (calls <= threshold) continue;
     const assessedAt = rowCallCountAssessedCalls(byRow.get(anchor.row) ?? []);
@@ -118,6 +114,15 @@ export function rowCallCountSignals(openRows: any[], turns: import("../token-aud
  * `anchor`'s calls from the later of its claim and the clearing of its last wait. The clearing is read ONLY for a row already
  * over the threshold from the claim (the read is one `gh` call, so it is never paid per tick for a row that cannot signal), and
  * a refused read keeps the whole window, which is the behaviour before #3384.
+ *
+ * @param anchor the claim whose calls are counted
+ * @param anchor.row the number of the claimed row
+ * @param anchor.at the time of the claim, in epoch ms
+ * @param anchor.record the open row the claim is on
+ * @param options the counting functions and the threshold
+ * @param options.count counts a session's calls made from a time on
+ * @param options.threshold the calls past which a row is a split candidate
+ * @param options.waitClearedAt the clearing time of a row's last wait, or null when it is not read
  */
 function callsAfterWait(anchor: { row: number; at: number; record: any; }, { count, threshold, waitClearedAt }: { count: (since: number) => number; threshold: number; waitClearedAt: (row: any) => number | null; }) {
   const fromClaim = count(anchor.at);
@@ -134,7 +139,8 @@ function callsAfterWait(anchor: { row: number; at: number; record: any; }, { cou
  * row -- and reads `blockedBy`, `Not-before:`, `Fleet-hold-until:`, `answer:<session>`, `needs:chairman` and `parked`. It does not
  * read `blocked` or a `hold:` label, so those two are added here. `readPromotableRows`' filter could not be reused whole: it is
  * inline in that reader, and its `NOT_STARTABLE` carries `in-progress`, which every row asked about here has.
- * @param row @param {number} now
+ * @param row the row, with its body and labels
+ * @param now the time the wait is read at, in epoch ms
  */
 export function rowDeclaresWait(row: any, now: number) {
   const labels = labelsOf(row);
@@ -146,9 +152,10 @@ export function rowDeclaresWait(row: any, now: number) {
  * which case that later claim ends this one's window. #2710's second half -- a standing seat holding row A
  * and then claiming row B while still holding A must not keep charging A for calls made after B was
  * claimed, or A and B never stop reporting overlapping totals for the same later work.
- * @param anchor @param {{ session: string, at: number }[]} anchors
- * @param anchor.session the string
- * @param anchor.at the number
+ * @param anchor the claim whose window is closed
+ * @param anchor.session the session that holds the claim
+ * @param anchor.at the time of the claim, in epoch ms
+ * @param anchors every claim of every open row
  */
 function windowEnd(anchor: { session: string; at: number; }, anchors: { session: string; at: number; }[]) {
   const laterOwnClaims = anchors.filter((a) => a.session === anchor.session && a.at > anchor.at).map((a) => a.at);
@@ -161,8 +168,8 @@ function windowEnd(anchor: { session: string; at: number; }, anchors: { session:
  * re-deriving it inline. A row with no session label, or whose newest claim-record comment cannot be read
  * (none posted, or the newest one is a release) contributes nothing -- a window with nothing to anchor it
  * is never guessed at, `claimedRowSession`'s own rule for an ambiguous label count applied one step further.
- * @param openRows @param {Map<number, any[]>} byRow
- * @returns
+ * @param openRows the open rows, each with its labels and number
+ * @param byRow the comments of each claimed row, keyed by its number
  */
 function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): { row: number; session: string; at: number; record: any; }[] {
   const anchors = [];
@@ -180,9 +187,11 @@ function claimedRowAnchors(openRows: any[], byRow: Map<number, any[]>): { row: n
  * The session a still-open row is claimed by, from its own single `session:` label -- `null` for zero or
  * more than one, `readClaims`'s own refusal for the same reason: a row carrying an unexpected count is not
  * guessed at.
+ *
+ * @param row the open row, with its labels
  */
 export function claimedRowSession(row: any) {
-  const sessions = labelsOf(row).filter((/** @type {string} */ n: string) => n.startsWith(SESSION_PREFIX));
+  const sessions = labelsOf(row).filter((n: string) => n.startsWith(SESSION_PREFIX));
   return sessions.length === 1 ? sessions[0].slice(SESSION_PREFIX.length) : null;
 }
 
@@ -197,8 +206,7 @@ export function claimedRowSession(row: any) {
  * tick even though the SET of rows over threshold had not changed -- `product-manager` re-derived an
  * identical "not split" verdict from scratch, repeatedly, on the same unchanged row. The call counts still
  * reach the reader, in `prompt`; only the dedup key drops them.
- * @param [signals]
- * @returns
+ * @param signals the rows past the threshold, each with its call count
  */
 export function rowCallCountOrders(signals: { row: number; session: string; calls: number; }[] = []): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; }[] {
   if (signals.length === 0) return [];
@@ -245,7 +253,10 @@ export function liveClaudeTurns(root: string = join(process.env.HOME ?? "", ".cl
     try {
       if (statSync(file).mtimeMs < now - horizonMs) return;
       turns.push(...claudeTurns(readFileSync(file, "utf8")));
-    } catch { /* unreadable: this row's count under-reports, never guessed at */ }
+    } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+      // unreadable: this row's count under-reports, never guessed at
+    }
   });
   return turns;
 }

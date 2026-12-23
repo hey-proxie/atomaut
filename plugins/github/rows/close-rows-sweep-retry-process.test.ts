@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the sweep runs as a subprocess with a fake `gh` first on PATH, which answers from a file; nothing reaches the real `gh` or the network
-/**
- * a11ign/agent-org#1175 (class `main-red`; a11ign/a11ign run 38246775013), AS A REAL PROCESS: the sweep's own exit code when the merged-PR read answers a transient 5xx, with the switch `sweep.retryTransient` ON or OFF.
- *
- * Moved from `src/close-rows-sweep-retry.test.ts` (A11-160, step 9). The retry itself (`readWithRetry`, the attempt cap, the 4xx clause, the switch) is core's and its unit tests stay there; what a process shows is
- * that the real program reaches `gh` THROUGH THE GITHUB PLUGIN, that the plugin's refusal carries the `HTTP 502` the retry reads, and that the exit code and the attempt count come out as the row names. `gh` is a fake
- * on PATH whose answer for each merged-list read is a sequence this file writes, and every call is recorded in a file.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,6 +13,7 @@ const SWEEP = fileURLToPath(new URL("../../../src/close-rows-sweep.ts", import.m
 /**
  * Runs the sweep with a `gh` whose merged-list reads answer `seq` in order (`ok` is an empty list; anything else is `gh: HTTP <it>`), and `SWEEP_RETRY_TRANSIENT`
  * set to `on` (or unset when `on` is false). Returns the exit, what it printed, and how many merged-list reads the fake was asked.
+ * It runs the real sweep as a process, so the plugin's refusal, which carries the HTTP 502 the retry reads, is what the sweep sees.
  */
 function runSweep({ seq, on }: { seq: string[]; on: boolean; }) {
   const dir = tmpDir("close-rows-sweep-retry-");

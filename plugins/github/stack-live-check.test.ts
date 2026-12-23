@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- GitHub is a fake that keeps branches and pull requests in memory: no network, and no repository is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,14 @@ const NAMES = liveCheckNames(RUN);
 
 type Pull = { number: number; base: string; head: string; state: string };
 
-/** GitHub for the check, in memory: branches by name, and pull requests. The options make a step refuse, the way GitHub can. */
+/**
+ * GitHub for the check, in memory: branches by name, and pull requests. The options make a step refuse, the way GitHub can.
+ * A refused step rejects, as the async `gh` the command hands in does.
+ * @param options which step refuses, and how
+ * @param options.mergeRefused the text of the error a merge is refused with
+ * @param options.deleteOnMerge whether a merge deletes the pull request's branch
+ * @param options.deleteFails whether a branch deletion is refused
+ */
 function fakeGitHub(options: { mergeRefused?: string; deleteOnMerge?: boolean; deleteFails?: boolean } = {}) {
   const refs = new Map<string, string>([["main", "m0"]]);
   const pulls: Pull[] = [];
@@ -55,7 +63,6 @@ function fakeGitHub(options: { mergeRefused?: string; deleteOnMerge?: boolean; d
     if (options.deleteOnMerge) refs.delete(pull.head);
     return "";
   };
-  // A refused step rejects, as the async `gh` the command hands in does.
   const gh: AsyncGh = async (args) => {
     calls.push(args);
     const api = apiAnswer(args, { refs, commitTo, deleteRef, shaOfRef });

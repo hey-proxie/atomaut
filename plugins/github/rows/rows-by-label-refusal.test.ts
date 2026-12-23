@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded refusal: no GitHub CLI runs
 /**
  * #1523 (A11-160, step 9, moved from `src/rows-by-label-secondary-line.test.ts`, whose `run` stub threw GitHub's refusal text into core's `readUnlessRefused`):
@@ -26,7 +27,11 @@ const ACCOUNT_REFUSAL = "gh: API rate limit exceeded for user ID 328832207";
 /** The rows, with only what reads no project handed over (the pool is a leaf). */
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 
-/** The GraphQL pool probe's answer: the `X-Ratelimit-*` headers a real response carries, which the pool reader takes (#1523). */
+/**
+ * The GraphQL pool probe's answer: the `X-Ratelimit-*` headers a real response carries, which the pool reader takes.
+ * @param remaining the calls left in the pool
+ * @param limit the pool's size, 5000 by default
+ */
 const probeOf = (remaining: number, limit = 5000): string =>
   `HTTP/2 200\nX-Ratelimit-Limit: ${limit}\nX-Ratelimit-Remaining: ${remaining}\nX-Ratelimit-Resource: graphql\n\n{"data":{"viewer":{"login":"x"}}}`;
 
@@ -44,7 +49,10 @@ function refusingRun(refusal: string, probe: string) {
 /** One read of a tracker's rows, which goes through `run` and so is refused. */
 const readOf = (run: Run) => (): string => run(["api", "graphql", "-f", "query=query { repository { issues { totalCount } } }"]);
 
-/** One refused read, with the line it logged and what it threw. */
+/**
+ * One refused read, with the line it logged and what it threw.
+ * @param run the `run` that refuses the read
+ */
 function refusedRead(run: Run) {
   const log: string[] = [];
   const thrown = thrownBy(() => rows().readUnlessRefused({ what: "OPEN rows labelled ready", run, log: (line) => log.push(line), read: readOf(run) }));

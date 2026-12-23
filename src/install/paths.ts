@@ -1,4 +1,5 @@
 // @ts-check
+/** This file imports nothing that reads the project configuration, on purpose: its commands run on a machine that declares no project. */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";

@@ -1,8 +1,3 @@
-// module: the GitHub plugin's rows for the queue section of the contract (A11-160, step 9; moved from `src/trunk-sweep.ts`, `src/queue-stalled.ts`, `src/org-watch.ts`, `src/trunk-red.ts` and `src/queue-table.ts`)
-//
-// Each operation builds the argument list its caller built and reads GitHub's answer as the caller did, and THROWS when `gh` refuses: what a caller does with a refusal (a 404 on the runs read is "no such workflow", a pool it
-// could not read is `null`, a count that is not a number is not zero) stays in core. `run` is the caller's executor where it has one (the queue table meters it, the trunk reading is handed the work gate's); absent, the code host
-// runs `gh` itself (`runners.own`).
 import type { CodeHostRows, RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode, RowsQueue } from "../../../src/plugins/contracts/code-host-rows-queue.ts";
 import type { RowsRunners } from "./index.ts";
@@ -20,14 +15,13 @@ export const QUEUE_QUERY = "query($o:String!,$r:String!){repository(owner:$o,nam
   + "{pullRequests(states:OPEN,first:100){nodes{number autoMergeRequest{enabledAt} "
   + "mergeQueueEntry{state position}}}}}";
 
-// --- the trunk sweep and the queue table's trunk line
-
-// --- the stalled-queue report and the org watch
-
-// --- the red-trunk reading
-
-// --- the queue table
-
+/**
+ * The operations of this section. They throw when `gh` refuses, and what a caller does with a refusal stays in core: a 404 on the runs read is "no such workflow", an unreadable pool is `null`, and a count that is not a number is not zero.
+ * Each takes the caller's `run` where it has one; without one, the code host runs `gh` itself.
+ * @param runners the runners of this code host
+ * @param runners.own the runner that runs `gh` itself, for an operation that is handed none
+ * @param helpers returns the shared helpers, read each time an operation needs them
+ */
 export function queueRowsOf({ own }: RowsRunners, helpers: () => RowsHelpers): QueueRows {
   return {
     mainShaOf: withOwnRun(mainShaOf, own),
@@ -50,6 +44,10 @@ export function queueRowsOf({ own }: RowsRunners, helpers: () => RowsHelpers): Q
  * TWO POOLS, BOTH SHARED, AND ONLY THE HEADERS TELL THE TRUTH. `gh api rate_limit` reports zero used, always, for these tokens (measured 2026-09-09: after five real calls it still read `core used 0, remaining 5000` while the same
  * call's headers read `X-Ratelimit-Used: 2109`), so each pool is read off a real call of its own kind: REST for core, GraphQL for graphql. `gh pr list`, `gh issue list` and `gh pr view` spend GRAPHQL and `gh api` spends CORE; a table
  * reading only one pool reports a healthy budget during an outage of the other.
+ * @param helpers returns the shared helpers, the pool among them
+ * @param request the repository to read and the runner that asks
+ * @param request.repo the repository, as `owner/name`
+ * @param request.run the executor that runs `gh`
  */
 function apiBudgetOf(helpers: () => RowsHelpers, { repo, run }: { repo: string; run: RowsRun }): ApiBudgetReading | null {
   const { pool } = helpers();
@@ -72,6 +70,12 @@ export function pullQueueStatesOf({ repo, run }: { repo: string; run: RowsRun })
   return Array.isArray(nodes) ? nodes : null;
 }
 
+/**
+ * Absent draft is kept as `null`, never `false`: absent must stay distinguishable from false.
+ * @param request the repository to read and the runner that asks
+ * @param request.repo the repository, as `owner/name`
+ * @param request.run the executor that runs `gh`
+ */
 export function openPullRowsOf({ repo, run }: { repo: string; run: RowsRun }): OpenPullRow[] | null {
   const pulls = JSON.parse(run(["api", `repos/${repo}/pulls?state=open&per_page=100`]));
   if (!Array.isArray(pulls)) return null;
@@ -80,7 +84,6 @@ export function openPullRowsOf({ repo, run }: { repo: string; run: RowsRun }): O
     headRefName: pull.head?.ref ?? "?",
     headRefOid: pull.head?.sha ?? "",
     updatedAt: pull.updated_at,
-    // `?? null`, NOT `Boolean()`: absent must stay distinguishable from false.
     draft: pull.draft ?? null,
     labels: (pull.labels ?? []).map((label: any) => String(label?.name ?? "")),
     auto_merge: pull.auto_merge ?? null,

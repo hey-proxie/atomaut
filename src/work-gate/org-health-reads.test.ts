@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `org-health.ts` reaches `defaultRun`, and this file never lets it run: every read step reads the fake code host's rows, watched so that any effect is caught, and the effect steps are handed a fake `release` or a fake `post`.
 /**
  * agent-org#1209: THE READS OF `orgHealthNow`'s readers are separated from their EFFECTS, with no behaviour change. Each reader that interleaved the two is split into a READ step
@@ -36,7 +37,13 @@ const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], res
 
 const marker = (lines: string) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - 3 * HOUR_MS), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${lines}` });
 
-/** A pull request held by `labels`, declaring `waits` in its hold marker (or none). */
+/**
+ * A pull request held by `labels`, declaring `waits` in its hold marker (or none).
+ *
+ * @param labels the label names on the pull request
+ * @param waits the `Waiting-for:` items its hold marker declares, or none
+ * @param extra fields to set on the pull request over the defaults
+ */
 function heldPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
   return { number: 3155, labels: labels.map((name) => ({ name })), body: "", comments: waits.length ? [marker(waits.map((w) => `Waiting-for: ${w}`).join("\n"))] : [],
     updatedAt: ISO(NOW - 2 * HOUR_MS), ...extra };
@@ -46,8 +53,6 @@ function heldPr(labels: string[], waits: string[], extra: Record<string, unknown
 function staleOf(raw: Record<string, unknown>, facts: Record<string, Fact>) {
   return staleWaits({ items: [waitItemOf(raw, "pr")], facts: { items: facts }, now: NOW });
 }
-
-// --- the watched code host
 
 /** The operations of the code host's rows that WRITE (a comment, a label, a Discussion, a release): a read step may call none of them. */
 const WRITES = new Set(["commentOnIssue", "addLabelToRowByApi", "addLabelToRow", "removeLabelFromRow", "setRowBody", "createDiscussion", "updateDiscussion", "createDraftRelease", "uploadReleaseAsset", "closeRowWithComment", "createRow"]);
@@ -63,8 +68,6 @@ function recorder() {
   substituteCodeHost(watched.host);
   return { calls: watched.calls, writes: () => watched.calls.filter((call) => WRITES.has(call.op)), world: () => JSON.stringify([...host.rowsWorld.rows.values()]), host: watched.host };
 }
-
-// --- the lift: the read step names what may be lifted, the effect step releases it
 
 test("the lift's READ STEP performs no release: it names the lifts from the waits alone, and the same reading twice is the same reading", () => {
   const stale = staleOf(heldPr(["hold:ceo"], ["closed #3220"]), { "#3220": resolved("closed") });
@@ -117,8 +120,6 @@ test("`liftResolvedHolds` is the read step then the effect step, the same calls,
   assert.deepEqual(logComposed, logSplit);
   assert.deepEqual(composed, split);
 });
-
-// --- the board truth: the read step performs no effect, the effect step posts
 
 const OPEN_ROW = { number: 4001, title: "a row", labels: [], body: "", comments: [], updatedAt: ISO(NOW - HOUR_MS) };
 const noRunner = () => assert.fail("the code host's rows are asked, not a runner");

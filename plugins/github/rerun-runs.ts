@@ -1,12 +1,11 @@
-// module: the rerun of whole workflow runs (A11-342, code host contract 1.28)
-//
-// A cancelled run has no failed job, so `rerunFailedChecks` (`gh run rerun <id> --failed`) leaves it alone; the board reruns it whole, asked for by the address a check reports (`FailingCheck.detailsUrl`) as `rerunFailedChecks` is.
 import type { AsyncGh, Gh } from "./gh.ts";
 import { refusalLine, runsOf } from "./check-runs.ts";
 
 /**
  * Reruns the WHOLE runs `detailsUrls` name (contract 1.28), `gh run rerun <id>` without `--failed`: a cancelled run has no failed job to rerun, and the cancelled job is the one that has to run again. Answers why GitHub refused (the first line it gave), or null once
  * they are rerun.
+ * @param detailsUrls the addresses of the checks whose whole runs are rerun
+ * @param gh the `gh` call that runs `gh run rerun`
  */
 export function rerunRuns(detailsUrls: readonly string[], gh: Gh): string | null {
   try {
@@ -17,7 +16,11 @@ export function rerunRuns(detailsUrls: readonly string[], gh: Gh): string | null
   }
 }
 
-/** {@link rerunRuns} without holding the process still (A11-395): the runs are rerun one at a time, in order, and the first refusal stops the rest. */
+/**
+ * {@link rerunRuns} without holding the process still: the runs are rerun one at a time, in order, and the first refusal stops the rest.
+ * @param detailsUrls the addresses of the checks whose whole runs are rerun
+ * @param gh the async `gh` call that runs `gh run rerun`
+ */
 export async function rerunRunsAsync(detailsUrls: readonly string[], gh: AsyncGh): Promise<string | null> {
   try {
     for (const { repo, runId } of runsOf(detailsUrls)) await gh(["run", "rerun", String(runId), "-R", repo]);
@@ -43,6 +46,9 @@ const isRunList = (value: unknown): value is readonly ListedRun[] =>
 /**
  * Whether a run of the workflow of any cancelled run `detailsUrls` name has not completed at `head` (contract 4.1): its status is anything but `completed`, so a run that is queued with no job yet counts, and a `gate` that `needs` other jobs and has no check run
  * until they finish is still seen. Only runs of the same workflow count. Null when a list cannot be read, or does not hold a run the address names, since the workflow of that run is then unknown, and when no address names a run.
+ * @param detailsUrls the addresses of the cancelled runs
+ * @param head the commit whose runs are listed
+ * @param gh the async `gh` call that lists the runs
  */
 export async function runsInProgressAsync(detailsUrls: readonly string[], head: string, gh: AsyncGh): Promise<boolean | null> {
   const wanted = new Map<string, number[]>();
@@ -86,7 +92,10 @@ function workflowsOf(listed: readonly ListedRun[], cancelled: readonly number[])
   return found.length === cancelled.length ? new Set(found.map(({ workflow_id }) => workflow_id)) : null;
 }
 
-/** The runs listed at `head`, or null when the answer is not a list of runs. */
+/**
+ * The runs listed at `head`, or null when the answer is not a list of runs.
+ * @param text the output of a `gh` read, as JSON
+ */
 function parseRuns(text: string): readonly ListedRun[] | null {
   try {
     const parsed: unknown = JSON.parse(text);

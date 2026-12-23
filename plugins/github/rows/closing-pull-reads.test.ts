@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): THE GRAPHQL READS OF A MERGED PULL REQUEST'S CLOSING REFERENCES AND OF THE ROWS A CLOSE DECLARES, which core's tests of `close-rows-for-merged-pr.ts` and `close-rows-sweep.ts` used to feed with

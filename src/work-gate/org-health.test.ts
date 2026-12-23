@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the org's comments of the day, the label events, the row's state, its newest comment and the label POST of `readProseAndOrder` are the fake code host's rows (A11-160, steps 6 and 8); nothing here reaches `gh`
 /**
  * a11ign/a11ign#4679: THE WRITER OF `answer:<session>` ASKS THE GUARD. `boardTruthNow` posts the day's table and, through `readProseAndOrder`, labels the row of every prose finding. On
@@ -24,6 +25,10 @@ type Fixture = { state?: string; comments: { body: string; createdAt: string; lo
 
 /**
  * The code host's rows hold each fixture row: its state, its comments with their authors (the org's comments of the day and each row's newest comment are READ off them), the label events it carries, and X names the rows whose state and newest comment cannot be read (the row is listed among the day's comments all the same), which the host answers as it answers a row it holds none of.
+ * @param rows the fixture rows, keyed by their row number
+ * @param options the optional refusals and listings, one field each below
+ * @param options.refuse the row numbers whose state and newest comment cannot be read
+ * @param options.listsClosed whether the issues listing also shows the closed rows
  */
 function world(rows: Record<number, Fixture>, { refuse = [] as number[], listsClosed = false } = {}) {
   const log: string[] = [];
@@ -53,7 +58,10 @@ const handoffEnding = (ending: string, minutesAgo: number) => ({
   body: `product-manager, to orchestrator: the corpus read goes to orchestrator${ending}`,
   createdAt: AT(minutesAgo),
 });
-/** A comment of `product-manager`'s that hands off in prose (a finding after its 15-minute grace) and asks `orchestrator` something; `reportingHandoff` asks nothing. */
+/**
+ * A comment of `product-manager`'s that hands off in prose (a finding after its 15-minute grace) and asks `orchestrator` something; `reportingHandoff` asks nothing.
+ * @param minutesAgo how many minutes before the test's clock the comment was posted
+ */
 const askingHandoff = (minutesAgo = HANDOFF_AGE) => handoffEnding("; does the lab corpus carry protocol 21 captures?", minutesAgo);
 const reportingHandoff = (minutesAgo = HANDOFF_AGE) => handoffEnding(".", minutesAgo);
 

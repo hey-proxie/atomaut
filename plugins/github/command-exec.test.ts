@@ -1,9 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every program run here is this Node running a script of the test's own: no gh runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commandExecAsync } from "./command-exec.ts";
 
-/** This Node running `script`, as a command's `deps.execAsync` runs `gh`. */
+/**
+ * This Node running `script`, as a command's `deps.execAsync` runs `gh`.
+ * @param script the program text that Node runs with `-e`
+ * @param options the time cut and the environment, as commandExecAsync takes them (none by default)
+ */
 const node = (script: string, options: Parameters<typeof commandExecAsync>[2] = {}) => commandExecAsync(process.execPath, ["-e", script], options);
 
 test("A11-433: commandExecAsync runs the program without holding the event loop, and answers its status and what it printed", async () => {

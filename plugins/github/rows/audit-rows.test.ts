@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
-/**
- * A11-160 (step 9): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE READY-LABEL AUDIT, THE RETRO'S UNWAITED-STOCK COUNT, THE UN-PARK OF SATISFIED ROWS AND THE TICK'S HEARTBEAT ASK, which core's tests of those callers used to
- * assert over a stubbed `gh` and which are the plugin's now (core's tests run on the fake code host's rows). The argument lists are copied from the callers they were moved from.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -10,7 +7,10 @@ import {
   reportedOpenIssueNumbersOf, rowLabelsAndStateOf, stockTimelineEventsOf, writeHeartbeatVariable,
 } from "./audit-reads.ts";
 
-/** A `run` that records the argument list it was given and answers `answer`. */
+/**
+ * A `run` that records the argument list it was given and answers `answer`.
+ * @param answer the text the run answers with
+ */
 const recording = (answer: string) => {
   const seen: string[][] = [];
   return { seen, run: (args: string[]): string => { seen.push(args); return answer; } };

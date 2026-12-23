@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `closePull` is handed a stub `gh`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -7,7 +8,10 @@ import { GhFailure } from "./gh.ts";
 const URL = "https://github.com/a11ign/agent-org/pull/1851";
 const COMMENT = "Closed by atomaut: everything #1851 held merged with #1850, so it has no changes of its own left.";
 
-/** A `gh` that fails as `gh pr close` does when GitHub refuses: its message on stderr. */
+/**
+ * A `gh` that fails as `gh pr close` does when GitHub refuses: its message on stderr.
+ * @param stderr the text the failed call prints on stderr
+ */
 const refusing = (stderr: string) => (args: string[]) => { throw new GhFailure(args, { status: 1, stdout: "", stderr }); };
 
 test("A11-248: the pull request is closed first, with one PATCH of its state, and the comment is posted on it after", () => {

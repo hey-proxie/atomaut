@@ -1,8 +1,3 @@
-// module: the GitHub operations of a row's claim (A11-160, step 7; moved from `src/row-claim.ts`)
-//
-// The claim DECIDES what is read and written and in what order (the labels before the write, the re-read after it, the back-off of a lost race, the record after the win); the command that does it and the reading of
-// GitHub's answer are here. Each takes the `run` the claim hands it, builds the argument list the claim built, and THROWS when `gh` refuses: a write that failed is never a write that was done. The two REST reads
-// answer `{ unreadable }` for a reply that is not what the claim can read (it is neither a refusal nor a row), with the words the claim says it in, so the claim tells "could not ask" from "asked and got nonsense".
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { RestRowRead, RestCommentsRead } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
 
@@ -14,6 +9,11 @@ export function ensureLabelArgs(label: string, repo: string): string[] {
 /**
  * A row as REST states it (agent-org#1302: REST, not `gh issue view`, because an exhausted GraphQL pool refused every claim it read): its number, title and the names of its labels, and `state` upper-cased, or absent
  * when REST gave neither `open` nor `closed`. THROWS when `gh` fails; answers `{ unreadable }` for an answer that is not JSON, lacks the number, title or labels, or names a label with no name.
+ * A reply the claim cannot read is answered as unreadable, so the claim tells "could not ask" from "asked and got nonsense".
+ * @param args the issue to read, and the runner that asks GitHub
+ * @param args.repo the repository as `owner/name`
+ * @param args.number the issue's number
+ * @param args.run the `gh` runner the claim hands over
  */
 export function readRestRow({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RestRowRead {
   const raw = run(["api", `repos/${repo}/issues/${number}`]);
@@ -43,6 +43,11 @@ function labelNamesOf(labels: unknown[], number: number): string[] | { unreadabl
 /**
  * The bodies of a row's last 100 comments, oldest first (agent-org#1302: REST; `--paginate --slurp` joins the pages into one array of pages, which `--paginate` alone does not). A comment with no body reads as an empty one.
  * THROWS when `gh` fails; answers `{ unreadable }` for an answer that is not JSON or not a list of pages.
+ * A reply the claim cannot read is answered as unreadable, so the claim tells "could not ask" from "asked and got nonsense".
+ * @param args the row whose comments are read, and the runner that asks GitHub
+ * @param args.repo the repository as `owner/name`
+ * @param args.number the issue's number
+ * @param args.run the `gh` runner the claim hands over
  */
 export function readRestComments({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RestCommentsRead {
   const raw = run(["api", `repos/${repo}/issues/${number}/comments?per_page=100`, "--paginate", "--slurp"]);
@@ -59,12 +64,26 @@ export function readRestComments({ repo, number, run }: { repo: string; number: 
 /**
  * Sets the labels of a row to EXACTLY `labels`, in one `PUT`: a set replacement has no window in which the row carries both `ready` and `in-progress` (#2151), and a failed request leaves the labels untouched. It
  * carries every label the row holds, so the caller computes `labels` from a read taken just before.
+ * A refused request throws, since a write that failed is never a write that was done.
+ * @param args the row whose labels are set, and the labels it is to carry
+ * @param args.repo the repository as `owner/name`
+ * @param args.number the issue's number
+ * @param args.labels every label the row is to carry afterwards
+ * @param args.run the `gh` runner the claim hands over
  */
 export function setRowLabels({ repo, number, labels, run }: { repo: string; number: number; labels: readonly string[]; run: RowsRun }): void {
   run(["api", "--method", "PUT", `repos/${repo}/issues/${number}/labels`, ...labels.flatMap((label) => ["-f", `labels[]=${label}`])]);
 }
 
-/** Takes `remove` off a row of `repo` and puts `add` on, in one `gh issue edit` (which is NOT one write when a label to add does not exist: the caller creates them first). */
+/**
+ * Takes `remove` off a row of `repo` and puts `add` on, in one `gh issue edit` (which is NOT one write when a label to add does not exist: the caller creates them first). It THROWS when `gh` refuses, since a write that failed is never a write that was done.
+ * @param args the row to edit, the labels to take off and put on, and the runner that asks GitHub
+ * @param args.repo the repository as `owner/name`
+ * @param args.number the issue's number
+ * @param args.remove the labels to take off
+ * @param args.add the labels to put on
+ * @param args.run the `gh` runner the claim hands over
+ */
 export function editRowLabels({ repo, number, remove, add, run }: { repo: string; number: number; remove: readonly string[]; add: readonly string[]; run: RowsRun }): void {
   run(["issue", "edit", String(number), "--repo", repo, ...remove.flatMap((label) => ["--remove-label", label]), ...add.flatMap((label) => ["--add-label", label])]);
 }

@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` and `git patch-id` are stubs the test writes; nothing is spawned and nothing reaches GitHub
-// A11-482: the reviewer's approval that stands at an equal patch is read as the verdict door reads it: its account's verdicts only, an account whose newest review was dismissed lapses, the commit a verdict's opener names before the one
-// GitHub attached it to, the patch ids of the diffs from the base compared, and a diff that is empty or would not read is "could not ask", never equal.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gitPatchId, readEqualPatchApproval, type PatchIdOf } from "./equal-patch-approval.ts";
@@ -16,7 +15,13 @@ type StubReview = { state: string; login?: string; body?: string; commit?: strin
 const verdict = (commit: string, word = "convinced") => `**Review of #7 at \`${commit.slice(0, 8)}\`, by reviewer: ${word}.**\n\nAcceptance: ran.`;
 const review = (over: Partial<StubReview> & Pick<StubReview, "state" | "at">): StubReview => ({ login: REVIEWER, body: verdict(OLD), commit: HEAD, url: `${URL_7}#r-${over.at}`, ...over });
 
-/** A `gh` that answers the reviews (as the `--jq` program would print them), the base, and a diff per commit (`diffs`; a commit it does not name fails). Records each call. */
+/**
+ * A `gh` that answers the reviews (as the `--jq` program would print them), the base, and a diff per commit (`diffs`; a commit it does not name fails). Records each call.
+ * @param reviews the reviews the pull request holds
+ * @param diffs the diff of each commit, by its sha
+ * @param options the stub's switches
+ * @param options.failReviews whether reading the reviews is refused
+ */
 function stubGh(reviews: readonly StubReview[], diffs: Record<string, string>, { failReviews = false }: { failReviews?: boolean } = {}) {
   const calls: string[][] = [];
   const gh = async (args: string[]): Promise<string> => {
@@ -32,7 +37,11 @@ function stubGh(reviews: readonly StubReview[], diffs: Record<string, string>, {
   return { gh, calls };
 }
 
-/** The diff `diffs` holds for the commit the compare `path` ends at, which an abbreviated sha resolves as it does in the compare API; throws as `gh` fails for a commit it does not name. */
+/**
+ * The diff `diffs` holds for the commit the compare `path` ends at, which an abbreviated sha resolves as it does in the compare API; throws as `gh` fails for a commit it does not name.
+ * @param path the compare path, which ends at the commit's sha
+ * @param diffs the diff of each commit, by its sha
+ */
 function compareAnswer(path: string, diffs: Record<string, string>): string {
   const commit = path.slice(path.lastIndexOf("...") + 3);
   const known = Object.keys(diffs).find((key) => key.startsWith(commit));
@@ -40,7 +49,10 @@ function compareAnswer(path: string, diffs: Record<string, string>): string {
   return diffs[known];
 }
 
-/** The patch id stub: a diff's id is its text, the empty diff has none. */
+/**
+ * The patch id stub: a diff's id is its text, the empty diff has none.
+ * @param diff the diff to read the id of
+ */
 const idOf: PatchIdOf = async (diff) => (diff.trim() === "" ? null : `pid:${diff.trim()}`);
 
 test("A11-482: the reviewer's approval at an earlier commit with the head's patch stands, named by the commit its opener names", async () => {

@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the sync and the async form of each operation run over the same canned `gh` answers: no GitHub CLI runs
-//
-// A11-395: the operations the board makes on an event (a merge queue removal, a red check, a branch that fell behind, a stack to merge, a pull request to close) each gain an async form that runs `gh` through
-// `deps.execAsync`. The code host hands them out from contract 4.0 (step 2) and the synchronous forms keep the unit tests of each module, so what holds the two to one another is this file: for every pair, the same `gh` calls in the same order,
-// and the same answer (or the same refusal), for the success and for each refusal or `null` the sync form's own tests cover.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
@@ -44,7 +41,14 @@ const asyncGh = (script: Script, calls: string[]): AsyncGh => (args) => {
   return typeof say === "string" ? Promise.resolve(say) : Promise.reject(failureOf(args, say));
 };
 
-/** Asserts that the two forms made the same calls and gave the same answer over `script`, and that the call was worth comparing: at least `atLeast` calls were made. */
+/**
+ * Asserts that the two forms made the same calls and gave the same answer over `script`, and that the call was worth comparing: at least `atLeast` calls were made.
+ * The sync and async forms keep their own unit tests; this check is what holds the two to one another, for the success and for each refusal or `null`.
+ * @param script the canned `gh`, which answers each call
+ * @param sync the sync form, given a `gh`
+ * @param asynchronous the async form, given an async `gh`
+ * @param atLeast the fewest `gh` calls the comparison must have seen
+ */
 async function assertSameOver(script: Script, sync: (gh: Gh) => unknown, asynchronous: (gh: AsyncGh) => Promise<unknown>, atLeast = 1): Promise<Run> {
   const expected = ranSync(script, sync);
   const actual = await ranAsync(script, asynchronous);
@@ -53,7 +57,11 @@ async function assertSameOver(script: Script, sync: (gh: Gh) => unknown, asynchr
   return expected;
 }
 
-/** Runs the async form over the same `script` and answers what it did. */
+/**
+ * Runs the async form over the same `script` and answers what it did.
+ * @param script the canned `gh`, which answers each call
+ * @param operation the async form, given an async `gh`
+ */
 async function ranAsync(script: Script, operation: (gh: AsyncGh) => Promise<unknown>): Promise<Run> {
   const calls: string[] = [];
   try {
@@ -63,7 +71,11 @@ async function ranAsync(script: Script, operation: (gh: AsyncGh) => Promise<unkn
   }
 }
 
-/** Runs the sync form over `script` and answers what it did. */
+/**
+ * Runs the sync form over `script` and answers what it did.
+ * @param script the canned `gh`, which answers each call
+ * @param operation the sync form, given a `gh`
+ */
 function ranSync(script: Script, operation: (gh: Gh) => unknown): Run {
   const calls: string[] = [];
   try {
@@ -77,8 +89,6 @@ const PULL = "https://github.com/owner/repo/pull/7";
 const REFUSED: Say = { fail: "HTTP 403: Resource not accessible by integration\nsecond line" };
 const NOT_FOUND: Say = { fail: "gh: Not Found (HTTP 404)" };
 const SHA = "a".repeat(40);
-
-// merge-queue.ts
 
 const RUNS = JSON.stringify({ workflow_runs: [{ id: 11, html_url: "https://github.com/owner/repo/actions/runs/11", conclusion: "failure" }, { id: 12, html_url: "https://github.com/owner/repo/actions/runs/12", conclusion: "success" }, { id: 13, html_url: "https://github.com/owner/repo/actions/runs/13", conclusion: "timed_out" }] });
 const JOBS = (id: number) => JSON.stringify({ jobs: [{ id: id * 10, name: `job ${id}`, conclusion: "failure", steps: [{ name: "late", conclusion: "failure", number: 3 }, { name: "early", conclusion: "failure", number: 2 }] }, { id: id * 10 + 1, name: "fine", conclusion: "success" }] });
@@ -146,8 +156,6 @@ test("A11-395: releasePullRequestAsync takes the label off, finds it already gon
   assert.equal(refused.threw, "HTTP 403: Resource not accessible by integration");
 });
 
-// default-branch-checks.ts
-
 const POLICY: CodeHostPolicy = corePolicy(() => ({ fields: "headRefOid,reviews", trustOf: () => "inside", settledOf: () => true, unrequiredRedOf: () => [] }));
 const MAIN = (nodes: unknown[]) => JSON.stringify({ data: { repository: { defaultBranchRef: { name: "main", target: { __typename: "Commit", oid: SHA, statusCheckRollup: { contexts: { nodes } } } } } } });
 const CHECKS = [
@@ -167,8 +175,6 @@ test("A11-395: readDefaultBranchRedAsync answers null where readDefaultBranchRed
   await assertSameOver(() => JSON.stringify({ data: { repository: { defaultBranchRef: null } } }), (gh) => readDefaultBranchRed("owner/repo", gh, POLICY), (gh) => readDefaultBranchRedAsync("owner/repo", gh, POLICY));
   await assertSameOver(() => "not json", (gh) => readDefaultBranchRed("owner/repo", gh, POLICY), (gh) => readDefaultBranchRedAsync("owner/repo", gh, POLICY));
 });
-
-// merge-flow.ts
 
 const NODE = (name: string, over: Record<string, unknown> = {}) => ({ name, isArchived: false, autoMergeAllowed: true, isPrivate: false, defaultBranchRef: { name: "main" }, object: { __typename: "Blob" }, bot: null, rulesets: { nodes: [] }, ...over });
 const PAGE = (nodes: unknown[], next: string | null) => JSON.stringify({ data: { organization: { repositories: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes } } } });
@@ -204,8 +210,6 @@ test("A11-395: readRepositoryFlowsAsync reads the named repositories in one call
   await assertSameOver(() => REFUSED, (gh) => readRepositoryFlows(["no-slash"], gh), (gh) => readRepositoryFlowsAsync(["no-slash"], gh), 0);
 });
 
-// closed-work.ts
-
 const CLOSED = JSON.stringify({ number: 7, state: "CLOSED", baseRefName: "main", headRefName: "feature", headRefOid: SHA });
 const COMPARE = 'T 2\nC {"sha":"s1","subject":"one"}\nC {"sha":"s2","subject":"two"}\nF "a.ts"\nF "b.ts"\n';
 
@@ -228,8 +232,6 @@ test("A11-395: readClosedWorkAsync answers null where readClosedWork does: an op
   await assertSameOver(closedScript(), (gh) => readClosedWork("https://example.com/x", gh), (gh) => readClosedWorkAsync("https://example.com/x", gh), 0);
 });
 
-// ticket-pulls.ts
-
 const FOUND = (title: string, body: string, state = "open") => ({ url: `https://github.com/owner/repo/pull/${title.length}`, repository: { nameWithOwner: "owner/repo" }, state, title, body });
 
 test("A11-395: pullsNamingAsync searches once and narrows to the pull requests that name the key, as pullsNaming does", async () => {
@@ -246,8 +248,6 @@ test("A11-395: pullsNamingAsync answers null where pullsNaming does: a refusal, 
   await assertSameOver(() => JSON.stringify([FOUND("A11-395", "", "draft")]), (gh) => pullsNaming("A11-395", ["owner/repo"], gh), (gh) => pullsNamingAsync("A11-395", ["owner/repo"], gh));
   await assertSameOver(() => "{}", (gh) => pullsNaming("A11-395", ["owner/repo"], gh), (gh) => pullsNamingAsync("A11-395", ["owner/repo"], gh));
 });
-
-// stack-merge.ts
 
 const STACK_PULL = (over: Record<string, unknown> = {}) => JSON.stringify({ stack: { number: 3 }, base: { ref: "feature/base", repo: { default_branch: "main" } }, head: { sha: SHA }, ...over });
 const REFUSAL_COMMENT = JSON.stringify(`<!-- agent-org:stack-merge head=${SHA} -->\nGitHub refused the stack merge of #7: not mergeable`);
@@ -287,8 +287,6 @@ test("A11-395: requestStackMergeAsync dispatches the arm bot's job, and throws G
   const refused = await assertSameOver(() => REFUSED, (gh) => requestStackMerge(request, gh), (gh) => requestStackMergeAsync(request, gh));
   assert.equal(refused.threw, "HTTP 403: Resource not accessible by integration");
 });
-
-// ci-run.ts, check-runs.ts, rerun-runs.ts
 
 const RUN = (over: Record<string, unknown> = {}) => JSON.stringify({ status: "completed", conclusion: "success", url: "https://github.com/owner/repo/actions/runs/9", name: "ci", jobs: [{ status: "completed" }, { status: "in_progress" }], ...over });
 
@@ -335,8 +333,6 @@ test("A11-395: rerunRunsAsync reruns each whole run once, in order, and stops at
   const none = await assertSameOver(() => "", (gh) => rerunRuns([], gh), (gh) => rerunRunsAsync([], gh), 0);
   assert.equal(none.value, null);
 });
-
-// update-branch.ts, close-pull.ts
 
 test("A11-395: updateBranchAsync answers updated, conflict, up-to-date and refused as updateBranch does", async () => {
   const updated = await assertSameOver(() => "{}", (gh) => updateBranch(PULL, SHA, gh), (gh) => updateBranchAsync(PULL, SHA, gh));

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 5): THE GITHUB READS AND WRITES BEHIND ARMING ONE PULL REQUEST. What `arm-pr` DECIDES is core's and its tests run on the fake code host; what it ASKS OF GITHUB, and how it reads the
@@ -12,8 +13,6 @@ import { recording } from "./recording-run.test.support.ts";
 const REPO = "a11ign/a11ign";
 const node = (number: number, state: string) => ({ number, state, title: `row ${number}`, url: `https://github.com/${REPO}/issues/${number}` });
 const edges = (...nodes: ReturnType<typeof node>[]) => ({ blockedBy: { nodes, totalCount: nodes.length } });
-
-// --- the blockers of a row ---
 
 test("#3544: only an OPEN blocker counts; a node with no state is open, and an edge list that cannot be trusted whole is null, never 'no blockers'", () => {
   assert.deepEqual(openBlockersOf(edges(node(3509, "OPEN"), node(3414, "CLOSED"))), [3509], "#3422's real edge list: #3509 OPEN, #3414 CLOSED");
@@ -38,8 +37,6 @@ test("#3544: a row's blocked-by edges are read in the repository the row lives i
   assert.throws(() => openBlockersOfRow({ repo: REPO, number: 3422, run: recording("<html>").run }));
   assert.equal(openBlockersOfRow({ repo: REPO, number: 3422, run: recording({ blockedBy: { totalCount: 1 } }).run }), null, "an answer with no list is null, which the caller reads as 'could not ask'");
 });
-
-// --- labels and comments ---
 
 test("arm-pr reads a row's labels in the row's own repository (#2995), and a pull request's labels, body, state and author in one read", () => {
   const labels = recording({ labels: [{ name: "session:a" }, { name: "ready" }] });
@@ -70,8 +67,6 @@ test("session labels are added to the pull request one flag each, and a refused 
   assert.deepEqual(edit.asked, [["pr", "edit", "9", "--repo", REPO, "--add-label", "session:a", "--add-label", "session:b"]]);
   assert.throws(() => addLabelsToPull({ repo: REPO, number: "9", labels: ["x"], run: recording(new Error("HTTP 403")).run }), /HTTP 403/);
 });
-
-// --- the state, and the arm ---
 
 test("#1022: a pull request's state is OPEN, MERGED or CLOSED, text only; and MERGED and CLOSED are the states with nothing left to arm", () => {
   const view = recording({ state: "MERGED" });
@@ -164,8 +159,6 @@ function runThenRestoreConsoleError(work: () => void, original: typeof console.e
     console.error = original;
   }
 }
-
-// --- the trunk, the queue seat and the jump ---
 
 test("#2391: the trunk's runs are read a page at a time from `main`, and a page with no list is an empty page", () => {
   const page = recording({ workflow_runs: [{ id: 1 }, { id: 2 }] });

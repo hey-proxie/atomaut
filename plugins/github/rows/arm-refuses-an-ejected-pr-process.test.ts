@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
-/**
- * #3487, AS A REAL PROCESS: THE SWEEP OVER ONE OPEN PULL REQUEST THE MERGE QUEUE EJECTED FOR `failed_checks`, with a stub `gh` answering from its arguments.
- *
- * Moved from `src/packaging/arm-refuses-an-ejected-pr.test.ts` (A11-160, step 5). The sweep's DECISION is core's and its tests run on the fake code host; what a process shows is that
- * the real program reaches `gh` THROUGH THE GITHUB PLUGIN and reads the queue's timeline as the plugin reads it. It is the plugin's end-to-end test.
- *
- * THE FIXTURE IS #3460's REAL TIMELINE: the last ten nodes of its `EJECTION_QUERY` window, as the Open-check on the row read them. The controls change ONE thing each.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -49,7 +42,10 @@ function assertSweepArms(name: string, fixture: unknown) {
   assert.match(out.said, /SWEEP: #3460 /);
 }
 
-/** The real sweep over ONE open PR (#3460), a fake `gh` answering from its arguments; `ejection` is the queue read, or "fail". */
+/**
+ * The real sweep over ONE open PR (#3460), a fake `gh` answering from its arguments; `ejection` is the queue read, or "fail".
+ * The sweep's decision is tested in core on the fake code host; this shows the real program reaches `gh` through the GitHub plugin and reads the queue's timeline as the plugin does.
+ */
 function driveSweep(ejection: unknown | "fail") {
   const dir = mkdtempSync(join(tmpdir(), "arm-refuses-ejected-"));
   try {

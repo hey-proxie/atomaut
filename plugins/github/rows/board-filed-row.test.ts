@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run` that records the argument lists; nothing here spawns `gh` or reaches the network
 /**
  * #5405 (moved here by A11-160, step 9, from `src/ci-failure-class-boards.test.ts`, whose callers run on the fake code host's rows now): THE BOARD WRITE OF A ROW THE GATE FILES IS THE CARD, THEN ITS STATUS, THEN THE LABELS
@@ -15,7 +16,11 @@ const LABELS = ["backlog", "out-of-release"];
 const request = (run: (args: string[]) => string) => ({ repo: TRACKER.repo, number: NEW_ROW, owner: TRACKER.board.owner, projectNumber: TRACKER.board.number, status: "Backlog", labels: LABELS, run });
 
 const isMembership = (args: string[]): boolean => args[0] === "api" && args[1] === "graphql" && args.some((arg) => arg.includes("projectItems"));
-/** The answer GitHub gives for one issue: its one Project item, with no Status, when it is on the board; no items otherwise. */
+/**
+ * The answer GitHub gives for one issue: its one Project item, with no Status, when it is on the board; no items otherwise.
+ * @param state what the board says about the issue
+ * @param state.onBoard whether the card is already on the board
+ */
 const membershipAnswer = ({ onBoard }: { onBoard: boolean }) => JSON.stringify({
   data: { repository: { issue: { projectItems: {
     pageInfo: { hasNextPage: false, endCursor: null },

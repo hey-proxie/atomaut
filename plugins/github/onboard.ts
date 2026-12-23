@@ -1,13 +1,13 @@
-// module: the GitHub plugin's onboard steps, and what `atomaut update` keeps true for it -- the stacking extension is installed for the workers' account, and each App's key is copied into the host's apps folder (A11-160)
-//
-// Moved out of `install/onboard.ts` (`stackLine`, `reviewerIdentity`) and `install/update.ts` (`keepStackExtension`) with their words unchanged. Each step's `summary` (A11-222) is its line in a person's words; the `detail` is the internal sentence, shown under `--verbose` or as the fix. The extension serves stacked pull requests only, so a failure to
-// install it is said with its reason and the command to run by hand, and is never thrown: doctor fails on it until it is there.
 import { isAbsolute, join } from "node:path";
 import type { OnboardStep, PluginDeps, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
 import { accountRunner } from "./gh.ts";
 import { type Account, ensureStackExtension, installCommand, STACK_EXTENSION, type StackExtension, stackRequired, workerAccount } from "./stack-extension.ts";
 
-/** What onboard says of the extension, whatever the install did. */
+/**
+ * What onboard says of the extension, whatever the install did. The extension serves stacked pull requests only, so a failure is said with its reason and the command to run by hand, and is never thrown: doctor fails on it until it is there.
+ * @param stack the extension's state after the install
+ * @param account the workers' account the extension is installed for
+ */
 function line(stack: StackExtension, account: Account): string {
   if (stack.state === "present") return `the ${STACK_EXTENSION} extension is installed (${stack.version}), which a worker links a stacked pull request with`;
   if (stack.state === "installed") return `installed the ${STACK_EXTENSION} extension (${stack.version}), which a worker links a stacked pull request with`;
@@ -20,7 +20,11 @@ type ReviewerApp = Readonly<{ slug: string; appId: number; installationId: numbe
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const expandHome = (path: string, home: string): string => (path === "~" || path.startsWith("~/") ? join(home, path.slice(1)) : path);
 
-/** The reviewer's identity the host file already holds, when its key is readable: nothing more is asked of a host that has it. */
+/**
+ * The reviewer's identity the host file already holds, when its key is readable: nothing more is asked of a host that has it.
+ * @param settings the plugin's settings, which hold the host file's identities
+ * @param deps the `mode` that reads the key's file
+ */
 function heldReviewer(settings: PluginSettings, deps: Pick<PluginDeps, "mode">): Record<string, unknown> | null {
   const current = isObject(settings.identity) && isObject(settings.identity.reviewer) ? settings.identity.reviewer : null;
   return current !== null && typeof current.keyPath === "string" && deps.mode(current.keyPath) !== null ? current : null;
@@ -61,6 +65,9 @@ function readAppKey(deps: Pick<PluginDeps, "readFile">, source: string): string 
   }
 }
 
+/**
+ * Each step's `summary` is its line in a person's words; the `detail` is the internal sentence, shown under `--verbose` or as the fix.
+ */
 export const ONBOARD_STEPS: readonly OnboardStep[] = [{
   name: "gh stack extension",
   explain: `Installs ${STACK_EXTENSION} for the workers' account when it is missing, which a worker links a stacked pull request with. Skipped when the stack setting is false.`,
@@ -73,8 +80,10 @@ export const ONBOARD_STEPS: readonly OnboardStep[] = [{
 }, APP_KEY_STEP];
 
 /**
- * What `atomaut update` keeps true: the extension is present on every run (A11-106), whatever the `stack` setting says, as update always kept it. Said when it was installed, and as an
+ * What `atomaut update` keeps true: the extension is present on every run, whatever the `stack` setting says. Said when it was installed, and as an
  * error when it is missing and could not be installed; a present one says nothing. Never throws.
+ * @param settings the plugin's settings, which hold the `stack` setting and the workers' account
+ * @param deps the functions that run `gh` and read the environment
  */
 export function keep(settings: PluginSettings, deps: PluginDeps): readonly StepResult[] {
   const { stack } = ensured(settings, deps);
@@ -83,7 +92,11 @@ export function keep(settings: PluginSettings, deps: PluginDeps): readonly StepR
   return [];
 }
 
-/** The extension, ensured for the workers' account: what `keep` runs at every update, onboard's step and the stacking row's repair (A11-500). */
+/**
+ * The extension, ensured for the workers' account: what `keep` runs at every update, onboard's step and the stacking row's repair.
+ * @param settings the plugin's settings, which hold the workers' account
+ * @param deps the functions that run `gh` and read the environment
+ */
 export function ensured(settings: PluginSettings, deps: Pick<PluginDeps, "exec" | "env">): { stack: StackExtension; account: Account } {
   const account = workerAccount(settings.gh, deps.env);
   return { stack: ensureStackExtension(accountRunner(deps, account)), account };

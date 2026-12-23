@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `readPullFeedback` is handed fixture snapshots; nothing here spawns `gh` or needs a token.
-// Contract 4.1: a review a CI workflow posts as a conversation comment is named at the head it reviewed, from the same query as the rest of the feedback, and is never an approval.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
@@ -16,7 +16,14 @@ const ms = (minute: number) => Date.parse(at(minute));
 
 type Comment = { createdAt: string; lastEditedAt?: string | null; body: string; url?: string; author: { login: string } };
 
-/** A pull request at {@link HEAD}, committed at `committed` (the commit is another when `commitOid` says so), with these conversation comments and force-pushes. */
+/**
+ * A pull request at {@link HEAD}, committed at `committed` (the commit is another when `commitOid` says so), with these conversation comments and force-pushes.
+ * @param options the pull request's parts, each optional
+ * @param options.comments the conversation comments
+ * @param options.committed the minute the head commit was committed
+ * @param options.commitOid the commit the commits connection names
+ * @param options.forcePushes the force-pushes to the head, each with its minute and its commit
+ */
 const pullWith = ({ comments = [] as Comment[], committed = 10, commitOid = HEAD, forcePushes = [] as { minute: number; oid: string }[] } = {}) => ({
   state: "OPEN", headRefOid: HEAD, mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED", baseRefName: "main", reviewDecision: "REVIEW_REQUIRED", body: "",
   files: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } }, reviews: { nodes: [] }, comments: { nodes: comments }, reviewThreads: { nodes: [] },

@@ -17,6 +17,9 @@ import { HOUR_MS, MAX_ROW_ORDERS_PER_TICK, NOT_PICKABLE, PARKED_LABEL, PROMOTION
  * BACK UP" to a holder whose row names a person or the schedule as the one thing it waits on: #2623
  * (`needs:chairman` from 2026-09-28T16:06:31Z) was asked 19+ times in a day, and the prompt's own remedies never
  * mention the label. Skipped here rather than taught to `waitingOn`, which every reader would then inherit.
+ * @param row the claimed row
+ * @param today today's date, as `YYYY-MM-DD`
+ * @param nowMs the clock, in epoch milliseconds
  */
 export function holderWaitingOn(row: any, today: string, nowMs: number) {
   const labels = labelsOf(row);
@@ -39,6 +42,13 @@ const isoOf = (ms: number): string => new Date(ms).toISOString();
 
 /**
  * `blockerClearedReading`'s drop for ONE row about to be ordered, with the lines to print. `claimFacts` undefined is a caller that did not ask: no drop, no line.
+ * @param input the row being ordered, with what it waits on and the reads made for it
+ * @param input.row the claimed row
+ * @param input.cleared the numbers of its declared blockers
+ * @param input.causeKey the order's key
+ * @param input.closings when each blocker closed, or `null` when the read was refused
+ * @param input.claimFacts the claim-stall tick's read of the row, or `null` when it was refused
+ * @param input.nowMs the clock, in epoch milliseconds
  */
 export function staleClearing({ row, cleared, causeKey, closings, claimFacts, nowMs }: {
         row: any; cleared: number[]; causeKey: string; closings: Closings | null; nowMs: number;
@@ -65,6 +75,8 @@ export function staleClearing({ row, cleared, causeKey, closings, claimFacts, no
  * The time the drop compares the claim against: the newest of the listed closings and, when a cleared blocker is ABSENT from the list, `closedNoLaterThan` (#3706).
  * `boundedBy` is that bound only when it decided the answer, so the log names it exactly when it was relied on. SOUND IN BOTH DIRECTIONS: the result is `>=` every blocker's
  * real closing, so a claim at or after it came after all of them, and a bound smaller than a listed closing changes nothing.
+ * @param cleared the numbers of the row's declared blockers
+ * @param closings when each listed blocker closed, with the listing's bound
  */
 function newestClosing(cleared: number[], closings: Closings): { at: number; boundedBy: { blocker: number; at: number; } | null; } {
   const listed = cleared.filter((n) => closings.has(n)).map((n) => (closings.get(n) as number));
@@ -79,6 +91,11 @@ function newestClosing(cleared: number[], closings: Closings): { at: number; bou
  * The read that was REFUSED, as a phrase, or `null` when every read the drop needs was made. FAILING TOWARD TELLING THE HOLDER: a refusal drops nothing, because
  * an order that should not have gone costs a wake and a drop that should not have happened strands a row (this function's own header).
  * A blocker ABSENT from a map that was read is a refusal only when the map carries no `closedNoLaterThan` (#3706): with one, the absent blocker is bounded, not unread.
+ * @param input the row and the reads it needs
+ * @param input.row the claimed row
+ * @param input.cleared the numbers of its declared blockers
+ * @param input.closings when each blocker closed, or `null` when the read was refused
+ * @param input.claimFacts the claim-stall tick's read, or `null` when it read no claim
  */
 function refusedRead({ row, cleared, closings, claimFacts }: { row: any; cleared: number[]; closings: Closings | null; claimFacts: import("../../work-gate/claim-stall-tick.ts").ClaimFactsOfTick | null; }): string | null {
   if (claimFacts === null) return "the claim-stall tick read no claim";
@@ -96,6 +113,9 @@ function refusedRead({ row, cleared, closings, claimFacts }: { row: any; cleared
  * In the order asked: (1) the claim post-dates the clearing, which the claim itself refused to be made before; (2) a pull request of the claim's own
  * (`ownsPr`, in ANY tracked repository) is open and not held (#2493: a held PR is a declared wait, whose owner must hear the last edge close) or merged since the
  * claim; (3) the holder commented, committed or pushed AFTER the clearing. A holder who claimed before and has done none of that (#1908) is not here.
+ * @param moves the holder's claim and what it did since, as the claim-stall tick read it
+ * @param clearedAtMs when the last blocker closed, in epoch milliseconds
+ * @param nowMs the clock, in epoch milliseconds
  */
 function whyNotNeeded(moves: import("../../work-gate/claim-stall-tick.ts").ClaimMoves, clearedAtMs: number, nowMs: number): { reason: BlockerClearedDropReason; at: number; } | null {
   if (moves.claimedAt >= clearedAtMs) return { reason: "claimed-after-clearing", at: moves.claimedAt };
@@ -162,10 +182,9 @@ export type Closings = Map<number, number> & { closedNoLaterThan?: number };
 /**
  * When each row of the listing closed, or `null` when the read is refused.
  *
- * THE LISTING IS THE 100 MOST RECENTLY UPDATED CLOSED ROWS, NOT THE 100 MOST RECENTLY CLOSED (#3706). `gh issue list` orders by CREATION, so a plain
- * `--state closed --limit 100` leaves out an old row that closed today (measured 2026-10-06: 15 rows closed after the oldest listed closing were absent, #3534 among them), and
- * the older text of this header, "about two days of merges", described a list that was never read. `--search sort:updated-desc` is the order that bounds an absent row: `closedAt <= updatedAt`,
- * so a row absent from a list sorted by `updatedAt` has an `updatedAt` no later than the oldest listed one and CLOSED no later than it -- `closedNoLaterThan`, see `Closings`.
+ * THE LISTING IS THE 100 MOST RECENTLY UPDATED CLOSED ROWS, NOT THE 100 MOST RECENTLY CLOSED. It reads the connection ordered by update time, newest first, and not `gh issue list`,
+ * whose creation order leaves out an old row that closed today. That order is what bounds an absent row: `closedAt <= updatedAt`, so a row absent from the list CLOSED no later than the
+ * oldest `updatedAt` listed -- `closedNoLaterThan`, see `Closings`.
  *
  * ONE CALL FOR EVERY BLOCKER, NOT ONE PER ROW: `gh`'s `blockedBy` nodes carry `number` and `state` and no
  * closing time, and a per-blocker `issue view` would make the tick's cost a function of how many rows are
@@ -176,10 +195,10 @@ export type Closings = Map<number, number> & { closedNoLaterThan?: number };
  * gate asks at the unstaged key, which is the pre-#2286 behaviour. The alternative -- reading a refused
  * call as "everything closed long ago" -- would silence a FRESH clearing behind the 72-hour grid, the
  * exact stranding #2139 was written to end.
+ * @param run the runner for the `gh` reads, `defaultRun` unless a test passes one
  */
 export function readRecentlyClosed(run: (args: string[]) => string = defaultRun): Closings | null {
   try {
-    // #5050: `--search sort:updated-desc` was a SEARCH. The connection orders by the same field, newest update first, which `oldestUpdatedWhenOrdered` reads.
     const parsed = rows().recentlyClosedRowsOf({ limit: RECENTLY_CLOSED_LIMIT, run });
     if (parsed === null) return null;
     const closings: Closings = new Map();
@@ -199,6 +218,7 @@ export function readRecentlyClosed(run: (args: string[]) => string = defaultRun)
  * `closedNoLaterThan` of a listing, or `undefined` when the listing cannot prove one: a row without a readable `updatedAt`, or an order that is not `updatedAt` descending.
  * THE ORDER IS CHECKED, NOT TRUSTED: `gh` silently ignores a sort key it does not know (`sort:closed-desc` returns the creation order, measured 2026-10-06), and the oldest
  * `updatedAt` of a list sorted by anything else bounds nothing.
+ * @param listed the rows as the connection listed them
  */
 function oldestUpdatedWhenOrdered(listed: any[]): number | undefined {
   const updated = listed.map((r) => Date.parse(r?.updatedAt));
@@ -256,6 +276,11 @@ function oldestUpdatedWhenOrdered(listed: any[]): number | undefined {
  * unavailable, as before. It is NOT in `causeKey`: a moving `main` must not turn one clearing into a new question.
  *
  * @param rows every open row
+ * @param today today's date, as `YYYY-MM-DD`
+ * @param options what the tick read for the ask
+ * @param options.closings when each blocker closed, or `null` when the read was refused or not asked
+ * @param options.now the clock, in epoch milliseconds
+ * @param options.head the `origin/main` commit the gate read this tick, or `null`
  */
 export function unclaimedBlockerClearedOrders(rows: any[], today: string = todayIso(), { closings = null, now = Date.now(), head = null }: { closings?: Map<number, number> | null; now?: number; head?: string | null; } = {}): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -274,6 +299,9 @@ export function unclaimedBlockerClearedOrders(rows: any[], today: string = today
  * The backoff window a clearing is in, shared by `blockerClearedOrders` and `unclaimedBlockerClearedOrders`
  * (#2741) so the "no `closings`, no backoff" fallback is written once rather than as two ternaries that
  * could drift. `null` `closings` (not asked or refused) is the unstaged first ask, forever.
+ * @param cleared the numbers of the row's declared blockers
+ * @param nowMs the clock, in epoch milliseconds
+ * @param closings when each blocker closed, or `null` when the read was refused or not asked
  */
 export function clearingAskWindow(cleared: number[], nowMs: number, closings: Map<number, number> | null): { suffix: string; } | null {
   return closings ? promotionAskWindow(nowMs - clearedAt(cleared, closings)) : { suffix: "" };
@@ -311,6 +339,12 @@ function clearedAt(cleared: number[], closings: Map<number, number>) {
  * `nowMs` IS THE CLOCK THE HOUR-FORM `Not-before:` IS READ AGAINST (#2812). `today` only decides the date form, so a
  * caller that injected `now` and not this left the hour to the real clock: a fixture naming 2026-09-30T00:00:00Z as
  * the future went red on main when the wall clock passed it.
+ * A `needs:chairman` row is skipped: the label names a person and clears when removed, so a promotion order for it would offer work whose first step is impossible.
+ * A `parked` row is skipped: `ceo` schedules it when its prerequisite phase is done, so a cleared blocker is not the event that promotes it.
+ * Passing `waitingOn` is what proves every blocker is closed, and it covers the `Not-before:` and `answer:` waits too, which is why `declaredBlockers` does not re-ask.
+ * @param rows the open rows
+ * @param today today's date, as `YYYY-MM-DD`
+ * @param nowMs the clock, in epoch milliseconds
  */
 export function unclaimedClearings(rows: any[], today: string = todayIso(), nowMs: number = Date.now()): { row: any; cleared: number[]; }[] {
   const found = [];
@@ -318,19 +352,8 @@ export function unclaimedClearings(rows: any[], today: string = todayIso(), nowM
     const labels = labelsOf(row);
     const cleared = declaredBlockers(row);
     if (labels.includes(CLAIM_LABEL) || labels.includes(READY_LABEL) || cleared === null) continue;
-    // `needs:chairman` IS A WAIT AND `waitingOn` DOES NOT READ IT (#2583). The label names a person and
-    // clears when removed, exactly as `blockedWithoutReferent` already rules, so an order to PROMOTE such a
-    // row offers work whose first step is impossible (#2561: its private repository did not exist), and
-    // repeats at every `PROMOTION_ASK_OFFSETS_MS` step. Skipped HERE, in this cause's own population,
-    // rather than taught to `waitingOn`, which every reader of that function would then inherit.
     if (labels.includes(CHAIRMAN_LABEL)) continue;
-    // `parked` IS THE SAME WAIT WITH A DIFFERENT LIFTER (#2653): `ceo` schedules the row when its prerequisite phase
-    // is done, so a cleared blocker is not the event that promotes it. #2568 was ordered 30 minutes after being parked.
     if (labels.includes(PARKED_LABEL)) continue;
-    // THE LINE THAT MAKES `cleared` MEAN CLEARED, and `blockerClearedOrders`' own sentence applies here
-    // unchanged: `waitingOn` reports an OPEN `blockedBy` node before anything else, so passing here is
-    // what proves every number above is closed -- and it covers the `Not-before:` and `answer:` cases in
-    // the same breath, which is why `declaredBlockers` does not re-ask.
     if (waitingOn(row, today, nowMs)) continue;
     found.push({ row, cleared });
   }
@@ -349,14 +372,14 @@ export function unclaimedClearings(rows: any[], today: string = todayIso(), nowM
  * #1561's `blockedBy` cleared at 2026-09-23T08:28:00Z exactly as designed and the row sat another 4h30m behind a hand-set `blocked` label.
  *
  *
+ * `hiding` is re-derived from the row rather than passed in, because a helper that describes a row cannot be handed labels belonging to a different one.
+ * The `Head:` line stands on its own line, because the class reads it with a line-anchored pattern.
  * @param row the row the order is for
  * @param cleared the rows it declared a dependency on, now closed
  * @param [suffix] which re-ask this is -- `""` for the first, `@6h` for the one due six hours on
  * @param [head] the `origin/main` commit the gate read; a `Head: <sha>` line when it is a hex sha, no line otherwise (#1129)
  */
 function promotionOrder(row: any, cleared: number[], suffix: string = "", head: string | null = null) {
-  // RE-DERIVED RATHER THAN PASSED IN: the caller's list is its own, and a helper that reads the row it
-  // is describing cannot be handed labels belonging to a different one.
   const hiding = labelsOf(row).filter((n) => NOT_PICKABLE.includes(n));
   const key = cleared.join(".");
   return {
@@ -382,7 +405,6 @@ function promotionOrder(row: any, cleared: number[], suffix: string = "", head: 
         : "")
       + "THIS IS NOT A SURVEY OF THE BACKLOG. One row, one clearing, already named -- if the answer is "
       + "\"it stays in backlog\", say so in a field and this stops asking."
-      // ON ITS OWN LINE: the class reads it with a line-anchored pattern (`HEAD_PATTERN`).
       + (head !== null && HEAD_SHA.test(head) ? `\nHead: ${head}` : ""),
     causeKey: `product-manager/unclaimed-blocker-cleared/row-${subjectRef(row.repoKey, row.number)}/${key}${suffix}`,
   };

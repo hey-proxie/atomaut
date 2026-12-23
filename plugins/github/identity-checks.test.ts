@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the wrapper is rendered and read from a recorded `readFile`, the minter is a recorded `exec`, and nothing reaches `gh` or the network
-//
-// THE GITHUB PLUGIN'S IDENTITY ROWS FOR DOCTOR (A11-160), moved from `install/doctor.test.ts` (A11-84's divergence and mint cases, with their words) and grown by the two the plan adds: `wrapper roles`, and
-// the rows on a ticket-only host, where they were "not applicable" and a declared App was never asked to mint.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,7 +14,10 @@ const APP = (role: string) => ({ mode: "github-apps", appId: `id-${role}`, keyPa
 const settingsOf = (...roles: string[]) => ({ gh: { workers: "/opt/workers", leads: "/opt/leads" }, identity: Object.fromEntries(roles.map((role) => [role, APP(role)])) });
 const INSTALLED = "/opt/host/bin/gh";
 
-/** The wrapper the plugin renders for the settings, as the file an installer would have written. */
+/**
+ * The wrapper the plugin renders for the settings, as the file an installer would have written.
+ * @param roles the roles the settings route to an App
+ */
 const renderedFor = (...roles: string[]): string => createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "" }), readFile: (path) => readFileSync(path, "utf8"), env: {} })
   .file(inputsOfSettings(settingsOf(...roles), PLACE) as WrapperInputs).expected as string;
 
@@ -95,17 +96,25 @@ test("a template that cannot be rendered is said by its refusal, and is not thro
   assert.deepEqual([rows[0].name, rows[0].ok, rows[0].detail], ["gh wrapper", false, "cannot be checked: gh: `@@noSuchValue@@` is a placeholder no value fills"]);
 });
 
-// ---- A11-172: the identities the review claim uses, each asked whether it can write (or list) a commit status ----
-
 const REVIEW_CLAIM: CodeHostPolicy["claimIdentities"] = [
   { role: "reviewer", access: "write", env: { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: "/home/agent/reviewer/gh" } },
   { role: "scheduler", access: "read", env: { ATOMAUT_GH_ROLE: "scheduler" } },
 ];
 
-/** What an App's installation prints through the minter's `permissions` mode: the permissions it holds, its slug, and its page. */
+/**
+ * What an App's installation prints through the minter's `permissions` mode: the permissions it holds, its slug, and its page.
+ * @param permissions the permissions the installation holds, by name
+ * @param slug the App's slug
+ */
 const grantOf = (permissions: Record<string, string>, slug: string) => ({ status: 0, stdout: JSON.stringify({ permissions, appSlug: slug, htmlUrl: `https://github.com/organizations/a11ign/settings/installations/${slug}` }), stderr: "" });
 
-/** Deps whose minter mints for every role and whose `permissions` mode answers `permissions(role)`; the policy names the review claim's identities unless `claim` says otherwise. */
+/**
+ * Deps whose minter mints for every role and whose `permissions` mode answers `permissions(role)`; the policy names the review claim's identities unless `claim` says otherwise.
+ * @param place the host's place reading
+ * @param installed the text of the installed wrapper, or `null` when none is installed
+ * @param permissions answers the permissions of a role's installation
+ * @param claim the identities the review claim uses
+ */
 function claimDeps(place: HostPlaceReading, installed: string | null, permissions: (role: string) => { status: number | null; stdout: string; stderr: string }, claim: CodeHostPolicy["claimIdentities"] = REVIEW_CLAIM) {
   const ran: string[][] = [];
   const base = deps(place, installed, () => ({ status: 0, stdout: "ghs_token\n", stderr: "" }));
@@ -115,7 +124,12 @@ function claimDeps(place: HostPlaceReading, installed: string | null, permission
   } });
   return { deps: fake, ran };
 }
-/** Deps whose disk holds the template and, at the installed path, `installed` (a file that is not there when `null`); the minter answers `mint`. */
+/**
+ * Deps whose disk holds the template and, at the installed path, `installed` (a file that is not there when `null`); the minter answers `mint`.
+ * @param place the host's place reading
+ * @param installed the text of the installed wrapper, or `null` when there is no file
+ * @param mint answers each minting call for a role
+ */
 function deps(place: HostPlaceReading, installed: string | null, mint: (role: string) => { status: number | null; stdout: string; stderr: string } = () => ({ status: 0, stdout: "ghs_token\n", stderr: "" })): PluginDeps {
   return fakePluginDeps({
     place: async () => place,

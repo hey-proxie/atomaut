@@ -1,8 +1,3 @@
-// module: the GitHub plugin's rows for the claim's clock, the provenance audit, the reachability check, the duplicate-row check and the label strip (A11-160, step 7; moved from `src/claim-stall/`, `src/claims/claim-provenance.ts`,
-// `src/row-reachability.ts`, `src/duplicate-row.ts` and `src/claims/claim-label-strip.ts`)
-//
-// Each operation builds the argument list its caller built and reads GitHub's answer as the caller did, and THROWS when `gh` refuses: what a caller does with a refusal (a `null` clock, "no PR", "refusing to report")
-// stays in core. `run` is the caller's executor where it has one; absent, the code host runs `gh` itself.
 import type { CodeHostRows, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { withOwnRun } from "./with-own-run.ts";
 import type { BranchedPullState, LabelEventRead, PullState, RowFacts } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
@@ -26,7 +21,12 @@ const ROW_EVENTS_JQ = '.[] | select(.event == "labeled" or .event == "unlabeled"
 const REPO_EVENTS_JQ = '.[] | select(.event == "labeled" or .event == "unlabeled")'
   + ' | { number: .issue.number, event: .event, label: .label.name, at: .created_at }';
 
-/** The operations of this group, each running on the `run` its caller hands it, or on `own` (the plugin's `gh`) when it hands none. */
+/**
+ * The operations of this group, each running on the `run` its caller hands it, or on `own` (the plugin's `gh`) when it hands none.
+ * Each operation THROWS when `gh` refuses: what a caller does with a refusal stays in core.
+ *
+ * @param own the plugin's own `gh` runner, used when a caller hands none
+ */
 export function miscRowsOf(own: RowsRun): MiscRows {
   return {
     labelEventsOf: withOwnRun(labelEventsOf, own), removeLabelsFromRow: withOwnRun(removeLabelsFromRow, own), closingTimelineTextOf: withOwnRun(closingTimelineTextOf, own), closedRowListingTextOf: withOwnRun(closedRowListingTextOf, own),
@@ -47,7 +47,16 @@ export function openRestListingOf({ repo, kind, run }: { repo: string; kind: "is
   throw new Error(`the open ${kind} of ${repo} run past ${REST_MAX_PAGES} pages`);
 }
 
-/** Adds the open rows of page `page` of the `kind` listing of `repo`, read by `run`, to `rows`, and says whether it was the last page. THROWS when the page is not a list. */
+/**
+ * Adds the open rows of one page of a listing to `rows`, and says whether it was the last page. THROWS when the page is not a list.
+ *
+ * @param rows the rows collected so far, which this page's rows are added to
+ * @param args the listing and the page to read
+ * @param args.repo the repository as `owner/name`
+ * @param args.kind whether the listing is of issues or of pull requests
+ * @param args.page the page number to read, from 1
+ * @param args.run the runner that calls `gh` and returns its output
+ */
 function collectOpenRestPage(rows: object[], { repo, kind, page, run }: { repo: string; kind: "issues" | "pulls"; page: number; run: RowsRun }): boolean {
   const batch: unknown = JSON.parse(run(["api", `repos/${repo}/${kind}?state=open&per_page=${REST_PAGE_SIZE}&page=${page}`]));
   if (!Array.isArray(batch)) throw new Error(`the open ${kind} of ${repo} did not come back as a list`);
@@ -72,8 +81,15 @@ export function labelEventLogTextOf({ repo, run }: { repo: string; run: RowsRun 
   return run(["api", "--paginate", `repos/${repo}/issues/events?per_page=100`, "--jq", REPO_EVENTS_JQ]);
 }
 
+/**
+ * `stateReason` is asked for, or a NOT_PLANNED row can never be seen.
+ *
+ * @param args the repository and how many closed rows to list
+ * @param args.repo the repository as `owner/name`
+ * @param args.limit the most closed rows to list
+ * @param args.run the runner that calls `gh` and returns its output
+ */
 export function closedRowListingTextOf({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): string {
-  // `stateReason` ASKED FOR, or a NOT_PLANNED row can never be seen (#848): the first version filtered on a field this listing never requested.
   return run(["issue", "list", "--repo", repo, "--state", "closed", "--limit", String(limit), "--json", "number,title,closedAt,stateReason"]);
 }
 
@@ -81,7 +97,12 @@ export function closingTimelineTextOf({ repo, number, run }: { repo: string; num
   return run(["api", "graphql", "-f", `query=${closingTimelineQuery(repo, number)}`]);
 }
 
-/** The GraphQL query that reads the closing events of row `number`, last 30, with the pull request behind each. */
+/**
+ * The GraphQL query that reads the closing events of row `number`, last 30, with the pull request behind each.
+ *
+ * @param repo the repository as `owner/name`
+ * @param number the row whose closing events are read
+ */
 function closingTimelineQuery(repo: string, number: number): string {
   const [owner, name] = repo.split("/");
   return `query{repository(owner:"${owner}",name:"${name}"){issue(number:${number}){`

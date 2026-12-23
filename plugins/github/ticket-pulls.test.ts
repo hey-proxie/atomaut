@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a stub that answers from a table and records each call: no network
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +7,11 @@ import { GhFailure, type Gh } from "./gh.ts";
 
 const control = { name: "control", nameWithOwner: "a11ign/control" };
 const agentOrg = { name: "agent-org", nameWithOwner: "a11ign/agent-org" };
-/** The shape `gh search prs --json url,repository,state,body,title` prints. */
+/**
+ * The shape `gh search prs --json url,repository,state,body,title` prints.
+ * @param number the pull request's number in its repository
+ * @param over the fields that replace the defaults
+ */
 const pull = (number: number, over: Record<string, unknown> = {}) => ({ url: `https://github.com/a11ign/control/pull/${number}`, repository: control, state: "open", title: "fix: a thing", body: "Refs A11-240", ...over });
 
 const answering = (answer: unknown): Gh => () => JSON.stringify(answer);

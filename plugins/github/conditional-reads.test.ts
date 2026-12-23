@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a stub that answers a GET with the headers `gh api -i` prints, and a 304 as `gh` does: a non-zero exit that printed the status
-// A11-365: a REST read that is repeated is sent with the ETag it was last given, and costs nothing while it is unchanged
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { conditionalReads, parseReply } from "./conditional-reads.ts";
@@ -9,7 +9,10 @@ const PATH = "repos/a/b/actions/runs?branch=x&per_page=100&page=1";
 
 const reply = (status: string, headers: string[], body: string) => `HTTP/2.0 ${status}\r\n${headers.join("\r\n")}\r\n\r\n${body}`;
 
-/** A GitHub that holds `body` under `etag`, answers a request carrying that ETag with a 304 as `gh` does (exit 1, the status on stdout), and records each call. */
+/**
+ * A GitHub that holds `body` under `etag`, answers a request carrying that ETag with a 304 as `gh` does (exit 1, the status on stdout), and records each call.
+ * @param initial the etag and the body the GitHub starts with
+ */
 function github(initial = { etag: "\"v1\"", body: "{\"runs\":1}" }) {
   const calls: string[][] = [];
   const state = { ...initial };

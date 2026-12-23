@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table, routed by endpoint: no GitHub CLI runs
-/**
- * A11-160 (step 6): WHICH CHECKS CAN BLOCK A MERGE ON `main`, as the code host reads them. Moved from `src/packaging/work-gate.test.ts` (#2106, #2331, #5020), whose `requiredCheckNames` cases drove this reader through a stubbed
- * `gh`: the reader is the plugin's now, so what it asks (the rulesets, then `branches/main`, never the admin-only protection endpoint), how it unions and dedupes, and what its report names are asserted here. What the gate
- * does with the answer (a line on its log, falling back to every check) is core's and is tested there on the fake code host.
- *
- * The fake routes by ENDPOINT, as GitHub does, so a reader that asks only one of the two is told the other's answer is absent -- a mock returning one body for every call would pass a reader that never looked at the rules.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
@@ -14,12 +8,20 @@ import { createRows } from "./index.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 
-/** `branches/main` as GitHub answers it (the part the gate reads); `contexts: null` is protection with no list. */
+/**
+ * `branches/main` as GitHub answers it (the part the gate reads); `contexts: null` is protection with no list.
+ *
+ * @param contexts the required check names, or `null` when the branch is protected with no list
+ */
 const BRANCH_ANSWER = (contexts: string[] | null) =>
   JSON.stringify({ name: "main", protected: true,
     protection: { enabled: true, required_status_checks: contexts === null ? {} : { contexts } } });
 
-/** The rulesets' answer: other rule types around one `required_status_checks` rule per list. */
+/**
+ * The rulesets' answer: other rule types around one `required_status_checks` rule per list.
+ *
+ * @param checkRulesets one list of required check names per ruleset
+ */
 const rulesAnswer = (...checkRulesets: string[][]) => JSON.stringify([
   { type: "deletion", ruleset_id: 1 },
   { type: "pull_request", parameters: { required_approving_review_count: 1 }, ruleset_id: 1 },
@@ -37,7 +39,11 @@ const routedGh = (answers: { rules?: string | Error; branch?: string | Error }) 
   return answer;
 };
 
-/** The reader over a routed `gh`, and the calls it made. */
+/**
+ * The reader over a routed `gh`, and the calls it made.
+ *
+ * @param run the routed `gh` that answers each call
+ */
 const read = (run: (args: string[]) => string) => {
   const calls: string[][] = [];
   const result = rows().readRequiredContexts({ run: (args) => { calls.push(args); return run(args); } });
@@ -45,7 +51,6 @@ const read = (run: (args: string[]) => string) => {
 };
 
 test("#5020: several required_status_checks rules are UNIONED, deduplicated, and other rule types are ignored", () => {
-  // A rule of ANOTHER type that happens to carry a `required_status_checks` list is not a required check.
   const other = { type: "workflows", ruleset_id: 9, parameters: { required_status_checks: [{ context: "not-required" }] } };
   const rules = JSON.stringify([...JSON.parse(rulesAnswer(["gate", "verify"], ["gate", "lint"])), other]);
   const { result } = read(routedGh({ rules, branch: CLASSIC_GONE }));
@@ -98,7 +103,6 @@ test("#2331: the required checks are read through `branches/main` and never the 
 });
 
 test("POSITIVE CONTROL #2331: a protected branch with no list is the 'cannot read' outcome, quoting whether `main` is protected; a refusal says nothing about protection (#2022)", () => {
-  // Without this, the test above is satisfied by any function that returns ["gate"].
   const noList = read(routedGh({ rules: "[]", branch: BRANCH_ANSWER(null) }));
   assert.equal(noList.result.contexts, null, "protected, but nothing to read: fail open, never a default");
   assert.match(noList.result.diagnosis ?? "", /no usable list of contexts/);

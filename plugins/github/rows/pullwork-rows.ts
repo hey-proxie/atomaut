@@ -1,7 +1,4 @@
-// module: the GitHub plugin's rows for the pullwork section of the contract (A11-160, step 9; moved from the callers named in each operation's comment)
-//
-// Each operation builds the argument list its caller built and reads GitHub's answer as the caller did, and THROWS when `gh` refuses: what a caller does with a refusal stays in core. Every operation takes the `run`
-// its caller made with the policy it wants (`runnerWith`: the bound, the buffer, the directory, the guard); the argument builders take none.
+/** Each operation THROWS when `gh` refuses: what a caller does with a refusal stays in core. */
 import type { CodeHostRows, RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { RowsPullwork } from "../../../src/plugins/contracts/code-host-rows-pullwork.ts";
 import { closeCheckoutPull, commentOnCheckoutPull, openPullNumberOfBranch, openPullsForSweep, pullHeadRefsPageOf, pullsListedForStop } from "./branch-sweep-calls.ts";

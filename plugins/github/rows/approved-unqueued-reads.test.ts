@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
-/**
- * A11-160 (step 9, part B): THE ARGUMENTS AND READINGS OF THE DAILY APPROVED-UNQUEUED READING'S OPERATIONS (agent-org#893), which `src/approved-unqueued.test.ts` used to assert by answering a fake `gh` and are the plugin's
- * now (that test runs on the fake code host's rows). Each case copies the argument list from the base code, so a changed command fails, and feeds the REAL operation the shape GitHub answers.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "./approved-unqueued-reads.ts";
@@ -27,7 +24,6 @@ test("the day's comment is posted with `issue comment` on the row of the reposit
   const edit = recording("{}");
   editComment({ repo: "o/home", id: 5, body: "the day, edited", run: edit.run });
   assert.deepEqual(edit.asked, [["api", "-X", "PATCH", "repos/o/home/issues/comments/5", "-f", "body=the day, edited"]]);
-  // The same PATCH is the tick's standing heartbeat comment (`work-tick.ts`) and a tracker comment's replacement (`tracker-comment.ts`): one operation, so one argument list.
   const heartbeat = recording("");
   editComment({ repo: "a11ign/a11ign", id: 6026375754, body: "<!-- gate-heartbeat -->\n1 x\n", run: heartbeat.run });
   assert.deepEqual(heartbeat.asked, [["api", "-X", "PATCH", "repos/a11ign/a11ign/issues/comments/6026375754", "-f", "body=<!-- gate-heartbeat -->\n1 x\n"]]);

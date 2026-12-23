@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the probe is handed a stub runner that records the argument list; nothing here spawns `gh` or reaches the network
 /**
  * A11-160 (step 9): THE TICK SNAPSHOT'S CONDITIONAL PROBE AND HOW GITHUB'S `-i` BLOCK IS READ (moved from `src/packaging/tick-snapshot.test.ts` and `src/event-drift.test.ts`). The tick DECIDES what a status and a tag mean (a 304 is
@@ -14,7 +15,11 @@ const ISSUES = "repos/a11ign/agent-org/issues?state=all&sort=updated&direction=d
 const ok = (tag: string, body = "[]"): string => `HTTP/2.0 200 OK\r\nEtag: W/"${tag}"\r\nX-Ratelimit-Resource: core\r\n\r\n${body}`;
 const notModified = `HTTP/2.0 304 Not Modified\r\nEtag: "x"\r\n\r\n`;
 
-/** An answering `run` that records the arguments it was given and answers `stdout`. */
+/**
+ * An answering `run` that records the arguments it was given and answers `stdout`.
+ * @param stdout the text the run answers with
+ * @param status the exit status the run answers with, or null for none
+ */
 function answering(stdout: string, status: number | null = 0) {
   const called: (readonly string[])[] = [];
   const run: AnsweringRun = (args) => { called.push(args); return { status, stdout, stderr: "" }; };

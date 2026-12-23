@@ -1,24 +1,3 @@
-// module: the route-outcome pass -- what a closed, routed row came of, written to the decision log on the HOST (a11ign/agent-org#752)
-//
-// WHY THIS IS THE GATE'S AND NOT THE CLOSE SCRIPT'S (agent-org#687, a11ign#4756): `close-rows-for-merged-pr.ts` runs on a GitHub runner whose filesystem has no decision log, and the push
-// path's own close loop never called `recordClosedRow`. Measured on the host 2026-10-10: 417 outcome lines, 0 `merged-first-pass|not-first-pass`. The gate runs on the host that
-// owns the log, so the pass is asked once per tick from there; `route-outcome.ts` owns the vocabulary and the once-per-row rule, and this file only finds the rows and their facts.
-//
-// A ROW IS OWED AN OUTCOME when the log routed it and holds no outcome of the vocabulary for it. That is read from the log each tick, so the pass keeps no cursor of its own: a row that has
-// not closed stays owed and costs one entry in a list, and a second tick finds nothing owed and asks GitHub nothing at all (the empty case is the common one).
-//
-// THE PULL REQUEST'S FACTS ARE THE TRACE STORE'S, NOT A `gh pr view` PER ROW (the row's Change 1 named `gh pr view --json reviews,mergedAt`; this departs from it, and says why). A new file
-// outside `src/ticket-port/` may not gain a `gh` call (`gh-call-ratchet.test.ts`, agent-org#826: "go through the ticket port or the code-host port, and do not raise the baseline"), and
-// the code-host port has no adapter yet. The store already holds each pull request's `reviewed` and `merged` events, and `pullOutcome` (`haiku-tier-report.ts`) is the ONE definition of
-// first pass the stop rule and `route-guard.ts` read: the facts of a row here are the facts those two read. It also spends no GraphQL, which `gh pr view` does (`rules/gh-api-budget.md`).
-//
-// A STORE THAT LAGS IS NOT A PULL REQUEST THAT DID NOT MERGE. The store's GitHub events are ingested on a timer, minutes behind the merge that closed the row, so "no `merged` event"
-// cannot be read as "not merged" on the tick the row closes: that would write `closed-without-merge` once, for ever, for a row that merged. A closing pull request is decided only by its
-// own events: a `merged` event is a merge, a `closed` event with no `merged` is a close without one, and neither is HELD (the row stays owed, nothing is written, nothing is said: a pull
-// request still open is not a fault). A row with no closing pull request at all is `closed-without-merge`, the report's own reading of `pr: null`.
-//
-// A READ THAT FAILS WRITES NOTHING AND SAYS SO, and the row stays owed, so the next tick asks again. A guess is never written: the log is tuned from, and a wrong line is worse than none.
-// A closed-rows read that was refused, a closing pull request whose repository could not be read (`unresolved`) and a trace store that could not be read are each such a read.
 import { closeSync, existsSync, openSync, readFileSync, readSync } from "node:fs";
 import { decisionLogPathFrom, decisionSwitchesPath, readSwitches } from "../decision-provider.ts";
 import { ESCALATION_USE } from "../engineer-escalation.ts";
@@ -72,6 +51,8 @@ const NEWLINE = 10;
  * THE LIVE PASS, for the gate's tick: the host's own log and switches, the closed rows through the report's own reader, and the trace store read at most once and only when a row closed lately
  * is owed an outcome. It is the ONE call the gate makes (beside `stripClosedClaims`, #3883), behind that pass's own complete-listing condition. Never throws: a tick that failed here
  * would hold every other order.
+ * It runs here and not in the close script, because that script runs on a GitHub runner whose filesystem has no decision log, and the push path's own close loop never records a closed row.
+ * The switches are read once above, so an off trunk costs no read.
  * @param seams the gate's own seams: the listing condition, `gh`, the switches reader and the outside trunk's call
  * @param seams.listed the pass's own complete-listing condition
  * @param seams.gh `gh` as the gate holds it, for the closed rows' one list
@@ -82,7 +63,7 @@ export function recordRouteOutcomesOnHost({ listed, gh, readSwitchesOf = () => r
   try {
     const say = printDiagnostic;
     const switches = readSwitchesOf();
-    outside(switches); // agent-org#1576: the project's trunk jobs from this side, behind `outside.trunk` (off: nothing runs). The switches are the ones read above, so off costs no read.
+    outside(switches);
     return routeOutcomePass({ listed, closedRows: (from, to) => readClosedRows(from, to, gh),
       events: (prefixes) => {
         try {
@@ -147,6 +128,13 @@ function takeLines({ rest, take }: { rest: Buffer; take: (line: Buffer) => void;
  *
  * `escalated` is the log's own `model-escalation` line for the row (`wake.ts` writes it when it restarts a Haiku start on Sonnet); the merge and the rejections are the store's, and
  * so are the compactions (`measuresOf`, the figure the window report reads).
+ * The owed rows are read from the log each tick, so the pass keeps no cursor of its own; a row not yet closed stays owed at the cost of one list entry.
+ * A read that fails writes nothing and says so, and the row stays owed, because the log is tuned from and a wrong line is worse than none.
+ * @param input the pass's inputs: the listing condition, the log's record, and the closed rows and store reads
+ * @param input.listed whether the closed-row listing is complete
+ * @param input.record the decision log's path, clock and switches
+ * @param input.closedRows the rows closed in a span, each with its closing pull request
+ * @param input.events the trace store's events for the given id prefixes, or `null` when unread
  */
 export function routeOutcomePass({ listed, record, closedRows, events }: RouteOutcomePassInput): RouteOutcomePassResult {
   const nothing: RouteOutcomePassResult = { written: [], owed: 0 };
@@ -239,7 +227,11 @@ function writeOneRowOutcome(row: ClosedRow, { store, escalated, record }: { stor
   return null;
 }
 
-/** The log's lines as values; a line that is not JSON (a half-written tail) is skipped, as `route-outcome.ts` skips it. `null` when the log could not be read. */
+/**
+ * The log's lines as values; a line that is not JSON (a half-written tail) is skipped, as `route-outcome.ts` skips it. `null` when the log could not be read.
+ * @param logPath the decision log's path
+ * @param say where a read that fails is reported
+ */
 function logLines(logPath: string, say: (line: string) => void): unknown[] | null {
   try {
     return readFileSync(logPath, "utf8").split("\n").filter((line) => line !== "").flatMap((line) => {
@@ -255,7 +247,16 @@ function logLines(logPath: string, say: (line: string) => void): unknown[] | nul
   }
 }
 
-/** What the store says of a closing pull request: a merge with its rejections, a close with no merge, or nothing it can be decided from (not reached yet, or still open). */
+/**
+ * What the store says of a closing pull request: a merge with its rejections, a close with no merge, or nothing it can be decided from (not reached yet, or still open).
+ * It reads the trace store, not one `gh pr view` per row: a new file outside `src/ticket-port/` may not gain a `gh` call, and the store already holds each pull request's `reviewed` and `merged` events.
+ * Its facts are the ones `pullOutcome` reads, the one definition of first pass that the stop rule and `route-guard.ts` also read.
+ * A store that lags is not a pull request that did not merge, so a pull request the store has not decided is held, not written as closed without a merge.
+ * @param events the trace store's events
+ * @param pr the closing pull request, by repository and number
+ * @param pr.repo the repository the pull request is in
+ * @param pr.number the pull request's number
+ */
 function pullReading(events: readonly TraceEvent[], pr: { repo: string; number: number }): PullReading {
   const prefix = `gh:${pr.repo}#${pr.number}:`;
   const own = events.filter((event) => event.source === "github" && event.id.startsWith(prefix));

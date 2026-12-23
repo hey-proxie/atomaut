@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 8): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE CHAIRMAN'S WATCH AND ANSWERS ASK (`messaging-rows.ts`), which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now
@@ -31,6 +32,9 @@ type FixtureRow = { state: string; labels: string[]; comments: { body: string; c
 /**
  * A fixture `gh api`: records every argv and serves REST shaped like GitHub's (lowercase state, `created_at`, `author_association`), applying the writes to `rows`. `--paginate` is the platform's, so the fixture answers it
  * with every comment, as `gh` does after following the pages.
+ * @param rows the fixture's rows, by issue number, which the writes change
+ * @param options the failures the fixture can be given
+ * @param options.fail the error to throw for an argv, or null to run it
  */
 function fixtureGh(rows: Map<number, FixtureRow>, { fail = () => null }: { fail?: (argv: readonly string[]) => Error | null } = {}) {
   const calls: (readonly string[])[] = [];
@@ -229,10 +233,12 @@ test("the reply command's allowlist admits every argument list the readers of th
   ]);
 });
 
-// ---- the connection reads of the watch (`readRowsSinceAsync`), moved from `src/messaging/sources/requests.test.ts` (A11-160, step 8)
-
 const SINCE = Date.parse("2026-10-01T07:00:00Z");
-/** A `run` that answers every page of a rows-since read with `sinceAnswer` over `rows` (the connection's own paging), and keeps each argv. */
+/**
+ * A `run` that answers every page of a rows-since read with `sinceAnswer` over `rows` (the connection's own paging), and keeps each argv.
+ * @param commands the list each argv is kept in
+ * @param rows the rows the connection holds
+ */
 const pagesOf = (commands: string[][], rows: readonly any[] = []) => async (argv: readonly string[]): Promise<string> => {
   commands.push([...argv]);
   return sinceAnswer(argv, rows);

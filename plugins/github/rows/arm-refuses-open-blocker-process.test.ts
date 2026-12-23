@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
 /**
  * #3544, AS A REAL PROCESS: THE SWEEP OVER ONE OPEN PULL REQUEST WHOSE CLOSING ROW HAS AN OPEN `blocked-by` EDGE, with a stub `gh` answering from its arguments.
@@ -40,7 +41,13 @@ function assertEdgeListUnreadable(rows: Record<number, unknown | "fail">) {
   assert.equal(out.status, 1, "the sweep's existing `could not arm` code: inconclusive, never fine");
 }
 
-/** The real sweep over ONE open PR (#3507), a fake `gh` answering from its arguments. `rows` is the edge list per row, or "fail". */
+/**
+ * The real sweep over ONE open PR (#3507), a fake `gh` answering from its arguments. `rows` is the edge list per row, or "fail".
+ * @param args the rows, the PR's body and the comment already on the PR
+ * @param args.rows the edge list of each row, by row number, or "fail"
+ * @param args.body the PR's body
+ * @param args.existingComment a comment already on the PR, or empty
+ */
 function driveSweep({ rows, body = BODY, existingComment = "" }: { rows: Record<number, unknown | "fail">; body?: string; existingComment?: string }) {
   const dir = mkdtempSync(join(tmpdir(), "arm-refuses-blocker-"));
   try {

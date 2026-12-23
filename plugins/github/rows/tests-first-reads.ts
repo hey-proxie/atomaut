@@ -1,14 +1,19 @@
-// a11ign#5109: what the merge guard's Tests-first rule reads off a pull request and the rows it closes -- the test files the rows name, the files of the
-// PR's first commit, what changed since, and who approved a change to them -- through an injected `run` (`gh`, as the caller hands it in). Like
-// `approval-reads.ts`, this file names no `gh` and spawns nothing: `index.test.ts` holds this folder to that, and the spawn stays with the
-// guard, which owns the runner. A read the runner refuses THROWS, and the caller turns that into "could not ask".
-
 import type { RowsRun as Run, TestsFirstFacts } from "../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE FACTS for PR `number` of `repo` closing `rows` (each read in its own repository), or `undefined` when no row names a test file -- never an
  * empty `paths`. `pathsOf` is how a row body names its tests and `isApproval` is how a review body carries the line: both are the guard's, handed
  * in so this file imports nothing. Throws when a read is refused or an answer does not parse.
+ * The spawn stays with the guard, which owns the runner, so this file names no `gh`.
+ * @param facts what the rule reads: the pull request, the rows it closes and the guard's two readers
+ * @param facts.repo the repository the pull request is in
+ * @param facts.number the pull request's number
+ * @param facts.head the commit the pull request is at
+ * @param facts.author who opened the pull request, or null
+ * @param facts.rows the rows the pull request closes, each in its own repository
+ * @param facts.pathsOf how a row body names its test files
+ * @param facts.isApproval how a review body carries the approval line
+ * @param run the injected runner that executes `gh`
  */
 export function testsFirstReadsOf({ repo, number, head, author, rows, pathsOf, isApproval }: {
   repo: string; number: number; head: string; author: string | null; rows: { repo: string; number: number; }[];
@@ -29,13 +34,30 @@ function jsonArrays(output: string): string[] {
   return output.split("\n").filter(Boolean).flatMap((line) => JSON.parse(line) as string[]);
 }
 
-/** Files that differ between `base` and `head`, one array per page of the compare. */
+/**
+ * Files that differ between `base` and `head`, one array per page of the compare.
+ * @param range the two commits compared
+ * @param range.repo the repository both commits are in
+ * @param range.base the commit the compare starts from
+ * @param range.head the commit the compare ends at
+ * @param range.run the injected runner that executes `gh`
+ */
 function filesBetween({ repo, base, head, run }: { repo: string; base: string; head: string; run: Run; }): string[] {
   if (base === head) return [];
   return jsonArrays(run(["api", `repos/${repo}/compare/${base}...${head}`, "--paginate", "--jq", "[.files[]?.filename]"]));
 }
 
-/** Who approved WITH the line, not being the author, and with nothing named moved since -- what they read is what will merge. */
+/**
+ * Who approved WITH the line, not being the author, and with nothing named moved since -- what they read is what will merge.
+ * @param pull the pull request whose approvers are read
+ * @param pull.repo the repository the pull request is in
+ * @param pull.number the pull request's number
+ * @param pull.head the commit the pull request is at
+ * @param pull.author who opened the pull request, or null
+ * @param pull.paths the test files the rows name
+ * @param pull.isApproval how a review body carries the approval line
+ * @param pull.run the injected runner that executes `gh`
+ */
 function approversOf({ repo, number, head, author, paths, isApproval, run }: {
   repo: string; number: number; head: string; author: string | null; paths: string[]; isApproval: (body: string) => boolean; run: Run;
 }): string[] {

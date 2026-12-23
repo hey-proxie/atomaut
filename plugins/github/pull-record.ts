@@ -1,10 +1,4 @@
-// module: one pull request read in full (code host contract 4.4, A11-477; its labels since 4.6, A11-506, its hold events since 4.15, HEY-305) -- what `atomaut mcp`'s `pr` answers a person with
-//
-// FROM THE SNAPSHOT, LIKE EVERY OTHER READER (`pull-snapshot.ts`). An open pull request costs no call of its own: it is in its repository's open list, which already holds its body, reviews, inline comments, checks and merge state. A pull
-// request that is not open costs the one read by number the snapshot already makes for it. Pages of changed files past the first are read as `readPullFeedback` reads them. The overlap with the other open pull requests comes from the
-// same open list, comparing the first page of each one's files: no further call.
-//
-// Null is "could not ask": an address that is no pull request of GitHub, a repository that cannot be read and an answer of another shape are all null, never "it has none of these".
+/** Reads pull requests from the snapshot, like every other reader. */
 import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../src/plugins/contracts/code-host-pull-record.ts";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
 import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
@@ -28,15 +22,27 @@ const nodesOf = (connection: unknown): Record<string, any>[] => {
   return Array.isArray(nodes) ? nodes.filter((node): node is Record<string, any> => node !== null && typeof node === "object") : [];
 };
 
-/** The paths of the first page of files the node lists. PURE. */
+/**
+ * The paths of the first page of files the node lists. PURE.
+ *
+ * @param node the pull request node whose files are read
+ */
 const firstFilesOf = (node: PullNode): string[] => nodesOf(node.files).map((file) => text(file.path)).filter((path) => path !== "");
 
-/** Whether the node names what a record cannot do without: its state, its branches and its head. PURE. */
+/**
+ * Whether the node names what a record cannot do without: its state, its branches and its head. PURE.
+ *
+ * @param node the snapshot's pull request node being checked
+ */
 const isWhole = (node: PullNode): boolean => STATES[text(node.state)] !== undefined && [node.baseRefName, node.headRefName, node.headRefOid].every((value) => typeof value === "string" && value !== "");
 
 /**
  * THE PULL REQUEST AT `url` READ IN FULL (contract 4.4), or null for "could not ask". Its record is the snapshot's node mapped field by field, its files every page of them (up to the cap, `filesComplete` saying whether all), and its overlap
- * the repository's open list compared on files; a repository whose open list cannot be read gives no overlap and `overlapComplete: false`.
+ * the repository's open list compared on files; a repository whose open list cannot be read gives no overlap and `overlapComplete: false`. A null never means that the pull request has none of these.
+ *
+ * @param url the address of the pull request
+ * @param snapshots the snapshots the record is read from
+ * @param policy the policy that decides which of a check's runs is newest
  */
 export async function readPullRecord(url: string, snapshots: PullSnapshots, policy: CodeHostPolicy): Promise<PullRecord | null> {
   const pull = pullOf(url);
@@ -52,12 +58,11 @@ async function recordOrNull(read: PullRead): Promise<PullRecord | null> {
   try {
     return await recordFromSnapshot(read);
   } catch {
-    // an answer of another shape, or a page of files that would not read, is no reading
     return null;
   }
 }
 
-/** The record of the pull request `read` names, or null when the snapshot has no whole node for it. THROWS for a read that fails or an answer of another shape. */
+/** The record of the pull request `read` names, or null when the snapshot has no whole node for it. THROWS for a read that fails or an answer of another shape. An open pull request costs no call of its own, since its repository's open list already holds it. A pull request that is not open costs the one read by number the snapshot already makes for it. */
 async function recordFromSnapshot(read: PullRead): Promise<PullRecord | null> {
   const { pull, snapshots } = read;
   const repository = `${pull.owner}/${pull.repo}`;
@@ -79,7 +84,11 @@ function fieldsOf(read: PullRead, node: PullNode): Omit<PullRecord, "files" | "f
   };
 }
 
-/** Where the node stands for a merge. PURE. */
+/**
+ * Where the node stands for a merge. PURE.
+ *
+ * @param node the pull request node the merge state is read from
+ */
 function mergeOf(node: PullNode): PullRecord["merge"] {
   return {
     mergeable: MERGEABLE[text(node.mergeable)] ?? "unknown",
@@ -104,7 +113,12 @@ export function overlappingOf(snapshot: RepoSnapshot, number: number, files: rea
     .slice(0, MAX_OVERLAPPING);
 }
 
-/** The checks on the node's head commit, newest per name as the board decides the newest run, in the rollup's order. PURE apart from asking `policy`. */
+/**
+ * The checks on the node's head commit, newest per name as the board decides the newest run, in the rollup's order. PURE apart from asking `policy`.
+ *
+ * @param node the pull request node whose head commit's checks are read
+ * @param policy the policy that decides which of a check's runs is newest
+ */
 function checksOf(node: PullNode, policy: CodeHostPolicy): PullRecordCheck[] {
   const newest = new Map<string, ReturnType<typeof checkOf>>();
   for (const context of rollupOf(node).checks) keepNewest(newest, checkOf(context), policy);
@@ -117,7 +131,11 @@ function keepNewest(newest: Map<string, ReturnType<typeof checkOf>>, check: Retu
   if (seen === undefined || policy.isAtLeastAsNew(check, seen)) newest.set(check.name, check);
 }
 
-/** One context of the rollup as a check: a commit status is named by its context, pending until it has a state that concludes, and concluded by that state. PURE. */
+/**
+ * One context of the rollup as a check: a commit status is named by its context, pending until it has a state that concludes, and concluded by that state. PURE.
+ *
+ * @param context the rollup context to read as a check
+ */
 function checkOf(context: Record<string, any>): PullRecordCheck & { completedAt: string | null; startedAt: string | null } {
   if (context.__typename === "StatusContext") return statusCheckOf(context);
   const required = context.isRequired === true;
@@ -132,7 +150,11 @@ function statusCheckOf(context: Record<string, any>): ReturnType<typeof checkOf>
   return { name: text(context.context), status: concluded ? "COMPLETED" : "PENDING", conclusion: concluded ? state : null, required, detailsUrl: textOrNull(context.targetUrl), completedAt: textOrNull(context.createdAt), startedAt: null };
 }
 
-/** The inline comments of every review thread of the node, each with whether its thread is resolved, oldest first. PURE. */
+/**
+ * The inline comments of every review thread of the node, each with whether its thread is resolved, oldest first. PURE.
+ *
+ * @param node the pull request node whose review threads are read
+ */
 function inlineCommentsOf(node: PullNode): PullRecordComment[] {
   return nodesOf(node.reviewThreads).flatMap((thread) => nodesOf(thread.comments).map((comment) => ({
     author: loginOf(comment.author), path: text(comment.path), line: Number.isInteger(comment.line) ? (comment.line as number) : null, at: text(comment.createdAt), body: text(comment.body), url: text(comment.url), resolved: thread.isResolved === true,
@@ -152,7 +174,11 @@ function holdEventsOf(node: PullNode): Pick<PullRecord, "holdEvents"> {
   return Array.isArray((node.holdEvents as { nodes?: unknown } | null | undefined)?.nodes) ? { holdEvents: nodesOf(node.holdEvents) as unknown as PullRecord["holdEvents"] } : {};
 }
 
-/** The reviews of the node, oldest first. PURE. */
+/**
+ * The reviews of the node, oldest first. PURE.
+ *
+ * @param node the pull request node whose reviews are read
+ */
 function reviewsOf(node: PullNode): PullRecordReview[] {
   return nodesOf(node.reviews).map((review) => ({ author: loginOf(review.author), state: text(review.state), at: text(review.submittedAt), commit: textOrNull(review.commit?.oid), body: text(review.body), url: text(review.url) }))
     .sort((a, b) => a.at.localeCompare(b.at));

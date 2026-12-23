@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` and `git` are a fake `execAsync`: no GitHub CLI runs, and no remote is asked of the machine
-//
-// A11-291: doctor's `merge flow` row. Four of the organisation's thirteen repositories had no merge flow and nothing said so: an approved pull request in one sat for a day. The row asks about every repository of the
-// organisations that own a clone of the host whether it allows auto-merge and holds `.github/workflows/auto-arm.yml`, names each one that does not, and says what to add.
-// A11-274: the organisation is listed, so a repository no clone names fails too, an archived one is passed over, a cloned repository the listing does not hold is read by name, and the flow includes the merge queue
-// ruleset that requires `gate`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
@@ -21,7 +17,17 @@ type Flows = Readonly<Record<string, Flow | null>>;
 /** Who answers how, besides `flows`: the owners that are a user's account, the organisations whose listing fails, and the repositories a listing does not hold (moved to another owner). */
 type Answers = Readonly<{ people: ReadonlySet<string>; unlistable: ReadonlySet<string>; moved: ReadonlySet<string> }>;
 
-/** A machine whose clones (name to `owner/name` remote) answer `flows`, the owners in `people` being user accounts, those in `unlistable` failing to list, and those in `moved` not listed; and the calls it was asked. */
+/**
+ * A machine whose clones (name to `owner/name` remote) answer `flows`, the owners in `people` being user accounts, those in `unlistable` failing to list, and those in `moved` not listed; and the calls it was asked.
+ * A program run through `deps.exec` holds the process still, so the row must not run one: `exec` records it and refuses it.
+ * @param flows what each repository answers
+ * @param options what the machine answers beyond its flows, all of it optional
+ * @param options.clones the clones on the machine, by name, with their remotes
+ * @param options.refusal the refusal every call gets, when set
+ * @param options.people the owners that are user accounts
+ * @param options.unlistable the organisations whose listing fails
+ * @param options.moved the repositories that a listing does not hold
+ */
 function machine(flows: Flows, { clones = Object.fromEntries(Object.keys(flows).map((repo) => [repo.split("/")[1], repo])), refusal, people = [], unlistable = [], moved = [] }: Readonly<{
   clones?: Readonly<Record<string, string>>; refusal?: ExecResult; people?: readonly string[]; unlistable?: readonly string[]; moved?: readonly string[];
 }> = {}) {
@@ -35,15 +41,22 @@ function machine(flows: Flows, { clones = Object.fromEntries(Object.keys(flows).
     if (file === "git") return { status: 0, stdout: `git@github.com:${clones[args[1].split("/").pop() ?? ""] ?? "a11ign/unknown"}.git\n`, stderr: "" };
     return refusal ?? answerOf(args.find((arg) => arg.startsWith("query=")) ?? "", flows, { people: new Set(people), unlistable: new Set(unlistable), moved: new Set(moved) });
   };
-  // A program run through `deps.exec` holds the process still: the row must not run one, so it is recorded and refused.
-  const exec = (file: string, args: readonly string[]): ExecResult => {
+  const exec =(file: string, args: readonly string[]): ExecResult => {
     synchronous.push([file, ...args]);
     return { status: 1, stdout: "", stderr: "stand-in: deps.exec is not for the row" };
   };
   return { asked, synchronous, deps: fakePluginDeps({ exec, execAsync, clones: Object.fromEntries(Object.keys(clones).map((name) => [name, `/src/${name}`])) }) };
 }
 
-/** GitHub's answer to a query: an organisation's listing, `null` for an owner in `people` (a user's account), or the repositories it names by alias (`r0`, `r1`, ...). */
+/**
+ * GitHub's answer to a query: an organisation's listing, `null` for an owner in `people` (a user's account), or the repositories it names by alias (`r0`, `r1`, ...).
+ * @param query the GraphQL query text
+ * @param flows what each repository answers
+ * @param answers who answers how, besides the flows
+ * @param answers.people the owners that are user accounts
+ * @param answers.unlistable the organisations whose listing fails
+ * @param answers.moved the repositories that a listing does not hold
+ */
 function answerOf(query: string, flows: Flows, { people, unlistable, moved }: Answers): ExecResult {
   const organisation = /organization\(login: "([^"]+)"\)/.exec(query)?.[1];
   if (organisation !== undefined) return listingOf(organisation, flows, { people, unlistable, moved });
@@ -59,7 +72,11 @@ function listingOf(organisation: string, flows: Flows, { people, unlistable, mov
   return { status: 0, stdout: JSON.stringify({ data: { organization: { repositories: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } } }), stderr: "" };
 }
 
-/** A repository's node as GitHub answers it, named `name`. */
+/**
+ * A repository's node as GitHub answers it, named `name`.
+ * @param name the repository's name
+ * @param flow what the repository answers, or `null` for an answer that says nothing
+ */
 function nodeOf(name: string, flow: Flow | null): unknown {
   if (flow === null) return { name };
   const rules = [...(flow.queue === true ? [{ type: "MERGE_QUEUE", parameters: null }] : []), ...(flow.gate === true ? [{ type: "REQUIRED_STATUS_CHECKS", parameters: { requiredStatusChecks: [{ context: "gate" }] } }] : [])];

@@ -1,7 +1,3 @@
-// module: the GitHub reads behind B2's delivery clause -- the pull request that closes a row, the ones that cross-reference it, and the paths one changes (A11-160, step 7; moved from `src/row-claim/own-pr-health-rule.ts`)
-//
-// The rule DECIDES which pull request counts (the newest closing reference; the newest whose body declares `Delivers:`); GitHub's connections, their paging to the end and the queries are here. A page without
-// `pageInfo` THROWS rather than reading as the last one: the one thing a paged read must never do quietly is stop early (#2026).
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { ClosingPullRead, CrossReferencingPull } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
 
@@ -34,7 +30,14 @@ const CHANGED_FILES_QUERY = "query($owner:String!,$name:String!,$number:Int!,$af
   + "repository(owner:$owner,name:$name){pullRequest(number:$number){"
   + `files(first:${PAGE_SIZE},after:$after){pageInfo{hasNextPage endCursor}nodes{path}}}}}`;
 
-/** The pull requests GitHub resolves as closing row `number`, oldest first, resolved server-side (never a `Closes #N` regex over a body). */
+/**
+ * The pull requests GitHub resolves as closing row `number`, oldest first, resolved server-side (never a `Closes #N` regex over a body).
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.number the row's number
+ * @param input.run the runner that asks gh for the answer
+ */
 export function closingPullsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): ClosingPullRead[] {
   const [owner, name] = repo.split("/");
   const query = "query($owner:String!,$name:String!,$number:Int!){"
@@ -47,13 +50,22 @@ export function closingPullsOf({ repo, number, run }: { repo: string; number: nu
 /**
  * EVERY item that cross-references row `number`, read to the end of the timeline. A cross-reference whose source is an ISSUE matches no inline fragment and arrives as `{}`, so a pull request is told apart by its
  * `number`. The timeline asks for no file lists: the files are needed for exactly one pull request ({@link changedPathsOfPull}).
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.number the row's number
+ * @param input.run the runner that asks gh for the answer
  */
 export function crossReferencingPullsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): CrossReferencingPull[] {
   return everyNodeOf((cursor) => graphqlPage({ run, repo }, CROSS_REFERENCE_QUERY, number, cursor).data.repository.issue.timelineItems)
     .map((node: { source?: object }) => node.source ?? {});
 }
 
-/** EVERY node of a paged connection, in page order, so the LAST node is still the most recent one. */
+/**
+ * EVERY node of a paged connection, in page order, so the LAST node is still the most recent one.
+ *
+ * @param page reads one page of the connection, from the cursor it is given
+ */
 function everyNodeOf(page: (cursor: string | null) => { nodes?: any[]; pageInfo?: { hasNextPage?: boolean; endCursor?: string | null } }): any[] {
   const all: any[] = [];
   let cursor: string | null = null;
@@ -75,6 +87,13 @@ function takeNodes(all: any[], { nodes, pageInfo }: { nodes?: any[]; pageInfo?: 
 /**
  * ONE PAGE of a GraphQL connection. `$after` is DECLARED by both queries but only SENT once there is a cursor: an unsupplied nullable variable is `null`, which is where a connection starts, and `-f after=`
  * would send the empty STRING instead, which is a cursor GitHub rejects.
+ *
+ * @param input the arguments of the page
+ * @param input.run the runner that asks gh for the answer
+ * @param input.repo the repository as `owner/name`
+ * @param query the GraphQL document
+ * @param number the row's or pull request's number
+ * @param cursor the cursor of the page, or null for the first page
  */
 function graphqlPage({ run, repo }: { run: RowsRun; repo: string }, query: string, number: number, cursor: string | null): any {
   const [owner, name] = repo.split("/");
@@ -83,7 +102,14 @@ function graphqlPage({ run, repo }: { run: RowsRun; repo: string }, query: strin
   return JSON.parse(run(args));
 }
 
-/** EVERY path one pull request changes, to the end of its file list: a wide rename runs past a hundred files, and a truncated list would refuse the delivery that proves the point. */
+/**
+ * EVERY path one pull request changes, to the end of its file list: a wide rename runs past a hundred files, and a truncated list would refuse the delivery that proves the point.
+ *
+ * @param input the arguments of the read
+ * @param input.repo the repository as `owner/name`
+ * @param input.number the pull request's number
+ * @param input.run the runner that asks gh for the answer
+ */
 export function changedPathsOfPull({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] {
   return everyNodeOf((cursor) => graphqlPage({ run, repo }, CHANGED_FILES_QUERY, number, cursor).data.repository.pullRequest.files)
     .map((file: { path: string }) => file.path);

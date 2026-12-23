@@ -1,6 +1,3 @@
-// The replies on one pull request a reviewer may be told of (A11-156): a conversation comment, a review in the commented state, and a comment in a review thread, written by one of the
-// accounts the caller names and posted after a time. Read from the repository's snapshot (`pull-snapshot.ts`, A11-365), so this file asks GitHub for nothing. WHICH ACCOUNTS COUNT IS CORE'S (`review-trust.ts`
-// draws the org's trust line), so the caller names them and this file never returns a stranger's text.
 import type { RepliesRequest, Reply } from "../../src/plugins/contracts/code-host.ts";
 import { pullOf } from "./pull-feedback.ts";
 import type { PullNode, PullSnapshots } from "./pull-snapshot.ts";
@@ -10,10 +7,16 @@ type Node = { author?: { login?: string; __typename?: string } | null; body?: un
 /** The suffix GitHub gives an app's login: REST and `gh api user` spell an app's account `name[bot]`, and GraphQL spells the same account `name`. */
 const BOT_SUFFIX = /\[bot\]$/i;
 
-/** A login with the `[bot]` suffix removed, in the case GitHub compares it. */
+/**
+ * A login with the `[bot]` suffix removed, in the case GitHub compares it.
+ * @param login the login, as the caller or GitHub spells it
+ */
 const withoutBotSuffix = (login: string): string => login.replace(BOT_SUFFIX, "").toLowerCase();
 
-/** The text of a node, or null when it has none a reviewer could read: not a string, or only whitespace. */
+/**
+ * The text of a node, or null when it has none a reviewer could read: not a string, or only whitespace.
+ * @param node the node GitHub answered with, whose body is read
+ */
 const textOf = (node: Node): string | null => (typeof node.body === "string" && node.body.trim() !== "" ? node.body.trim() : null);
 
 /**
@@ -31,7 +34,6 @@ async function repliesOrNull(pull: { owner: string; repo: string; number: number
   try {
     return await repliesFromSnapshot(pull, request, snapshots);
   } catch {
-    // An answer of an unexpected shape is no reading either.
     return null;
   }
 }
@@ -55,7 +57,11 @@ function candidatesOf(pr: PullNode): [Node, string | undefined][] {
   ];
 }
 
-/** One node of GitHub's answer as a reply, or null when it says nothing a reviewer could read (no text, no author, no time, no address). */
+/**
+ * One node of GitHub's answer as a reply, or null when it says nothing a reviewer could read (no text, no author, no time, no address).
+ * @param node one node of GitHub's answer
+ * @param at when the node was posted, as GitHub spells it, or none
+ */
 function replyOf(node: Node, at: string | undefined): Reply | null {
   const posted = Date.parse(at ?? "");
   const author = node.author?.login;
@@ -65,8 +71,9 @@ function replyOf(node: Node, at: string | undefined): Reply | null {
 }
 
 /**
- * Whether `node` was written by one of the accounts the caller `named` (A11-235). A bot is named by the spelling `gh api user` gives (`a11ign-workers[bot]`) and GraphQL answers with the other (`a11ign-workers`), so a
+ * Whether `node` was written by one of the accounts the caller `named`. A bot is named by the spelling `gh api user` gives (`a11ign-workers[bot]`) and GraphQL answers with the other (`a11ign-workers`), so a
  * named `[bot]` account matches the node's author without the suffix, but only when GraphQL says the author is a Bot: a person who holds the bare name is not the app.
+ * Which accounts count is core's, which draws the org's trust line, so the caller names them and this file never returns a stranger's text.
  */
 function writtenByNamed(node: Node, named: readonly string[]): boolean {
   const author = node.author?.login;
