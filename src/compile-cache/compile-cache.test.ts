@@ -290,6 +290,14 @@ test("a folder that cannot be renamed is still counted as left", () => {
   assert.ok(lines.some((line) => line.includes("could not be renamed")), lines.join("\n"));
 });
 
+test("a run writes its status though another run's half-written file is in the way", () => {
+  const at = host();
+  noPile(at);
+  mkdirSync(`${statusPath({}, at.home)}.tmp`);
+  timer(at);
+  assert.equal(status(at).complete, true);
+});
+
 test("a service link that leads nowhere does not stop the search for Nodes", () => {
   const home = tmpDirForFile("compile-cache-dangling-");
   mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });

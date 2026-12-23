@@ -66,6 +66,7 @@ export function readStatus(path: string): CompileCacheStatus | null {
 /** Replaces the file at `path` with `status` in one rename, so a reader never sees half of it. */
 export function writeStatus(path: string, status: CompileCacheStatus): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(`${path}.tmp`, `${JSON.stringify(status)}\n`);
-  renameSync(`${path}.tmp`, path);
+  const half = `${path}.${process.pid}.tmp`;
+  writeFileSync(half, `${JSON.stringify(status)}\n`);
+  renameSync(half, path);
 }
