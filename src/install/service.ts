@@ -1192,7 +1192,7 @@ export function runAutoUpdateNow(deps: ServiceDeps): void {
 function startJob(job: string, deps: ServiceDeps): void {
   resetFailed(job, deps);
   // `--no-block`: the oneshot service runs `update`, which restarts the instance that asked for it, so waiting for it would hold the instance's loop while it is stopped.
-  must(deps.run("systemctl", ["--user", "start", "--no-block", job]), "systemctl --user start --no-block atomaut-auto-update.service");
+  must(deps.run("systemctl", ["--user", "start", "--no-block", job]), `systemctl --user start --no-block ${job}`);
 }
 
 const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": "not registered", stopped: "stopped", running: "running" };

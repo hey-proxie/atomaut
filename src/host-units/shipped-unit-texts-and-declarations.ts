@@ -340,7 +340,7 @@ export function templateRefusals(dir: string, { declaredKeys, host, env = proces
  * The exposure provider `event-tunnel.ts` would resolve on `host`, whose unit is told the project's host file, as `env` names it. `undefined` when a host file cannot be read: the unit is then shipped, and
  * refuses by name.
  */
-export function exposureProviderOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
+function exposureProviderOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
   const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveProviders(JSON.parse(readFileSync(hostFilePath(named, host.home), "utf8"))) });
   try {
     return exposureSettings(read, { ...env, ATOMAUT_HOST: hostConfigPath({ env }) }, host.home).providers.blocks.exposure.provider;

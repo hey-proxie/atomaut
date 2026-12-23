@@ -16,7 +16,7 @@ groups:
         execErrState: Error
         for: 0s
         labels: { rule: stays-failed, kind: unit-failed }
-        annotations: { summary: "{{ $labels.unit }} on {{ $labels.host }} stays failed: {{ $values.A.Value }} since its last success, and nothing has started it for 15 minutes" }
+        annotations: { summary: "{{ $labels.unit }} on {{ $labels.host }} stays failed: {{ $values.A.Value }} failures since its last success, and nothing has started it for 15 minutes" }
         data:
           - refId: A
             datasourceUid: victorialogs
