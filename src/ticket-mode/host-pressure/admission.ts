@@ -14,6 +14,7 @@
  * AN IDLE BOARD ON A HOST ABOVE ITS FLOOR STARTS ONE, as a caller that holds nothing may always take one job: with no live run, claim of another start or reviewer still reviewing there is nothing to wait for, so an expected peak past what
  * is free would wait for ever. With a lease held it does so only on a calm host with memory free beyond the leases and the reserve for short work (HEY-290). A reviewer is never the one: it waits until it fits.
  */
+import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
 import { floorOf, shortReason } from "../jobserver/floor.ts";
 import { freeMemory, freeTokens, heldFirm, type Ledger } from "../jobserver/ledger.ts";
@@ -33,9 +34,6 @@ export type Claim = Readonly<{ memoryBytes: number; tokens: number; at: number }
 
 /** What the board has under way beside what the host's sample shows: its live runs, the claims of the starts since, and whether a reviewer is reviewing. A reviewer's scope says nothing of that: it stands while a finished one waits in its pane (HEY-290). */
 export type UnderWay = Readonly<{ runs: number; claims: readonly Claim[]; reviewing?: boolean }>;
-
-/** What of the host a wait is short of, recorded so nothing reads it from the sentence (HEY-338). */
-export type WaitOn = "load" | "memory" | "disk";
 
 /** A start, with what it claims; or why it waits, in full for its card and `brief` for a list, and `on` what of the host. */
 export type Admission = Readonly<{ start: true; claim: Omit<Claim, "at"> }> | Readonly<{ wait: string; brief: string; on?: WaitOn }>;

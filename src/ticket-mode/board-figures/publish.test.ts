@@ -32,15 +32,21 @@ function board(metrics: string | null) {
 
 /** How many requests `run` makes, none of which leaves the process. */
 async function fetchesDuring(run: () => Promise<void>): Promise<number> {
+  const counted = countingFetch();
+  try {
+    await run();
+    return counted.count();
+  } finally {
+    counted.restore();
+  }
+}
+
+/** Put a `fetch` that sends nothing in place of the real one, until `restore`; `count` says how often it was asked. */
+function countingFetch() {
   const realFetch = globalThis.fetch;
   let fetched = 0;
-  try {
-    globalThis.fetch = (() => { fetched += 1; return Promise.resolve(new Response()); }) as typeof fetch;
-    await run();
-    return fetched;
-  } finally {
-    globalThis.fetch = realFetch;
-  }
+  globalThis.fetch = (() => { fetched += 1; return Promise.resolve(new Response()); }) as typeof fetch;
+  return { count: () => fetched, restore: () => { globalThis.fetch = realFetch; } };
 }
 
 test("HEY-338: one request a pass, asking nothing of the tracker, the code host or herdr", async () => {

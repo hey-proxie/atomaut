@@ -14,7 +14,8 @@ import { liveRunCount } from "../queue/live-runs.ts";
 import { runOf } from "../queue/queue-transitions.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import { waitKey } from "../wait-on/wait-types.ts";
-import { admit, type Candidate, type Claim, type WaitOn } from "./admission.ts";
+import { admit, type Candidate, type Claim } from "./admission.ts";
+import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import { roleOf, ticketRunKeys } from "./run-keys.ts";
 
 /** Why a start waits: in full, and in a few words. */

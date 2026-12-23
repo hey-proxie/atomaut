@@ -16,12 +16,20 @@ sources:
     # Whole drives only: a partition or a mapped volume counts each write again.
     disk:
       devices:
-        excludes: ["loop*", "ram*", "dm-*", "nvme*p*", "sd[a-z][0-9]*"]
+        excludes: ["loop*", "ram*", "dm-*", "md*", "nvme*p*", "mmcblk*p*", "sd[a-z][0-9]*", "vd[a-z][0-9]*", "xvd[a-z][0-9]*"]
     filesystem:
       devices:
         includes: ["/dev/*"]
       mountpoints:
-        excludes: ["/snap/*", "/boot", "/boot/*", "/var/lib/docker/*"]
+        excludes: ["/", "/snap/*", "/boot", "/boot/*", "/var/lib/docker/*"]
+  # `/` whatever its device is called (a ZFS dataset, say), which the source above would leave out.
+  root_drive:
+    type: host_metrics
+    collectors: [filesystem]
+    scrape_interval_secs: 30
+    filesystem:
+      mountpoints:
+        includes: ["/"]
   # Vector has no collector for pressure. A kernel without the files gives no line, and `grep`'s error is left out.
   pressure:
     type: exec
@@ -133,7 +141,7 @@ sinks:
       enabled: true
   metrics:
     type: prometheus_remote_write
-    inputs: [processor_sensor, pressure_metrics, name_dropped_secrets]
+    inputs: [processor_sensor, root_drive, pressure_metrics, name_dropped_secrets]
     endpoint: "http://127.0.0.1:@METRICS_PORT@/api/v1/write"
     healthcheck:
       enabled: false

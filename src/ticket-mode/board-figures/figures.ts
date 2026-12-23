@@ -12,7 +12,7 @@ import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { type Entry, isLive, type Queue, writerLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { allowanceHolds, keptSlots } from "../queue.ts";
+import { allowanceHolds, keptSlots, nextStarts } from "../queue.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
 
@@ -61,7 +61,8 @@ function waitingRuns(queue: Queue): number {
 /** The queued tickets of `reads`, and how many each reason holds, made with `sample`. PURE. */
 function queueSamples(sample: MakeSample, reads: FigureReads): Sample[] {
   const queued = reads.queue.entries.filter((entry) => entry.phase === "queued");
-  const reasons = queued.map((entry) => holdReasonOf(entry, reads));
+  const pass = nextPass(reads);
+  const reasons = queued.map((entry) => holdReasonOf(entry, reads, pass));
   return [
     sample("atomaut_tickets_queued", queued.length),
     ...HOLD_REASONS.map((reason) => sample("atomaut_tickets_held", reasons.filter((each) => each === reason).length, { reason })),
@@ -69,13 +70,29 @@ function queueSamples(sample: MakeSample, reads: FigureReads): Sample[] {
   ];
 }
 
-/** The one reason the queued `entry` does not start by `reads`, the first of {@link HOLD_REASONS} that applies. PURE. */
-function holdReasonOf(entry: Entry, reads: FigureReads): HoldReason {
-  const { queue, now } = reads;
+/** What the next pass would do with the free slots: the tickets it starts, and whether it leaves none free. */
+type NextPass = Readonly<{ starting: ReadonlySet<string>; isFull: boolean }>;
+
+/** The next pass over the `queue` of the reads at `now`, under `load` on `cores`, asked of the pool's own choice of starts, with what the last pass did not fit left out. PURE. */
+function nextPass({ queue, load, cores, now }: FigureReads): NextPass {
+  const starts = nextStarts(queue, load, cores, now, (entry) => entry.fitWait === undefined);
+  const taken = slotsHeld(queue) + new Set(starts.map(runOf)).size + keptSlots(queue, now);
+  return { starting: new Set(starts.map((entry) => entry.ticket.key)), isFull: taken >= queue.max };
+}
+
+/** The one reason the queued `entry` does not start by `reads` and the next `pass`, the first of {@link HOLD_REASONS} that applies. PURE. */
+function holdReasonOf(entry: Entry, reads: FigureReads, pass: NextPass): HoldReason {
+  const { queue } = reads;
   if (queue.paused) return "paused";
   if (isBlocked(entry, queue)) return "blocked";
   if (isHeldOtherwise(entry, reads)) return "other";
-  return hostReason(entry, reads) ?? (slotsHeld(queue) + keptSlots(queue, now) >= queue.max ? "slots" : "ready");
+  return hostReason(entry, reads) ?? turnReason(entry, pass);
+}
+
+/** Why the `entry` that nothing else holds does or does not start in the `pass`: one passed over while a slot stays free waits on a queued ticket, by shared files or by priority. PURE. */
+function turnReason(entry: Entry, pass: NextPass): HoldReason {
+  if (pass.starting.has(entry.ticket.key)) return "ready";
+  return pass.isFull ? "slots" : "blocked";
 }
 
 /** Whether another ticket holds the queued `entry` of `queue`: a blocker, shared files or a paused step below it. PURE. */

@@ -109,3 +109,14 @@ test("HEY-338: no ticket's key, title or text is in the request body, and the on
   assert.doesNotMatch(body, /SECRET|secret/);
   assert.deepEqual([...new Set(samples.flatMap((sample) => Object.keys(sample.labels)))].sort(), ["__name__", "host", "reason", "state"]);
 });
+
+test("HEY-338: with fewer free slots than runs ready, only those the next pass starts are ready and the rest wait for a slot", () => {
+  const reads = readsOf({ entries: [running("R"), entry("A"), entry("B"), entry("C")], max: 2 });
+  assert.deepEqual([held(reads, "ready"), held(reads, "slots")], [1, 2]);
+});
+
+test("HEY-338: of two queued runs on the same files one is ready and the other is blocked", () => {
+  const onFile = { paths: ["src/a.ts"], repos: ["o/r"] };
+  const reads = readsOf({ entries: [entry("A", onFile), entry("B", onFile)] });
+  assert.deepEqual([held(reads, "ready"), held(reads, "blocked")], [1, 1]);
+});
