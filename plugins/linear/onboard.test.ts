@@ -1,8 +1,8 @@
+/**
+ * Linear is a stand-in here: a fetch answers the viewer query, so no network is touched.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the Keychain, the prompts, the programs and Linear are injected; the key files are written into nothing but a recorded list
-//
-// THE LINEAR STEPS OF ONBOARD, MOVED OUT OF `install/onboard.ts` (A11-159): connecting with the key, registering Linear's MCP and the read connectors. Each is run here
-// with fake deps, in the order onboard runs them, each given the settings the one before left. LINEAR IS A STAND-IN (A11-222): a `fetch` that answers the `viewer` query, so the key is checked
-// against it and no network is touched.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { OnboardStepDeps, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
@@ -30,7 +30,10 @@ test("nobody is asked where the key lives, at a terminal or not: the Keychain se
   for (const platform of ["darwin", "linux"] as const) await assertNoLocationQuestion(platform);
 });
 
-/** Checks that onboard at a terminal on `platform` asks nothing about where the key lives. */
+/**
+ * Checks that onboard at a terminal on `platform` asks nothing about where the key lives.
+ * @param platform the platform the machine is
+ */
 async function assertNoLocationQuestion(platform: "darwin" | "linux"): Promise<void> {
   const world = machine({ platform, interactive: true });
   await runAll({}, world.deps);
@@ -144,7 +147,10 @@ test("a Linear that cannot be reached still gets the key stored, and the step sa
   assert.match(down.results[1].summary ?? "", /Linear answered 502/);
 });
 
-/** Checks that onboard stores the key when Linear is `linear`, and says it was not checked. */
+/**
+ * Checks that onboard stores the key when Linear is `linear`, and says it was not checked.
+ * @param linear how Linear answers the key
+ */
 async function assertStoredUnchecked(linear: "unreachable" | "down"): Promise<void> {
   const world = machine({ platform: "linux", interactive: true, answered: true }, { linear });
   const { results } = await runAll({}, world.deps);
@@ -159,7 +165,11 @@ test("a key that is already readable is checked against Linear and not asked for
   for (const interactive of [true, false]) await assertCheckedNotAsked({ interactive });
 });
 
-/** Checks that a readable key is checked against Linear and not asked for, with a terminal or not as `interactive` says. */
+/**
+ * Checks that a readable key is checked against Linear and not asked for, with a terminal or not as `interactive` says.
+ * @param options the terminal the machine has
+ * @param options.interactive whether a terminal is there
+ */
 async function assertCheckedNotAsked({ interactive }: { interactive: boolean }): Promise<void> {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
   const world = machine({ platform: "darwin", interactive }, { stored });
@@ -252,7 +262,15 @@ test("the read connectors are added to the block's own, where absent, and a valu
   assert.deepEqual(CONNECTORS, ["^mcp__linear__(get|list|search|extract)_", "^mcp__linear__save_comment$"], "never a save of an issue, a state or a relation");
 });
 
-/** The machine as a step sees it: a Keychain and files that hold `stored`, programs recorded in `ran`, Linear as `linear` answers it, and the person's answers. */
+/**
+ * The machine as a step sees it: a Keychain and files that hold `stored`, programs recorded in `ran`, Linear as `linear` answers it, and the person's answers.
+ * @param over the deps the step is given, which replace the machine's own
+ * @param options what the machine holds and answers
+ * @param options.stored the Keychain and files that hold values, by key
+ * @param options.answers the answers to the prompts, in order
+ * @param options.pastes the secrets pasted at the hidden prompt, in order
+ * @param options.linear how Linear answers the key
+ */
 function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string, string>(), answers = [] as string[], pastes = [KEY], linear = "accepts" as Linear } = {}) {
   const ran: string[] = [];
   const inputs: string[] = [];
@@ -274,7 +292,6 @@ function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string,
           const key = stored.get(`keychain:${args[2]}`);
           return key === undefined ? { status: 44, stdout: "", stderr: "not found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
         }
-        // The key is stored by `security -i`, the command on its standard input: the key is in that, and in no argument.
         if (file === "security" && args[0] === "-i") {
           keepFromCommand(stored, options?.input ?? "");
           return { status: 0, stdout: "", stderr: "" };
@@ -305,7 +322,11 @@ function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string,
   return { deps, ran, inputs, written, lines, asked, hidden, asks, signals, stored, claude };
 }
 
-/** Runs the steps as onboard does: in order, each given the settings the earlier steps chose. */
+/**
+ * Runs the steps as onboard does: in order, each given the settings the earlier steps chose.
+ * @param settings the settings the first step starts from
+ * @param deps the deps every step is given
+ */
 async function runAll(settings: PluginSettings, deps: OnboardStepDeps): Promise<{ results: StepResult[]; settings: PluginSettings }> {
   let current = settings;
   const results: StepResult[] = [];
@@ -316,7 +337,11 @@ async function runAll(settings: PluginSettings, deps: OnboardStepDeps): Promise<
   return { results, settings: current };
 }
 
-/** Keeps in `stored` the key that a `security -i` `command` adds, under the service it names. */
+/**
+ * Keeps in `stored` the key that a `security -i` `command` adds, under the service it names.
+ * @param stored the Keychain and files that hold values, by key
+ * @param command the `security -i` command that adds the key
+ */
 function keepFromCommand(stored: Map<string, string>, command: string): void {
   stored.set(`keychain:${/-s "([^"]+)"/.exec(command)?.[1]}`, /-w "([^"]+)"/.exec(command)?.[1] ?? "");
 }

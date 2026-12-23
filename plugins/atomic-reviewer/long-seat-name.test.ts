@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
-//
-// A11-241: A LONG REPOSITORY KEY MAKES A SEAT LABEL HERDR WILL NOT TAKE AS AN AGENT NAME. `reviewer-announcement-emulator-11` is 33 characters and herdr 0.9.3 refuses an agent name over 32, so the
-// reviewer for announcement-emulator#11 never started. The workspace keeps the full label (herdr does not limit it) and the agent is named by `herdrAgentName`, in the start and in the prompt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
@@ -14,6 +12,9 @@ import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 
 const OWNER = REPO.split("/")[0];
+/**
+ * herdr 0.9.3 refuses an agent name over 32 characters, and this label is 33, so the agent is named by herdrAgentName while the workspace keeps the full label.
+ */
 const LABEL = "reviewer-announcement-emulator-11";
 const PR_URL = `https://github.com/${OWNER}/announcement-emulator/pull/11`;
 

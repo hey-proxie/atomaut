@@ -1,9 +1,8 @@
+/**
+ * The routing is read off the wire (the `chat_id` Telegram would receive), not off what the core believes it did.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the token is a fixture string, the chat ids are made up, and `fetch` is a function that records its requests
-//
-// THE AUDIENCE OF A CHAIRMAN MESSAGE OVER TELEGRAM'S WIRE (a11ign/a11ign#4742, moved here by A11-162 from core's `messaging/audience.test.ts`, which now routes through the fake provider).
-//
-// The routing is read off the WIRE (`chat_id` of the request Telegram would have received), not off what the core believes it did, and the routing assertion is run once against a provider that
-// IGNORES the audience to show it goes red (the control).
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +15,10 @@ import { AUDIENCE, runProviderConformance } from "../../src/messaging/provider-c
 import { createSecret, redactingFetch } from "../../src/messaging/secret.ts";
 import { createTelegramProvider as create } from "./send.ts";
 
-/** The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging` (A11-162). */
+/**
+ * The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging`.
+ * @param options the provider's options, except the `redactingFetch` this file supplies
+ */
 const createTelegramProvider = (options: Omit<Parameters<typeof create>[0], "redactingFetch">) => create({ ...options, redactingFetch });
 
 const START = Date.parse("2026-10-10T09:00:00Z");
@@ -30,11 +32,13 @@ let nextLedger = 0;
 
 type Wire = { url: string; body: Record<string, any> };
 
-/** The chat ids the requests went to, in order. */
+/**
+ * The chat ids the requests went to, in order.
+ * @param requests the requests the fake Telegram received
+ */
 const chatsOf = (requests: Wire[]) => requests.map((request) => request.body.chat_id);
 
 describe("routing over the wire: with one destination both audiences reach the same chat, with two each reaches its own", () => {
-  /** One ask and one announcement through the core, and where each went. */
   async function routedTo(provider: any, requests: Wire[]) {
     const decisions = await messengerOver(provider).tick([event("request"), event("release")]);
     assert.deepEqual(decisions.map((decision) => decision.action), ["sent", "sent"], "the positive control: both were sent");
@@ -81,7 +85,10 @@ describe("an announcement is one-way on the wire", () => {
   });
 });
 
-/** Checks that an incident's clear goes where the incident went, threaded only without a channel of `announcementsChatId`. */
+/**
+ * Checks that an incident's clear goes where the incident went, threaded only without a channel of `announcementsChatId`.
+ * @param announcementsChatId the announcements chat, or undefined when there is none
+ */
 async function assertClearedGoesWhereRaised(announcementsChatId: number | undefined): Promise<void> {
   const { provider, requests } = telegram({ announcementsChatId });
   const run = messengerOver(provider, { kinds: { incident: { holdDownMs: 0 } } });
@@ -94,7 +101,10 @@ async function assertClearedGoesWhereRaised(announcementsChatId: number | undefi
   assert.equal(clear.body.reply_parameters !== undefined, announcementsChatId === undefined);
 }
 
-/** Checks that a provider of `announcementsChatId` refuses an announcement with actions, and draws the same buttons on an ask. */
+/**
+ * Checks that a provider of `announcementsChatId` refuses an announcement with actions, and draws the same buttons on an ask.
+ * @param announcementsChatId the announcements chat, or undefined when there is none
+ */
 async function assertActionsRefused(announcementsChatId: number | undefined): Promise<void> {
   const { provider, requests } = telegram({ announcementsChatId });
   await assert.rejects(() => provider.send({ text: "told", audience: AUDIENCE.announcement, actions: [{ label: "Yes", data: "yes" }] }), /one-way and carries no actions/);
@@ -115,21 +125,33 @@ describe("the contract holds the Telegram provider to the audience", () => {
   });
 });
 
+/**
+ * A Telegram provider over a fake wire, with its edit and pin capabilities off: these tests pin where each message goes, and the pinned list is a message of its own.
+ * @param given the provider's settings
+ * @param given.announcementsChatId the announcements chat, or undefined for one chat
+ */
 function telegram({ announcementsChatId }: { announcementsChatId?: number } = {}) {
   const wire = fakeTelegram();
   const real = createTelegramProvider({ token: createSecret(TOKEN), chatId: ASK_CHAT, announcementsChatId, fetch: wire.fetch, sleep: async () => {}, log: () => {} });
-  // These tests pin where each message goes, so they run the lifecycle without the asks' record (a11ign/a11ign#4745): the pinned list is a message of its own.
   const provider = { ...real, capabilities: { ...real.capabilities, edit: false, pin: false } };
   return { provider, requests: wire.requests };
 }
 
-/** A messenger over `provider`, with the clock fixed at START so a kind's hold-down is the only thing that can delay a send. */
+/**
+ * A messenger over `provider`, with the clock fixed at START so a kind's hold-down is the only thing that can delay a send.
+ * @param provider the provider the messenger sends through
+ * @param config the messenger's kinds and settings, or the defaults when omitted
+ */
 function messengerOver(provider: any, config?: Parameters<typeof createMessenger>[0]["config"]) {
   const ledger = createLedger({ path: join(scratch, `ledger-${nextLedger += 1}.jsonl`), now: () => START });
   return createMessenger({ provider, ledger, now: () => START, config });
 }
 
-/** A request's key carries its row (`#1`): an ask with no row is refused at send (a11ign/a11ign#4745), and none of these tests is about that. */
+/**
+ * An event of `kind`; a request's key carries its row (`#1`), because an ask with no row is refused at send.
+ * @param kind the event's kind, which also starts its key
+ * @param more fields that replace the defaults
+ */
 function event(kind: string, more: Record<string, unknown> = {}) {
   const row = kind === "request" ? "#1" : "";
   return { key: `${kind}:audience-test${row}`, kind, severity: "info", firstSeenAt: START, text: `a ${kind} the chairman is told`, links: [], ...more };

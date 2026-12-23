@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the publish run's protocol is files the suite writes into a scratch folder; no Slack is called, since the plugin posts nothing itself
-//
-// THE PUBLISHER CONTRACT'S SUITE, RUN ON THE SLACK PLUGIN (A11-161, Decision 11 of A11-157): `runPublisherConformance` is the only definition of "a publisher", so Slack passes the same checks the fake
-// does. The plugin builds the brief and reads the outcome through `deps.publishing`, core's publish protocol, which the suite holds every publisher to.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runPublisherConformance } from "../../src/plugins/conformance/publisher.ts";
@@ -11,6 +9,10 @@ import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
 import { create } from "./index.ts";
 
 const SETTINGS = { run: "Post these: {prs}. Write into {dir}.", connectors: ["^mcp__chat__send"] };
+/**
+ * `runPublisherConformance` is the only definition of a publisher, so Slack passes the same checks the fake does.
+ * The plugin reads the outcome through `deps.publishing`, core's publish protocol, which the suite holds every publisher to.
+ */
 const CHECKS = [
   "shape", "briefText names every pull request and the run's folder", "connectors are patterns anchored at ^mcp__", "agent names the model and effort the run runs on", "result reads the links of a published run",
   "result reads a run that handed back as a failure with its reason", "result is a failure when the outcome cannot be read", "result is a failure for published with no links file",

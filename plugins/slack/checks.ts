@@ -1,8 +1,4 @@
 // @ts-check
-// module: the Slack plugin's doctor checks (A11-161) -- the publish run names {prs} and {dir}, and the connectors it may call are patterns anchored at ^mcp__
-//
-// The host-file reader refuses a run that does not name both placeholders (so the board never starts with one); these rows are what doctor and the Settings page say of the plugin when it is
-// enabled, and each failure names the exact `atomaut plugin config slack …` command that fixes it.
 import type { PluginCheck, PluginSettings } from "../../src/plugins/manifest.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
@@ -14,13 +10,22 @@ export const RUN_FIX = "atomaut plugin config slack run='<the publish run\\'s in
 /** The command that sets the connectors the publish run may call. */
 export const CONNECTORS_FIX = "atomaut plugin config slack connectors='[\"^mcp__<server>__<send tool>\"]'";
 
-/** Whether the publish run's instruction names both places it is filled in. */
+/**
+ * Whether the publish run's instruction names both places it is filled in. The host-file reader refuses a run that does not name both, so the board never starts with one.
+ * @param run the publish run's instruction, as configured
+ */
 export const isRun = (run: unknown): run is string => typeof run === "string" && run.includes("{prs}") && run.includes("{dir}");
 
-/** Whether the connectors are a non-empty list of anchored patterns. */
+/**
+ * Whether the connectors are a non-empty list of anchored patterns.
+ * @param connectors the connectors the publish run may call, as configured
+ */
 export const isConnectors = (connectors: unknown): connectors is readonly string[] => Array.isArray(connectors) && connectors.length > 0 && connectors.every(isConnectorPattern);
 
-/** Whether a pattern is an anchored regular expression: it starts `^mcp__` and compiles. */
+/**
+ * Whether a pattern is an anchored regular expression: it starts `^mcp__` and compiles.
+ * @param pattern one connector pattern, as configured
+ */
 function isConnectorPattern(pattern: unknown): pattern is string {
   return typeof pattern === "string" && pattern.startsWith("^mcp__") && isRegExpSource(pattern);
 }
@@ -35,7 +40,10 @@ function isRegExpSource(source: string): boolean {
   }
 }
 
-/** The rows of the Slack publisher for its block's settings. */
+/**
+ * The rows of the Slack publisher for its block's settings: what doctor and the Settings page say of the plugin when it is enabled. Each failure names the exact `atomaut plugin config slack …` command that fixes it.
+ * @param settings the plugin's block settings
+ */
 export function slackChecks(settings: PluginSettings): PluginCheck[] {
   const { run, connectors } = settings;
   const noConnector = connectors === undefined || (Array.isArray(connectors) && connectors.length === 0);

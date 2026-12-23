@@ -1,11 +1,7 @@
 // @ts-check
-// `messaging:pair` (a11ign/a11ign#2902 done-when 5), against an INJECTED `fetch` that plays Telegram's `getUpdates`, an INJECTED clock
-// and a real temp directory, so the file mode asserted is the one the operating system actually gave. Nothing waits and nothing
-// reaches a network.
-//
-// POSITIVE CONTROL (the row names it): the first test pairs and READS THE FILE BACK, so a pairing that always refuses cannot pass, and
-// each refusal test is built from the same fixture with ONE thing changed (the code, the clock, the chat, the second use), so what
-// differs between "written" and "not written" is that one thing.
+/**
+ * Nothing waits and nothing reaches a network.
+ */
 
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -17,7 +13,10 @@ import { EXIT, USAGE, main } from "../../src/messaging/pair.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/secret.ts";
 import { PAIRING_TTL_MS, REFUSAL, createPairingSession, generateCode, runPairing as run, writeChairmanFile } from "./pair.ts";
 
-/** The pairing run, with the core's `redactingFetch` that a plugin is given in `deps.messaging` (A11-162). */
+/**
+ * The pairing run, given the core's `redactingFetch` that a plugin receives in `deps.messaging`.
+ * @param options the run's options, without `redactingFetch`, which this supplies
+ */
 const runPairing = (options: Omit<Parameters<typeof run>[0], "redactingFetch">) => run({ ...options, redactingFetch });
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
@@ -37,23 +36,22 @@ function message({ id = 11, chat = id, type = "private", text, updateId }: { id?
 /**
  * A pairing run on a clock the test owns. `batches` are what successive `getUpdates` calls return; a call after the script ends returns
  * nothing, and every sleep moves the clock, so a run with no correct code reaches its expiry instead of waiting for it.
- * @param [options]
- * @param options.batches `batches` are what successive `getUpdates` calls return
- * @param options.ttlMs the number
- * @param options.onCall the function
- * @param options.token the string
+ * The directory is a real temp directory, so the file mode a test asserts is the one the operating system gave.
+ * @param [options] the run's settings, all optional
+ * @param options.batches the answers to successive `getUpdates` calls, each a list of updates or an Error
+ * @param options.ttlMs the pairing's time limit in milliseconds
+ * @param options.onCall a hook run on each `getUpdates` call, given the call number and the clock
+ * @param options.token the bot token the run is given
  */
 function harness({ batches = [], ttlMs, onCall, token = TOKEN }: { batches?: (any[] | Error)[]; ttlMs?: number; onCall?: (call: number, clock: { advance(ms: number): void; }) => void; token?: string; } = {}) {
   let at = START;
-  const clock = { now: () => at, advance: (/** @type {number} */ ms: number) => { at += ms; } };
+  const clock = { now: () => at, advance: (ms: number) => { at += ms; } };
   const directory = join(scratch, `run-${nextDirectory += 1}`);
   const chairmanFile = join(directory, "telegram-chairman");
-  /** @type {Record<string, any>[]} */
   const requests: Record<string, any>[] = [];
-  /** @type {string[]} */
   const printed: string[] = [];
   const script = [...batches];
-  const fetchImpl = /** @type {typeof fetch} */ (/** @type {unknown} */ (async (/** @type {string} */ url: string, /** @type {{ body: string }} */ init: { body: string; }) => {
+  const fetchImpl = ((async (url: string, init: { body: string; }) => {
     requests.push({ url, ...JSON.parse(init.body) });
     onCall?.(requests.length, clock);
     const next = script.shift() ?? [];
@@ -67,7 +65,10 @@ function harness({ batches = [], ttlMs, onCall, token = TOKEN }: { batches?: (an
   return { run, clock, chairmanFile, directory, requests, printed };
 }
 
-/** @param file @returns {{ userId: number, chatId: number, pairedAt: string }} */
+/**
+ * @param file the chairman file to read
+ * @returns the user id, chat id and time it was paired
+ */
 const readChairman = (file: string): { userId: number; chatId: number; pairedAt: string; } => JSON.parse(readFileSync(file, "utf8"));
 
 test("done-when 5: the right code from a sender writes chairmanFile, mode 0600, with that sender's user id and chat id", async () => {
@@ -115,7 +116,6 @@ test("done-when 5: a wrong code writes nothing and says why, and does not stop t
 });
 
 test("done-when 5: an expired code writes nothing and says so, even when it is the right code", async () => {
-  // The first poll finds nothing and the clock then passes the ten minutes; the right code arrives on the poll after.
   const late = harness({
     batches: [[], [message({ text: `/pair ${CODE}`, updateId: 3 })]],
     onCall: (call, clock) => { if (call === 2) clock.advance(PAIRING_TTL_MS + 1); },
@@ -185,7 +185,7 @@ test("the token is in no thrown or printed string when getUpdates fails (its URL
   assert.equal(error.cause, undefined);
 
   const conflict = harness({ token: TOKEN });
-  const refusing = /** @type {typeof fetch} */ (/** @type {unknown} */ (async () => ({ ok: false, status: 409, json: async () => ({ ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request" }) })));
+  const refusing = ((async () => ({ ok: false, status: 409, json: async () => ({ ok: false, error_code: 409, description: "Conflict: terminated by other getUpdates request" }) })));
   const clash = await runPairing({ token: createSecret(TOKEN), chairmanFile: conflict.chairmanFile, fetch: refusing, print: () => {}, code: CODE }).then(() => assert.fail("expected a rejection"), (caught: any) => caught);
   assert.match(clash.message, /409/);
   assert.match(clash.message, /another process is polling/);
@@ -212,12 +212,11 @@ test("a11ign/agent-org#513: --help and an unknown flag print and exit before the
   const messaging = { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/chairman.json" };
   writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ schema: 1, messaging }));
 
-  /** A Telegram that records every request and fails it: reaching it at all is what each case below is about. */
-  const run = async (/** @type {string[]} */ argv: string[]) => {
-    /** @type {string[]} */ const requested: string[] = [];
-    /** @type {string[]} */ const out: string[] = [];
-    /** @type {string[]} */ const err: string[] = [];
-    const fetchImpl = /** @type {typeof fetch} */ (/** @type {unknown} */ (async (/** @type {string} */ url: string) => {
+  const run = async (argv: string[]) => {
+    const requested: string[] = [];
+    const out: string[] = [];
+    const err: string[] = [];
+    const fetchImpl = ((async (url: string) => {
       requested.push(url.replace(TOKEN, "<token>"));
       throw new Error("Telegram was reached");
     }));

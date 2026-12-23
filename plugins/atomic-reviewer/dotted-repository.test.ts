@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
-//
-// A11-259: A REPOSITORY WHOSE NAME HAS A DOT (`a11ign.github.io`, any GitHub Pages repository) COULD NEVER BE REVIEWED. The reviewer key was the clone's name and `clonedSeatOf` refused a name that is not already a
-// key, every tick, so its pull requests waited for review for ever. The key is now made from the name (`cloneKeys`), the seat's label is the machine name, and everything that names the repository to a person
-// or to GitHub (the door's `GH_REPO`, the listing's pull request url) keeps its real name.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
@@ -20,7 +17,13 @@ const PAGES = "a11ign.github.io";
 const PAGES_URL = `https://github.com/${OWNER}/${PAGES}/pull/3`;
 const PAGES_LABEL = "reviewer-a11ign-github-io-3";
 
-/** A port over `clones`, which records the checkouts it makes, the removals and the reviewers it spawns, and holds a head for each of `heads`. */
+/**
+ * A port over `clones`, which records the checkouts it makes, the removals and the reviewers it spawns, and holds a head for each of `heads`.
+ * @param clones each repository's name, mapped to its clone folder
+ * @param given the workspaces the herd lists and the labels whose head is held
+ * @param given.listed the labels the herd lists as idle workspaces
+ * @param given.heads the labels whose head is held
+ */
 function portOver(clones: Record<string, string>, { listed = [], heads = [] }: { listed?: string[]; heads?: string[] } = {}) {
   const herd = herdr(listed);
   const checkouts: object[] = [];
@@ -40,7 +43,10 @@ function portOver(clones: Record<string, string>, { listed = [], heads = [] }: {
   return { port, herd, checkouts, removed, spawned, diffs: diff.asked };
 }
 
-/** A herdr that opens workspaces and starts agents, and lists each label of `listed` as an idle workspace. */
+/**
+ * A herdr that opens workspaces and starts agents, and lists each label of `listed` as an idle workspace.
+ * @param listed the labels to list as idle workspaces
+ */
 function herdr(listed: string[] = []) {
   const calls: string[][] = [];
   const run = (args: string[]) => {
@@ -52,7 +58,10 @@ function herdr(listed: string[] = []) {
   return { run, calls };
 }
 
-/** A code host that holds the pull request of each of `names` ready, green and inside the org, at head `h1`, and keeps the head's review claims. */
+/**
+ * A code host that holds the pull request of each of `names` ready, green and inside the org, at head `h1`, and keeps the head's review claims.
+ * @param names the repositories whose pull request is held
+ */
 function hostWithPulls(names: string[]): CodeHost {
   const host = createFakeCodeHost("worker-bot");
   for (const name of names) host.seedPull(`${OWNER}/${name}`, 3, { head: "h1", state: "open", trust: "inside", settled: true, reviews: [] });

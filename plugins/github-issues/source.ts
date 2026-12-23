@@ -1,12 +1,4 @@
 // @ts-check
-// module: GitHub Issues as a ticket source -- the tracker contract over GitHub's REST API, for the issues of one repository (A11-447)
-//
-// ONE REPOSITORY'S ISSUES ARE THE TRACKER. A ticket is an issue of `tickets.providers.tracker.repo`, keyed `<prefix>-<number>`; a project is a milestone, whose description is the project's
-// summary; a plan is a comment that keeps the file (`issues.ts`); a claim is a comment, as the Linear plugin writes it; "blocked by" is GitHub's issue dependencies, and a sub-issue is GitHub's.
-// The states, priorities and label groups are kept in labels (`mapping.ts`, README.md). It writes only what the board hands the tracker, as the Linear plugin does.
-//
-// GITHUB CLOSES AN ISSUE ITSELF only for a closing word followed by `#<number>` or the issue's address. The board's bodies name the key (`Closes GH-12`), which GitHub does not read, so the
-// board's `complete` closes the ticket once its pull request merges; `undoAutomaticCompletion` reopens one GitHub closed from a commit or a pull request.
 import { basename, join } from "node:path";
 import { writeFileSync } from "node:fs";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
@@ -33,16 +25,27 @@ type CloseEvent = Readonly<{ event: string; commit_id: string | null; actor: { t
 /** What every operation shares: the repository, the options, and the reads and writes several of them make. */
 type Scope = ReturnType<typeof scopeOf>;
 
-/** The open tickets of the repository a list query narrows (`&assignee=...`, `&milestone=...`), every page of them. */
+/**
+ * The open tickets of the repository a list query narrows (`&assignee=...`, `&milestone=...`), every page of them.
+ * @param scope the repository's shared reads and writes
+ * @param query the list query's extra narrowing, after `state=open`
+ */
 const fetchOpenTickets = async (scope: Scope, query: string): Promise<Ticket[]> => fetchTicketsOf(scope.at, await fetchAllPages<IssueJson>(scope.at.client, `${scope.base}/issues?state=open${query}`));
 
-/** The GitHub Issues source of one repository. */
+/**
+ * The GitHub Issues source of one repository.
+ * @param options the repository, its client and the pick scope
+ */
 export function issuesSource(options: IssuesSourceOptions): TicketSource {
   const scope = scopeOf(options);
   return { keywords: KEYWORDS, ...pickOperations(scope), ...ticketOperations(scope), ...planOperations(scope), ...stateOperations(scope), ...writeOperations(scope) };
 }
 
-/** The writes that change no state: comments, the ticket's text, claims and blocking relations. */
+/**
+ * The writes that change no state: comments, the ticket's text, claims and blocking relations.
+ * It writes only what the board hands the tracker, as the Linear plugin does.
+ * @param scope the repository's shared reads and writes
+ */
 function writeOperations(scope: Scope): Pick<TicketSource, "comment" | "updateTicketText" | "claim" | "claims" | "addBlockers"> {
   return {
     comment: async (key, body) => void await scope.postComment((await scope.issueOf(key)).number, body),
@@ -72,7 +75,11 @@ function writeOperations(scope: Scope): Pick<TicketSource, "comment" | "updateTi
   };
 }
 
-/** The state moves: a worker starting, the move put back, completion, and undoing GitHub's own completion. */
+/**
+ * The state moves: a worker starting, the move put back, completion, and undoing GitHub's own completion.
+ * The board's bodies name the key (`Closes GH-12`), which GitHub does not read, so the board's `complete` closes the ticket once its pull request merges.
+ * @param scope the repository's shared reads and writes
+ */
 function stateOperations(scope: Scope): Pick<TicketSource, "moveToWorkingState" | "restoreState" | "complete" | "undoAutomaticCompletion"> {
   return {
     moveToWorkingState: async (key, state) => moveIssueFrom(scope.at, await scope.issueOf(key), state, BEFORE_WORK),
@@ -96,7 +103,11 @@ function stateOperations(scope: Scope): Pick<TicketSource, "moveToWorkingState" 
   };
 }
 
-/** Who closed a completed issue: GitHub from a commit or a pull request, or an app, is the integration; a person is anyone else. The board's own `complete` is a person's. */
+/**
+ * Who closed a completed issue: GitHub from a commit or a pull request, or an app, is the integration; a person is anyone else. The board's own `complete` is a person's.
+ * @param scope the repository's shared reads and writes
+ * @param issue the completed issue
+ */
 async function findCloser(scope: Scope, issue: IssueJson): Promise<AutomaticCompletionUndo["by"]> {
   const events = await fetchAllPages<CloseEvent>(scope.at.client, `${scope.base}/issues/${issue.number}/events`);
   const closed = events.filter(({ event }) => event === "closed").at(-1);
@@ -104,7 +115,10 @@ async function findCloser(scope: Scope, issue: IssueJson): Promise<AutomaticComp
   return closed.commit_id !== null || closed.actor?.type === "Bot" ? "integration" : "person";
 }
 
-/** A plan's files kept as comments, and their removal before a re-plan. */
+/**
+ * A plan's files kept as comments, and their removal before a re-plan.
+ * @param scope the repository's shared reads and writes
+ */
 function planOperations(scope: Scope): Pick<TicketSource, "attachPlan" | "detachPlan"> {
   return {
     async attachPlan(key, files, state) {
@@ -121,14 +135,24 @@ function planOperations(scope: Scope): Pick<TicketSource, "attachPlan" | "detach
   };
 }
 
-/** Keeps `file` as a comment on the `ticket`'s issue, read through `scope`. REFUSES a file longer than a comment keeps. */
+/**
+ * Keeps `file` as a comment on the `ticket`'s issue, read through `scope`. REFUSES a file longer than a comment keeps.
+ * @param scope the repository's shared reads and writes
+ * @param ticket the ticket the file is kept on
+ * @param ticket.key the ticket's key
+ * @param ticket.number the number of the ticket's issue
+ * @param file the path of the plan file to keep
+ */
 async function postPlanFile(scope: Scope, ticket: Readonly<{ key: string; number: number }>, file: string): Promise<void> {
   const text = scope.options.readFile(file);
   if (text.length > MAX_PLAN_CHARS) throw new Error(`GitHub Issues: ${basename(file)} is ${text.length} characters, past the ${MAX_PLAN_CHARS} a comment keeps, so it cannot be attached to ${ticket.key}`);
   await scope.postComment(ticket.number, attachmentBody(basename(file), text));
 }
 
-/** The reads of a ticket and of several by key, and the download of its plans. */
+/**
+ * The reads of a ticket and of several by key, and the download of its plans.
+ * @param scope the repository's shared reads and writes
+ */
 function ticketOperations(scope: Scope): Pick<TicketSource, "read" | "download" | "stateTypes" | "texts" | "pullStates" | "blockers" | "projectSummaries" | "readComments"> {
   return {
     read: (key) => scope.fetchTicket(key),
@@ -156,7 +180,11 @@ function ticketOperations(scope: Scope): Pick<TicketSource, "read" | "download" 
   };
 }
 
-/** A blocker as the board reads it: an issue of this repository by its key and branch, and one of another repository by its address. */
+/**
+ * A blocker as the board reads it: an issue of this repository by its key and branch, and one of another repository by its address.
+ * @param scope the repository's shared reads and writes
+ * @param issue the blocking issue
+ */
 async function fetchBlocker(scope: Scope, issue: IssueJson): Promise<Blocker> {
   const state = currentState(issue);
   const { pulls, titles } = await fetchLinkedPulls(scope.at.client, issue);
@@ -164,10 +192,17 @@ async function fetchBlocker(scope: Scope, issue: IssueJson): Promise<Blocker> {
   return { key: keyOf(scope.at.prefix, issue.number), state: state.type, status: state.name, branch: branchOf(scope.at.prefix, issue.number), pulls, titles };
 }
 
-/** Whether a search as `options` say leaves out the ticket `exact`: a finished one, unless closed ones are asked for. */
+/**
+ * Whether a search as `options` say leaves out the ticket `exact`: a finished one, unless closed ones are asked for.
+ * @param exact the ticket the search named exactly
+ * @param options the search options
+ */
 const isLeftOut = (exact: Ticket, options: SearchOptions): boolean => options.closed !== true && !isOpenType(exact.statusType);
 
-/** The Pick view's reads: the list, the viewer, the milestones as projects, and search. */
+/**
+ * The Pick view's reads: the list, the viewer, the milestones as projects, and search.
+ * @param scope the repository's shared reads and writes
+ */
 function pickOperations(scope: Scope): Pick<TicketSource, "assigned" | "viewer" | "me" | "projects" | "projectPage" | "search"> {
   return {
     async assigned() {
@@ -196,7 +231,12 @@ function pickOperations(scope: Scope): Pick<TicketSource, "assigned" | "viewer" 
   };
 }
 
-/** The open tickets of a milestone, one page at a time: the cursor is the next page's number. */
+/**
+ * The open tickets of a milestone, one page at a time: the cursor is the next page's number.
+ * @param scope the repository's shared reads and writes
+ * @param project the milestone's title
+ * @param after the cursor the previous page gave, or null for the first page
+ */
 async function fetchMilestonePage(scope: Scope, project: string, after: string | null): Promise<ScopePage> {
   const milestone = (await scope.fetchMilestones()).find(({ title }) => title === project);
   if (milestone === undefined) return { tickets: [], next: null };
@@ -205,7 +245,10 @@ async function fetchMilestonePage(scope: Scope, project: string, after: string |
   return { tickets: await fetchTicketsOf(scope.at, issues), next: issues.length < PAGE_SIZE ? null : String(page + 1) };
 }
 
-/** The shared reads and writes of one repository's source. The viewer's login is asked once and kept. */
+/**
+ * The shared reads and writes of one repository's source. The viewer's login is asked once and kept.
+ * @param options the repository, its client and the pick scope
+ */
 function scopeOf(options: IssuesSourceOptions) {
   const at: Repository = { client: options.client, owner: options.owner, repo: options.repo, prefix: options.prefix };
   const base = repoPath(at);

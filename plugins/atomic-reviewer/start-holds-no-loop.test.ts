@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, gh, git, pnpm and tailscale are stub programs first on PATH, each appending its arguments to a log; nothing reaches GitHub, herdr or the network
-//
-// A11-379: STARTING A REVIEWER HOLDS THE BOARD'S LOOP FOR NO SPAWN. A start held it about nine times, about 10 s in all, because the port's `herdr`, `git`, install, token mint and claim calls were synchronous spawns on
-// the board's thread. the scenario script written below builds the REAL port (`atomicReviewerPort`) over the real board helpers, the real async gate steps and the GitHub plugin's real code host over `realExecAsync`, in a
-// process of its own (the ledger sees only the modules Node loads itself: the test runner's bundle holds what it imported when it loaded, as `blocking-ledger.test.ts` found for its probe), installs the blocking ledger (`createBlockingLedger`, which counts every `spawnSync`, `execFileSync` and `execSync` of the process), makes
-// the calls and prints what the ledger counted. This puts stub programs first on PATH and asserts: the ledger is empty, the answers are the real ones, and the stubs' logs show that every program was run, so an empty ledger
-// cannot pass because nothing ran. A control run makes the synchronous `git` the port used to run and shows the ledger counts it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,9 +18,9 @@ const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const moduleOf = (path: string): string => JSON.stringify(pathToFileURL(join(CHECKOUT, path)).href);
 
 /**
- * THE SCENARIO, as the script a child process runs (written to the test's directory, as `blocking-ledger.test.ts` writes its probe). It builds the REAL port (`atomicReviewerPort`) over the real board helpers, the real async gate steps and the
- * GitHub plugin's real code host over `realExecAsync`, installs the ledger, makes the calls its mode names and prints one JSON line: the answers, what the ledger counted, and the heads the port recorded. `control` makes the synchronous `git` the
- * port used to run instead, to show the ledger counts a spawn made by name from a module this process loaded. Its argument is the JSON of the config `runScenario` builds.
+ * The scenario a child process runs: it builds the real port over the real helpers and makes the calls its mode names, with the ledger installed.
+ * A synchronous spawn in the port holds the board's loop, so the ledger counts each one.
+ * Its argument is the JSON of the config `runScenario` builds.
  */
 const SCENARIO = `
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -89,7 +84,12 @@ process.stdout.write(JSON.stringify({ answers, worst: ledger.worst(100), heads: 
 /** What the scenario printed: the answers, what the ledger counted, and the heads the port recorded. */
 type Scenario = { answers: Record<string, unknown>; worst: { site: string; program: string; count: number }[]; heads: [string, string][] };
 
-/** Runs the scenario of `mode` in a process of its own, with the stub programs first on PATH, and answers what it printed and the stubs' log. */
+/**
+ * Runs the scenario of `mode` in a process of its own, with the stub programs first on PATH, and answers what it printed and the stubs' log.
+ * The ledger sees only the modules Node loads itself, and the test runner's bundle holds the ones it imported when it loaded.
+ * npm_execpath is emptied, so the install runs the stub pnpm on PATH rather than the real one that pnpm exec sets.
+ * @param mode the scenario to run: start, calls or control
+ */
 async function runScenario(mode: "start" | "calls" | "control"): Promise<{ scenario: Scenario; calls: string[]; treesRoot: string }> {
   const root = tmpDir(`start-holds-no-loop-${mode}-`);
   const { bin, log, mint } = stubPrograms(root);
@@ -100,7 +100,6 @@ async function runScenario(mode: "start" | "calls" | "control"): Promise<{ scena
   for (const path of [dir, join(clone, ".git"), join(clone, "node_modules")]) mkdirSync(path, { recursive: true });
   const treesRoot = join(root, "reviews");
   const config = { mode, root, mint, treesRoot, clone, dir, pr: PR, head: HEAD, label: LABEL, owner: OWNER, cloneName: CLONE_NAME };
-  // `npm_execpath` is the real pnpm when the suite runs under `pnpm exec`, and the install would run it: emptied, the install is `pnpm` on PATH, which is the stub.
   const env = { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME ?? "", ATOMAUT_HOST: process.env.ATOMAUT_HOST ?? "", STUB_LOG: log, STUB_DIR: dir, STUB_CLONE: clone, npm_execpath: "" };
   const ran = await realExecAsync(process.execPath, [script, JSON.stringify(config)], { env, withoutEnv: Object.keys(process.env).filter((name) => !(name in env)), timeoutMs: 60_000 });
   assert.equal(ran.status, 0, `the scenario ran: ${ran.stderr}`);
@@ -108,7 +107,10 @@ async function runScenario(mode: "start" | "calls" | "control"): Promise<{ scena
   return { scenario: JSON.parse(printed) as Scenario, calls: readFileSync(log, "utf8").split("\n").filter(Boolean), treesRoot };
 }
 
-/** The stub programs a reviewer start runs, and the mint script, in a directory of their own. */
+/**
+ * The stub programs a reviewer start runs, and the mint script, in a directory of their own.
+ * @param root the temporary directory the stubs are written in
+ */
 function stubPrograms(root: string): { bin: string; log: string; mint: string } {
   const bin = join(root, "bin");
   mkdirSync(bin, { recursive: true });
@@ -119,13 +121,11 @@ function stubPrograms(root: string): { bin: string; log: string; mint: string } 
   *"workspace create"*) echo '{"result":{"root_pane":{"pane_id":"w1:p1"},"workspace":{"workspace_id":"w1"}}}' ;;
   *) echo '{"type":"ok"}' ;;
 esac`);
-  // The claim's first read lists nothing; every later read lists this instance's own claim, as GitHub does once the claim is written.
   stub(bin, "gh", `case "$*" in
   *"--method"*) ;;
   *) n=$(cat "$STUB_DIR/reads" 2>/dev/null || echo 0); echo $((n + 1)) > "$STUB_DIR/reads"
      if [ "$n" -gt 0 ]; then printf '1\\t%s\\tclaimed by work at %s, lease 60 min\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"; fi ;;
 esac`);
-  // git: a worktree add makes the tree with a manifest that declares one package; rev-parse answers the head and the clone's common dir; the review diff (A11-375) lists one path; status is clean.
   stub(bin, "git", `case "$*" in
   *"worktree add"*) tree=""; prev=""; for arg in "$@"; do if [ "$prev" = "--detach" ]; then tree="$arg"; fi; prev="$arg"; done
      mkdir -p "$tree" && echo '{"devDependencies":{"left-pad":"1.0.0"}}' > "$tree/package.json" ;;
@@ -136,7 +136,6 @@ esac`);
   *"diff --name-only"*) printf 'src/a.ts\\0' ;;
   *) ;;
 esac`);
-  // pnpm: the install makes the package the manifest declares, in the tree it runs in.
   stub(bin, "pnpm", "mkdir -p node_modules/left-pad");
   stub(bin, "tailscale", "");
   const mint = join(root, "mint.mjs");
@@ -144,7 +143,12 @@ esac`);
   return { bin, log, mint };
 }
 
-/** A shell stub for `name`: it appends its program name and arguments to the log, then runs `body`. */
+/**
+ * A shell stub for `name`: it appends its program name and arguments to the log, then runs `body`.
+ * @param bin the directory the stub is written in
+ * @param name the program the stub stands for
+ * @param body the shell lines the stub runs after it logs its call
+ */
 function stub(bin: string, name: string, body: string): void {
   const file = join(bin, name);
   writeFileSync(file, `#!/bin/sh\necho "${name} $*" >> "$STUB_LOG"\n${body}\n`);

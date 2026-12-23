@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr and the clock are injected; nothing is spawned
-/**
- * A11-519: A REVIEWER HAS ENDED ONLY WHEN IT HAS REALLY EXITED. herdr shows `unknown` for a pane with no agent detected (a seat still starting, say) and `idle` between the steps of a turn (a long test command), and the port
- * read either as ended at once: the pool then prompted the reviewer and started a fresh one minutes into a review that was about to land. Now a pane herdr has shown gone (`paneless`) ends it at once, `idle` or `done` end it
- * only once they have held, with no other read between, for `REVIEWER_ENDED_CONFIRM_MS`, and `unknown` alone never ends it (the plan's decision: it is not known to be anything).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
@@ -20,7 +16,7 @@ const REF = { pr: PR, head: HEAD };
 
 /**
  * A port over a herdr that lists `seat.status` for the reviewer's workspace `w7`, whose pane `w7:p1` is gone while `seat.paneGone` is set, and a clock the test moves (`clock.at`). The pull request is seeded open, so a
- * reprompt can read it, unless `seeded` is false. Each herdr call is recorded. The test changes `seat` as it goes.
+ * reprompt can read it, unless `seeded` is false. Each herdr call is recorded, and the test changes `seat` as it goes. herdr shows `idle` between the steps of a turn, so a reviewer ends only once `idle` or `done` has held for the confirm time.
  */
 function portFor(seat: { status: string | null; paneGone?: boolean }, { seeded = true } = {}) {
   const clock = { at: 1_000_000 };

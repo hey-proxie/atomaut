@@ -1,10 +1,4 @@
 // @ts-check
-// module: the GitHub REST client of the GitHub Issues plugin -- one call to api.github.com with the token, through the board's outside client (A11-447)
-//
-// EVERY CALL GOES THROUGH THE INJECTED `fetch`, so the plugin's tests answer from an in-memory repository (`fake-github.ts`) and nothing reaches GitHub. It is sent through the board's outside client
-// (`deps.outside`, A11-436), which times each attempt, tries it again when its one rule says another try can get past the failure (a lost connection, a 429, a 5xx), and counts the call once: the plugin
-// keeps no retry loop of its own, as the Linear plugin keeps none. A POST is made once, since a second try could post a comment twice. Without the board's client a call is made once. A failed answer
-// throws an error carrying the HTTP `status` (tracker contract 1.7), so the board tries a plan attach again on a 5xx without reading the message.
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
 
 export const GITHUB_API = "https://api.github.com";
@@ -12,16 +6,31 @@ export const GITHUB_API = "https://api.github.com";
 /** The seams a call goes through: the token, the `fetch` that sends it, and the board's outside client that times, retries and counts it. */
 export type Client = Readonly<{ token: string; request: typeof fetch; outside: ServiceCall }>;
 
-/** A call made once, with nothing to time or retry: what a source made without the board's client does (doctor, and a process that is not the board). */
+/**
+ * A call made once, with nothing to time or retry: what a source made without the board's client does (doctor, and a process that is not the board).
+ *
+ * @param attempt the call, given the signal that aborts it
+ */
 export const callOnce: ServiceCall = (attempt) => attempt(new AbortController().signal);
 
-/** An error that carries the HTTP `status` GitHub answered with, as data (tracker contract 1.7). */
+/**
+ * An error that carries the HTTP `status` GitHub answered with, as data (tracker contract 1.7). The board retries a 5xx by this status, without reading the message.
+ *
+ * @param message the text of the error
+ * @param status the HTTP status GitHub answered with
+ */
 export const answered = (message: string, status: number): Error => Object.assign(new Error(message), { status });
 
 /** Whether `error` is an answer of `status`. */
 export const isStatus = (error: unknown, status: number): boolean => (error as { status?: unknown } | null)?.status === status;
 
-/** One call through the outside client: the attempt is given its signal, the answer's status is what the client classes, and a body not used is let go so its connection closes. */
+/**
+ * One call through the outside client: the attempt is given its signal, the answer's status is what the client classes, and a body not used is let go so its connection closes. The call goes through the injected `fetch`, so the plugin's tests answer from an in-memory repository. The plugin keeps no retry loop of its own, and a POST is made once, since a second try could post a comment twice.
+ *
+ * @param client the token, the fetch and the outside client the call goes through
+ * @param url the full address to call
+ * @param init the request's method, headers and body
+ */
 const send = (client: Client, url: string, init: RequestInit): Promise<Response> => client.outside((signal) => client.request(url, { ...init, signal }), {
   statusOf: (response) => response.status,
   release: (response) => response.arrayBuffer(),
@@ -34,7 +43,12 @@ const MESSAGE_CHARS = 200;
 /** The size of a page GitHub lists: its largest. */
 export const PAGE_SIZE = 100;
 
-/** Every item of a listed path, page by page until a short one: `path` carries its own query, and the page is added to it. */
+/**
+ * Every item of a listed path, page by page until a short one: `path` carries its own query, and the page is added to it.
+ *
+ * @param client the token, fetch and outside client the pages are read with
+ * @param path the listed path, which may carry its own query
+ */
 export async function fetchAllPages<T>(client: Client, path: string): Promise<T[]> {
   const all: T[] = [];
   for (let page = 1; ; page += 1) {
@@ -53,6 +67,11 @@ async function collectPage<T>(client: Client, path: string, all: T[]): Promise<n
 /**
  * Calls `method path` of GitHub's REST API with `body` as JSON, and answers the parsed answer (null for an empty one). THROWS an error carrying the status for any answer that is not 2xx,
  * so a caller tells a missing issue (404) from a refusal by `isStatus`.
+ *
+ * @param client the token, fetch and outside client the call uses
+ * @param method the HTTP method
+ * @param path the path below the API's address, with its query
+ * @param body the JSON body to send, when there is one
  */
 export async function callGitHub<T>(client: Client, method: string, path: string, body?: unknown): Promise<T> {
   const response = await send(client, `${GITHUB_API}${path}`, {

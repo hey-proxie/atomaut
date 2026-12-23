@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the gate, herdr, `gh` and the code host are fakes: nothing is spawned, no checkout is made, and nothing reaches GitHub
-//
-// THE REVIEWER CONTRACT'S SUITE, RUN ON THE ATOMIC PLUGIN (A11-161, Decision 11 of A11-157): `runReviewerConformance` is the only definition of "a reviewer", so the plugin passes the same checks the fake does,
-// as `create` builds it: over `deps.reviewing` seams that are a fake herdr, a fake gate and a fake code host, so the suite starts, closes and retires a reviewer in a sandbox. The gate's real modules are
-// the port's own tests' (`port.test.ts`); here the gate is what core hands the plugin, and the plugin is held to the contract it implements.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runReviewerConformance } from "../../src/plugins/conformance/reviewer.ts";
@@ -17,7 +14,11 @@ const REPO = "owner/repo";
 const PR = `https://github.com/${REPO}/pull/7`;
 const HEAD = "h1";
 
-/** `deps.reviewing` over the fakes: core's own helpers for what a plugin only calls (seat names, the herdr listing, claims), the fake gate, and the board's collaborators as fakes. */
+/**
+ * `deps.reviewing` over the fakes: core's own helpers for what a plugin only calls (seat names, the herdr listing, claims), the fake gate, and the board's collaborators as fakes.
+ * @param options the settings of the fake gate
+ * @param options.refusal the reason the gate does not load, or null when it loads
+ */
 function helpersOver({ refusal = null }: { refusal?: string | null } = {}): { reviewing: ReviewerHelpers; listed: Map<string, string> } {
   const listed = new Map<string, string>();
   const host = createFakeCodeHost();

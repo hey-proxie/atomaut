@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin is handed a stand-in for `tailscale` and fake deps
-//
-// THE PLUGIN AS CORE USES IT (A11-162): its manifest is read by the registry without importing it, the loader builds its exposure from the block's settings, and its rows, steps and release
-// are what the code half exports.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
@@ -24,7 +22,11 @@ test("the tailnet ports' entries name the services that read them: the page and 
   for (const name of ["tailnetPorts", "tailnetPorts.ui", "tailnetPorts.terminal"]) assertReadByBothServices(plugin.settings[name].edit, name);
 });
 
-/** Checks that the `edit` rule of the setting `name` names the page and the terminal as what reads it. */
+/**
+ * Checks that the `edit` rule of the setting `name` names the page and the terminal as what reads it.
+ * @param edit the setting's edit rule
+ * @param name the setting's name
+ */
 function assertReadByBothServices(edit: NonNullable<ReturnType<typeof pluginNamed>>["settings"][string]["edit"], name: string): void {
   assert.ok(edit.editable);
   assert.equal(edit.unit, "atomaut-ui.service and atomaut-terminal.service", name);

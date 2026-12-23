@@ -1,9 +1,4 @@
 // @ts-check
-// module: an in-memory GitHub repository that answers the REST calls the GitHub Issues plugin makes (A11-447) -- for its tests; nothing reaches GitHub
-//
-// It answers each path the plugin calls with the fields the plugin reads, applies the writes, and REFUSES any other call by name (a 501), so a test that drifts from what the plugin
-// asks fails loudly. Every request is recorded, so a test can say what was asked.
-
 export type FakeComment = { id: number; body: string; created_at: string; user: { login: string; type: string } };
 export type FakeIssue = {
   id: number; number: number; title: string; body: string; state: "open" | "closed"; state_reason: string | null; labels: string[]; assignee: string | null; milestone: number | null;
@@ -79,7 +74,6 @@ export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Mi
     const answered = answer(world, url, { method, body, query: url.searchParams });
     return new Response(answered.body === undefined ? null : JSON.stringify(answered.body), { status: answered.status });
   }) as typeof globalThis.fetch;
-  /** GitHub records that pull request `url` names issue `number`, now in `state`: a cross-reference on the issue's timeline, replacing any earlier one of the same address. */
   const linkPull = (number: number, url: string, state: "open" | "merged" | "closed"): void => {
     const issue = held.get(number)!;
     const pull = { html_url: url, title: `Pull request for #${number}`, state: state === "open" ? "open" : "closed", merged_at: state === "merged" ? tick() : null };
@@ -88,6 +82,13 @@ export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Mi
   return { fetch, requests, held, linkPull };
 }
 
+/**
+ * Answers a call no route lists with a 501, so a test that drifts from what the plugin asks fails loudly.
+ *
+ * @param world the fake repository's state
+ * @param url the request's URL, whose pathname names the route
+ * @param request the request's method, body and query
+ */
 function answer(world: World, url: URL, request: FakeRequest): Answer {
   const listed = listedAnswer(world, url, request);
   if (listed !== null) return listed;
@@ -150,7 +151,12 @@ function deleteComment({ held }: World, id: number): Answer {
   return { status: 204 };
 }
 
-/** One page of `items`, as `per_page` and `page` ask. */
+/**
+ * One page of `items`, as `per_page` and `page` ask.
+ *
+ * @param items the whole list the page is taken from
+ * @param query the request's query, for the page size and number
+ */
 function paged<T>(items: T[], query: URLSearchParams): T[] {
   const size = Number(query.get("per_page") ?? 30);
   const page = Number(query.get("page") ?? 1);

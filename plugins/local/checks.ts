@@ -1,8 +1,4 @@
 // @ts-check
-// module: the local plugin's doctor checks (A11-162) -- the instance and the page answer on loopback, and the terminal address is this machine's own
-//
-// It never calls Tailscale. The entries a tailscale exposure served are taken off the tailnet when the switch to this plugin releases them (`atomaut plugin enable local`), and a
-// switch that cannot release them is refused, so there is nothing for this plugin to look for on the tailnet.
 import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
@@ -19,18 +15,28 @@ const portOf = (value: unknown, fallback: number): number => (typeof value === "
 type Service = "instance" | "ui";
 
 /**
- * The repair of a silent service (A11-500): `atomaut start <service>`, core's own repair of the service rows, so the two run it once. Core's row of the same service comes first and reads its state, so it decides
+ * The repair of a silent service: `atomaut start <service>`, core's own repair of the service rows, so the two run it once. Core's row of the same service comes first and reads its state, so it decides
  * (`repairAll`). This row decides only where core's passes (a service answering on another port), and then holds the start as the strictest case: the instance's start is a restart of what live runs use, and waits
  * while one is; the page's is a start of a service that may have been stopped on purpose, which the update leaves.
+ * @param repairs the core's repair helpers, which run `atomaut start`
+ * @param service the silent service, `instance` or `ui`
  */
 const startRepair = (repairs: PluginRepairs, service: Service): Repair => repairs.agentOrg(["start", service], service === "instance" ? "restart" : "start");
 
-/** The rows of the local exposure. */
+/**
+ * The rows of the local exposure.
+ * It never calls Tailscale: the switch to this plugin takes a tailscale exposure's entries off the tailnet (`atomaut plugin enable local`), and refuses a switch that cannot, so there is nothing on the tailnet to look for.
+ * @param settings the local plugin's settings
+ * @param deps the core's probe and repair helpers
+ */
 export async function localChecks(settings: PluginSettings, deps: PluginDeps): Promise<PluginCheck[]> {
   return [await portsCheck(settings, deps), terminalCheck(settings)];
 }
 
-/** The terminal address is this machine's loopback (the board links a run to it), unset (nothing to link, which the terminal rows say), or another machine's (that machine's to serve). */
+/**
+ * The board links a run to the terminal only when the address is this machine's loopback.
+ * @param settings the local plugin's settings
+ */
 function terminalCheck(settings: PluginSettings): PluginCheck {
   const address = typeof settings.terminal === "string" ? settings.terminal : null;
   if (address === null) return ok("local terminal", "no terminal address is set, so the board links no run to a terminal");
@@ -38,14 +44,21 @@ function terminalCheck(settings: PluginSettings): PluginCheck {
     : ok("local terminal", `the terminal address is on this machine's loopback, port ${loopbackPort(address)}`);
 }
 
-/** The port of a `terminal` template on this machine's loopback, or null for one served anywhere else. */
+/**
+ * The port of a `terminal` template on this machine's loopback, or null for one served anywhere else.
+ * @param template the configured terminal address, of any type
+ */
 export function loopbackPort(template: unknown): number | null {
   if (typeof template !== "string") return null;
   const match = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)(?:[/?]|$)/.exec(template.replace(/\{[a-z]+\}/g, "x"));
   return match ? Number(match[1]) : null;
 }
 
-/** The instance's port and the page's both answer on 127.0.0.1: a service that is registered but crashed does not. */
+/**
+ * The instance's port and the page's both answer on 127.0.0.1: a service that is registered but crashed does not.
+ * @param settings the local plugin's settings, which may name the two ports
+ * @param deps the core's probe helper
+ */
 async function portsCheck(settings: PluginSettings, deps: PluginDeps): Promise<PluginCheck> {
   const ports: { service: Service; port: number }[] = [{ service: "instance", port: portOf(settings.port, DEFAULT_PORT) }, { service: "ui", port: portOf(settings.uiPort, DEFAULT_UI_PORT) }];
   const silent: { service: Service; port: number }[] = [];

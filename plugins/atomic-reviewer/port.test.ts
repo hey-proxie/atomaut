@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
-//
-// THE ATOMIC REVIEWER'S PORT, as it was tested when it lived in `src/ticket-mode/reviewer-port.ts` (A11-161): the same tests, over the same fakes (herdr, `gh`, the code host), with the gate's own
-// modules loaded for real, since the gate stays core's and reaches the port through `deps.reviewing`. `atomicReviewerPort` below makes the port the way the board does, from the helpers.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
@@ -32,7 +30,12 @@ const refusalOf = (answer: object | null): string => answer !== null && "refusal
 /** What a test names of the board and the port's seams, as `atomicReviewerPort` took them before the plugin: `heads`, `clones` and `instance` are the board's. */
 type PortOptions = Seams & Readonly<{ session: string; run: (args: string[]) => string; codeHost: CodeHost; heads?: Map<string, string>; clones?: Record<string, string>; instance: string }>;
 
-/** The verdict file of a checkout, found as the port finds it: with the verdict reader the board hands it. */
+/**
+ * The verdict file of a checkout, found as the port finds it: with the verdict reader the board hands it.
+ * @param tree the checkout the verdict file is looked for in
+ * @param number the pull request's number, as the file names it
+ * @param head the commit the verdict must be at
+ */
 const verdictFileIn = (tree: string, number: number, head: string): string | null => verdictFileOver(tree, number, head,
   reviewingHelpers({ session: "tickets", run: () => "", runAsync: async () => "", codeHost: () => createFakeCodeHost(), clones: {}, instance: "work", heads: new Map() }).board().verdict);
 
@@ -47,7 +50,10 @@ type Status = { id: number; context: string; created_at: string; description: st
 const claimEntriesOf = (statuses: readonly Status[]) =>
   statuses.filter((status) => status.context === "agent-org/review").map((status) => ({ id: status.id, description: status.description, created: Date.parse(status.created_at) }));
 
-/** The code host a port is given, which also keeps its claims, so a claim written through one port is read back through another, and no test reaches GitHub. */
+/**
+ * The code host a port is given, which also keeps its claims, so a claim written through one port is read back through another, and no test reaches GitHub.
+ * @param fake the fake GitHub from `ghFor`, whose code host and claims it shares
+ */
 const claiming = (fake: ReturnType<typeof ghFor>) => ({ codeHost: fake.codeHost, mint: async () => null });
 
 /**
@@ -193,7 +199,13 @@ test("A11-375: a review state whose view names no base is refused by the gate's 
   assert.match(refusalOf(await port.reprompt({ pr: PR_URL, head: "h1" })), /^no reprompt for .+: no review diff for PR #7: the code host gave no base branch for it/);
 });
 
-/** A port over a green, ready pull request whose head carries `statuses`, and the herdr it prompts: the reviewer's start, as the re-review tests drive it. */
+/**
+ * A port over a green, ready pull request whose head carries `statuses`, and the herdr it prompts: the reviewer's start, as the re-review tests drive it.
+ * @param options the pull request's reviews and statuses, and the checks that may stay red
+ * @param options.reviews the reviews GitHub lists for the pull request
+ * @param options.statuses the commit statuses on its head
+ * @param options.unrequiredRed the checks that may be red without blocking, when given
+ */
 function startingPort({ reviews = [] as unknown[], statuses = [] as Status[], unrequiredRed }: { reviews?: unknown[]; statuses?: Status[]; unrequiredRed?: string[] } = {}) {
   const herd = herdr(new Map());
   const fake = ghFor({ head: "h1", reviews, statuses, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
@@ -222,7 +234,17 @@ function herdr(status: Map<string, string>) {
   return { run, calls };
 }
 
-/** The port the board makes: over the real helpers of core, with the board's collaborators these options name. */
+/**
+ * The port the board makes: over the real helpers of core, with the board's collaborators these options name.
+ * @param options the board's collaborators and the port's seams
+ * @param options.session the session the herdr listing is read under
+ * @param options.run the herdr call, given its arguments
+ * @param options.codeHost the code host the helpers read pull requests from
+ * @param options.heads the commit each reviewer was started at
+ * @param options.clones the clones the board knows, by name
+ * @param options.instance the board's instance name
+ * @param options.seams the port's other seams, passed on unchanged
+ */
 function atomicReviewerPort({ session, run, codeHost, heads = new Map<string, string>(), clones = {}, instance, ...seams }: PortOptions): ReviewerPort {
   return portOver(reviewingHelpers({ session, run, runAsync: async (args) => run(args), codeHost: () => codeHost, clones, instance, heads }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
 }
@@ -420,6 +442,11 @@ test("a port given the heads a pool remembers is live for the head its reviewer 
 /**
  * A port over a herdr that lists `status`, for the close and the teardown. Its checkout's uncommitted paths are `paths`, or the read fails, and its
  * removal answers `removal`; nothing is removed and no git runs. `events` names each close, each git read and each removal, in the order they happen.
+ * @param status the herdr listing: each reviewer's label and its status
+ * @param options the checkout's uncommitted paths and the removal
+ * @param options.paths the uncommitted paths of the checkout
+ * @param options.pathsFail whether reading those paths fails
+ * @param options.removal what the removal answers, or null for none
  */
 function teardownPort(status: Map<string, string>, { paths = [] as string[], pathsFail = false, removal = null as string | null } = {}) {
   const herd = herdr(status);
@@ -541,18 +568,27 @@ test("listedPulls names the pull request of each reviewer workspace the session 
   assert.deepEqual(await made.port.listedPulls(), [PR_URL]);
 });
 
-// A11-83: a reviewer that ended without its verdict on the pull request. The verdict file is found by what it says, posted again through the
-// door with its token minted first, and a reviewer that ended with no file is prompted again.
 
 
 /** The heads the verdict tests use: hex, as the door and the verdict parser read them. */
 const H1 = "a1".repeat(20);
 const H2 = "c3".repeat(20);
 
-/** The verdict line a reviewer writes for pull request 7 at `head`, as the door reads it. */
+/**
+ * The verdict line a reviewer writes for pull request 7 at `head`, as the door reads it.
+ * @param head the commit the verdict is for
+ * @param word the verdict word the reviewer writes
+ */
 const verdictLine = (head: string, word: string) => `**Review of #7 at \`${head.slice(0, 8)}\`, by reviewer-7: ${word} (CI run 41)**`;
 
-/** An atomic port over a checkout `tree`, whose reviewer is listed as `status`, recording each mint and door run in order. */
+/**
+ * An atomic port over a checkout `tree`, whose reviewer is listed as `status`, recording each mint and door run in order.
+ * @param tree the checkout the reviewer works in
+ * @param options the herdr listing, the token mint and the door run
+ * @param options.status the herdr listing: each reviewer's label and its status
+ * @param options.mint the token mint, which answers a token or null
+ * @param options.door the door run, which takes the file, its arguments and its environment
+ */
 function verdictPort(tree: string, { status = new Map([["reviewer-7", "idle"]]), mint = (async () => null) as (path: string) => Promise<string | null>, door = (async () => {}) as DoorRunAsync } = {}) {
   const order: string[] = [];
   const herd = herdr(status);
@@ -563,7 +599,11 @@ function verdictPort(tree: string, { status = new Map([["reviewer-7", "idle"]]),
   return { port, herd, order };
 }
 
-/** A fresh checkout whose `verdict-7.md` holds `content`: the checkout and the file's path. */
+/**
+ * A fresh checkout whose `verdict-7.md` holds `content`: the checkout and the file's path.
+ * @param prefix the prefix of the checkout's temporary folder
+ * @param content what the verdict file holds
+ */
 function verdictTree(prefix: string, content: string): { tree: string; file: string } {
   const tree = tmpDir(prefix);
   const file = join(tree, "verdict-7.md");
@@ -689,7 +729,11 @@ test("reprompt sends the gate's verdict prompt to the seat's agent again, naming
 const OWNER = REPO.split("/")[0];
 const PLUGIN_URL = `https://github.com/${OWNER}/plugin/pull/7`;
 
-/** An atomic port whose only clone is `plugin`, recording each checkout and each spawn; herdr lists `listed`. */
+/**
+ * An atomic port whose only clone is `plugin`, recording each checkout and each spawn; herdr lists `listed`.
+ * @param listed the herdr listing: each reviewer's label and its status
+ * @param clones the clones the port knows, by name, with their paths
+ */
 function clonedPort(listed: Map<string, string>, clones: Record<string, string> = { plugin: "/repos/plugin" }) {
   const herd = herdr(listed);
   const checkouts: object[] = [];
@@ -847,7 +891,12 @@ test("A11-235: a re-review brief whose description changed reaches the prompt wi
   assert.ok(both.prompted().includes("+ Outside-Region: src/a.ts — the reason") && both.prompted().includes(`- worker-bot (${PR_URL}#issuecomment-9):`), "a description edit and a reply are both quoted");
 });
 
-/** A port whose Codex trust is `answer` for the root `rootOf` finds, with the order in which the trust, the claim and the spawn happened. */
+/**
+ * A port whose Codex trust is `answer` for the root `rootOf` finds, with the order in which the trust, the claim and the spawn happened.
+ * @param options the repository root and the trust answer
+ * @param options.root the repository root Codex is asked to trust, or null for none
+ * @param options.answer what Codex answers when asked to trust a root
+ */
 function trustingPort({ root = "/repos/alpha" as string | null, answer }: { root?: string | null; answer: (root: string) => import("./codex-trust.ts").Ensured }) {
   const herd = herdr(new Map());
   const fake = ghFor({ head: "h1" });

@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin posts nothing: the registry reads its manifest, `create` builds the publisher over core's publish protocol, and its doctor rows and onboard step read settings
-//
-// THE PLUGIN AS CORE USES IT (A11-161): the registry finds it from its manifest, `create` builds the publisher with the block's run, connectors, model and effort, and its doctor rows and onboard step say what a
-// person must set, each with the exact `atomaut plugin config slack` command that sets it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,7 +38,10 @@ test("create builds the publisher from the block: its connectors, its model and 
   assertReadsPublishedLinks(publisher);
 });
 
-/** Writes a publish run's `published.json` in a directory of its own, checks that `publisher` reads its links as the outcome, and removes the directory. */
+/**
+ * Writes a publish run's `published.json` in a directory of its own, checks that `publisher` reads its links as the outcome, and removes the directory.
+ * @param publisher the publisher under test
+ */
 function assertReadsPublishedLinks(publisher: ReturnType<typeof create>): void {
   const dir = mkdtempSync(join(tmpdir(), "slack-plugin-"));
   try {
@@ -62,7 +63,10 @@ test("doctor: a run that does not name {prs} and {dir} fails its row, with the c
   assert.match(doctorChecks({ connectors: SETTINGS.connectors }, deps)[0].detail, /names no run/);
 });
 
-/** Checks that doctor fails the run row of a block whose publish run is `run`, with the command that sets one. */
+/**
+ * Checks that doctor fails the run row of a block whose publish run is `run`, with the command that sets one.
+ * @param run the publish run the block holds, or undefined when it holds none
+ */
 function assertRunRowFails(run: string | undefined): void {
   const [row] = doctorChecks({ ...SETTINGS, run }, deps);
   assert.equal(row.ok, false, String(run));
@@ -74,7 +78,10 @@ test("doctor: no connectors, or one that is not anchored at ^mcp__ or does not c
   assert.match(doctorChecks({ run: SETTINGS.run }, deps)[1].detail, /names no connector, so the publish run has no tool to post with/);
 });
 
-/** Checks that doctor fails the connectors row of a block that holds `connectors`, with the command that sets them. */
+/**
+ * Checks that doctor fails the connectors row of a block that holds `connectors`, with the command that sets them.
+ * @param connectors the connectors the block holds, in any shape
+ */
 function assertConnectorsRowFails(connectors: unknown): void {
   const row = doctorChecks({ ...SETTINGS, connectors }, deps)[1];
   assert.equal(row.ok, false, JSON.stringify(connectors));
@@ -107,7 +114,12 @@ test("onboard: without a terminal, or when a profile answered, it asks nothing a
   for (const flags of [{ interactive: false, answered: false }, { interactive: true, answered: true }]) await assertNotAsked(flags);
 });
 
-/** Checks that the onboard step, given `flags`, asks nothing and answers not ok with the config command. */
+/**
+ * Checks that the onboard step, given `flags`, asks nothing and answers not ok with the config command.
+ * @param flags whether a terminal and a profile are there
+ * @param flags.interactive whether a terminal is there
+ * @param flags.answered whether a profile answered
+ */
 async function assertNotAsked(flags: { interactive: boolean; answered: boolean }): Promise<void> {
   const given = stepDeps([], flags);
   const answer = await step.run({ run: SETTINGS.run }, given);
@@ -125,7 +137,13 @@ test("the step is one, named for what it asks", () => {
   assert.equal(readFileSync(new URL("./package.json", import.meta.url), "utf8").includes('"dependencies"'), false, "a bundled plugin declares none");
 });
 
-/** What an onboard step is given: the prompts answer from `answers`, in order, and the flags say whether a terminal and a profile are there. */
+/**
+ * What an onboard step is given: the prompts answer from `answers`, in order, and the flags say whether a terminal and a profile are there.
+ * @param answers the answers the prompts give, in order
+ * @param flags whether a terminal and a profile are there
+ * @param flags.interactive whether a terminal is there
+ * @param flags.answered whether a profile answered
+ */
 function stepDeps(answers: string[], { interactive, answered }: { interactive: boolean; answered: boolean }): OnboardStepDeps & { asked: string[] } {
   const asked: string[] = [];
   return { ...deps, interactive, answered, asked, ask: async (question) => { asked.push(question); return answers.shift() ?? ""; }, askSecret: async () => "", writeFile: () => undefined,

@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure builders over the manifest's writer tooling
-//
-// WHAT A NEW-TICKET RUN IS TOLD AND ALLOWED WITH LINEAR (A11-135, moved by A11-159): the writer's brief names Linear's tools and priority numbers, the PostToolUse hook is matched on
-// Linear's create tool, and a creation's key is read back from the answers Linear's own MCP gives. These ran on constants in core; they run here on the plugin's manifest, so the
-// move changes none of the words a writer run is given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { defaultCatalog, pluginNamed, trackerWritingOf } from "../../src/plugins/registry.ts";
@@ -10,6 +7,7 @@ import { resolveProviders } from "../../src/ticket-mode/providers.ts";
 import { workerSettings, writerBriefText, writerTools } from "../../src/ticket-mode/worker-files.ts";
 import { createdKeyOf } from "../../src/ticket-mode/writer.ts";
 
+/** The writer's brief names Linear's create and attachment tools, the PostToolUse hook is matched on the create tool, and a creation's key is read back from the answers Linear's own MCP gives. */
 const WRITING = trackerWritingOf(resolveProviders({ tickets: {} }));
 const brief = (over: Partial<Parameters<typeof writerBriefText>[0]> = {}) => writerBriefText({ run: "Run the a11ign:create-ticket skill for this request: {request}.", request: "x", mode: "quick", placement: "auto", form: {}, clones: {}, dir: "/d", pickTeam: "A11", writing: WRITING, ...over });
 
