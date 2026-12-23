@@ -1,10 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { cancelledStep, checkStep, MAX_CANCELLED_RERUNS, RED_RERUNS_PER_HEAD, takenRerun, type CancelledTries, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
 import type { CheckHead } from "./board-view/view-types-and-filters.ts";
 
 const MINUTE = 60_000;
+const TICKET_MODE = fileURLToPath(new URL("./", import.meta.url));
+const MODULE_FOLDER = fileURLToPath(new URL("./pr-state-machine/", import.meta.url));
+const ORIGINAL_FILE = fileURLToPath(new URL("./pr-state-machine.ts", import.meta.url));
+const IMPORT_FROM = /\b(?:import|export)\b[^;"]*?\bfrom\s*"([^"]+)"|^\s*import\s*"([^"]+)"/gmu;
 const CHECK = "suite";
 const JOB = "https://github.com/a11ign/agent-org/actions/runs/1/job/2";
 const SEQUENCES = 400;
@@ -286,12 +292,33 @@ test("A11-437: from every start state, merged, closed and needs-a-person are eac
 });
 
 test("A11-437: the transition functions read no file, network or clock: the module imports only types, words and pure helpers", () => {
-  const source = readFileSync(new URL("./pr-state-machine.ts", import.meta.url), "utf8");
-  const imports = [...source.matchAll(/^import .* from "([^"]+)";$/gmu)].map(([, from]) => from);
-  assert.deepEqual(imports, ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./failure-words.ts", "./board-view/pull-settled.ts", "./source.ts", "../lib/without-keys.ts"]);
-  assert.doesNotMatch(source, /Date\.now|new Date\(|performance\.now|process\.|fetch\(|node:/u, "no clock, environment, network or node module");
+  const files = transitionFiles();
+  assert.deepEqual([...new Set(files.flatMap(importedFromTicketMode))].sort(), [...TRANSITION_IMPORTS].sort());
+  for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), /Date\.now|new Date\(|performance\.now|process\.|fetch\(|node:/u, "no clock, environment, network or node module");
   assertTransitionsWithClockBanned();
 });
+
+const TRANSITION_IMPORTS = ["../plugins/contracts/code-host.ts", "./board-view/view-types-and-filters.ts", "./board-view/check-rerun-record.ts", "./board-view/queue-head.ts", "./board-view/not-merging.ts", "./board-view/cancelled-rerun-words.ts", "./failure-words.ts", "./board-view/pull-settled.ts", "./source.ts", "../lib/without-keys.ts"];
+
+function transitionFiles(): string[] {
+  const modules = readdirSync(MODULE_FOLDER).filter((name) => name.endsWith(".ts")).sort().map((name) => join(MODULE_FOLDER, name));
+  return [ORIGINAL_FILE, ...modules];
+}
+
+function importedFromTicketMode(file: string): string[] {
+  const specs = [...readFileSync(file, "utf8").matchAll(IMPORT_FROM)].map(([, from, bare]) => from ?? bare);
+  return specs.flatMap((spec) => {
+    if (!spec.startsWith(".")) return [spec];
+    const target = resolve(dirname(file), spec);
+    if (target === ORIGINAL_FILE || isInsideFolder(target)) return [];
+    const rel = relative(TICKET_MODE, target);
+    return [rel.startsWith("..") ? rel : `./${rel}`];
+  });
+}
+
+function isInsideFolder(target: string): boolean {
+  return !relative(MODULE_FOLDER, target).startsWith("..");
+}
 
 function assertTransitionsWithClockBanned(): void {
   const restore = banClock();

@@ -1,11 +1,7 @@
-import { readdirSync, readFileSync, existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentOrgCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
-import { COMMANDS, FIXED_ARGS } from "../commands.ts";
-import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH, ProjectDeclarationRefusal } from "../project-config.ts";
-import { roleBriefPath } from "../project-roles.ts";
+import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../project-config.ts";
 import { hostModeOf, type HostModeReading } from "./host-mode.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
@@ -13,6 +9,17 @@ import { isActive, resolveProviders } from "../ticket-mode/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host-config.ts";
+import type { BeforeTick, HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
+import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
+import { HOST_ENV, WORK_TICK_TEMPLATE, namesToolCommand, toolForm, withoutWorkTickUpdate } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
+import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
+
+export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDeps, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
+export { TOOL_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
+export { environmentDeclarations, identityDeclarations } from "./shipped-unit-texts-and-declarations/unit-environment-reading.ts";
+export { HOST_ENV, TOOL_UPDATE_EXEC, toolForm, withoutWorkTickUpdate, workTickToolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
+export { SEAT_KEEPING_AUTO_MEMORY, autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
+export { entriesFromCommand, execCommands, opaqueCommands, packageScripts, programCandidates, RUNS_PACKAGE_SCRIPT, unitEntryPoints } from "./shipped-unit-texts-and-declarations/unit-program-reading.ts";
 
 /**
  * Where the TOOL keeps the units and scripts it ships: the unit templates (each a service and a timer, #2620, child 3f of #69). The `gh` routing wrapper and the scripts that run `gh` (the board-report dispatcher and the
@@ -39,10 +46,6 @@ export const shippedScriptDir = (dir: string, name: string): string => (dir === 
  */
 export const REPO_ROOT = HOME_CHECKOUT;
 
-/**
- * The tool's own `src/`, found from where this module runs, never from the project's layout.
- */
-const TOOL_SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * Where the PROJECT keeps the units that are its own -- a11ign's corpus and fleet clocks -- read beside the tool's, so `host:check`
@@ -52,59 +55,9 @@ const TOOL_SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const PROJECT_UNITS_DIR = join(HOME_SETTINGS, ".agent-org/units");
 
 
-/**
- * The tool's own entries in `SHIPPED_DIR`. A template is named without its prefix; the project supplies that.
- * An entry in neither this list, the project's units nor the host data is refused (`unclassifiedEntries`), not adopted by a glob.
- * A timer is only a clock, and a unit that runs long or at boot has no timer, because no clock starts it.
- * `atomaut`, `claude` and `a11ign-tmp.tmpfiles.conf.in` are copied rather than run as units, and `kernel-reboot.timer.in` has no `Requires=`, so `host:install` never reboots.
- */
-export const TOOL_ENTRIES = Object.freeze([
-  "board-report.service.in", "board-report.timer.in",
-  "work-tick.service.in", "work-tick.timer.in", "worktree-prune.service.in", "worktree-prune.timer.in",
-  "shadow-window.service.in", "shadow-window.timer.in",
-  "chairman-watch.service.in", "chairman-watch.timer.in",
-  "chairman-listen.service.in",
-  "atomaut",
-  "trace-weekly.service.in", "trace-weekly.timer.in",
-  "manager-spend-post.service.in", "manager-spend-post.timer.in",
-  "trace-publish.service.in", "trace-publish.timer.in",
-  "trace-publish-serve.service.in",
-  "trace-ingest.service.in", "trace-ingest.timer.in",
-  "tmp-prune.service.in", "tmp-prune.timer.in", "a11ign-tmp.tmpfiles.conf.in",
-  "compile-cache-prune.service.in", "compile-cache-prune.timer.in",
-  "otel-receiver.service.in",
-  "event-receiver.service.in",
-  "event-tunnel.service.in",
-  "kernel-reboot.service.in", "kernel-reboot.timer.in",
-  "confidence-post.service.in", "confidence-post.timer.in",
-  "crash-recover.service.in",
-  "claude",
-]);
 
-/**
- * TEMPLATES THAT SHIP ONLY FOR A PROJECT THAT ASKS FOR THEM (#2901; docs/messaging.md decision 1, "Optional and off by default"): template -> the
- * top-level key of `.agent-org/project.json` whose PRESENCE turns it on. Absent, the unit is not in `shippedUnits`, so `host:check` neither lists
- * nor misses it, `host:install` does not write it, and an installed copy is an orphan that the install removes -- deleting the key is the off switch.
- * Presence only: whether the key is VALID is `messaging/config.ts`'s refusal, and an invalid one still installs the clock, which then refuses.
- */
-export const OPTIONAL_UNITS = (Object.freeze({
-  "chairman-watch.service.in": "messaging", "chairman-watch.timer.in": "messaging",
-  "chairman-listen.service.in": "messaging",
-}) as Readonly<Record<string, string>>);
 
-/**
- * TEMPLATES THAT SHIP ONLY FOR A HOST THAT ASKS FOR THEM (agent-org#980): template -> a predicate over the host declaration's `events`. `OPTIONAL_UNITS` keys on the PROJECT's
- * `project.json`, which is the wrong file for a fact about the HOST (a project is served by many hosts, and a host by many projects). Read by `shippedUnits` the same way: when the
- * predicate says no, the unit is not in `shippedUnits`, `host:check` neither lists nor misses it, `host:install` does not write it, and an installed copy is an orphan the install
- * removes. A host with no `events` block is `poll`, the default, so the off switch is one line, `"source": "poll"`, and `host:install`.
- */
-export const HOST_OPTIONAL_UNITS = (Object.freeze({
-  "event-receiver.service.in": (events: Readonly<EventsDeclaration> | undefined) => events?.source === "webhook" || events?.tunnel === "tailscale-funnel",
-  "event-tunnel.service.in": (events: Readonly<EventsDeclaration> | undefined) => events?.tunnel === "tailscale-funnel",
-}) as Readonly<Record<string, (events: Readonly<EventsDeclaration> | undefined) => boolean>>);
 
-/** The unit that serves a path to the internet, which a host whose exposure is `local` cannot do. */
-const TUNNEL_TEMPLATE = "event-tunnel.service.in";
 
 /**
  * @param unit the installed unit's name
@@ -119,130 +72,18 @@ export const isLongRunning = (unit: string, prefix: string) => LONG_RUNNING_TEMP
  */
 export const startedByEnable = (unit: string, prefix: string) => unit.endsWith(".timer") || isLongRunning(unit, prefix);
 
-/** The folders in `SHIPPED_DIR`, apart from its files: nothing renders them or installs a unit from them. `monitoring` is installed by `src/monitoring/install.ts` alone (HEY-289). */
-export const TOOL_FOLDERS: readonly string[] = Object.freeze(["monitoring"]);
 
-/** The host-data entry that is no longer a file, and where its content lives now. */
-export const HOST_DATA_ENTRIES = (Object.freeze({ "gh-leads-workspaces.txt": "gh.leadsWorkspaces" }) as Readonly<Record<string, string>>);
 
 /** Where a systemd USER unit has to live to be run. */
 export const INSTALLED_DIR = `${process.env.HOME ?? ""}/.config/systemd/user`;
 
-export type HostConfig = import("../host-config.ts").HostConfig;
-export type UnitsDeclaration = import("../host-config.ts").UnitsDeclaration;
-export type EventsDeclaration = import("../host-config.ts").EventsDeclaration;
 
-/**
- * `declaredKeys` stands in for the project's top-level keys, which decide `OPTIONAL_UNITS`; a fixture directory declares none. `projectUnitsDir` is the project's own units: the real one when `shippedDir` is left to default, and NONE when a test hands its own `shippedDir`, so a fixture directory is never silently joined by a11ign's eight units. `host` and `units` stand in for the two declarations a template is rendered from. `env` is where `@@tool@@` looks for the installed tool (`ATOMAUT_HOME`): the process's own when left out.
- */
-export type ShippedDeps = { shippedDir?: string, projectUnitsDir?: string | null, readDir?: typeof readdirSync, read?: typeof readFileSync, host?: HostConfig, units?: UnitsDeclaration, declaredKeys?: ReadonlySet<string>, projectRoot?: string, env?: NodeJS.ProcessEnv, exposureProvider?: (host: HostConfig, env: NodeJS.ProcessEnv) => string | undefined };
 
 export const isUnit = (name: string) => name.endsWith(".service") || name.endsWith(".timer");
 
-export type BeforeTick = { checkout: string, command: string };
 
-/** How a `beforeTick` names one of the TOOL's own commands (`bin.ts`'s table) instead of a program of the project's. */
-const TOOL_COMMAND_WORD = "atomaut";
-
-/**
- * A declared `beforeTick` split into words, the ONE way both questions below read it: `parseBeforeTick` accepts any command whose
- * `trim()` is unchanged, so a tab or a run of spaces between the words is a declaration it let through, and a split on a single
- * space would read `atomaut<TAB>primary:update` as one word that is not the tool's and leave the project's pinned copy running.
- * @param command @returns {string[]}
- */
-const commandWords = (command: string): string[] => command.split(/\s+/);
-
-/** @param command @returns {boolean} */
-const namesToolCommand = (command: string): boolean => commandWords(command)[0] === TOOL_COMMAND_WORD;
-
-/** The template whose three lines change when `host.json` names a `tool` (ADR 0040, decision 3; #2793). */
-const WORK_TICK_TEMPLATE = "work-tick.service.in";
-
-/** The tool checkout's own update command, run from its `WorkingDirectory`: the analogue of `pnpm run primary:update`. */
-export const TOOL_UPDATE_EXEC = "%h/.local/bin/node --import=./src/lib/crash-exit.ts src/update-tool.ts";
-
-/** The variable a tool run from its own checkout reads to find the host's declaration, and from it the project (`project-config.ts`'s `HOST_ENV`). */
-export const HOST_ENV = "ATOMAUT_HOST";
-
-/**
- * THE REPOSITORY EVERY AMBIENT `gh` CALL ASKS ABOUT, stated by the unit because the tool no longer runs inside the project (#2974, measured
- * 2026-10-02 15:01Z on the first tick after the cut). `gh` without `--repo` reads the repository of its working directory, and the tool's
- * is now `agent-org`: the gate printed 1 order where the same gate from the project's directory printed 12, and `label list` found no
- * `answer:` label at all. `GH_REPO` is what `gh` itself honours, it is inherited by every child the tick spawns, and a call that scopes to
- * another repository (`defaultRun`'s own `GH_REPO`) overrides it, so the one line aims every read at the project and breaks no scoped one.
- */
-const GH_REPO_ENV = "GH_REPO";
 const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 
-/**
- * THE OTHER SHIPPED SERVICES' TOOL FORM (#2974: cut-over 3 of 6, "every unit the tool ships names the `agent-org` checkout and no
- * `packages/agent-org` path"): template -> the anchored lines that change. Each is a one-line pattern that must match exactly once, and
- * `$CHECKOUT` stands for the primary project's checkout in the replacement, because `prune-worktrees.ts` takes the repository it
- * prunes as an argument (its cwd is now the tool's, not the project's) and the board dispatcher reads `$ATOMAUT_PROJECT`.
- * `WorkingDirectory` is handled for all of them, below; the work-tick unit has its own function (`workTickToolForm`).
- * The chairman pair runs the tool's own checkout, not the project's pinned copy, so the host does not run two versions of the tool.
- * @type {Readonly<Record<string, ReadonlyArray<readonly [RegExp, string]>>>}
- */
-const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, string]>>> = Object.freeze({
-  "worktree-prune.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/pnpm run worktrees:prune -- --apply$/m, "ExecStart=%h/.local/bin/node src/prune-worktrees.ts --apply $CHECKOUT"],
-  ],
-  "board-report.service.in": [
-    [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/board-report-dispatch\.sh$/m,
-      "Environment=ATOMAUT_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/board-report-dispatch.sh"],
-  ],
-  "trace-weekly.service.in": [
-    [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/trace-weekly-post\.sh$/m,
-      "Environment=ATOMAUT_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/trace-weekly-post.sh"],
-  ],
-  "manager-spend-post.service.in": [
-    [/^ExecStart=\/usr\/bin\/bash packages\/agent-org\/plugins\/github\/host\/manager-spend-post\.sh$/m,
-      "Environment=ATOMAUT_PROJECT=$SETTINGS/.agent-org/project.json\nExecStart=/usr/bin/bash plugins/github/host/manager-spend-post.sh"],
-  ],
-  "tmp-prune.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/prune-tmp\.ts --apply --timer$/m, "ExecStart=%h/.local/bin/node src/prune-tmp.ts --apply --timer"],
-  ],
-  "compile-cache-prune.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/compile-cache\/command\.ts --timer$/m, "Environment=ATOMAUT_HOME=$AGENT_HOME\nExecStart=%h/.local/bin/node src/compile-cache/command.ts --timer"],
-  ],
-  "trace-publish.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/trace\/publish\.ts$/m, "ExecStart=%h/.local/bin/node src/trace/publish.ts"],
-  ],
-  "trace-ingest.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/trace\/freshness\.ts$/m, "ExecStart=%h/.local/bin/node src/trace/freshness.ts"],
-  ],
-  "chairman-listen.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/pnpm run messaging:listen$/m, "ExecStart=%h/.local/bin/node src/messaging/listen.ts"],
-  ],
-  "chairman-watch.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/pnpm run messaging:watch$/m, "ExecStart=%h/.local/bin/node src/messaging/watch.ts"],
-  ],
-  "trace-publish-serve.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/trace-publish-serve\.ts$/m, "ExecStart=%h/.local/bin/node src/trace-publish-serve.ts"],
-  ],
-  "otel-receiver.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/trace\/otel-receiver\.ts$/m, "ExecStart=%h/.local/bin/node src/trace/otel-receiver.ts"],
-  ],
-  "event-receiver.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/event-receiver\.ts /m, "ExecStart=%h/.local/bin/node src/event-receiver.ts "],
-  ],
-  "event-tunnel.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/event-tunnel\.ts up$/m, "ExecStart=%h/.local/bin/node src/event-tunnel.ts up"],
-    [/^ExecStop=-%h\/\.local\/bin\/node packages\/agent-org\/src\/event-tunnel\.ts down$/m, "ExecStop=-%h/.local/bin/node src/event-tunnel.ts down"],
-  ],
-  "kernel-reboot.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/host-kernel\.ts --reboot$/m, "ExecStart=%h/.local/bin/node src/host-kernel.ts --reboot"],
-  ],
-  "confidence-post.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/decision-confidence-post\.ts$/m, "ExecStart=%h/.local/bin/node src/decision-confidence-post.ts"],
-  ],
-  "crash-recover.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/crash-recover\.ts$/m, "ExecStart=%h/.local/bin/node src/crash-recover.ts"],
-  ],
-  "shadow-window.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/shadow-window\.ts /m, "ExecStart=%h/.local/bin/node src/shadow-window.ts "],
-  ],
-});
 
 /**
  * The shipped unit names, for a caller holding the whole `deps` bag its own function takes.
@@ -287,31 +128,53 @@ export function shippedUnits(dir: string = SHIPPED_DIR, { read = readdirSync, pr
  * `dir` is the directory the templates are read from; `declaredKeys` and `host` stand in for the two declarations, `env` is where the host's mode and exposure are read from, and `exposureProvider` stands in for the second reading.
  */
 export function templateRefusals(dir: string, { declaredKeys, host, env = process.env, exposureProvider = exposureProviderOf }: Pick<ShippedDeps, "declaredKeys" | "host" | "env" | "exposureProvider"> = {}): (name: string) => string | null {
+  const reads = refusalReads(dir, { declaredKeys, host, env, exposureProvider });
+  return (name) => eventsRefusal(name, reads) ?? exposureRefusal(name, reads) ?? keyRefusal(name, reads) ?? modeRefusal(name, reads);
+}
+
+/** What the refusals read about the host and the project: each read on first need, and kept for the templates after it. */
+type RefusalReads = {
+  env: NodeJS.ProcessEnv;
+  exposureProvider: (host: HostConfig, env: NodeJS.ProcessEnv) => string | undefined;
+  hostOf: () => HostConfig | undefined;
+  keysOf: () => ReadonlySet<string>;
+  modeOf: (declared: HostConfig) => HostModeReading;
+};
+
+function refusalReads(dir: string, { declaredKeys, host, env, exposureProvider }: { declaredKeys?: ReadonlySet<string>; host?: HostConfig; env: NodeJS.ProcessEnv; exposureProvider: RefusalReads["exposureProvider"] }): RefusalReads {
   let keys: ReadonlySet<string> | undefined = declaredKeys;
   let hostRead: { host: HostConfig | undefined } | undefined;
   let modeRead: HostModeReading | undefined;
-  const hostOf = () => (hostRead ??= { host: host ?? (dir === SHIPPED_DIR ? homeHostConfig() : undefined) }).host;
-  const eventsRefusal = (name: string) => {
-    if (!Object.hasOwn(HOST_OPTIONAL_UNITS, name) || HOST_OPTIONAL_UNITS[name](hostOf()?.events)) return null;
-    return "host.json's `events` does not ask for it";
+  return {
+    env,
+    exposureProvider,
+    hostOf: () => (hostRead ??= { host: host ?? (dir === SHIPPED_DIR ? homeHostConfig() : undefined) }).host,
+    keysOf: () => (keys ??= dir === SHIPPED_DIR ? declaredProjectKeys() : new Set()),
+    modeOf: (declared) => (modeRead ??= hostModeOf(declared, { env })),
   };
-  const exposureRefusal = (name: string) => {
-    const declared = name === TUNNEL_TEMPLATE ? hostOf() : undefined;
-    if (declared === undefined || exposureProvider(declared, env) !== "local") return null;
-    return "this host's exposure is `local`, which serves on loopback only";
-  };
-  const keyRefusal = (name: string) => {
-    if (!Object.hasOwn(OPTIONAL_UNITS, name)) return null;
-    keys ??= dir === SHIPPED_DIR ? declaredProjectKeys() : new Set();
-    return keys.has(OPTIONAL_UNITS[name]) ? null : `the project's declaration has no \`${OPTIONAL_UNITS[name]}\` key`;
-  };
-  const modeRefusal = (name: string) => {
-    const declared = Object.hasOwn(UNIT_MODES, name) ? hostOf() : undefined;
-    if (declared === undefined) return null;
-    modeRead ??= hostModeOf(declared, { env });
-    return UNIT_MODES[name].includes(modeRead.mode) ? null : `this host's mode is \`${modeRead.mode}\`, which does not use it: ${modeRead.why}`;
-  };
-  return (name) => eventsRefusal(name) ?? exposureRefusal(name) ?? keyRefusal(name) ?? modeRefusal(name);
+}
+
+function eventsRefusal(name: string, reads: RefusalReads): string | null {
+  if (!Object.hasOwn(HOST_OPTIONAL_UNITS, name) || HOST_OPTIONAL_UNITS[name](reads.hostOf()?.events)) return null;
+  return "host.json's `events` does not ask for it";
+}
+
+function exposureRefusal(name: string, reads: RefusalReads): string | null {
+  const declared = name === TUNNEL_TEMPLATE ? reads.hostOf() : undefined;
+  if (declared === undefined || reads.exposureProvider(declared, reads.env) !== "local") return null;
+  return "this host's exposure is `local`, which serves on loopback only";
+}
+
+function keyRefusal(name: string, reads: RefusalReads): string | null {
+  if (!Object.hasOwn(OPTIONAL_UNITS, name)) return null;
+  return reads.keysOf().has(OPTIONAL_UNITS[name]) ? null : `the project's declaration has no \`${OPTIONAL_UNITS[name]}\` key`;
+}
+
+function modeRefusal(name: string, reads: RefusalReads): string | null {
+  const declared = Object.hasOwn(UNIT_MODES, name) ? reads.hostOf() : undefined;
+  if (declared === undefined) return null;
+  const mode = reads.modeOf(declared);
+  return UNIT_MODES[name].includes(mode.mode) ? null : `this host's mode is \`${mode.mode}\`, which does not use it: ${mode.why}`;
 }
 
 /**
@@ -393,8 +256,8 @@ export function leadsDirectory({ host }: ShippedDeps = {}) {
  * @param deps the paths, host and environment it is read from
  */
 export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | null {
-  const { toolDir, projectDir, read, values, host, beforeTicks, hostFile } = shippedContext(deps);
-  const { env = process.env } = deps;
+  const context = shippedContext(deps);
+  const { toolDir, projectDir, read, values } = context;
   const plain = textOf(join(toolDir, unit), read);
   if (plain !== null) return plain;
   const prefix = values().prefix;
@@ -402,6 +265,11 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
   const template = unit.startsWith(prefix) ? textOf(join(toolDir, shipped), read) : null;
   if (template === null) return projectDir === null ? null : textOf(join(projectDir, unit), read);
   const rendered = renderTemplate(template, values(), unit);
+  return installedUnitText({ shipped, rendered, env: deps.env ?? process.env, context });
+}
+
+function installedUnitText({ shipped, rendered, env, context }: { shipped: string; rendered: string; env: NodeJS.ProcessEnv; context: ShippedContext }): string {
+  const { read, values, host, beforeTicks, hostFile } = context;
   const declared = host().tool;
   if (declared === undefined) return rendered;
   const tool = runningToolOf(host(), env) ?? declared;
@@ -444,121 +312,6 @@ function namingHostFile(text: string, checkout: string, hostFile: string): strin
   return text.replaceAll(`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`, `Environment=${HOST_ENV}=${hostFile}`);
 }
 
-/**
- * THE UNIT AS IT IS INSTALLED WHEN `host.json` NAMES A `tool`: the template's rendering with decision 3's lines changed. Every service
- * runs from the tool's checkout and is told where the host's declaration is, because the tool resolves its project from that and
- * REFUSES without it, and which repository `gh` asks about (`GH_REPO`), because its working directory is no longer the project's (measured 2026-10-02: `node src/work-gate.ts` from the checkout, with no `ATOMAUT_HOST`, died on
- * `<home>/.agent-org/project.json`). A template this does not know is returned as it rendered: a timer names no path of its own.
- * `settings` is the project's settings root, where its declaration is (its checkout unless the host keeps them apart, HEY-2).
- * `agentHome` is the atomaut home the installer had, for the unit that keeps a person's permission there (HEY-320).
- * @param shipped the template's name
- * @param rendered the unit as it renders for a host with no `tool`
- * @param given the tool, checkout, settings, beforeTicks, repo and agentHome the form is built from
- * @param given.tool the directory the tool runs from
- * @param given.checkout the project's checkout
- * @param given.settings the project's settings root, where its declaration is
- * @param given.beforeTicks the commands each tick runs before it
- * @param given.repo the repository the unit asks gh about, or null
- * @param given.agentHome the atomaut home the unit keeps a person's permission in
- */
-export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo = null, agentHome = "%h/.atomaut" }: { tool: string; checkout: string; settings?: string; beforeTicks: BeforeTick[]; repo?: string | null; agentHome?: string; }) {
-  const body = shipped === WORK_TICK_TEMPLATE ? workTickToolForm(rendered, tool, beforeTicks)
-    : Object.hasOwn(OTHER_TOOL_FORMS, shipped)
-      ? OTHER_TOOL_FORMS[shipped].reduce((text, [anchor, line]) => replaceOnce(text, anchor, line.replaceAll("$SETTINGS", settings).replaceAll("$CHECKOUT", checkout).replaceAll("$AGENT_HOME", agentHome)),
-        replaceOnce(rendered, /^WorkingDirectory=.*$/m, `WorkingDirectory=${tool}`))
-      : rendered;
-  if (body === rendered) return body;
-  const workingDirectory = `WorkingDirectory=${tool}`;
-  const has = (variable: string) => new RegExp(`^Environment=${variable}=`, "m").test(body);
-  const added = [
-    ...(has(HOST_ENV) ? [] : [`Environment=${HOST_ENV}=${checkout}/.agent-org/host.json`]),
-    ...(repo === null || has(GH_REPO_ENV) ? [] : [`Environment=${GH_REPO_ENV}=${repo}`]),
-  ];
-  return added.length === 0 ? body : replaceOnce(body, /^WorkingDirectory=.*$/m, [workingDirectory, ...added].join("\n"));
-}
-
-/**
- * @param text the unit text to change
- * @param anchor the one line to find, as a multiline pattern
- * @param line the text that replaces it
- */
-function replaceOnce(text: string, anchor: RegExp, line: string) {
-  const found = text.match(new RegExp(anchor.source, "gm")) ?? [];
-  if (found.length !== 1) {
-    throw new HostConfigRefusal(anchor.source, `matches ${found.length} lines of the unit it renders, not one; decision 3's tool form cannot be placed`, "the unit template");
-  }
-  return text.replace(anchor, () => line);
-}
-
-/** The lines of the work-tick unit's tool form that update the tool's checkout: two comment lines and the `update-tool` step. */
-const WORK_TICK_UPDATE_STEP = [
-  "# TOOL FORM (ADR 0040, decision 3; #2793): the tool runs from its own checkout, so the update above is of THAT checkout, and each",
-  "# project's declared `beforeTick` follows, run in the project's checkout, so the project keeps moving as its primary always did.",
-  `ExecStartPre=-${TOOL_UPDATE_EXEC}`,
-].join("\n");
-
-/** What the work-tick unit says in place of {@link WORK_TICK_UPDATE_STEP} when it runs from the installed release. */
-const WORK_TICK_INSTALLED_NOTE = "# TOOL FORM (HEY-110): the tool runs from the installed release (`current`), a version folder and not a git checkout, so there is no update step here; each project's declared `beforeTick` follows.";
-
-/**
- * The work-tick unit's tool form WITHOUT its `update-tool` step, for a tool that is the installed `current` link: `update-tool` pulls a git checkout, and a version folder is not one, so the
- * step would fail on every tick (its `-` keeps the tick running, and nobody would read the failure). It stays for a checkout. Refuses an `installed` text (the unit as `workTickToolForm` returned
- * it) that does not hold the step exactly once, as `replaceOnce` does.
- */
-export function withoutWorkTickUpdate(installed: string): string {
-  const found = installed.split(WORK_TICK_UPDATE_STEP).length - 1;
-  if (found !== 1) {
-    throw new HostConfigRefusal("work-tick update step", `matches ${found} places of the unit it renders, not one; the installed release's form of the work tick cannot be placed`, "the unit template");
-  }
-  return installed.replace(WORK_TICK_UPDATE_STEP, () => WORK_TICK_INSTALLED_NOTE);
-}
-
-/**
- * DECISION 3'S FORM OF THE `work-tick` UNIT: exactly three lines change, and nothing else in the text does. `WorkingDirectory` becomes
- * the tool's path, `ExecStart` loses its `packages/agent-org/` prefix, and the one `ExecStartPre` becomes the tool's update followed
- * by each project's declared `beforeTick`, run IN that project's checkout (`env -C`, since a unit cannot set a directory per line).
- * Each keeps the leading `-` the line it replaces had: a failed update must not stop the tick.
- *
- * DONE ON THE RENDERED TEXT, BY ANCHOR, and not as more placeholders, because a host without `tool` must render today's bytes
- * (`host:check` compares them) and a template that gained a placeholder would have changed the file those bytes come from. An anchor
- * that does not match exactly once REFUSES: a template edited out from under this function is a defect to hear about, not a unit
- * that quietly stayed in the old form.
- *
- * THESE THREE LINES ARE NOT SUFFICIENT ON THEIR OWN (#2974, found before the cut by running the tool from its own checkout): a tool
- * that lives in `<tool>/src` resolves its project from `$ATOMAUT_HOST` and REFUSES without it, so `toolForm` adds that variable.
- * @param rendered the unit as it renders for a host with no `tool`
- * @param tool the directory the tool runs from
- * @param beforeTicks the commands each tick runs before it
- */
-export function workTickToolForm(rendered: string, tool: string, beforeTicks: BeforeTick[]) {
-  const steps = [
-    WORK_TICK_UPDATE_STEP,
-    ...beforeTicks.map(({ checkout, command }) => `ExecStartPre=-/usr/bin/env -C ${checkout} ${beforeTickCommand(tool, command)}`),
-  ];
-  return [
-    [/^WorkingDirectory=.*$/m, `WorkingDirectory=${tool}`],
-    [/^ExecStartPre=.*$/m, steps.join("\n")],
-    [/^ExecStart=%h\/\.local\/bin\/node --import=\.\/packages\/agent-org\/src\/lib\/crash-exit\.ts packages\/agent-org\/src\/work-tick\.ts$/m, "ExecStart=%h/.local/bin/node --import=./src/lib/crash-exit.ts src/work-tick.ts"],
-  ].reduce((text, [anchor, line]) => replaceOnce(text, (anchor as RegExp), (line as string)), rendered);
-}
-
-/**
- * A `beforeTick` AS THE UNIT RUNS IT. One that names a tool command (`atomaut primary:update`) runs that command's program from the
- * tool checkout, through the same table `bin.ts` reads, and not through the project's `node_modules`: a project's `pnpm run primary:update`
- * is `atomaut primary:update` from the copy its lockfile pins, a second version of the tool running on every tick (#3464). Any other
- * command is the project's own and is run as written. An unknown tool command REFUSES, since a unit that quietly ran nothing would leave
- * the checkout it was declared to move stale. The program is named by absolute path, and `node` is the host Node that strips types (#4388), because the command runs in the PROJECT's checkout (`env -C`), not the tool's.
- * @param tool the directory the tool runs from
- * @param command the beforeTick as the project declares it
- */
-function beforeTickCommand(tool: string, command: string) {
-  if (!namesToolCommand(command)) return command;
-  const [, name = "", ...args] = commandWords(command);
-  if (!Object.hasOwn(COMMANDS, name)) {
-    throw new HostConfigRefusal("beforeTick", `\`${command}\` names \`${name}\`, which is not one of the tool's commands`, "the project's declaration");
-  }
-  return ["%h/.local/bin/node", `${tool}/src/${(COMMANDS as Record<string, string>)[name]}`, ...FIXED_ARGS[name] ?? [], ...args].join(" ");
-}
 
 /**
  * The repository a project declares as its own (the first `code` entry, as `parseProjectDeclaration` reads it), or `null` when its
@@ -588,21 +341,22 @@ export function readProjectRepo(settings: string, read: typeof readFileSync): st
  * @param given.units the project's unit declaration
  * @param given.env the environment
  */
-export function shippedContext({ shippedDir, projectUnitsDir, read = readFileSync, host, units, env = process.env }: ShippedDeps = {}): {
-    toolDir: string; projectDir: string | null; read: typeof readFileSync; values: () => Record<string, string>; host: () => HostConfig;
-    beforeTicks: () => BeforeTick[]; hostFile: () => string;
-} {
-  let values: Record<string, string> | undefined;
+export function shippedContext({ shippedDir, projectUnitsDir, read = readFileSync, host, units, env = process.env }: ShippedDeps = {}): ShippedContext {
   const toolDir = shippedDir ?? SHIPPED_DIR;
   return {
     toolDir,
     projectDir: projectUnitsDir !== undefined ? projectUnitsDir : toolDir === SHIPPED_DIR ? PROJECT_UNITS_DIR : null,
     read,
     host: () => host ?? homeHostConfig(),
-    values: () => (values ??= withTool(host ?? homeHostConfig(), templateValues(host ?? homeHostConfig(), units ?? readUnitsDeclaration()), env)),
+    values: memoized(() => withTool(host ?? homeHostConfig(), templateValues(host ?? homeHostConfig(), units ?? readUnitsDeclaration()), env)),
     beforeTicks: () => beforeTicksOf(host ?? homeHostConfig(), read),
     hostFile: () => hostConfigPath({ env }),
   };
+}
+
+function memoized<T>(compute: () => T): () => T {
+  let memo: { value: T } | undefined;
+  return () => (memo ??= { value: compute() }).value;
 }
 
 /**
@@ -658,52 +412,6 @@ export function shippedScriptText(name: string, deps: ShippedDeps = {}): string 
 }
 
 
-/** The one standing seat that keeps its auto-memory (#3663, Done-when 1): it carries what a /clear would drop, and its index is cut instead. */
-export const SEAT_KEEPING_AUTO_MEMORY = "ceo";
-
-/** What a herdr label may hold, and what `host/claude` itself accepts: a name outside it could not match a label and must not reach the script. */
-const SEAT_LABEL = /^[A-Za-z0-9._-]+$/;
-
-/**
- * The roster's STANDING seats other than `ceo`, by the name herdr labels their workspace with: a `live` entry that is not `spare` and not a
- * family of instances (`worker-<n>`, whose instances carry `--settings` from `agentArgs`). TWO READINGS THAT ARE NOT "NONE" ARE KEPT APART: a
- * project whose declaration has no `roles` key has no roster by its own say (`project-roles.ts`: "or has none"), so it has no seats, `[]`; a
- * roster that could not be read or parsed is `null`, which is NOT the empty list, since an empty list renders a wrapper that switches nobody
- * and an unreadable roster must not install one.
- * @param [deps] @returns {string[] | null}
- * @param deps.projectRoot the projectRoot
- * @param deps.read the read
- */
-export function autoMemorySeatLabels({ projectRoot, read = readFileSync }: ShippedDeps = {}): string[] | null {
-  const roster = rosterFileOf(projectRoot);
-  if ("labels" in roster) return roster.labels;
-  return seatLabelsIn(roster.path, read);
-}
-
-function rosterFileOf(projectRoot: string | undefined): { path: string } | { labels: [] | null } {
-  try {
-    return { path: roleBriefPath("sessions.json", projectRoot).absolute };
-  } catch (cause) {
-    const declaresNone = cause instanceof ProjectDeclarationRefusal && cause.field === "roles" && cause.message.includes("it is missing");
-    return { labels: declaresNone ? [] : null };
-  }
-}
-
-function seatLabelsIn(path: string, read: typeof readFileSync): string[] | null {
-  try {
-    return liveSeatLabels(JSON.parse(String(read(path, "utf8"))));
-  } catch {
-    return null;
-  }
-}
-
-function liveSeatLabels(roster: { live?: unknown }): string[] | null {
-  if (!Array.isArray(roster.live)) return null;
-  return (roster.live as { name?: unknown, spare?: unknown, family?: unknown }[])
-    .filter((entry) => entry.spare !== true && entry.family === undefined)
-    .map((entry) => entry.name)
-    .filter((name): name is string => typeof name === "string" && SEAT_LABEL.test(name) && name !== SEAT_KEEPING_AUTO_MEMORY);
-}
 
 /**
  * The rendered text of the leads list `~/leads/workspaces.txt` -- from `host.json`, since the file it used to be shipped as is host data.
@@ -745,358 +453,10 @@ export function shippedHostScripts(dir: string = SHIPPED_DIR, { read = readdirSy
 }
 
 
-/** The variable that says which `gh` config, and so which account, a unit acts as. */
-const IDENTITY_ENV = "GH_CONFIG_DIR";
 
-/**
- * The `gh` config, and so the account, a unit's `Environment=` lines leave in force. A unit that declares none inherits the person's own gh account, so each unit must say which account it acts as.
- * @param unitText the unit's text, or null when it cannot be read
- */
-export const identityDeclarations = (unitText: string | null) => environmentDeclarations(unitText, IDENTITY_ENV);
-
-/**
- * EVERY DECLARATION OF `variable` A UNIT'S `Environment=` LINES LEAVE IN FORCE, in order, each with the
- * logical line it came from. An `Environment=` with NO value empties the list (systemd's reset), so a
- * declaration before one is not a declaration. `EnvironmentFile=` is NOT read: the file lives on the host,
- * so a unit that takes its value from one shows here as declaring none -- which is reported as such.
- * @param unitText the unit's text, or null when it cannot be read
- * @param variable the variable whose declarations are read
- */
-export function environmentDeclarations(unitText: string | null, variable: string): { value: string; line: string; }[] {
-  let declared: { value: string; line: string }[] = [];
-  for (const line of logicalLines(unitText)) {
-    const assignment = /^Environment\s*=(.*)$/.exec(line);
-    if (assignment) declared = declaredAfter(declared, { words: systemdWords(assignment[1]), line }, variable);
-  }
-  return declared;
-}
-
-function declaredAfter(declared: { value: string; line: string }[], { words, line }: { words: string[]; line: string }, variable: string): { value: string; line: string }[] {
-  if (words.length === 0) return [];
-  return [...declared, ...words.flatMap((word) => {
-    const eq = word.indexOf("=");
-    return eq > 0 && word.slice(0, eq) === variable ? [{ value: word.slice(eq + 1), line }] : [];
-  })];
-}
-
-/**
- * `Environment=`'s WORDS, as systemd splits them (`systemd.exec(5)`, `extract_first_word` with UNQUOTE and
- * CUNESCAPE): whitespace separates, a quote may open ANYWHERE in a word and is dropped, a backslash escapes
- * the next character. So `"GH_CONFIG_DIR=/x"`, `GH_CONFIG_DIR="/x"` and `PATH=/bin GH_CONFIG_DIR=/x` all
- * declare the same thing, and a matcher anchored on `Environment=GH_CONFIG_DIR=` read none of them (#2336
- * review): the person's account could be declared in a spelling `host:check` never looked at.
- * @param text @returns {string[]}
- */
-function systemdWords(text: string): string[] {
-  let scan: UnitScan = { words: [], word: null, quote: null, next: 0 };
-  while (scan.next < text.length) scan = readUnitChar(text, scan);
-  return scan.word === null ? scan.words : [...scan.words, scan.word];
-}
-
-type UnitScan = { words: string[]; word: string | null; quote: string | null; next: number };
-
-function readUnitChar(text: string, scan: UnitScan): UnitScan {
-  const { words, word, quote, next } = scan;
-  const char = text[next];
-  if (char === "\\" && next + 1 < text.length) return { ...scan, word: (word ?? "") + escapedCharacter(text[next + 1]), next: next + 2 };
-  const advanced = { ...scan, next: next + 1 };
-  if (quote !== null) return char === quote ? { ...advanced, quote: null } : { ...advanced, word: (word ?? "") + char };
-  if (char === '"' || char === "'") return { ...advanced, quote: char, word: word ?? "" };
-  if (/\s/.test(char)) return { ...advanced, words: word === null ? words : [...words, word], word: null };
-  return { ...advanced, word: (word ?? "") + char };
-}
-
-/**
- * The single character a C-style escape stands for; anything unrecognised stands for itself.
- * @param char @returns {string}
- */
-function escapedCharacter(char: string): string {
-  const named: Record<string, string> = { n: "\n", t: "\t", s: " " };
-  return named[char] ?? char;
-}
-
-/**
- * A unit's LOGICAL lines: a trailing backslash continues onto the next line (systemd joins them with a
- * space), and a `#` or `;` line is a comment, so a commented-out declaration is not one.
- * @param unitText @returns {string[]}
- */
-function logicalLines(unitText: string | null | undefined): string[] {
-  let pending = "";
-  const joined = String(unitText ?? "").split("\n").map((raw) => {
-    const line = (pending + raw).trim();
-    pending = line.endsWith("\\") ? `${line.slice(0, -1)} ` : "";
-    return pending === "" ? line : "";
-  });
-  const lines = joined.filter((line) => line !== "" && !/^[#;]/.test(line));
-  return pending.trim() === "" ? lines : [...lines, pending.trim()];
-}
-
-/** Node's inline-code options: what follows is CODE to evaluate (a unit's load check, `node -e "import('./x.ts')"`), so there is no script file to name. */
-const INLINE_CODE_OPTIONS = new Set(["-e", "--eval", "-p", "--print"]);
-
-/**
- * Every repository file a unit starts, across all of its `Exec*` directives.
- * @param unitText the unit's text
- * @param deps how the paths are resolved: the repository root, its scripts, and the existence check
- * @param deps.repoRoot the checkout the paths are read against
- * @param deps.scripts the repository's npm scripts
- * @param deps.exists the check that a path is a file
- */
-export function unitEntryPoints(unitText: string, deps: Parameters<typeof entriesFromCommand>[1] = {}): string[] {
-  const withBase = { ...deps, cwd: toolBaseOf(unitText, deps.repoRoot) };
-  return [...new Set(execCommands(unitText).flatMap((command) => entriesFromCommand(command, withBase)))];
-}
-
-/**
- * THE FILES A SHELL COMMAND WOULD ACTUALLY RUN, following `pnpm run` through package.json.
- * `ExecStart=/usr/bin/pnpm run corpus:snapshot` is a path to `corpus-snapshot.mjs` with one hop in
- * between, and a check that stopped at the word `npm` would see no entry point at all and pass.
- *
- * A SHELL IS THE THIRD INTERPRETER AND IT ARRIVED LAST (#1998). `/usr/bin/bash <path>` is read exactly
- * as `/usr/bin/node <path>` is, and the path is RELATIVE TO THIS CHECKOUT rather than to the
- * `WorkingDirectory` the unit names -- which is what makes the answer the same in the primary checkout,
- * in a worktree and in CI. `bash -c '...'` resolves to nothing and is correctly left unread.
- * @param command the string
- * @param [deps]
- * @param deps.repoRoot the string
- * @param deps.scripts the Record
- * @param deps.exists the exists
- * @param deps.cwd the string
- * @returns absolute paths, deduplicated, that exist
- */
-export function entriesFromCommand(command: string, { repoRoot = REPO_ROOT, scripts = packageScripts(repoRoot), cwd,
-  exists = existsSync }: { repoRoot?: string; scripts?: Record<string, string>; exists?: typeof existsSync; cwd?: string; } = {}): string[] {
-  return programCandidates(command, { repoRoot, scripts, cwd }).filter((entry) => exists(entry));
-}
-
-/**
- * The repository's own npm scripts, which is how a unit's `pnpm run <name>` becomes a file path. When no scripts resolve, every `pnpm run` command yields no entry point and the check passes silently, so the non-emptiness assertion on that population is the only control.
- * @param repoRoot the checkout whose package.json is read
- * @param read the file reader
- */
-export function packageScripts(repoRoot = REPO_ROOT, read = readFileSync) {
-  try {
-    return (JSON.parse(String(read(join(repoRoot, "package.json")))).scripts ?? {} as Record<string, string>);
-  } catch {
-    return {};
-  }
-}
-
-/**
- * THE SAME RESOLUTION AS `entriesFromCommand`, WITHOUT THE `exists` FILTER -- split out for #2174.
- *
- * `entriesFromCommand` answers "which repository files does this unit run", so filtering to the ones
- * that exist is right there: a path that resolves to nothing is not a file whose `gh` spend anyone can
- * analyse. **That filter is also why that function structurally cannot answer #2174's constraint 3** --
- * a unit naming a program that is not there returns `[]`, indistinguishable from a unit naming no
- * repository file at all. The candidate list is the thing both questions need, so it is computed once
- * here and each caller applies its own predicate.
- *
- * EXTRACTED RATHER THAN RETYPED, and that is the point: a second copy of this resolution would be a
- * second answer to "what does this unit run", and `regionRefusalReason`'s own header already records
- * what a hand-written second reader cost when it disagreed with the shared one in BOTH directions.
- * A unit run from the TOOL'S checkout (`toolForm`, #2974) starts `node src/work-tick.ts`, which is relative to the tool and not to the
- * project, so a `cwd` adds that base as a SECOND candidate; the caller's `exists` keeps the real one.
- * @param command the string
- * @param [deps]
- * @param deps.repoRoot the string
- * @param deps.scripts the Record
- * @param deps.cwd A unit run from the TOOL'S checkout (`toolForm`, #2974) starts `node src/work-tick.ts`, which is relative to the tool and not to the project, so a `cwd` adds that base as a SECOND candidate
- * @param deps.home the string
- * @returns absolute paths, deduplicated, WHETHER OR NOT THEY EXIST
- */
-export function programCandidates(command: string, { repoRoot = REPO_ROOT,
-  scripts = packageScripts(repoRoot), cwd, home = homedir() }: { repoRoot?: string; scripts?: Record<string, string>; cwd?: string; home?: string; } = {}): string[] {
-  const entries: string[] = [];
-  const seen = new Set();
-  const follow = (text: string) => {
-    for (const stage of String(text).split(/\|\||&&|[|;]/)) {
-      const runs = stageRuns(stage, { repoRoot, cwd, home });
-      if ("script" in runs) followScript(runs.script); else entries.push(...runs.files);
-    }
-  };
-  const followScript = (name: string) => {
-    if (seen.has(name) || typeof scripts[name] !== "string") return;
-    seen.add(name);
-    follow(scripts[name]);
-  };
-  follow(command);
-  return [...new Set(entries)];
-}
-
-type ScriptBases = { repoRoot: string; cwd: string | undefined; home: string };
-
-type StageRuns = { files: string[] } | { script: string };
-
-/**
- * What one stage of a shell command runs. Node's own leading options are not the script, and `bash -c` stays unread. A project's script that runs the tool through its one bin names the table's program, not a path.
- * @param stage the one command of a shell pipeline
- * @param bases the repository, the working directory and the home
- * @param bases.repoRoot the checkout the script paths are read against
- * @param bases.cwd the unit's working directory, when it is not the checkout
- * @param bases.home the home directory
- */
-function stageRuns(stage: string, bases: ScriptBases): StageRuns {
-  const argv = stage.trim().split(/\s+/).filter(Boolean);
-  const tool = basename(argv[0] ?? "");
-  const script = tool === "node" ? scriptOfNode(argv.slice(1)) : argv[1];
-  const command = agentOrgCommand([tool, ...argv.slice(1)]);
-  if (command !== null && Object.hasOwn(COMMANDS, command)) return { files: [resolve(TOOL_SRC, (COMMANDS as Record<string, string>)[command])] };
-  const scriptRun = (tool === "node" || SHELLS.has(tool)) && isPath(script);
-  if (scriptRun) return { files: scriptPaths(script, bases) };
-  return PACKAGE_RUNNERS.has(tool) && argv[1] === "run" && argv[2] ? { script: argv[2] } : { files: [] };
-}
-
-/**
- * The files a script path may name. systemd expands a leading `%h` before anything runs, so the file it starts is under the home, not the WorkingDirectory.
- * @param script the path as the unit writes it
- * @param bases the repository, the working directory and the home
- * @param bases.repoRoot the checkout the script paths are read against
- * @param bases.cwd the unit's working directory, when it is not the checkout
- * @param bases.home the home directory
- */
-function scriptPaths(script: string, { repoRoot, cwd, home }: ScriptBases): string[] {
-  const path = expandLeadingHome(script, home);
-  return [resolve(repoRoot, path), ...(cwd === undefined ? [] : [resolve(cwd, path)])];
-}
-
-/**
- * An argument that could be a script path, as opposed to an OPTION -- `bash -c`, `node --enable-source-maps`.
- *
- * FOUND BY #2174, AND IT WAS A LATENT FALSE POSITIVE THAT NOTHING COULD SEE. This file's own header has
- * claimed since #1998 that "`bash -c '...'` resolves to nothing and is correctly left unread" -- and it
- * did not. `-c` was resolved as a path to `<repoRoot>/-c`, and the ONLY reason nothing ever reported it
- * was `entriesFromCommand`'s `exists` filter, which drops a file that is not there. The claim was true by
- * accident of a filter applied for a different reason.
- *
- * `missingUnitPrograms` asks the OPPOSITE question -- which candidates do NOT exist -- so that accident
- * reversed into a finding: every unit running `bash -c` would have been reported as naming a missing
- * program `<WorkingDirectory>/-c`. The check would have been noisiest on exactly the units it understands
- * least, which is how a real finding gets silenced.
- *
- * So the rule is stated here rather than left to a filter: an argument beginning `-` is an option, and an
- * option is not a path. `entriesFromCommand`'s behaviour is unchanged -- it dropped these anyway -- and
- * the header's claim is now true because of a decision instead of a coincidence.
- * @param arg the argument as the command gives it, or undefined
- */
-function isPath(arg: string | undefined): arg is string {
-  return typeof arg === "string" && arg !== "" && !arg.startsWith("-");
-}
-
-/**
- * THE LEADING HOME SPECIFIER, EXPANDED AS SYSTEMD EXPANDS IT (#1112). `%h/repos/control/src/fleet-watch.ts` is the file the service
- * manager runs, and `resolve` would otherwise join it under the unit's WorkingDirectory as a literal `%h` directory, which is how a
- * present program was reported as PROGRAM MISSING. ONLY THE LEADING SPECIFIER: a `%h` later in an argument is left as written.
- * `~` is deliberately NOT here: systemd does not expand it in ExecStart, so reading it as the home would call a missing program present.
- * @param path the path as the unit writes it
- * @param home the home directory the specifier expands to
- */
-function expandLeadingHome(path: string, home: string): string {
-  return path.replace(/^(?:%h|\$HOME|\$\{HOME\})(?=\/|$)/, home);
-}
-
-/**
- * The first argument node would run as a script: past its flags, and past the VALUE of a spaced `--import` (`--import <module>`), which is not a path.
- * Nothing at all when node is handed inline code (`-e`, `-p`, `--eval`, `--print`, or their `=` forms, #581): the next token is the code, and
- * returning it made `host:check` charge `<WorkingDirectory>/"import('./x.ts')"` as a missing program for a unit whose load check exits 0.
- * @param args the arguments node was started with
- */
-function scriptOfNode(args: string[]): string | undefined {
-  for (let argIndex = 0; argIndex < args.length; argIndex += 1) {
-    if (INLINE_CODE_OPTIONS.has(args[argIndex]) || /^--(?:eval|print)=/.test(args[argIndex])) return undefined;
-    if (args[argIndex] === "--import") argIndex += 1;
-    else if (!args[argIndex].startsWith("-")) return args[argIndex];
-  }
-  return undefined;
-}
-
-/**
- * Every `Exec*=` command a unit runs, with systemd's own prefixes stripped (`-` ignore failure,
- * `@` argv[0] override, `+`/`!` privilege). Every `Exec` directive rather than the two this row found,
- * so an `ExecStopPost` that spends the pool is not a second incident.
- * @param unitText the unit's text
- */
-export function execCommands(unitText: string): string[] {
-  return [...String(unitText ?? "").matchAll(/^Exec[A-Za-z]*=(.*)$/gm)]
-    .map((m) => m[1].trim().replace(/^[-@+!:]+/, "").trim())
-    .filter((command) => command !== "");
-}
-
-/** The tool's own root: where a unit run from the tool's checkout finds the `src/` and `host/` paths it names. */
-const TOOL_ROOT = resolve(SHIPPED_DIR, "..");
-
-/**
- * THE BASE A UNIT'S RELATIVE PATHS ARE ALSO READ AGAINST: the tool's root when the unit declares a `WorkingDirectory` other than the
- * project's checkout, and nothing otherwise. A unit in tool form (#2974) says `WorkingDirectory=<tool>` and `ExecStart=node src/...`;
- * resolved against the project only, it names no file, falls out of `unitsSpendingGh`'s population, and a unit that spends a rate limit is
- * no longer checked for whose. The project-relative answer stays first, so a unit in the old form is read exactly as it was.
- * @param unitText the unit's text
- * @param repoRoot the project's checkout the unit's paths are read against
- */
-function toolBaseOf(unitText: string, repoRoot: string = REPO_ROOT): string | undefined {
-  const declared = logicalLines(unitText).map((line) => /^WorkingDirectory\s*=\s*(\/\S*)$/.exec(line)?.[1]).filter(Boolean).at(-1);
-  return declared !== undefined && declared !== repoRoot ? TOOL_ROOT : undefined;
-}
-
-/**
- * The package managers whose `<tool> run <script>` is followed through package.json. `pnpm` is here since
- * #2892 moved the host's units onto it: a unit that spelled it and a parser that did not know it would
- * have scored every one of them OPAQUE, and `unitsSpendingGh` would have lost them without a failure.
- */
-const PACKAGE_RUNNERS = new Set(["npm", "npx", "pnpm"]);
-
-/** The only tools `entriesFromCommand` can follow into a repository file WITHOUT a path to check. */
-const ANALYSABLE_TOOLS = new Set(["node", ...PACKAGE_RUNNERS]);
-
-/**
- * The interpreters that take the file to run as their first argument. NOT in `ANALYSABLE_TOOLS`, and the
- * split is the point: `pnpm run <name>` is followable because package.json answers it, while
- * `/usr/bin/bash <path>` is followable only when the PATH lands inside this repository. A `bash` that
- * starts something out of tree is exactly as opaque as the bare path it replaced.
- */
-const SHELLS = new Set(["bash", "sh", "dash"]);
-
-/**
- * AN `Exec*=` COMMAND THIS REPOSITORY CANNOT READ -- and NOT ASKED must not report as CLEAN (#1993).
- *
- * MEASURED 2026-09-22. `a11ign-board-report.service` starts `~/.local/bin/board-report-dispatch.sh`,
- * a host script this tree does not ship. `unitEntryPoints` follows `node <file>` and `pnpm run <script>`
- * and nothing else, so for this unit it returned the empty list -- and an empty list of entry points
- * reached no `gh` spawn, which `unitsSpendingGh` scored exactly as it scores a unit that genuinely
- * spawns nothing. The unit spends a human's REST pool daily on two `gh` subcommands.
- *
- * So the question a bare path answers is UNKNOWN, not NO, and the conservative reading is the only safe
- * one: a unit that starts something this repository cannot read must SAY which account it acts as,
- * because nothing here can ever work out whether it needs to.
- *
- * TWO WAYS TO NOT BE OPAQUE, and #1998 added the second. The first is the tool: `pnpm`/`npm`/`npx`/`node` can
- * be followed by name. The second is the FILE: any command that resolves to something this repository
- * ships is readable whatever started it -- which is the only reading under which the board dispatch
- * stops being charged because its script was READ, rather than because the unit left the population.
- * An unreadable command with a `gh` in it and an unreadable command without one are still the same
- * answer here, and that answer is still UNKNOWN.
- * @param unitText the unit's text
- * @param deps how the paths are resolved: the repository root, its scripts, and the existence check
- * @param deps.repoRoot the checkout the paths are read against
- * @param deps.scripts the repository's npm scripts
- * @param deps.exists the check that a path is a file
- */
-export function opaqueCommands(unitText: string, deps: Parameters<typeof entriesFromCommand>[1] = {}): string[] {
-  const withBase = { ...deps, cwd: toolBaseOf(unitText, deps.repoRoot) };
-  return execCommands(unitText).filter((command) =>
-    !ANALYSABLE_TOOLS.has(basename(command.split(/\s+/).filter(Boolean)[0] ?? ""))
-    && entriesFromCommand(command, withBase).length === 0);
-}
 
 export { shellCommandWords, shellSpawnsGh } from "../lib/shell-command-words.ts";
 
-/**
- * `pnpm run <script>` SPAWNED FROM CODE, which no import edge carries.
- * `corpus-release-nightly.mjs` reaches `gh` only through `pnpmCliInvocation(["run", "corpus:release", ...])`
- * (`npmCliInvocation("npm", ["run", ...])` before #2889, still recognised here) -- an
- * import-closure walk alone reports it clean, and it is not. A `--silent` between `run` and the script is not handled.
- */
-export const RUNS_PACKAGE_SCRIPT = /(?:["'`]npm["'`]\s*,\s*|pnpmCliInvocation\(\s*)\[\s*["'`]run["'`]\s*,\s*["'`]([^"'`]+)["'`]/g;
 
 /**
  * A file's text, or null when it cannot be read -- which is NOT the empty string. Two unreadable files
