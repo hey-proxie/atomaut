@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every command runs against a scratch copy of a host file, in a scratch folder
 import { after, test } from "node:test";
 import { spawnSync } from "node:child_process";
@@ -39,7 +40,12 @@ after(() => made.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
 /** What loading the plugin a change leaves records, so a test reads which plugins were released, with which settings, and in what order against the write. */
 type Left = { plugin: string; settings: PluginSettings; hostBefore: string };
 
-/** A plugin that is left: it answers `machineName`, and releases as `release` says (nothing to release by default). */
+/**
+ * A plugin that is left: it answers `machineName`, and releases as `release` says (nothing to release by default).
+ * @param over what the plugin answers and does, where it differs from the default
+ * @param left the list each plugin that is left is recorded in, with its settings and the host file as it was
+ * @param hostPath the host file, read before the plugin is released, or empty for none
+ */
 const leaving = (over: Partial<Outgoing> = {}, left: Left[] = [], hostPath = ""): ((plugin: CatalogPlugin, settings: PluginSettings) => Promise<Outgoing>) => async (plugin, settings) => {
   left.push({ plugin: plugin.name, settings, hostBefore: hostPath === "" ? "" : readFileSync(hostPath, "utf8") });
   return { machineName: null, release: () => ({ ok: true, detail: "" }), ...over };
@@ -63,7 +69,12 @@ async function assertReleasedFirst(command: string): Promise<void> {
   assert.match(result.out, /took this board's tailscale serve entries off the tailnet/);
 }
 
-/** A scratch host file holding `initial`, and a runner of one command against it that captures what it says. `outgoing` answers for a plugin the command leaves. */
+/**
+ * A scratch host file holding `initial`, and a runner of one command against it that captures what it says. `outgoing` answers for a plugin the command leaves.
+ * @param initial the host file's text when the test starts
+ * @param project the project file's path, or undefined for none
+ * @param outgoing answers for the plugin a command leaves, given the host file's path and the list it is recorded in
+ */
 function scratch(initial: string = HOST, project?: string, outgoing?: (hostPath: string, left: Left[]) => ReturnType<typeof leaving>) {
   const dir = mkdtempSync(join(tmpdir(), "plugin-cli-"));
   made.push(dir);
@@ -379,8 +390,6 @@ test("the plugin command is in the command table, so `atomaut plugin` runs it", 
   assert.equal(COMMANDS.plugin, "plugins/cli.ts");
 });
 
-// ---- A11-162: `enable` switches within a concern, and the plugin it leaves is released first
-
 const TAILNET = "agents.tail1234.ts.net";
 const TERMINAL_ON_TAILNET = `https://${TAILNET}:9444/?ws={workspace}&pane={pane}&view=terminal`;
 const RELEASED = "took this board's tailscale serve entries off the tailnet: ui (port 9500), terminal (port 9501)";
@@ -394,7 +403,13 @@ const SWITCHED = `{
 }
 `;
 
-/** The plugin a command leaves, as the CLI loads it: it answers `machineName`, records the host file as it was when it was released, and releases as `outcome` says. */
+/**
+ * The plugin a command leaves, as the CLI loads it: it answers `machineName`, records the host file as it was when it was released, and releases as `outcome` says.
+ * @param seen the host file's text at each release, in order
+ * @param options what the plugin answers and does on release
+ * @param options.machineName the name the plugin answers, or null for none
+ * @param options.outcome the answer the release gives
+ */
 function leavingTailscale(seen: string[], { machineName = TAILNET as string | null, outcome = { ok: true, detail: RELEASED } as { ok: boolean; detail: string } } = {}) {
   return (hostPath: string, left: Left[]) => async (plugin: CatalogPlugin, settings: PluginSettings): Promise<Outgoing> => {
     left.push({ plugin: plugin.name, settings, hostBefore: readFileSync(hostPath, "utf8") });
@@ -511,7 +526,11 @@ test("A11-162: a plugin with nothing to release is not built to be left: a messa
   assert.deepEqual([outgoing.machineName, outgoing.release()], [null, { ok: true, detail: "" }]);
 });
 
-/** The plugin a command leaves, when the host file is changed by someone else while it is being released: `restored` records what it was asked to put back. */
+/**
+ * The plugin a command leaves, when the host file is changed by someone else while it is being released: `restored` records what it was asked to put back.
+ * @param restored the list each thing the plugin is asked to put back is recorded in
+ * @param putBack the answer the put-back gives
+ */
 function leavingWhileTheFileChanges(restored: StepResult[], putBack: StepResult = { ok: true, detail: "put back" }) {
   const released: StepResult = { ok: true, detail: RELEASED, settings: { released: [{ service: "ui", port: 9500, local: 5001 }] } };
   return (hostPath: string, left: Left[]) => async (plugin: CatalogPlugin, settings: PluginSettings): Promise<Outgoing> => {
@@ -562,7 +581,6 @@ test("A11-162: a plugin whose restore throws is named as not put back, with the 
   assert.match(result.err, /the file changed since you looked: read it again\. tailscale had been released, so it could NOT be put back: tailscale is gone/);
 });
 
-// A11-161: the publisher and the reviewer are plugins like the rest: installed, enabled, disabled, configured and uninstalled with `atomaut plugin`, and the reviewer's `required` is the concern's own setting.
 const WITH_REVIEWER = HOST.replace('"exposure"', '"reviewer": { "provider": "atomic" },\n      "exposure"');
 
 test("A11-161: `plugin list` shows slack and atomic as bundled plugins, from the folders plugins/slack and plugins/atomic-reviewer, with the state their blocks give them", async () => {

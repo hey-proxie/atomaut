@@ -1,11 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the board's items (A11-160, step 8)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row is on the board when the world says so (`onBoard`), at the Status it names (`boardStatus`). The two reads answer
-// GitHub's own TEXT (a page of the project's items; one issue's item and the project), rendered from those rows, so a core test seeds rows and not a stubbed GraphQL response. The project's id and the option names of its Status
-// field are `world.reports.snapshot.project`; a refused read is `world.failures` naming the operation (an error that carries `stdout` is a failed process whose stdout holds GraphQL's own error body). Two facts of the
-// board are not rows: items with no issue behind them (`drafts`) and rows that are on the board though the items connection has not enumerated them yet (`notEnumerated`, the index lag #2157 measured: the per-issue
-// read finds them at once).
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
 
@@ -25,6 +18,10 @@ const PAGE = 100;
 
 type Operations = Pick<CodeHostRows, "boardItemsPageOf" | "touchedItemTextOf">;
 
+/**
+ * The board's item reads over the world a test seeds. The two reads answer GitHub's own text, rendered from the rows, so a core test seeds rows and not a stubbed GraphQL response.
+ * @param world the test's world: its rows, and the snapshot's reports
+ */
 export function snapshotOperations(world: FakeRowsWorld): Operations {
   const project = () => world.reports.snapshot.project;
   return {

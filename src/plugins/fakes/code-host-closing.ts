@@ -1,9 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the closing section (A11-160, step 9)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row is the world's row (or, for another repository, one of `world.foreignRows`), a merged pull request is the world's
-// pull request with the rows it `closes`, and what GitHub's timeline adds (when a row was last reopened, the merge commit, the epic above a row) is `world.tail.closing`. A read the world does not hold is a refused read,
-// except where the operation says a missing one is `null` (an issue that does not exist). The shape of GitHub's own answers (a page that is not JSON, a comment-less reply) is the plugin's to test, not the fake's.
 import type { ClosedRowPage, DeclaredRow, PullHeadRead, RowsClosing } from "../contracts/code-host-rows-closing.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
@@ -35,10 +30,19 @@ export type FakeClosing = {
 export const emptyClosing = (): FakeClosing => ({ rateLimitDump: "HTTP/2.0 200 OK\nX-Ratelimit-Used: 7\nX-Ratelimit-Reset: 1700000000\n\n{}", mergeShas: new Map(), reopenedAt: new Map(), parents: new Map(),
   baseRefNames: new Map(), consumerFiles: new Map(), closedRowPages: null, pagesRead: [], closeRefusals: new Map(), subIssues: [] });
 
-/** Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none. */
+/**
+ * Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
+ * @param world the seeded world, with its own repository
+ * @param repo the repository a read names, if it names one
+ */
 const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repo);
 
-/** The row `repo#number`, in this repository's world or among the foreign rows; `null` when the world holds none. */
+/**
+ * The row `repo#number`, in this repository's world or among the foreign rows; `null` when the world holds none.
+ * @param world the seeded world
+ * @param repo the repository the row is in
+ * @param number the row's number
+ */
 const findRow = (world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow | null =>
   (isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`)) ?? null;
 
@@ -56,9 +60,16 @@ const pullOf = (world: FakeRowsWorld, number: number | string) => {
   return pull;
 };
 
+/**
+ * The shape of GitHub's own answers (a page that is not JSON, a comment-less reply) is the plugin's to test, not the fake's.
+ * @param world the seeded world the operations act on
+ */
 export const closingOperations = (world: FakeRowsWorld): Pick<CodeHostRows, keyof RowsClosing> => ({ ...closingReads(world), ...closingWrites(world) });
 
-/** The writes: a close, a row filed, an edge made. */
+/**
+ * The writes: a close, a row filed, an edge made.
+ * @param world the seeded world the writes change
+ */
 function closingWrites(world: FakeRowsWorld): Pick<CodeHostRows, "closeCompletedRow" | "fileRowInMilestone" | "addBlockedByEdge" | "addSubIssueTo"> {
   return {
     closeCompletedRow: ({ repo, row, comment }) => {
@@ -94,7 +105,10 @@ function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): 
   return row;
 }
 
-/** The reads of a row, of a merged pull request's closing references and of the claim checks. */
+/**
+ * The reads of a row, of a merged pull request's closing references and of the claim checks.
+ * @param world the seeded world the reads answer from
+ */
 function closingReads(world: FakeRowsWorld): Omit<Pick<CodeHostRows, keyof RowsClosing>, keyof ReturnType<typeof closingWrites>> {
   return {
     rateLimitDumpOf: () => world.tail.closing.rateLimitDump,
@@ -156,7 +170,11 @@ function closingReads(world: FakeRowsWorld): Omit<Pick<CodeHostRows, keyof RowsC
   };
 }
 
-/** The rows a pull request resolves as closing, each as the world holds it (the row the pull request's `closes` entry names, else that entry's own labels, open). */
+/**
+ * The rows a pull request resolves as closing, each as the world holds it (the row the pull request's `closes` entry names, else that entry's own labels, open).
+ * @param world the seeded world
+ * @param number the pull request's number
+ */
 function closingRowsOf(world: FakeRowsWorld, number: number | string) {
   const pull = pullOf(world, number);
   return (pull.merged ? pull.closes ?? [] : []).map((entry) => {
@@ -166,7 +184,11 @@ function closingRowsOf(world: FakeRowsWorld, number: number | string) {
   });
 }
 
-/** The world's next page of closed rows on the board: a seeded one in order, else every closed boarded row on one page. */
+/**
+ * The world's next page of closed rows on the board: a seeded one in order, else every closed boarded row on one page.
+ * @param world the seeded world
+ * @param after the cursor the page is asked from, or null for the first page
+ */
 function closedPage(world: FakeRowsWorld, after: string | null): ClosedRowPage {
   const closing = world.tail.closing;
   closing.pagesRead.push(after);

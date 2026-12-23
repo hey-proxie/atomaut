@@ -1,19 +1,4 @@
 // @ts-check
-// module: what `atomaut plugin install|enable|disable|uninstall|config` changes in the host file or the project's declaration, decided and not yet written (A11-158, A11-162)
-//
-// PURE. Each `plan*` function takes the parsed host file, what the reader made of it and the catalog, and answers the keys to change (for `settings-edit.ts` to write) or throws
-// a `PluginCommandRefusal` naming what is refused. It writes nothing and reads nothing. The reader has the last word: a plan that the reader refuses is never written, so a rule
-// stated here (the tracker may not be disabled) is only the kinder way to say a rule the reader keeps anyway.
-//
-// WHERE A CONCERN IS CONFIGURED. Five concerns are a block under `tickets.providers` of the host file. Messaging is the `messaging` key of the primary project's `project.json` (A11-162), or a ticket-only
-// host's `tickets.messaging` (HEY-102): the same words, another file, written through the same path the Settings page uses for it. The state the context carries says which place a host uses.
-//
-// WHAT IS REFUSED BEFORE ANY KEY IS CHOSEN. A concern still read from an old key (an alias): the block would be written beside a value the reader would choose silently, so
-// `atomaut doctor --fix` moves the old keys first.
-//
-// A SWITCH IS `enable` OF A PLUGIN THE BLOCK DOES NOT NAME (A11-162): when the concern's block names another plugin of the same concern, `enable <name>` switches the block to it,
-// keeping the settings both declare and core's own of `messaging`. The plugin it leaves, if it was enabled, is released first (`leaves`): `PluginModule.release` runs while it is still the enabled one, before the file
-// is written, and a release that cannot refuses the change.
 import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
 import { singleQuoted } from "../lib/single-quoted.ts";
@@ -32,6 +17,7 @@ export class PluginCommandRefusal extends Error {}
  * What the command would do: the keys to write (in `file`, the host file unless it says `project.json`), and the sentence that says what it did. No changes is a command that found
  * nothing to do, and says so. `leaves` is the plugin the change switches off while it is still the enabled one, with the settings it has: the CLI releases it first. `ownTerminal` is
  * the `terminal` setting a switch drops when its address names the machine of the plugin it leaves.
+ * Plans are pure: they write and read nothing. The reader has the last word, so a plan it refuses is never written, and a rule a plan states is only the kinder way to say one the reader keeps anyway.
  */
 export type Plan = Readonly<{
   changes: readonly Change[];
@@ -56,16 +42,27 @@ const placeOf = (block: ProviderBlock): Place => ({ file: "host.json", block: `t
 
 const keyOf = (place: Place, setting?: string): string => (setting === undefined ? place.block : `${place.block}.${setting}`);
 
-/** Whether the place names this plugin, whether or not it is enabled: the plugin is installed. */
+/**
+ * Whether the place names this plugin, whether or not it is enabled: the plugin is installed.
+ * @param target the plugin, the place it is configured in and that place as the reader found it
+ * @param target.plugin the plugin
+ * @param target.report the place as the reader found it
+ */
 const isInstalled = ({ plugin, report }: Target): boolean => report.from === "block" && report.provider === plugin.name;
 
-/** The settings the place holds, by name: what the file holds, and not what a setting defaults to. */
+/**
+ * The settings the place holds, by name: what the file holds, and not what a setting defaults to.
+ * @param report the place as the reader found it
+ */
 const heldSettings = (report: BlockReport): [string, unknown][] => Object.entries(report.settings).filter(([, setting]) => setting.value !== undefined).map(([name, setting]) => [name, setting.value]);
 
 /**
- * What the Settings page's Install does (A11-163): a plugin of a concern whose block names ANOTHER plugin replaces it through the switch (`enable`), which keeps what carries over;
+ * What the Settings page's Install does: a plugin of a concern whose block names ANOTHER plugin replaces it through the switch (`enable`), which keeps what carries over;
  * a concern that names none, or only its default, is installed (`install`, replacing that default). The CLI's `install --replace` drops the old plugin's settings and the page does not.
- * `given` is what the install's dialog was given for the plugin's `atInstall` settings (HEY-239).
+ * `given` is what the install's dialog was given for the plugin's `atInstall` settings.
+ * @param name the plugin the page installs
+ * @param context the providers, catalog and messaging state the plan reads
+ * @param given the settings the install's dialog was given, by name
  */
 export function planInstallOrSwitch(name: string, context: PlanContext, given: GivenSettings = {}): Plan {
   const { report } = targetOf(name, context);
@@ -77,12 +74,20 @@ export function planInstallOrSwitch(name: string, context: PlanContext, given: G
 /** The plugin other than `name` that the place in `report` runs on, named by a block or by its default, which an install of `name` has to replace. */
 const otherNamed = (report: BlockReport, name: string): string | null => (report.provider !== "none" && report.provider !== name ? report.provider : null);
 
-/** The settings the page's install was given (HEY-239), by name, each a text the person confirmed. They are written with the block, and win over a kept setting of the same name. */
+/** The settings the page's install was given, by name, each a text the person confirmed. They are written with the block, and win over a kept setting of the same name. */
 export type GivenSettings = Readonly<Record<string, string>>;
 
 const givenChanges = (place: Place, given: GivenSettings): Change[] => Object.entries(given).map(([name, value]) => ({ key: keyOf(place, name), value }));
 
-/** The plugin named, the place it is configured in and that place as the reader found it; refused by name for a plugin the registry does not hold. */
+/**
+ * The plugin named, the place it is configured in and that place as the reader found it; refused by name for a plugin the registry does not hold.
+ * Messaging is no block of the host file: its place is the project's `messaging` key, or a ticket-only host's `tickets.messaging`, written through the same path the Settings page uses.
+ * @param name the plugin's name
+ * @param context the plan's context
+ * @param context.providers the blocks of the host file as the reader found them
+ * @param context.catalog the plugins the registry holds
+ * @param context.messaging the messaging state as the reader found it
+ */
 function targetOf(name: string, { providers, catalog, messaging }: PlanContext): Target {
   const plugin = pluginNamed(catalog, name);
   if (plugin === undefined) {
@@ -94,7 +99,10 @@ function targetOf(name: string, { providers, catalog, messaging }: PlanContext):
   return { plugin, place: placeOf(block), report: providers.blocks[block] };
 }
 
-/** What the messaging key holds (the project's, or a ticket-only host's `tickets.messaging`), shaped as a block the other concerns have: the plugin it names, whether it is enabled, and its settings. */
+/**
+ * What the messaging key holds (the project's, or a ticket-only host's `tickets.messaging`), shaped as a block the other concerns have: the plugin it names, whether it is enabled, and its settings.
+ * @param state the messaging state as the reader found it
+ */
 export function messagingReport(state: MessagingState): BlockReport {
   if (state.provider === null) return { provider: "none", enabled: false, from: "default", settings: {} };
   const { block } = messagingPlaceOf(state);
@@ -105,6 +113,12 @@ export function messagingReport(state: MessagingState): BlockReport {
 /**
  * Writes the plugin's block: its name, `enabled: true`, and the settings given. A block that names another plugin is refused unless `replace`, which names the plugin it replaces
  * and drops its settings (they are that plugin's, and the reader would refuse them beside another's).
+ * @param name the plugin to install
+ * @param options what to write: the `--set` settings, whether to replace the plugin the block names, and the settings the page was given
+ * @param options.sets the `key=value` settings to write
+ * @param options.replace whether the plugin the block names is replaced
+ * @param options.given the settings the page was given, by name
+ * @param context the plan's context
  */
 export function planInstall(name: string, options: Readonly<{ sets: readonly string[]; replace: boolean; given?: GivenSettings }>, context: PlanContext): Plan {
   const target = targetOf(name, context);
@@ -116,7 +130,6 @@ export function planInstall(name: string, options: Readonly<{ sets: readonly str
     refuse(`the ${CONCERN_LABEL[plugin.concern]} is ${replaced} (${report.from === "block" ? keyOf(place) : "its default"}) and exactly one ${CONCERN_LABEL[plugin.concern]} plugin is installed: use --replace to replace ${replaced} with ${name}, which drops ${replaced}'s settings`);
   }
   const dropped: Change[] = replaced !== null && report.from === "block" ? [{ key: keyOf(place), remove: true }] : [];
-  // The concern's own settings (`required`) are not the replaced plugin's: they are written back after the block is dropped.
   const concernKept: Change[] = dropped.length === 0 ? [] : [...concernSettingsKept(target), ...coreMessagingKept(target)].map(([setting, value]) => ({ key: keyOf(place, setting), value }));
   refuseUneditedPlaceholders(plugin, options.sets);
   const changes: Change[] = [...dropped, { key: keyOf(place, "provider"), value: plugin.name }, { key: keyOf(place, "enabled"), value: true }, ...concernKept, ...settingChanges(place, options.sets), ...givenChanges(place, options.given ?? {})];
@@ -132,7 +145,12 @@ function refuseUneditedPlaceholders(plugin: CatalogPlugin, sets: readonly string
   }
 }
 
-/** The plugin the place leaves when it stops naming it, with the settings it has, or nothing when it was not the enabled one. */
+/**
+ * The plugin the place leaves when it stops naming it, with the settings it has, or nothing when it was not the enabled one.
+ * The CLI releases it while it is still the enabled one, before the file is written, and a release that cannot refuses the change.
+ * @param target the plugin the place names, the place and the report as the reader found it
+ * @param catalog the plugins the registry holds
+ */
 function leavingOf(target: Target, catalog: Catalog): Plan["leaves"] {
   const { report } = target;
   const outgoing = report.provider === "none" ? undefined : pluginNamed(catalog, report.provider);
@@ -140,13 +158,22 @@ function leavingOf(target: Target, catalog: Catalog): Plan["leaves"] {
   return { plugin: outgoing, settings: Object.fromEntries(heldSettings(report).filter(([name]) => blockSettings(outgoing).includes(name))) };
 }
 
-/** Refuses a fake, which the reader accepts (core's tests enable one) and which has no code to run on a host: unless the reader refuses it first, with its own, kinder, sentence. */
+/**
+ * Refuses a fake, which the reader accepts (core's tests enable one) and which has no code to run on a host: unless the reader refuses it first, with its own, kinder, sentence.
+ * @param plugin the plugin to refuse if it is a fake
+ */
 function refuseFake(plugin: CatalogPlugin): void {
   const fake = enableRefusal(plugin) === null ? fakeRefusal(plugin) : null;
   if (fake !== null) refuse(fake);
 }
 
-/** Refuses while any old key still stands for a setting of the block: the block would be written beside it, and the reader refuses a block and an alias that disagree. Messaging is no block and has no old keys. */
+/**
+ * Refuses while any old key still stands for a setting of the block: the block would be written beside it, and the reader refuses a block and an alias that disagree. Messaging is no block and has no old keys.
+ * @param target the plugin and the place it is configured in
+ * @param target.plugin the plugin
+ * @param target.place the place its settings are in
+ * @param providers the blocks of the host file and the old keys the reader found
+ */
 function refuseWhileAliased({ plugin, place }: Target, providers: Providers): void {
   if (blockOf(plugin.concern) === null) return;
   if (providers.aliases.some(({ new: at }) => at === place.block || at.startsWith(`${place.block}.`))) {
@@ -161,7 +188,10 @@ function settingChanges(place: Place, sets: readonly string[]): Change[] {
   });
 }
 
-/** A `key=value` setting, the value read as JSON where it is JSON (a number, a list, an object) and as text otherwise. */
+/**
+ * A `key=value` setting, the value read as JSON where it is JSON (a number, a list, an object) and as text otherwise.
+ * @param item the `key=value` text
+ */
 export function settingOf(item: string): readonly [string, unknown] {
   const at = item.indexOf("=");
   if (at <= 0) return refuse(`${JSON.stringify(item)} is not key=value`);
@@ -172,7 +202,9 @@ export function settingOf(item: string): readonly [string, unknown] {
 
 /**
  * The plugin that installing `name` replaces on the page, and the settings of it that do not carry over to `name` and the switch drops, or null when it replaces none: the words of the
- * confirmation the page asks before it installs (A11-163).
+ * confirmation the page asks before it installs.
+ * @param name the plugin the page installs
+ * @param context the plan's context
  */
 export function replacementOf(name: string, context: PlanContext): Readonly<{ replaced: string; dropped: readonly string[] }> | null {
   const { plugin, report } = targetOf(name, context);
@@ -186,13 +218,21 @@ function carriedSettings(plugin: CatalogPlugin): string[] {
   return [...takenSettings(plugin), ...(plugin.concern === "messaging" ? CORE_MESSAGING_SETTINGS : [])];
 }
 
-/** The settings a plugin's block takes: its own, and its concern's (the reviewer's `required`), which belong to the machine and move with the block from one plugin to another. */
+/**
+ * The settings a plugin's block takes: its own, and its concern's (the reviewer's `required`), which belong to the machine and move with the block from one plugin to another.
+ * @param plugin the plugin whose block is written
+ */
 function takenSettings(plugin: CatalogPlugin): string[] {
   const block = blockOf(plugin.concern);
   return [...blockSettings(plugin), ...(block === null ? [] : concernSettingsOf(block))];
 }
 
-/** Switches an installed plugin on. One that is on is left as it is. A plugin of the concern that the place does not name replaces the one it does (A11-162), with `given` written in its block (HEY-239). */
+/**
+ * Switches an installed plugin on. One that is on is left as it is. A plugin of the concern that the place does not name replaces the one it does, with `given` written in its block.
+ * @param name the plugin to switch on
+ * @param context the plan's context
+ * @param given the settings written in the block, by name
+ */
 export function planEnable(name: string, context: PlanContext, given: GivenSettings = {}): Plan {
   const target = targetOf(name, context);
   refuseFake(target.plugin);
@@ -205,8 +245,11 @@ export function planEnable(name: string, context: PlanContext, given: GivenSetti
 }
 
 /**
- * Switches the place from the plugin it names to `plugin` of the same concern (A11-162): the block is written again with the new plugin enabled, keeping each setting that carries over and
- * dropping the rest, which are the outgoing plugin's. A `terminal` that names the outgoing plugin's own machine is dropped too, once the CLI has asked the plugin for its name. `given` is written in the new block, and wins over a kept setting of its name (HEY-239).
+ * Switches the place from the plugin it names to `plugin` of the same concern: the block is written again with the new plugin enabled, keeping each setting that carries over and
+ * dropping the rest, which are the outgoing plugin's. A `terminal` that names the outgoing plugin's own machine is dropped too, once the CLI has asked the plugin for its name. `given` is written in the new block, and wins over a kept setting of its name.
+ * @param target the plugin the place names, the place and its report, and the plugin to switch to
+ * @param context the plan's context
+ * @param given the settings written in the new block, by name
  */
 function planSwitch(target: Target, context: PlanContext, given: GivenSettings = {}): Plan {
   const { plugin, place, report } = target;
@@ -228,9 +271,11 @@ function refuseUnlessInstalled(target: Target): void {
 }
 
 /**
- * The command that installs `plugin` as the CLI accepts it, `report` being its concern's place (HEY-255): `--replace` over another plugin, and a `--set` of the suggested value for each
+ * The command that installs `plugin` as the CLI accepts it, `report` being its concern's place: `--replace` over another plugin, and a `--set` of the suggested value for each
  * `atInstall` setting. A `placeholder` setting is set to its placeholder, which the person replaces (HEY-268), and a dangerous one among those set adds `--confirm`.
  * Each is quoted whole, so a `~` is stored as `~` and not as the home of whoever runs it, in a project.json others share.
+ * @param plugin the plugin to install
+ * @param report the place of the plugin's concern as the reader found it
  */
 export function installCommandOf(plugin: CatalogPlugin, report: BlockReport): string {
   const replace = otherNamed(report, plugin.name) === null ? [] : ["--replace"];
@@ -248,7 +293,11 @@ const WITHOUT: Readonly<Record<Concern, string>> = {
   exposure: "the board is served on loopback only", messaging: "nothing is sent to the chairman and nothing is asked",
 };
 
-/** Switches an installed plugin off, keeping its settings. The only tracker and the only code host may not be: that is refused by name, installed or not. */
+/**
+ * Switches an installed plugin off, keeping its settings. The only tracker and the only code host may not be: that is refused by name, installed or not.
+ * @param name the plugin to switch off
+ * @param context the plan's context
+ */
 export function planDisable(name: string, context: PlanContext): Plan {
   const target = targetOf(name, context);
   refuseWhileAliased(target, context.providers);
@@ -261,7 +310,11 @@ export function planDisable(name: string, context: PlanContext): Plan {
     said: `disabled ${name}: ${WITHOUT[plugin.concern]}, and its settings are kept for \`enable\`` };
 }
 
-/** Removes the plugin's block, so its concern takes its default. The only tracker and the only code host may not be: their default would put the same plugin back. */
+/**
+ * Removes the plugin's block, so its concern takes its default. The only tracker and the only code host may not be: their default would put the same plugin back.
+ * @param name the plugin to uninstall
+ * @param context the plan's context
+ */
 export function planUninstall(name: string, context: PlanContext): Plan {
   const target = targetOf(name, context);
   refuseWhileAliased(target, context.providers);
@@ -271,14 +324,19 @@ export function planUninstall(name: string, context: PlanContext): Plan {
   const { place, plugin } = target;
   const fallback = plugin.concern === "messaging" ? "none" : DEFAULT_PROVIDER[blockOf(plugin.concern)!];
   const whole = plugin.concern === "messaging" ? `, and the whole messaging key goes with it (its summary and milestones too; ${place.file}.bak holds it)` : "";
-  // A setting of the CONCERN (the reviewer's `required`) is the machine's, not the plugin's, so it outlives the plugin: the block becomes `none` with it (A11-161).
   const kept = concernSettingsKept(target);
   const changes: Change[] = [{ key: keyOf(place), remove: true }, ...(kept.length === 0 ? [] : [{ key: keyOf(place, "provider"), value: fallback }, ...kept.map(([setting, value]): Change => ({ key: keyOf(place, setting), value }))])];
   return { changes, file: place.file, leaves: leavingOf(target, context.catalog),
     said: `uninstalled ${name}: the ${CONCERN_LABEL[plugin.concern]} falls back to its default, ${fallback}${kept.length === 0 ? "" : `, keeping ${kept.map(([setting, value]) => `${setting}: ${JSON.stringify(value)}`).join(", ")}, which is the ${CONCERN_LABEL[plugin.concern]}'s and not ${name}'s`}${whole}` };
 }
 
-/** The settings the place holds that are its concern's (`required`), which stay when the plugin goes. */
+/**
+ * The settings the place holds that are its concern's (`required`), which stay when the plugin goes.
+ * They are the machine's, not the plugin's, so they outlive the plugin and are written back when a block is dropped.
+ * @param target the plugin and the place it is configured in
+ * @param target.plugin the plugin
+ * @param target.report the place as the reader found it
+ */
 function concernSettingsKept({ plugin, report }: Target): [string, unknown][] {
   const block = blockOf(plugin.concern);
   if (block === null) return [];
@@ -291,11 +349,15 @@ function coreMessagingKept({ plugin, report }: Target): [string, unknown][] {
   return plugin.concern === "messaging" ? heldSettings(report).filter(([name]) => CORE_MESSAGING_SETTINGS.includes(name)) : [];
 }
 
-/** The settings a plugin's block holds, one `key: value` line each, for the keys named (all it declares when none): a value as JSON, and never the contents of a key file. */
+/**
+ * The settings a plugin's block holds, one `key: value` line each, for the keys named (all it declares when none): a value as JSON, and never the contents of a key file.
+ * @param name the plugin whose settings are read
+ * @param keys the keys to read; none reads all the plugin declares
+ * @param context the plan's context
+ */
 export function configLines(name: string, keys: readonly string[], context: PlanContext): readonly string[] {
   const target = targetOf(name, context);
   refuseUnlessInstalled(target);
-  // The concern's own settings (the reviewer's `required`) are read and set beside the plugin's.
   const declared = takenSettings(target.plugin);
   const unknown = keys.find((key) => !declared.includes(key));
   if (unknown !== undefined) refuse(`${unknown} is not a setting of ${name}: its settings are ${declared.join(", ") || "none"}`);
@@ -305,7 +367,14 @@ export function configLines(name: string, keys: readonly string[], context: Plan
   });
 }
 
-/** Sets and removes settings of an installed plugin's block. The reader refuses a setting the plugin does not declare, and a value it does not accept, by name. */
+/**
+ * Sets and removes settings of an installed plugin's block. The reader refuses a setting the plugin does not declare, and a value it does not accept, by name.
+ * @param name the plugin whose settings change
+ * @param options what to change: the `key=value` settings to set, and the keys to remove
+ * @param options.sets the `key=value` settings to set
+ * @param options.unsets the keys to remove
+ * @param context the plan's context
+ */
 export function planConfig(name: string, options: Readonly<{ sets: readonly string[]; unsets: readonly string[] }>, context: PlanContext): Plan {
   const target = targetOf(name, context);
   refuseWhileAliased(target, context.providers);

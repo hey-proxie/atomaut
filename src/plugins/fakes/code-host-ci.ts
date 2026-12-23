@@ -1,14 +1,11 @@
 // @ts-check
-// module: the in-memory code host's reads of a change's CI and of a row's state (A11-160, step 5), of a branch's runs (contract 1.22) and of a repository's newest runs (contract 4.7)
-//
-// WHAT THE CROSS-REPO-RED VERDICT ASKS, modelled over the world a test seeds: the check runs of a head commit, the runs of a workflow on `main` for an event filter, the jobs and the failed log of a run,
-// and the state of a row. Each read is a map the test fills; an entry that is an `Error` is a read that throws it (a refused read of just that one thing), an absent run, log or check list answers
-// the empty one and an absent job list or row throws (GitHub's own "not found"). The shapes are the contract's (`CiJob`), not GitHub's JSON.
 import type { BranchCiRun, CodeHost, WorkflowRunBrief, WorkflowStanding } from "../contracts/code-host.ts";
 import type { CiJob, CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
 
-/** The CI facts of the world. */
+/**
+ * The CI facts of the world. Its shapes are the contract's (`CiJob`), not GitHub's JSON.
+ */
 export type FakeCi = {
   /** The check runs of a head commit, and how many exist (`total`, more than `checks.length` when a page was not read). */
   checks: Map<string, { checks: CiJob[]; total?: number } | Error>;
@@ -23,12 +20,19 @@ export type FakeCi = {
 
 export const emptyCi = (): FakeCi => ({ checks: new Map(), runs: new Map(), jobs: new Map(), logs: new Map(), rowStates: new Map() });
 
+/**
+ * Returns the seeded answer, or throws the error it holds: a seeded `Error` is a refused read of just that one thing.
+ * @param found the seeded answer, or the error a read of it is refused with
+ */
 const answer = <T>(found: T | Error): T => {
   if (found instanceof Error) throw found;
   return found;
 };
 
-/** The reads of CI and of a row's state, over the world. */
+/**
+ * The reads of CI and of a row's state, over the world. An absent run, log or check list answers empty, and an absent job list or row throws, as GitHub's own "not found" does.
+ * @param world the world whose CI facts and rows are read
+ */
 export function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "headOfChange" | "checkRunsOfHead" | "workflowRunsOf" | "jobsOfRun" | "failedLogOfRun" | "stateOfRow"> {
   const { ci } = world;
   return {
@@ -67,7 +71,11 @@ export function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "headOfCh
  */
 export type FakeBranchCi = { runs: Map<string, readonly BranchCiRun[]>; asked: { repository: string; branch: string; settled: [number, number][] }[] };
 
-/** The key a branch's runs are seeded under. */
+/**
+ * The key a branch's runs are seeded under.
+ * @param repository the repository, as `owner/name`
+ * @param branch the branch the runs are of
+ */
 export const branchCiKey = (repository: string, branch: string): string => `${repository}@${branch}`;
 
 /** Whether the caller's `settled` runs hold `run`'s jobs at its listed attempt (1 when it lists none) or a later one. */
@@ -76,7 +84,11 @@ const isHeld = (settled: ReadonlyMap<number, number>, run: BranchCiRun): boolean
   return held !== undefined && (run.attempt ?? 1) <= held;
 };
 
-/** The read of a branch's workflow runs over what a test seeded: a run the caller holds as settled at an attempt no newer than the one listed comes back with no jobs, as the contract says. */
+/**
+ * The read of a branch's workflow runs over what a test seeded: a run the caller holds as settled at an attempt no newer than the one listed comes back with no jobs, as the contract says.
+ * @param state what the test seeded and what each read asked
+ * @param calls the list each read is recorded in
+ */
 export function branchCiOf(state: FakeBranchCi, calls: string[]): Pick<CodeHost, "readBranchCi"> {
   return {
     async readBranchCi(repository, branch, settled) {

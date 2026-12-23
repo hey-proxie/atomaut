@@ -1,7 +1,4 @@
 // @ts-check
-// module: one pull request read in full, of the code host contract, version 4.4 (A11-477), with its labels since 4.6 (A11-506) and its hold events since 4.15 (HEY-305) -- what `readPullRecord` answers
-//
-// Its types and the one limit they share, beside `code-host.ts` (whose public surface is full): it imports nothing at run time.
 import type { ReviewDecision } from "./code-host.ts";
 import type { HoldEvent } from "./code-host-rows.ts";
 

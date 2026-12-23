@@ -1,22 +1,4 @@
 // @ts-check
-// module: the one account of each atomaut plugin that doctor and the Settings page both read (A11-163)
-//
-// PURE. The caller passes the catalog, the resolved providers, what the project says of messaging, the loader's result and the checks each loaded plugin reported; nothing is read or run
-// here. The answer is one entry per concern and, inside it, one per plugin of the catalog (the fakes are core's test doubles and are never listed): its name, version, contract,
-// where its code lives and its STATE, in words and never by colour alone.
-//
-//   enabled        a block names the plugin and `enabled` is not false (or it is the concern's default, which runs)
-//   disabled       a block names it and `enabled` is false: its settings are kept for `enable`
-//   not installed  no block names it
-//   failed         it does not load: the registry refused its package, it implements a contract major this release does not read, or the loader refused it (an import that threw, or a
-//                  `create` that threw). A plugin that loaded and whose own checks fail stays `enabled`, with those checks on its row.
-//
-// A FAILED PLUGIN CARRIES DOCTOR'S WORDS. The reason and the fix are the ones doctor's row says, so the page's red row and `atomaut doctor` agree word for word.
-//
-// THE CONTROLS A PLUGIN OFFERS ARE THE CLI'S PLANS (`manage.ts`), asked and not written: a control a plan refuses is offered with the refusal's sentence, so the page says why a button is
-// off in the CLI's own words. A plugin that needs a secret is installed by a button only when the page can take each secret it needs (A11-445): each is then a write-only field, with
-// where it will be stored. A plugin with a secret set only by its command, or with a setting only the person can write (a `placeholder`), is installed from the CLI or onboard,
-// never by a button that could not give it one. A secret is never in an entry: only the command that sets it, and the place a field stores it.
 import { singleQuoted } from "../lib/single-quoted.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
 import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers.ts";
@@ -30,12 +12,16 @@ import { heldValue, isPlace, pointerOf, secretPlace } from "./secret-place.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
 import { type MessagingPlace, messagingKeyAt, messagingPlaceOf, type MessagingState, PROJECT_MESSAGING, whereOf } from "./view.ts";
 
+/**
+ * A plugin that loaded and whose own checks fail stays enabled, with those checks on its row.
+ * The state is shown in words and never by colour alone.
+ */
 export type HealthState = "enabled" | "disabled" | "not installed" | "failed";
 
 /** What the controls of a row are called, in the order they are drawn. `configure` opens the plugin's own settings. */
 export type ControlName = "install" | "enable" | "disable" | "uninstall" | "configure";
 
-/** Why a plugin is failed and the one thing to do, in doctor's words. */
+/** Why a plugin is failed and the one thing to do, in doctor's words, so the page's red row and `atomaut doctor` agree word for word. */
 export type Failure = Readonly<{ why: string; fix: string }>;
 
 /**
@@ -44,10 +30,16 @@ export type Failure = Readonly<{ why: string; fix: string }>;
  */
 export type SecretField = Readonly<{ place: string; sets: string | null }>;
 
-/** The command that sets one secret setting of a plugin, filled from the setting's value, the setting it is for, and its write-only field, or null when the page does not take it. */
+/**
+ * The command that sets one secret setting of a plugin, filled from the setting's value, the setting it is for, and its write-only field, or null when the page does not take it.
+ * A secret is never in an entry: only the command that sets it, and the place its field stores it, are.
+ */
 export type SecretCommand = Readonly<{ setting: string; command: string; field: SecretField | null }>;
 
-/** What a control does when asked: the sentence that confirms it first, when it needs one. */
+/**
+ * What a control does when asked: the sentence that confirms it first, when it needs one.
+ * The controls are the CLI's plans, asked and not written, so a refused control carries the CLI's own sentence.
+ */
 export type Controls = Readonly<{
   /** The controls this row draws, each offered or, when `refused` names it, drawn off with the refusal's sentence beside it. A refused control that is not offered is its sentence alone. */
   offered: readonly ControlName[];
@@ -132,15 +124,25 @@ const REFUSED_PACKAGE_FIX = "fix the plugin's package.json, or remove the plugin
 const LOADER_FIX = "update atomaut, or the plugin";
 const ENABLE_FIX = "fix the check it summarises";
 
-/** A value as one word of a shell command: bare when it holds only characters a shell leaves alone (a path with `~` stays one a shell expands), else in single quotes, so a space or a metacharacter in it is text. */
+/**
+ * A value as one word of a shell command: bare when it holds only characters a shell leaves alone (a path with `~` stays one a shell expands), else in single quotes, so a space or a metacharacter in it is text.
+ * @param value the text to put in a command
+ */
 const shellWord = (value: string): string => (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(value) ? value : singleQuoted(value));
 
-/** Whether two dotted settings are parts of one setting (`key.path` and `key.keychain`): alternative places of the same secret. */
+/**
+ * Whether two dotted settings are parts of one setting (`key.path` and `key.keychain`): alternative places of the same secret.
+ * @param one a dotted setting, such as `key.path`
+ * @param other another dotted setting, such as `key.keychain`
+ */
 const sameParent = (one: string, other: string): boolean => one.includes(".") && one.slice(0, one.lastIndexOf(".")) === other.slice(0, other.lastIndexOf("."));
 
 const isSecret = (entry: SchemaEntry): boolean => entry.secret !== undefined && typeof entry.setCommand === "string";
 
-/** One account per concern, in the order tracker, code host, publisher, reviewer, exposure, messaging, then the packages the registry refused. */
+/**
+ * One account per concern, in the order tracker, code host, publisher, reviewer, exposure, messaging, then the packages the registry refused.
+ * @param input the catalog, providers, messaging state, loader result and checks the account is read from
+ */
 export function pluginHealth(input: HealthInput): PluginHealth {
   const context: PlanContext = { providers: input.providers, catalog: input.catalog, messaging: input.messaging };
   return {
@@ -164,13 +166,18 @@ function reportOf(concern: Concern, { providers, messaging }: PlanContext): Bloc
   return block === null ? messagingReport(messaging) : providers.blocks[block];
 }
 
+/**
+ * The messaging key the reader or the loader refused fails the plugin it names, in the words doctor's row has.
+ * @param plugin the catalog plugin the entry is for
+ * @param input the health inputs the entry is read from
+ * @param context the plans the controls are asked from
+ */
 function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext): PluginEntry {
   const report = reportOf(plugin.concern, context);
   const named = report.provider === plugin.name;
   const installed = named && report.from === "block";
   const enabled = named && report.enabled;
   const checks = input.checks[plugin.name] ?? [];
-  // The messaging key the reader or the loader refused fails the plugin it names, in the words doctor's row has.
   const refusedKey = plugin.concern === "messaging" && enabled ? input.messagingFailure : null;
   const failure = refusedKey ?? failureOf(plugin, input, checks);
   const place = plugin.concern === "messaging" ? messagingPlaceOf(input.messaging) : PROJECT_MESSAGING;
@@ -256,7 +263,10 @@ function replaceQuestion({ name, concern }: CatalogPlugin, { replaced, dropped }
   return `Install ${name}? It replaces ${replaced} as the ${CONCERN_LABEL[concern]}: ${lost}.`;
 }
 
-/** The sentence a plan refuses with, or null when it would go ahead. */
+/**
+ * The sentence a plan refuses with, or null when it would go ahead.
+ * @param plan the plan to make, which throws when it refuses
+ */
 function refusalOf(plan: () => Plan): string | null {
   try {
     plan();
@@ -273,7 +283,11 @@ function failureOf(plugin: CatalogPlugin, input: HealthInput, checks: readonly P
   return refusal === undefined ? null : loaderFailure(refusal.why, checks);
 }
 
-/** The failure of a plugin the loader refused: its own failing check says why when `create` threw (a key that cannot be read), else the loader's words. */
+/**
+ * The failure of a plugin the loader refused: its own failing check says why when `create` threw (a key that cannot be read), else the loader's words.
+ * @param why the loader's words for the refusal
+ * @param checks the checks the plugin reported
+ */
 function loaderFailure(why: string, checks: readonly PluginCheck[]): Failure {
   const failing = checks.find((check) => !check.ok);
   return failing === undefined ? { why, fix: LOADER_FIX } : { why: failing.detail, fix: failing.fix ?? ENABLE_FIX };
@@ -290,13 +304,21 @@ function secretsOf(plugin: CatalogPlugin, report: BlockReport, host: SecretHost)
 /**
  * The command a template becomes: `{value}` is the setting's value, quoted for the shell, and `{value|fallback}` takes the template's own fallback when the file holds none (`<value>` when there
  * is none either).
+ * @param template the command, with `{value}` or `{value|fallback}` where the setting's value goes
+ * @param value the setting's value as the file holds it, or nothing when it holds none
  */
 export function fillCommand(template: string, value: unknown): string {
   const held = typeof value === "string" && value !== "" ? shellWord(value) : null;
   return template.replace(/\{value(?:\|([^}]*))?\}/g, (_match, fallback: string | undefined) => held ?? fallback ?? "<value>");
 }
 
-/** The write-only field of a secret, or null when the page does not take it. */
+/**
+ * The write-only field of a secret, or null when the page does not take it.
+ * @param plugin the plugin the secret belongs to
+ * @param setting the name of the secret setting
+ * @param report the block report the plugin's provider is read from
+ * @param host the machine's platform and the place its messaging keys are read at
+ */
 function fieldOf(plugin: CatalogPlugin, setting: string, report: BlockReport, host: SecretHost): SecretField | null {
   const found = secretPlace(plugin, setting, report, host.platform);
   if (!isPlace(found)) return null;
@@ -306,7 +328,9 @@ function fieldOf(plugin: CatalogPlugin, setting: string, report: BlockReport, ho
 
 /**
  * The empty state of a concern with no plugin running: the required ones cannot run the board, the optional ones say "None". Each gives the command that fixes it, one per plugin: the installed ones'
- * `enable` first, so a concern with a second plugin (GitHub Issues beside Linear, A11-447) still offers the one already on the machine before an install.
+ * `enable` first, so a concern with a second plugin (GitHub Issues beside Linear) still offers the one already on the machine before an install.
+ * @param concern the concern with no plugin running
+ * @param plugins the plugin entries of the concern, each with its command
  */
 function emptyOf(concern: Concern, plugins: readonly PluginEntry[]): Empty {
   const label = CONCERN_LABEL[concern];
@@ -314,8 +338,15 @@ function emptyOf(concern: Concern, plugins: readonly PluginEntry[]): Empty {
   return { text: REQUIRED_CONCERNS.includes(concern) ? `No ${label} enabled: the board cannot run` : "None", commands };
 }
 
-/** The plugin entries doctor prints a section for: the one a block names (enabled or disabled) and any that failed. A plugin no block names, and that is whole, is for `plugin list`. */
+/**
+ * The plugin entries doctor prints a section for: the one a block names (enabled or disabled) and any that failed. A plugin no block names, and that is whole, is for `plugin list`.
+ * @param concern the concern whose plugin entries are listed
+ */
 export const sectionPlugins = (concern: ConcernEntry): readonly PluginEntry[] => concern.plugins.filter((plugin) => plugin.state === "failed" || plugin.enabled || plugin.installed);
 
-/** A section's header in doctor: the concern, the plugin, its state and contract and where its code lives, such as `tracker: linear (enabled, contract 1.1, plugins/linear)`. */
+/**
+ * A section's header in doctor: the concern, the plugin, its state and contract and where its code lives, such as `tracker: linear (enabled, contract 1.1, plugins/linear)`.
+ * @param label the concern's label, as doctor prints it
+ * @param plugin the plugin the section is for
+ */
 export const sectionHeader = (label: string, plugin: PluginEntry): string => `${label}: ${plugin.name} (${plugin.state}, contract ${plugin.contract}, ${plugin.where})`;

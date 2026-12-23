@@ -1,9 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for filing a row and promoting it (A11-160, step 7)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row of another tracker's repository is among `world.foreignRows`, by `owner/name#number`. What `row-file` reads of the
-// board and the repository beyond rows is `FakeFiling`: the milestones of a repository, a row's milestone, the project items of a row with their value of a single-select field and the fields of a board. A read that is
-// refused is an `Error` where the world holds the answer, and a board or a repository the world holds nothing of answers as an empty one (milestones) or as a board that cannot be read (a field).
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { MilestoneRead, RoadmapFieldRead, RoadmapItemRead } from "../contracts/code-host-rows-facts.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
@@ -39,7 +34,10 @@ const refused = (answer: unknown): void => {
   if (answer instanceof Error) throw answer;
 };
 
-/** The operations of filing a row, over the world. */
+/**
+ * The operations of filing a row, over the world. A fake has no program to run, so the runner it makes refuses, since every operation of the fake acts on the world.
+ * @param world the seeded world the operations act on
+ */
 export function filingOperations(world: FakeRowsWorld): Pick<CodeHostRows, "argumentsRunOf" | "blockerRowOf" | "newestOpenRowsText" | "setBoardItemOption" | "fileRowFromArguments" | "milestonesOf" | "milestoneTitlesOf"
   | "addLabelsToRowIn" | "bodyTextOfRowIn" | "milestoneTitleOfRow" | "roadmapItemsOf" | "roadmapFieldOf"> {
   const { filing } = world;
@@ -51,7 +49,6 @@ export function filingOperations(world: FakeRowsWorld): Pick<CodeHostRows, "argu
     return held as MilestoneRead[];
   };
   return {
-    // A fake has no program to run: the runner it makes refuses, since every operation of the fake acts on the world.
     argumentsRunOf: () => () => { throw new Error("the fake code host has no program to run"); },
     blockerRowOf: ({ number, repo }) => {
       const row = repo === world.repo ? world.rows.get(number) : world.foreignRows.get(keyOf(repo, number));
@@ -106,7 +103,11 @@ export function filingOperations(world: FakeRowsWorld): Pick<CodeHostRows, "argu
   };
 }
 
-/** The value of `--name` in the arguments of a create, in either spelling; the last one given wins. */
+/**
+ * The value of `--name` in the arguments of a create, in either spelling; the last one given wins.
+ * @param argv the arguments of a create
+ * @param name the flag's name, without its dashes
+ */
 function flagValues(argv: string[], name: string): string[] {
   return argv.flatMap((arg, index) => (arg === `--${name}` ? [argv[index + 1] ?? ""] : arg.startsWith(`--${name}=`) ? [arg.slice(name.length + 3)] : []));
 }

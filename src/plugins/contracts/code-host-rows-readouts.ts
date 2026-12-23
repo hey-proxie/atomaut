@@ -1,13 +1,4 @@
 // @ts-check
-// module: the code host contract's optional `rows` group, the readouts section -- row mode's GitHub operations that the last callers of `src/` ask (contract 1.12, A11-160 step 9)
-//
-// A TYPE FILE: it imports nothing at run time. Each member is a named operation of what a caller asks, never a `gh` command line; it takes the `run` its caller hands it where the caller keeps its own executor, and
-// THROWS (or answers `null` where its name says so) when the read is refused: none returns an empty list for "could not ask".
-//
-// THIS SECTION IS THE READ-ONLY REPORTERS: the blast-radius gate's tree read (`blast-radius.ts`), the CI-health liveness reads (`ci-health-liveness.ts`), the release-behind-main facts (`release-behind-main.ts`),
-// the reviewer's review-depth state (`review-depth.ts`), the commit-liveness watchdog (`workflow-run-liveness.ts`), the lane authorship check (`lane-ownership.ts`), the branch inventory
-// (`branch-inventory-report.ts`) and the tick snapshot's conditional probes (`tick-snapshot.ts`). Every read takes the `run` its caller hands it and answers the facts below; what a caller DECIDES from a refusal
-// (CANNOT TELL, unknown, null) stays in the caller.
 import type { RowsRun } from "./code-host-rows.ts";
 
 /** A workflow as REST states it: the path of its file and whether it is enabled (`state`); either is absent where the answer carries none. */
@@ -43,64 +34,183 @@ export type ProbeFacts = { newest: string | null; count: number };
 /** How one conditional probe answered: the HTTP status (`null` when none was printed), the tag with its `W/` removed (`null` when none), and what a 200 body listed (`undefined` when it listed nothing readable). */
 export type ProbeReading = { status: number | null; etag: string | null; facts: ProbeFacts | undefined };
 
+/**
+ * A refused read throws, or answers `null` where its name says so; none answers an empty list for "could not ask".
+ * What a caller decides from a refusal stays in the caller.
+ */
 export interface RowsReadouts {
-  // --- the blast-radius gate (`blast-radius.ts`)
-
-  /** Every tracked file of the default branch of `repo`, from its recursive tree. THROWS when the read is refused or the tree was cut short (GitHub's `truncated`): a cut tree is never a shorter list. */
+  /**
+   * Every tracked file of the default branch of `repo`, from its recursive tree. THROWS when the read is refused or the tree was cut short (GitHub's `truncated`): a cut tree is never a shorter list.
+   *
+   * @param request the repo whose tree is read, and the `run` that makes the read
+   * @param request.repo the repo whose tree is read
+   * @param request.run the `run` that makes the read
+   */
   treeFilesOf(request: { repo: string; run: RowsRun }): string[];
 
-  // --- the CI-health liveness reads (`ci-health-liveness.ts`)
-
-  /** The workflow file `workflow` of `repo`, as REST states it. THROWS when the read is refused or is not JSON. */
+  /**
+   * The workflow file `workflow` of `repo`, as REST states it. THROWS when the read is refused or is not JSON.
+   *
+   * @param request the repo, the workflow's file name, and the `run` that makes the read
+   * @param request.repo the repo the workflow belongs to
+   * @param request.workflow the workflow's file name
+   * @param request.run the `run` that makes the read
+   */
   workflowDefinitionOf(request: { repo: string; workflow: string; run: RowsRun }): WorkflowDefinition | null;
-  /** `path` of `repo` as its default branch holds it, raw text. THROWS when the read is refused. */
+  /**
+   * `path` of `repo` as its default branch holds it, raw text. THROWS when the read is refused.
+   *
+   * @param request the repo, the path of the file, and the `run` that makes the read
+   * @param request.repo the repo the file belongs to
+   * @param request.path the path of the file on the default branch
+   * @param request.run the `run` that makes the read
+   */
   rawFileTextOf(request: { repo: string; path: string; run: RowsRun }): string;
-  /** The newest `perPage` runs of `workflow` that a `schedule` started, as REST lists them (`id`, `event`, `created_at`, `conclusion`, `status`); `undefined` when the answer carries no list. THROWS when the read is refused or is not JSON. */
+  /**
+   * The newest `perPage` runs of `workflow` that a `schedule` started, as REST lists them (`id`, `event`, `created_at`, `conclusion`, `status`); `undefined` when the answer carries no list. THROWS when the read is refused or is not JSON.
+   *
+   * @param request the repo, the workflow, how many runs to list, and the `run` that makes the read
+   * @param request.repo the repo the workflow belongs to
+   * @param request.workflow the workflow's file name
+   * @param request.perPage how many runs to list
+   * @param request.run the `run` that makes the read
+   */
   scheduledRunsOf(request: { repo: string; workflow: string; perPage: number; run: RowsRun }): { id: number; event: string; created_at: string; conclusion?: string | null; status?: string | null }[] | undefined;
-  /** The bodies of the comments of row `issue` of `repo`, every page, from `since` (ISO) on when it names one. THROWS when the read is refused or an answer is not a list of pages. */
+  /**
+   * The bodies of the comments of row `issue` of `repo`, every page, from `since` (ISO) on when it names one. THROWS when the read is refused or an answer is not a list of pages.
+   *
+   * @param request the repo, the row's number, how many comments a page holds, the ISO time the comments start from or null for all, and the `run` that makes the read
+   * @param request.repo the repo the row belongs to
+   * @param request.issue the row's number
+   * @param request.perPage how many comments a page holds
+   * @param request.since the ISO time the comments start from, or null for all of them
+   * @param request.run the `run` that makes the read
+   */
   reportCommentBodiesOf(request: { repo: string; issue: number; perPage: number; since: string | null; run: RowsRun }): string[];
 
-  // --- the release-behind-main facts (`release-behind-main.ts`)
-
-  /** The newest `window` releases of `repo` that are not drafts, with their tag and publish time. THROWS when the read is refused, is not JSON, or does not answer a list. */
+  /**
+   * The newest `window` releases of `repo` that are not drafts, with their tag and publish time. THROWS when the read is refused, is not JSON, or does not answer a list.
+   *
+   * @param request the repo, how many releases to read, and the `run` that makes the read
+   * @param request.repo the repo the releases belong to
+   * @param request.window how many releases to read
+   * @param request.run the `run` that makes the read
+   */
   publishedReleasesOf(request: { repo: string; window: number; run: RowsRun }): PublishedRelease[];
-  /** One page of the commits of `main` under `path`, newest first, since `since` (ISO) when it names one. THROWS when the read is refused, is not JSON, or does not answer a list. */
+  /**
+   * One page of the commits of `main` under `path`, newest first, since `since` (ISO) when it names one. THROWS when the read is refused, is not JSON, or does not answer a list.
+   *
+   * @param request the repo, the path, the page and how many commits a page holds, the ISO time the commits start from or null for all, and the `run` that makes the read
+   * @param request.repo the repo the commits belong to
+   * @param request.path the path the commits changed
+   * @param request.page the page to read
+   * @param request.perPage how many commits a page holds
+   * @param request.since the ISO time the commits start from, or null for all of them
+   * @param request.run the `run` that makes the read
+   */
   pathCommitsPageOf(request: { repo: string; path: string; page: number; perPage: number; since: string | null; run: RowsRun }): PathCommit[];
-  /** The files one commit changed (at most the three hundred GitHub lists). THROWS when the read is refused, is not JSON, or does not answer a list. */
+  /**
+   * The files one commit changed (at most the three hundred GitHub lists). THROWS when the read is refused, is not JSON, or does not answer a list.
+   *
+   * @param request the repo, the commit's sha, and the `run` that makes the read
+   * @param request.repo the repo the commit belongs to
+   * @param request.sha the commit's sha
+   * @param request.run the `run` that makes the read
+   */
   commitFilesOf(request: { repo: string; sha: string; run: RowsRun }): CommitFile[];
-  /** The pull requests one commit came in by, with their bodies. THROWS when the read is refused, is not JSON, or does not answer a list. */
+  /**
+   * The pull requests one commit came in by, with their bodies. THROWS when the read is refused, is not JSON, or does not answer a list.
+   *
+   * @param request the repo, the commit's sha, and the `run` that makes the read
+   * @param request.repo the repo the commit belongs to
+   * @param request.sha the commit's sha
+   * @param request.run the `run` that makes the read
+   */
   commitPullsOf(request: { repo: string; sha: string; run: RowsRun }): CommitPull[];
 
-  // --- the reviewer's review depth (`review-depth.ts`)
-
-  /** Pull request `number` of `repo`: how many files it changes, its added and removed lines, its title and body. THROWS when the read is refused or is not JSON. */
+  /**
+   * Pull request `number` of `repo`: how many files it changes, its added and removed lines, its title and body. THROWS when the read is refused or is not JSON.
+   *
+   * @param request the repo, the pull request's number, and the `run` that makes the read
+   * @param request.repo the repo the pull request belongs to
+   * @param request.number the pull request's number
+   * @param request.run the `run` that makes the read
+   */
   pullDepthFactsOf(request: { repo: string; number: number; run: RowsRun }): PullDepthFacts;
-  /** The file names of pull request `number`, the first `perPage` of them. THROWS when the read is refused or is not a list. */
+  /**
+   * The file names of pull request `number`, the first `perPage` of them. THROWS when the read is refused or is not a list.
+   *
+   * @param request the repo, the pull request's number, how many names to read, and the `run` that makes the read
+   * @param request.repo the repo the pull request belongs to
+   * @param request.number the pull request's number
+   * @param request.perPage how many file names to read
+   * @param request.run the `run` that makes the read
+   */
   pullFilenamesPageOf(request: { repo: string; number: number; perPage: number; run: RowsRun }): string[];
-  /** The body of row `number` of `repo` (`""` where it has none), over REST. THROWS when the read is refused or is not JSON. */
+  /**
+   * The body of row `number` of `repo` (`""` where it has none), over REST. THROWS when the read is refused or is not JSON.
+   *
+   * @param request the repo, the row's number as a number or its text, and the `run` that makes the read
+   * @param request.repo the repo the row belongs to
+   * @param request.number the row's number, as a number or its text
+   * @param request.run the `run` that makes the read
+   */
   restRowBodyOf(request: { repo: string; number: number | string; run: RowsRun }): string;
 
-  // --- the commit-liveness watchdog and the lane authorship check
-
-  /** Every pull request GitHub associates with commit `sha` of `repo`, each with its number and the sha of its head. THROWS when the read is refused or does not answer a list. */
+  /**
+   * Every pull request GitHub associates with commit `sha` of `repo`, each with its number and the sha of its head. THROWS when the read is refused or does not answer a list.
+   *
+   * @param request the repo, the commit's sha, and the `run` that makes the read
+   * @param request.repo the repo the commit belongs to
+   * @param request.sha the commit's sha
+   * @param request.run the `run` that makes the read
+   */
   commitAssociatedPullsOf(request: { repo: string; sha: string; run: RowsRun }): AssociatedPull[];
-  /** EVERY file name of pull request `number`, through REST's pages. THROWS when the read is refused. */
+  /**
+   * EVERY file name of pull request `number`, through REST's pages. THROWS when the read is refused.
+   *
+   * @param request the repo, the pull request's number as a number or its text, and the `run` that makes the read
+   * @param request.repo the repo the pull request belongs to
+   * @param request.number the pull request's number, as a number or its text
+   * @param request.run the `run` that makes the read
+   */
   pullFilenamesOf(request: { repo: string; number: number | string; run: RowsRun }): string[];
 
-  // --- the branch inventory (`branch-inventory-report.ts`)
-
-  /** The head branch of every OPEN pull request of `repo`, over REST. THROWS when the read is refused. */
+  /**
+   * The head branch of every OPEN pull request of `repo`, over REST. THROWS when the read is refused.
+   *
+   * @param request the repo, and the `run` that makes the read
+   * @param request.repo the repo whose pull requests are read
+   * @param request.run the `run` that makes the read
+   */
   openPullHeadRefsOf(request: { repo: string; run: RowsRun }): string[];
-  /** Every row and pull request of `repo`, any state, over REST, in one paginated listing, projected to {@link ProjectedIssue}. THROWS when the read is refused or a line is not JSON. */
+  /**
+   * Every row and pull request of `repo`, any state, over REST, in one paginated listing, projected to {@link ProjectedIssue}. THROWS when the read is refused or a line is not JSON.
+   *
+   * @param request the repo, and the `run` that makes the read
+   * @param request.repo the repo whose rows and pull requests are listed
+   * @param request.run the `run` that makes the read
+   */
   issueProjectionOf(request: { repo: string; run: RowsRun }): ProjectedIssue[];
-  /** The timeline of row `number` of `repo`, every page. THROWS when the read is refused or is not JSON. */
+  /**
+   * The timeline of row `number` of `repo`, every page. THROWS when the read is refused or is not JSON.
+   *
+   * @param request the repo, the row's number, and the `run` that makes the read
+   * @param request.repo the repo the row belongs to
+   * @param request.number the row's number
+   * @param request.run the `run` that makes the read
+   */
   rowTimelineEventsOf(request: { repo: string; number: number; run: RowsRun }): TimelineEvent[];
-
-  // --- the tick snapshot's probes (`tick-snapshot.ts`)
 
   /**
    * ONE conditional GET of REST `path`, with its response headers: `etag` is sent as `If-None-Match` when it names one. The code host starts the program itself (the caller needs the status line of the answer, which a
    * runner that throws on a non-zero exit cannot give: `gh api` exits 1 on a 304), cut at `timeoutMs`, with `maxBuffer` of output. NEVER THROWS: a program that could not start or was cut answers no status.
+   *
+   * @param request the REST path, the tag sent as `If-None-Match` or undefined, the time limit in milliseconds, and the most output it may print
+   * @param request.path the REST path to read
+   * @param request.etag the tag sent as `If-None-Match`, or undefined when there is none
+   * @param request.timeoutMs the time limit in milliseconds
+   * @param request.maxBuffer the most output the program may print
    */
   conditionalProbeOf(request: { path: string; etag: string | undefined; timeoutMs: number; maxBuffer: number }): ProbeReading;
 }

@@ -1,47 +1,4 @@
 // @ts-check
-// module: the reviewer contract, version 2.5 -- `ReviewerPort`, moved as it was, with the two calls the pool makes before it starts one (A11-158). HEY-323 added the OPTIONAL `ReviewStep.part` and `ReviewStep.merged` with no version change: the only reviewer that reads them ships in this repository, and one that ignores them still reads the right `step`
-//
-// 2.0 (A11-379): every call of the port that spawns a program ANSWERS A PROMISE, where it answered the value, which is a MAJOR change: `start`, `live`, `settled`, `close`, `retire`, `listedPulls`, `repostVerdict`, `reprompt` and `unblock`. A reviewer
-// start held the board's loop about nine times, about 10 s in all, because its `herdr`, `git`, install, token mint and claim calls were synchronous spawns on the board's thread. A promise resolves to what the call answered before, and the port runs its programs
-// through the async runners, so the loop goes on while a reviewer starts. `verdictFileOf` reads files and spawns nothing, and stays synchronous. A start, a close or a retire in flight holds its seat: a second call for that seat is refused until the first settles (a `close` answers
-// busy). A plugin of major 1 is refused (`READ_MAJORS`), since its calls answer the value.
-//
-// 1.11 (A11-274): `ReviewBrief.closing`, OPTIONAL: the word the pull request names its ticket with, worked out from its plan step and the run's other pull requests, as the chairman decided it for A11-253: `refs` while it finishes a step
-// that is not the last, its `Partial:` line says the ticket is not done (HEY-140) or another pull request of the run is still open, else `closes`. The reviewer accepts `Refs` on every pull request but the last to merge, and asks for `Closes` only on that one. A reviewer of 1.10 ignores it and judges the word by itself.
-// 1.10 (A11-290): `ReviewBrief.rereview.planDecisions`, OPTIONAL: the lines of the plan's decisions that changed since the reviewer's last look at the head, for a re-review of a block that a planner's amendment of a decision answers (the replies and the description may then be none).
-// The reviewer is bound by the amendment, as it is by the plan's decisions in `planDecisions`, and still reviews the whole diff. A reviewer of 1.9 ignores it and re-reviews by the replies, the description and the ticket's Decisions. A re-review that the verdict door refuses for an equal patch is
-// recorded by the board from the verdict file the door keeps beside the reviewer's own (`refused-<file>`), which `verdictFileOf` finds.
-// 1.9 (A11-249): `ReviewBrief.closedWork`, OPTIONAL: the work the ticket's earlier pull requests held when they were closed without merging, one line per commit and file, as the board listed it. The pull request body's
-// `## Work from closed pull requests` section must say, for each, carried over (where) or dropped (why): the reviewer checks each claim against the diff, and an item left out, or a `carried over` the diff does not show, is a finding.
-// A reviewer of 1.8 ignores it.
-//
-// 1.8 (A11-257): `ReviewBrief.planDecisions` and `ReviewBrief.escalation`, both OPTIONAL. `planDecisions` is the decisions the ticket's plan records (its Key decisions, its Decisions made without a person, and the behaviour the planner settled),
-// quoted as the plan words them: they bind the reviewer as the ticket's `decisions` do, and the ticket's win where the two differ. `escalation` is the escalation list, the one thing a decision cannot override. The reviewer does not
-// request changes on a point a decision settled; where it disagrees it writes a note and not a finding. A reviewer of 1.7 ignores both.
-//
-// 1.7 (A11-250): `ReviewBrief.rereview.decisions` and `ReviewBrief.rereview.unsupported`, both OPTIONAL. `decisions` is the lines of the ticket's Decisions that changed since the reviewer's last look at the head, for a re-review of a block
-// that a person's decision answers (the replies and the description may then be none). `unsupported` is each reply or new description line that claims a person decided something and does not link the ticket's decisions: the
-// reviewer treats it as no answer. A reviewer of 1.6 ignores both and re-reviews by the replies and the description.
-//
-// 1.6 (A11-221): `ReviewerPort.unblock`, OPTIONAL: looks at the pane of a reviewer herdr shows blocked, answers the one dialog it may answer (Codex's "Trust this folder?" for a repository the host file names) and reports any
-// other as stuck, so the pool can tell a person; a look that cannot be made is `unread`, and keeps the last look's finding. A reviewer of 1.5 has no such method and is read as one that never reports a dialog.
-//
-// 1.5 (A11-235): `ReviewBrief.rereview.body`, OPTIONAL: the lines of the pull request description that changed since the reviewer's last look at the head, for a re-review of a block that was answered by editing the description (the
-// replies may then be none). The reviewer checks the answer and still reviews the whole diff. A reviewer of 1.4 ignores it and re-reviews by the replies.
-//
-// 1.4 (A11-213): `ReviewBrief.decisions`, OPTIONAL: the ticket's explicit decisions, quoted as the ticket words them (a `## Decisions` or `## Behaviour` section, or a line marked as the chairman's decision). The reviewer holds them
-// ahead of its own general rules and requests no change for a change they allow. A reviewer of 1.3 is read as one that is given none.
-//
-// 1.3 (A11-175): `ReviewBrief.step`, OPTIONAL: the plan step a partial pull request finishes (`Partial: step N of M` in its body), and the plan's section for it. The reviewer holds the pull request to that
-// step and not to the ticket's whole Done-when, which it is told is for the last step. A reviewer of 1.2 is read as one that is given no step.
-//
-// 1.2 (A11-172): `start`'s answer may carry `unclaimed`, the reason the head's claim could not be written: with a `refusal`, the claim is why nothing started; without one, the reviewer started anyway because
-// this instance is the only one there is.
-//
-// 1.1 (A11-156): `start` and `reprompt` take a `ReviewBrief`, what the pool knows of the ticket behind the pull request, and a re-review of a head that already has a block starts through `start` too.
-//
-// A TYPE FILE: it imports nothing at run time. The atomic reviewer (`plugins/atomic-reviewer`, A11-161) implements it; `ticket-mode/reviewer-port.ts` re-exports these types,
-// so no caller changed when the contract moved. A machine with no enabled reviewer plugin starts none: "none" is the absence of one.
 
 /** A pull request at one head: its url, and the commit the reviewer reads and the verdict is on. */
 export type ReviewerRef = Readonly<{ pr: string; head: string }>;
@@ -53,108 +10,132 @@ export type ReviewerReply = Readonly<{ author: string; url: string; text: string
 export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string }>;
 
 /**
- * What the pool tells a reviewer beyond the pull request (A11-156). `doneWhen` is the ticket's Done-when section, both parts, and its Acceptance section (HEY-302), or null when the pool holds no ticket for the pull request (one a person
+ * What the pool tells a reviewer beyond the pull request. `doneWhen` is the ticket's Done-when section, both parts, and its Acceptance section, or null when the pool holds no ticket for the pull request (one a person
  * opened, or a run since removed): then the pull request body is the only copy of the contract the reviewer has. `rereview` is present when the head already has this reviewer's review that asked for
- * changes and something has answered it with no new commit (A11-235): a trusted account has replied to it, or the pull request description changed since the reviewer's last look (`body`, contract 1.5, the changed lines;
- * absent when it did not change). `replies` may then be empty. It is present too when a person asked by hand for a `needs a decision` head to be read again (HEY-100), and then nothing may have answered. The reviewer reads the answer and still reviews the whole diff, and its approval names the standing review.
- * `step` is present when the pull request's body has a `Partial:` line and a step can be worked out (A11-175, HEY-323): the pull request is that step of the ticket's plan, or a `part` of it, `section` is that step's text of the plan, or null when
+ * changes and something has answered it with no new commit: a trusted account has replied to it, or the pull request description changed since the reviewer's last look (`body`, the changed lines;
+ * absent when it did not change). `replies` may then be empty. It is present too when a person asked by hand for a `needs a decision` head to be read again, and then nothing may have answered. The reviewer reads the answer and still reviews the whole diff, and its approval names the standing review.
+ * `step` is present when the pull request's body has a `Partial:` line and a step can be worked out: the pull request is that step of the ticket's plan, or a `part` of it, and `section` is that step's text of the plan, or null when
  * the pool could not find it. The reviewer holds the pull request to that step, and the ticket's Done-when is for the last step, or for a `part` for the pull request that closes the ticket.
- * `decisions` is present when the ticket states explicit decisions (A11-213), as the ticket words them, and absent when the pool holds no ticket or it states none: they override a general direction the reviewer holds.
- * `planDecisions` (contract 1.8, A11-257) is the decisions the ticket's plan records, as the plan words them, absent when it records none: they bind the reviewer like `decisions`, which win where they differ. `escalation` (contract 1.8) is the escalation
- * list, present whenever `planDecisions` is: a decision that falls on one of its items does not bind.
- * `closedWork` (contract 1.9, A11-249) is the work the ticket's earlier pull requests held when they were closed without merging, one line per commit and file, absent when there is none.
- * `closing` (contract 1.11, A11-274) is the word the pull request names its ticket with, and the run's other pull requests that decide it; absent when no run holds the pull request, the run holds no other and the body names no step and no `Partial:` line that leaves the ticket to do, or a sibling's state could not be read.
- * `rereview.planDecisions` (contract 1.10, A11-290) is the lines of the plan's decisions that changed since the reviewer's last look at the head, absent when they did not change.
- * `rereview.decisions` (contract 1.7, A11-250) is the lines of those decisions that changed since the reviewer's last look at the head, absent when they did not change; `rereview.unsupported` (contract 1.7) is each reply or new
+ * `decisions` is present when the ticket states explicit decisions, as the ticket words them, and absent when the pool holds no ticket or it states none: they override a general direction the reviewer holds.
+ * `planDecisions` is the decisions the ticket's plan records, as the plan words them, absent when it records none: they bind the reviewer like `decisions`, and the ticket's win where the two differ. The reviewer does not request changes on a point a decision settled; where it disagrees it writes a note and not a finding.
+ * `escalation` is the escalation list, present whenever `planDecisions` is: a decision that falls on one of its items does not bind.
+ * `closedWork` is the work the ticket's earlier pull requests held when they were closed without merging, one line per commit and file, absent when there is none. The pull request body must account for each line in a `## Work from closed pull requests` section, carried over (where) or dropped (why): the reviewer checks each claim against the diff, and an item left out, or a `carried over` the diff does not show, is a finding.
+ * `closing` is the word the pull request names its ticket with, and the run's other pull requests that decide it; absent when no run holds the pull request, the run holds no other and the body names no step and no `Partial:` line that leaves the ticket to do, or a sibling's state could not be read.
+ * `rereview.planDecisions` is the lines of the plan's decisions that changed since the reviewer's last look at the head, absent when they did not change.
+ * `rereview.decisions` is the lines of those decisions that changed since the reviewer's last look at the head, absent when they did not change; `rereview.unsupported` is each reply or new
  * description line that claims a person decided something and does not link the ticket's decisions, absent when none does.
- * `rereview.askedDecision` (contract 2.3, HEY-82) is true when the review being answered is the reviewer's own `needs a decision` comment and not a block: the verdict door refuses no second verdict over it. A reviewer of 2.2 ignores it and is told of a block.
- * `approvalOnlyRed` (contract 2.2, A11-549) is true when the head's checks have not settled green and the only red among them is the refusal that its approval does not cover it: the reviewer is started for it, and told that its verdict is what clears that red. Absent otherwise.
+ * `rereview.askedDecision` is true when the review being answered is the reviewer's own `needs a decision` comment and not a block: the verdict door refuses no second verdict over it.
+ * `approvalOnlyRed` is true when the head's checks have not settled green and the only red among them is the refusal that its approval does not cover it: the reviewer is started for it, and told that its verdict is what clears that red. Absent otherwise.
  */
 export type ReviewBrief = Readonly<{ doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; closedWork?: string; step?: ReviewStep; closing?: ReviewClosing; approvalOnlyRed?: true; rereview?: Readonly<{ replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decisions?: readonly ReviewBodyLine[]; planDecisions?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true }> }>;
 
 /**
- * The plan step a pull request is judged against: step `step` of `of`, and the plan's text for it, or null when the pool found none. `part` (HEY-323) is set when the pull request is one part of that step and its `Partial:` line names another,
- * and `merged` is the steps already delivered with their pull requests, absent when there are none.
+ * The plan step a pull request is judged against: step `step` of `of`, and the plan's text for it, or null when the pool found none. `part` is set when the pull request is one part of that step and its `Partial:` line names another,
+ * and `merged` is the steps already delivered with their pull requests, absent when there are none. A reviewer that ignores `part` and `merged` still reads the right step.
  */
 export type ReviewStep = Readonly<{ step: number; of: number; section: string | null; part?: true; merged?: readonly Readonly<{ step: number; prs: readonly string[] }>[] }>;
 
 /**
- * The word a pull request names its ticket `key` with (contract 1.11, A11-274): `refs` while it is not the last to merge or its `Partial:` line says the ticket is not done (HEY-140), else `closes`. `open` is the run's other pull requests still open, and `merged` the ones merged, by url.
+ * The word a pull request names its ticket `key` with: `refs` while it is not the last to merge or its `Partial:` line says the ticket is not done, else `closes`. The reviewer accepts `Refs` on every pull request but the last to merge, and asks for `Closes` only on that one.
+ * `open` is the run's other pull requests still open, and `merged` the ones merged, by url.
  */
 export type ReviewClosing = Readonly<{ key: string; word: "refs" | "closes"; open: readonly string[]; merged: readonly string[] }>;
 
 /**
  * The port: start a reviewer for a ready pull request at its head, or refuse naming why; say whether one is live for that head; close it once its
  * verdict is posted; retire a pull request's reviewer once it has merged or closed; and list the pull requests whose reviewer workspaces the session holds.
+ * The calls that spawn a program answer a promise, so the board's loop goes on while a reviewer starts; `verdictFileOf` reads files and spawns nothing. A start, a close or a retire in flight holds its seat: a second call for that seat is refused until the first settles (a close answers `busy`).
  */
 export type ReviewerPort = Readonly<{
   /**
-   * Starts a reviewer, once the head is claimed for this instance. `tookOver` says which expired claim was taken over, when one was (A11-149). With `brief.rereview`, the head's standing review
-   * is not the end of its claim: the reviewer is started again for the same head (A11-156). `unclaimed` is why the head's claim could not be written (A11-172): on a refusal, the claim is the reason
-   * nothing started and the next sweep tries again; on a start, the reviewer began WITHOUT a claim because no other instance is seen, and the board says so. `how` (contract 2.4) names the model `ref` is started on, with `brief` as ever.
+   * Starts a reviewer, once the head is claimed for this instance. `tookOver` says which expired claim was taken over, when one was. With `brief.rereview`, the head's standing review
+   * is not the end of its claim: the reviewer is started again for the same head. `unclaimed` is why the head's claim could not be written: on a refusal, the claim is the reason
+   * nothing started and the next sweep tries again; on a start, the reviewer began WITHOUT a claim because no other instance is seen, and the board says so. `how` names the model `ref` is started on, with `brief` as ever.
+   * @param ref the pull request and head to start a reviewer for
+   * @param brief what the pool knows of the ticket behind the pull request, when given
+   * @param how the model `ref` is started on, when given
    */
   start(ref: ReviewerRef, brief?: ReviewBrief, how?: StartHow): Promise<Readonly<{ label: string; tookOver?: string; unclaimed?: string }> | Readonly<{ refusal: string; unclaimed?: string }>>;
   live(ref: ReviewerRef): Promise<boolean>;
   close(ref: ReviewerRef): Promise<CloseAnswer>;
   retire(pr: string, how?: RetireHow): Promise<RetireAnswer>;
   listedPulls(): Promise<readonly string[]>;
-  /** Whether the reviewer for `ref` is still working, has ended its turn, or is not there (A11-83). */
-  settled(ref: ReviewerRef): Promise<ReviewerSettled>;
-  /** The verdict file the reviewer wrote for `ref` in its checkout, or null when it wrote none (A11-83). */
-  verdictFileOf(ref: ReviewerRef): string | null;  // synchronous: it reads files and spawns nothing
   /**
-   * OPTIONAL (contract 2.5, HEY-275). Why the reviewer for `ref` could give no verdict, as it wrote it in its checkout, or null when it wrote nothing for that head. Synchronous, as `verdictFileOf` is. The board asks once the
+   * Whether the reviewer for `ref` is still working, has ended its turn, or is not there.
+   * @param ref the pull request and head whose reviewer is asked about
+   */
+  settled(ref: ReviewerRef): Promise<ReviewerSettled>;
+  /**
+   * The verdict file the reviewer wrote for `ref` in its checkout, or null when it wrote none. It also finds the `refused-<file>` the verdict door keeps beside the reviewer's own, for a re-review the door refused for an equal patch.
+   * @param ref the pull request and head whose verdict file is read
+   */
+  verdictFileOf(ref: ReviewerRef): string | null;
+  /**
+   * OPTIONAL. Why the reviewer for `ref` could give no verdict, as it wrote it in its checkout, or null when it wrote nothing for that head. Synchronous, as `verdictFileOf` is. The board asks once the
    * reviewer has ended with no verdict file, and then starts no other for the head by itself. A reviewer without the method is prompted and replaced as before.
+   * @param ref the pull request and head whose block is read
    */
   blockedOf?(ref: ReviewerRef): BlockedRead | null;
-  /** Posts a verdict file through the verdict door for `ref`, minting the reviewer's token first (A11-83). */
+  /**
+   * Posts a verdict file through the verdict door for `ref`, minting the reviewer's token first.
+   * @param ref the pull request and head the verdict is posted on
+   * @param file the verdict file to post
+   */
   repostVerdict(ref: ReviewerRef, file: string): Promise<RepostAnswer>;
-  /** Sends the reviewer its verdict prompt again, for a reviewer that ended without writing a verdict file (A11-83). */
+  /**
+   * Sends the reviewer its verdict prompt again, for a reviewer that ended without writing a verdict file.
+   * @param ref the pull request and head whose reviewer is prompted
+   * @param brief what the pool knows of the ticket behind the pull request, when given
+   */
   reprompt(ref: ReviewerRef, brief?: ReviewBrief): Promise<PromptAnswer>;
   /**
-   * OPTIONAL (contract 1.6, A11-221). Looks at the reviewer for `ref` when herdr shows it blocked, and answers a dialog the reviewer may answer by itself (Codex's trust dialog for a repository the host file names): `answered`
+   * OPTIONAL. Looks at the reviewer for `ref` when herdr shows it blocked, and answers a dialog the reviewer may answer by itself (Codex's trust dialog for a repository the host file names): `answered`
    * is the line it answered. Any other dialog is `stuck`, with its first line, and nothing is pressed. Null when the look was made and nothing is showing (the reviewer is not blocked, or its pane shows no dialog). `unread` is a look that could not be made (herdr did not list the session, or the pane could not be read), with why: it says nothing of whether a dialog shows, so the caller keeps what the last look found. A reviewer without the method never reports a dialog.
+   * @param ref the pull request and head of the reviewer that is looked at
    */
   unblock?(ref: ReviewerRef): Promise<ReviewerDialog | null>;
   /**
-   * OPTIONAL (contract 2.4, HEY-260). What the reviewer for `ref` shows of its progress, whatever its status says, or null when there is none to judge (no reviewer for the head, or one blocked on a dialog, which is `unblock`'s).
+   * OPTIONAL. What the reviewer for `ref` shows of its progress, whatever its status says, or null when there is none to judge (no reviewer for the head, or one blocked on a dialog, which is `unblock`'s).
+   * @param ref the pull request and head of the reviewer that is looked at
    */
   progress?(ref: ReviewerRef): Promise<ReviewerProgress | null>;
-  /** OPTIONAL (contract 2.4). Interrupts the turn of the reviewer for `ref`, when it has one, and tells it to continue the review in the same checkout. */
+  /**
+   * OPTIONAL. Interrupts the turn of the reviewer for `ref`, when it has one, and tells it to continue the review in the same checkout.
+   * @param ref the pull request and head of the reviewer that is interrupted
+   */
   nudge?(ref: ReviewerRef): Promise<PromptAnswer>;
 }>;
 
-/** Whose fault it is that a review cannot be done (contract 2.5): the `acceptance`, which would fail in any clean checkout, or the `environment`, the checkout, sandbox or host that stops it. */
+/** Whose fault it is that a review cannot be done: the `acceptance`, which would fail in any clean checkout, or the `environment`, the checkout, sandbox or host that stops it. */
 export type ReviewFault = "acceptance" | "environment";
 
-/** Why a reviewer could give no verdict (contract 2.5): whose `fault` it is, the `command` that could not run, the `reason`, and when it was written (`at`, epoch ms), in the reviewer's own words, which the board cleans. */
+/** Why a reviewer could give no verdict: whose `fault` it is, the `command` that could not run, the `reason`, and when it was written (`at`, epoch ms), in the reviewer's own words, which the board cleans. */
 export type ReviewBlock = Readonly<{ fault: ReviewFault; command: string; reason: string; at: number }>;
 
-/** What `blockedOf` read (contract 2.5): the block, or why what the reviewer wrote is `unusable`, which the board logs and otherwise treats as nothing written. */
+/** What `blockedOf` read: the block, or why what the reviewer wrote is `unusable`, which the board logs and otherwise treats as nothing written. */
 export type BlockedRead = ReviewBlock | Readonly<{ unusable: string }>;
 
 /**
- * What a look at a reviewer's progress read (contract 2.4): `output` is a digest that changes only when the reviewer says something new, `error` the provider error line it shows, or null, and `idle` marks one between turns.
+ * What a look at a reviewer's progress read: `output` is a digest that changes only when the reviewer says something new, `error` the provider error line it shows, or null, and `idle` marks one between turns.
  * `unread` is a look that could not be made, with why.
  */
 export type ReviewerProgress = Readonly<{ output: string; error: string | null; idle?: true }> | Readonly<{ unread: string }>;
 
-/** How a reviewer is started (contract 2.4): `fallback` starts it on the reviewer's configured fallback model, when it has one. */
+/** How a reviewer is started: `fallback` starts it on the reviewer's configured fallback model, when it has one. */
 export type StartHow = Readonly<{ fallback?: true }>;
 
-/** How a reviewer is retired (contract 2.4): `stalled` retires one that reads as working, which is otherwise refused. */
+/** How a reviewer is retired: `stalled` retires one that reads as working, which is otherwise refused. */
 export type RetireHow = Readonly<{ stalled?: true }>;
 
 /**
- * What a reviewer's pane showed when it was blocked on a dialog (A11-221, contract 1.6): the line the port `answered` (a dialog it may answer, and did), the first line of the dialog it left `stuck`, which no
- * key was sent to, with its `text` when the port read it, or why the pane `unread` could not be looked at. `text` (contract 2.1, A11-496, OPTIONAL) is the dialog's own text, its question and its choices, at most 1000
- * characters, which the board logs before it starts one fresh reviewer for the head in place of the stuck one; a reviewer of 2.0 sends only the first line, which the board logs instead. `trust` (contract 2.1, OPTIONAL)
- * marks a trust dialog the port would not answer: the board starts no fresh reviewer for it, since trusting a folder is a person's call.
+ * What a reviewer's pane showed when it was blocked on a dialog: the line the port `answered` (a dialog it may answer, and did), the first line of the dialog it left `stuck`, which no
+ * key was sent to, with its `text` when the port read it, or why the pane `unread` could not be looked at. `text` (OPTIONAL) is the dialog's own text, its question and its choices, at most 1000
+ * characters, which the board logs before it starts one fresh reviewer for the head in place of the stuck one. `trust` (OPTIONAL) marks a trust dialog the port would not answer: the board starts no fresh reviewer for it, since trusting a folder is a person's call.
  */
 export type ReviewerDialog = Readonly<{ answered: string }> | Readonly<{ stuck: string; text?: string; trust?: true }> | Readonly<{ unread: string }>;
 
 /**
- * Where a reviewer stands: `working` while its turn runs, `ended` once it has really exited, `gone` when herdr lists none for its head. ENDED IS EXITED (A11-519): its agent's pane is gone, or it has been idle at its
+ * Where a reviewer stands: `working` while its turn runs, `ended` once it has really exited, `gone` when herdr lists none for its head. ENDED IS EXITED: its agent's pane is gone, or it has been idle at its
  * prompt for longer than the port's confirm time, so a pane that shows idle between the steps of a turn is still `working`. A pane where herdr detects no agent (`unknown`) is `working` however long it lasts, until its pane is gone.
  */
 export type ReviewerSettled = "working" | "ended" | "gone";
@@ -181,7 +162,7 @@ export type RetireAnswer = Readonly<{ retired: true; report: string | null }> | 
 /**
  * A reviewer plugin: the port the pool holds, and the two calls before it. `load` prepares whatever the reviewer needs on this host and keeps a refusal rather
  * than throwing it (the atomic reviewer's reads the gate's modules); `refusal` says why the reviewer cannot start here, or is null when it can (the atomic reviewer cannot on a host with
- * no `primary`), and needs `load` first.
+ * no `primary`), and needs `load` first. A machine with no enabled reviewer plugin starts none: "none" is the absence of one.
  */
 export type Reviewer = ReviewerPort & Readonly<{
   load(): Promise<void>;

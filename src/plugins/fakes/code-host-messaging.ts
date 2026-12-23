@@ -1,11 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the chairman's watch and answers (A11-160, step 8)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row is the world's row (its labels, state, comments and the author association of each), a pull request the world's pull
-// request. What the readers of the watch read beyond them is `world.reports.messaging`: the runs and the latest releases, the review decisions and (for a document no fact explains) a REST document by exact path, seeded as
-// the facts they are. The REST reads are MODELED over the world: the issues endpoint lists the rows AND the pull requests (a pull request carries `pull_request`), pages them and filters them by state and label; the pulls
-// endpoint lists by state and base; a comment, a row's comments, a row, a pull request, a run and the latest release are documents of what the world holds. What the world holds none of is GitHub's 404, and an operation the
-// world names in `failures` throws that error (applied by `createFakeRows`, to every operation).
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
@@ -26,22 +19,38 @@ export type FakeMessaging = {
 
 export const emptyMessaging = (): FakeMessaging => ({ rest: new Map(), runs: new Map(), latestReleases: new Map(), reviewDecisions: new Map(), commenterAssociation: "MEMBER" });
 
-/** Whether `repo` names the world's own repository. */
+/**
+ * Whether `repo` names the world's own repository.
+ * @param world the fake's world, which names its repository
+ * @param repo the repository named, as `owner/name` or a placeholder
+ */
 const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repo);
 
 const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString();
 
-/** What GitHub answers for a document it does not hold. */
+/**
+ * What GitHub answers for a document it does not hold.
+ * @param path the path that was asked for
+ */
 const notFound = (path: string): Error => Object.assign(new Error(`gh: Not Found (HTTP 404): the fake holds no document at ${path}`), { status: 1, stderr: "gh: Not Found (HTTP 404)" });
 
 const stateOfPull = (pull: FakeRowPull): "open" | "closed" => (pull.merged || closedUnmerged(pull) ? "closed" : "open");
 
-/** One comment the way the comments endpoint gives it. */
+/**
+ * One comment the way the comments endpoint gives it.
+ * @param repo the repository the row is in
+ * @param row the row the comment is on
+ * @param comment the comment held by the world
+ */
 const commentDocument = (repo: string, row: FakeRow, comment: FakeRow["comments"][number]) => ({ id: comment.id, body: comment.body, created_at: comment.createdAt, author_association: comment.association ?? "NONE",
   user: { login: comment.author ?? "" }, html_url: `https://github.com/${repo}/issues/${row.number}#issuecomment-${comment.id}` });
 
 type Operations = Pick<CodeHostRows, "readRowAsync" | "commentOnRowAsync" | "removeLabelAsync" | "addLabelAsync" | "issueCommentsAsync" | "openPullChecksAsync" | "restGetAsync" | "pullReviewDecisionAsync">;
 
+/**
+ * The chairman's watch and answers' operations over the world a test seeds. A refused read or write is the world's `failures`, which `createFakeRows` applies to every operation by its name.
+ * @param world the fake's world, which the operations read and write
+ */
 export function messagingOperations(world: FakeRowsWorld): Operations {
   const comment = (repo: string, number: number, body: string): void => {
     rowIn(world, repo, number).comments.push({ id: world.takeCommentId(), body, createdAt: iso(world), association: world.reports.messaging.commenterAssociation });
@@ -69,13 +78,14 @@ export function messagingOperations(world: FakeRowsWorld): Operations {
       return world.reports.messaging.reviewDecisions.get(number) ?? world.pulls.get(number)!.reviewDecision ?? null;
     },
   };
-  // A refused read or write is the world's `failures` (`world.failures.set("restGetAsync", new Error("HTTP 502"))`), which `createFakeRows` applies to every operation by its name.
   return operations;
 }
 
 /**
  * The REST document the world gives for `path`: what a test seeded for that exact path (query string included) first; else a LISTING of the rows and pull requests (`issues?...`, `pulls?...`), a comment, a row's comments,
  * a row, a pull request, a run or the latest release the world holds. What it holds none of is GitHub's 404.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
  */
 function restDocumentOf(world: FakeRowsWorld, path: string): unknown {
   if (world.reports.messaging.rest.has(path)) return seededDocument(world.reports.messaging.rest.get(path));
@@ -86,7 +96,11 @@ function restDocumentOf(world: FakeRowsWorld, path: string): unknown {
   throw notFound(path);
 }
 
-/** The listing of `world` that `path` asks for: the issues listing or the pulls listing of the home repository, or undefined when no listing route matches. */
+/**
+ * The listing of `world` that `path` asks for: the issues listing or the pulls listing of the home repository, or undefined when no listing route matches.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
+ */
 function listDocumentOf(world: FakeRowsWorld, path: string): unknown[] | undefined {
   const [route, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
@@ -97,7 +111,11 @@ function listDocumentOf(world: FakeRowsWorld, path: string): unknown[] | undefin
   return undefined;
 }
 
-/** The document of a single resource that `path` names in `world`, or undefined when no single-resource route matches it. */
+/**
+ * The document of a single resource that `path` names in `world`, or undefined when no single-resource route matches it.
+ * @param world the fake's world
+ * @param path the REST path asked for
+ */
 function singleDocumentOf(world: FakeRowsWorld, path: string): unknown {
   const comment = singleCommentDocument(world, path);
   if (comment !== undefined) return comment;
@@ -106,7 +124,11 @@ function singleDocumentOf(world: FakeRowsWorld, path: string): unknown {
   return heldDocumentOf(world, path);
 }
 
-/** The document of one comment `path` names by id in `world`: the row that holds it, or GitHub's 404 when the route matches and the world holds no such comment. */
+/**
+ * The document of one comment `path` names by id in `world`: the row that holds it, or GitHub's 404 when the route matches and the world holds no such comment.
+ * @param world the fake's world
+ * @param path the REST path asked for
+ */
 function singleCommentDocument(world: FakeRowsWorld, path: string): unknown {
   const [route] = path.split("?");
   const match = /^repos\/([^/]+\/[^/]+)\/issues\/comments\/(\d+)$/.exec(route);
@@ -120,7 +142,11 @@ function singleCommentDocument(world: FakeRowsWorld, path: string): unknown {
   throw notFound(path);
 }
 
-/** The documents of the comments on the row `path` names in `world`, the page the query asks for, or undefined when no route matches. */
+/**
+ * The documents of the comments on the row `path` names in `world`, the page the query asks for, or undefined when no route matches.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
+ */
 function rowCommentsDocument(world: FakeRowsWorld, path: string): unknown {
   const [route, query = ""] = path.split("?");
   const params = new URLSearchParams(query);
@@ -131,7 +157,11 @@ function rowCommentsDocument(world: FakeRowsWorld, path: string): unknown {
   return pageOf(row.comments, params).map((comment) => commentDocument(repo, row, comment));
 }
 
-/** The document of a row, pull request, run or latest release that `path` names in `world`, or undefined when no such route matches. */
+/**
+ * The document of a row, pull request, run or latest release that `path` names in `world`, or undefined when no such route matches.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
+ */
 function heldDocumentOf(world: FakeRowsWorld, path: string): unknown {
   const issue = issueRouteDocument(world, path);
   if (issue !== undefined) return issue;
@@ -142,7 +172,11 @@ function heldDocumentOf(world: FakeRowsWorld, path: string): unknown {
   return latestReleaseDocumentOf(world, path);
 }
 
-/** The row document `path` names as an issue in `world`: a row's, or none. */
+/**
+ * The row document `path` names as an issue in `world`: a row's, or none.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
+ */
 function issueRouteDocument(world: FakeRowsWorld, path: string): object | undefined {
   const [route] = path.split("?");
   const match = /^repos\/([^/]+\/[^/]+)\/issues\/(\d+)$/.exec(route);
@@ -150,7 +184,11 @@ function issueRouteDocument(world: FakeRowsWorld, path: string): object | undefi
   return issueDocument(world, match[1], match[2]);
 }
 
-/** The pull request document `path` names in `world`'s home repository, when the world holds it. */
+/**
+ * The pull request document `path` names in `world`'s home repository, when the world holds it.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
+ */
 function pullDocumentOf(world: FakeRowsWorld, path: string): object | undefined {
   const [route] = path.split("?");
   const match = /^repos\/([^/]+\/[^/]+)\/pulls\/(\d+)$/.exec(route);
@@ -161,7 +199,11 @@ function pullDocumentOf(world: FakeRowsWorld, path: string): object | undefined 
   return { number: held.number, state: stateOfPull(held), merged_at: held.mergedAt };
 }
 
-/** The run document `path` names in `world`, when the world holds the run. */
+/**
+ * The run document `path` names in `world`, when the world holds the run.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
+ */
 function runDocumentOf(world: FakeRowsWorld, path: string): object | undefined {
   const [route] = path.split("?");
   const match = /^repos\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)$/.exec(route);
@@ -170,7 +212,11 @@ function runDocumentOf(world: FakeRowsWorld, path: string): object | undefined {
   return { id: Number(match[2]), ...world.reports.messaging.runs.get(Number(match[2])) };
 }
 
-/** The latest release document `path` names for the repository it holds in `world`. */
+/**
+ * The latest release document `path` names for the repository it holds in `world`.
+ * @param world the fake's world
+ * @param path the REST path asked for, query string included
+ */
 function latestReleaseDocumentOf(world: FakeRowsWorld, path: string): object | undefined {
   const [route] = path.split("?");
   const match = /^repos\/([^/]+\/[^/]+)\/releases\/latest$/.exec(route);
@@ -179,24 +225,41 @@ function latestReleaseDocumentOf(world: FakeRowsWorld, path: string): object | u
   return { tag_name: world.reports.messaging.latestReleases.get(match[1]), draft: false, prerelease: false };
 }
 
-/** A path a test seeds with an `Error` is a read GitHub refuses (HTTP 502), for that path alone: throws such a `seeded` value, and answers any other. */
+/**
+ * A path a test seeds with an `Error` is a read GitHub refuses (HTTP 502), for that path alone: throws such a `seeded` value, and answers any other.
+ * @param seeded the value a test seeded for the path
+ */
 function seededDocument(seeded: unknown): unknown {
   if (seeded instanceof Error) throw seeded;
   return seeded;
 }
 
-/** The row of `repo` numbered `number` that `world` holds, if it holds it. */
+/**
+ * The row of `repo` numbered `number` that `world` holds, if it holds it.
+ * @param world the fake's world
+ * @param repo the repository named, as `owner/name` or a placeholder
+ * @param number the row's number, as the path writes it
+ */
 function rowHeld(world: FakeRowsWorld, repo: string, number: string): FakeRow | undefined {
   return isHome(world, repo) ? world.rows.get(Number(number)) : world.foreignRows.get(`${repo}#${number}`);
 }
 
-/** `found`, or GitHub's 404 for `path` when there is nothing. */
+/**
+ * `found`, or GitHub's 404 for `path` when there is nothing.
+ * @param path the REST path asked for
+ * @param found what the world holds at the path, when it holds something
+ */
 function foundAt<T>(path: string, found: T | undefined): T {
   if (found === undefined) throw notFound(path);
   return found;
 }
 
-/** The issue document that `world` gives for `number` of `repo`: a row's, else a home pull request's, else none. */
+/**
+ * The issue document that `world` gives for `number` of `repo`: a row's, else a home pull request's, else none.
+ * @param world the fake's world
+ * @param repo the repository named, as `owner/name` or a placeholder
+ * @param number the issue's number, as the path writes it
+ */
 function issueDocument(world: FakeRowsWorld, repo: string, number: string): object | undefined {
   const row = rowHeld(world, repo, number);
   if (row !== undefined) return { number: row.number, state: row.state.toLowerCase(), labels: row.labels.map((name) => ({ name })) };
@@ -204,14 +267,22 @@ function issueDocument(world: FakeRowsWorld, repo: string, number: string): obje
   return pull === undefined ? undefined : { number: pull.number, state: stateOfPull(pull), labels: pull.labels.map((name) => ({ name })), pull_request: {} };
 }
 
-/** The page `params` ask of `items`, as the REST listings page: `per_page` (30 when absent) and `page` (1 when absent). */
+/**
+ * The page `params` ask of `items`, as the REST listings page: `per_page` (30 when absent) and `page` (1 when absent).
+ * @param items the whole listing, in order
+ * @param params the query of the request, `per_page` and `page` among it
+ */
 function pageOf<T>(items: T[], params: URLSearchParams): T[] {
   const perPage = Number(params.get("per_page") ?? 30);
   const page = Number(params.get("page") ?? 1);
   return items.slice((page - 1) * perPage, page * perPage);
 }
 
-/** `repos/o/n/issues?...`: the repository's rows AND its pull requests, as the issues endpoint lists both (a pull request carries `pull_request`), newest number first, filtered by `state` (open when absent) and `labels`. */
+/**
+ * `repos/o/n/issues?...`: the repository's rows AND its pull requests, as the issues endpoint lists both (a pull request carries `pull_request`), newest number first, filtered by `state` (open when absent) and `labels`.
+ * @param world the fake's world
+ * @param params the query of the request: `state` and `labels` among it
+ */
 function issuesListing(world: FakeRowsWorld, params: URLSearchParams): unknown[] {
   const state = params.get("state") ?? "open";
   const wanted = (params.get("labels") ?? "").split(",").filter((name) => name !== "");
@@ -222,7 +293,11 @@ function issuesListing(world: FakeRowsWorld, params: URLSearchParams): unknown[]
   return pageOf(listed, params).map(({ labels, pull, ...item }) => ({ ...item, labels: labels.map((name) => ({ name })), ...(pull ? { pull_request: {} } : {}) }));
 }
 
-/** `repos/o/n/pulls?...`: the repository's pull requests of a `state` (open when absent) against a `base` (any when absent), the most recently updated first. */
+/**
+ * `repos/o/n/pulls?...`: the repository's pull requests of a `state` (open when absent) against a `base` (any when absent), the most recently updated first.
+ * @param world the fake's world
+ * @param params the query of the request: `state` and `base` among it
+ */
 function pullsListing(world: FakeRowsWorld, params: URLSearchParams): unknown[] {
   const state = params.get("state") ?? "open";
   const base = params.get("base");
@@ -232,18 +307,31 @@ function pullsListing(world: FakeRowsWorld, params: URLSearchParams): unknown[] 
   return pageOf(listed, params).map((pull) => ({ number: pull.number, state: stateOfPull(pull), merged_at: pull.mergedAt, updated_at: updatedAt(pull), base: { ref: pull.baseRefName ?? "main" }, labels: pull.labels.map((name) => ({ name })) }));
 }
 
-/** The rows of a repository the world holds (the home repository's, or a foreign row's). */
+/**
+ * The rows of a repository the world holds (the home repository's, or a foreign row's).
+ * @param world the fake's world
+ * @param repo the repository named, as `owner/name` or a placeholder
+ */
 function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
   return isHome(world, repo) ? [...world.rows.values()] : [...world.foreignRows.entries()].filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row);
 }
 
-/** The row `repo#number` of the world, or a foreign row it holds. */
+/**
+ * The row `repo#number` of the world, or a foreign row it holds.
+ * @param world the fake's world
+ * @param repo the repository named, as `owner/name` or a placeholder
+ * @param number the row's number
+ */
 function rowIn(world: FakeRowsWorld, repo: string, number: number): FakeRow {
   const row = isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
   if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
   return row;
 }
 
-/** An open pull request with nothing on it, against `main`, created at `2026-10-01T00:00:00Z`; `over` sets what a test is about (a merge: `merged: true, mergedAt`; the checks: `rollup`; a review: `reviewDecision`). */
+/**
+ * An open pull request with nothing on it, against `main`, created at `2026-10-01T00:00:00Z`; `over` sets what a test is about (a merge: `merged: true, mergedAt`; the checks: `rollup`; a review: `reviewDecision`).
+ * @param number the pull request's number
+ * @param over what a test is about, as the pull request's fields
+ */
 export const fakeRowPull = (number: number, over: Partial<FakeRowPull> = {}): FakeRowPull => ({ number, body: "", headRefName: `agent/pull-${number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null,
   createdAt: "2026-10-01T00:00:00Z", comments: [], ...over });

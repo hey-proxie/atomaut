@@ -1,15 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 9): THE FAKE CODE HOST'S OPERATIONS FOR THE PULL-REQUEST WORK OF `pr-open`, `pr-hold`, `carry-branch`, `stranded-branches`, THE WORKER'S `Stop` HOOK AND THE ROUTE GUARD'S POST. Core's tests of those callers seed
- * the world and ask without a `run`; these cases hold what they rely on: the labels and auto-merge of a pull request, the rows a hold waits on, the listings, the writes of the sweep, the epic's daily comment, and the
- * login, the labels and the branches a test seeds beyond the world.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
 import { fakePull } from "./code-host-pulls.ts";
 
+/**
+ * Core's tests of those callers seed the world and ask without a `run`: no run is made, so an operation that would take one is given this.
+ */
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
 };

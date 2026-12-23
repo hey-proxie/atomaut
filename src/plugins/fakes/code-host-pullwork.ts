@@ -1,10 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the pullwork section (A11-160, step 9)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. The pull requests are the world's (their labels, whether auto-merge is armed, their branch and the rows they
-// close), the rows are the world's (a row's body, labels and comments, in this repository or another's), and the section adds the few things a pull request does not hold: the login the next one is authored as, the
-// labels a repository has, and the commit a branch is at. The four builders answer a fake argument list that names the step and the facts it was asked for (a fake has no `gh`), so a test of the caller sees the order of
-// the steps and what each was about; what the real argument lists are is the plugin's test.
 import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
@@ -54,6 +48,9 @@ const noted = <T>(world: FakeRowsWorld, line: string, act: () => T): T => {
 
 type Builders = Pick<RowsPullwork, "pullWriteArgs" | "armArgsAfterCreate" | "labelArgsAfterCreate" | "labelCreateArgs">;
 
+/**
+ * Answer a fake argument list that names the step and the facts it was asked for, since a fake has no `gh`: a test of the caller sees the order of the steps and what each was about. The real argument lists are the plugin's test.
+ */
 const builders = (): Builders => ({
   pullWriteArgs: (mode, rest) => ["fake-pull-write", mode, ...rest],
   armArgsAfterCreate: ({ rest, branch }) => [["fake-arm", branch ?? "", ...rest]],
@@ -61,13 +58,20 @@ const builders = (): Builders => ({
   labelCreateArgs: ({ name, description, repo }) => ["fake-label-create", name, description, repo ?? ""],
 });
 
+/**
+ * Acts on the world a test seeds and ignores the `run` their caller hands them. The pull requests and the rows are the world's; the section adds the login, the repository's labels and the branch commits, which a pull request does not hold.
+ * @param world the seeded world the operations read and write
+ */
 export function pullworkOperations(world: FakeRowsWorld): Pick<CodeHostRows, keyof RowsPullwork> {
   return {
     ...builders(), ...openReads(world), ...holdOperations(world), ...listingOperations(world),
   };
 }
 
-/** The pull request listings the branch tools and the `Stop` hook read, and the sweep's two writes. */
+/**
+ * The pull request listings the branch tools and the `Stop` hook read, and the sweep's two writes.
+ * @param world the fake's world, whose pull requests and rows the listings read and the writes change
+ */
 function listingOperations(world: FakeRowsWorld): Pick<RowsPullwork, "openPullNumberOfBranch" | "pullHeadRefsPageOf" | "openPullsForSweep" | "commentOnCheckoutPull" | "closeCheckoutPull" | "pullsListedForStop"> {
   const byCreation = () => [...world.pulls.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.number - b.number);
   return {
@@ -85,7 +89,10 @@ function listingOperations(world: FakeRowsWorld): Pick<RowsPullwork, "openPullNu
   };
 }
 
-/** The reads and writes `pr-hold` makes of a pull request's labels, its auto-merge and the row a hold waits on. */
+/**
+ * The reads and writes `pr-hold` makes of a pull request's labels, its auto-merge and the row a hold waits on.
+ * @param world the fake's world, whose pull requests and rows the reads and writes use
+ */
 function holdOperations(world: FakeRowsWorld): Pick<RowsPullwork, "heldPullLabelsOf" | "editHeldPullLabel" | "autoMergeOfHeldPull" | "autoMergeRequestOfHeldPull" | "armHeldPull" | "disarmHeldPull" | "holdTargetRowOf"> {
   const pullwork = () => world.tail.pullwork;
   const autoMergeRequest = (pull: FakeRowPull) => (pull.armed ? { enabledAt: iso(world) } : null);
@@ -128,7 +135,10 @@ function holdOperations(world: FakeRowsWorld): Pick<RowsPullwork, "heldPullLabel
   };
 }
 
-/** The reads `pr-open` makes of the repository and of the row a pull request names. */
+/**
+ * The reads `pr-open` makes of the repository and of the row a pull request names.
+ * @param world the fake's world, whose repository, rows and pull requests the reads answer from
+ */
 function openReads(world: FakeRowsWorld): Pick<RowsPullwork, "labelExistsForOpening" | "pullHeadForOpening" | "rowBodyForOpening" | "branchHeadForOpening" | "authoringLoginOf"> {
   const pullwork = () => world.tail.pullwork;
   return {

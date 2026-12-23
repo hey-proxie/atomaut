@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
 /**
  * A11-160 (step 9): THE FAKE CODE HOST'S OPERATIONS FOR THE QUEUE SECTION. Core's tests of the trunk sweep, the stalled-queue report, the org watch, the red-trunk reading and the queue table run on this fake, so these cases hold

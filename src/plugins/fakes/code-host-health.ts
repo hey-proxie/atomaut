@@ -1,9 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the org-health sweep readings and the retro (A11-160, step 8)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. The rows and pull requests of the world's own repository are the world's; those of another repository a reading names
-// (the declared code repositories, the teams' repositories) are `world.reports.health`, seeded as the facts they are. A repository the world holds nothing for is a refused read, never an empty one: "could not ask" is not
-// "nothing is open". A refused read is also `world.failures` naming the operation, which `createFakeRows` applies to every operation.
 import type { CodeHostRows, SinceRead } from "../contracts/code-host-rows.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
@@ -36,10 +31,21 @@ const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{r
 
 const foreignRowsOf = (world: FakeRowsWorld, repo: string): FakeRow[] => [...world.foreignRows].filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row);
 
-/** Does the world hold `repo`: is it the world's own, or has a test seeded its pull requests or rows (`holdRepository`)? A repository it holds nothing of cannot be asked about. */
+/**
+ * Does the world hold `repo`: is it the world's own, or has a test seeded its pull requests or rows (`holdRepository`)? A repository it holds nothing of cannot be asked about.
+ * @param world the fake world the test seeds
+ * @param repo the repository asked about
+ */
 const holds = (world: FakeRowsWorld, repo: string): boolean => isHome(world, repo) || world.reports.health.foreignPulls.has(repo) || foreignRowsOf(world, repo).length > 0;
 
-/** Say the world holds `repo`, with these rows and pull requests (both may be empty: a repository with nothing open is not a repository that cannot be read). */
+/**
+ * Say the world holds `repo`, with these rows and pull requests (both may be empty: a repository with nothing open is not a repository that cannot be read).
+ * @param world the fake world the test seeds
+ * @param repo the repository the world holds
+ * @param options the rows and pull requests of the repository
+ * @param options.rows the rows of the repository, each keyed by its number
+ * @param options.pulls the pull requests of the repository
+ */
 export function holdRepository(world: FakeRowsWorld, repo: string, { rows = [], pulls = [] }: { rows?: FakeRow[]; pulls?: FakeForeignPull[] } = {}): void {
   world.reports.health.foreignPulls.set(repo, pulls);
   for (const row of rows) world.foreignRows.set(`${repo}#${row.number}`, row);
@@ -75,14 +81,22 @@ export function healthOperations(world: FakeRowsWorld): Operations {
   };
 }
 
-/** The rows of `repo`: the world's own, or the foreign rows of that repository. A repository the world holds nothing for is a refused read. */
+/**
+ * The rows of `repo`: the world's own, or the foreign rows of that repository. A repository the world holds nothing for is a refused read.
+ * @param world the fake world the test seeds
+ * @param repo the repository whose rows are read
+ */
 function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
   if (isHome(world, repo)) return [...world.rows.values()];
   if (!holds(world, repo)) throw new Error(`the fake holds no rows of ${repo}`);
   return foreignRowsOf(world, repo);
 }
 
-/** The pull requests of `repo`: the world's own, or those a test seeded for another repository. A repository the world holds nothing for is a refused read. */
+/**
+ * The pull requests of `repo`: the world's own, or those a test seeded for another repository. A repository the world holds nothing for is a refused read.
+ * @param world the fake world the test seeds
+ * @param repo the repository whose pull requests are read
+ */
 function pullsOf(world: FakeRowsWorld, repo: string): FakeForeignPull[] {
   if (isHome(world, repo)) return [...world.pulls.values()];
   const held = world.reports.health.foreignPulls.get(repo);
@@ -90,20 +104,20 @@ function pullsOf(world: FakeRowsWorld, repo: string): FakeForeignPull[] {
   return held;
 }
 
-/** A read refused: the error `world.failures` names for the operation, or for the operation on this repository alone (`<operation> <owner/name>`). */
+/**
+ * A read refused: the error `world.failures` names for the operation, or for the operation on this repository alone (`<operation> <owner/name>`).
+ * @param world the fake world the test seeds
+ * @param operation the operation that is asked
+ * @param repo the repository the operation is asked of
+ */
 function refusal(world: FakeRowsWorld, operation: string, repo: string): void {
   const refused = world.failures.get(`${operation} ${repo}`) ?? world.failures.get(operation);
   if (refused !== undefined) throw refused;
 }
 
-// --- the reads of other repositories the retro makes through operations that belong to the rows' list reads (A11-160, step 8)
-
 /**
- * ASK THE WORLD FOR WHAT THE RETRO READS OF EVERY DECLARED REPOSITORY. `readRowsByLabel`, `readRowsSince` and `readMergedPullRequests` live with the rows' list reads (`code-host-rows.ts`) and answer the world's OWN rows and pull
- * requests whatever repository they are asked of. The retro asks them of several repositories (every declared tracker and code repository), so a test of it wraps the fake once with this: a read of the world's own repository is
- * answered as before; a read of another repository is answered from what `holdRepository` gave it (its rows with their comments, its pull requests with the time they were updated, their files and their merge commit), or
- * refused when the world holds nothing of it. A refusal is `world.failures` naming the operation, or the operation and the repository (`readRowsSince o/other`). A window read follows the real one's pages: more than
- * `maxPages` (ten) pages of a hundred rows, none of them older than `since`, is a window cut short.
+ * The rows' list reads answer the world's own rows whatever repository they are asked of, so the retro, which reads several repositories, needs this wrapper: a test wraps the fake once with it.
+ * @param host the fake host whose list reads are wrapped
  */
 export function withRepositoryReads<H extends { rows?: CodeHostRows; rowsWorld: FakeRowsWorld }>(host: H): H {
   const world = host.rowsWorld;

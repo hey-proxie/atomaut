@@ -1,9 +1,4 @@
 // @ts-check
-// module: what the project's `messaging` key says, read from `project.json` for `atomaut plugin` and doctor (A11-158, A11-162)
-//
-// MESSAGING IS CONFIGURED IN `project.json`, not in a provider block (A11-157 Decision 7: the key keeps its place, and `atomaut plugin` writes it). This reads that file's text: the
-// provider the key names, whether it is enabled (absent is true), and the rest of the key as the plugin's settings. Nothing the key points at is opened: a token file is not read. An
-// unreadable file is a state with its reason, never a thrown error, so a list or a doctor run says it and goes on.
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
@@ -15,7 +10,11 @@ import { hasTicketOnlyShape } from "../ticket-mode/ticket-only-shape.ts";
 import type { PluginCheck } from "./manifest.ts";
 import { HOST_MESSAGING, type MessagingState } from "./view.ts";
 
-/** The messaging state for the host file at `hostPath`: a host file that cannot be read says so. */
+/**
+ * The messaging state for the host file at `hostPath`: a host file that cannot be read says so.
+ * @param hostPath the host file to read
+ * @param projectPath the project file to read instead of the primary's, when a test gives one
+ */
 export async function messagingStateOfFile(hostPath: string, projectPath?: string): Promise<MessagingState> {
   const read = await attemptAsync(async () => {
     const host: unknown = JSON.parse(readFileSync(hostPath, "utf8"));
@@ -26,13 +25,13 @@ export async function messagingStateOfFile(hostPath: string, projectPath?: strin
 
 /**
  * The messaging state of the primary project (or `projectPath`, a test's) for the parsed host file `host`, or of its `tickets.messaging` when the host is ticket-only: the host's shape alone
- * (`hasTicketOnlyShape`) says it has no project (HEY-102), and then the key is read from the host file through the same reader.
+ * (`hasTicketOnlyShape`) says it has no project, and then the key is read from the host file through the same reader.
  */
 export function messagingStateOf(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
   return projectPath === undefined && hasTicketOnlyShape(host) ? Promise.resolve(stateOfTicketHost(host)) : stateOfProject(host, projectPath);
 }
 
-/** The state of the project's `messaging` key: the file at `projectPath`, or the primary's of the parsed host file `host`. A project that cannot be resolved or read is a state with its reason. */
+/** The state of the project's `messaging` key: the file at `projectPath`, or the primary's of the parsed host file `host`. A project that cannot be resolved or read is a state with its reason, so a list or a doctor run says it and goes on. */
 async function stateOfProject(host: Record<string, unknown>, projectPath?: string): Promise<MessagingState> {
   try {
     const path = projectPath ?? (await projectPathOf({}, host));
@@ -53,7 +52,9 @@ function stateOfTicketHost(host: Record<string, unknown>): MessagingState {
   return { provider: String(provider), enabled: enabled !== false, settings, place: HOST_MESSAGING };
 }
 
-/** What the `messaging` key of the project file at `path` says. Throws for a file that cannot be read or parsed. */
+/**
+ * What the `messaging` key of the project file at `path` says. Throws for a file that cannot be read or parsed. Nothing the key points at is opened, so a token file is not read.
+ */
 function stateOfProjectFile(path: string): MessagingState {
   const messaging = (JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>).messaging;
   if (!isObject(messaging)) return { provider: null, why: "project.json has no messaging key, so messaging is off" };
@@ -63,9 +64,11 @@ function stateOfProjectFile(path: string): MessagingState {
 }
 
 /**
- * The doctor rows the enabled messaging plugin declares, for the files the messaging key resolves to (A11-162; a ticket-only host's `tickets.messaging`, HEY-102): the key is read by the messaging reader (which resolves `~` and
+ * The doctor rows the enabled messaging plugin declares, for the files the messaging key resolves to (a ticket-only host's `tickets.messaging` included): the key is read by the messaging reader (which resolves `~` and
  * confines each path to `~/.config/agent-org/`), the plugin is loaded from the registry, and its checks are asked. A key the reader refuses is the failure, in the reader's words; a project
  * with no messaging, or with the plugin switched off, has no rows. THROWS the reader's or the loader's refusal, and the caller says it as a row.
+ * @param hostPath the host file the messaging key is read from
+ * @param context the environment, the home directory and the fetch the plugin's checks may use
  */
 export async function messagingChecksOfFile(hostPath: string, context: Readonly<{ env: Readonly<Record<string, string | undefined>>; home: string; fetch?: typeof fetch }>): Promise<readonly PluginCheck[]> {
   const host: unknown = JSON.parse(readFileSync(hostPath, "utf8"));

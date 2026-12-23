@@ -1,9 +1,4 @@
 // @ts-check
-// module: the reviewer contract's suite (A11-158) -- `runReviewerConformance(reviewer, probe)` is the only definition of "a reviewer"
-//
-// THE CONTRACT IS `ReviewerPort` PLUS `load` AND `refusal`. The suite starts, closes and retires a reviewer for the pull request the probe names, so it is run against an
-// implementation that has a sandbox to do it in (the fake, or an adapter given a fake herdr). A reviewer that cannot run on this host says why in `refusal()` after `load()`,
-// and must then refuse `start` rather than start nothing: that is the one property core relies on to start no reviewer silently.
 import type { ReviewBlock, Reviewer, ReviewerRef } from "../contracts/reviewer.ts";
 import { type ConformanceResult, expect, hasFunctions, isObject, isString, runChecks } from "./suite.ts";
 
@@ -18,9 +13,17 @@ const FAULTS = ["acceptance", "environment"];
 
 const isBlock = ({ fault, command, reason, at }: ReviewBlock): boolean => FAULTS.includes(fault) && isString(command) && isString(reason) && Number.isFinite(at);
 
+/**
+ * Whether a call's answer is a promise. A reviewer that answers a plain value holds the board's loop for every program it runs.
+ * @param value the answer a call gave back
+ */
 const isPromise = (value: unknown): boolean => typeof (value as { then?: unknown } | null)?.then === "function";
 
-/** Loads the reviewer, and says whether it can start here. */
+/**
+ * Loads the reviewer, and says whether it can start here.
+ * A reviewer that cannot run on this host says why in `refusal()` after `load()`, and must then refuse `start` rather than start nothing: core relies on that to start no reviewer silently.
+ * @param reviewer the reviewer under test, loaded here
+ */
 async function ready(reviewer: Reviewer): Promise<string | null> {
   await reviewer.load();
   const refusal = reviewer.refusal();
@@ -33,7 +36,6 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     await ready(reviewer);
   },
   "the calls that spawn a program answer a promise": async ({ reviewer, probe }) => {
-    // Contract 2.0 (A11-379): a reviewer that answers the value holds the board's loop for every program it runs. Each is asked in a way that changes nothing.
     const answers: Record<string, unknown> = {
       live: reviewer.live(probe.ref), settled: reviewer.settled(probe.ref), listedPulls: reviewer.listedPulls(), close: reviewer.close(probe.ref),
       repostVerdict: reviewer.repostVerdict(probe.ref, "/nonexistent/verdict.md"), reprompt: reviewer.reprompt(probe.ref), retire: reviewer.retire("not a pull request url"),
@@ -65,15 +67,12 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
     expect("posted" in repost || ("refusal" in repost && typeof repost.final === "boolean"), "repostVerdict() must answer { posted } or { refusal, final }");
     const prompt = await reviewer.reprompt(probe.ref);
     expect("prompted" in prompt || "refusal" in prompt, "reprompt() must answer { prompted } or { refusal }");
-    // A brief that names the plan step of a partial pull request (contract 1.3) is one a reviewer takes, with its section found or not.
     for (const section of ["Step 3 of 9: the section of the plan", null]) {
       const stepped = await reviewer.reprompt(probe.ref, { doneWhen: null, step: { step: 3, of: 9, section } });
       expect("prompted" in stepped || "refusal" in stepped, "reprompt() with a brief that names a plan step must answer { prompted } or { refusal }");
     }
-    // A brief that quotes the ticket's explicit decisions (contract 1.4) is one a reviewer takes too.
     const decided = await reviewer.reprompt(probe.ref, { doneWhen: null, decisions: "## Decisions\n\n- Widen the policy, by the chairman's decision." });
     expect("prompted" in decided || "refusal" in decided, "reprompt() with a brief that quotes the ticket's decisions must answer { prompted } or { refusal }");
-    // A re-review brief whose description changed since the last look (contract 1.5) is one a reviewer takes too, with no replies to quote.
     const answered = await reviewer.reprompt(probe.ref, { doneWhen: null, rereview: { replies: [], body: [{ kind: "removed", text: "Out of Region: none" }, { kind: "added", text: "Outside-Region: src/a.ts — the reason" }] } });
     expect("prompted" in answered || "refusal" in answered, "reprompt() with a re-review brief that carries the description's changed lines must answer { prompted } or { refusal }");
   },
@@ -99,7 +98,9 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
 };
 
 /**
- * Runs every check against `reviewer`, so one run reports EVERY way a reviewer is wrong. The checks are ordered: they start a reviewer and then close and retire it.
+ * Runs every check against `reviewer`, so one run reports EVERY way a reviewer is wrong. The checks are ordered: they start a reviewer and then close and retire it. The suite starts, closes and retires a reviewer, so it runs only against an implementation with a sandbox to do it in (the fake, or an adapter given a fake herdr).
+ * @param reviewer the reviewer under test
+ * @param probe the pull request, at its head, that the suite starts a reviewer for
  * @throws ContractError listing each failed check
  */
 export function runReviewerConformance(reviewer: Reviewer, probe: ReviewerProbe): Promise<ConformanceResult> {

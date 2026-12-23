@@ -1,17 +1,4 @@
 // @ts-check
-// module: the registry -- every atomaut plugin this checkout knows, and what it refuses (A11-158)
-//
-// THE CATALOG IS BUILT FROM TWO PLACES, in this order, and a name that is already taken refuses the later plugin by name:
-//   1. the bundled packages: each `plugins/<directory>/package.json` of the tool's checkout with an `agentOrg` field. The plugin's name is its directory's, unless `agentOrg.name` gives
-//      another (`plugins/atomic-reviewer` is `atomic`, the name live host files use);
-//   2. the fakes: one per concern, from `src/plugins/fakes/`.
-// Bundled packages are found in the CHECKOUT, not through `node_modules`: a host installs atomaut with `--ignore-workspace`, which links no workspace package
-// (ADR 0001). For the same reason a bundled package that declares `dependencies` is refused by name, since a host's install would not install them.
-//
-// A REFUSAL IS DATA, NOT A THROW. A malformed package is one entry of `refusals`, so doctor can say it and a host that does not enable it still starts. A block that
-// names a refused plugin is refused by the reader, with this reason.
-//
-// READ ONCE PER PROCESS (`defaultCatalog`); a test passes its own root, or its own catalog.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,7 +17,10 @@ export const TOOL_CHECKOUT = fileURLToPath(new URL("../../", import.meta.url));
 
 const PLUGIN_NAME = /^[a-z][a-z0-9-]*$/;
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-/** Whether a relative path stays inside the directory it is joined to: no absolute path, and no `..` out of it. */
+/**
+ * Whether a relative path stays inside the directory it is joined to: no absolute path, and no `..` out of it.
+ * @param path the relative path to check
+ */
 const isInsidePackage = (path: string): boolean => path !== "" && resolve("/package", path).startsWith(`/package${sep}`);
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
@@ -81,14 +71,25 @@ const isSchemaEntry = (value: unknown): value is SchemaEntry => isObject(value) 
 
 let memo: Catalog | null = null;
 
-/** The names of the settings a plugin takes in its block: its declared settings, less the parts of one (`key.path`), which the Settings page draws and the block does not hold. */
+/**
+ * The names of the settings a plugin takes in its block: its declared settings, less the parts of one (`key.path`), which the Settings page draws and the block does not hold.
+ * @param plugin the plugin whose settings are named
+ */
 export const blockSettings = (plugin: Pick<CatalogPlugin, "settings">): string[] => Object.keys(plugin.settings).filter((name) => !name.includes("."));
 
-/** Whether a connector pattern is one of the catalog's trackers: `tickets.providers.tracker.connectors` takes it, and `tickets.connectors` keeps the rest. */
+/**
+ * Whether a connector pattern is one of the catalog's trackers: `tickets.providers.tracker.connectors` takes it, and `tickets.connectors` keeps the rest.
+ * @param catalog the catalog whose tracker plugins are searched
+ * @param pattern the connector pattern to test, of any type
+ */
 export const isTrackerConnector = (catalog: Catalog, pattern: unknown): boolean => typeof pattern === "string"
   && catalog.plugins.some((plugin) => plugin.concern === "tracker" && ownsConnector(plugin, pattern));
 
-/** Whether a connector pattern of the host file names a tool of a server the plugin's tooling declares (`^mcp__<server>__...`): the pattern is the plugin's, and belongs in its block's `connectors`. */
+/**
+ * Whether a connector pattern of the host file names a tool of a server the plugin's tooling declares (`^mcp__<server>__...`): the pattern is the plugin's, and belongs in its block's `connectors`.
+ * @param plugin the plugin whose tooling declares the servers
+ * @param pattern the connector pattern to test
+ */
 export function ownsConnector(plugin: Pick<CatalogPlugin, "tooling">, pattern: string): boolean {
   const servers = plugin.tooling.connectorServers ?? plugin.tooling.mcpServers;
   return servers.some((server) => pattern.startsWith(`^mcp__${server}__`));
@@ -97,6 +98,8 @@ export function ownsConnector(plugin: Pick<CatalogPlugin, "tooling">, pattern: s
 /**
  * What the tracker plugin the host names files a new-ticket run's tickets with (tracker contract 1.1, `TrackerWriting`), read from its manifest. REFUSES, naming the plugin, a tracker
  * that declares none: it cannot be asked to file a ticket.
+ * @param providers the host file's providers, which name the tracker
+ * @param catalog the catalog to read, this checkout's by default
  */
 export function trackerWritingOf(providers: Providers, catalog: Catalog = defaultCatalog()): TrackerWriting {
   const { provider } = providers.blocks.tracker;
@@ -105,7 +108,10 @@ export function trackerWritingOf(providers: Providers, catalog: Catalog = defaul
   return writing;
 }
 
-/** Every tracker plugin's renamed tools in `catalog` (HEY-285): every one's and not the enabled one's, as the hook reads their writers. */
+/**
+ * Every tracker plugin's renamed tools in `catalog`: every one's and not the enabled one's, as the hook reads their writers.
+ * @param catalog the catalog whose tracker plugins are read
+ */
 export const trackerRenamedTools = (catalog: Catalog = defaultCatalog()): RenamedTools =>
   Object.fromEntries(catalog.plugins.flatMap(({ concern, tooling }) => (concern === "tracker" ? Object.entries(tooling.renamedTools ?? {}) : [])));
 
@@ -117,7 +123,10 @@ export function defaultCatalog(): Catalog {
 
 /**
  * The catalog of a checkout: its bundled packages, then the fakes. A name taken twice refuses the later plugin, by name. `root` and `files` are a
- * test's; the default is this checkout on disk.
+ * test's; the default is this checkout on disk. A malformed package is one entry of `refusals`, not a throw, so doctor can say it and a host that does not enable it still starts.
+ * @param options the checkout to read and how to read it
+ * @param options.root the checkout's folder, this one's by default
+ * @param options.files how the package files are read, from disk by default
  */
 export function buildCatalog({ root = TOOL_CHECKOUT, files = DISK }: Readonly<{ root?: string; files?: PackageFiles }> = {}): Catalog {
   const refusals: CatalogRefusal[] = [];
@@ -131,7 +140,12 @@ export function buildCatalog({ root = TOOL_CHECKOUT, files = DISK }: Readonly<{ 
   return Object.freeze({ plugins: Object.freeze(plugins), refusals: Object.freeze(refusals) });
 }
 
-/** Every bundled package of the checkout, or the refusal naming the plugins folder when it exists and cannot be listed. */
+/**
+ * Every bundled package of the checkout, or the refusal naming the plugins folder when it exists and cannot be listed.
+ * Bundled packages are read from the checkout, not through `node_modules`, since a host installs atomaut with `--ignore-workspace`, which links no workspace package (ADR 0001).
+ * @param root the checkout's folder, which holds `plugins/`
+ * @param files how the package files are read
+ */
 function packagesOf(root: string, files: PackageFiles): (CatalogPlugin | CatalogRefusal)[] {
   const folder = join(root, "plugins");
   try {
@@ -141,7 +155,13 @@ function packagesOf(root: string, files: PackageFiles): (CatalogPlugin | Catalog
   }
 }
 
-/** One bundled package: the plugin, or the refusal naming it. A directory with no `agentOrg` field is not a plugin and is skipped (null). */
+/**
+ * One bundled package: the plugin, or the refusal naming it. A directory with no `agentOrg` field is not a plugin and is skipped (null).
+ * A bundled package that declares `dependencies` is refused, since a host's install would not install them.
+ * @param root the checkout's folder
+ * @param directory the package's folder name under `plugins/`
+ * @param files how the package files are read
+ */
 function readPackage(root: string, directory: string, files: PackageFiles): CatalogPlugin | CatalogRefusal | null {
   const dir = join(root, "plugins", directory);
   const read = attempt(() => files.text(join(dir, "package.json")));
@@ -168,15 +188,21 @@ function readPackage(root: string, directory: string, files: PackageFiles): Cata
 }
 
 /**
- * The name a package's plugin goes by: the optional `agentOrg.name`, else the package's directory (`plugins/atomic-reviewer` is the plugin `atomic`, since live host files name it so, A11-161).
+ * The name a package's plugin goes by: the optional `agentOrg.name`, else the package's directory (`plugins/atomic-reviewer` is the plugin `atomic`, since live host files name it so).
  * A declared name that is not text is the reason the package is refused, which then names the directory.
+ * @param declared the package's `agentOrg` field, as declared
+ * @param directory the package's folder name, which names it when none is declared
  */
 function nameOf(declared: unknown, directory: string): string | { why: string } {
   if (!isObject(declared) || declared.name === undefined) return directory;
   return typeof declared.name === "string" ? declared.name : { why: "agentOrg.name must be the plugin's name as text" };
 }
 
-/** The manifest data of a package's `agentOrg` field, or the reason it is malformed. `entryExists` says whether a path inside the package is a file. */
+/**
+ * The manifest data of a package's `agentOrg` field, or the reason it is malformed. `entryExists` says whether a path inside the package is a file.
+ * @param declared the package's `agentOrg` field, as declared
+ * @param entryExists whether a path inside the package is a file
+ */
 function manifestOf(declared: unknown, entryExists: (entry: string) => boolean): ManifestData | string {
   if (!isObject(declared)) return "agentOrg must be an object";
   const core = coreFieldRefusal(declared);
@@ -212,7 +238,11 @@ function coreFieldRefusal(declared: Record<string, unknown>): string | null {
   return null;
 }
 
-/** The tooling a manifest declares, or the reason it is wrong. An absent field is none. A `writer` is a tracker's only. */
+/**
+ * The tooling a manifest declares, or the reason it is wrong. An absent field is none. A `writer` is a tracker's only.
+ * @param declared the manifest's `tooling` field, as declared
+ * @param concern the manifest's concern
+ */
 function toolingOf(declared: unknown, concern: Concern): Tooling | string {
   if (declared === undefined) return NO_TOOLING;
   if (!isObject(declared)) return "agentOrg.tooling must be an object of mcpServers, connectors and skills";
@@ -225,7 +255,12 @@ function toolingOf(declared: unknown, concern: Concern): Tooling | string {
   return typeof tooling === "string" || renamedTools === undefined ? tooling : toolingWithRenames(tooling, renamedTools, concern);
 }
 
-/** The `tooling` with its `renamedTools` settled: a tracker's by its `concern`, or the reason they are wrong. */
+/**
+ * The `tooling` with its `renamedTools` settled: a tracker's by its `concern`, or the reason they are wrong.
+ * @param tooling the tooling, settled except for its renames
+ * @param renamedTools the manifest's `renamedTools` field, as declared
+ * @param concern the manifest's concern
+ */
 function toolingWithRenames(tooling: Tooling, renamedTools: unknown, concern: Concern): Tooling | string {
   if (concern !== "tracker") return `agentOrg.tooling.renamedTools is a tracker's: a ${concern} plugin's tools are not judged by name`;
   return renamedToolsRefusal(renamedTools) ?? { ...tooling, renamedTools: renamedTools as RenamedTools };
@@ -264,7 +299,10 @@ function trackerWriterOf(writer: unknown, concern: Concern): TrackerWriting | st
   return writerOf(writer);
 }
 
-/** The `writer` a tracker's tooling declares (contract 1.1, `TrackerWriting`), or the reason it is wrong. */
+/**
+ * The `writer` a tracker's tooling declares (contract 1.1, `TrackerWriting`), or the reason it is wrong.
+ * @param declared the manifest's `writer` object, as declared
+ */
 function writerOf(declared: Record<string, unknown>): TrackerWriting | string {
   const at = "agentOrg.tooling.writer";
   const { label, createTool, attachTools, filingTools, refusedInputs, attachTicketInput, createdKey, priorities, readTools, briefNote } = declared;
@@ -303,9 +341,11 @@ function writerToolsRefusal({ createTool, attachTools, filingTools }: { createTo
 
 /**
  * The settings a manifest declares, each keyed `tickets.providers.<block>.<name>`, or the reason one is wrong. Messaging has no block: its settings are keys of the project's `messaging`
- * (`messaging.<name>` in `project.json`), and a messaging manifest says so (A11-162). That is the project's form: a ticket-only host reads the same setting at `tickets.messaging.<name>`
+ * (`messaging.<name>` in `project.json`). That is the project's form: a ticket-only host reads the same setting at `tickets.messaging.<name>`
  * in `host.json`, and `messagingKeyAt` resolves the key where the page shows it. A name with a dot (`key.path`) is a part of the setting before the dot, which the Settings page draws
  * as a row of its own: it must follow a setting the manifest declares, and it is not a setting of the block (`blockSettings`).
+ * @param concern the manifest's concern
+ * @param declared the manifest's `settings` field, as declared
  */
 function settingsOf(concern: Concern, declared: unknown): Readonly<Record<string, SchemaEntry>> | string {
   if (declared === undefined) return {};
@@ -323,7 +363,12 @@ function settingsOf(concern: Concern, declared: unknown): Readonly<Record<string
 /** Where a manifest's settings are configured: the `concern`, the `keyPrefix` of each key, the `file`, and all it `declared`. */
 type SettingsPlace = Readonly<{ concern: Concern; keyPrefix: string; file: string; declared: Record<string, unknown> }>;
 
-/** Why the setting `name`, declared as `entry`, is wrong for its `place`, or null. */
+/**
+ * Why the setting `name`, declared as `entry`, is wrong for its `place`, or null.
+ * @param name the setting's name
+ * @param entry the setting's schema entry
+ * @param place where the manifest's settings are configured
+ */
 function settingRefusalOf(name: string, entry: unknown, place: SettingsPlace): string | null {
   if (!isSchemaEntry(entry)) return `agentOrg.settings.${name} must be a schema entry with a key, type, explanation, breaks and edit`;
   return placeRefusalOf(name, entry, place) ?? secretRefusalOf(name, entry) ?? enterRefusalOf(name, entry) ?? atInstallRefusalOf(name, entry) ?? placeholderRefusalOf(name, entry) ?? partRefusalOf(name, place.declared);
@@ -335,27 +380,43 @@ function placeRefusalOf(name: string, entry: SchemaEntry, { concern, keyPrefix, 
   return null;
 }
 
-/** Every secret has the command that sets it (A11-163), which the page shows: why `entry`, the setting `name`, has none that is text, or null. */
+/**
+ * Every secret has the command that sets it, which the page shows: why `entry`, the setting `name`, has none that is text, or null.
+ * @param name the setting's name
+ * @param entry the setting's schema entry
+ */
 function secretRefusalOf(name: string, entry: SchemaEntry): string | null {
   if (entry.secret !== undefined && !isText(entry.setCommand)) return `agentOrg.settings.${name} is a secret (${entry.secret}) and must declare setCommand, the exact command that sets it: the Plugins page shows it`;
   if (entry.setCommand !== undefined && !isText(entry.setCommand)) return `agentOrg.settings.${name}.setCommand must be the command as text`;
   return null;
 }
 
-/** A part of a list's items (`gh.leadsWorkspaces[].id`) is a part of the list (`gh.leadsWorkspaces`): why `name` is a part of a setting `declared` lacks, or null. */
+/**
+ * A part of a list's items (`gh.leadsWorkspaces[].id`) is a part of the list (`gh.leadsWorkspaces`): why `name` is a part of a setting `declared` lacks, or null.
+ * @param name the setting's name, which may be a part of a list
+ * @param declared the manifest's settings, by name
+ */
 function partRefusalOf(name: string, declared: Record<string, unknown>): string | null {
   const parent = name.includes(".") ? name.slice(0, name.lastIndexOf(".")).replace(/\[\]$/, "") : null;
   if (parent !== null && !(parent in declared)) return `agentOrg.settings.${name} is a part of ${parent}, which the manifest does not declare`;
   return null;
 }
 
-/** A setting the page asks for at install (HEY-239) gives the value it suggests: why the `atInstall` of `entry`, the setting `name`, is not non-empty text, or null. */
+/**
+ * A setting the page asks for at install gives the value it suggests: why the `atInstall` of `entry`, the setting `name`, is not non-empty text, or null.
+ * @param name the setting's name
+ * @param entry the setting's schema entry
+ */
 function atInstallRefusalOf(name: string, entry: SchemaEntry): string | null {
   if (entry.atInstall === undefined || isText(entry.atInstall)) return null;
   return `agentOrg.settings.${name}.atInstall must be the value the page suggests, as non-empty text`;
 }
 
-/** A setting only the person can write (HEY-268): why the `placeholder` of `entry`, the setting `name`, is not `<…>` text, or stands beside an `atInstall`, or null. */
+/**
+ * A setting only the person can write: why the `placeholder` of `entry`, the setting `name`, is not `<…>` text, or stands beside an `atInstall`, or null.
+ * @param name the setting's name
+ * @param entry the setting's schema entry
+ */
 function placeholderRefusalOf(name: string, entry: SchemaEntry): string | null {
   if (entry.placeholder === undefined) return null;
   if (entry.atInstall !== undefined) return `agentOrg.settings.${name} declares both atInstall and placeholder: a setting has a value to suggest or it has none`;
@@ -364,8 +425,10 @@ function placeholderRefusalOf(name: string, entry: SchemaEntry): string | null {
 }
 
 /**
- * Why a setting's `enter` is wrong, or null (A11-445): only a secret is entered on the page, only as a `token`, and only where its command names the place it goes when the file names none
+ * Why a setting's `enter` is wrong, or null: only a secret is entered on the page, only as a `token`, and only where its command names the place it goes when the file names none
  * (`{value|fallback}`), since that is where the instance stores it.
+ * @param name the setting's name
+ * @param entry the setting's schema entry
  */
 function enterRefusalOf(name: string, entry: SchemaEntry): string | null {
   if (entry.enter === undefined) return null;
@@ -375,8 +438,16 @@ function enterRefusalOf(name: string, entry: SchemaEntry): string | null {
   return null;
 }
 
-/** The plugin of this name, or undefined. */
+/**
+ * The plugin of this name, or undefined.
+ * @param catalog the catalog to search
+ * @param name the plugin's name
+ */
 export const pluginNamed = (catalog: Catalog, name: string): CatalogPlugin | undefined => catalog.plugins.find((plugin) => plugin.name === name);
 
-/** The catalog's plugins of one concern, in catalog order. */
+/**
+ * The catalog's plugins of one concern, in catalog order.
+ * @param catalog the catalog to search
+ * @param concern the concern the plugins have
+ */
 export const pluginsOfConcern = (catalog: Catalog, concern: Concern): readonly CatalogPlugin[] => catalog.plugins.filter((plugin) => plugin.concern === concern);

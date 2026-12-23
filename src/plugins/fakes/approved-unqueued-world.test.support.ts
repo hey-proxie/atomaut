@@ -1,6 +1,3 @@
-// A test-support module (A11-160, step 9, part B): the fake code host's world for the tests of the daily approved-unqueued reading (agent-org#893). `seeded` holds the pull requests of the tick's list (open, armed or not),
-// the merged ones the p90 is over, and the comments on the reading's row, WATCHES the rows (`calls`: every operation asked, with its request) and puts the code host where core finds it; a test calls `forgetActivation()`
-// after each case. `run` is for the one read core still parses itself, whose arguments the code host builds: the arming read of a pull request, answered from the world's pull request.
 import type { MergedPr, OpenPr } from "../../approved-unqueued.ts";
 import { rows } from "../rows.ts";
 import { fakeRow, messagingHost, type FakeRowsWorld } from "./messaging-world.test.support.ts";
@@ -18,6 +15,18 @@ const mergedPull = (done: MergedPr, createdAt: string): FakeRowPull => ({ ...ope
 /** What a case seeds: the comments on the reading's row, the numbers of the pull requests auto-merge is requested on, the merged ones, and the tick's open list. */
 export type Seed = { comments?: { id: number; body: string }[]; armed?: number[]; merged?: MergedPr[]; prs?: OpenPr[] };
 
+/**
+ * Seeds the tick's pull requests (open, armed or not), the merged ones the p90 is over, and the comments on the reading's row, then returns the world, its `calls` (every operation asked, with its request) and readers over them.
+ * @param daysWorld the repository, the clock and the row the daily reading reads
+ * @param daysWorld.repo the repository the rows are in
+ * @param daysWorld.now the time of the tick, in epoch ms
+ * @param daysWorld.readingRow the row of the daily reading
+ * @param seed what the case seeds
+ * @param seed.comments the comments on the reading's row
+ * @param seed.armed the numbers of the pull requests auto-merge is requested on
+ * @param seed.merged the merged pull requests
+ * @param seed.prs the tick's open pull requests
+ */
 export function seeded({ repo, now, readingRow }: DaysWorld, { comments = [], armed = [], merged = [], prs = [] }: Seed = {}) {
   const createdAt = new Date(now - 300 * MINUTE).toISOString();
   const { world, calls } = messagingHost(repo, (held: FakeRowsWorld) => {

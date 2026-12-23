@@ -1,8 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host plugin is built over the fixture host file and runs nothing: its wrapper is asked for a path
-//
-// A11-160: THE HOST PROGRAMS' ACTIVATION. `host:install`, `host:check` and the instance's start-up check await `activateCodeHost()` and then read `activeCodeHost()`; a process that forgot is refused by name
-// and never given a default.
-import "../packaging/host-units-project.ts"; // FIRST: it names the fixture project the tool resolves at import
+/** `host-units-project.ts` is imported first: it names the fixture project the tool resolves at import. */
+import "../packaging/host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { wrapperOf } from "../host-units/host-drift-findings-and-notes.ts";

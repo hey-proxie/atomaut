@@ -1,9 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the plumbing section (A11-160, step 9)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A row's labels, title and body are the world's rows; what the tool-version agreement reads of GitHub's releases and
-// workflow runs, and what the review eval reads of a pull request, is `world.tail.plumbing`. A read the world holds nothing for is REFUSED (it throws, naming what it was asked), as GitHub refuses a release or a run
-// that does not exist. The runner that never throws starts a program, and the fake has none: the runner it hands out throws when it is run, and a test of it runs against the GitHub plugin.
 import type { CiRunRead, EvalPullRead, RowsPlumbing } from "../contracts/code-host-rows-plumbing.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
@@ -25,6 +20,10 @@ export const emptyPlumbing = (): FakePlumbing => ({ releases: new Map(), ciRuns:
 /** The probe the fake's callers send to read the GraphQL pool: nothing runs it, so it only has to be told from the core pool's. */
 const FAKE_GRAPHQL_POOL_PROBE: readonly string[] = Object.freeze(["fake", "graphql-pool"]);
 
+/**
+ * The fake has no program, so the runner the fake hands out throws when it is run; a test of that runner runs against the GitHub plugin.
+ * @param what the program the runner stands for, named in the error
+ */
 const noProgram = (what: string) => (): never => {
   throw new Error(`the fake code host has no gh: ${what} runs against the GitHub plugin`);
 };
@@ -35,12 +34,21 @@ const rowOf = (world: FakeRowsWorld, repo: string, number: number): FakeRow => {
   return row;
 };
 
-/** Records the read in the world's calls, then makes it. */
+/**
+ * Records the read in the world's calls, then makes it.
+ * @param world the fake's world, whose calls the read is recorded in
+ * @param line the call's text, as a test counts it
+ * @param read the read itself, made after the call is recorded
+ */
 const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   world.calls.push(line);
   return read();
 };
 
+/**
+ * The operations act on the world a test seeds and ignore the `run` their caller hands them. Release, run and log reads answer from `world.tail.plumbing`, and row reads from the world's rows.
+ * @param world the seeded world the operations read
+ */
 export function plumbingOperations(world: FakeRowsWorld): Pick<CodeHostRows, keyof RowsPlumbing> {
   const held = () => world.tail.plumbing;
   return {
@@ -58,7 +66,12 @@ export function plumbingOperations(world: FakeRowsWorld): Pick<CodeHostRows, key
   };
 }
 
-/** The seeded answer, or the refusal a seeded `Error` is, or the refusal of a read the world holds nothing for. */
+/**
+ * The seeded answer, or the refusal a seeded `Error` is, or the refusal of a read the world holds nothing for, as GitHub refuses a release or a run that does not exist.
+ * @param kind what the read is, named in the refusal
+ * @param held what the world holds for the read: the answer, an `Error`, or nothing
+ * @param name the release, run or row asked for, named in the refusal
+ */
 function seeded<Value>(kind: string, held: Value | Error | undefined, name: string): Value {
   if (held instanceof Error) throw held;
   if (held === undefined) throw new Error(`the fake holds no ${kind} for ${name}`);

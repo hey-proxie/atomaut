@@ -1,10 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the audit section (A11-160, step 9)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. The rows of the world's own repository are `world.rows` and its pull requests `world.pulls`; those of another repository the
-// audit reads (a second declared tracker) are the foreign rows and pull requests a test seeds with `holdRepository` (`code-host-health.ts`), and a repository the world holds nothing for is a refused read, never an empty one:
-// "could not ask" is not "nothing is open". A row's label history is the gate's (`world.gate.events`). What the audit reads beyond them (what the search index reports open, when a row was reopened, a repository's milestones,
-// when a blocker edge was added) and what the tick writes (the heartbeat) is `world.tail.audit`. A refused read is `world.failures` naming the operation, or the operation on one repository (`<operation> <owner/name>`).
 import type { ClosingReference, ListedIssue, ListedIssueField, ListedPull, ListedPullField, RowsAudit } from "../contracts/code-host-rows-audit.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
@@ -38,7 +32,11 @@ const rowNamed = (world: FakeRowsWorld, repo: string, number: number): FakeRow =
   return row;
 };
 
-/** The rows of `repo`: the world's own, or those a test seeded for another repository (`holdRepository`). A repository the world holds nothing for is a refused read. */
+/**
+ * The rows of `repo`: the world's own, or those a test seeded for another repository (`holdRepository`). A repository the world holds nothing for is a refused read, never an empty one: "could not ask" is not "nothing is open".
+ * @param world the world whose rows are read
+ * @param repo the repository the rows are of
+ */
 function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
   if (isHome(world, repo)) return [...world.rows.values()];
   const foreign = foreignRowsOf(world, repo);
@@ -48,7 +46,12 @@ function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
 
 const stateOfPull = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN");
 
-/** The pull requests that resolve as closing `number` of `repo`. */
+/**
+ * The pull requests that resolve as closing `number` of `repo`.
+ * @param world the world whose pull requests are read
+ * @param repo the repository the row is in
+ * @param number the row the pull requests close
+ */
 const closingPullsOf = (world: FakeRowsWorld, repo: string, number: number): FakeRowPull[] =>
   pullsOf(world, repo).filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo ?? repo) === repo));
 
@@ -59,10 +62,18 @@ function pullsOf(world: FakeRowsWorld, repo: string): FakeRowPull[] {
   return held;
 }
 
-/** A row's `state` as GitHub's listing words it for `--state`: every row for `all`. */
+/**
+ * A row's `state` as GitHub's listing words it for `--state`: every row for `all`.
+ * @param row the row to test
+ * @param state the `--state` the listing asks for
+ */
 const inState = (row: FakeRow, state: "open" | "closed" | "all"): boolean => state === "all" || row.state === state.toUpperCase();
 
-/** Pull requests by `--state` as `gh pr list` has it: a closed pull request is one that closed without merging. */
+/**
+ * Pull requests by `--state` as `gh pr list` has it: a closed pull request is one that closed without merging.
+ * @param pull the pull request to test
+ * @param state the `--state` the listing asks for
+ */
 const pullInState = (pull: FakeRowPull, state: "open" | "closed"): boolean => (state === "open" ? stateOfPull(pull) === "OPEN" : stateOfPull(pull) === "CLOSED");
 
 type Listings = Pick<Operations, "reportedOpenIssueNumbersOf" | "issueListingOf" | "pullListingOf" | "closingReferencesOf" | "latestReopenedAtOf" | "closingIssueReferencesOf">;
@@ -73,7 +84,10 @@ export function auditOperations(world: FakeRowsWorld): Operations {
   return { ...listings(world), ...facts(world), ...heartbeat(world) };
 }
 
-/** The tick's heartbeat: what it wrote is `world.tail.audit`. */
+/**
+ * The tick's heartbeat: what it wrote is `world.tail.audit`.
+ * @param world the world whose audit section the tick writes
+ */
 function heartbeat(world: FakeRowsWorld): Heartbeat {
   const audit = world.tail.audit;
   return {
@@ -84,14 +98,23 @@ function heartbeat(world: FakeRowsWorld): Heartbeat {
   };
 }
 
-/** Records the call (the operation and what it is about), then refuses it with the error the world holds for the operation, for all repositories or for `repo` alone. */
+/**
+ * Records the call (the operation and what it is about), then refuses it with the error the world holds for the operation, for all repositories or for `repo` alone.
+ * @param world the world whose calls are recorded and whose failures are checked
+ * @param operation the name of the operation asked
+ * @param repo the repository the operation is about
+ * @param number the row the operation is about, if any
+ */
 function asked(world: FakeRowsWorld, operation: string, repo: string, number?: number): void {
   world.calls.push(`${operation} ${repo}${number === undefined ? "" : `#${number}`}`);
   const refused = world.failures.get(`${operation} ${repo}`) ?? world.failures.get(operation);
   if (refused !== undefined) throw refused;
 }
 
-/** The reads of one row, one milestone or one edge. */
+/**
+ * The reads of one row, one milestone or one edge.
+ * @param world the world the reads read from
+ */
 function facts(world: FakeRowsWorld): Facts {
   const audit = world.tail.audit;
   return {
@@ -138,7 +161,10 @@ function facts(world: FakeRowsWorld): Facts {
   };
 }
 
-/** The listings the audit walks and the reads of what closes what. */
+/**
+ * The listings the audit walks and the reads of what closes what.
+ * @param world the world the listings read from
+ */
 function listings(world: FakeRowsWorld): Listings {
   const audit = world.tail.audit;
   return {
@@ -175,7 +201,12 @@ function listings(world: FakeRowsWorld): Listings {
   };
 }
 
-/** The fields asked for of a row, projected from what the fake holds. */
+/**
+ * The fields asked for of a row, projected from what the fake holds.
+ * @param world the world whose blockers and milestones are read
+ * @param row the row to project
+ * @param fields the fields the listing asks for
+ */
 function listedIssue(world: FakeRowsWorld, row: FakeRow, fields: readonly ListedIssueField[]): ListedIssue {
   const blockers = row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" }));
   const all: ListedIssue = { number: row.number, title: row.title, body: row.body, labels: [...row.labels], state: row.state, closedAt: row.closedAt, stateReason: world.misc.stateReasons.get(row.number) ?? null,
@@ -188,7 +219,12 @@ function listedPull(pull: FakeRowPull, fields: readonly ListedPullField[]): List
   return Object.fromEntries(fields.map((field) => [field, all[field]]));
 }
 
-/** What `references` reads for each number from the pull requests of `repo` that close it, or the first number the world holds no row for. */
+/**
+ * What `references` reads for each number from the pull requests of `repo` that close it, or the first number the world holds no row for.
+ * @param world the world whose rows and pull requests are read
+ * @param repo the repository the rows and pull requests are of
+ * @param numbers the rows to read references for
+ */
 function closingReferences(world: FakeRowsWorld, repo: string, numbers: number[]): { references: Map<number, ClosingReference[]> } | { unreadable: string } {
   const references = new Map<number, ClosingReference[]>();
   for (const number of numbers) {

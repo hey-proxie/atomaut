@@ -1,5 +1,4 @@
 // @ts-check
-// module: the code host contract suite's checks of the pullwork section of `rows` (A11-160, step 9)
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.ts";
 import type { Conditional } from "./suite.ts";

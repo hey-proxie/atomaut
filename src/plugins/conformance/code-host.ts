@@ -1,9 +1,4 @@
 // @ts-check
-// module: the code host contract's suite (A11-158; A11-167 adds `readMergedFindings`; A11-160 adds the checks, the review claim, the verdict door and the optional `rows`; A11-240 adds `pullsNaming`; A11-255 adds `openDependencyPulls`; A11-249 adds `readClosedWork`; A11-264 adds `readQueueFailure`, `holdFromQueue` and the queue of `readPullFeedback`; A11-477 adds `readPullRecord` and `readOpenWork`; A11-506 the record's `labels`) -- `runCodeHostConformance(host, probe)` is the only definition of "a code host"
-//
-// EVERY READ ANSWERS `null` FOR "COULD NOT ASK", NEVER FOR "THERE IS NONE": that is the property a caller relies on, so the suite asks about a pull request the host
-// does not have and requires `null`. The caller seeds what the probe names: an open pull request the host holds (`pull`) with the repository it is in
-// (`repository`), a pull request address it holds nothing for (`missing`), and the login the host acts as (`self`). A code host is synchronous, as every reader of it is.
 import { DEPENDENCY_PULL_AUTHOR, type ChangeRef, type CodeHost, type HostRepository, type StackMergeRequest, type WrapperInputs } from "../contracts/code-host.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RepoPathEntry } from "../contracts/code-host-repo-path.ts";
@@ -95,7 +90,10 @@ const BASE_ROWS_OPERATIONS = ["ticketAdapter", "latestApprovals", "approvalFacts
 const ROWS_OPERATIONS: readonly string[] = [...BASE_ROWS_OPERATIONS, ...TAIL_OPERATIONS];
 
 const OPERATIONS = ["repoViewArgs", "repoCloneArgs", "readOwnLogin", "readPullFeedback", "readReplies", "readReviewState", "readPullState", "openPullUrlsOf", "sweepRetargets", "readCheckLog", "rerunFailedChecks", "readReviewClaims", "writeReviewClaim", "readChange", "requestReview", "armMerge", "subscribe"] as const;
-/** Whether the call REJECTS, or throws before it answers a promise: how an operation of contract 4.0 refuses what it cannot do. */
+/**
+ * Whether the call REJECTS, or throws before it answers a promise: how an operation of contract 4.0 refuses what it cannot do.
+ * @param call the operation to try, which answers a promise
+ */
 async function rejects(call: () => Promise<unknown>): Promise<boolean> {
   try {
     await call();
@@ -107,6 +105,9 @@ async function rejects(call: () => Promise<unknown>): Promise<boolean> {
 
 const PULL_STATES = ["OPEN", "MERGED", "CLOSED"];
 
+/**
+ * A caller relies on every read answering `null` for "could not ask", never for "there is none", so each read's check asks about a pull request the host does not have and requires `null`.
+ */
 const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
   "readOwnLogin names the account or answers null": async ({ host }) => {
     const login = (await host.readOwnLogin());
@@ -840,6 +841,8 @@ const CONDITIONAL: Readonly<Record<string, Conditional<Subject>>> = {
 
 /**
  * Runs every check against `host`, so one run reports EVERY way a code host is wrong.
+ * @param host the code host to check
+ * @param probe what the caller seeds: the pull requests, repositories and login the checks ask about
  * @throws ContractError listing each failed check
  */
 export function runCodeHostConformance(host: CodeHost, probe: CodeHostProbe): Promise<ConformanceResult> {

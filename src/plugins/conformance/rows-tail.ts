@@ -1,5 +1,4 @@
 // @ts-check
-// module: the operations and checks of the last sections of `rows` (A11-160, step 9), gathered from one file each
 import type { Conditional } from "./suite.ts";
 import { PULLWORK_CHECKS, PULLWORK_OPERATIONS } from "./rows-pullwork.ts";
 import { AUDIT_CHECKS, AUDIT_OPERATIONS } from "./rows-audit.ts";

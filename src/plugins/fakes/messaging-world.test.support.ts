@@ -1,6 +1,3 @@
-// A test-support module (A11-160, step 8): the fake code host in place for the tests of the chairman's watch and answers. `messagingHost(repo, seed)` makes the fake code host, points its tracker at `repo`, lets the test SEED
-// its world (rows, pull requests, runs, releases: `fakeRow`, `fakeRowPull`, `world.reports.messaging`), WATCHES its rows (`calls`: every operation asked, with the request) and puts it where core finds it. A test calls
-// `forgetActivation()` after each case. `noGh` is the `gh` such a test hands a caller that wants one: the fake's operations ignore it, so it fails the case if anything runs it.
 import type { AsyncRowsRun } from "../contracts/code-host-rows-facts.ts";
 import { substituteCodeHost } from "../active.ts";
 import { createFakeCodeHost } from "./code-host.ts";
@@ -11,6 +8,11 @@ export { forgetActivation } from "../active.ts";
 export { fakeRow, type FakeRowsWorld } from "./code-host-rows.ts";
 export { fakeRowPull } from "./code-host-messaging.ts";
 
+/**
+ * Makes the fake code host with its tracker pointed at `repo`, seeded, and its rows watched, then puts it where core finds it. A test calls `forgetActivation()` after each case.
+ * @param repo the repository the fake tracker points at
+ * @param seed seeds the fake's world before the rows are watched
+ */
 export function messagingHost(repo: string, seed: (world: FakeRowsWorld) => void = () => undefined) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = repo;
@@ -20,6 +22,10 @@ export function messagingHost(repo: string, seed: (world: FakeRowsWorld) => void
   return { world: host.rowsWorld, calls: watched.calls };
 }
 
+/**
+ * The `gh` a test hands a caller that wants one. The fake's operations ignore it, so it fails the case if anything runs it.
+ * @param argv the words of the `gh` command that was run
+ */
 export const noGh: AsyncRowsRun = async (argv) => {
   throw new Error(`gh was run: ${argv.join(" ")}`);
 };

@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 8): THE FAKE CODE HOST'S OPERATIONS FOR THE BOARD'S READS AND POSTS. Core's tests of the board (the report, the document, the Discussion carrier, the truth audit, the schedule's liveness) run on this fake,
- * so these cases hold what they rely on: the issues page by cursor and its totals; a listing by state that a test can refuse one state of; a repository the code host refuses; the Discussions the carrier creates and
- * updates; the draft release's three states; the `Roadmap` answer capped at the items the code host asks for; and the day's comment, issue and label-event reads the prose audit makes.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";

@@ -1,14 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake acts on a world held in memory; nothing here reaches GitHub
-/**
- * A11-160 (step 7): THE FAKE CODE HOST'S OPERATIONS FOR WAKE. Core's tests of the wake seed `FakeRowsWorld` (rows with comments and labels, the history of a label, pull requests and the merge queue) and call the wake
- * with no `run`; these cases hold what they rely on: a row's title, comments, labels and state, the newest event of a label, a comment's marker, a pull request's state and its seat in the queue, a reference the
- * world does not hold, and the runner a fake has none of.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakeRow } from "./code-host-rows.ts";
 
+/**
+ * Core's tests of the wake seed the world and call it with no `run`: no run is made, so an operation that would take one is given this.
+ */
 const refused = (): string => {
   throw new Error("the fake acts on its own state: no run is made");
 };

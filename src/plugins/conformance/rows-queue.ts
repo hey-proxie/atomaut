@@ -1,5 +1,4 @@
 // @ts-check
-// module: the code host contract suite's checks of the queue section of `rows` (A11-160, step 9)
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { RowsQueue } from "../contracts/code-host-rows-queue.ts";
 import { type Conditional, expect } from "./suite.ts";

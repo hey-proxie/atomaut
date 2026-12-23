@@ -1,10 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the claim (A11-160, step 7)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. A claim reads a row's labels and comments, creates the labels it is about to add, sets the row's labels
-// and takes them off again: the world's rows hold what those do. What GitHub does that a claim depends on is modelled: a row that is not there is a 404, and `issue edit --add-label` REFUSES a label that was
-// never created (#749) after the removals in the same edit have landed (#677), which is why a claim creates what it is about to add. `claim.unreadable` makes a row's REST answer one the claim cannot read, and
-// `claim.dropEdits` makes an edit that exits well and changes nothing, which is what the decline's read-back exists to catch (#2746).
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 
@@ -13,7 +7,7 @@ export type FakeClaim = {
   /** A row's REST answer when it is not a row (the words the claim refuses in), and a row's comments' when they are not a list of pages. */
   unreadable: Map<number, string>;
   commentsUnreadable: Map<number, string>;
-  /** An edit of a row's labels that exits well and changes nothing. */
+  /** An edit of a row's labels that exits well and changes nothing. The decline's read-back exists to catch such an edit. */
   dropEdits: boolean;
   /** An edit of a row's labels whose removals land and whose additions do not (#677: the edit is not atomic). */
   dropAdds: boolean;
@@ -21,12 +15,24 @@ export type FakeClaim = {
 
 export const emptyClaim = (): FakeClaim => ({ unreadable: new Map(), commentsUnreadable: new Map(), dropEdits: false, dropAdds: false });
 
-/** Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none. */
+/**
+ * Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
+ * @param world the fake world, whose own repository is checked against
+ * @param repo the repository a call names, if any
+ */
 const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repo);
 
-/** Whether a label exists in the world: created by an operation, or carried by a row. */
+/**
+ * Whether a label exists in the world: created by an operation, or carried by a row.
+ * @param world the fake world to look in
+ * @param label the label's name
+ */
 export const labelExists = (world: FakeRowsWorld, label: string): boolean => world.labelsCreated.includes(label) || [...world.rows.values()].some((row) => row.labels.includes(label));
 
+/**
+ * The claim's operations on the fake world. `gh` refuses an `issue edit --add-label` of a label that was never created, after the removals in the same edit have landed, which is why a claim creates the labels it is about to add.
+ * @param world the fake world the operations act on
+ */
 export function claimOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ensureLabelArgs" | "readRestRow" | "readRestComments" | "setRowLabels" | "editRowLabels"> {
   return {
     ensureLabelArgs: (label, repo) => ["fake-ensure-label", repo, label],
@@ -49,19 +55,37 @@ export function claimOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ensur
   };
 }
 
-/** `gh`'s refusal, in the shape `execFileSync` threw it: the message, then stderr, which the claim quotes. */
+/**
+ * `gh`'s refusal, in the shape `execFileSync` threw it: the message, then stderr, which the claim quotes.
+ * @param args the arguments of the `gh` call that refused
+ * @param stderr what `gh` wrote to stderr
+ */
 export function refusal(args: string, stderr: string): Error {
   return Object.assign(new Error(`Command failed: gh ${args}\n${stderr}`), { status: 1, stderr, stdout: "" });
 }
 
-/** The row `repo#number`, in this repository's world or among the foreign rows; a row that is not there is the 404 `gh` answers. */
+/**
+ * The row `repo#number`, in this repository's world or among the foreign rows; a row that is not there is the 404 `gh` answers.
+ * @param world the fake world to look in
+ * @param repo the repository the row is in
+ * @param number the row's number
+ */
 function rowIn(world: FakeRowsWorld, repo: string, number: number): FakeRow {
   const row = isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
   if (row === undefined) throw refusal(`api repos/${repo}/issues/${number}`, "gh: Not Found (HTTP 404)");
   return row;
 }
 
-/** One REST read of a row: the call is recorded, a row `unreadable` says why, and any other is read into the answer. */
+/**
+ * One REST read of a row: the call is recorded, a row `unreadable` says why, and any other is read into the answer.
+ * @param world the fake world to read from
+ * @param name the operation's name, as the call is recorded
+ * @param target the row's repository and number
+ * @param target.repo the repository the row is in
+ * @param target.number the row's number
+ * @param unreadable the reasons the rows the claim cannot read are given, by number
+ * @param read turns the row into the operation's answer
+ */
 function restRead<Answer>(world: FakeRowsWorld, name: string, { repo, number }: { repo: string; number: number }, unreadable: Map<number, string>, read: (row: FakeRow) => Answer): Answer | { unreadable: string } {
   world.calls.push(`${name} ${repo}#${number}`);
   const row = rowIn(world, repo, number);

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host holds pull requests in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -25,26 +26,19 @@ function seeded() {
   const check = { detailsUrl: "https://github.com/owner/repo/actions/runs/1/job/2", log: "Error: the build failed" };
   host.checksAndClaims.logs.set(check.detailsUrl, `2026-10-22T10:00:00Z ${check.log}\n`);
   const claim = { repository: "owner/repo", head: "c".repeat(40), environment: { GH_CONFIG_DIR: "/opt/reviewer/gh" } };
-  // A pull request in a stack with the arm bot's refusal on it, and a hand-back the fake refuses (contract 1.16).
   const stacked = host.seedPull("owner/repo", 9, { head: "d".repeat(40) });
   host.stackMerges.facts.set(stacked.url, { stacked: true, refusal: { head: "d".repeat(40), reason: "a member below has changes requested" } });
   host.stackMerges.requestRefusal = "Resource not accessible by integration (HTTP 403)";
-  // A workflow run the fake holds, halfway through (contract 1.17).
   host.ciRuns.runs.set("owner/repo#31", { status: "in_progress", conclusion: null, url: "https://github.com/owner/repo/actions/runs/31", name: "ci", jobs: { done: 1, total: 3 } });
-  // The workflow runs on a branch: one finished with two jobs (a macOS one among them) and one still going (contract 1.22).
   host.branchCi.runs.set(branchCiKey("owner/repo", "admin/a11-1-x"), [
     { id: 41, headSha: "a".repeat(40), createdAt: "2026-10-25T10:00:00Z", status: "in_progress", attempt: 1, jobs: [{ labels: ["ubuntu-latest"], startedAt: "2026-10-25T10:00:05Z", completedAt: null }] },
     { id: 40, headSha: "9".repeat(40), createdAt: "2026-10-25T09:00:00Z", status: "completed", attempt: 2, jobs: [{ labels: ["macos-latest"], startedAt: "2026-10-25T09:00:05Z", completedAt: "2026-10-25T09:03:00Z" }, { labels: ["ubuntu-latest"], startedAt: "2026-10-25T09:00:05Z", completedAt: "2026-10-25T09:01:00Z" }] },
   ]);
-  // A pull request whose body names a ticket (contract 1.18), and one that does not.
   const named = host.seedPull("owner/repo", 10, { state: "merged", body: "Refs A11-240\n\nPartial: step 1 of 2: the first half" });
   host.seedPull("owner/repo", 11, { body: "Refs A11-2401" });
-  // A pull request the dependency bot opened, and one a person opened with the same title (contract 1.19).
   const bot = host.seedPull("owner/repo", 12, { body: "Release notes", dependency: { title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "dependabot/npm_and_yarn/x/y-2.0.0", author: DEPENDENCY_PULL_AUTHOR } });
   const foreign = host.seedPull("owner/repo", 13, { dependency: { title: "deps: bump @x/y from 1.4.0 to 2.0.0", headRefName: "someone/bump", author: "someone" } });
-  // A pull request closed without merging that still holds two commits (contract 1.20).
   const closed = host.seedPull("owner/repo", 20, { state: "closed", closedWork: { branch: "admin/a11-229-x", commits: [{ sha: "e".repeat(40), subject: "feat: one" }, { sha: "f".repeat(40), subject: "feat: two" }], files: ["src/a.ts", "src/b.ts"] } });
-  // The failing `merge_group` run behind a removal of pull request 7 from the merge queue (contract 1.21).
   const queueFailure = { groupCommit: "b".repeat(40), job: "middleware" };
   host.queues.failures.set(queueFailureKey(url, queueFailure.groupCommit), { runId: 55, runUrl: "https://github.com/owner/repo/actions/runs/55", jobs: [{ name: queueFailure.job, step: "The Dependabot config is what the toolchain generates", detailsUrl: "https://github.com/owner/repo/actions/runs/55/job/56" }] });
   const stackRefusal = { pull: stacked.url, head: "d".repeat(40), reason: "a member below has changes requested" };
@@ -53,10 +47,7 @@ function seeded() {
   return { host, probe: { pull: url, repository: "owner/repo", missing: fakePullUrl("owner/repo", 999), self: "fake-worker", change: ref, wrapper: INPUTS, merged: merged.url, closed: closed.url, queueFailure, check, claim, remote: REMOTE, stackRefusal, stackRequestRefused: { repo: "owner/repo", number: 9 }, ciRun: { repository: "owner/repo", runId: 31 }, branchCi: { repository: "owner/repo", branch: "admin/a11-1-x" }, named: { key: "A11-240", repository: "owner/repo", url: named.url, state: "merged" as const }, dependency: { repository: "owner/repo", url: bot.url, foreign: foreign.url }, repoFile: { repository: "owner/repo", path: "README.md" }, repoDirectory: { repository: "owner/repo", path: "" } } };
 }
 
-/**
- * The checks of the optional `rows` group that need a `run` to refuse: the fake's rows act on its own state and ignore `run`, so they are skipped with their reason and never counted as passed (contract 1.11).
- * The other four checks of the group run on the fake's rows and pass.
- */
+/** The fake's rows act on its own state and ignore `run`, so the checks of the optional `rows` group that need a refused `run` are skipped with their reason and never counted as passed. */
 const ROWS_CHECKS = [
   "a read the rows could not make answers null or throws, never an empty answer", "a write the rows could not make throws, so no caller reads it as done",
   "a read the rows could not make for arming, the merge guard and the queue throws, never an empty answer", "a write the rows could not make for arming, the merge and the queue throws, so no caller reads it as done",
@@ -337,7 +328,12 @@ test("a code host of contract 1.16, with no readCiRun, still passes the suite: b
 
 const NAMING_CHECKS = ["pullsNaming answers null for a repository it cannot read", "pullsNaming lists the pull requests that name a key, with their state"];
 
-/** Runs the suite over `candidate` and says which of `checks` it skipped, with the reason, and which it passed. */
+/**
+ * Runs the suite over `candidate` and says which of `checks` it skipped, with the reason, and which it passed.
+ * @param candidate the code host under test
+ * @param probe the probe the suite runs with
+ * @param checks the names of the checks wanted
+ */
 async function ranChecks(candidate: CodeHost, probe: Parameters<typeof runCodeHostConformance>[1], checks: readonly string[]) {
   const { passed, skipped } = await runCodeHostConformance(candidate, probe);
   return { skipped: skipped.filter(({ check }) => checks.includes(check)), passed: passed.filter((check) => checks.includes(check)) };
@@ -454,7 +450,11 @@ test("a code host of contract 1.19, with no readClosedWork, still passes the sui
 
 const BRANCH_CI_CHECKS = ["readBranchCi answers null for a repository it cannot read", "readBranchCi reads a branch's workflow runs with each job's runner labels and times", "readBranchCi reads again a run whose listed attempt is newer than the one the caller holds"];
 
-/** The branch checks of a conformance run: which passed, and which were skipped with their reasons. */
+/**
+ * The branch checks of a conformance run: which passed, and which were skipped with their reasons.
+ * @param host the code host under test
+ * @param probe the probe the suite runs with
+ */
 async function branchChecksOf(host: CodeHost, probe: Parameters<typeof runCodeHostConformance>[1]) {
   const { passed, skipped } = await runCodeHostConformance(host, probe);
   return { passed: passed.filter((check) => BRANCH_CI_CHECKS.includes(check)), skipped: skipped.filter(({ check }) => BRANCH_CI_CHECKS.includes(check)) };

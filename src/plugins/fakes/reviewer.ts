@@ -1,19 +1,18 @@
 // @ts-check
-// module: the in-memory reviewer (A11-158) -- the reference that passes `runReviewerConformance`, and what core's tests use in place of the atomic reviewer
-//
-// IT STARTS NOTHING: a reviewer is a record of a head. A test sets the verdict file a reviewer wrote and how its turn stands (`wrote`, `turn`), or why it could give no verdict (`wroteBlock`, HEY-275), what its pane shows (`showing`), makes the host refuse
-// (`refuseWith`), says what a reviewer shows of its progress (`progressing`), and reads what the pool did (`started`, `closed`, `retired`, `reposted`, `reprompted`, `nudged`).
 import type { BlockedRead, ReviewBrief, Reviewer, ReviewerDialog, ReviewerPort, ReviewerProgress, ReviewerRef, ReviewerSettled, RetireHow, StartHow } from "../contracts/reviewer.ts";
 
 const key = ({ pr, head }: ReviewerRef): string => `${pr}@${head}`;
 
+/**
+ * A reviewer is a record of a head: it starts nothing, and a test sets what it wrote and how its turn stands.
+ * @param refusalOfHost the reason the host refuses to start a reviewer, or null when it starts them
+ */
 export function createFakeReviewer(refusalOfHost: string | null = null) {
   let refusal = refusalOfHost;
   let loaded = false;
   const live = new Map<string, { label: string; turn: ReviewerSettled }>();
   const checkout = fakeCheckout();
   const started: ReviewerRef[] = [];
-  /** The brief each start and each reprompt was given, in order (A11-156): what the pool told the reviewer of the ticket and of the replies. */
   const briefs: (ReviewBrief | undefined)[] = [];
   const closed: ReviewerRef[] = [];
   const retired: string[] = [];
@@ -85,14 +84,11 @@ export function createFakeReviewer(refusalOfHost: string | null = null) {
   };
 
   return Object.assign(reviewer, {
-    /** Make the host refuse (or stop refusing) to start a reviewer, as `refusal()` says. */
     refuseWith(reason: string | null) {
       refusal = reason;
     },
-    /** The reviewer for `ref` ended its turn, having written `file` (or none). */
     wrote,
     wroteBlock,
-    /** The reviewer for `ref` is blocked on a dialog (`showing`), which `unblock` answers or leaves stuck, or on none (null). */
     showing: panes.showing,
     progressing: stalls.progressing,
     nudged: stalls.nudged, startedHow: stalls.startedHow, retiredHow: stalls.retiredHow,
@@ -137,12 +133,14 @@ function fakeCheckout() {
     blockOf: (ref: ReviewerRef): BlockedRead | null => blocks.get(key(ref)) ?? null,
     keep: (ref: ReviewerRef, file: string | null): void => { if (file === null) files.delete(key(ref)); else files.set(key(ref), file); },
     fileOf: (ref: ReviewerRef): string | null => files.get(key(ref)) ?? null,
-    /** Forgets what the checkout holds for `pr`, and the reviewers in `live` for it: its pull request is retired. */
     forget: (pr: string, live: Map<string, unknown>): void => { for (const held of [files, blocks, live]) [...held.keys()].forEach((each) => { if (each.startsWith(`${pr}@`)) held.delete(each); }); },
   };
 }
 
-/** What each reviewer's pane shows, by `url@head` (A11-221): the answer `unblock` gives (null for a reviewer that is not live), set by a test, and every ref it was asked about. */
+/**
+ * What each reviewer's pane shows, by `url@head`: the answer `unblock` gives (null for a reviewer that is not live), set by a test, and every ref it was asked about.
+ * @param isLive says whether a reviewer is live, so that `unblock` answers null for one that is not
+ */
 function fakePanes(isLive: (ref: ReviewerRef) => boolean) {
   const dialogs = new Map<string, ReviewerDialog>();
   const unblocked: ReviewerRef[] = [];
@@ -162,6 +160,8 @@ function fakePanes(isLive: (ref: ReviewerRef) => boolean) {
 /**
  * A port a test wrote by hand, as a loaded reviewer that can start here (or, with `refusal`, one that cannot): a pool is given a `Reviewer`, and a test of one pool behaviour needs only the
  * port's answers, not the fake's record of what it did.
+ * @param port the answers a test wrote by hand, which the reviewer gives in place of the fake's record
+ * @param refusal the reason the reviewer refuses to start, or null when it starts
  */
 export function reviewerOver(port: ReviewerPort, refusal: string | null = null): Reviewer {
   return { ...port, load: async () => undefined, refusal: () => refusal };

@@ -1,10 +1,4 @@
 // @ts-check
-// module: the in-memory code host's operations for the claim's rules (A11-160, step 7)
-//
-// THEY ACT ON THE WORLD A TEST SEEDS (`FakeRowsWorld`) and ignore the `run` their caller hands them. B2 reads a session's held rows (their labels, `blockedBy` edge, sub-issues, the pull requests that close them or
-// cross-reference them and what those change) and the review health of the open pull requests; B4 reads the open pull requests of each code repository with the files they change. The world's own rows and pull
-// requests answer for the tracker's repository; another repository's rows are `foreignRows` and its pull requests are `rules.otherRepos`. A pull request closes the rows its `closes` names, and B2's closing read is
-// derived from that. A test that wants one read to fail names the operation in `world.failures`, or the repository, row or pull request in `rules`.
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { ClosingPullRead, CrossReferencingPull, OpenPullReview, PullCommit } from "../contracts/code-host-rows-facts.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
@@ -42,7 +36,11 @@ const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{r
 
 const stateOf = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN");
 
-/** The pull requests of `repo`, in number order. */
+/**
+ * The pull requests of `repo`, in number order.
+ * @param world the world the test seeds
+ * @param repo the repository whose pull requests are wanted, `owner/name`
+ */
 const pullsIn = (world: FakeRowsWorld, repo: string): FakeRowPull[] => [...(isHome(world, repo) ? world.pulls : (world.rules.otherRepos.get(repo) ?? new Map<number, FakeRowPull>())).values()].sort((a, b) => a.number - b.number);
 
 const openIn = (world: FakeRowsWorld, repo: string): FakeRowPull[] => pullsIn(world, repo).filter((pull) => stateOf(pull) === "OPEN");
@@ -96,11 +94,10 @@ export function rulesOperations(world: FakeRowsWorld): Pick<CodeHostRows, "block
     }),
     ensureLabelIn: ({ repo, name }) => {
       if (!world.labelsCreated.includes(name)) world.labelsCreated.push(name);
-      world.filing.labelsCreatedIn.push(`${repo}:${name}`); // which repository it was made in, for a caller that files into another
+      world.filing.labelsCreatedIn.push(`${repo}:${name}`);
     },
     addLabelToRowIn: ({ repo, number, label }) => {
       const row = rowIn(world, repo, number);
-      // `gh issue edit --add-label` refuses a label that does not exist: the caller creates it first.
       if (!labelExists(world, label)) throw refusal(`issue edit ${number} --repo ${repo}`, `could not add label: '${label}' not found`);
       if (!row.labels.includes(label)) row.labels.push(label);
     },
@@ -108,7 +105,11 @@ export function rulesOperations(world: FakeRowsWorld): Pick<CodeHostRows, "block
   };
 }
 
-/** The `blockedBy` edge of a row as GitHub answers it: each blocker with the state it is in (a blocker the world does not hold is open). */
+/**
+ * The `blockedBy` edge of a row as GitHub answers it: each blocker with the state it is in (a blocker the world does not hold is open).
+ * @param world the world the test seeds
+ * @param row the row whose blockers are wanted
+ */
 function blockedByNodes(world: FakeRowsWorld, row: FakeRow): { nodes: { number: number; state: string }[] } {
   return { nodes: row.blockedBy.map((number) => ({ number, state: world.rows.get(number)?.state ?? "OPEN" })) };
 }

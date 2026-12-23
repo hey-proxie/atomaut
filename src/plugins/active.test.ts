@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- modules are imported through an injected `import`; the one real program is `node --version`, and the one real file is a scratch file
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -133,7 +134,10 @@ test("A11-160 (step 5): the variables a program is told to run without are taken
   });
 });
 
-/** Runs `check` with both probe variables set in this process, and takes them away again. */
+/**
+ * Runs `check` with both probe variables set in this process, and takes them away again.
+ * @param check the code to run while both are set
+ */
 function withBothPresent(check: () => void): void {
   try {
     for (const name of PROBE_VARIABLES) process.env[name] = "present";
@@ -181,8 +185,6 @@ test("A11-162: a plugin that cannot be built for the exposure refuses the start,
   await assert.rejects(loadActive(broken, defaultCatalog(), fakePluginDeps(), undefined, ["exposure"]), /the exposure plugin tailscale was refused: tickets\.providers\.exposure\.tailnetPorts ui and terminal must be different ports/);
 });
 
-// A11-161: the publisher and the reviewer are optional concerns. "None" is the absence of an enabled plugin, so each accessor answers null for a block that names none and for one that is disabled, and
-// a disabled plugin's code is not even imported.
 const PUBLISHING = { provider: "slack", run: "post {prs} into {dir}", connectors: ["^mcp__chat__send"] };
 
 /** An import that records each module it is asked for and then imports it for real. */
@@ -197,7 +199,10 @@ test("A11-161: with no publisher and no reviewer, or with each switched off, the
   }
 });
 
-/** `providers` is a host with no publisher and no reviewer that is on: both accessors answer null, and neither plugin is imported. */
+/**
+ * `providers` is a host with no publisher and no reviewer that is on: both accessors answer null, and neither plugin is imported.
+ * @param providers the host file's providers, with no publisher or reviewer on
+ */
 async function assertNeitherImported(providers: ReturnType<typeof host>): Promise<void> {
   const { urls, importModule } = recording();
   const active = await loadActive(resolveProviders(providers), defaultCatalog(), fakePluginDeps({ exec: () => ({ status: 0, stdout: "lin_api_x\n", stderr: "" }) }), importModule);

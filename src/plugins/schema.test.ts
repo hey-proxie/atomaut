@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: the schema is built from a catalog read as data
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,8 +16,6 @@ const files = (settings: Record<string, unknown>): PackageFiles => ({
 test("the tracker's settings come from the tracker plugins, after the tracker's enabled entry, in the order the page drew them", () => {
   const keys = defaultSchema().map(({ key }) => key);
   const from = keys.indexOf("tickets.providers.tracker.enabled");
-  // A11-447: GitHub Issues is a second tracker, listed before Linear by name. The settings both declare are described once, in the same words, and the token is its own setting, not Linear's key.
-  // A11-476: Linear's ticketLabel, which GitHub Issues does not declare, comes after the shared ones, with Linear's own key.
   assert.deepEqual(keys.slice(from, from + 15), [
     "tickets.providers.tracker.enabled", "tickets.providers.tracker.repo", "tickets.providers.tracker.prefix", "tickets.providers.tracker.token", "tickets.providers.tracker.token.path",
     "tickets.providers.tracker.token.keychain", "tickets.providers.tracker.connectors", "tickets.providers.tracker.workingState", "tickets.providers.tracker.plannedState",
