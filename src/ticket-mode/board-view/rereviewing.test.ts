@@ -7,6 +7,7 @@ import { pullReviewText, reviewerDialogLine, type PullRead } from "./pull-review
 import { runStatus, workStatus } from "./pull-status-and-notes.ts";
 import { rereviewedBlocks } from "./rereviewing.ts";
 import { reasonOf } from "./run-reason.ts";
+import { isPullReadyToMerge } from "./pull-readiness.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
 const ONE = "https://github.com/x/y/pull/1";
@@ -71,4 +72,48 @@ test("HEY-277: a run blocked on two pull requests leaves only while both are re-
   const both = stopped({ review: [{ repo: "y", url: ONE }, { repo: "y", url: TWO }], outcomeBlocks: { [ONE]: HEAD, [TWO]: HEAD }, outcomeHeads: { [ONE]: HEAD, [TWO]: HEAD }, pullHeads: { [ONE]: blockedAt, [TWO]: blockedAt } });
   assert.equal(statusOf(both, { [ONE]: RUNNING, [TWO]: ENDED }), "needs-you");
   assert.equal(runStatus(sent(both, { [ONE]: RUNNING, [TWO]: RUNNING })), "awaiting-review");
+});
+
+/** A run whose round ended `reviewed` on the block of pull request {@link ONE}, its checks read green, with `over` in place of its fields. */
+const reviewed = (over: Partial<ViewEntry> = {}): ViewEntry => stopped({
+  outcome: { kind: "reviewed", prs: [{ repo: "y", url: ONE }] }, outcomeBlocks: undefined, pullHeads: { [ONE]: { ...blockedAt, red: [], pending: [] } }, ...over,
+});
+
+test("HEY-325: a reviewed run says the reviewer is looking again while its re-review runs, and changes requested once it ends with the block standing", () => {
+  const during = sent(reviewed(), { [ONE]: RUNNING });
+  assert.equal(runStatus(during), "awaiting-review");
+  assert.deepEqual(reasonOf(during), { line: "the reviewer is looking again at 1e364979", question: null });
+  assert.equal(isPullReadyToMerge(during, ONE), false);
+  assert.equal(reasonOf(sent(reviewed(), { [ONE]: ENDED })).line, "changes requested at 1e364979");
+});
+
+test("HEY-325: a head with no verdict word says the reviewer is looking again in place of no review yet", () => {
+  const asked = reviewed({ pullHeads: { [ONE]: { head: HEAD, approved: false, review: "none", red: [], pending: [] } } });
+  assert.equal(reasonOf(asked).line, "review: none yet at 1e364979");
+  assert.equal(reasonOf(sent(asked, { [ONE]: RUNNING })).line, "the reviewer is looking again at 1e364979");
+});
+
+test("HEY-325: red and running checks are still named beside the re-review", () => {
+  const red = reviewed({ pullHeads: { [ONE]: { ...blockedAt, red: ["gate"], pending: ["lint"] } } });
+  assert.equal(reasonOf(sent(red, { [ONE]: RUNNING })).line, "the reviewer is looking again at 1e364979; checks red: gate; checks not passed: lint");
+});
+
+test("HEY-325: with two pull requests only the one under re-review changes", () => {
+  const green = { ...blockedAt, red: [], pending: [] };
+  const prs = [{ repo: "y", url: ONE }, { repo: "y", url: TWO }];
+  const both = reviewed({ outcome: { kind: "reviewed", prs }, review: prs, pullHeads: { [ONE]: green, [TWO]: green } });
+  assert.equal(reasonOf(sent(both, { [ONE]: RUNNING, [TWO]: ENDED })).line, "x/y #1: the reviewer is looking again at 1e364979 · x/y #2: changes requested at 1e364979");
+});
+
+test("HEY-325: a draft, and a run that is not finished, are sent no re-review", () => {
+  const draft = reviewed({ outcome: { kind: "draft-pr", prs: [{ repo: "y", url: ONE }] } });
+  assert.deepEqual(rereviewedBlocks(draft, { [ONE]: RUNNING }), []);
+  assert.deepEqual(rereviewedBlocks(reviewed({ phase: "queued" }), { [ONE]: RUNNING }), []);
+});
+
+test("HEY-325: a run a refused reviewer holds in Needs you keeps its own card line", () => {
+  const refused = reviewed({ reviewerRefused: "herdr refused the reviewer of x/y #1 twice" });
+  const during = sent(refused, { [ONE]: RUNNING });
+  assert.equal(runStatus(during), "needs-you");
+  assert.equal(reasonOf(during).line, reasonOf(refused).line);
 });

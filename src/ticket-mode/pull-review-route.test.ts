@@ -231,6 +231,17 @@ const NAMED = "755772d0bbbb";
 const RULED = "## Done-when\n\nThe list sorts by name.\n\n## Decisions (Ann, 2026-12-22)\n\n* **Decision:** Keep it.\n";
 const NAMES = `**Review of #11 at \`${NAMED.slice(0, 8)}\`, by reviewer-1: not convinced**`;
 
+/** A board whose block at {@link HEAD} was answered by editing the description, with the sweep's re-review of it live. */
+async function rereviewingBoard(): Promise<Awaited<ReturnType<typeof blockedBoard>>> {
+  const run = await blockedBoard({ later: "## Done-when\n\nThe list sorts by name.\n" });
+  await run.pool.reviewNewHeads();
+  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.fixture.store.get().entries[0], finishedAt: 60 }] });
+  run.pull.body = "Closes NBF-1\n\nOutside-Region: a.ts -- the sort lives there\n";
+  await run.pool.reviewNewHeads();
+  assert.equal(run.reviewer.started.length, 2, "the edit started a re-review");
+  return run;
+}
+
 /** A board whose reviewer was started at `briefed` and ended, then blocked `head` with `body` as the review; `later` is the ticket the tracker holds after the block. */
 async function blockedBoard({ head = HEAD, briefed = head, body = "", later = RULED }: Readonly<{ head?: string; briefed?: string; body?: string; later?: string }> = {}) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { description: "## Done-when\n\nThe list sorts by name.\n" })]);
@@ -242,7 +253,7 @@ async function blockedBoard({ head = HEAD, briefed = head, body = "", later = RU
   run.pull.head = head;
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: head, at: 50, body }];
   await tracker.updateTicketText!("NBF-1", { description: later });
-  return run;
+  return Object.assign(run, { tracker });
 }
 
 /** The copy the run of `run` holds of its ticket, moved on as the sweep of a blocked pull request moves it. */
@@ -453,4 +464,37 @@ test("HEY-100: a head that moves while the needs-a-decision reviewer is retired 
   const [, { said }] = await run.ask({ restart: true });
   assert.match(said ?? "", /^restarted: started fake-reviewer-2 for .+ at h2;/);
   assert.equal(run.reviewer.briefs.at(-1)?.rereview, undefined);
+});
+
+testEach("HEY-325: a block being re-reviewed says so, with or without restart, and nothing is started or retired", [{ name: "start", restart: false }, { name: "restart", restart: true }], async ({ restart }) => {
+  const run = await rereviewingBoard();
+  assert.deepEqual(await run.ask({ restart }), [200, { said: `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started` }]);
+  assert.deepEqual([run.reviewer.started.length, run.reviewer.retired], [2, []]);
+});
+
+test("HEY-325: once the re-review has ended, the block reads as already reviewed again", async () => {
+  const run = await rereviewingBoard();
+  run.reviewer.wrote(run.ref, null);
+  await run.reviewer.close(run.ref);
+  assert.equal((await run.ask())[1].said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
+});
+
+test("HEY-325: a block being re-reviewed whose Decisions changed since names restart, which would start another", async () => {
+  const run = await rereviewingBoard();
+  await run.tracker.updateTicketText!("NBF-1", { description: RULED });
+  assert.equal((await run.ask())[1].said, `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another`);
+});
+
+test("HEY-325: a request for a decision being re-reviewed says so without restart", async () => {
+  const run = await askedBoard();
+  await run.ask({ restart: true });
+  assert.deepEqual((await run.ask())[1], { said: `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another` });
+  assert.equal(run.reviewer.started.length, 2);
+});
+
+test("HEY-325: a first reviewer still closing after its verdict is not called a re-review", async () => {
+  const run = await board();
+  await run.ask();
+  run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 50 }];
+  assert.equal((await run.ask())[1].said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
 });

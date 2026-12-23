@@ -10,6 +10,8 @@
  *
  * A BLOCKED HEAD WHOSE TICKET'S DECISIONS CHANGED SINCE THE REVIEW IS REVIEWED AGAIN WITH `restart` (HEY-207), and so is one of which that cannot be told, when the ticket has a Decisions section.
  *
+ * WHILE A RE-REVIEW OF THE HEAD IS UNDER WAY, AN ASK THAT STARTS NOTHING SAYS THAT (HEY-325): the answer that the head is already reviewed, with the verdict being looked at again, read as if nobody was looking.
+ *
  * A HEAD THE REVIEWER ASKS A DECISION ON IS REVIEWED AGAIN WITH `restart` (HEY-100): the old reviewer is retired and a re-review is started, which reads the ticket's Decisions. What the pool remembers of the head is kept, since its look is
  * what tells what changed.
  *
@@ -47,6 +49,8 @@ type Ask = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; byB
 const shortOf = (head: string): string => head.slice(0, 8);
 
 const alreadyOn = (url: string, head: string): string => `a reviewer is already on ${url} at ${shortOf(head)}`;
+
+const STUCK_ADVICE = "if it is stuck, restart: true retires it and starts another";
 
 /**
  * Start the reviewer for the pull request at its current head, or say why none is started. THROWS {@link HandReviewRefusal} on a board that starts no reviewer, a pull request that cannot be read or is not open, a restart
@@ -110,8 +114,34 @@ async function reviewNow(ask: Ask, { restart }: Readonly<{ restart: boolean }>):
   adoptRememberedReviewers(ask.ctx);
   const reviewed = await reviewedWords(ask, state);
   if (reviewed === null) return restart ? restartReviewer(ask, state) : startUnlessStanding(ask, state);
-  if (asksDecision(state)) return restart ? restartRereview(ask, state) : { said: `${reviewed}; restart: true starts a re-review that reads the ticket's Decisions` };
+  if (asksDecision(state)) return restart ? restartRereview(ask, state) : answerAsked(ask, state, reviewed);
   return reviewVerdict(state.reviews, state.head) === "not-convinced" ? answerBlocked(ask, state, { restart }) : { said: reviewed };
+}
+
+/**
+ * A head the reviewer asks a decision on, asked about without `restart`: nothing is started.
+ *
+ * @param ask the pool, reviewer and pull request
+ * @param state what the code host says of it
+ * @param reviewed why the head owes no review
+ */
+async function answerAsked(ask: Ask, state: ReviewState, reviewed: string): Promise<HandReview> {
+  const underWay = await rereviewUnderWayWords(ask, state.head, { restartable: true });
+  return { said: underWay ?? `${reviewed}; restart: true starts a re-review that reads the ticket's Decisions` };
+}
+
+/**
+ * What an ask that starts nothing answers while a re-review of the head is under way, or null when none is: a reviewer live for a head no re-review was started on is the first one, still closing.
+ *
+ * @param ask the pool, reviewer and pull request
+ * @param head the pull request's head
+ * @param how what a restart would do
+ * @param how.restartable true when `restart: true` would retire the reviewer and start another
+ */
+async function rereviewUnderWayWords(ask: Ask, head: string, { restartable }: Readonly<{ restartable: boolean }>): Promise<string | null> {
+  const { ctx, reviewer, url } = ask;
+  if (!ctx.reviewerRereviewed.has(`${url}@${head}`) || !await reviewer.live({ pr: url, head })) return null;
+  return `a re-review of ${url} at ${shortOf(head)} is under way, so nothing is started${restartable ? `; ${STUCK_ADVICE}` : ""}`;
 }
 
 /** What each answer to a blocked head adds to its sentence, by what is known of the ticket's Decisions since its review. */
@@ -129,6 +159,8 @@ async function answerBlocked(ask: Ask, state: ReviewState, { restart }: Readonly
   if (restart && isReviewBlocked(ask.ctx, ask.url, state.head)) return restartRereview({ ...ask, summoned: ask.ctx.reviewerMemory.looks.get(`${ask.url}@${state.head}`)?.rereview }, state);
   const since = await decisionsSinceReview(ask.ctx, ask.url, state);
   if (since !== "unchanged" && restart) return restartRereview(ask, state);
+  const underWay = await rereviewUnderWayWords(ask, state.head, { restartable: since !== "unchanged" || isReviewBlocked(ask.ctx, ask.url, state.head) });
+  if (underWay !== null) return { said: underWay };
   const named = namedCommitOf(standingBlock(state.reviews, state.head));
   const elsewhere = named === null || state.head.startsWith(named) ? "" : ` (the review names ${named})`;
   const reviewed = `already reviewed at ${shortOf(state.head)}${elsewhere}: changes requested, so nothing is started for ${ask.url}`;
@@ -218,9 +250,8 @@ async function isStartable(ctx: PoolContext, state: ReviewState): Promise<boolea
 async function standingWords(ask: Ask, state: ReviewState): Promise<string | null> {
   const { ctx, reviewer, url } = ask;
   const { head } = state;
-  const stuckAdvice = "if it is stuck, restart: true retires it and starts another";
-  if (await reviewer.live({ pr: url, head })) return `${alreadyOn(url, head)}; ${stuckAdvice}`;
-  return ctx.reviewerStarted.has(`${url}@${head}`) ? `a reviewer was already started for ${url} at ${shortOf(head)}, so none is started again; ${stuckAdvice}` : null;
+  if (await reviewer.live({ pr: url, head })) return `${alreadyOn(url, head)}; ${STUCK_ADVICE}`;
+  return ctx.reviewerStarted.has(`${url}@${head}`) ? `a reviewer was already started for ${url} at ${shortOf(head)}, so none is started again; ${STUCK_ADVICE}` : null;
 }
 
 /**

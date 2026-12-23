@@ -1,11 +1,14 @@
 // @ts-check
 /**
- * module: a run that stopped on a reviewer's block which the reviewer is looking at again (HEY-277) -- PURE
+ * module: a run with a pull request whose review the reviewer is looking at again (HEY-277, HEY-325) -- PURE
  *
  * ON HEY-265 THE BOARD STARTED A RE-REVIEW OF A BLOCK WHILE THE SAME BLOCK SAT IN A PERSON'S NEEDS-YOU LANE. The reviewer had the question, so the person owed nothing until it answered. The server works this out as it serves the queue
  * (`queue-view.ts`) and never stores it, so a restart cannot leave a run hidden behind a review that is no longer running.
+ *
+ * A RUN THAT AWAITS REVIEW SAYS SO TOO (HEY-325): its card read `changes requested` while the reviewer was already looking again, which reads as if nobody was.
  */
 import { pullLabel } from "./pull-label.ts";
+import { speaksOfMerge } from "./pull-readiness.ts";
 import { completedEarly } from "./pull-settled.ts";
 import { isRereviewLine, shortHead } from "./pull-review-state.ts";
 import { isStaleBlockNote } from "./stale-block.ts";
@@ -13,14 +16,23 @@ import { hasBoardNote, hasEdit, workStatus } from "./pull-status-and-notes.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /**
- * The pull requests of a Needs-you run whose block is being re-reviewed, or none when the run stays a person's: every one it is blocked on has a live re-review, and it stopped on that block. PURE.
+ * The pull requests of a finished run that the reviewer is looking at again, or none. For a run that awaits review, each open one with a live re-review (HEY-325), unless it is a draft awaiting its Approve. For a
+ * Needs-you run, see {@link heldBlocks}. PURE.
  *
  * @param entry the run, as the queue holds it
  * @param reviews the review line of each open pull request, by its address (`pullReviews`)
  */
 export function rereviewedBlocks(entry: ViewEntry, reviews: Readonly<Record<string, string>>): readonly string[] {
-  const asksPerson = entry.phase === "finished" && workStatus(entry) === "needs-you";
-  if (!asksPerson || asksBesidesReview(entry)) return [];
+  if (entry.phase !== "finished") return [];
+  const status = workStatus(entry);
+  if (status === "needs-you") return heldBlocks(entry, reviews);
+  if (status !== "awaiting-review" || !speaksOfMerge(entry)) return [];
+  return openPulls(entry).map(({ url }) => url).filter((url) => isRereviewLine(reviews[url]));
+}
+
+/** The pull requests of the Needs-you run `entry` whose block is being re-reviewed, going by the review lines `reviews`, or none when the run stays a person's: every one it is blocked on has a live re-review, and it stopped on that block. PURE. */
+function heldBlocks(entry: ViewEntry, reviews: Readonly<Record<string, string>>): readonly string[] {
+  if (asksBesidesReview(entry)) return [];
   const blocked = blockedPulls(entry);
   return blocked.every((url) => isRereviewLine(reviews[url])) && stoppedOnBlock(entry, blocked) ? blocked : [];
 }
@@ -45,9 +57,9 @@ const blockedPulls = (entry: ViewEntry): readonly string[] => openPulls(entry).m
 const stoppedOnBlock = ({ outcome, handedBack, outcomeBlocks }: ViewEntry, blocked: readonly string[]): boolean =>
   (handedBack === undefined ? outcome?.kind === "needs-human" && blocked.every((url) => outcomeBlocks?.[url] !== undefined) : isStaleBlockNote(handedBack));
 
-/** What the card of the run `entry` says it waits on while its block is being re-reviewed, or null for any other run. PURE. */
+/** What the card of a Needs-you run `entry` says it waits on while its block is being re-reviewed, or null for any other run: a run that awaits review says it beside its checks (`mergeWaitLine`), which this line would hide. PURE. */
 export function rereviewingLine(entry: ViewEntry): string | null {
-  if (entry.rereviewing === undefined) return null;
+  if (entry.rereviewing === undefined || workStatus(entry) !== "needs-you") return null;
   const pulls = entry.rereviewing.map((url) => {
     const head = entry.pullHeads?.[url]?.head ?? entry.outcomeBlocks?.[url];
     return head === undefined ? pullLabel(url) : `${pullLabel(url)} at \`${shortHead(head)}\``;
