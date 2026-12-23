@@ -95,24 +95,28 @@ async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> 
 /** `pr(pull, detail?)`: the pull request read in full through the board's code host. */
 async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   const pull = textArg(args, "pull").trim();
-  const record = (await deps.board.read(`/api/pulls/record?pull=${encodeURIComponent(pull)}`)) as PullRecord;
+  const record = (await deps.board.read(`/api/pulls/record?pull=${encodeURIComponent(pull)}`)) as BoardPullRecord;
   return { text: wantsDetail(args) ? detailText(record, RECORD_LISTS, "pr without detail: true") : conciseRecord(record) };
 }
 
+/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say. */
+type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string }>;
+
 /** The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE. */
-export function conciseRecord(record: PullRecord): string {
+export function conciseRecord(record: BoardPullRecord): string {
   const head = `${record.repository}#${record.number} "${oneLine(record.title, 120)}" by ${record.author}, ${record.state}${record.draft ? ", draft" : ""}: ${record.base} ← ${record.branch} at ${short(record.head)}`;
   return fitLines(head, recordLines(record), CONCISE_BYTES);
 }
 
 /** The concise answer's lines after its head, for `record`. PURE. */
-function recordLines(record: PullRecord): string[] {
+function recordLines(record: BoardPullRecord): string[] {
   const { merge } = record;
   const unresolved = record.inlineComments.filter(({ resolved }) => !resolved).length;
   const body = record.body.split("\n").map((line) => line.trimEnd()).filter((line) => line.trim() !== "").map((line) => oneLine(line));
   return [
     `merge: ${merge.mergeable}, ${merge.mergeState ?? "no merge state"}, review ${merge.reviewDecision ?? "not required"}, ${merge.armed ? "armed" : "not armed"}, ${merge.queued ? "queued" : "not queued"}`,
     checksLine(record.checks),
+    ...(record.reviewGate === undefined ? [] : [`review gate: ${record.reviewGate}`]),
     reviewsLine(record.reviews),
     `${record.inlineComments.length} inline comments (${unresolved} unresolved)`,
     `${record.files.length} files changed${record.filesComplete ? "" : " (the host listed part of them)"}`,

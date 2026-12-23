@@ -36,7 +36,7 @@ const REFUSAL_AND_GATE = APPROVAL_RED.slice(0, 2);
 const approved = (commit: string, at = 1) => ({ author: REVIEWER_LOGIN, state: "APPROVED", commit, at });
 const APPROVED_AT_BOTH = [approved(FIRST), approved(SECOND, 2)];
 
-type World = Readonly<{ rollup?: unknown[]; log?: string | null; unrequiredRed?: string[] }>;
+type World = Readonly<{ rollup?: unknown[]; log?: string | null; unrequiredRed?: string[]; checksCut?: string }>;
 
 /** The reviewers the early pass and the full sweep start over a `world` of `options`. */
 async function startedOver(options: World) {
@@ -56,15 +56,14 @@ async function rerunsOver(options: World) {
 
 /**
  * The pool over pull request #1 of `REPO`, approved at {@link FIRST}, whose head is {@link SECOND}, with the checks `rollup` (red only for approval by default), the job log `log` (none: it cannot be read), and the checks `unrequiredRed` names, which the
- * branch does not require.
- */
-async function world({ rollup = APPROVAL_RED, log = refusalLog(APPROVAL_REASON), unrequiredRed }: World = {}) {
+ * branch does not require. `checksCut` is why the host could not read its check list whole. */
+async function world({ rollup = APPROVAL_RED, log = refusalLog(APPROVAL_REASON), unrequiredRed, checksCut }: World = {}) {
   await loadReviewerGate();
   const clock = { ms: NOW };
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
   const host = createFakeCodeHost("worker-bot");
   if (log !== null) host.checksAndClaims.logs.set(REFUSAL_JOB, log);
-  const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: [approved(FIRST)], view: { statusCheckRollup: rollup }, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
+  const { url } = host.seedPull(REPO, 1, { head: SECOND, settled: false, trust: "inside", reviews: [approved(FIRST)], view: { statusCheckRollup: rollup, ...(checksCut === undefined ? {} : { checksCut }) }, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
   const reviewer = createFakeReviewer();
   await reviewer.load();
   const pool = fixture.restart({ codeHost: host, reviewer });
@@ -199,10 +198,10 @@ test("A11-549: the reviewer is started with a brief that says its head is red on
   assert.equal("approvalOnlyRed" in (green.reviewer.briefs[0] ?? {}), false);
 });
 
-test("A11-549: a rollup as long as a page of the host's may be cut, so a head whose visible checks are red only for approval is not approval-only", async () => {
-  const filler = Array.from({ length: 98 }, (_, at) => check(`job-${at}`, "SUCCESS"));
-  assert.deepEqual(await startedOver({ rollup: [...REFUSAL_AND_GATE, ...filler] }), [], "100 checks");
-  assert.deepEqual(await startedOver({ rollup: [...REFUSAL_AND_GATE, ...filler.slice(1)] }), [{ pr: `https://github.com/${REPO}/pull/1`, head: SECOND }], "99 checks");
+test("HEY-329: 128 checks in a list read whole are approval-only, and the same list the host could not read whole is not", async () => {
+  const rollup = [...REFUSAL_AND_GATE, ...Array.from({ length: 126 }, (_, at) => check(`job-${at}`, "SUCCESS"))];
+  assert.deepEqual(await startedOver({ rollup }), [{ pr: `https://github.com/${REPO}/pull/1`, head: SECOND }], "a whole list");
+  assert.deepEqual(await startedOver({ rollup, checksCut: "the check list could not be read whole: HTTP 502" }), [], "a cut list");
 });
 
 test("A11-549: no rerun is asked while a run of the workflow is still going at the head, nor when the host cannot tell, and it is asked at the next look once the head is quiet", async () => {

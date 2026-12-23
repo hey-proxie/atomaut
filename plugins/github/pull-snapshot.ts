@@ -13,6 +13,7 @@
 import { SWEEP_MS } from "./call-counter.ts";
 import type { AsyncGh } from "./gh.ts";
 import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "./merge-flow.ts";
+import { laterPageArgs, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 
 /** How long a repository's snapshot is kept, in ms: one sweep. */
 export const SNAPSHOT_TTL_MS = SWEEP_MS;
@@ -60,6 +61,16 @@ const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: 
     ... on PullRequestReview { state commit { oid } }
   } }`;
 
+/** What is asked of each check of a head's rollup, on its first page and on every later one. */
+const CHECK_FIELDS = `
+    __typename
+    ... on CheckRun { name status conclusion startedAt completedAt detailsUrl }
+    ... on StatusContext { context state createdAt targetUrl }
+  `;
+
+/** The page of a head's checks after a cursor, asked by commit (`rollup-pages.ts`). */
+const CHECKS_QUERY = laterPageQuery(CHECK_FIELDS);
+
 /** What is asked of each pull request. THE SHAPE `pull-feedback.ts` has always read, with the pull request's own fields (`number`, `url`, `title`, `headRefName`, `isDraft`, `isCrossRepository`, `author`) and the replies' text beside it. */
 const PULL_SELECTION = `
   number url state title body isDraft isCrossRepository headRefName headRefOid baseRefName updatedAt
@@ -79,11 +90,7 @@ const PULL_SELECTION = `
   comments(last: ${LAST}) { nodes { createdAt lastEditedAt body url ${AUTHOR} } }
   reviewThreads(last: ${LAST}) { nodes { isResolved comments(last: 20) { nodes { createdAt body url path line ${AUTHOR} } } } }
   baseRef { rules(first: 50) { nodes { type parameters { ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } } branchProtectionRule { requiredStatusChecks { context } } }
-  commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes {
-    __typename
-    ... on CheckRun { name status conclusion startedAt completedAt detailsUrl }
-    ... on StatusContext { context state createdAt targetUrl }
-  } } } } } }`;
+  commits(last: 1) { nodes { commit { oid committedDate statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage endCursor } nodes {${CHECK_FIELDS}} } } } } }`;
 
 /** What is asked of the repository itself: whether it is private, and whether its default branch holds the merge bot (`merge-flow.ts`). */
 const REPOSITORY_SELECTION = `isPrivate ${MERGE_BOT_FILE}`;
@@ -103,7 +110,7 @@ const FILES_QUERY = `query($owner: String!, $repo: String!, $number: Int!, $curs
   files(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { path } }
 } } }`;
 
-/** One pull request as GitHub's query answers it (`PULL_SELECTION`), with `isRequired` set on each check of its rollup from the names its base requires. */
+/** One pull request as GitHub's query answers it (`PULL_SELECTION`), with every page of its check list in its rollup, `isRequired` set on each check from the names its base requires, and `rollupCut` saying why when the list could not be read whole. */
 export type PullNode = Record<string, any>;
 
 /** Whether a repository is private and holds the merge bot on its default branch: what decides if its flow is the merge bot (`runsMergeBot`). */
@@ -256,7 +263,8 @@ function readsOf(gh: AsyncGh, now: () => number): Readonly<{ repository(reposito
     if (typeof repository?.isPrivate !== "boolean" || !Array.isArray(list?.nodes)) throw new Error("the open pull requests were not in the answer");
     // A page that cannot be read whole is no page: a node dropped or a missing cursor would make the list look complete while pull requests are missing from it.
     if (!list.nodes.every(isPullNode)) throw new Error("a pull request of the open list could not be read");
-    return { flow: { private: repository.isPrivate, mergeBot: holds(repository.bot) }, nodes: list.nodes.map(markRequired), next: nextCursorOf(list.pageInfo) };
+    const next = nextCursorOf(list.pageInfo);
+    return { flow: { private: repository.isPrivate, mergeBot: holds(repository.bot) }, nodes: await Promise.all(list.nodes.map((node: PullNode) => wholeNode(gh, parsed, node))), next };
   }
 
   return {
@@ -319,7 +327,21 @@ async function readPullNode(gh: AsyncGh, parsed: { owner: string; name: string }
   const repo = answer?.data?.repository;
   const node: unknown = repo?.pullRequest;
   if (!isPullNode(node) || typeof repo.isPrivate !== "boolean") return null;
-  return { node: markRequired(node), flow: { private: repo.isPrivate, mergeBot: holds(repo.bot) } };
+  return { node: await wholeNode(gh, parsed, node), flow: { private: repo.isPrivate, mergeBot: holds(repo.bot) } };
+}
+
+/** `node`, read through `gh` from the repository `parsed`, with its whole check list and `isRequired` marked on it, so a required check of a later page is marked too. */
+async function wholeNode(gh: AsyncGh, parsed: { owner: string; name: string }, node: PullNode): Promise<PullNode> {
+  return markRequired(await withEveryCheck(gh, parsed, node));
+}
+
+/** `node` with the later pages of its head's check list read into it through `gh` from `parsed`. A list that cannot be completed keeps what was read, stays cut and says why in `rollupCut`; it never rejects, so one pull request never blanks its repository. */
+async function withEveryCheck(gh: AsyncGh, parsed: { owner: string; name: string }, node: PullNode): Promise<PullNode> {
+  const commit = node.commits?.nodes?.[0]?.commit;
+  const rollup = commit?.statusCheckRollup;
+  if (rollup?.contexts?.pageInfo?.hasNextPage !== true) return node;
+  const { contexts, cut } = await readRestOfRollup(rollup.contexts, (cursor) => gh(laterPageArgs(CHECKS_QUERY, parsed, { oid: String(commit.oid), cursor })));
+  return { ...node, rollupCut: cut, commits: { nodes: [{ commit: { ...commit, statusCheckRollup: { ...rollup, contexts } } }] } };
 }
 
 /** The cursor of the page after this one, or null when `pageInfo` says none follows. THROWS for a `pageInfo` that does not say, or says another page follows and names no cursor to read it by. */
@@ -344,7 +366,7 @@ function markRequired(node: PullNode): PullNode {
   return node;
 }
 
-/** The checks of the head commit's rollup as the query answers them: the first page of contexts, and whether more follow (the rollup is then not all seen). Absent contexts are an empty page. */
+/** The checks of the head commit's rollup as far as they were read (every page, unless one could not be), and whether more follow (the rollup is then not all seen). Absent contexts are an empty list. */
 export function rollupOf(node: PullNode): Readonly<{ checks: readonly Record<string, any>[]; cut: boolean }> {
   const contexts = node.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
   return { checks: Array.isArray(contexts?.nodes) ? contexts.nodes : [], cut: contexts?.pageInfo?.hasNextPage === true };

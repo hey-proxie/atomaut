@@ -68,6 +68,12 @@ on the pull request starts a review by itself.
 
 If the reviewer's file cannot be used, the board's log says why once, and the board prompts and replaces the reviewer as it does for one that wrote nothing.
 
+## A green pull request has no reviewer
+
+`needs_attention` lists (`unread-pull`) an open pull request of a finished run that the reviewer should be on and is not: its required checks are green, or the board could not read its whole check list, no review is posted at its head, and 30 minutes have passed since its newest check completed. The reason says which it is: the check list could not be read whole (and why), the reviewer's start was refused, the reviewer waits for room on the host, or nothing was recorded.
+
+**What to do:** have your own Claude session call `review(pull: "<address>", confirm: true)`, which reads the checks afresh. For a list that cannot be read whole, nothing starts by itself until it can be. `pr` shows the same judgement in its `review gate:` line.
+
 ## The board's state and its files
 
 The board keeps its state in `board.db`, a SQLite database in `<stateDir>/tickets/`. `queue.json` beside it is a short summary for other programs. Do not edit either by hand. To copy the state, stop the instance and copy `board.db` with `board.db-wal` and `board.db-shm` if they are there.

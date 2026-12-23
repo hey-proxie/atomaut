@@ -349,10 +349,14 @@ test("HEY-5: a board whose pool reviews nothing answers 501, and a repo#n names 
   assert.deepEqual(run.reviewer.started, [run.ref]);
 });
 
+/** A rollup whose required `gate` is still running, as the code host's view carries it. */
+const GATE_RUNNING = { statusCheckRollup: [{ name: "gate", status: "IN_PROGRESS" }, { name: "lint", status: "COMPLETED", conclusion: "SUCCESS" }] };
+
 testEach("HEY-5: a head whose checks have not settled green has nothing started, and the early sweep still starts it once they have", [{ name: "start", restart: false }, { name: "restart", restart: true }], async ({ restart }) => {
   const run = await board();
   run.pull.settled = false;
-  assert.deepEqual(await run.ask({ restart }), [409, { error: `${run.url} at ${HEAD}: its required checks have not settled green, so nothing is started or retired` }]);
+  run.pull.view = GATE_RUNNING;
+  assert.deepEqual(await run.ask({ restart }), [409, { error: `${run.url} at ${HEAD}: its required checks have not settled green (gate is running), so nothing is started or retired` }]);
   assert.deepEqual([run.reviewer.started, run.reviewer.retired], [[], []]);
   run.pull.settled = true;
   await run.pool.startGreenReviewers();
@@ -380,7 +384,8 @@ test("HEY-5: a head that stops being green during the retire is not started, and
   const run = await board();
   await run.ask();
   moveDuringRetire(run, { head: "h2", settled: false });
-  assert.deepEqual(await run.ask({ restart: true }), [409, { error: `review ${run.url} at h2: the old reviewer was retired, and no reviewer was started: its required checks have not settled green` }]);
+  run.pull.view = GATE_RUNNING;
+  assert.deepEqual(await run.ask({ restart: true }), [409, { error: `review ${run.url} at h2: the old reviewer was retired, and no reviewer was started: its required checks have not settled green (gate is running)` }]);
   assert.equal(run.reviewer.started.length, 1);
 });
 

@@ -10,6 +10,8 @@
 //
 // BOTH LIVE UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES THESE TWO PATHS, AND `review`'s, `arm`'s (`pull-arm-route.ts`), `rerun`'s and `rebase`'s (`pull-rerun-route.ts`), TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`): runs never close, review, arm, rerun or rebase a pull request this way.
 import type { ClosedWork, CodeHost } from "../plugins/contracts/code-host.ts";
+import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
+import { reviewGateWords } from "./check-verdict.ts";
 import { firstLine, recordDecision } from "./decision-route.ts";
 import { ANSWER_CHARS } from "./pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
@@ -194,12 +196,29 @@ async function openWorkOf(codeHost: CodeHost, pull: PullRef): Promise<Readonly<{
   return work === null ? refuse(503, `could not list what ${pull.short} holds: nothing was recorded or closed`) : { work };
 }
 
-/** `GET /api/pulls/record?pull=<ref>`: the pull request read in full. */
+/** `GET /api/pulls/record?pull=<ref>`: the pull request read in full, with `reviewGate` for an open one: what `review` would judge its checks as (HEY-329). */
 async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<Answer> {
   const named = await resolved(deps, query.get("pull"));
   if ("error" in named) return refuse(400, named.error);
   const { codeHost } = deps;
   if (codeHost.readPullRecord === undefined) return refuse(400, "this instance's code host cannot read a pull request in full (its plugin does not implement readPullRecord, code host contract 4.4)");
   const record = await codeHost.readPullRecord(named.pull.url);
-  return record === null ? refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`) : [200, record];
+  if (record === null) return refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`);
+  const reviewGate = await reviewGateOf(codeHost, record);
+  return [200, { ...record, ...(reviewGate === null ? {} : { reviewGate }) }];
+}
+
+/** What the reviewer's judgement of the pull request `record`, read through `codeHost`, says, or null when it is not open: the record stands without it. */
+async function reviewGateOf(codeHost: CodeHost, record: PullRecord): Promise<string | null> {
+  return record.state === "open" ? gateAtHead(codeHost, record) : null;
+}
+
+/** {@link reviewGateOf} of the open pull request `record`: null when `codeHost` cannot read its review state, or reads it at another head than the record's. */
+async function gateAtHead(codeHost: CodeHost, record: PullRecord): Promise<string | null> {
+  try {
+    const state = await codeHost.readReviewState(record.url);
+    return state?.head === record.head ? reviewGateWords(state) : null;
+  } catch {
+    return null;
+  }
 }
