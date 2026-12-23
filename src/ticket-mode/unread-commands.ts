@@ -28,7 +28,7 @@ const ASSIGNMENT = /^\w+\+?=/;
 const PHRASE = /\s/;
 const EXPANDED = /[$`]/;
 /** A substitution in a word: what it runs is read on its own, so its spaces make no phrase of the word. */
-export const SUBSTITUTION = /\$\([^)]*\)|`[^`]*`/g;
+const SUBSTITUTION = /\$\([^)]*\)|`[^`]*`/g;
 
 type Seen = Readonly<{ command: ShellCommand; upstream: () => readonly ShellCommand[] }>;
 

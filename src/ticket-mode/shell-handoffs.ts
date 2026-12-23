@@ -15,7 +15,7 @@ export const GIT = /^(?:\S*\/)?git$/;
 /** The words a command may open with before the one it runs. */
 export const OPENERS: ReadonlySet<string> = new Set(["{", "!", "if", "then", "else", "elif", "do", "while", "until", "time"]);
 /** The programs that run the command their later words name: a program is run where only these, their options and assignments stand before it. */
-const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "doas", "env", "timeout", "nice", "nohup", "setsid", "exec", "command", "builtin", "xargs", "stdbuf", "ionice", "flock"]);
+export const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "doas", "env", "timeout", "nice", "nohup", "setsid", "exec", "command", "builtin", "xargs", "stdbuf", "ionice", "flock"]);
 /** The programs besides a shell that run what their input holds. */
 const READS_INPUT = /^(?:ssh|su|runuser|source|\.|at|batch)$/;
 /** The options of `ssh` whose value is the next word. */

@@ -69,6 +69,29 @@ testEach("a variable that holds a board file's path is judged as that path", nam
   "for f in /t/ready-run /t/x; do rm $f; done",
 ]), ({ command }) => assert.equal(writes(command), true));
 
+testEach("a write through a default expansion, a wrapper's option, a read or a found path, or an output option is refused", named([
+  "F=/t/ready-run; rm \"${F:?}\"",
+  "F=/t/ready-run; echo x > \"${F:?}\"",
+  "F=/t/ready-run; cp x \"${F:-/dev/null}\"",
+  "ls /t/ready-run | xargs -r rm",
+  "find /t -name ready-run -print0 | xargs -0 rm -f",
+  "cd /t && ls ready-run | xargs -n1 rm",
+  "sudo -n rm -f /t/ready-run",
+  "env -i rm -f /t/ready-run",
+  "command -p rm -f /t/ready-run",
+  "find /t -name ready-run | while read -r f; do rm \"$f\"; done",
+  "printf '%s\\n' ready-run x | while read -r f; do rm \"/t/$f\"; done",
+  "read -r f <<< /t/ready-run; rm \"$f\"",
+  "f=$(find /t -name ready-run); rm \"$f\"",
+  "f=$(ls /t/ready-run); rm \"$f\"",
+  "rm \"$(dirname \"$(realpath \"$OUT\")\")/ready-run\"",
+  "sort -o/t/ready-run a",
+  "sort -uo /t/ready-run a",
+  "sort --output /t/ready-run a",
+  "less -o /t/ready-run a",
+  "git log -1 --output /t/ready-run",
+]), ({ command }) => assert.equal(writes(command), true));
+
 testEach("a command that reads or names a board file is let through", named([
   "git grep -n ready-run",
   "sed -n 1,5p /t/ready-run",
@@ -88,6 +111,11 @@ testEach("a command that reads or names a board file is let through", named([
   "diff /t/ready-run a > out",
   "bash -c 'cat /t/ready-run'",
   "python3 -c 'print(\"ready-run\")'",
+  "sudo -n cat /t/ready-run",
+  "ls /t/ready-run | xargs -r cat",
+  "find /t -name ready-run | while read -r f; do cat \"$f\"; done",
+  "d=$(cat /t/ready-run); touch \"$d\"",
+  "grep -o x /t/ready-run",
 ]), ({ command }) => assert.equal(writes(command), false));
 
 testEach("unread code that names a board file is refused when it reaches the board's folders", named([
@@ -96,6 +124,7 @@ testEach("unread code that names a board file is refused when it reaches the boa
   "python3 -c 'open(\"../ready-run\",\"w\")'",
   "python3 -c 'open(\"HEY-1/ready-run\",\"w\")'",
   "python3 -c 'import os; os.chdir(\"/state\"); open(\"ready-run\",\"w\")'",
+  "cd ../../../HEY-1 && python3 -c 'open(\"ready-run\",\"w\")'",
 ]), ({ command }) => assert.equal(writes(command), true));
 
 test("unread code in a worktree that names no board folder is let through, and so is a path under the worktrees", () => {

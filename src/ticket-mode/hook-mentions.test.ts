@@ -286,7 +286,7 @@ test("HEY-332: unread code that reaches the board's folders is refused", () => {
 
 test("HEY-332: the board's folder named with ~ or $HOME is told as the absolute one", () => {
   const ticket = join(homedir(), "hey-332-no-such-state", "tickets", "HEY-1");
-  for (const home of ["~", "$HOME", "${HOME}", homedir()]) {
+  for (const home of ["~", "$HOME", "${HOME}", homedir(), "\" + os.environ[\"HOME\"] + \""]) {
     const command = `python3 -c '${pythonWrite(`${home}/hey-332-no-such-state/tickets/HEY-2/ready-run`)}'`;
     assert.equal(toolVerdict("Bash", { command }, { ticketDir: ticket }).code, 2, command);
   }

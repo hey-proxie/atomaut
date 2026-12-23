@@ -15,9 +15,9 @@ import { homedir } from "node:os";
 import { basename, resolve, sep } from "node:path";
 import { escapeRegExp } from "../lib/escape-regexp.ts";
 import { followCommands } from "./git-commands.ts";
-import { baseName, handedScripts, programAt } from "./shell-handoffs.ts";
+import { baseName, handedScripts, programAt, WRAPPERS } from "./shell-handoffs.ts";
 import type { ShellCommand } from "./shell-syntax.ts";
-import { KNOWN_READERS, SUBSTITUTION, writtenBy } from "./unread-commands.ts";
+import { KNOWN_READERS, writtenBy } from "./unread-commands.ts";
 
 /** Where the run is: its ticket folder, and the directory its command runs in. */
 export type RunPlace = Readonly<{ ticketDir?: string; cwd?: string }>;
@@ -32,7 +32,14 @@ const FIND_ACTS = /^-(?:delete|exec|execdir|ok|okdir|fprint|fprintf|fprint0|fls)
 /** The builtins that only give a variable its value. */
 const ASSIGNERS: ReadonlySet<string> = new Set(["export", "declare", "local", "readonly", "typeset", "for"]);
 const ASSIGNMENT = /^(\w+)\+?=([\s\S]*)$/;
-const VARIABLE = /\$\{(\w+)\}|\$(\w+)/g;
+/** `$F`, `${F}`, and `${F:?}` or `${F:-x}`, which give the value of a variable that has one. */
+const VARIABLE = /\$\{(\w+)(?::?[-?=][^}]*)?\}|\$(\w+)/g;
+/** A substitution whose output is the paths its words name. */
+const GIVES_PATHS = /^(?:\$\(|`)\s*(?:find|ls|realpath|readlink|echo|printf)\b/;
+/** A substitution with none inside it. */
+const INNERMOST_SUBSTITUTION = /\$\([^()]*\)|`[^`]*`/g;
+/** The programs whose `-o` names the file they write. */
+const SHORT_OUTPUT: Readonly<Record<string, RegExp>> = { sort: /^-[a-zA-Z]*?o(.*)$/, less: /^-[oO](.*)$/ };
 const IN_PLACE = /^(?:-[a-zA-Z]*i|--in-place)/;
 /** A word that is one path, not text that holds one: no space, quote or parenthesis, or a whole absolute path with spaces. */
 const PLAIN_PATH = /^(?:[^\s"'();]*|[~/$][^"'();\n]*)$/;
@@ -72,10 +79,16 @@ function namesOf(files: readonly string[]): Names {
   const named = new RegExp(`\\b(?:${files.map(escapeRegExp).join("|")})\\b`);
   const isPath = (word: string): boolean => {
     const path = word.replace(/^[\w-]*=/, "").replace(/\/+$/, "");
-    if (!PLAIN_PATH.test(path.replace(SUBSTITUTION, ""))) return false;
+    if (!PLAIN_PATH.test(withoutSubstitutions(path))) return false;
     return GLOB.test(path) ? named.test(baseName(path)) : files.includes(baseName(path));
   };
   return { isPath, named };
+}
+
+/** `text` with every substitution gone, those inside another first. */
+function withoutSubstitutions(text: string): string {
+  const inner = text.replace(INNERMOST_SUBSTITUTION, "");
+  return inner === text ? text : withoutSubstitutions(inner);
 }
 
 /** What the program of `seen` is given, after noting in `variables` those the command sets to one of the board's `names`. */
@@ -83,8 +96,33 @@ function givenTo(seen: Seen, { names, variables }: Judged): Given {
   const { words } = seen.command;
   const at = programAt(words);
   const filled = words.map((word) => fill(word, variables));
-  assignmentsIn(filled, at).filter(([, value]) => names.isPath(value)).forEach(([name, value]) => variables.set(name, value));
-  return { program: at < 0 ? "" : baseName(words[at]), words: filled, seen };
+  const program = programNamed(words, at);
+  const assigned = program === "read" ? readFrom(seen, filled) : assignmentsIn(filled, at);
+  assigned.forEach(([name, value]) => holdPath({ name, value }, { names, variables }));
+  return { program, words: filled, seen };
+}
+
+/** The program `words` run, found at `at`. A wrapper's option may be taken to have the program as its value (`xargs -r rm`), so after any wrapper but `flock` it is the first word that is no option, number, assignment or `{}`. */
+function programNamed(words: readonly string[], at: number): string {
+  const wrapper = words.findIndex((word) => WRAPPERS.has(baseName(word)));
+  if (wrapper < 0 || isFoundRight(words, { wrapper, at })) return at < 0 ? "" : baseName(words[at]);
+  return baseName(words.slice(wrapper + 1).find((word) => !/^-|^\d|=|^\{\}$/.test(word) && !WRAPPERS.has(baseName(word))) ?? "");
+}
+
+/** Whether the program `words` run is surely at `at`: before the `wrapper`, or after a `flock`, whose argument is its own. */
+const isFoundRight = (words: readonly string[], { wrapper, at }: Readonly<{ wrapper: number; at: number }>): boolean => at >= 0 && (at < wrapper || baseName(words[wrapper]) === "flock");
+
+/** Note in `variables` that `name` holds a board file's path, when its `value` is one of the `names` or a substitution that gives one. */
+function holdPath({ name, value }: Readonly<{ name: string; value: string }>, { names, variables }: Pick<Judged, "names" | "variables">): void {
+  if (names.isPath(value)) variables.set(name, value);
+  else if (GIVES_PATHS.test(value)) names.named.exec(value)?.forEach((file) => variables.set(name, file));
+}
+
+/** Each variable a `read` of `words` sets, to each word `seen` is fed by a pipe or a here-string. */
+function readFrom(seen: Seen, words: readonly string[]): (readonly [string, string])[] {
+  const variables = words.slice(words.findIndex((word) => baseName(word) === "read") + 1).filter((word) => /^\w+$/.test(word));
+  const fed = [...seen.command.hereStrings, ...seen.upstream().flatMap((before) => before.words)];
+  return variables.flatMap((name) => fed.map((value) => [name, value] as const));
 }
 
 const fill = (word: string, variables: ReadonlyMap<string, string>): string => word.replace(VARIABLE, (written, braced: string, bare: string) => variables.get(braced ?? bare) ?? written);
@@ -118,7 +156,7 @@ function writesByPath(given: Given, { names, variables }: Judged): boolean {
 
 function writesByProgram(given: Given, names: Names): boolean {
   const { program, words } = given;
-  if (lockFile(words).some(names.isPath)) return true;
+  if ([...lockFile(words), ...optionOutputs(program, words)].some(names.isPath)) return true;
   if (program === "sed") return sedWrites(words, names);
   if (program === "uniq") return uniqOutput(words).some(names.isPath);
   return mayAct(given) && pathsGiven(given).some(names.isPath);
@@ -128,6 +166,17 @@ function writesByProgram(given: Given, names: Names): boolean {
 function lockFile(words: readonly string[]): readonly string[] {
   const at = words.findIndex((word) => baseName(word) === "flock");
   return at < 0 ? [] : words.slice(at + 1).filter((word) => !word.startsWith("-")).slice(0, 1);
+}
+
+/** The files an option of `words` gives `program` to write, where it is not joined by `=`. */
+function optionOutputs(program: string, words: readonly string[]): readonly string[] {
+  const long = words.filter((_, at) => words[at - 1] === "--output");
+  if (!Object.hasOwn(SHORT_OUTPUT, program)) return long;
+  const short = words.flatMap((word, at) => {
+    const found = SHORT_OUTPUT[program].exec(word);
+    return found === null ? [] : [found[1] || (words[at + 1] ?? "")];
+  });
+  return [...long, ...short];
 }
 
 /** `sed` writes the files its `words` edit in place, told by `isPath`, and the one a `w` of its script has `named`. */
@@ -159,7 +208,7 @@ function isGivenCode(given: Given, { names, scripts }: Judged): boolean {
 function reachesBoardFolders(command: string, { named }: Names, { ticketDir, cwd }: RunPlace): boolean {
   if (ticketDir === undefined) return true;
   const state = stateFolderOf(ticketDir);
-  const goesUp = new RegExp(`\\.\\./[^\\s'"]*${named.source}`);
+  const goesUp = new RegExp(`\\.\\./[^\\s'"]*${named.source}|\\bcd\\s+["']?\\.\\./\\.\\.`);
   const inTicket = new RegExp(`(?<![\\w.-])${escapeRegExp(basename(ticketDir))}/${named.source}`);
   return namesStatePath(command, state) || goesUp.test(command) || inTicket.test(command) || (cwd !== undefined && isBoardFolder(cwd, state));
 }
@@ -172,12 +221,11 @@ function stateFolderOf(ticketDir: string): string {
   return at < 0 ? full : parts.slice(0, at).join(sep);
 }
 
-/** Whether `command` names the `state` folder or a path in it, but not one in the runs' worktrees. */
+/** Whether `command` names the `state` folder or a path in it, but not one in the runs' worktrees. A folder under the home is told by its path from there, however the home is written. */
 function namesStatePath(command: string, state: string): boolean {
   const home = homedir();
-  const under = state.startsWith(`${home}${sep}`) ? state.slice(home.length) : null;
-  const spellings = under === null ? [state] : [state, `~${under}`, `$HOME${under}`, `\${HOME}${under}`];
-  return new RegExp(`(?:${spellings.map(escapeRegExp).join("|")})(?![\\w.-])(?!/tickets/worktrees(?![\\w.-]))`).test(command);
+  const told = state.startsWith(`${home}${sep}`) ? state.slice(home.length + 1) : state;
+  return new RegExp(`${escapeRegExp(told)}(?![\\w.-])(?!/tickets/worktrees(?![\\w.-]))`).test(command);
 }
 
 /** Whether `cwd` is in the `state` folder, outside the worktrees. */
