@@ -173,3 +173,9 @@ test("HEY-291: a worker starts on the cores an elastic lease has on loan, and st
   const lent = { ...fixed, elastic: { startedJobs: 2, perJobBytes: GB } };
   assert.ok("start" in admit(WORKER, view({ sample, ledger: [lent] }), BUSY));
 });
+
+test("HEY-284: a writer, check, publish or deciding run may use the reserve, and a worker may not", () => {
+  const onlyReserve = view({ sample: hostSample({ availableBytes: 2 * GB + FLOOR }) });
+  for (const role of ["writer", "verifier", "publish", "decide"]) assert.deepEqual(admit({ role, keys: [] }, onlyReserve, BUSY), { start: true, claim: { memoryBytes: 1.5 * GB, tokens: 1 } }, role);
+  for (const role of ["worker", "round"]) assert.match(waitOf(admit({ role, keys: [] }, onlyReserve, BUSY)), /^waits for memory: .*, 0\.0 GB free/, role);
+});

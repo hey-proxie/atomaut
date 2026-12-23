@@ -44,7 +44,7 @@ export const claudeLoginSettled = (ctx: PoolContext): Promise<void> => ctx.claud
  * The starts `due` for the pool `ctx`, decided again after the login is read: the login is read when it has not been for {@link LOGIN_CHECK_EVERY_MS}, waited for within `ctx.readMs`, and a read that says it expired raises
  * the hold, so nothing starts into it. Nothing is read when no start is due, or without `deps.claudeLoginReads`. Never throws.
  */
-export async function startsAfterLoginCheck(ctx: PoolContext, due: () => Entry[]): Promise<Entry[]> {
+export async function startsAfterLoginCheck<Start>(ctx: PoolContext, due: () => Start[]): Promise<Start[]> {
   if (due().length === 0 || ctx.deps.claudeLoginReads === undefined) return due();
   await waitForRead(ctx, startRead(ctx) ?? ctx.claudeLogin.pending);
   return due();

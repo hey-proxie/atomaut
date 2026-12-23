@@ -16,6 +16,7 @@ import { ciViewOf } from "./ci-spend/view.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "./after-merge/route.ts";
 import { idleFillQueueView } from "./idle-fill/figures.ts";
 import { startPlaces } from "./start-order/start-place.ts";
+import { shortRunTurns } from "./short-run-turn/turn.ts";
 import type { StartPlace } from "./board-view/view-types-and-filters.ts";
 import type { TicketCheck } from "./board-view.ts";
 import type { Ticket } from "./source.ts";
@@ -78,7 +79,10 @@ const ciOf = (board: ViewBoard, queue: Queue, entry: Entry): CiView | undefined 
 /** What `/api/queue` answers, and every route that changes the queue. The UI's client names this type, so a field renamed here fails its `tsc`. */
 export type QueueView = ReturnType<typeof queueView>;
 
-/** The queue as the pages read it: the stored queue with each run as the list sends it, and why runs are held (`tickets.preflight`), or null while none is. The page's one picture of what the board is doing. */
+/**
+ * The queue as the pages read it: the stored queue with each run as the list sends it, and why runs are held (`tickets.preflight`), or null while none is. The page's one picture of what the board is doing. `shortRuns` are the queued
+ * short runs in the order they are offered a slot (HEY-284), worked out here and never stored; a due deciding round is sent no `startPlace`, since it goes before the ticket runs.
+ */
 export function queueView(board: ViewBoard) {
   // `pulls`: the review state of each open pull request the pool has read, by url, as the board words it (A11-119). `claimWarning`: the one line for review claims GitHub refuses, or null (A11-172). `hostAlerts`: what is wrong with the host itself, each with when it began (A11-279). `writers`: each run as the page
   // is sent it, without a Grill run's ticket text (A11-134). `ci`: what each run's and its ticket's pushes cost in CI, read from the workflow runs the board holds, which are not sent (A11-261). The tally of interventions is not sent either: `/api/interventions` answers it (A11-257). The runs' logs are not sent but for the events that
@@ -86,12 +90,15 @@ export function queueView(board: ViewBoard) {
   const stored = board.store.get();
   const queue = withoutKeys(stored, "ciSpend", "ciBudget", "interventions", "runLog");
   const pulls = board.pool.pullReviews?.() ?? {};
-  const places = startPlaces(stored, (board.now ?? Date.now)());
-  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
+  const now = (board.now ?? Date.now)();
+  const places = startPlaces(stored, now);
+  const shortRuns = shortRunTurns(stored, now);
+  const dueRounds = new Set(shortRuns.filter(({ kind, due }) => kind === "decide" && due).map(({ id }) => id));
+  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(dueRounds.has(entry.ticket.key) ? undefined : places.get(entry.ticket.key)) }));
   // `update`: the version this instance runs and the breaking update that drains, if one does (A11-169), so the page words the banner and each run's line from one reading. `afterMergeChecks`: the open checks, oldest first (A11-277).
   // `publishWhen`: when a run can be published here (`tickets.providers.publish.when`), so the page ticks the runs `queuePublish` accepts. `live`: every live run by the rule `update` counts them by, writer runs of
   // every mode and the publish run among them, which `atomaut mcp`'s `restart_board` refuses to restart under (A11-504).
-  return { ...queue, entries, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
+  return { ...queue, entries, shortRuns, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
     ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
 }
 

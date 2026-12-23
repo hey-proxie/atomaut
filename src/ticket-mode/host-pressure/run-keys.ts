@@ -35,10 +35,13 @@ export function ticketRunKeys(role: string, entry: KeyedEntry, clones: readonly 
   return labels.length === 0 ? [`run:${role}:${of}`] : labels.map((label) => `run:${role}:${of}/${label}`);
 }
 
+/** Whether the run of `entry` is the deciding agent's round of a stand-off (HEY-284): short work, unlike a worker's round. PURE. */
+export const isDecidingRound = (entry: Entry): boolean => entry.talk !== true && entry.review !== undefined && entry.standoff?.stage === "planner";
+
 /** The role the board starts the run of `entry` as, on a board that `plans` or not. PURE. */
 export function roleOf(entry: Entry, { plans }: Pick<KeySource, "plans">): string {
   if (entry.talk === true) return "talk";
-  if (entry.review !== undefined) return "round";
+  if (entry.review !== undefined) return isDecidingRound(entry) ? "decide" : "round";
   return entry.plan !== undefined && plans ? "plan" : "worker";
 }
 

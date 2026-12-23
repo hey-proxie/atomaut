@@ -115,7 +115,7 @@ function stoppedDuringPass(stopAt: "choosing" | "opening") {
   const made = poolFixture({ keys: ["NBF-1"], source, now: () => 100, tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } });
   // NBF-1's blockers and paths are read already, so it starts in the first pass, before the new-ticket run.
   made.store.set(recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", []]]), 100), new Map([["NBF-1", []]])));
-  made.store.set(queueWriter(made.store.get(), { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" } }, 0));
+  made.store.set(queueWriter(made.store.get(), { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" }, agent: "mcp" }, 0));
   const pool = made.restart({ load: () => { if (stopAt === "choosing") stop(); return { load: 1, cores: 14 }; } });
   stop = () => pool.endStarts();
   return { ...made, pool, writer: () => writerOf(made.store.get(), "w1")?.phase };

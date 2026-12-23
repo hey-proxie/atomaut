@@ -25,6 +25,9 @@ import { MAX_WRITER_RUNS, type WriterRun } from "./queue/queue-entries-and-outco
 import { isTicketWriter } from "./queue/writer-modes.ts";
 import { PLACES_KEPT_FOR_PEOPLE } from "./dependency-updates/request.ts";
 
+/** Who asked, on a new-ticket request the board makes itself: it waits its turn as an agent's does, and is not taken for a person's (HEY-284). */
+const BOARD_ASKS = "board";
+
 /** The brief of a check run, read from the checks as they stand when it starts. THROWS when the checks it is for are gone or already settled, which fails the run with that reason. */
 export function checkRunBrief(ctx: PoolContext, run: WriterRun, dir: string): string {
   const file = loadChecks(afterMergeChecksPath(ctx.settings.stateDir));
@@ -287,7 +290,7 @@ export function fileFollowUps(ctx: PoolContext, said: Set<string>): void {
     }
     const id = freshId(ctx, "f");
     try {
-      update(ctx, (queue) => queueWriter(queue, { id, request: followUpText(check), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort }, now()));
+      update(ctx, (queue) => queueWriter(queue, { id, request: followUpText(check), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS }, now()));
     } catch (err) {
       sayOnce(said, `${check.id}:queue`, `${check.key}: the follow-up of ${check.id} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
       said.add(`${check.id}:queue`);
@@ -320,7 +323,7 @@ export function fileCapabilityRequests(ctx: PoolContext, said: Set<string>): voi
     }
     const id = freshId(ctx, "f");
     try {
-      update(ctx, (queue) => queueWriter(queue, { id, request: capabilityRequest(capability, checks), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort }, now()));
+      update(ctx, (queue) => queueWriter(queue, { id, request: capabilityRequest(capability, checks), mode: "quick", placement: "auto", form: {}, model: settings.writer!.model, effort: settings.writer!.effort, agent: BOARD_ASKS }, now()));
     } catch (err) {
       sayOnce(said, `${capability}:queue`, `the ticket for the missing ${capability} could not be queued, and is tried again at the next refresh: ${messageOf(err)}`);
       said.add(`${capability}:queue`);

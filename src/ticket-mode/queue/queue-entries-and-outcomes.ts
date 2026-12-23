@@ -708,7 +708,10 @@ export type WriterRun = Readonly<{
   retried?: true;
   /** A person's session asked this failed request again without it counting against the daily cap (HEY-285): a request asked for this way gets no second one. */
   capFree?: true;
-  /** Who asked, when an agent did (HEY-161): `mcp` for the `write_tickets` tool, a ticket's key for a run's `writer-request.json`. Such a request counts against `tickets.filing.dailyCap` and is held while the tracker is full. Absent on a person's request, which is never capped. */
+  /**
+   * Who asked, when no person did (HEY-161): `mcp` for the `write_tickets` tool, a ticket's key for a run's `writer-request.json`, `board` for a request the board makes itself (HEY-284). An agent's request counts against
+   * `tickets.filing.dailyCap` and is held while the tracker is full, which its own route decides before it is queued. Absent on a person's request, which is never capped and takes the next free slot at once.
+   */
   agent?: string;
 }>;
 

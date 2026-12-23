@@ -269,11 +269,6 @@ const withoutWorkspace = ({ workspace: _closed, pane: _gone, ...publish }: Publi
 const lastTerminalOf = ({ workspace, pane }: Readonly<{ workspace?: string; pane?: string }>): Readonly<{ lastTerminal?: { workspace: string; pane: string } }> =>
   workspace === undefined || pane === undefined ? {} : { lastTerminal: { workspace, pane } };
 
-/** Whether the queued publish run starts now: it has a slot of its own free. It does not wait on Pause, because a person just asked for it. */
-export function publishStarts(queue: Queue): boolean {
-  return queue.publish?.phase === "queued" && slotsHeld(queue) < queue.max;
-}
-
 /** The queue, paused: nothing starts until it is resumed. */
 export function pauseQueue(queue: Queue): Queue {
   return { ...queue, paused: true };

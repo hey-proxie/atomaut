@@ -2,7 +2,7 @@
 // module: starting a run -- its workspace and agent, the start dialogs it may answer, and the fill of the free slots
 
 import { stepPausedLine } from "./board-view/step-stack.ts";
-import { type Entry, leaveBatch, type Queue, recordMove, replace, SETTLED } from "./queue/queue-entries-and-outcomes.ts";
+import { type Entry, leaveBatch, type Queue, recordMove, replace, SETTLED, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { fallbackLeft, withFallback } from "./fallback-once.ts";
 import { isCapPlanner } from "./queue/queue-cap.ts";
 import type { TicketWriterMode } from "./queue/writer-modes.ts";
@@ -23,7 +23,7 @@ import { hostname } from "node:os";
 import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "./pool-herdr.ts";
 import { defaultServiceDeps } from "../install/service.ts";
-import { finish, markPublishRunning, markPublishStarting, markRunning, markStarting, planDone, publishFailed, publishStarts, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordStackBase, slotsHeld } from "./queue/queue-transitions.ts";
+import { finish, markPublishRunning, markPublishStarting, markRunning, markStarting, planDone, publishFailed, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordStackBase, slotsHeld } from "./queue/queue-transitions.ts";
 import { READ_RETRY_MS, retryTime, SAID_ONCE, startReadHold } from "./queue/start-reads.ts";
 import { type Blocker, type Ticket, type TicketSource } from "./source.ts";
 import { repoOfProject } from "./project-repo.ts";
@@ -46,7 +46,8 @@ import { stepPathsOf } from "./plan-step-sections.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { talk, talkFailed } from "./queue/talk.ts";
 import { retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
-import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextStarts, recordWriterPin, writerFailed, writerOf, writerToStart } from "./queue.ts";
+import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextStarts, recordWriterPin, writerFailed, writerOf } from "./queue.ts";
+import { type DueShortRuns, startDueShortRuns, type Starters, startWaitingRun, withStarting } from "./short-run-turn/start.ts";
 import { toolPinOf } from "./pool-pin.ts";
 import { recordPublishPin, recordToolPin } from "./queue/queue-pins.ts";
 import { isDraining } from "./pool-drain.ts";
@@ -61,12 +62,14 @@ import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { capPane } from "./run-scope/cap-pane.ts";
-import { fitGate, recordFitWaits, type Wait, waitKept, forgetBoardWaits, boardRunLabel } from "./host-pressure/pool-fit.ts";
-import { PUBLISH_KEYS, roleRunKeys, writerRole } from "./host-pressure/run-keys.ts";
+import { fitGate, recordFitWaits, type Wait } from "./host-pressure/pool-fit.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+
+/** How the short runs open (HEY-284). Each is a function of this module, declared below. */
+const STARTERS: Starters = { publish: (ctx) => startPublish(ctx), writer: (ctx, run) => startWriter(ctx, run), preflight: (ctx) => preflightHold(ctx) };
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */
 const START_TIMEOUT_MS = 90_000;
@@ -310,10 +313,11 @@ const PREFLIGHT_FAILING = "a command of tickets.preflight fails, so no run start
 const WHY_LISTED = 8;
 
 /**
- * Start what there is room for, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
+ * Start what there is room for in the pool `ctx`, from what the board knows now (A11-364). It awaits no read of the tracker, the code host or a remote: those are made beside the pass (`pool-start-reads.ts`), and what they last recorded
  * is what a start is decided on. A run whose blockers or plan have never been read, or whose blockers are too old to start on, is held with the reason on the board and takes no slot; every other run starts. Each start is
  * recorded before it begins, so a second tick cannot start it again. A pass that starts nothing says why, once for each reason (A11-359), and keeps the runs it held and why for `/api/health` (A11-363's fill figures).
  * A run that does not fit the host is passed over with why on its card (HEY-143, `host-pressure/pool-fit.ts`), and every pass asks again; the publish run and a new-ticket run are asked too.
+ * A SHORT RUN THAT IS DUE TAKES ITS SLOT BEFORE THE TICKET RUNS CHOOSE (HEY-284, `short-run-turn/turn.ts`): the publish, new-ticket and check runs and a stand-off's deciding round. A new-ticket or check run that is not due starts after them.
  */
 export async function fill(ctx: PoolContext): Promise<void> {
   const { batches, deps, store } = ctx;
@@ -343,46 +347,54 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
-  await startChosenRuns({ ctx, load, cores, at });
-  await startBoardRuns(ctx, at);
+  const short = await startDueShortRuns(ctx, at, STARTERS);
+  await allStarted([...short.opening, startChosenRuns({ ctx, load, cores, at, short })]);
+  await startWaitingRun(ctx, at, STARTERS);
   noteFillCompleted(ctx);
 }
 
-async function startChosenRuns({ ctx, load, cores, at }: Readonly<{ ctx: PoolContext; load: number; cores: number; at: number }>): Promise<void> {
+/**
+ * Open the ticket runs of a pass of `ctx` at `at`, under a `load` on so many `cores`, the due deciding rounds of `short` first. A preflight that failed for one of those held a start, although none is chosen.
+ */
+async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: PoolContext; load: number; cores: number; at: number; short: DueShortRuns }>): Promise<void> {
   const { store } = ctx;
-  let unfit: ReadonlyMap<string, Wait> = new Map();
-  const starts = await startsAfterLoginCheck(ctx, () => { const gate = fitGate(ctx); unfit = gate.waiting; return nextStarts(store.get(), load, cores, at, gate.fits); });
+  const { preflight } = short;
+  const { starts, unfit } = await chooseRuns({ ctx, load, cores, at, short });
   recordFitWaits(ctx, unfit);
+  const none = starts.length === 0 && !preflight;
   // A pass that starts nothing because the board holds on purpose says so in `holding` (A11-472): the figures then read nothing startable, as this pass decided, and not what a fresh load sample between passes would.
   // A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that
   // lasts keeps when it began (A11-473).
-  noteFillHolding(ctx, starts.length === 0 ? fitHold(unfit) ?? deliberateHold(store.get(), load, cores, at) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
+  noteFillHolding(ctx, none ? fitHold(unfit) ?? deliberateHold(store.get(), load, cores, at) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
   // A host's own condition for starting work (`tickets.preflight`): while one fails, no ticket run starts and every queued one stays Queued, with the reason on the board.
   // Publishing and the new-ticket writer need none of it, so they go on.
-  const held = starts.length === 0 || ctx.settings.preflight.length === 0 ? null : await preflightHold(ctx);
-  if (starts.length > 0) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
-  saidWhyIdle(ctx, starts.length === 0 ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
-  // Each start below follows a wait (the preflight, the runs opening, the publish run), so each asks again whether the instance is stopping, and a stop that came during one starts nothing after it (A11-504).
+  const held = preflight !== undefined ? preflight : await preflightOfStarts(ctx, starts);
+  if (!none) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
+  saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
+  // Each start below follows a wait (the preflight, the runs opening), so each asks again whether the instance is stopping, and a stop that came during one starts nothing after it (A11-504).
   if (held === null && !ctx.fillState.isStopping()) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
 }
+
+/** The ticket runs a pass of `ctx` starts at `at`, under a `load` on so many `cores`: the due deciding rounds of `short`, then those chosen beside what the due short runs took; and why each run that does not fit the host does not. */
+async function chooseRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: PoolContext; load: number; cores: number; at: number; short: DueShortRuns }>): Promise<{ starts: Entry[]; unfit: ReadonlyMap<string, Wait> }> {
+  let unfit = short.unfit;
+  const chosen = await startsAfterLoginCheck(ctx, () => {
+    const gate = fitGate(ctx);
+    const next = nextStarts(withStarting(ctx.store.get(), short.deciders), load, cores, at, gate.fits);
+    unfit = new Map([...short.unfit, ...gate.waiting]);
+    return next;
+  });
+  return { starts: [...short.deciders, ...chosen], unfit };
+}
+
+/** Why the preflight holds the `starts` of a pass of `ctx`: null with none to start, or none declared. */
+const preflightOfStarts = async (ctx: PoolContext, starts: readonly Entry[]): Promise<string | null> => (starts.length === 0 || ctx.settings.preflight.length === 0 ? null : preflightHold(ctx));
 
 /** Why a pass starts no run when each one it would have started is `unfit` for the host (HEY-143), or null when none is. The figures are left out, so a wait that lasts is said once. PURE. */
 function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
   if (unfit.size === 0) return null;
   const named = [...unfit].slice(0, WHY_LISTED).map(([key, { brief }]) => `${key} (${brief})`);
   return `${unfit.size} queued that the host cannot take now: ${named.join("; ")}${unfit.size > WHY_LISTED ? `; and ${unfit.size - WHY_LISTED} more` : ""}`;
-}
-
-/** Start the publish run and the next new-ticket run of `ctx`, each when it is queued, fits the host (HEY-143) and leaves an urgent run the slot its planner held (HEY-276); a new-ticket run is picked as at `at`. */
-async function startBoardRuns(ctx: PoolContext, at: number): Promise<void> {
-  const { store } = ctx;
-  forgetBoardWaits(ctx);
-  const mayStart = (): boolean => !ctx.fillState.isStopping() && slotsHeld(store.get()) + keptSlots(store.get(), at) < store.get().max;
-  if (mayStart() && publishStarts(store.get()) && waitKept(ctx, boardRunLabel("publish"), { role: "publish", keys: PUBLISH_KEYS }) === null) await startPublish(ctx);
-  const writer = mayStart() ? writerToStart(store.get(), at) : undefined;
-  if (writer === undefined) return;
-  const role = writerRole(writer);
-  if (waitKept(ctx, boardRunLabel(role, writer.id), { role, keys: roleRunKeys(role) }) === null) await startWriter(ctx);
 }
 
 /**
@@ -992,16 +1004,14 @@ async function planReached(ctx: PoolContext, queued: Ticket): Promise<boolean> {
 }
 
 /**
- * Start the first queued new-ticket run: its brief (with its mode), its mark, which lets the run read the tracker and file the one ticket it creates (A11-135), and its settings, then its agent,
+ * Start the queued new-ticket or check run `queued`: its brief (with its mode), its mark, which lets the run read the tracker and file the one ticket it creates (A11-135), and its settings, then its agent,
  * on the model and effort it was queued with (the writer's, when it has none of its own: a run queued before the choice was stamped). A run stopped
  * while it starts is closed, as a ticket run stopped while it starts is. A start that fails ends the run failed, saying why, and is queued again once (A11-494) when it was still starting: a run a person stopped or a
  * drain ended meanwhile has had its last word, and one whose agent is already open must not get a second.
  */
-async function startWriter(ctx: PoolContext): Promise<void> {
+async function startWriter(ctx: PoolContext, queued: WriterRun): Promise<void> {
   const { now, settings, store } = ctx;
-  const queued = writerToStart(store.get(), now());
   const writer = settings.writer;
-  if (queued === undefined) return;
   update(ctx, (queue) => recordWriterPin(markWriterStarting(queue, queued.id, now()), queued.id, toolPinOf(ctx)));
   try {
     const checkRun = isCheckRun(queued.mode);
@@ -1020,7 +1030,7 @@ async function startWriter(ctx: PoolContext): Promise<void> {
   }
 }
 
-async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: { queued: NonNullable<ReturnType<typeof writerToStart>>; writer: PoolContext["settings"]["writer"]; checkRun: boolean }): Promise<{ place: ReturnType<typeof writerPlace>; tail: string[] }> {
+async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: { queued: WriterRun; writer: PoolContext["settings"]["writer"]; checkRun: boolean }): Promise<{ place: ReturnType<typeof writerPlace>; tail: string[] }> {
   const model = checkRun ? VERIFIER_MODEL : queued.model ?? writer!.model; const effort = checkRun ? VERIFIER_EFFORT : queued.effort ?? writer!.effort;
   const place = writerPlace(ctx, queued);
   const writing = checkRun ? null : trackerWritingOf(ctx.settings.providers);
