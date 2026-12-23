@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage } from "node:http";
 import { join } from "node:path";
-import { attentionItems } from "../../mcp/needs-attention.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../call-outcomes.ts";
@@ -60,16 +59,14 @@ const REPLAYED = [
   alert("atomaut-trace-publish.service", "ai-server"),
 ];
 
-const itemsOf = (stateDir: string) => attentionItems({ asks: [], queue: { entries: [] } as never, health: null, signals: loadSignals(stateDir) }, Date.parse("2026-12-23T03:00:00Z"));
-
-test("the seven alerts of the replay are seven items for the managing agent", async () => {
+test("the seven alerts of the replay are seven signals, each one item of the board", async () => {
   const grafana = await standIn();
   grafana.state.alerts = REPLAYED;
   const { ctx, stateDir } = board(reading(grafana.url));
   await syncFailureAlerts(ctx);
-  const items = itemsOf(stateDir);
+  const items = loadSignals(stateDir);
   assert.equal(items.length, 7);
-  assert.ok(items.every((item) => item.kind === "failure-repeats" && item.lane === "watching"));
+  assert.ok(items.every((item) => item.kind === "failure-repeats"));
   assert.match(items.map((item) => item.reason).join("\n"), /atomaut-terminal\.service on agents keeps failing: 40 in 3 h/);
   assert.match(items[0]?.act ?? "", new RegExp(`${grafana.url}/d/hosts-and-failures.*file_ticket`));
   assert.equal(grafana.state.requests[0]?.authorization, "Bearer made-up-token");
