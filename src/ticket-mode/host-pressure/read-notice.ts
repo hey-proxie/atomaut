@@ -22,7 +22,7 @@ import { memoryPressed, type SetAside } from "./state.ts";
 /** How long the disk is pressed before the run that reads most is told. */
 export const NOTICE_AFTER_MS = 20_000;
 
-/** The least a run reads on average over a stretch to be told: below it, it is not what stalls the disk. The figure the board's own share has (HEY-274). */
+/** The least a run reads on average since the last baseline to be told: below it, it is not what stalls the disk. The figure the board's own share has (HEY-274). */
 const READ_FLOOR_BYTES_PER_SECOND = 1024 ** 2;
 
 /** The share of all the disks read and wrote that a run's reads need. */
