@@ -1,18 +1,3 @@
-// a11ign/a11ign#4187 Change 4 (agent-org#465): THE JEV SHEET SCORER. `ceo` scored Jev on #4074's frozen sheet with a script that was run once by hand and not kept, so "run the Jev score
-// now" had nothing to run. This is that script: it reads the frozen sheet, asks Jev one `choice` question per row, and writes the predictions file `triage-sample.ts --score` reads,
-// each row's confidence kept beside its label.
-//
-// IT CARRIES NO CLIENT OF ITS OWN. Every request goes through `askProvider` in `src/triage-provider.ts` (#4384, the one Jev client in the tool): the URL, the model, the timeout and the
-// one read of the key are that module's. What is here is the sheet, the question, the threshold and the pool of at most {@link MAX_IN_FLIGHT} requests.
-//
-// WHAT JEV SEES is what the labeller saw and what `triage-sample.ts --prompt` prints: the row's printed columns (`session`, `cause`, `causeKey`, `cost`) as the `state`, and one question
-// whose `criteria` are the fixture's three label definitions. No order text exists on the sheet, so none can be sent.
-//
-// A ROW IS NEVER ROUTED AWAY ON A GUESS. Below the confidence, on a provider failure, on an answer that is not a label with a confidence, and for a row with no `cause` (which is not even
-// asked: an order that cannot be read is never routed, whatever the model would say), the row is written `wake`: the manager wakes as it does today. `asked` keeps what Jev said, so the
-// threshold can be re-read from the file without a second run.
-//
-// THE KEY is read by the seam, once, and is never printed: nothing here receives it, and a failure is recorded as the seam's own reason, which never names it.
 import { realpathSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { readHostConfig } from "../host-config.ts";
@@ -30,6 +15,7 @@ type SheetRow = Sheet["rows"][number];
 /**
  * One row's reading. `label` is what is WRITTEN; `asked` is what Jev said (null when it was not asked or did not answer), and `confidence` is Jev's, null when it gave none.
  * `outcome` says why the label is what it is: `kept` (at or over the threshold), `under` (a label under it, written `wake`), `failed` (no usable answer) or `no-cause` (not asked).
+ * The file keeps `asked`, so the threshold can be re-read from it without a second run.
  */
 export type Reading = { position: number; label: Label; asked: Label | null; confidence: number | null; outcome: "kept" | "under" | "failed" | "no-cause"; reason: string };
 /** What the run cost, as the API reported it. `unreported` counts replies that carried no `usage`, so a total over fewer replies is not read as a total over all of them. */
@@ -39,7 +25,13 @@ const isLabel = (value: unknown): value is Label => typeof value === "string" &&
 const hasCause = (row: SheetRow): boolean => typeof row.cause === "string" && row.cause !== "" && row.cause !== NO_CAUSE;
 const wakeWith = (row: SheetRow, outcome: Reading["outcome"], reason: string, rest: Partial<Reading> = {}): Reading => ({ position: row.position, label: "wake", asked: null, confidence: null, outcome, reason, ...rest });
 
-/** The confidence a label needs: the flag, else the host's own declaration (`minConfidence` of its `triage` block, which the host reader defaults to 0.9). */
+/**
+ * The confidence a label needs: the flag, else the host's own declaration (`minConfidence` of its `triage` block, which the host reader defaults to 0.9).
+ * @param flag the `--threshold` as parsed, or null when it was not given
+ * @param host the host's `triage` block, which declares the `jev` provider and its `minConfidence`
+ * @param host.provider the triage provider the host declares, always `jev`
+ * @param host.minConfidence the confidence a label needs when no flag is given
+ */
 export const thresholdFor = (flag: number | null, host: { provider: "jev"; minConfidence: number; }): number => flag ?? host.minConfidence;
 
 async function main() {
@@ -62,8 +54,11 @@ async function scoreAndWrite(args: ReturnType<typeof parseArgs>) {
   failWhenNothingWasRead(readings);
 }
 
+/**
+ * A run in which nothing that was asked came back readable (a key that cannot be read, a dead API) wrote 100 `wake`s and measured nothing: it must not look like a result.
+ * @param readings one reading per sheet row, as the run wrote them
+ */
 function failWhenNothingWasRead(readings: Awaited<ReturnType<typeof scoreSheet>>["readings"]) {
-  // A run in which nothing that was asked came back readable (a key that cannot be read, a dead API) wrote 100 `wake`s and measured nothing: it must not look like a result.
   const asked = readings.filter((r) => r.outcome !== "no-cause");
   if (asked.length > 0 && asked.every((r) => r.outcome === "failed")) process.exitCode = 1;
 }
@@ -81,14 +76,24 @@ function flagPair(flag: string, value: string | undefined): [string, string] {
   return [flag.slice(2), value];
 }
 
-/** @returns the `--threshold` as a number from 0 to 1 */
+/**
+ * @param text the value of `--threshold`, as typed
+ * @returns the `--threshold` as a number from 0 to 1
+ */
 export function parseThreshold(text: string): number {
   const value = text.trim() === "" ? Number.NaN : Number(text);
   if (!(value >= 0 && value <= 1)) throw new Error(`--threshold takes a number from 0 to 1, got ${JSON.stringify(text)}`);
   return value;
 }
 
-/** The request figures and the score (the unmodified #4183 scorer's own), as the text a row's Done-when posts. */
+/**
+ * The request figures and the score (the unmodified #4183 scorer's own), as the text a row's Done-when posts.
+ * @param run the sheet, readings, request figures and threshold of one run
+ * @param run.sheet the sheet the readings were scored against
+ * @param run.readings one reading per sheet row
+ * @param run.usage what the requests cost, as the API reported it
+ * @param run.threshold the confidence a label needed to be kept
+ */
 export function renderRun({ sheet, readings, usage, threshold }: { sheet: Sheet; readings: Reading[]; usage: Usage; threshold: number; }): string {
   const asked = readings.filter((r) => r.outcome !== "no-cause").length;
   const failed = readings.filter((r) => r.outcome === "failed").length;
@@ -105,6 +110,7 @@ export function renderRun({ sheet, readings, usage, threshold }: { sheet: Sheet;
 
 /**
  * Score every row of the sheet. Never throws for a provider's sake: a row whose request failed is `wake` with the reason, and the run finishes.
+ * A row is never routed away on a guess. Jev is sent only the printed columns, since no order text exists on the sheet.
  * @param seams the sheet, the provider's dependencies, the confidence a label needs and how many requests may be in flight
  * @param seams.sheet the sheet whose rows are scored
  * @param seams.deps the provider's dependencies, whose `fetch` is counted
@@ -128,12 +134,18 @@ export async function scoreSheet({ sheet, deps, threshold, concurrency = MAX_IN_
   return { readings: await pooled(sheet.rows, concurrency, read), usage };
 }
 
-/** The question as the provider is given it: the fixture's definitions are the `criteria`, so the labeller's own words are what the model chooses between. */
+/**
+ * The question as the provider is given it: the fixture's definitions are the `criteria`, so the labeller's own words are what the model chooses between.
+ * @param definitions the fixture's definition of each label
+ */
 function questionFor(definitions: Sheet["definitions"]): ProviderQuestion {
   return { type: "choice", instructions: INSTRUCTIONS, criteria: Object.fromEntries(LABELS.map((label) => [label, definitions[label]])) };
 }
 
-/** Jev's reading of one answer, or why it is not one: a label this sheet allows and a confidence from 0 to 1. */
+/**
+ * Jev's reading of one answer, or why it is not one: a label this sheet allows and a confidence from 0 to 1.
+ * @param raw the answer Jev gave to the question, as the reply carries it
+ */
 function readLabel(raw: unknown): { asked: Label; confidence: number } | undefined {
   const { choice, confidence } = (typeof raw === "object" && raw !== null ? raw : {}) as { choice?: unknown; confidence?: unknown };
   const isMalformedChoice = !isLabel(choice) || typeof confidence !== "number" || !(confidence >= 0 && confidence <= 1);
@@ -144,6 +156,7 @@ function readLabel(raw: unknown): { asked: Label; confidence: number } | undefin
 /**
  * The seam's `fetch`, wrapped to count: it adds to the `usage` it returns beside it and hands the seam a reply that still has only what the seam reads (`ok`, `status`, `json`). It is a count and never a second
  * client: the request, its header and its timeout are the seam's, and the key is in none of what is kept here.
+ * @param fetchFn the seam's `fetch`, which each request is sent through
  */
 function counting(fetchFn: typeof fetch): { fetch: typeof fetch; usage: Usage; } {
   const usage: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, unreported: 0 };
@@ -166,7 +179,12 @@ function counting(fetchFn: typeof fetch): { fetch: typeof fetch; usage: Usage; }
   return { fetch: counted, usage };
 }
 
-/** Run `work` over `items` with at most `limit` in flight; results come back in the items' order. */
+/**
+ * Run `work` over `items` with at most `limit` in flight; results come back in the items' order.
+ * @param items the values `work` is run over
+ * @param limit how many runs may be in flight at once
+ * @param work the run for one item
+ */
 async function pooled<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;

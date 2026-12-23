@@ -1,15 +1,3 @@
-// a11ign/a11ign#3513 (slice 6 of #3494): THE TOKEN-EFFICIENCY TRACKER -- `trace --aggregate`. Dollars, tokens and wall-clock per merged row, the overhead of the standing
-// leads, the repeat waste by class and the cache-read share, PER WEEK, so a fix shows a before and an after.
-//
-// A PURE FUNCTION over what the store holds: it opens no file and calls no `gh`. `trace.ts` reads the store, the merged pull requests and wakes-per-row's reading for each
-// week and hands them in, so the test runs on fixtures. It reads wakes-per-row's WAKE COUNTS by import (`mergedRows`, `reviewerTarget`, `rowsClosedBy`, and the `measure`
-// result it is handed) and does not count a second time beside them: where its own count of the same rows differs, the report says why (`compareWakes`).
-//
-// A FIGURE WITHOUT ITS DEFINITION IS THE DEFECT THIS SLICE EXISTS TO REMOVE, so `DEFINITIONS` is printed once at the top of every report. Three rules decide most numbers:
-//   NEVER ZERO FOR UNKNOWN. A turn with no price makes its row's dollars a FLOOR (marked); a class with no derivation prints `not derivable`; a source the store does not hold
-//   prints `not held`. A row with no turn in the store has no figure and is counted apart.
-//   NEVER MIXED. A week is its own population: nothing is pooled across weeks, and a week the store holds only part of is marked PARTIAL and left out of the comparison.
-//   NEVER AVERAGED OPEN. A row with no merge is listed apart and is in no percentile.
 import { costOf, eventsForRow, repriceEvents, subjectOf, subjectsOf } from "./store.ts";
 import { BETWEEN, PHASES, waterfall } from "./waterfall.ts";
 import { mergedRows, reviewerTarget, rowsClosedBy } from "../wakes-per-row.ts";
@@ -48,7 +36,8 @@ export const DEFINITIONS = [
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const DAYS_PER_WEEK = 7;
 const WEEK_MS = DAYS_PER_WEEK * MS_PER_DAY;
-const THURSDAY = 3; // 1970-01-01 was a Thursday, and a Monday-first week numbers Thursday 3
+/** 1970-01-01 was a Thursday, so a Monday-first week numbers Thursday 3. */
+const THURSDAY = 3;
 const FIRST_RANK_PERCENT = 50;
 const LAST_RANK_PERCENT = 90;
 const PERCENT = 100;
@@ -62,7 +51,7 @@ const SHARE_DECIMALS = 1;
 export const NOT_DERIVABLE = "not derivable";
 export const NOT_HELD = "not held";
 
-/** The deferral log (#3510) is not merged: this is the one place that says so, and the reader is added with the log. */
+/** The store does not hold the deferral log yet, so no deferred wait is read. */
 const DEFERRAL_LOG_HELD = false;
 
 export type MergedRow = { row: number; repo: string; firstOpenedAt: number; lastOpenedAt: number; mergedAt: number; pulls: number[]; };
@@ -87,48 +76,57 @@ const emptyTally = (): Tally => ({ dollars: 0, priced: 0, unpriced: 0, turns: 0,
 
 const inWeek = (event: TraceEvent, at: number) => event.at >= at && event.at < at + WEEK_MS;
 
-// Where an event belongs: the rows it names, by any route the store keeps
-
 type Keys = { rowRepo: string; org: string; prRows: Map<string, number[]>; };
 
-/** `a11ign/a11ign#3513`: the pull request's key, whatever repository it is in. `repo` is the store's short name, `null` for the primary. */
+/**
+ * The pull request's key, whatever repository it is in.
+ * @param keys the repository and organization the keys are read in
+ * @param repo the store's short name of the pull request's repository, `null` for the primary
+ * @param number the pull request's number
+ */
 const prKey = (keys: Keys, repo: string | null, number: number) => `${repo === null ? keys.rowRepo : `${keys.org}/${repo}`}#${number}`;
 
 const UNATTRIBUTABLE = /^(unnamed|codex):/;
-
-// The week's spend
 
 type Placed = { turn: TraceEvent; kind: "rowed" | "unplaced" | "unmeasured" | "overhead"; rows?: number[]; };
 
 /** A merged row's tracker by its Region (`row-tracker.ts`): `product` or `org`; `unclassified` when the Region was not read, or read as unreadable. */
 export type TrackerClass = "product" | "org" | "unclassified";
 
-/** A standing lead: not a spawned worker or reviewer, which belong to one row or pull request. */
+/**
+ * A standing lead: not a spawned worker or reviewer, which belong to one row or pull request.
+ * @param session the session's name
+ */
 const isStanding = (session: string) => !/^(worker|reviewer)-/.test(session) && !UNATTRIBUTABLE.test(session);
-
-// Per merged row
-
-// Where a row's time and dollars went, by phase (#3511)
 
 const SUM_TOLERANCE = 1e-9;
 type Waterfall = ReturnType<typeof waterfall>;
 
-/** The eight phases and `between`, in the order the report counts them. */
+/**
+ * The eight phases and `between`, in the order the report counts them.
+ * @param wf the waterfall of one merged row
+ */
 const countedPhases = (wf: Waterfall) => [...wf.phases, wf.between];
 
 const total = (values: number[]) => values.reduce((sum, value) => sum + value, 0);
-
-// Repeat waste
 
 type Repeat = { events: TraceEvent[]; turns: TraceEvent[]; keys: Keys; at: number; claimed: Set<string>;
   turnsOf: { wake: Map<string, TraceEvent[]>; session: Map<string, TraceEvent[]>; row: Map<number, TraceEvent[]>; }; };
 
 type Priced = { dollars: number; tokens: number; floor: boolean; priced: number; unpriced: number; };
 
-/** Every turn unpriced is NOT zero dollars: it is not derivable. */
+/**
+ * Every turn unpriced is NOT zero dollars: it is not derivable.
+ * @param priced the priced turns of a class
+ */
 const dollarsOf = (priced: ReturnType<typeof priceOnce>) => (priced.priced === 0 && priced.unpriced > 0 ? NOT_DERIVABLE : priced.dollars);
 
-/** Price `turns` once each (a turn another class took is skipped), whole or by its input side. */
+/**
+ * Price `turns` once each (a turn another class took is skipped), whole or by its input side.
+ * @param turns the turns to price
+ * @param claimed the ids of the turns another class has already priced
+ * @param part `whole` for a turn's whole cost, `input` for its input side only
+ */
 function priceOnce(turns: TraceEvent[], claimed: Set<string>, part: "whole" | "input") {
   const sum: Priced = { dollars: 0, tokens: 0, floor: false, priced: 0, unpriced: 0 };
   for (const turn of turns) {
@@ -156,7 +154,14 @@ function addTokensAndCost(accumulator: Priced, tokens: number, cost: number | nu
   }
 }
 
-/** A class whose every turn is unpriced is NOT zero dollars: it is not derivable, and says how many turns it could not price. */
+/**
+ * A class whose every turn is unpriced is NOT zero dollars: it is not derivable, and says how many turns it could not price.
+ * @param head the class's id, label and repeat count
+ * @param head.id the class's id
+ * @param head.label the class's label
+ * @param head.count how many repeats the class has
+ * @param priced the class's priced turns
+ */
 const classOf = (head: { id: string; label: string; count: number; }, priced: ReturnType<typeof priceOnce>): RepeatClass => ({ ...head, dollars: dollarsOf(priced), floor: priced.floor, tokens: priced.tokens, unpriced: priced.unpriced });
 
 const DEFERRED_MARK = "@deferred:";
@@ -167,7 +172,11 @@ const CHANGE_KINDS = new Set(["claimed", "released", "labeled", "unlabeled"]);
 const HEAD_OF_KEY = /\/pr-(?:[\w.-]+#)?\d+\/([0-9a-f]{7,40})(?:\/(?:conflicting|refail-\d+))?$/;
 const CHANGES = (["afterChange", "unchanged", "unexplained"] as const);
 
-/** The rows and pull requests a subject names, as keys that cannot be mistaken for one another. */
+/**
+ * The rows and pull requests a subject names, as keys that cannot be mistaken for one another.
+ * @param named the event or subject naming rows and pull requests
+ * @param keys the repository and rows the keys are read in
+ */
 const subjectKeys = (named: Partial<TraceEvent>, keys: Keys) => [
   ...[named.row, ...(named.rows ?? [])].filter((row) => typeof row === "number").map((row) => `row ${row}`),
   ...[named.pr, ...(named.prs ?? [])].filter((pr) => typeof pr === "number").map((pr) => prKey(keys, named.repo ?? null, pr)),
@@ -177,10 +186,18 @@ type Part = { count: number; priced: ReturnType<typeof priceOnce>; };
 
 const figuresOf = ({ count, priced }: Part): Share => ({ count, dollars: dollarsOf(priced), floor: priced.floor, tokens: priced.tokens, unpriced: priced.unpriced });
 
-/** The several parts as one: their repeats and their priced turns, added. */
+/**
+ * The several parts as one: their repeats and their priced turns, added.
+ * @param parts the parts to add up
+ */
 const totalOf = (parts: Part[]): Part => ({ count: parts.reduce((sum, part) => sum + part.count, 0), priced: sumPriced(parts.map((part) => part.priced)) });
 
-/** The three parts of a cause's repeats, each priced once, so they add up to the cause. */
+/**
+ * The three parts of a cause's repeats, each priced once, so they add up to the cause.
+ * @param members the repeats of one gate cause
+ * @param turnsOfWake the turns of each wake, by wake id
+ * @param claimed the ids of the turns another class has already priced
+ */
 const partsOf = (members: ReturnType<typeof repeatsOf>, turnsOfWake: Repeat["turnsOf"]["wake"], claimed: Set<string>) => (Object.fromEntries(CHANGES.map((change) => {
   const own = members.filter((member) => member.change === change);
   return [change, { count: own.length, priced: priceOnce(own.flatMap(({ wake }) => turnsOfWake.get(wake.id) ?? []), claimed, "whole") }];
@@ -189,7 +206,9 @@ const partsOf = (members: ReturnType<typeof repeatsOf>, turnsOfWake: Repeat["tur
 /**
  * The wakes of the week that repeat an order their session already had, each with its ledger key, the time since that key was last delivered (in this week or before it) and
  * whether the order's subject changed in between.
- * `at` is the week's start.
+ * @param events the store's events, in any order
+ * @param at the week's start
+ * @param keys the repository and rows the events name
  */
 function repeatsOf(events: TraceEvent[], at: number, keys: Keys) {
   const record = githubRecord(events, keys);
@@ -202,7 +221,11 @@ function repeatsOf(events: TraceEvent[], at: number, keys: Keys) {
   return repeats;
 }
 
-/** The ledger key of `wake` and the time since `lastDelivered` had that key (`null` for its first delivery); `wake` is noted there as its last. */
+/**
+ * The ledger key of `wake` and the time since `lastDelivered` had that key (`null` for its first delivery); `wake` is noted there as its last.
+ * @param wake the wake being delivered
+ * @param lastDelivered the time each ledger key was last delivered, updated with this wake
+ */
 function noteDelivery(wake: TraceEvent, lastDelivered: Map<string, number>) {
   const key = `${wake.session}\t${String(wake.causeKey).split(DEFERRED_MARK)[0]}`;
   const before = lastDelivered.get(key);
@@ -210,7 +233,11 @@ function noteDelivery(wake: TraceEvent, lastDelivered: Map<string, number>) {
   return before === undefined ? null : { key, gapMs: wake.at - before };
 }
 
-/** What GitHub saw of each row and pull request, by subject key. */
+/**
+ * What GitHub saw of each row and pull request, by subject key.
+ * @param events the store's events; only the GitHub ones are read
+ * @param keys the repository and rows the subject keys are read in
+ */
 function githubRecord(events: TraceEvent[], keys: Keys) {
   const record: Map<string, TraceEvent[]> = new Map();
   for (const event of events.filter((candidate) => candidate.source === "github")) {
@@ -223,6 +250,11 @@ function githubRecord(events: TraceEvent[], keys: Keys) {
  * Whether the order's subject changed between the previous delivery of its key and this repeat, from the store's GITHUB record alone. The subject is the one THE KEY names (not the
  * session's name: a worker's row is the store's attribution, not the order's), so a key that names none is `unexplained`, like a subject the store holds no GitHub event for: with no
  * record, "nothing changed" is not a finding. A change is in (previous delivery, this one]; one at the previous delivery's own instant is what that delivery answered.
+ * @param delivery the repeat's wake and the time since its key was last delivered
+ * @param delivery.wake the wake that repeats the order
+ * @param delivery.gapMs the time since the key was last delivered
+ * @param record what GitHub saw of each subject, as `githubRecord` keys it
+ * @param keys the repository and rows the subject keys are read in
  */
 function changeOf({ wake, gapMs }: { wake: TraceEvent; gapMs: number; }, record: Map<string, TraceEvent[]>, keys: Keys): typeof CHANGES[number] {
   const key = String(wake.causeKey);
@@ -244,11 +276,7 @@ export const COMPACTION_SUMMARY_ESTIMATE_USD = 0.1;
 
 const deferredWaits = (): RepeatClass => ({ id: "deferred", label: "deferred waits", count: 0, dollars: DEFERRAL_LOG_HELD ? 0 : NOT_HELD, floor: false, tokens: 0 });
 
-// Wake counts, against wakes-per-row's
-
 type WakeDifference = { row: number; store: number; wakesPerRow: number | null; reason: string; };
-
-// By repository, before and after a move, the first turn and the tokens read through tools (#3967)
 
 /** The per-row sessions: a spawned worker or reviewer belongs to one row or pull request, so its first turn is a start-up for that row. */
 const SPAWNED = /^(worker|reviewer)-/;
@@ -260,10 +288,6 @@ export const MOVES = [
   { name: "lab", repo: "a11ign/lab", row: 2703, oldDir: "packages/lab/" },
 ];
 
-// The report
-
-// Text
-
 const day = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DD".length);
 const hours = (ms: number) => `${(ms / (60 * 60 * 1000)).toFixed(1)}h`;
 const dollars = (value: number | null, { floor = false }: { floor?: boolean; } = {}) => (value === null ? "n/a" : `${floor ? ">= " : ""}$${value.toFixed(DOLLAR_DECIMALS)}`);
@@ -271,15 +295,24 @@ const percent = (value: number | null) => (value === null ? "n/a" : `${(value * 
 const count = (value: number | null) => (value === null ? "n/a" : Math.round(value).toLocaleString("en-US"));
 
 const MINUTE_MS = 60 * 1000;
-/** A gap between two deliveries: minutes under an hour (a nag every 22 minutes is not "0.4h"), hours above. */
+/**
+ * A gap between two deliveries: minutes under an hour (a nag every 22 minutes is not "0.4h"), hours above.
+ * @param ms the time between the two deliveries, or `null` when there is none
+ */
 const gap = (ms: number | null) => (ms === null ? "n/a" : ms < 60 * MINUTE_MS ? `${Math.round(ms / MINUTE_MS)} min` : hours(ms));
 
-/** One part of a split as a table cell: how many repeats and what they cost. */
+/**
+ * One part of a split as a table cell: how many repeats and what they cost.
+ * @param share the repeats and dollars of one part of a split
+ */
 const shareCell = (share: Share) => `${share.count} ${typeof share.dollars === "number" ? dollars(share.dollars, { floor: share.floor }) : "n/a"}`;
 const SPLIT_COLUMNS = [["afterChange", "after a change"], ["unchanged", "unchanged"], ["unexplained", "unexplained"]];
 const SPLIT_WIDTH = 16;
 
-/** The three split cells of a row, in the header's order. */
+/**
+ * The three split cells of a row, in the header's order.
+ * @param split the three parts of a cause's repeats
+ */
 const splitCells = (split: Split) => SPLIT_COLUMNS.map(([change]) => shareCell(split[(change as keyof Split)]).padStart(SPLIT_WIDTH)).join(" ");
 
 type Cut = ReturnType<typeof cutFigures>;
@@ -297,18 +330,36 @@ type WeekContext = {
 };
 
 /**
- * The report. `readings` is wakes-per-row's `measure` result for each week by its start (`null` for a week it was not run for).
+ * The report. The module is pure: it opens no file and calls no `gh`, since `trace.ts` reads the store and the merged pull requests and hands them in, so the tests run on fixtures.
+ * Every dollar, the waterfalls' included, is at the prices now and not at the price the turn was stored with.
+ * `readings` is wakes-per-row's `measure` result for each week by its start (`null` for a week it was not run for).
  * `moves` are the packages that left the primary repository (`MOVES`, each with its closing time) and `pullPaths` the paths each pull request of the primary repository changed, by `<repo>#<number>`.
  * `openRows` are the rows GitHub says are open at the reading (`null` when not asked: none is then called open). `unreadRows` are the merged rows whose GitHub events the run did not get to: a week holding one is PARTIAL.
  * `trackerOf` is each merged row's tracker by its Region, as the run read it (`null` when the run did not read Regions: every row is then UNCLASSIFIED and no week is marked for it). A merged row
  * missing from a map that was read is a Region the run did not get to: its week is PARTIAL.
+ * @param options the reading's inputs, as one object
+ * @param options.events the store's events, bound here as `stored`, before they are repriced
+ * @param options.pulls the pull requests the report reads
+ * @param options.rowRepo the primary repository, `org/name`
+ * @param options.now the time of the reading
+ * @param options.since the first day to report
+ * @param options.held the store's first transcript time and why it is known
+ * @param options.held.from the store's first transcript time, or `null` when unknown
+ * @param options.held.basis why the store's first transcript time is known
+ * @param options.readings wakes-per-row's readings by week start
+ * @param options.unreadable the transcripts the ingest could not read
+ * @param options.unreadRows the merged rows whose GitHub events were not read
+ * @param options.openRows the rows GitHub says are open, or `null` when not asked
+ * @param options.moves the packages that left the primary repository
+ * @param options.pullPaths the changed paths of each pull request, by `<repo>#<number>`
+ * @param options.trackerOf each merged row's tracker, or `null` when the Regions were not read
  */
 export function aggregate({ events: stored, pulls, rowRepo, now, since, held, readings = new Map(), unreadable = [], unreadRows = [], openRows = null, moves = [], pullPaths = new Map(), trackerOf = null }: {
         events: TraceEvent[]; pulls: PullRequest[]; rowRepo: string; now: number; since: number; held: { from: number | null; basis: string; };
         readings?: Map<number, RowReading[]>; unreadable?: string[]; unreadRows?: number[]; openRows?: number[] | null; moves?: Move[]; pullPaths?: Map<string, string[]>;
         trackerOf?: Map<number, TrackerClass> | null;
     }) {
-  const events = repriceEvents(stored); // every dollar below, the waterfalls' included, is at PRICES now and not at the price the turn was stored with (#3638)
+  const events = repriceEvents(stored);
   const keys = { rowRepo, org: rowRepo.split("/")[0], prRows: prRowsOf(pulls, rowRepo) };
   const { turns, placed, byRow, turnsOf, firstWindows } = indexes({ events, keys });
   const everyMerge = mergedRows(pulls, { from: -Infinity, to: Infinity }, rowRepo);
@@ -358,6 +409,14 @@ function phaseFigures({ merged, rows }: { merged: MergedRow[]; rows: ReturnType<
 
 /**
  * Why the week is partial, or `null` when the store holds all of it.
+ * @param week the week and what the run read of it
+ * @param week.start the Monday the week starts at, in milliseconds
+ * @param week.now the time of the reading
+ * @param week.held the store's first transcript time and why it is known
+ * @param week.held.from the store's first transcript time, or `null` when unknown
+ * @param week.held.basis why the store's first transcript time is known
+ * @param week.unread the merged rows of the week whose GitHub events were not read
+ * @param week.regionsUnread the merged rows of the week whose Region was not read
  */
 function partialReason({ start, now, held, unread, regionsUnread }: { start: number; now: number; held: { from: number | null; basis: string; }; unread: number; regionsUnread: number; }): string | null {
   const reasons = [];
@@ -402,6 +461,8 @@ function place(turn: TraceEvent, keys: Keys): { kind: "rowed"; rows: number[]; }
 
 /**
  * The rows an event names, and the pull requests it names that close no known row. A `touched` write counts only for a turn: a wake names its subject by the order.
+ * @param event the turn, wake or other event that names rows
+ * @param keys the repository and the rows each pull request closes
  */
 function subjectsOfEvent(event: TraceEvent, keys: Keys): { rows: number[]; unresolved: boolean; } {
   const rows = new Set([event.row, ...(event.rows ?? []), ...(event.touchedRows ?? [])].filter((row) => typeof row === "number"));
@@ -415,7 +476,10 @@ function subjectsOfEvent(event: TraceEvent, keys: Keys): { rows: number[]; unres
   return { rows: [...rows].sort((a, b) => a - b), unresolved: named.length > 0 && !resolved };
 }
 
-/** The window of each transcript's first turn, by turn id: its earliest turn in the store that is a main thread's, Claude's own. `turns` are in time order. */
+/**
+ * The window of each transcript's first turn, by turn id: its earliest turn in the store that is a main thread's, Claude's own.
+ * @param turns the turns, in time order
+ */
 function firstTurnWindows(turns: TraceEvent[]): Map<string, number> {
   const first: Map<string, TraceEvent> = new Map();
   for (const turn of turns) {
@@ -425,7 +489,11 @@ function firstTurnWindows(turns: TraceEvent[]): Map<string, number> {
   return new Map([...first.values()].map((turn) => [turn.id, inputSide((turn.tokens as Tokens))]));
 }
 
-/** `tally` with `turn` counted in: one more turn, its tokens, and its dollars when it is priced. The caller's tally is not changed. PURE. */
+/**
+ * `tally` with `turn` counted in: one more turn, its tokens, and its dollars when it is priced. The caller's tally is not changed. PURE.
+ * @param tally the running figures to add to
+ * @param turn the turn to count in
+ */
 function withTurn<T extends Tally>(tally: T, turn: TraceEvent): T {
   const counted = { ...tally, turns: tally.turns + 1, tokens: tally.tokens + (turn.tokens ? allTokens(turn.tokens) : 0) };
   if (typeof turn.costUsd === "number") return { ...counted, dollars: tally.dollars + turn.costUsd, priced: tally.priced + 1 };
@@ -450,7 +518,10 @@ function perRowSpread(rows: ReturnType<typeof rowFigures>[]) {
   };
 }
 
-/** The Monday 00:00 UTC of the week holding `ms`. */
+/**
+ * The Monday 00:00 UTC of the week holding `ms`.
+ * @param ms a time in milliseconds since the epoch
+ */
 export function weekStart(ms: number) {
   const day = Math.floor(ms / MS_PER_DAY);
   return (day - ((day + THURSDAY) % DAYS_PER_WEEK)) * MS_PER_DAY;
@@ -458,6 +529,14 @@ export function weekStart(ms: number) {
 
 /**
  * One move's reading of one week. `side` is `before`, `move-week` (the week that holds the move: on neither side), `after`, or `not held` when the move's time was not read.
+ * @param input the move and the week's rows
+ * @param input.move the package that left the repository
+ * @param input.start the Monday the week starts at, in milliseconds
+ * @param input.rows the week's merged rows, as figures
+ * @param input.merged the week's merged rows
+ * @param input.rowRepo the primary repository, `org/name`
+ * @param input.pullPaths the changed paths of each pull request, by `<repo>#<number>`
+ * @param input.held the store's first transcript time and why it is known
  */
 function moveOfWeek({ move, start, rows, merged, rowRepo, pullPaths, held }: { move: Move; start: number; rows: ReturnType<typeof rowFigures>[]; merged: MergedRow[]; rowRepo: string; pullPaths: Map<string, string[]>; held: Parameters<typeof cutFigures>[1]; }) {
   const base = { name: move.name, row: move.row, at: move.at };
@@ -475,6 +554,10 @@ function moveOfWeek({ move, start, rows, merged, rowRepo, pullPaths, held }: { m
 /**
  * Where a row merged in the primary repository belongs to a package that has since left it, by what its pull requests changed: `package` when every changed path of every pull request is under the
  * package's old directory, `mixed` when some are and some are not, `other` when none is, `unread` when the paths of one of its pull requests were not read.
+ * @param merged the merged row to place
+ * @param options the package that left and the changed paths of each pull request
+ * @param options.move the package that left the repository
+ * @param options.pullPaths the changed paths of each pull request, by `<repo>#<number>`
  */
 function placement(merged: MergedRow, { move, pullPaths }: { move: Move; pullPaths: Map<string, string[]>; }): "package" | "mixed" | "other" | "unread" {
   const lists = merged.pulls.map((pull) => pullPaths.get(`${merged.repo}#${pull}`));
@@ -487,6 +570,10 @@ function placement(merged: MergedRow, { move, pullPaths }: { move: Move; pullPat
 
 /**
  * One cut of the week's rows (a repository, or one side of a move): the per-row figures, the first-turn size and the tokens read through tools.
+ * @param rows the merged rows of the cut, as figures
+ * @param lookups the turns of each row and the first-turn window of each transcript
+ * @param lookups.turnsOfRow the turns of each row, by row number
+ * @param lookups.firstWindows the window of each transcript's first turn, by turn id
  */
 function cutFigures(rows: ReturnType<typeof rowFigures>[], { turnsOfRow, firstWindows }: { turnsOfRow: Map<number, TraceEvent[]>; firstWindows: Map<string, number>; }) {
   const spawnedFirst = rows.flatMap((row) => turnsOfRow.get(row.row) ?? []).filter((turn) => SPAWNED.test(turn.session) && firstWindows.has(turn.id));
@@ -498,6 +585,7 @@ function cutFigures(rows: ReturnType<typeof rowFigures>[], { turnsOfRow, firstWi
 /**
  * What the turns of one row read through tools. A turn with no field was stored before the reader (`notHeld`), one with a field and no tokens could not be derived (`notDerivable`), and a Codex
  * reviewer's turn is `unmeasured` (its tools are not Claude's): none of the three is in `heldTokens`, the tokens of the turns that do have the figure, which is what a share is of.
+ * @param turns the turns of one row
  */
 function toolReadOfTurns(turns: TraceEvent[]) {
   const read: ToolReadSum = { notHeld: 0, notDerivable: 0, unmeasured: 0, heldTurns: 0, heldTokens: 0, total: 0, mixed: 0, byTool: { Read: 0, Grep: 0, Glob: 0 } };
@@ -556,6 +644,11 @@ function wakeDifferences(row: number, { readings, wakeCounts, claims, heldFrom }
 /**
  * Why the store's count of a row's wakes and wakes-per-row's differ, from what is known of the two: a row wakes-per-row could not measure, a row claimed before the store's
  * ingest window (its first transcripts are not here), else UNEXPLAINED, which is printed as such and counted.
+ * @param facts what is known of the row's two counts
+ * @param facts.reading wakes-per-row's reading of the row, if it has one
+ * @param facts.claimedAt the time the row was first claimed, or `null`
+ * @param facts.heldFrom the time the store's transcripts start, or `null` when unknown
+ * @param facts.store the store's count of the row's wakes
  */
 function whyDifferent({ reading, claimedAt, heldFrom, store }: { reading: RowReading | undefined; claimedAt: number | null; heldFrom: number | null; store: number; }) {
   if (!reading) return "wakes-per-row has no reading for this row (it is not among the rows merged in its window)";
@@ -567,6 +660,10 @@ function whyDifferent({ reading, claimedAt, heldFrom, store }: { reading: RowRea
 /**
  * How many wakes of each row's own worker and reviewer sessions the store holds, by wakes-per-row's placement rule (a reviewer's wake counts only inside its pull request's
  * open-to-merge window). The standing leads' wakes naming the row are the store's alone and are not in this count.
+ * @param input the store's events, the repository's keys and its pull requests
+ * @param input.events the store's events
+ * @param input.keys the repository and rows the events name
+ * @param input.pulls the pull requests, with their open and merge times
  */
 function storeWakeCounts({ events, keys, pulls }: { events: TraceEvent[]; keys: Keys; pulls: PullRequest[]; }): Map<number, number> {
   const windows = new Map(pulls.map((pull) => [`${pull.repo}#${pull.number}`, { from: Date.parse(pull.createdAt), to: Date.parse(pull.mergedAt) }]));
@@ -585,13 +682,19 @@ function isOutsideReviewWindow(wake: TraceEvent, windows: Map<string, { from: nu
   return !(inside && wake.at >= inside.from && wake.at <= inside.to);
 }
 
-/** The headline: the dollars of the classes that have a derivation, a floor when any class has a turn it could not price (the tokens are every class's: they are measured). */
+/**
+ * The headline: the dollars of the classes that have a derivation, a floor when any class has a turn it could not price (the tokens are every class's: they are measured).
+ * @param classes the repeat classes of one week
+ */
 function repeatTotal(classes: RepeatClass[]) {
   const priced = classes.filter((entry) => typeof entry.dollars === "number");
   return { dollars: priced.reduce((sum, entry) => sum + (entry.dollars as number), 0), floor: classes.some((entry) => entry.floor), tokens: classes.reduce((sum, entry) => sum + entry.tokens, 0) };
 }
 
-/** Every class for one week, the whole-turn ones before the input-side ones: the ORDER is the definition of who claims a turn. */
+/**
+ * Every class for one week, the whole-turn ones before the input-side ones: the ORDER is the definition of who claims a turn.
+ * @param context the week's events, turns, keys and claimed turns
+ */
 function repeatClasses(context: Repeat) {
   return [redelivered(context), rereviews(context), requeues(context), compactions(context), preambles(context), ciReruns(context), deferredWaits()];
 }
@@ -605,8 +708,12 @@ function redelivered({ events, turnsOf, at, claimed, keys }: Repeat) {
 
 /**
  * The repeats by gate cause (the wake's own `cause`). A repeat whose key carries `@deferred` is the same order re-sent after a deferral, and is its own row: a deferral retry and a wake that was
- * delivered anyway are different defects. Dollars are priced once per turn through the shared `claimed`, so the rows add up to the class; the dearest cause is first (the chairman's order is in dollars), repeats beside it.
+ * delivered anyway are different defects. Dollars are priced once per turn through the shared `claimed`, so the rows add up to the class; the dearest cause is first, repeats beside it.
  * Each cause's repeats are split after a change / unchanged / unexplained (`changeOf`), and the three parts are priced apart and added for the cause, so the split adds up to the cause by construction.
+ * A cause with no derivable dollars sorts after every priced one, never as a free one.
+ * @param repeats the repeats of the week
+ * @param turnsOfWake the turns of each wake, by wake id
+ * @param claimed the ids of the turns another class has already priced
  */
 function causesOf(repeats: ReturnType<typeof repeatsOf>, turnsOfWake: Repeat["turnsOf"]["wake"], claimed: Set<string>): { causes: RedeliveredCause[]; parts: Record<typeof CHANGES[number], Part>[]; } {
   const groups: Map<string, typeof repeats> = new Map();
@@ -623,7 +730,7 @@ function causesOf(repeats: ReturnType<typeof repeatsOf>, turnsOfWake: Repeat["tu
       cause, deferred: deferred === "true", count: members.length, keys: new Set(members.map(({ key }) => key)).size, medianGapMs: nearestRank(members.map(({ gapMs }) => gapMs), FIRST_RANK_PERCENT),
       dollars: money.dollars, floor: money.floor, tokens: money.tokens, unpriced: priced.unpriced, split: splitOf(parts) } as RedeliveredCause) };
   });
-  const worth = (row: RedeliveredCause) => (typeof row.dollars === "number" ? row.dollars : -1); // a cause with no derivable dollars sorts after every priced one, never as a free one
+  const worth = (row: RedeliveredCause) => (typeof row.dollars === "number" ? row.dollars : -1);
   entries.sort((a, b) => worth(b.row) - worth(a.row) || b.row.count - a.row.count || b.row.tokens - a.row.tokens || a.row.cause.localeCompare(b.row.cause) || Number(a.row.deferred) - Number(b.row.deferred));
   return { causes: entries.map(({ row }) => row), parts: entries.map(({ parts }) => parts) };
 }
@@ -640,7 +747,12 @@ function turnsBetweenReviews({ key, reviews, later }: { key: string; reviews: Tr
   return reviewers.filter((turn) => turn.at > reviews[0].at && turn.at <= later[later.length - 1].at && inWeek(turn, at));
 }
 
-/** The events of one kind, by pull request key, in time order. */
+/**
+ * The events of one kind, by pull request key, in time order.
+ * @param events the store's events
+ * @param kind the event kind to group
+ * @param keys the repository and rows the pull request keys are read in
+ */
 function byPullRequest(events: TraceEvent[], kind: string, keys: Keys) {
   const groups: Map<string, TraceEvent[]> = new Map();
   for (const event of events.filter((candidate) => candidate.kind === kind && typeof candidate.pr === "number").sort((a, b) => a.at - b.at)) {
@@ -672,8 +784,9 @@ function compactions({ events, turnsOf, at, claimed }: Repeat): RepeatClass {
 }
 
 /**
- * The compactions' own summary calls (agent-org#478): priced from the usage the store holds for each, counted `unmeasured` where it holds none. A call is not a turn, so it never
+ * The compactions' own summary calls: priced from the usage the store holds for each, counted `unmeasured` where it holds none. A call is not a turn, so it never
  * touches `claimed`; a measured one with no price is unpriced (a floor), never 0.
+ * @param made the compaction events of the week
  */
 function summaryCalls(made: TraceEvent[]) {
   const priced: Priced = { dollars: 0, tokens: 0, floor: false, priced: 0, unpriced: 0 };
@@ -725,13 +838,19 @@ export function phaseShares(waterfalls: Waterfall[]) {
   return { rows: waterfalls.length, wallClockMs, dollars, unpriced: total(waterfalls.map((wf) => wf.spend.unpriced)), shares };
 }
 
-/** The dearest first; a tie in dollars is broken by tokens, then by row number, so two runs print the same list. */
+/**
+ * The dearest first; a tie in dollars is broken by tokens, then by row number, so two runs print the same list.
+ * @param rows the merged rows of the week, as figures
+ */
 function dearest(rows: ReturnType<typeof rowFigures>[]) {
   return rows.filter((row) => row.dollars !== null)
     .sort((a, b) => (b.dollars as number) - (a.dollars as number) || (b.tokens as number) - (a.tokens as number) || a.row - b.row).slice(0, DEAREST);
 }
 
-/** The first claim record of each row: the earliest `claimed` event, in one pass. */
+/**
+ * The first claim record of each row: the earliest `claimed` event, in one pass.
+ * @param events the store's events
+ */
 export function claimsOf(events: TraceEvent[]): Map<number, number> {
   const first: Map<number, number> = new Map();
   for (const event of events) {
@@ -746,15 +865,19 @@ function spendOf(turns: Placed[], trackerOf: Map<number, TrackerClass>) {
   return spend;
 }
 
+/**
+ * The empty figures of a week's spend. Standing seats are inside overhead and are never split by a ratio.
+ * Codex turns of a model with no sourced rate are in no dollar figure, so they are counted on their own line. Priced Codex turns are inside the dollar totals and shown again on a line of their own, so the Claude part can be read off.
+ */
 function emptySpend() {
   return {
     all: emptyTally(), rowed: emptyTally(), unplaced: emptyTally(), unmeasured: emptyTally(), overhead: emptyTally(),
     byTracker: ({ product: emptyTally(), org: emptyTally(), unclassified: emptyTally() } as Record<TrackerClass, Tally>),
-    standingSeats: emptyTally(), // the no-row turns of a standing lead: INSIDE overhead, never split by a ratio (the brief's "standing seats, not attributed")
-    otherOverhead: emptyTally(), // the no-row turns that are not a standing lead's: overhead less the standing seats
+    standingSeats: emptyTally(),
+    otherOverhead: emptyTally(),
     standing: new Map<string, Tally & { onRows: Tally; }>(), input: { cacheRead: 0, side: 0 }, unpricedModels: new Map<string, number>(),
-    unpricedCodex: emptyTally(), // a Codex model PRICES has no row for (#4055): these turns are in no dollar figure, so they are counted on their own line and not inside a total
-    pricedCodex: emptyTally(), // the Codex turns that DO have a sourced rate (#4076): inside the dollar totals, and shown again on a line of their own so the Claude part can be read off
+    unpricedCodex: emptyTally(),
+    pricedCodex: emptyTally(),
   };
 }
 
@@ -793,13 +916,21 @@ function addToPricing(accumulator: ReturnType<typeof emptySpend>, turn: TraceEve
   }
 }
 
-/** The one tracker of a turn's rows, or `unclassified` when they are of both (or a row's Region is not read). */
+/**
+ * The one tracker of a turn's rows, or `unclassified` when they are of both (or a row's Region is not read).
+ * @param rows the rows the turn names
+ * @param trackerOf each merged row's tracker
+ */
 function classOfRows(rows: number[], trackerOf: Map<number, TrackerClass>): TrackerClass {
   const classes = new Set(rows.map((row) => trackerOf.get(row) ?? "unclassified"));
   return classes.size === 1 ? [...classes][0] : "unclassified";
 }
 
-/** `unreadable` is the transcripts the ingest could not read: no turn of theirs is in the store, so they are listed, not folded in. */
+/**
+ * `unreadable` is the transcripts the ingest could not read: no turn of theirs is in the store, so they are listed, not folded in.
+ * @param spend the week's spend, as `spendOf` builds it
+ * @param unreadable the transcripts the ingest could not read
+ */
 function spendFigures(spend: ReturnType<typeof spendOf>, unreadable: string[]) {
   const standing = [...spend.standing].filter(([, own]) => own.turns > 0).sort(([a], [b]) => a.localeCompare(b));
   return {
@@ -821,6 +952,8 @@ function shareOf(part: Tally, whole: Tally) {
 
 /**
  * Pull request key -> the rows its body closes (a pull request that closes none is not in it).
+ * @param pulls the pull requests to read
+ * @param rowRepo the primary repository, `org/name`
  */
 function prRowsOf(pulls: PullRequest[], rowRepo: string): Map<string, number[]> {
   const closing = pulls.map((pull) => ([`${pull.repo}#${pull.number}`, rowsClosedBy(pull.body ?? "", rowRepo)] as [string, number[]]));
@@ -830,6 +963,10 @@ function prRowsOf(pulls: PullRequest[], rowRepo: string): Map<string, number[]> 
 /**
  * Rows with turns and no merge IN THIS READING, split by what GitHub says of them: still open (`openRows`, read at the run), or not open and not merged in the window of this
  * reading (merged before it, or closed with no merge): their spend is real and in no average. With `openRows` unknown, none is called open.
+ * @param input the rows with turns, the merged rows and the open rows
+ * @param input.byRow each row's turns and spend
+ * @param input.merged the merged rows of the reading
+ * @param input.openRows the rows GitHub says are open, or `null` when not asked
  */
 function unmerged({ byRow, merged, openRows }: { byRow: Map<number, Tally>; merged: MergedRow[]; openRows: number[] | null; }) {
   const done = new Set(merged.map((entry) => entry.row));
@@ -844,6 +981,7 @@ function unmerged({ byRow, merged, openRows }: { byRow: Map<number, Tally>; merg
 /**
  * The phase whose turns cost most of the row, and the phase with the most wall-clock to itself. A waterfall with no phase record has none: its turns would all fall in `between`,
  * which would read as a finding about the row when it is only the absence of the row's GitHub history.
+ * @param wf the waterfall of one merged row
  */
 export function dearestPhase(wf: Waterfall) {
   if (wf.start === null) return { costliest: null, longest: null };
@@ -870,7 +1008,11 @@ export function renderAggregate(report: ReturnType<typeof aggregate>, footer: { 
   return [...lines, ...(footer.ingestFooter ?? [])].join("\n");
 }
 
-/** One move across the report's weeks, each week its own line and never pooled. */
+/**
+ * One move across the report's weeks, each week its own line and never pooled.
+ * @param report the report `aggregate` returns
+ * @param index which of the report's moves to print
+ */
 function moveLines(report: ReturnType<typeof aggregate>, index: number) {
   const move = report.moves[index];
   if (move.at === null) return [`BEFORE AND AFTER THE MOVE, ${move.name} (#${move.row}): ${NOT_HELD}: the closing time of the row was not read, so no week can be placed on a side`];
@@ -964,6 +1106,7 @@ function dearestPhaseText(phase: ReturnType<typeof dearestPhase>) {
 /**
  * The week's turns by the tracker of their row. The identity is printed, not left for the reader to add up: product + org + unclassified + UNMEASURED + UNPLACED + overhead is every
  * turn of the week, and the standing seats are INSIDE overhead (their own line, not a term of the sum).
+ * @param week the week's figures
  */
 function trackerLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   const { spend, mergedBy } = week;
@@ -977,7 +1120,11 @@ function trackerLines(week: ReturnType<typeof aggregate>["weeks"][number]) {
   ];
 }
 
-/** `githubUnread` is the merged rows of the week whose GitHub events were not read. */
+/**
+ * The line of one repeat class in the week's report.
+ * @param entry the repeat class to print
+ * @param githubUnread the merged rows of the week whose GitHub events were not read
+ */
 function classLine(entry: RepeatClass, githubUnread: number) {
   const unpriced = entry.unpriced ? ` (${entry.unpriced} turns unpriced)` : "";
   const money = typeof entry.dollars === "number" ? `${dollars(entry.dollars, { floor: entry.floor })}, ${count(entry.tokens)} tokens${unpriced}` : `dollars: ${entry.dollars}${unpriced}, ${count(entry.tokens)} tokens`;
@@ -986,7 +1133,10 @@ function classLine(entry: RepeatClass, githubUnread: number) {
   return `    ${entry.label.padEnd(48)} ${String(entry.count).padStart(5)}  ${money}${entry.ms === undefined ? "" : `, ${hours(entry.ms)} of runner time`}${unmeasured}${fromGithub}`;
 }
 
-/** The re-delivered class's table by gate cause, under its line, with each cause's repeats split into after a change / unchanged / unexplained and a closing row for the class; no repeats, no table. */
+/**
+ * The re-delivered class's table by gate cause, under its line, with each cause's repeats split into after a change / unchanged / unexplained and a closing row for the class; no repeats, no table.
+ * @param entry the repeat class, with its causes
+ */
 function causeLines(entry: RepeatClass) {
   if (!entry.causes || entry.causes.length === 0) return [];
   const row = (name: string, own: { count: number; dollars: number | string; floor: boolean; unpriced?: number; keys?: number; medianGapMs?: number | null; }, split: Split | undefined) => {
@@ -1001,7 +1151,10 @@ function causeLines(entry: RepeatClass) {
     ...(entry.split ? [row("all causes", entry, entry.split)] : [])];
 }
 
-/** Consecutive COMPLETE weeks only: a partial week is printed and never compared (a week the store holds half of would read as a saving). */
+/**
+ * Consecutive COMPLETE weeks only: a partial week is printed and never compared (a week the store holds half of would read as a saving).
+ * @param weeks the weeks of the report, in time order
+ */
 export function compareWeeks(weeks: ReturnType<typeof aggregate>["weeks"]) {
   const complete = weeks.filter((week) => week.partial === null);
   return complete.slice(1).map((week, index) => {
@@ -1020,7 +1173,10 @@ const signed = (value: number | null) => (value === null ? "n/a" : `${value < 0 
 const signedShare = (value: number | null) => (value === null ? "n/a" : `${value < 0 ? "-" : "+"}${Math.abs(value * PERCENT).toFixed(SHARE_DECIMALS)} points`);
 const openLine = (row: ReturnType<typeof unmerged>["open"][number]) => `  #${row.row}`.padEnd(10) + `${dollars(row.dollars, { floor: row.floor })}  ${count(row.tokens)} tokens  ${row.turns} turns  (${row.status})`;
 
-/** One line per reason, with the rows it explains and, for a row whose two counts are both known, what they were: a reason is stated once, however many rows share it. */
+/**
+ * One line per reason, with the rows it explains and, for a row whose two counts are both known, what they were: a reason is stated once, however many rows share it.
+ * @param differ the rows whose wake counts differ, with their reasons
+ */
 function groupByReason(differ: WakeDifference[]) {
   const groups: Map<string, WakeDifference[]> = new Map();
   for (const entry of differ) {

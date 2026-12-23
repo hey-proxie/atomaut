@@ -1,17 +1,3 @@
-// a11ign/a11ign#3512 (slice 5 of #3494): THE SWIMLANE -- `trace -- <row> --html --out <path>` draws one row as a timeline, one lane per actor, time running left to right.
-//
-// A PURE FUNCTION from one row's events (what `eventsForRow` returns) to ONE HTML string: it opens no file, calls no `gh`, and the page loads nothing (no script, no stylesheet, no image, no font).
-// It runs `waterfall` itself, so the repeats and the review waits are the waterfall's (#3511) and not a second reading of the same events.
-//
-// WHAT IS DRAWN (the chairman's list on #3494, 2026-10-04):
-//   lanes     gate, product-manager, ceo, orchestrator, one per `worker-<n>` and `reviewer-<n>` that has something to draw, CI, merge queue. NO OTHER LANE: a turn by a session that has none (a standing seat
-//             of another kind) is counted in the footer and in the table, never drawn on a lane it does not have.
-//   bars      one per TURN (its span is the store's INFERRED `wallClockMs` before its end; a turn with none is a tick and says so), per CI RUN and per MERGE-QUEUE entry. A turn's bar is coloured by what
-//             it cost; a turn with no price is grey and says "$?", never the cheapest colour. Every bar carries its cost, its cause and its model as TEXT too (title and table), because a colour is not a reading.
-//   WAITS     hatched, behind the bars, naming what was waited on: an order deferred for a busy seat (`deferral`), a label held on the row, a review not yet posted (the waterfall's review runs), and the
-//             approved draft not yet marked ready, which is INFERRED and is drawn and worded as such. A wait with no record is not drawn (the waterfall's "unexplained").
-//   arrows    from an order's marker on the gate lane to the first turn of the session it woke (the first turn ending at or after the delivery and before that session's next order).
-//   repeats   outlined in red, on the bar they happened at: a second review at a head, a re-queue at a head, the first re-run check of a wave, a re-wake with the same order, a compaction.
 import { duration, waterfall } from "./waterfall.ts";
 import type { TraceEvent } from "./store.ts";
 
@@ -42,30 +28,33 @@ const clock = (ms: number) => new Date(ms).toISOString().slice("YYYY-MM-DDT".len
 const stamp = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM:SS".length).replace("T", " ");
 const byTime = (a: { from: number; }, b: { from: number; }) => a.from - b.from;
 
-/** The lane a session draws on, or `null` when it has none. */
+/**
+ * The lane a session draws on, or `null` when it has none.
+ * @param session the session's name, as the store records it
+ */
 export const laneOf = (session: string) => (STANDING.includes(session) || SEAT_LANE.test(session) ? session : null);
-
-// Reading the events into bars, waits and arrows
-
-// Layout
-
-// Drawing
 
 const barClass = (bar: Bar, dearest: number) => ["bar", bar.kind, bar.kind === "turn" ? `cost${costStep(bar, dearest)}` : "", bar.repeat ? "repeat" : ""].filter(Boolean).join(" ");
 
-/** A bar's cost step, 1 (cheapest) to `COST_STEPS`, of the dearest priced turn in the row; `0` for a turn with no price. */
+/**
+ * A bar's cost step, 1 (cheapest) to `COST_STEPS`, of the dearest priced turn in the row; `0` for a turn with no price.
+ * @param bar the bar whose cost step is wanted
+ * @param dearest the cost of the dearest priced turn in the row, in dollars
+ */
 function costStep(bar: Bar, dearest: number) {
   if (typeof bar.costUsd !== "number" || dearest <= 0) return 0;
   return Math.max(1, Math.ceil((bar.costUsd / dearest) * COST_STEPS));
 }
 
-/** The title and the label a bar carries: its words, and what is repeated about it. */
+/**
+ * The title and the label a bar carries: its words, and what is repeated about it.
+ * Every bar carries its cost, cause and model as text too, because a colour is not a reading.
+ * @param bar the bar to title
+ */
 const barTitle = (bar: Bar) => `${bar.text}\n${clock(bar.from)}${bar.to > bar.from ? `-${clock(bar.to)} (${duration(bar.to - bar.from)})` : ""}${bar.note ? `\n${bar.note}` : ""}${bar.repeat ? `\nREPEAT: ${bar.repeat.kind}: ${bar.repeat.summary}` : ""}`;
 
 const DEFS = `<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" class="hatchbg"/><line x1="0" y1="0" x2="0" y2="8" class="hatchline"/></pattern>`
   + `<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="headfill"/></marker></defs>`;
-
-// The page
 
 const STYLE = `
 :root{color-scheme:light dark;--bg:#fff;--fg:#1b1f24;--muted:#57606a;--band:#f6f8fa;--band2:#eef1f4;--grid:#d0d7de;--bar:#9fb4cf;--cost1:#cfe3f5;--cost2:#9ec5ea;--cost3:#5f9fd6;--cost4:#2f6fb0;--cost5:#123e73;--costtext:#0b1a2b;--unpriced:#b9bfc7;--ci:#a8d5ba;--queue:#e9c98d;--tick:#59636e;--repeat:#d1242f;--hatch:#8a5a00;--hatchbg:#fff4d6;--infer:#6639ba}
@@ -96,6 +85,7 @@ const repeatRow = (repeat: Repeat) => `<li><span class="red">${esc(repeat.kind)}
 
 /**
  * The swimlane of one row, as one self-contained HTML page.
+ * It runs `waterfall` itself, so its repeats and review waits are the waterfall's own reading of the events, not a second one.
  * @param input the page's material: the row's events, the reading's time and the page's title
  * @param input.events `events` as `eventsForRow` returns them
  * @param input.now `now` is the reading's time, which an open run extends to
@@ -136,6 +126,14 @@ function legendOf(dearest: number) {
 
 /**
  * Where everything sits. The axis is linear, so a two-hour wait is two hours wide: that is the picture asked for.
+ * A lane of many parallel bars (thirty check-runs at once) is drawn thin, with its words in the table, rather than a page tall.
+ * A thin lane keeps room for its name.
+ * @param model the bars and waits to place
+ * @param model.bars the bars to place
+ * @param model.waits the waits to place
+ * @param axis the first and last instants the picture covers, in milliseconds
+ * @param axis.start the first instant the picture covers
+ * @param axis.end the last instant the picture covers
  */
 function layoutOf(model: { bars: Bar[]; waits: WaitSegment[]; }, axis: { start: number; end: number; }) {
   const span = Math.max(axis.end - axis.start, MS_PER_MINUTE);
@@ -145,10 +143,10 @@ function layoutOf(model: { bars: Bar[]; waits: WaitSegment[]; }, axis: { start: 
   const placed = lanes.map((name) => {
     const packed = pack(model.bars.filter((bar) => bar.lane === name).sort(byTime).map((bar) => ({ bar, x0: xOf(bar.from), x1: Math.max(xOf(bar.to), xOf(bar.from) + LAYOUT.minBarWidth) })));
     const rows = Math.max(1, ...packed.map((item) => item.row + 1));
-    const barHeight = rows > LAYOUT.compactAbove ? LAYOUT.compactRowHeight : LAYOUT.rowHeight; // a lane of many parallel bars (thirty check-runs at once) is drawn thin, with its words in the table, rather than a page tall
+    const barHeight = rows > LAYOUT.compactAbove ? LAYOUT.compactRowHeight : LAYOUT.rowHeight;
     const bars = packed.map((item) => ({ ...item, h: barHeight, y: top + LAYOUT.lanePad / 2 + item.row * (barHeight + LAYOUT.rowGap) }));
     const waits = model.waits.filter((wait) => wait.lane === name).sort(byTime).map((wait) => ({ wait, x0: xOf(wait.from), x1: Math.max(xOf(wait.to), xOf(wait.from) + LAYOUT.minBarWidth) }));
-    const height = rows * (barHeight + LAYOUT.rowGap) + LAYOUT.lanePad + (barHeight < LAYOUT.rowHeight ? LAYOUT.rowHeight - barHeight : 0); // thin lanes keep room for the lane's name
+    const height = rows * (barHeight + LAYOUT.rowGap) + LAYOUT.lanePad + (barHeight < LAYOUT.rowHeight ? LAYOUT.rowHeight - barHeight : 0);
     const lane = { name, top, height, bars, waits };
     top += height;
     return lane;
@@ -170,12 +168,18 @@ function pack<T extends { x0: number; x1: number }>(items: T[]): (T & { row: num
   });
 }
 
-/** @returns the tick interval that gives about `tickTarget` ticks */
+/**
+ * @param span the span of the axis, in milliseconds
+ * @returns the tick interval that gives about `tickTarget` ticks
+ */
 function tickStep(span: number): number {
   return NICE_STEPS_MS.find((step) => span / step <= LAYOUT.tickTarget) ?? NICE_STEPS_MS[NICE_STEPS_MS.length - 1];
 }
 
-/** The lanes, in the order they are drawn: the standing ones, then workers, reviewers, CI and the queue. Only the lanes with something to draw are kept, except the four a reader looks for. */
+/**
+ * The lanes, in the order they are drawn: the standing ones, then workers, reviewers, CI and the queue. Only the lanes with something to draw are kept, except the four a reader looks for.
+ * @param used the lane names in use, one per bar or wait
+ */
 export function lanesOf(used: string[]) {
   const numbered = (kind: string) => [...new Set(used.filter((lane) => lane.startsWith(`${kind}-`)))].sort((a, b) => Number(a.slice(kind.length + 1)) - Number(b.slice(kind.length + 1)));
   return [GATE, ...STANDING, ...numbered("worker"), ...numbered("reviewer"), CI_LANE, QUEUE_LANE];
@@ -198,7 +202,11 @@ function barSvg(item: ReturnType<typeof layoutOf>["lanes"][number]["bars"][numbe
     + `<rect x="${x0.toFixed(1)}" y="${barTop}" width="${(x1 - x0).toFixed(1)}" height="${barHeight}" rx="3"/>${label ? `<text x="${(x0 + LAYOUT.textPad).toFixed(1)}" y="${barTop + barHeight / 2 + 4}">${esc(label)}</text>` : ""}</g>`;
 }
 
-/** The text that fits in a bar, cut with an ellipsis; none when not even a few characters fit. */
+/**
+ * The text that fits in a bar, cut with an ellipsis; none when not even a few characters fit.
+ * @param text the words to place
+ * @param width the width of the space, in pixels
+ */
 function fitted(text: string, width: number) {
   const room = Math.floor((width - 2 * LAYOUT.textPad) / LAYOUT.charWidth);
   if (room < 4) return "";
@@ -226,7 +234,13 @@ function tickSvg(layout: ReturnType<typeof layoutOf>, at: number) {
   return `<line class="grid" x1="${px}" y1="${LAYOUT.top - 6}" x2="${px}" y2="${layout.height - LAYOUT.top / 2}"/><text class="tick" x="${px}" y="${LAYOUT.top - 12}" text-anchor="middle">${label}</text>`;
 }
 
-/** An order's arrow runs from the foot of its tick on the gate lane to the head of the turn it woke. */
+/**
+ * An order's arrow runs from the foot of its tick on the gate lane to the head of the turn it woke.
+ * @param arrow the order and the turn it woke
+ * @param arrow.order the order's bar
+ * @param arrow.turn the turn the order woke
+ * @param layout where every bar sits, as `layoutOf` placed it
+ */
 function arrowSvg({ order, turn }: Arrow, layout: ReturnType<typeof layoutOf>) {
   const slots = layout.lanes.flatMap((lane) => lane.bars);
   const from = slots.find((item) => item.bar === order);
@@ -249,7 +263,11 @@ function collect(events: TraceEvent[], wf: ReturnType<typeof waterfall>, now: nu
   return { bars, waits, arrows: arrowsOf(orders, turns, wakes), unlaned };
 }
 
-/** @returns null when the session has no lane */
+/**
+ * A turn's span is the store's inferred wall-clock time before its end.
+ * @param turn the turn event, as the store holds it
+ * @returns null when the session has no lane
+ */
 function turnBar(turn: TraceEvent): Bar | null {
   const lane = laneOf(turn.session);
   if (lane === null) return null;
@@ -267,7 +285,12 @@ function orderBar(wake: TraceEvent, repeats: Repeat[]): Bar {
   return { id: wake.id, lane: GATE, kind: "order", from: wake.at, to: wake.at, cause: key, text: `order ${key} to ${wake.session}`, ...(repeat ? { repeat } : {}) };
 }
 
-/** One bar per check-run, a run seen twice (running, then done) once, as the waterfall counts it. */
+/**
+ * One bar per check-run, a run seen twice (running, then done) once, as the waterfall counts it.
+ * @param events the row's events, in time order
+ * @param now the reading's time, which an open run extends to
+ * @param repeats the repeats the waterfall found in the row
+ */
 function ciBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
   const runs: Map<string, TraceEvent> = new Map();
   for (const run of events.filter((event) => event.kind === "ci_run")) {
@@ -292,7 +315,12 @@ function replacesSeen(held: TraceEvent | undefined, run: TraceEvent): boolean {
   return held === undefined || (run.completedAt !== null && run.completedAt !== undefined);
 }
 
-/** Each queue entry, add to its exit (or the merge, or the reading). */
+/**
+ * Each queue entry, add to its exit (or the merge, or the reading).
+ * @param events the row's events, in time order
+ * @param now the reading's time, which an entry still queued runs to
+ * @param repeats the repeats the waterfall found in the row
+ */
 function queueBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] {
   const exits = events.filter((event) => event.kind === "removed_from_merge_queue" || event.kind === "merged").sort((a, b) => a.at - b.at);
   return events.filter((event) => event.kind === "added_to_merge_queue").map((add) => {
@@ -303,7 +331,11 @@ function queueBars(events: TraceEvent[], now: number, repeats: Repeat[]): Bar[] 
   });
 }
 
-/** A review is a tick on its pull request's reviewer lane. */
+/**
+ * A review is a tick on its pull request's reviewer lane.
+ * @param events the row's events, in time order
+ * @param repeats the repeats the waterfall found in the row
+ */
 function reviewBars(events: TraceEvent[], repeats: Repeat[]): Bar[] {
   return events.filter((event) => event.kind === "reviewed").map((review) => {
     const repeat = repeats.find((one) => one.kind === "second review at the same head" && one.at === review.at);
@@ -320,6 +352,9 @@ function compactionBars(events: TraceEvent[], repeats: Repeat[]): Bar[] {
 
 /**
  * The first turn of the session each order woke: the first turn ending at or after the delivery and before the session's next order. An order whose session has no lane, or that woke no turn, has no arrow.
+ * @param orders the order bars, one per wake, in wake order
+ * @param turns the turn bars of the row
+ * @param wakes the wake events, in time order
  */
 function arrowsOf(orders: Bar[], turns: Bar[], wakes: TraceEvent[]): Arrow[] {
   return orders.flatMap((order, index) => {
@@ -330,7 +365,11 @@ function arrowsOf(orders: Bar[], turns: Bar[], wakes: TraceEvent[]): Arrow[] {
   });
 }
 
-/** The waits a RECORD places in time: an order deferred for a busy seat, and each label put on and taken off. */
+/**
+ * The waits a RECORD places in time: an order deferred for a busy seat, and each label put on and taken off.
+ * @param events the row's events, in time order
+ * @param now the reading's time, which closes a label still on
+ */
 function recordedWaits(events: TraceEvent[], now: number): WaitSegment[] {
   const deferrals = events.filter((event) => event.kind === "deferral").map((event) => ({
     lane: laneOf(event.session) ?? GATE, from: event.startedAt ?? event.at, to: event.completedAt ?? event.at, source: "deferral-log", inferred: false, evidence: [event.id],
@@ -357,6 +396,8 @@ function pairLabelEvent(event: TraceEvent, on: Map<string, TraceEvent>, close: (
 /**
  * A draft approved and not yet marked ready, INFERRED as the waterfall infers it (`approvedDraftSource`): it waits on the session the ledger's orders about it went to. The words and the
  * evidence are the waterfall's own, read back from its waits, so the page can never say a different thing about it; the PLACE is the approval to the ready mark.
+ * @param events the row's events, in time order
+ * @param wf the waterfall of the row, whose approved-draft waits are read back
  */
 function approvedDraftWaits(events: TraceEvent[], wf: ReturnType<typeof waterfall>): WaitSegment[] {
   const waits = wf.phases.flatMap((phase) => phase.waits).filter((wait) => wait.source === "approved-draft");
@@ -372,7 +413,11 @@ function approvedDraftWaits(events: TraceEvent[], wf: ReturnType<typeof waterfal
   });
 }
 
-/** The waterfall's review runs: a push or ready mark to the review after it, on the reviewer's lane. */
+/**
+ * The waterfall's review runs: a push or ready mark to the review after it, on the reviewer's lane.
+ * @param wf the waterfall of the row
+ * @param pulls the pull request numbers the row's events name, in the order they first appear
+ */
 function reviewWaits(wf: ReturnType<typeof waterfall>, pulls: number[]): WaitSegment[] {
   const review = wf.phases.find((phase) => phase.phase === "review");
   return (review?.runs ?? []).map((run) => {

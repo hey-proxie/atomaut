@@ -1,18 +1,6 @@
 #!/usr/bin/env node
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: trace -- every model turn, wake and GitHub event of one row, in order (a11ign/a11ign#3494, first and second slices).
-//
-// `atomaut trace -- <row-or-pr> [--since <ISO>] [--store <path>] [--json 1]`, and `atomaut trace -- <row-or-pr> --html --out <path>` (the swimlane, `swimlane.ts`, #3512), and `atomaut trace -- --aggregate [--since <ISO>] [--calls <n>] [--store <path>] [--json 1]` (`aggregate.ts`, #3513), and `atomaut trace -- --map --out <path> [--repo <r>] [--week <n>] [--cause <c>] [--since <ISO>] [--calls <n>] [--store <path>]` (`map.ts`, #3514)
-//
-// THE WATERFALL (`waterfall.ts`, #3511) is printed first, above the events: the row's eight phases, WORKING versus WAITING with what it waited on, tokens and dollars per phase, every repeat flagged.
-//
-// It does three things in order: INGEST the Claude transcripts, the Codex reviewers' sessions and the wake ledger, INGEST what GitHub saw of the row and its pull requests (`github-events.ts`),
-// then PRINT the events about the row. Each ingest appends only the events the store does not have, so running it twice, or for two rows, adds nothing the first did
-// not. What the store does NOT hold is named in the footer of every report so the absence is not read as "nothing happened": the deferral spans from before the gate's log began,
-// and from when each kind of actor's transcripts and each account's `gh` calls are held. The `gh` call ledgers are ingested beside the transcripts (`gh-calls.ts`, #3516), and so is the gate's log of ended deferrals (`wake-deferral-log`, #3510).
-//
-// GITHUB IS READ THROUGH `gh api` ONLY, ON THE REST `core` POOL AND NEVER THE SEARCH API (30 calls a minute per user: a 1,500-call pass spent a person's limit on 2026-10-05, #3644), to learn which rows
-// a pull request closes and which pull requests close a row (the row's timeline, the pull requests list), and then for the events themselves. The aggregate SAYS what it may spend before its first call,
-// PACES itself and stops at a floor of `X-Ratelimit-Remaining`; the calls are counted and the report says how many were made.
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -37,7 +25,7 @@ import type { Ask, Validators } from "./publish.ts";
 import { renderWakeCache, wakeCache } from "./wake-cache.ts";
 import { isManagerSpend, mainManagerSpend } from "./manager-spend.ts";
 import { eventsOfCodexSession } from "./codex-turns.ts";
-import { TICK_COST_FILE, tickHealthLine, tickHealthOf } from "../work-tick-health.ts"; // a leaf: the tick's own record, read here for the two health signals (agent-org#1208)
+import { TICK_COST_FILE, tickHealthLine, tickHealthOf } from "../work-tick-health.ts";
 import { ghCallLines, ghIngestLines, ingestGhCalls } from "./gh-calls.ts";
 import { countingGh, readGithubEvents } from "./github-events.ts";
 import { freshnessLine, storeFreshness, transcriptRoots } from "./freshness.ts";
@@ -67,7 +55,7 @@ const COST_DECIMALS = 4;
 const SHORT_SHA = 7;
 const NEWLINE = 0x0a;
 const BYTES_PER_KB = 1024;
-const CODEX_DEPTH = 3; // sessions/<year>/<month>/<day>/rollout-*.jsonl
+const CODEX_DEPTH = 3;
 const AGGREGATE_FLAG = "--aggregate";
 const MAP_FLAG = "--map";
 const HTML_FLAG = "--html";
@@ -81,17 +69,42 @@ const DUPLICATES_WORD = "duplicates";
 const COST_WORD = "cost";
 const MAX_DUPLICATES_SHOWN = 20;
 const DRY_RUN_FLAG = "--dry-run";
-const DEFAULT_WAKE_CACHE_DAYS = 7; // a week of wakes: enough that each standing seat has a hundred or more first turns, and the store holds little older
-const ISO_WEEK_ONE_DAY = 4; // 4 January is always in ISO week 1
+/**
+ * A week of wakes: enough that each standing seat has a hundred or more first turns, and the store holds little older.
+ */
+const DEFAULT_WAKE_CACHE_DAYS = 7;
+/**
+ * 4 January is always in ISO week 1.
+ */
+const ISO_WEEK_ONE_DAY = 4;
 const MAX_ISO_WEEK = 53;
-const DEFAULT_GITHUB_CALLS = 1500; // a third of the REST pool an hour: the pool is the whole org's, and a second run continues where this one stopped
-const REST_POOL = "core"; // `X-Ratelimit-Resource` of every endpoint this reads; a reply from any other pool (`search`) is a read that must not be here
-const PACE_GAP_MS = 250; // between two calls: at most 240 a minute, whatever the budget, and far under the 900 points a minute GitHub allows a REST client
-const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]); // a server that failed this call and may answer the next; a 4xx (404, 403, 422) is an answer and is never asked again
-const GH_ATTEMPTS = 3; // tries of one call, the first included, before the run stops saying so: the 500 of #3700 answered 200 seconds later
-const RETRY_PAUSE_MS = 2000; // before the second try; before the third, twice this
-const RATE_FLOOR = 500; // `X-Ratelimit-Remaining` this run leaves alone: a tenth of the 5,000 an hour that the org's own sessions draw on too
-const DEFAULT_AGGREGATE_WEEKS = 4; // the weeks before this one that `--aggregate` reads when `--since` is not given
+/**
+ * A third of the REST pool an hour: the pool is the whole org's, and a second run continues where this one stopped.
+ */
+const DEFAULT_GITHUB_CALLS = 1500;
+/**
+ * `X-Ratelimit-Resource` of every endpoint this reads; a reply from any other pool (`search`) is a read that must not be here.
+ * The search API allows 30 calls a minute per user, so GitHub is read only on the REST pool.
+ */
+const REST_POOL = "core";
+/**
+ * The gap between two calls: at most 240 a minute, whatever the budget, and far under the 900 points a minute GitHub allows a REST client.
+ */
+const PACE_GAP_MS = 250;
+/**
+ * A server that failed this call may answer the next; a 4xx (404, 403, 422) is an answer and is never asked again.
+ */
+const RETRYABLE_STATUSES = new Set([500, 502, 503, 504]);
+/**
+ * Tries of one call, the first included, before the run stops: a 500 has answered a try made 200 seconds later.
+ */
+const GH_ATTEMPTS = 3;
+const RETRY_PAUSE_MS = 2000;
+/**
+ * The X-Ratelimit-Remaining this run leaves alone: a tenth of the 5,000 an hour that the org's own sessions draw on too.
+ */
+const RATE_FLOOR = 500;
+const DEFAULT_AGGREGATE_WEEKS = 4;
 
 /** What this slice does not hold. Printed under every report. */
 export const NOT_HELD = "NOT IN THIS STORE YET: the gate's deferral spans from before the first tick that wrote `wake-deferral-log` (#3510; a wait still OPEN is not in it either), the transcripts of Claude Code subagents (`<session>/subagents/`, one level below the sessions read).";
@@ -110,7 +123,10 @@ const isFreshness = (argv: string[]) => argv.includes(FRESHNESS_FLAG);
 
 const isCompactStore = (argv: string[]) => argv.includes(COMPACT_STORE_WORD);
 
-/** The command word of `trace <word> ...`: the first argument that is not the `--` separator. A word is only a command in that place, so `--cause cost` is not one. */
+/**
+ * The command word of `trace <word> ...`: the first argument that is not the `--` separator. A word is only a command in that place, so `--cause cost` is not one.
+ * @param argv the arguments the command was run with
+ */
 const commandWord = (argv: string[]) => argv.find((word) => word !== "--");
 
 const isDuplicates = (argv: string[]) => commandWord(argv) === DUPLICATES_WORD;
@@ -119,12 +135,20 @@ const isCost = (argv: string[]) => commandWord(argv) === COST_WORD;
 
 const COST_USAGE = `trace cost --by ${COST_BY.join("|")} [--since <ISO>] [--store <path>]`;
 
-/** The line the ingest report and `trace duplicates` print: ids on more than one line, then the extra lines they hold. */
+/**
+ * The line the ingest report and `trace duplicates` print: ids on more than one line, then the extra lines they hold.
+ * @param found the duplicate ids of a store
+ * @param found.ids the ids held on more than one line
+ * @param found.extra the lines beyond the first of each id
+ */
 const duplicatesLine = ({ ids, extra }: Duplicates) => `duplicate ids: ${ids.size} (${extra} extra lines)`;
 
 const percent = (part: number, whole: number) => (whole === 0 ? "-" : `${((100 * part) / whole).toFixed(1)}%`);
 
-/** The `gh` call ledgers `plugins/github/wrapper/gh` writes (#3466): one per account, in the config directory the wrapper routes that account to. An account that never called has none, and the ingest says so. */
+/**
+ * The `gh` call ledgers `plugins/github/wrapper/gh` writes (#3466): one per account, in the config directory the wrapper routes that account to. An account that never called has none, and the ingest says so.
+ * @param home the home directory the account folders are in
+ */
 const ghLedgerFiles = (home: string = homedir()) => [join(home, "workers", "gh"), join(home, "leads", "gh"), join(home, ".config", "gh")].map((dir) => join(dir, "gh-calls.tsv"));
 
 /**
@@ -187,7 +211,10 @@ const githubDetail = (event: TraceEvent) => (GITHUB_DETAIL[event.kind] ?? (() =>
 
 const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM:SS".length).replace("T", " ");
 
-/** The session as one line of the totals: `reviewer-3406` run by Codex is not `reviewer-3406` run by Claude Code */
+/**
+ * The session as one line of the totals: `reviewer-3406` run by Codex is not `reviewer-3406` run by Claude Code.
+ * @param event the event whose session is named
+ */
 const actorOf = (event: TraceEvent) => `${event.session}${event.harness === "codex" ? " (codex)" : ""}`;
 
 const pauseMs = (ms: number) => void Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, ms);
@@ -199,19 +226,41 @@ const isSpent = (error: any) => error?.code === BUDGET_SPENT;
 /** `Named` is a row, or a pull request of the primary repository (`repo` null) or of a keyed one (its short name). */
 type Named = { number: number; isPull: boolean; repo: string | null; };
 
-/** Which row or pull request, as one string: the form `githubEventsOfMerged` keeps its `merged` set in. */
+/**
+ * Which row or pull request, as one string: the form `githubEventsOfMerged` keeps its `merged` set in.
+ * @param named the row or pull request
+ * @param named.number its number
+ * @param named.isPull whether it is a pull request
+ * @param named.repo its repository's short name, or null for the primary repository
+ */
 const nameOf = ({ number, isPull, repo }: Named) => (isPull ? `${repo ?? "primary"}#${number}` : `row ${number}`);
 
-/** The answer already in hand for `path`, so a read that was made once to ask a question is not made again to answer it. */
+/**
+ * The answer already in hand for `path`, so a read that was made once to ask a question is not made again to answer it.
+ * @param replay the answer in hand and the read it answers
+ * @param replay.path the one-argument read whose answer is held
+ * @param replay.reply the reply already got for that read
+ * @param replay.gh the function that makes every other read
+ */
 const replaying = ({ path, reply, gh }: { path: string; reply: any; gh: (args: string[]) => any; }) => (args: string[]) => (args.length === 1 && args[0] === path ? reply : gh(args));
 
 /** What of GitHub's reading of a subject a run may take as read: `unchanged(path)` is true when the run got a 304 for it, `forget(path)` drops the validator of a subject whose reading did not finish. */
 const NO_VALIDATORS = { unchanged: (_path: string) => false, forget: (_path: string) => {} };
 
-/** The repository a named subject lives in: the row repository unless the wake named another of the owner's. */
+/**
+ * The repository a named subject lives in: the row repository unless the wake named another of the owner's.
+ * @param asked the subject and the row repository
+ * @param asked.subject the row or pull request named
+ * @param asked.rowRepo the repository of the rows, as owner/name
+ */
 const repoOfNamed = ({ subject, rowRepo }: { subject: Named; rowRepo: string; }) => (subject.repo === null ? rowRepo : `${rowRepo.split("/")[0]}/${subject.repo}`);
 
-/** The path of the record a subject's reading starts from, which is the key its validator is kept under: `pulls/N` for a pull request, `issues/N` for a row. */
+/**
+ * The path of the record a subject's reading starts from, which is the key its validator is kept under: `pulls/N` for a pull request, `issues/N` for a row.
+ * @param asked the subject and the row repository
+ * @param asked.subject the row or pull request named
+ * @param asked.rowRepo the repository of the rows, as owner/name
+ */
 const recordPathOf = ({ subject, rowRepo }: { subject: Named; rowRepo: string; }) => `repos/${repoOfNamed({ subject, rowRepo })}/${subject.isPull ? "pulls" : "issues"}/${subject.number}`;
 
 const STOP_LABEL: Record<string, string> = { floor: "FLOOR", budget: "BUDGET", failure: "GITHUB ERROR" };
@@ -273,11 +322,15 @@ async function main() {
   console.log(json ? JSON.stringify({ number, rows, prs, github, waterfalls: waterfallsOf({ rows, prs, number, events, now }), events: repriceEvents(events) }, null, 2) : render({ number, rows, prs, events, ingest: ingested, github, held: store.events, now }));
 }
 
+/**
+ * `--html` takes no value, so it is taken out before the rest are read as flag/value pairs.
+ * @param argv the arguments of the command
+ */
 export function parseArgs(argv: string[]) {
   const [first, ...given] = argv[0] === "--" ? argv.slice(1) : argv;
   const number = Number(first);
   if (!Number.isInteger(number) || number <= 0) throw new Error(USAGE);
-  const rest = given.filter((word) => word !== HTML_FLAG); // `--html` takes no value, so it is taken out before the rest are read as flag/value pairs
+  const rest = given.filter((word) => word !== HTML_FLAG);
   const flags = flagsOf(rest);
   const since = flags.since ? Date.parse(flags.since) : Date.now() - DEFAULT_SINCE_DAYS * MS_PER_DAY;
   if (Number.isNaN(since)) throw new Error(`--since must be an ISO time (got ${flags.since})`);
@@ -300,7 +353,11 @@ function mainDuplicates() {
   if (found.ids.size > 0) process.exitCode = 1;
 }
 
-/** What `trace duplicates` prints: the line, then each id with the lines it is on, the most first. */
+/**
+ * What `trace duplicates` prints: the line, then each id with the lines it is on, the most first.
+ * @param found the duplicate ids of the store
+ * @param store the path of the store
+ */
 function duplicatesReport(found: Duplicates, store: string): string[] {
   const shown = [...found.ids].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, MAX_DUPLICATES_SHOWN);
   return [duplicatesLine(found), `${found.lines} lines, ${found.distinct} distinct ids in ${store}`,
@@ -309,7 +366,10 @@ function duplicatesReport(found: Duplicates, store: string): string[] {
     ...(found.ids.size > 0 ? ["`trace compact-store` leaves one line per id; every reader de-duplicates by id until then"] : [])];
 }
 
-/** `trace duplicates [--store <path>]`: any other argument is refused, as `compact-store`'s are. */
+/**
+ * `trace duplicates [--store <path>]`: any other argument is refused, as `compact-store`'s are.
+ * @param argv the arguments of the command
+ */
 function parseDuplicatesArgs(argv: string[]) {
   const [, ...given] = argv.filter((word) => word !== "--");
   const [flag, value, ...extra] = given;
@@ -324,7 +384,17 @@ function mainCost() {
   for (const line of costReport(costBy(events, by, since), { by, since, store, events: events.length })) console.log(line);
 }
 
-/** The table `trace cost` prints, its first line naming how the sum was read. */
+/**
+ * The table `trace cost` prints, its first line naming how the sum was read.
+ * @param table the rows of the table and their total
+ * @param table.rows one row per group
+ * @param table.total the sum of every row
+ * @param reading how the sum was read: the grouping, the window, the store and the event count
+ * @param reading.by the grouping of the rows
+ * @param reading.since the start of the window in milliseconds, or null for the whole store
+ * @param reading.store the path of the store
+ * @param reading.events the number of events read
+ */
 function costReport({ rows, total }: { rows: CostRow[]; total: CostRow; }, { by, since, store, events }: { by: CostBy; since: number | null; store: string; events: number; }): string[] {
   const usd = (value: number) => value.toFixed(COST_DECIMALS);
   const primary = "usd (PRICES)";
@@ -341,7 +411,10 @@ function costReport({ rows, total }: { rows: CostRow[]; total: CostRow; }, { by,
     "", ...table.map(layout)];
 }
 
-/** `trace cost --by day|row|cause|session [--since <ISO>] [--store <path>]`: `--by` is required, because a sum with no stated grouping is the hand-rolled one. */
+/**
+ * `trace cost --by day|row|cause|session [--since <ISO>] [--store <path>]`: `--by` is required, because a sum with no stated grouping is the hand-rolled one.
+ * @param argv the arguments of the command
+ */
 function parseCostArgs(argv: string[]) {
   const [, ...given] = argv.filter((word) => word !== "--");
   const flags: Record<string, string> = {};
@@ -358,7 +431,10 @@ function costFlagAt(given: string[], index: number) {
   return { [name.slice(2)]: given[index + 1] };
 }
 
-/** `trace compact-store [--store <path>] [--dry-run]`: any other argument is refused, because a misspelt `--dry-run` would rewrite the store. */
+/**
+ * `trace compact-store [--store <path>] [--dry-run]`: any other argument is refused, because a misspelt `--dry-run` would rewrite the store.
+ * @param argv the arguments of the command
+ */
 function parseCompactStoreArgs(argv: string[]) {
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== COMPACT_STORE_WORD);
   const dryRun = rest.includes(DRY_RUN_FLAG);
@@ -381,6 +457,9 @@ function runGhApi(args: string[]) {
  * What `number` is about, by `gh api` on the REST pool: when it is a pull request, the rows it closes; when it is a row, itself; and in both cases every pull request
  * that closes one of those rows. A call that fails THROWS: an empty answer from a failed call would print a trace that silently lacks the standing leads' turns.
  * `gh` is `gh api <args>` parsed; a parameter so a test can hand it a fixture.
+ * @param number the row or pull request number
+ * @param rowRepo the repository of the rows, as owner/name
+ * @param gh the reader of gh api answers
  */
 export function resolveSubject(number: number, rowRepo: string, gh: (args: string[]) => any = ghApi): { rows: number[]; prs: number[]; } {
   const pull = askPull(number, rowRepo, gh);
@@ -394,6 +473,10 @@ export function resolveSubject(number: number, rowRepo: string, gh: (args: strin
  * The pull requests of `rowRepo` whose body closes `row`, from the row's own timeline: a pull request that names a row leaves a `cross-referenced` event on it, carrying the pull request
  * and its body. This is the row's timeline, a REST list on the `core` pool, where the search API (30 calls a minute per user) is not used. A mention that closes nothing, or closes another
  * repository's row, is not a link, and a pull request of another repository is not read under `rowRepo`.
+ * @param asked the row, the repository it lives in, and the gh reader
+ * @param asked.row the row whose timeline is read
+ * @param asked.rowRepo the repository of the row, as owner/name
+ * @param asked.gh the reader of gh api answers
  */
 function pullsClosing({ row, rowRepo, gh }: { row: number; rowRepo: string; gh: (args: string[]) => any; }): number[] {
   const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues/${row}/timeline` });
@@ -405,6 +488,11 @@ function pullsClosing({ row, rowRepo, gh }: { row: number; rowRepo: string; gh: 
 /**
  * Every item of a REST list, one counted call per page, until a page comes back short (the end of the list), `done` says the pages read hold what was wanted, or LIST_MAX_PAGES have been
  * read: that last is `reached: false`, and a caller must refuse it rather than print a list that stops part way without saying so.
+ * @param list the list to read
+ * @param list.gh the reader of gh api answers
+ * @param list.path the REST path of the list
+ * @param list.params the extra name=value parameters sent with each page
+ * @param list.done whether a page reached what was wanted, which stops the reading
  */
 function pagedList({ gh, path, params = [], done = () => false }: { gh: (args: string[]) => any; path: string; params?: string[]; done?: (page: any[]) => boolean; }): { items: any[]; reached: boolean; } {
   const items: any[] = [];
@@ -421,7 +509,12 @@ function appendPage(items: any[], reply: unknown, path: string): any[] {
   return reply;
 }
 
-/** The pull request numbered `number`, or `null` on a 404 (it is a row); any other failure throws. */
+/**
+ * The pull request numbered `number`, or `null` on a 404 (it is a row); any other failure throws.
+ * @param number the number asked about
+ * @param rowRepo the repository of the rows, as owner/name
+ * @param gh the reader of gh api answers
+ */
 function askPull(number: number, rowRepo: string, gh: (args: string[]) => any) {
   try {
     return gh([`repos/${rowRepo}/pulls/${number}`]);
@@ -433,6 +526,11 @@ function askPull(number: number, rowRepo: string, gh: (args: string[]) => any) {
 
 /**
  * The events of each subject of a number: one per row it names (that row's events and its pull requests'), or the pull request alone when it closes none.
+ * @param subjects the rows and pull requests of the number, and their events
+ * @param subjects.rows the rows the number is about
+ * @param subjects.prs the pull requests that close those rows
+ * @param subjects.number the number asked about
+ * @param subjects.events the stored events
  */
 function subjectsOf({ rows, prs, number, events: stored }: { rows: number[]; prs: number[]; number: number; events: TraceEvent[]; }) {
   const events = repriceEvents(stored);
@@ -441,6 +539,12 @@ function subjectsOf({ rows, prs, number, events: stored }: { rows: number[]; prs
 
 /**
  * The waterfall of each row the number names, or of the pull request alone when it closes none. A row's waterfall reads that row's events and the pull requests' that close it.
+ * @param subjects the rows and pull requests of the number, and their events
+ * @param subjects.rows the rows the number is about
+ * @param subjects.prs the pull requests that close those rows
+ * @param subjects.number the number asked about
+ * @param subjects.events the stored events
+ * @param subjects.now the time the waterfall runs to
  */
 export function waterfallsOf({ rows, prs, number, events: stored, now }: { rows: number[]; prs: number[]; number: number; events: TraceEvent[]; now: number; }) {
   return subjectsOf({ rows, prs, number, events: stored }).map(({ title, found }) => ({ title, waterfall: waterfall({ events: found, now }) }));
@@ -449,12 +553,25 @@ export function waterfallsOf({ rows, prs, number, events: stored, now }: { rows:
 /**
  * The report for one row's events, as text.
  * `held` is every event of the store, for the footer's "held from"; `now` is the reading's time, which an open phase runs to
+ * A row can hold thousands of gh-ledger calls, so they are summarised, never listed one line each.
+ * @param report what the report covers
+ * @param report.number the number asked about
+ * @param report.rows the rows it is about
+ * @param report.prs the pull requests it is about
+ * @param report.events the events of the row
+ * @param report.ingest the transcript ingest report, when one was made
+ * @param report.github the GitHub reading, when one was made
+ * @param report.github.calls the REST calls made
+ * @param report.github.read the events read
+ * @param report.github.added the events new to the store
+ * @param report.held every event of the store, for the footer
+ * @param report.now the time of the reading
  */
 export function render({ number, rows, prs, events: found, ingest: ingested, github, held, now = Date.now() }: {
         number: number; rows: number[]; prs: number[]; events: TraceEvent[]; ingest?: IngestReport;
         github?: { calls: number; read: number; added: number; }; held?: TraceEvent[]; now?: number;
     }) {
-  const events = repriceEvents(found).filter((event) => event.source !== "gh-ledger"); // a row can hold thousands of calls: they are summarised below, never one line each
+  const events = repriceEvents(found).filter((event) => event.source !== "gh-ledger");
   const turns = events.filter((event) => event.kind === "turn");
   const priced = turns.filter((event) => typeof event.costUsd === "number");
   const total = priced.reduce((sum, event) => sum + (event.costUsd ?? 0), 0);
@@ -478,7 +595,10 @@ export function render({ number, rows, prs, events: found, ingest: ingested, git
   return out.join("\n");
 }
 
-/** From when the store holds deferral spans: the log is kept from the first tick that wrote it, so a wait before that is in no record. */
+/**
+ * From when the store holds deferral spans: the log is kept from the first tick that wrote it, so a wait before that is in no record.
+ * @param everything every event of the store
+ */
 function deferralHeldLine(everything: TraceEvent[]) {
   const spans = everything.filter((event) => event.kind === "deferral");
   if (spans.length === 0) return "DEFERRAL SPANS HELD: none in the store yet; a wait of this row's is NOT shown as absent, it is unrecorded (name it from the review event, the ledger's delivery and the seat's turns, and mark it inferred)";
@@ -486,7 +606,10 @@ function deferralHeldLine(everything: TraceEvent[]) {
   return `DEFERRAL SPANS HELD: ${spans.length} ended waits, the earliest started ${isoSeconds(first).slice(0, "YYYY-MM-DD HH:MM".length)}Z; a wait before the first tick that wrote the log is unrecorded, and one still open is not in it`;
 }
 
-/** The earliest turn or wake the store holds, per kind of actor, over the whole store: an absence before it is "not read", never "nothing happened". */
+/**
+ * The earliest turn or wake the store holds, per kind of actor, over the whole store: an absence before it is "not read", never "nothing happened".
+ * @param everything every event of the store
+ */
 function heldFrom(everything: TraceEvent[]) {
   const first: Map<string, number> = new Map();
   for (const event of everything) if (isOfASession(event)) keepEarliest(first, event);
@@ -503,13 +626,19 @@ function keepEarliest(first: Map<string, number>, event: TraceEvent) {
   first.set(kind, Math.min(first.get(kind) ?? Number.POSITIVE_INFINITY, event.at));
 }
 
-/** The KIND of actor, for "since when do we hold its transcripts": a worker or reviewer per row is one kind. */
+/**
+ * The KIND of actor, for "since when do we hold its transcripts": a worker or reviewer per row is one kind.
+ * @param event an event of a session
+ */
 function kindOfActor(event: TraceEvent) {
   const kind = /^(worker|reviewer)-/.test(event.session) ? event.session.split("-")[0] : event.session.replace(/^unnamed:.*/, "unnamed (no order named it)").replace(/^codex:.*/, "other directory");
   return `${kind}${event.harness === "codex" ? " (codex)" : ""}`;
 }
 
-/** One line per actor of the row: its turns, its priced cost, and its output tokens. */
+/**
+ * One line per actor of the row: its turns, its priced cost, and its output tokens.
+ * @param turns the turns of the row
+ */
 function actorTotals(turns: TraceEvent[]) {
   const byActor: Map<string, ActorTotal> = new Map();
   for (const turn of turns) byActor.set(actorOf(turn), addTurn(byActor.get(actorOf(turn)) ?? { turns: 0, priced: 0, cost: 0, output: 0 }, turn));
@@ -548,7 +677,10 @@ function clock(ms: number) {
   return `${Math.floor(seconds / SECONDS_PER_MINUTE)}m${String(seconds % SECONDS_PER_MINUTE).padStart(2, "0")}s`;
 }
 
-/** The transcript half of the footer: what this run read, and from when the state holds the transcripts, so an absence before that is not read as "nothing happened". */
+/**
+ * The transcript half of the footer: what this run read, and from when the state holds the transcripts, so an absence before that is not read as "nothing happened".
+ * @param ingested the transcript ingest report
+ */
 function ingestLines(ingested: IngestReport) {
   const iso = (ms: number) => new Date(ms).toISOString().slice(0, "YYYY-MM-DDTHH:MM".length);
   const lines = [`ingested ${ingested.read} transcripts (${ingested.bytesRead} bytes read; ${ingested.unchanged} unchanged since the last run); ${ingested.unreadableLines} unreadable lines; `
@@ -564,7 +696,10 @@ function ingestLines(ingested: IngestReport) {
   return lines;
 }
 
-/** The deferral half of the ingest footer. */
+/**
+ * The deferral half of the ingest footer.
+ * @param report the deferral ingest report
+ */
 function deferralIngestLines(report: DeferralsReport) {
   const lines = [`deferral logs: ${report.read} read, ${report.unchanged} unchanged since the last run, ${report.spans} spans, ${report.added} new to the store`];
   for (const file of report.absent) lines.push(`  no log at ${file}: the gate has not ticked since it began writing one, so NO deferral span is held`);
@@ -577,6 +712,20 @@ function deferralIngestLines(report: DeferralsReport) {
  * One run's ingest half: open the store (the one read of it), load the state, ingest the transcripts and then the `gh` call ledgers (whose calls are keyed to the turns just read), and save the
  * state once the events are in. The state is saved even when a file failed, because the files that did not fail were read.
  * `readEvents` is a parameter so a test can count the reads of the store.
+ * @param run the roots, ledgers, window and store path of one run
+ * @param run.root the transcripts' root directory
+ * @param run.codexRoot the Codex sessions' root directory, or null for none
+ * @param run.since the earliest modification time read
+ * @param run.ledger the entries of the wake ledger
+ * @param run.rowRepo the repository of the rows, as owner/name
+ * @param run.storePath the path of the store
+ * @param run.ghLedgers the gh call ledger files
+ * @param run.deferralLogs the deferral log files
+ * @param run.promptLogs the prompt:session log files
+ * @param run.servedLogs the served-by-run files
+ * @param run.now the time of the run
+ * @param run.light whether this is a light run
+ * @param readEvents how the store is read, so a test can count the reads
  */
 export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRepo, storePath, ghLedgers = [], deferralLogs = [], promptLogs = [], servedLogs = [], now = Date.now(), light = false }: { root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers?: string[]; deferralLogs?: string[]; promptLogs?: string[]; servedLogs?: string[]; now?: number; light?: boolean; }, readEvents: (path: string) => TraceEvent[] = readStore) {
   return ingestRun({ root, codexRoot, since, ledger, rowRepo, storePath, ghLedgers, deferralLogs, promptLogs, servedLogs, now, light, readEvents });
@@ -584,11 +733,14 @@ export function ingestTranscripts({ root, codexRoot = null, since, ledger, rowRe
 
 type IngestBound = Readonly<{ root: string; codexRoot: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; storePath: string; ghLedgers: string[]; deferralLogs: string[]; promptLogs: string[]; servedLogs: string[]; now: number; light: boolean; readEvents: (path: string) => TraceEvent[]; }>;
 
+/**
+ * A light run (the clock's `--ingest`) between two re-keying runs reads the `gh_call` lines for their ids only; every other caller, and the hourly run, reads the whole store.
+ * @param bound the roots, ledgers, window and store path of the run
+ */
 function ingestRun(bound: IngestBound) {
   const statePath = stateFileFor(bound.storePath);
   const { state, coldStart } = loadState({ statePath, storePath: bound.storePath, now: bound.now, since: bound.since });
   const rekey = bound.now - (state.lastRekeyAt ?? 0) >= REKEY_EVERY_MS;
-  // A LIGHT run (the clock's `--ingest`, A11-514) between two re-keying runs reads the `gh_call` lines for their ids only; every other caller, and the hourly run, reads the whole store.
   const lightRun = bound.light && !rekey;
   const store = lightRun ? openStoreLight(bound.storePath) : openStore(bound.storePath, bound.readEvents);
   const { state: afterTranscripts, ...report } = ingest({ root: bound.root, codexRoot: bound.codexRoot, since: bound.since, ledger: bound.ledger, rowRepo: bound.rowRepo, store, state, coldStart, now: bound.now });
@@ -597,10 +749,18 @@ function ingestRun(bound: IngestBound) {
   return { store, report: { ...report, rekeyed: rekey, light: lightRun, ...(calls ? { ghCalls: calls.report } : {}), ...(deferrals ? { deferrals: deferrals.report } : {}), ...(outcomes ? { outcomes } : {}) } };
 }
 
+/**
+ * Outcomes are settled after the ledgers, because a wake's outcome is read from the calls just keyed. They are settled before the state is saved, so the one rewrite of the store is stamped with it.
+ * @param ledgers the run's bound, its store, the re-keying flag, the state after the transcripts, and the light flag
+ * @param ledgers.bound the bound of the run
+ * @param ledgers.store the open store
+ * @param ledgers.rekey whether the calls were re-keyed
+ * @param ledgers.afterTranscripts the state after the transcripts were read
+ * @param ledgers.lightRun whether this is a light run
+ */
 function ledgerReports({ bound, store, rekey, afterTranscripts, lightRun }: { bound: IngestBound; store: ReturnType<typeof openStore>; rekey: boolean; afterTranscripts: IngestState; lightRun: boolean; }) {
   const calls = bound.ghLedgers.length > 0 ? ingestGhCalls({ ledgers: bound.ghLedgers, store, state: rekey ? { ...afterTranscripts, lastRekeyAt: bound.now } : afterTranscripts, now: bound.now, rekey }) : null;
   const deferrals = bound.deferralLogs.length > 0 ? ingestDeferrals({ logs: bound.deferralLogs, rowRepo: bound.rowRepo, store, state: calls?.state ?? afterTranscripts, now: bound.now }) : null;
-  // After the ledgers, because a wake's outcome is read from the calls just keyed; before the state is saved, so the one rewrite of the store is stamped with it.
   const outcomes = bound.ghLedgers.length > 0 || bound.servedLogs.length > 0 ? settleWakeOutcomes({ store, ghLedgers: bound.ghLedgers, promptLogs: bound.promptLogs, servedLogs: bound.servedLogs, now: bound.now, light: lightRun }) : null;
   return { calls, deferrals, outcomes };
 }
@@ -609,6 +769,12 @@ function ledgerReports({ bound, store, rekey, afterTranscripts, lightRun }: { bo
  * Ingest the gate's deferral logs (`deferral-log.ts`) INCREMENTALLY, through the same state as the transcripts (#3526): only the bytes a log gained are read, and a log that shrank or whose first
  * bytes changed is read again from byte 0 and SAID. One event per span, appended to the open store as ONE batch; the state is the caller's to save AFTER that append. A log that does not exist
  * (a host whose gate has not ticked since #3510) is listed as absent, never as empty.
+ * @param deferrals the logs, the store and the state they are ingested through
+ * @param deferrals.logs the deferral log files
+ * @param deferrals.rowRepo the repository of the rows, as owner/name
+ * @param deferrals.store the open store
+ * @param deferrals.state the ingest state
+ * @param deferrals.now the time of the run
  */
 export function ingestDeferrals({ logs, rowRepo, store, state, now }: { logs: string[]; rowRepo: string; store: ReturnType<typeof openStore>; state: IngestState; now: number; }): { report: DeferralsReport; state: IngestState; } {
   const files = { ...state.files };
@@ -645,6 +811,10 @@ function ingestDeferralLog(asked: Parameters<typeof readDeferralLog>[0], { rowRe
 /**
  * The whole lines of a deferral log from where the state says to, or `null` when the file has not changed. The gate appends whole lines in one write, so a half line (a write caught
  * mid-way) is left for the next run by reading only up to the last newline; a line that does not parse THROWS, which fails the file (listed, state unmoved) and never skips it.
+ * @param asked the log, its state entry and the time
+ * @param asked.file the deferral log
+ * @param asked.entry what the state holds for the file, or undefined
+ * @param asked.now the time of the run
  */
 function readDeferralLog({ file, entry, now }: { file: string; entry: FileState | undefined; now: number; }) {
   const stat = statSync(file);
@@ -666,6 +836,16 @@ function readDeferralLog({ file, entry, now }: { file: string; entry: FileState 
  * Ingest the transcripts modified since `since` that gained bytes since the state last saw them. Their events are appended to the open store as ONE batch, and the
  * state returned is to be saved AFTER that append: a run killed in between leaves a state older than the store, which costs a re-read and no more. A file that cannot
  * be read is listed, never skipped quietly.
+ * @param run the roots, ledger and store of one ingest
+ * @param run.root the transcripts' root directory
+ * @param run.codexRoot the Codex sessions' root directory, or null
+ * @param run.since the earliest modification time read
+ * @param run.ledger the entries of the wake ledger
+ * @param run.rowRepo the repository of the rows, as owner/name
+ * @param run.store the open store
+ * @param run.state the ingest state read before
+ * @param run.coldStart why the state was rebuilt, or null
+ * @param run.now the time of the run
  */
 function ingest({ root, codexRoot = null, since, ledger, rowRepo, store, state, coldStart = null, now = Date.now() }: {
         root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; store: ReturnType<typeof openStore>;
@@ -725,7 +905,10 @@ function transcriptsAt(entry: Dirent, { path, since, depth }: { path: string; si
   return stat && stat.mtimeMs >= since ? [{ file: path, stat }] : [];
 }
 
-/** A file that vanished between the listing and the stat is not a transcript to read; any other failure is real and throws. */
+/**
+ * A file that vanished between the listing and the stat is not a transcript to read; any other failure is real and throws.
+ * @param path the file to stat
+ */
 function statOrNull(path: string) {
   try {
     return statSync(path);
@@ -738,6 +921,18 @@ function statOrNull(path: string) {
 /**
  * Read one transcript from where the state says to, and say what the state becomes: `null` when nothing is to be read. A transcript the state cannot be trusted for
  * is read from byte 0 and `reread` says why.
+ * A transcript the state cannot be trusted for is read again from byte 0, and the session its order names after some of its turns is read from byte 0 too.
+ * @param asked the transcript, the state it is read from, and the wake ledger
+ * @param asked.file the transcript's path
+ * @param asked.kind whether it is a Claude Code or a Codex session
+ * @param asked.stat its size and modification time
+ * @param asked.stat.size the size in bytes
+ * @param asked.stat.mtimeMs the modification time in milliseconds
+ * @param asked.entry what the state holds for it, or undefined
+ * @param asked.ledger the entries of the wake ledger
+ * @param asked.rowRepo the repository of the rows, as owner/name
+ * @param asked.now the time of the run
+ * @param meter the counter that the bytes read are added to
  */
 function readTranscript({ file, kind, stat, entry, ledger, rowRepo, now }: {
         file: string; kind: keyof typeof READERS; stat: { size: number; mtimeMs: number; }; entry: FileState | undefined; ledger: LedgerEntry[];
@@ -752,7 +947,7 @@ function readTranscript({ file, kind, stat, entry, ledger, rowRepo, now }: {
   };
   let reread = plan.reason;
   let pass = plan.action === "resume" && entry ? readFrom(entry.offset, entry.carry) : readFrom(0, null);
-  if (pass.result.namedLate) { // the order that names the session came after turns already read under `unnamed:`
+  if (pass.result.namedLate) {
     reread = "its session was named by an order after turns it had already read";
     pass = readFrom(0, null);
   }
@@ -764,7 +959,13 @@ function readTranscript({ file, kind, stat, entry, ledger, rowRepo, now }: {
   } as FileState };
 }
 
-/** Read `[start, end)` of a file, counting what was read: the report says how many bytes a run touched, so "only what changed" is a measurement. */
+/**
+ * Read `[start, end)` of a file, counting what was read: the report says how many bytes a run touched, so "only what changed" is a measurement.
+ * @param file the file to read
+ * @param start the first byte to read
+ * @param end the byte after the last one to read
+ * @param meter the counter that the bytes read are added to
+ */
 function readRange(file: string, start: number, end: number, meter: ByteMeter) {
   const buffer = Buffer.alloc(Math.max(0, end - start));
   readIntoAndClose(openSync(file, "r"), buffer, start);
@@ -797,26 +998,35 @@ class ByteMeter {
  * Put `outcome` and `runId` on the wake events the store has settled (agent-org#487), as ONE write per batch (`appendToStore` supersedes each wake it changes, and a supersede rewrites the
  * store: see {@link SETTLE_AFTER_MS}). A source that cannot be read leaves every wake as it was: a wake is never told from the sources that did read. An unreadable `gh` ledger is the
  * `ghCalls` report's failure and is not counted twice; an unreadable `prompt:session` log is this report's. A host with no ledger file at all writes nothing.
+ * A wake a run served has no transcript, so its own record is the event, and its outcome is told, not inferred. Outcomes are written before the sources below are asked, because a host with no gh ledger still has served wakes.
+ * A light run holds no gh_call event, which a wake's outcome is read from, so only the hourly full run settles them.
+ * A host with no ledger has nothing to tell from, so its wakes stay absent and print as null.
+ * A span with no end cannot be whole in the ledger, and its scan would never end.
+ * A seat's wake is marked servedBy "seat" where its outcome is written; one settled before that carries no servedBy, which says nothing, and is counted as neither.
+ * @param settling the store, the sources of outcomes, and the time
+ * @param settling.store the open store
+ * @param settling.ghLedgers the gh call ledger files
+ * @param settling.promptLogs the prompt:session log files
+ * @param settling.servedLogs the served-by-run files
+ * @param settling.now the time of the run
+ * @param settling.light whether this is a light run
  */
 export function settleWakeOutcomes({ store, ghLedgers, promptLogs, servedLogs = [], now, light = false }: { store: ReturnType<typeof openStore>; ghLedgers: string[]; promptLogs: string[]; servedLogs?: string[]; now: number; light?: boolean; }): OutcomesReport {
   const report: OutcomesReport = { settled: 0, wrote: 0, noOp: 0, escalated: 0, unknown: 0, countedHours: 0, pending: 0, failed: [] };
-  // A WAKE A RUN SERVED HAS NO TRANSCRIPT, so no seat's turns made an event for it: its own record is the event, and its outcome is TOLD (the decision was posted), not inferred.
-  // Written before the sources below are asked, because nothing below can tell it anything: a host with no `gh` ledger still has served wakes.
   const serving = servedWakeEvents({ files: servedLogs, held: store.at });
   report.failed.push(...serving.failed);
   appendToStore(store, serving.events);
   report.settled += serving.events.length;
   report.wrote += serving.events.length;
-  // A light run holds no `gh_call` event, which a wake's outcome is read from: the hourly full run settles them, and they are written in 3-hour batches anyway (`SETTLE_AFTER_MS`).
   if (light) return report;
-  if (!ghLedgers.some((file) => existsSync(file))) return report; // a host that has had no ledger has nothing to tell from: the wakes stay as they are, absent, and print under `null`
+  if (!ghLedgers.some((file) => existsSync(file))) return report;
   const prompted = attempt(() => sendsOfLogs(promptLogs.filter((file) => existsSync(file)).map((file) => readFileSync(file, "utf8"))));
   if (!prompted.ok) return { ...report, failed: [`wake outcomes not derived, a prompt:session log cannot be read: ${(prompted.error as Error).message}`] };
   const hours = attempt(() => countedHours({ ledgerCalls: ledgerCallsPerHour(ghLedgers), events: store.events }));
   if (!hours.ok) return report;
   const counted = hours.value;
   const readable = (from: number, to: number) => {
-    if (!Number.isFinite(from) || !Number.isFinite(to)) return false; // a span with no end is not a span the ledger can be whole for, and its scan would not end
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return false;
     for (let hour = Math.floor(from / MS_PER_HOUR) * MS_PER_HOUR; hour <= to; hour += MS_PER_HOUR) if (!counted.has(hourOf(hour))) return false;
     return true;
   };
@@ -824,7 +1034,6 @@ export function settleWakeOutcomes({ store, ghLedgers, promptLogs, servedLogs = 
   report.countedHours = counted.size;
   report.pending = corrected.length;
   if (corrected.length === 0 || Math.min(...corrected.map((wake) => wake.at)) > now - SETTLE_AFTER_MS) return report;
-  // A wake a seat served says so (agent-org#904), where its outcome is written: a seat's wake settled before this carries no `servedBy`, which says nothing and is counted as neither.
   appendToStore(store, corrected.map((wake) => ({ ...wake, servedBy: "seat" } as TraceEvent)));
   for (const wake of corrected) {
     report.settled += 1;
@@ -840,6 +1049,9 @@ export function settleWakeOutcomes({ store, ghLedgers, promptLogs, servedLogs = 
  * The wake events of the wakes a run served (agent-org#904): one per line of the `served-by-run` files `serve-by-run.ts` appends to, `servedBy: "run"` with the run's id and the
  * outcome the run told (`wrote`). The id is `wake:<session>:<at>`, as a seat's is, so a line read twice is the same event and the store holds it once; one the store already
  * holds (`held`, its id index) is not built again. A line that is not a record is listed in `failed` by file and skipped, and a file that cannot be read is listed and the rest are read.
+ * @param served the served-by-run files and the ids the store already holds
+ * @param served.files the served-by-run files
+ * @param served.held the ids the store holds
  */
 export function servedWakeEvents({ files, held }: { files: string[]; held: ReadonlyMap<string, number>; }): { events: TraceEvent[]; failed: string[]; } {
   const tally: ServedTally = { held, seen: new Set(), events: [], failed: [] };
@@ -881,6 +1093,7 @@ function addServedWake(record: any, { held, seen, events }: ServedTally) {
 /**
  * The calls per UTC hour and account that the ledger files and their `.hourly` rollups say were made (the lines still in a file and the rows of what a trim dropped never overlap, so they
  * are added). A file that is absent has none; one that cannot be read throws, so the caller can say the hours are unknown rather than count them from the files that did read.
+ * @param ledgers the gh call ledger files
  */
 function ledgerCallsPerHour(ledgers: string[]): Map<string, number> {
   const calls: Map<string, number> = new Map();
@@ -895,9 +1108,12 @@ function addLedgerCalls(file: string, add: (hour: string, account: string, made:
   for (const row of parseRollup(existsSync(rollup) ? readFileSync(rollup, "utf8") : "")) add(row.hour, row.account, row.calls);
 }
 
+/**
+ * Under `--json 1` the log lines go to stderr, so stdout is the JSON and nothing before it. A skipped spare-cycles line is named, never silently dropped: the aggregate still prints, and says what it did not read.
+ */
 async function mainAggregate() {
   const { since, store: storePath, json, budget } = parseAggregateArgs(process.argv.slice(2));
-  const log = json ? console.error : console.log; // stdout of a `--json 1` run is the JSON and nothing before it
+  const log = json ? console.error : console.log;
   const { rowRepo, cache, now, ledger, store, ingested, pulls, openRows, unreadRows, github, moves, trackerOf } = await readSources({ since, storePath, budget, log });
   const starts = Array.from({ length: Math.floor((weekStart(now) - since) / (WEEK_DAYS * MS_PER_DAY)) + 1 }, (_, week) => since + week * WEEK_DAYS * MS_PER_DAY);
   const { readings, unreadable, skippedInstances } = wakesPerRowByWeek({ starts, pulls, rowRepo, claims: claimsOf(store.events), ledger, cache });
@@ -905,13 +1121,21 @@ async function mainAggregate() {
   const { HOME_CHECKOUT } = await import("../project-config.ts");
   const { paths: pullPaths, note } = readMergePaths({ checkout: HOME_CHECKOUT, rowRepo, since });
   const result = aggregate({ events: store.events, pulls, rowRepo, now, since, held, readings, unreadable: [...new Set([...ingested.failed, ...unreadable])], unreadRows, openRows, moves, pullPaths, trackerOf });
-  // A skipped spare-cycles line is named, never silently dropped (agent-org#1122): the aggregate still posts, and says what it did not read.
   const skipped = skippedInstances > 0 ? [`spare-cycles: ${skippedInstances} unparseable line${skippedInstances === 1 ? "" : "s"} skipped, not read as instances (agent-org#1122)`] : [];
-  if (json) skipped.forEach((line) => console.error(line)); // stdout of a `--json 1` run is the JSON and nothing before it
+  if (json) skipped.forEach((line) => console.error(line));
   console.log(json ? JSON.stringify(result, null, 2) : renderAggregate(result, { ingestFooter: ["", ...ingestLines(ingested), githubSummary({ github, budget, unread: unreadRows.length }), ...(note ? [note] : []), ...skipped, ...tickHealthFooter(cache, now), NOT_HELD] }));
 }
 
-/** wakes-per-row's reading of each week, from the same pulls, so its counts are the ones the aggregate compares its own with. */
+/**
+ * wakes-per-row's reading of each week, from the same pulls, so its counts are the ones the aggregate compares its own with.
+ * @param weeks the start of each week and what the weeks are read from
+ * @param weeks.starts the start of each week, in milliseconds
+ * @param weeks.pulls the merged pull requests
+ * @param weeks.rowRepo the repository of the rows, as owner/name
+ * @param weeks.claims when each row was claimed
+ * @param weeks.ledger the entries of the wake ledger
+ * @param weeks.cache the directory of the wake ledger and the instances
+ */
 function wakesPerRowByWeek({ starts, pulls, rowRepo, claims, ledger, cache }: { starts: number[]; pulls: PullRequest[]; rowRepo: string; claims: Map<number, number>; ledger: LedgerEntry[]; cache: string; }) {
   const transcripts = readTranscripts(join(homedir(), ".claude", "projects"), starts[0]);
   const { instances, skipped } = readInstances(cache);
@@ -923,6 +1147,7 @@ function wakesPerRowByWeek({ starts, pulls, rowRepo, claims, ledger, cache }: { 
 /**
  * `trace -- --aggregate [--since <ISO>] [--calls <n>] [--store <path>] [--json 1]`: the weekly token-efficiency report. `--since` is rounded down to its Monday 00:00 UTC, so the first week is a
  * whole one; without it the report starts four weeks before the current one.
+ * @param argv the arguments of the command
  */
 export function parseAggregateArgs(argv: string[]) {
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== AGGREGATE_FLAG);
@@ -937,7 +1162,9 @@ export function parseAggregateArgs(argv: string[]) {
 /**
  * agent-org#1208 (a11ign#928): THE TICK'S TWO HEALTH SIGNALS, tick wall p50/p95 and `tick-overran` wakes per day, read from the SAME cost file and ledger the standing row's table is drawn
  * from (`tickHealthOf`), so the weekly report and `org-health` print one measurement. A slow tick wakes nobody, so that case reads 0; a file that cannot be read is said, never a zero.
- * @param cache the directory the wake ledger and the cost file are in @param {number} now
+ * @param cache the directory the wake ledger and the cost file are in
+ * @param now the time the health is read at
+ * work-tick-health.ts is a leaf module: the tick's own record, read here for its two health signals.
  */
 export function tickHealthFooter(cache: string, now: number): string[] {
   const read = (file: string): string | null => {
@@ -954,6 +1181,10 @@ export function tickHealthFooter(cache: string, now: number): string[] {
 
 /**
  * The paths of every pull request merged into the primary repository since `since`, read from the checkout's own `origin/main` (as last fetched, no `gh` call). `note` says why none was read.
+ * @param reading the checkout, the repository of the rows, and the start of the window
+ * @param reading.checkout the checkout whose origin/main is read
+ * @param reading.rowRepo the repository of the rows, as owner/name
+ * @param reading.since the earliest merge time
  */
 export function readMergePaths({ checkout, rowRepo, since }: { checkout: string; rowRepo: string; since: number; }): { paths: Map<string, string[]>; note: string | null; } {
   try {
@@ -970,6 +1201,8 @@ export function readMergePaths({ checkout, rowRepo, since }: { checkout: string;
  * A commit that appears in more than one section (`-m` without `--first-parent` repeats a merge commit once per parent, the first parent's first) keeps its FIRST section: a later parent's diff
  * is not the pull request's change and must not replace it.
  * `text` is the output of `git log --format=@@%x09%H%x09%s`.
+ * @param text the output of git log, as described above
+ * @param rowRepo the repository whose pull requests are keyed
  */
 export function parseMergePaths(text: string, rowRepo: string): Map<string, string[]> {
   const paths: Map<string, string[]> = new Map();
@@ -995,6 +1228,12 @@ function openMergeSection(line: string, { rowRepo, seen, paths }: { rowRepo: str
 /**
  * What both reports read: the transcripts, the wake ledger and the `gh` call ledgers ingested into the store, the merged pull requests and open rows listed, and what GitHub saw of the merged rows
  * read into the store, within the call budget. `log` receives the budget line before anything is read.
+ * The package moves are read before the long reading that can spend the budget, one counted call each. The named subjects are read after the merged reading is in the store, so a subject it read is not read twice. The rows' trackers are read last, one call each, so the events above do not lose the budget to them. Validators are saved after the events are in the store, since a validator is kept only for a reading the store already holds.
+ * @param sources what is read: the window, the store, the call budget and the log
+ * @param sources.since the earliest time read
+ * @param sources.storePath the path of the store
+ * @param sources.budget the most gh api calls the run may make
+ * @param sources.log where the budget line goes
  */
 async function readSources({ since, storePath, budget, log }: { since: number; storePath: string; budget: number; log: (line: string) => void; }) {
   log(budgetLine({ budget }));
@@ -1010,13 +1249,13 @@ async function readSources({ since, storePath, budget, log }: { since: number; s
   const metered = meteredGhApi({ held: heldValidators, now });
   const gh = budgetedGh({ gh: metered, budget, floor: RATE_FLOOR, gapMs: PACE_GAP_MS });
   const { pulls, openRows } = readListings({ repos: declaration.code.map((code) => code.repo), rowRepo, window: { from: since, to: now }, gh, budget });
-  const moves = readMoves({ rowRepo, code: declaration.code, gh }); // one counted call for each package that moved, BEFORE the long reading that can spend the budget: when its row closed
+  const moves = readMoves({ rowRepo, code: declaration.code, gh });
   const { events: seen, unreadRows } = githubEventsOfMerged({ pulls, rowRepo, held: store.events, gh });
   const addedOfMerged = appendToStore(store, seen).added;
-  const named = githubEventsOfNamed({ held: store.events, since, rowRepo, gh, validators: metered.validators }); // after the merged reading is in the store: a subject it read is not read twice
+  const named = githubEventsOfNamed({ held: store.events, since, rowRepo, gh, validators: metered.validators });
   const addedOfNamed = appendToStore(store, named.events).added;
-  const trackerOf = readTrackers({ rows: mergedRows(pulls, { from: since, to: now }, rowRepo).map((entry) => entry.row), rowRepo, declaration, gh }); // last: one call a row, and the events above must not lose the budget to it
-  saveValidators({ out: validatorsDir, held: heldValidators, now }); // AFTER the events are in the store: a validator is kept only for a reading the store already holds
+  const trackerOf = readTrackers({ rows: mergedRows(pulls, { from: since, to: now }, rowRepo).map((entry) => entry.row), rowRepo, declaration, gh });
+  saveValidators({ out: validatorsDir, held: heldValidators, now });
   const github = { calls: gh.calls, read: seen.length + named.events.length, added: addedOfMerged + addedOfNamed, remaining: { first: metered.first?.remaining ?? null, last: metered.rate?.remaining ?? null }, stopped: gh.stopped, named: { unread: named.unread.length, failed: named.failed } };
   return { rowRepo, cache, now, ledger, store, ingested, pulls, openRows, unreadRows, github, moves, trackerOf };
 }
@@ -1041,6 +1280,11 @@ export function readMoves({ rowRepo, code, gh }: { rowRepo: string; code: readon
 /**
  * Each merged row's tracker by its Region, as `row-file` files a row (`rowTracker`): one counted read of each row's body, until the budget is spent. A row the budget cut
  * is not in the map, and its week is PARTIAL. A Region that is missing or unreadable is `unclassified`, never read as org by default.
+ * @param asked the rows to classify and what reads them
+ * @param asked.rows the merged rows
+ * @param asked.rowRepo the repository of the rows, as owner/name
+ * @param asked.declaration the project's declaration
+ * @param asked.gh the reader of gh api answers
  */
 function readTrackers(asked: { rows: number[]; rowRepo: string; declaration: ProjectDeclaration; gh: (args: string[]) => any; }): Map<number, TrackerClass> {
   const trackerOf = new Map<number, TrackerClass>();
@@ -1069,6 +1313,10 @@ function trackerClassOf(body: string | null | undefined, declaration: ProjectDec
  * FIRST on that call because the `gh` ledger keeps the first two words of a command (`api -H`), which is how the conditional reads are counted apart from the others (`api -i`). `validators.unchanged(path)` says
  * whether this run got a 304 for it; `validators.forget(path)` drops a validator whose subject was not read to the end, so the next run asks for it whole.
  * `run` is a parameter so a test can hand it a fixture.
+ * @param options the kept validators, the clock and the runner
+ * @param options.held the validators kept from the last run
+ * @param options.now the time of the run
+ * @param options.run the function that runs gh api and returns its text
  */
 export function meteredGhApi({ held = new Map(), now = Date.now(), run = runGhApiAnswering }: { held?: Validators; now?: number; run?: (args: string[]) => string; } = {}): ((args: string[]) => any) & { rate: { remaining: number; resource: string | null; } | null; first: { remaining: number; resource: string | null; } | null; validators: { unchanged: (path: string) => boolean; forget: (path: string) => void; }; } {
   const answered304: Set<string> = new Set();
@@ -1096,7 +1344,10 @@ export function meteredGhApi({ held = new Map(), now = Date.now(), run = runGhAp
   return metered;
 }
 
-/** `gh api`, whose exit code is 1 on a 304 as on a failure: the status line is what says which, so a 304 comes back as text and any other failure is thrown as it came. */
+/**
+ * `gh api`, whose exit code is 1 on a 304 as on a failure: the status line is what says which, so a 304 comes back as text and any other failure is thrown as it came.
+ * @param args the gh api arguments
+ */
 function runGhApiAnswering(args: string[]) {
   try {
     return runGhApi(args);
@@ -1106,11 +1357,14 @@ function runGhApiAnswering(args: string[]) {
   }
 }
 
-/** The rate-limit headers of a `gh api -i` reply and its body. A pool's `Remaining` is read off a REAL call, never off `rate_limit`, which has reported a full pool during an outage. */
+/**
+ * The rate-limit headers of a `gh api -i` reply and its body. A pool's `Remaining` is read off a REAL call, never off `rate_limit`, which has reported a full pool during an outage.
+ * @param text the reply, headers first
+ */
 export function splitHttp(text: string) {
   const [head, ...rest] = text.split(/\r?\n\r?\n/);
   const header = (name: string) => new RegExp(`^${name}:\\s*(.+?)\\s*$`, "im").exec(head)?.[1];
-  const remaining = Number(header("x-ratelimit-remaining")); // NaN when the header is absent: no reading, which is not a reading of zero
+  const remaining = Number(header("x-ratelimit-remaining"));
   return { rate: Number.isNaN(remaining) ? null : { remaining, resource: header("x-ratelimit-resource") ?? null }, body: rest.join("\n\n") };
 }
 
@@ -1122,6 +1376,14 @@ export function splitHttp(text: string) {
  * A 5xx reply (RETRYABLE_STATUSES) is tried again after a pause, up to GH_ATTEMPTS in all, and EVERY try is a counted, paced and floor-checked call; the last failure throws the same code with
  * `reason: "failure"` and the url and status in its message, so a reader stops there as it stops at the budget and what was read before it is kept. Any other failure is thrown as it came.
  * `.stopped` says which of the three stops ended the run, or `null`.
+ * A header that is absent is no reading, which is not a reading of zero.
+ * @param options the reader of the run and its limits
+ * @param options.gh the reader of a call's reply and rate headers
+ * @param options.budget the most calls to make
+ * @param options.floor the X-Ratelimit-Remaining under which the run stops
+ * @param options.gapMs the least time between two calls
+ * @param options.pause the function that waits a number of milliseconds
+ * @param options.clock the function that gives the time in milliseconds
  */
 export function budgetedGh({ gh, budget, floor = 0, gapMs = 0, pause = pauseMs, clock = Date.now }: { gh: ((args: string[]) => any) & { rate?: { remaining: number; resource: string | null; } | null; }; budget: number; floor?: number; gapMs?: number; pause?: (ms: number) => void; clock?: () => number; }): ((args: string[]) => any) & { calls: number; stopped: { reason: "budget" | "floor" | "failure"; message: string; } | null; } {
   const counted = countingGh(gh);
@@ -1170,6 +1432,7 @@ export function budgetedGh({ gh, budget, floor = 0, gapMs = 0, pause = pauseMs, 
 /**
  * The HTTP status a failed `gh api` call reports, or `null` when its error names none (a missing binary, a malformed reply). `gh` says it on stderr as `(HTTP 500)`, and with `-i` the reply
  * on stdout opens with `HTTP/2.0 500`.
+ * @param error the error a failed gh api call threw
  */
 export function httpStatusOf(error: any): number | null {
   const named = /\bHTTP(?:\/[\d.]+)? (\d{3})\b/.exec(`${error?.stderr ?? ""}\n${error?.message ?? ""}\n${String(error?.stdout ?? "").split("\n", 1)[0]}`);
@@ -1180,6 +1443,14 @@ export function httpStatusOf(error: any): number | null {
  * What the run must know before it can place a single week: the merged pull requests of every code repository, then which rows are open. Both are counted calls. Without the pull
  * requests there is no list of merged rows, so a stop (the budget, or the floor) that cannot list them is an ERROR (a partial list would print smaller weeks); the open rows are optional, and a stop
  * before them leaves them unknown (`null`, printed `not asked`).
+ * @param listing the repositories to list, the rows' repository, the window, the reader and the budget
+ * @param listing.repos the code repositories whose pull requests are listed
+ * @param listing.rowRepo the repository of the rows
+ * @param listing.window the start and end of the merge window
+ * @param listing.window.from the earliest merge time
+ * @param listing.window.to the latest merge time
+ * @param listing.gh the budgeted gh reader
+ * @param listing.budget the most calls the run may make
  */
 export function readListings({ repos, rowRepo, window, gh, budget }: { repos: string[]; rowRepo: string; window: { from: number; to: number; }; gh: ReturnType<typeof budgetedGh>; budget: number; }) {
   try {
@@ -1196,16 +1467,29 @@ export function readListings({ repos, rowRepo, window, gh, budget }: { repos: st
  * before the window: a pull request merged in the window was updated at or after its merge, so none can be further down. This is the REST list on the `core` pool; the search API it replaces
  * (30 calls a minute per user, 1,000 results at most) is not used. A list that is not finished in LIST_MAX_PAGES is REFUSED, not cut short, because a week missing its pull requests
  * prints as a smaller week: `--since` is narrowed instead.
+ * The list is in update order, which moves between two runs, so the sort fixes the order of tied lines.
+ * @param listing the repository to list, the window, and the reader
+ * @param listing.repo the repository whose pull requests are listed
+ * @param listing.window the start and end of the merge window
+ * @param listing.window.from the earliest merge time
+ * @param listing.window.to the latest merge time
+ * @param listing.gh the budgeted gh reader
  */
 export function listMergedPulls({ repo, window, gh }: { repo: string; window: { from: number; to: number; }; gh: (args: string[]) => any; }): PullRequest[] {
   const { items, reached } = pagedList({ gh, path: `repos/${repo}/pulls`, params: ["state=closed", "sort=updated", "direction=desc"], done: (page) => page.some((pull) => Date.parse(pull.updated_at) < window.from) });
   if (!reached) throw new Error(`${repo} has more than ${LIST_MAX_PAGES * LIST_PAGE} closed pull requests updated since ${new Date(window.from).toISOString()}; a list cut short would print smaller weeks, so narrow --since`);
   const inWindow = items.filter((pull) => pull.merged_at && Date.parse(pull.merged_at) >= window.from && Date.parse(pull.merged_at) <= window.to);
-  inWindow.sort((a, b) => Date.parse(a.merged_at) - Date.parse(b.merged_at) || a.number - b.number); // the list is in order of UPDATE, which moves between two runs; the report's tied lines follow this order
+  inWindow.sort((a, b) => Date.parse(a.merged_at) - Date.parse(b.merged_at) || a.number - b.number);
   return inWindow.map((pull) => ({ repo, number: pull.number, createdAt: pull.created_at, mergedAt: pull.merged_at, body: pull.body ?? "" }));
 }
 
-/** The error of a run that a stop kept from listing the merged pull requests: what stopped it, and what to do. It carries the stop's code, so the entry point prints it without a stack. */
+/**
+ * The error of a run that a stop kept from listing the merged pull requests: what stopped it, and what to do. It carries the stop's code, so the entry point prints it without a stack.
+ * @param stopped the stop and the budget it ran under
+ * @param stopped.gh the budgeted reader that stopped
+ * @param stopped.budget the calls the run was given
+ * @param stopped.cause the error the listing threw
+ */
 function listingStopped({ gh, budget, cause }: { gh: ReturnType<typeof budgetedGh>; budget: number; cause: unknown; }) {
   const reason = gh.stopped?.reason;
   const why = reason === "floor" ? `stopped at the floor: ${gh.stopped?.message} to list the merged pull requests` : reason === "failure" ? `${gh.stopped?.message}, listing the merged pull requests` : `--calls ${budget} is too small to list the merged pull requests`;
@@ -1222,7 +1506,12 @@ function openRowsWithin({ rowRepo, gh }: { rowRepo: string; gh: ReturnType<typeo
   }
 }
 
-/** The rows GitHub says are open now, one counted call per page, pull requests (which the issues endpoint also lists) left out. */
+/**
+ * The rows GitHub says are open now, one counted call per page, pull requests (which the issues endpoint also lists) left out.
+ * @param asked the rows' repository and the gh reader
+ * @param asked.rowRepo the repository of the rows, as owner/name
+ * @param asked.gh the reader of gh api answers
+ */
 export function listOpenRows({ rowRepo, gh }: { rowRepo: string; gh: (args: string[]) => any; }): number[] {
   const { items, reached } = pagedList({ gh, path: `repos/${rowRepo}/issues`, params: ["state=open"] });
   if (!reached) throw new Error(`gh api repos/${rowRepo}/issues: more than ${LIST_MAX_PAGES} pages; refusing to call a row open on part of the list`);
@@ -1234,6 +1523,11 @@ export function listOpenRows({ rowRepo, gh }: { rowRepo: string; gh: (args: stri
  * FIRST, and it STOPS when `gh` (budgeted: see `budgetedGh`) refuses a call: a backfill of three weeks is about nine thousand REST calls, and the pool is the whole org's. A merged pull
  * request and a closed row do not change, so what the store already holds of one is not read again: a second run continues where the first stopped. What was not read is
  * returned, so a week that depends on it is marked PARTIAL.
+ * @param merged the merged pull requests and what the store holds of them
+ * @param merged.pulls the merged pull requests read
+ * @param merged.rowRepo the repository of the rows, as owner/name
+ * @param merged.held the events the store holds
+ * @param merged.gh the budgeted gh reader
  */
 export function githubEventsOfMerged({ pulls, rowRepo, held, gh }: { pulls: PullRequest[]; rowRepo: string; held: TraceEvent[]; gh: (args: string[]) => any; }) {
   const merged = new Set(held.filter((event) => event.kind === "merged" && event.pr !== null).map((event) => `${event.repo ?? "primary"}#${event.pr}`));
@@ -1272,6 +1566,13 @@ function isUnfinished({ pull, rows }: { pull: boolean; rows: number[]; }) {
 /**
  * Read what `pending` names of one pull request and the rows it closes, until the budget is spent. A subject whose reading the budget cut off is NOT stored (its events come back only
  * from a whole reading); what finished before it is. Returns what is still pending, which is non-empty only when the budget stopped it.
+ * @param asked the pull request, what is pending of it, and the rows
+ * @param asked.pull the pull request
+ * @param asked.pending what is still to read: the pull request, and the rows it closes
+ * @param asked.pending.pull whether the pull request is still to read
+ * @param asked.pending.rows the rows still to read
+ * @param asked.rowRepo the repository of the rows, as owner/name
+ * @param asked.gh the budgeted gh reader
  */
 function readPull(asked: { pull: PullRequest; pending: { pull: boolean; rows: number[]; }; rowRepo: string; gh: (args: string[]) => any; }) {
   const events: TraceEvent[] = [];
@@ -1295,7 +1596,15 @@ function readPending({ pull, rowRepo, gh }: Parameters<typeof readPull>[0], { ev
   }
 }
 
-/** One pull request's own events, tagged with its repository's short name when it is a keyed repository's (how the store keeps `repo`). */
+/**
+ * One pull request's own events, tagged with its repository's short name when it is a keyed repository's (how the store keeps `repo`).
+ * @param read the pull request and the repository of the rows
+ * @param read.pull the pull request, its number and repository
+ * @param read.pull.number its number
+ * @param read.pull.repo its repository, as owner/name or its short name
+ * @param read.rowRepo the repository of the rows, as owner/name
+ * @param read.gh the reader of gh api answers
+ */
 function pullEventsOf({ pull, rowRepo, gh }: { pull: { number: number; repo: string; }; rowRepo: string; gh: (args: string[]) => any; }) {
   const events = readGithubEvents({ rows: [], prs: [pull.number], repo: pull.repo, gh });
   return pull.repo === rowRepo ? events : events.map((event) => ({ ...event, repo: pull.repo.split("/")[1] }));
@@ -1307,6 +1616,13 @@ function pullEventsOf({ pull, rowRepo, gh }: { pull: { number: number; repo: str
  * week of 2026-09-28, #3688). `held` is the store AFTER the merged reading was added to it: a subject it settles (see `settledIn`) is not read again, an OPEN one is read on every run because
  * its record grows. Oldest naming first, within the same budget, and it STOPS when `gh` refuses a call; what it did not reach is returned by name and stays `unexplained`, as does a key that names
  * none. A subject that cannot be read for another reason (a number GitHub does not know) is returned as `failed` with the message and the next one is tried: one key must not cost the week.
+ * A validator is forgotten when its subject was not read to the end, so the next run does not take a half-read subject as read.
+ * @param reading the events held, the window start, the repository of the rows, and the readers
+ * @param reading.held the events the store holds
+ * @param reading.since the earliest wake time read
+ * @param reading.rowRepo the repository of the rows, as owner/name
+ * @param reading.gh the budgeted gh reader
+ * @param reading.validators the kept validators
  */
 export function githubEventsOfNamed({ held, since, rowRepo, gh, validators = NO_VALIDATORS }: { held: TraceEvent[]; since: number; rowRepo: string; gh: ReturnType<typeof budgetedGh>; validators?: typeof NO_VALIDATORS; }) {
   const settled = settledIn(held);
@@ -1319,7 +1635,7 @@ export function githubEventsOfNamed({ held, since, rowRepo, gh, validators = NO_
       if (gh.stopped) { unread.push(nameOf(subject)); return; }
       events.push(...readNamed({ subject, rowRepo, gh, filedRows, validators }));
     } catch (error) {
-      validators.forget(recordPathOf({ subject, rowRepo })); // read to the end or not at all: a validator kept for a half-read row would let the next run take it as read
+      validators.forget(recordPathOf({ subject, rowRepo }));
       if (isSpent(error)) unread.push(nameOf(subject));
       else failed.push({ subject: nameOf(subject), message: String((error as Error).message) });
     }
@@ -1330,6 +1646,12 @@ export function githubEventsOfNamed({ held, since, rowRepo, gh, validators = NO_
 /**
  * A ROW whose own record answers 304 and whose `filed` event the store holds has nothing new in its timeline: every event the store takes from it (a label, a claim comment, a close) moves the
  * issue's ETag, so its timeline read (51 of the 105 calls a map render spent on the subjects the wakes name, #4097) is skipped. A pull request is read whole: a check-run finishing moves no ETag of the pull request.
+ * @param reading the subject to read and what is kept of it
+ * @param reading.subject the row or pull request a wake named
+ * @param reading.rowRepo the repository of the rows, as owner/name
+ * @param reading.gh the reader of gh api answers
+ * @param reading.filedRows the rows whose filed event the store holds
+ * @param reading.validators the kept validators
  */
 function readNamed({ subject, rowRepo, gh, filedRows, validators }: { subject: Named; rowRepo: string; gh: (args: string[]) => any; filedRows: Set<number>; validators: typeof NO_VALIDATORS; }) {
   if (subject.isPull) return pullEventsOf({ pull: { number: subject.number, repo: repoOfNamed({ subject, rowRepo }) }, rowRepo, gh });
@@ -1341,13 +1663,18 @@ function readNamed({ subject, rowRepo, gh, filedRows, validators }: { subject: N
 
 /**
  * The rows and pull requests the wakes of the window name, each once, in the order a wake first named it. The oldest first, so that when the budget stops the reading it is the newest wakes that stay unexplained.
+ * @param held the events the store holds
+ * @param since the earliest wake time read
  */
 function namedByWakes(held: TraceEvent[], since: number) {
   const wakes = held.filter((event) => event.kind === "wake" && event.causeKey && event.at >= since).sort((a, b) => a.at - b.at);
   return [...new Map(wakes.flatMap((wake) => namedByKey(String(wake.causeKey))).map((subject) => [nameOf(subject), subject])).values()];
 }
 
-/** The rows and pull requests ONE ledger key names, the way `aggregate.ts` reads it, so what is read here is what a repeat is judged by. A key naming none (`ready-queue-empty`) names none. */
+/**
+ * The rows and pull requests ONE ledger key names, the way `aggregate.ts` reads it, so what is read here is what a repeat is judged by. A key naming none (`ready-queue-empty`) names none.
+ * @param key the cause key of a wake
+ */
 function namedByKey(key: string): Named[] {
   const named = { ...subjectOf(key), ...subjectsOfKey(key) };
   const numbers = (list: unknown[]) => list.filter((number) => typeof number === "number");
@@ -1357,7 +1684,10 @@ function namedByKey(key: string): Named[] {
   ];
 }
 
-/** What a reading can no longer change: a row that was closed, a pull request that was merged or closed. A subject with none of these is open, so its record grows and a stored reading may be stale. */
+/**
+ * What a reading can no longer change: a row that was closed, a pull request that was merged or closed. A subject with none of these is open, so its record grows and a stored reading may be stale.
+ * @param held the events the store holds
+ */
 function settledIn(held: TraceEvent[]) {
   const github = held.filter((event) => event.source === "github");
   return new Set([
@@ -1378,6 +1708,10 @@ function settlesPull(kind: string): boolean {
 /**
  * What a run says BEFORE its first call: the most it may spend, the pool it spends, how it paces itself and where it stops. Said first so that a person who started it knows what it will cost
  * without waiting for the end, which is where this used to be said.
+ * @param limits the budget and the pacing of a run
+ * @param limits.budget the most gh api calls to make
+ * @param limits.floor the X-Ratelimit-Remaining under which the run stops
+ * @param limits.gapMs the least milliseconds between two calls
  */
 export function budgetLine({ budget, floor = RATE_FLOOR, gapMs = PACE_GAP_MS }: { budget: number; floor?: number; gapMs?: number; }) {
   const longest = Math.ceil((budget * gapMs) / MS_PER_SECOND);
@@ -1387,6 +1721,20 @@ export function budgetLine({ budget, floor = RATE_FLOOR, gapMs = PACE_GAP_MS }: 
 /**
  * What the GitHub reading cost and how it ended, for the footer. A stop is NAMED, because a run that stopped at the floor has not read the weeks it left PARTIAL.
  * `github.named`, when the run read the subjects the wakes name (`githubEventsOfNamed`), adds how many of them it did not reach and which it could not read: their repeats stay `unexplained`.
+ * @param summary the GitHub reading and its budget
+ * @param summary.github what the reading made, read and stopped at
+ * @param summary.github.calls the REST calls made
+ * @param summary.github.read the events read
+ * @param summary.github.added the events new to the store
+ * @param summary.github.remaining the rate-limit readings at the first and last reply
+ * @param summary.github.remaining.first the remaining at the first reply
+ * @param summary.github.remaining.last the remaining at the last reply
+ * @param summary.github.stopped the stop that ended the run, or null
+ * @param summary.github.named the subjects the wakes name that were read
+ * @param summary.github.named.unread how many were not reached
+ * @param summary.github.named.failed the subjects that could not be read
+ * @param summary.budget the most calls the reading could make
+ * @param summary.unread how many rows were not read
  */
 export function githubSummary({ github, budget, unread }: { github: { calls: number; read: number; added: number; remaining: { first: number | null; last: number | null; }; stopped: { reason: string; message: string; } | null; named?: { unread: number; failed: { subject: string; message: string; }[]; }; }; budget: number; unread: number; }) {
   const { first, last } = github.remaining;
@@ -1406,6 +1754,8 @@ async function mainMap() {
 /**
  * `trace -- --map --out <path> [--repo <r>] [--week <n>] [--cause <c>] [--since <ISO>] [--calls <n>] [--store <path>]`: the across-rows process map, written to one HTML file. `--since` is the start of
  * the merge window and is NOT rounded to a Monday (a map of the last 7 days is a map of the last 7 days); without it the window starts where `--aggregate`'s does, or at `--week`'s Monday when that is given.
+ * @param argv the arguments of the command
+ * @param now the time the default window is counted back from
  */
 export function parseMapArgs(argv: string[], now: number = Date.now()) {
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== MAP_FLAG);
@@ -1421,6 +1771,8 @@ export function parseMapArgs(argv: string[], now: number = Date.now()) {
 
 /**
  * `--week` names one Monday-first UTC week: `2026-W40`, any day or time in it (`2026-09-30`), or a bare ISO week number `40` of this year. Returns its Monday 00:00 UTC.
+ * @param text the week as typed
+ * @param now the time a bare week number is counted in
  */
 export function parseWeek(text: string, now: number) {
   const iso = /^(?:(\d{4})-W)?(\d{1,2})$/i.exec(text);
@@ -1440,6 +1792,14 @@ function mondayOfNumberedWeek(iso: RegExpExecArray, text: string, now: number) {
 /** The first turn after each wake needs the transcripts and the wake ledger and nothing from GitHub, so it makes no `gh` call. */
 /**
  * `--html --out <path>`: one page, the swimlane of the row. A number that names several rows (a pull request closing two) writes one page per row, the row's number before the extension, so none overwrites another.
+ * @param swimlanes the file to write, the subjects, the time, and the GitHub reading
+ * @param swimlanes.out the path to write, with its extension
+ * @param swimlanes.subjects the rows or pull request and their events
+ * @param swimlanes.now the time of the reading
+ * @param swimlanes.github the GitHub calls and events
+ * @param swimlanes.github.calls the REST calls made
+ * @param swimlanes.github.read the events read
+ * @param swimlanes.github.added the events new to the store
  */
 export function writeSwimlanes({ out, subjects, now, github }: { out: string; subjects: { title: string; found: TraceEvent[]; }[]; now: number; github: { calls: number; read: number; added: number; }; }) {
   const several = subjects.length > 1;
@@ -1457,14 +1817,14 @@ function writeSwimlane({ title, found }: { title: string; found: TraceEvent[]; }
 /**
  * `--ingest`: the store's clock (agent-org#498). Ingest and save the state, print the one-line report, render nothing and call no GitHub: the reading commands decide what is shown, and the
  * publisher's pull-request and row listings are not what keeps the store fresh.
+ * A duplicate id is a store that over-counts under any reader that sums its lines, so above zero the run fails, as an unreadable file does.
+ * The scan reads the whole store, so it runs on the hourly re-keying run; the other runs only append new ids.
  */
 async function mainIngest() {
   const { since, store: storePath } = parseIngestArgs(process.argv.slice(2));
   const { homeProjectDeclaration } = await import("../project-config.ts");
   const { report } = ingestHome({ since, storePath, rowRepo: homeProjectDeclaration().tracker[0].repo, light: true });
   for (const line of ingestSummary(report)) console.log(line);
-  // A duplicate id is a store that over-counts under any reader that sums its lines (a11ign/a11ign#4437, `metrics-integrity`): above zero it fails the run, as an unreadable file does.
-  // The scan reads the whole store (14 s of a 157 s run on 2026-12-05), so it runs on the hourly run that re-keys and rewrites (A11-514); the other runs only append new ids.
   const duplicates = report.rekeyed ? duplicateIds(storePath) : null;
   console.log(duplicates ? duplicatesLine(duplicates) : "duplicate ids: not checked (checked on the hourly re-keying run)");
   if (ingestFailures(report).length > 0 || (duplicates?.ids.size ?? 0) > 0) process.exitCode = 1;
@@ -1473,12 +1833,16 @@ async function mainIngest() {
 /**
  * Every file the run could not read, across the three sources it ingests: the transcripts, the `gh` call ledgers and the deferral logs each report their own `failed`, and a clock that
  * counted only the first would stay green over a ledger it was not ingesting. A file that is merely absent is not a failure (a host with no Codex, no deferral log yet).
+ * @param ingested the ingest report
  */
 function ingestFailures(ingested: IngestReport): string[] {
   return [...ingested.failed, ...(ingested.ghCalls?.failed ?? []), ...(ingested.deferrals?.failed ?? []), ...(ingested.outcomes?.failed ?? [])];
 }
 
-/** What `--ingest` prints: one line (read, unchanged, added, failed), the failed files under it, and a cold start said as one. `added` is every kind of event the run appended. */
+/**
+ * What `--ingest` prints: one line (read, unchanged, added, failed), the failed files under it, and a cold start said as one. `added` is every kind of event the run appended.
+ * @param ingested the ingest report
+ */
 function ingestSummary(ingested: IngestReport): string[] {
   const added = ingested.added + (ingested.ghCalls?.added ?? 0) + (ingested.deferrals?.added ?? 0);
   const failures = ingestFailures(ingested);
@@ -1490,6 +1854,14 @@ function ingestSummary(ingested: IngestReport): string[] {
 /**
  * THE INGEST OF A HOST'S HOME as `--ingest` runs it: the transcripts of Claude Code and Codex, the wake ledger, the `gh` call ledgers and the deferral log, with the same roots and ledgers
  * `trace -- <row>` and `--aggregate` name, so the store a clock-driven `--ingest` fills is the store a reading command would have filled. It reaches no GitHub.
+ * @param ingest the home and the window of one ingest
+ * @param ingest.home the home directory
+ * @param ingest.since the earliest modification time read
+ * @param ingest.storePath the path of the store
+ * @param ingest.rowRepo the repository of the rows, as owner/name
+ * @param ingest.ledger the entries of the wake ledger, read from the cache when absent
+ * @param ingest.now the time of the run
+ * @param ingest.light whether this is a light run
  */
 function ingestHome({ home = homedir(), since, storePath, rowRepo, ledger, now = Date.now(), light = false }: { home?: string; since: number; storePath: string; rowRepo: string; ledger?: LedgerEntry[]; now?: number; light?: boolean; }) {
   const cache = stateEntryPath("", { home });
@@ -1502,6 +1874,8 @@ function ingestHome({ home = homedir(), since, storePath, rowRepo, ledger, now =
 /**
  * `trace -- --ingest [--since <ISO>] [--store <path>]` and `trace -- --freshness [--store <path>]` (agent-org#498). `--since` is the window of transcripts looked at, as in the other
  * modes (the last three days); a transcript the state has already read costs a `stat`, so it is not what the run costs.
+ * @param argv the arguments of the command
+ * @param now the time the default window is counted back from
  */
 function parseIngestArgs(argv: string[], now: number = Date.now()) {
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== INGEST_FLAG && word !== FRESHNESS_FLAG);
@@ -1534,6 +1908,8 @@ async function mainWakeCache() {
 /**
  * `trace -- --wake-cache [--since <ISO>] [--until <ISO>] [--store <path>] [--json 1]`: the cache write of the first turn after each wake, per seat (#3563). `--since` is the start of the window and
  * is NOT rounded to a Monday; without it the window is the last seven days. `--until` ends it (default: now), so a before and an after of a change are two runs of one instrument.
+ * @param argv the arguments of the command
+ * @param now the time the default window is counted back from
  */
 export function parseWakeCacheArgs(argv: string[], now: number = Date.now()) {
   const rest = (argv[0] === "--" ? argv.slice(1) : argv).filter((word) => word !== WAKE_CACHE_FLAG);
@@ -1556,7 +1932,12 @@ async function mainWakeOutcomes() {
   console.log(json ? JSON.stringify(split, null, 2) : renderOutcomeSplit(split, { footer: ["", reader, ...ingestLines(ingested)] }));
 }
 
-/** The split as a reader prints it: one row per cause, then each outcome as its own line, `null` included, so an outcome nobody could tell is never folded into `no-op`. */
+/**
+ * The split as a reader prints it: one row per cause, then each outcome as its own line, `null` included, so an outcome nobody could tell is never folded into `no-op`.
+ * @param report the split of the window's wakes
+ * @param extra what is printed under the report
+ * @param extra.footer the lines printed after the table
+ */
 export function renderOutcomeSplit(report: ReturnType<typeof outcomeSplit>, extra: { footer?: string[]; } = {}) {
   const { total, byCause, window } = report;
   const cell = (value: number | string, width: number) => String(value).padStart(width);
@@ -1580,6 +1961,8 @@ export function renderOutcomeSplit(report: ReturnType<typeof outcomeSplit>, extr
 /**
  * `trace -- --wake-outcomes [--since <ISO>] [--until <ISO>] [--store <path>] [--json 1]`: what the wakes of a window did, per cause (agent-org#487). `--since` is NOT rounded to a Monday; without it the
  * window is the last seven days, and `--until` (default: now) ends it.
+ * @param argv the arguments of the command
+ * @param now the time the default window is counted back from
  */
 function parseWakeOutcomesArgs(argv: string[], now: number = Date.now()) {
   const { since, until, store, json } = parseWakeCacheArgs(argv.filter((word) => word !== WAKE_OUTCOMES_FLAG), now);

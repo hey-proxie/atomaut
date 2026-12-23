@@ -1,10 +1,5 @@
-// a11ign/a11ign#3516, #3589: the `gh` call ledger as a source of the trace store, keyed by the session id on each line. Fixtures only: nothing here reads a real ledger, `~/.claude` or GitHub.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every ledger is a file this test writes in the shipped line shape (`plugins/github/wrapper/gh`'s: time, account, resource, cost, status, argv[1] argv[2], workspace, the calling process's command line, the session id).
-//
-// POSITIVE CONTROLS, named where they live: a call is keyed by the id on its line, and the case that proves it is a second at which TWO sessions were running a tool (a keyer that ignores the id and reads the time is on
-// `ambiguous` there, and RED); a call is keyed to the session it names and not to the first turn (the sessions below carry different rows, and the second call must be on the second); the cost of a call survives the
-// read (a reader that drops the field reads null for the call whose response carried 3); an unkeyed call is asserted to EXIST before it is asserted to have no row (`find` asserts it), so an ingest that dropped it fails
-// there and not by passing an emptiness check.
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +13,7 @@ import type { TraceEvent } from "./store.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const at = (iso: string): number => Date.parse(iso);
+/** Every ledger is a file this test writes: nothing here reads a real ledger, the home directory or GitHub. */
 const WORKERS = "a11ign-ai-workers";
 const LEADS = "a11ign-ai-leads";
 const SHELL = "/usr/bin/zsh -c source /home/agent/.claude/shell-snapshots/snapshot-zsh-1791154712872-8w57yj.sh 2>/dev/null || true && setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL";
@@ -27,12 +23,30 @@ const T9001 = "0b5e7f10-9001-4a00-8000-000000000001";
 const T9002 = "0b5e7f10-9002-4a00-8000-000000000002";
 const TORCH = "0b5e7f10-0000-4a00-8000-0000000000aa";
 
-/** One ledger line in the shape `plugins/github/wrapper/gh` writes it: the 8 fields, and the session id as the 9th when the call had one. */
+/**
+ * One ledger line in the shape `plugins/github/wrapper/gh` writes it: the 8 fields, and the session id as the 9th when the call had one.
+ * @param fields the ledger line's fields, as the wrapper wrote them
+ * @param fields.time when the call ended, as an ISO string
+ * @param fields.account the account the call ran as
+ * @param fields.resource the pool the call spent: graphql, core, or graphql? when the wrapper could not tell
+ * @param fields.cost the points the response carried, or empty when none
+ * @param fields.status the exit status of the call
+ * @param fields.command the gh command, as its first two words
+ * @param fields.workspace the workspace the call ran in
+ * @param fields.caller the calling process's command line
+ * @param fields.sessionId the session id the wrapper wrote, when it wrote one
+ */
 const line = ({ time, account = WORKERS, resource = "graphql", cost = "", status = 0, command = "issue view", workspace = "w1AX", caller = SHELL, sessionId }:
   { time: string, account?: string, resource?: string, cost?: string | number, status?: number, command?: string, workspace?: string, caller?: string, sessionId?: string }): string =>
   [time, account, resource, cost, status, command, workspace, caller, ...(sessionId === undefined ? [] : [sessionId])].join("\t");
 
-/** One turn, as the store holds it: `transcript` is the id of the file it was read from. */
+/**
+ * One turn, as the store holds it.
+ * @param session the session that took the turn
+ * @param row the row the turn worked on, or null
+ * @param iso the time the turn ended, as an ISO string
+ * @param transcript the id of the file it was read from
+ */
 const turn = (session: string, row: number | null, iso: string, transcript: string): TraceEvent => ({ id: `turn:${session}:${iso}`, kind: "turn", source: "transcript", at: at(iso), session, transcript, row, pr: null, repo: null, cause: null, causeKey: null, wakeId: "w" });
 
 /**
@@ -47,16 +61,23 @@ const TURNS = [
 ];
 
 const LEDGER = [
-  line({ time: "2026-10-04T10:00:30Z", cost: 3, sessionId: T9001 }), // keyed to row 9001 through the turn that follows it, and its response carried 3 points
-  line({ time: "2026-10-04T10:05:10Z", resource: "core", command: "api repos/a11ign/a11ign/issues/9002", sessionId: T9002 }), // keyed to row 9002: the first turn of the store is row 9001's
-  line({ time: "2026-10-04T10:00:20Z", sessionId: T9001 }), // two sessions' tools were running: the id names worker-9001's
-  line({ time: "2026-10-04T10:20:00Z", account: LEADS, resource: "graphql?", command: "pr list", workspace: "w2", sessionId: T9001 }), // names a session, but no turn of it follows
-  line({ time: "2026-10-04T10:00:30Z", caller: UNIT, resource: "graphql?", command: "pr list", workspace: "-", sessionId: "-" }), // a unit, in worker-9001's tool window: no id, never joined by time
-  line({ time: "2026-10-04T10:25:00Z" }), // a line of before the wrapper wrote an id (8 fields), from a session's shell: no id, and unkeyed
+  line({ time: "2026-10-04T10:00:30Z", cost: 3, sessionId: T9001 }),
+  line({ time: "2026-10-04T10:05:10Z", resource: "core", command: "api repos/a11ign/a11ign/issues/9002", sessionId: T9002 }),
+  line({ time: "2026-10-04T10:00:20Z", sessionId: T9001 }),
+  line({ time: "2026-10-04T10:20:00Z", account: LEADS, resource: "graphql?", command: "pr list", workspace: "w2", sessionId: T9001 }),
+  line({ time: "2026-10-04T10:00:30Z", caller: UNIT, resource: "graphql?", command: "pr list", workspace: "-", sessionId: "-" }),
+  line({ time: "2026-10-04T10:25:00Z" }),
 ].join("\n");
 
 const calls = (text: string = LEDGER): TraceEvent[] => callsOfLedgerText(`${text}\n`).calls;
-/** The call at `time`, asserted to EXIST first: an ingest that dropped it fails here and not by an emptiness check on what follows. */
+/**
+ * The call at `time`, asserted to exist first: an ingest that dropped it fails here and not by an emptiness check on what follows.
+ * An unkeyed call is asserted to exist before it is asserted to have no row, so an ingest that dropped it fails here.
+ * @param all the calls to search
+ * @param time the time of the call, as an ISO string
+ * @param resource the pool the call spent, when it matters
+ * @param sessionId the session id the call names, when it matters
+ */
 const find = (all: TraceEvent[], time: string, resource?: string, sessionId?: string): TraceEvent => {
   const hit = all.find((call) => call.at === at(time) && (resource === undefined || call.resource === resource) && (sessionId === undefined || call.sessionId === sessionId));
   assert.ok(hit, `no call at ${time}`);
@@ -98,9 +119,9 @@ test("KEYED: a call with no id is `script`, never keyed by time, even in a sessi
 });
 
 test("KEYED: the turn that ISSUED a call is not its next turn: the call is keyed to the first turn that ended in a LATER second, in the same wake and so on the same row", () => {
-  const issuing = turn("worker-9001", 9001, "2026-10-04T10:00:20Z", T9001); // ends at 10:00:20.000, and the call it issued finished in that second
+  const issuing = turn("worker-9001", 9001, "2026-10-04T10:00:20Z", T9001);
   const following = { ...turn("worker-9001", 9007, "2026-10-04T10:00:22Z", T9001), id: "turn:following" };
-  const [call] = keyed(calls(line({ time: "2026-10-04T10:00:20Z", sessionId: T9001 })), [following, issuing]); // out of order on purpose: the turns are sorted by the keyer, not by luck
+  const [call] = keyed(calls(line({ time: "2026-10-04T10:00:20Z", sessionId: T9001 })), [following, issuing]);
   assert.deepEqual([call.row, call.keyedBy], [9007, "session"], "a keyer that took the first turn at or after the call's second is on the issuing turn's row, 9001");
 });
 

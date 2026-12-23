@@ -1,10 +1,5 @@
-// a11ign/a11ign#4184 (#4055 next wave, item 5): the headless pilot's script, against a FAKE `claude` and the FAKE CODE HOST. No model, no network, no org write.
-// Since A11-160 (step 8) the pilot reads its rows through the code host's `rowSnapshotOf`, so the rows are SEEDED in the fake's world and not answered by a stubbed `gh`. The read-only guarantee stays provable: the pilot hands the operation
-// a `run` with `assertGhRead` around it, the fixture records that `run`, and the cases call it with writes (refused before the program) and reads (passed to the injected program).
-// Run with `ATOMAUT_HOST=<checkout>/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts src/trace/headless-pilot.test.ts`.
-// The git side is real (a local bare `origin` and a clone), so the throwaway worktree is a real worktree and "it does not exist afterwards" is read off the disk.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the rows come from the fake code host; the `gh` handed to the pilot is a stub that fails the run on any write and is reached only through the guarded `run`; wake.ts is imported for `addressed` only and its gh readers are never called here
-// Every claim carries a positive control (the same input made valid passes) and a negative one (the input that must be refused or must fail does), so none is an emptiness assertion.
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -22,6 +17,10 @@ import {
   MEASUREMENT_TAIL, assertGhRead, earlyRefusal, fleetAnswerOf, launchArgs, normalizeArgv, pilotRowsOf, runPilot, successOf, userTurn,
 } from "./headless-pilot.ts";
 
+/**
+ * The pilot reads the host file named by ATOMAUT_HOST, so run this file through rstest with that variable set to the checkout's host.json.
+ * The git side is real (a bare origin and a clone), so the worktree is a real one and its removal is read off the disk.
+ */
 const CAPS = { maxTurns: 40, maxBudgetUsd: 2.5 };
 const NAMED_ON = 4200;
 const EVEN_ROW = 4300;
@@ -31,10 +30,22 @@ const rowBody = (fleet = "No -- a unit test.", acceptance = "test -f accept.ok")
   "## Region", "", "```", "a11ign:src/x.mjs", "```", "", "## Acceptance", "", "```bash", acceptance, "```", "", "## Fleet", "", fleet, ""].join("\n");
 
 type Labels = string[];
+/**
+ * A row's issue record. A row with no session label, but other labels, is not claimed.
+ * @param number the row's number
+ * @param options the row's state, labels, body and title
+ * @param options.state OPEN or CLOSED
+ * @param options.labels the names of the row's labels
+ * @param options.body the row's markdown body
+ * @param options.title the row's title
+ */
 const issue = (number: number, { state = "OPEN", labels = [] as Labels, body = rowBody(), title = `row ${number}` } = {}) =>
   ({ number, state, title, body, labels: labels.map((name) => ({ name })) });
 
-/** The fake `claude`: records every launch, then plays the stream a test asks for through FAKE_* environment variables. */
+/**
+ * The fake `claude`: records every launch, then plays the stream a test asks for through FAKE_* environment variables.
+ * The fake's turns are two priced ones of 1000 input and 500 output tokens at Sonnet 5.5's $2 and $10 per million, and a third on a model with no price, so the trace cost is a floor and says so.
+ */
 const FAKE_CLAUDE = `#!/usr/bin/env node
 const { appendFileSync, mkdirSync, writeFileSync } = require("node:fs");
 const { spawnSync } = require("node:child_process");
@@ -64,9 +75,12 @@ process.stdin.on("end", () => {
 
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
+/**
+ * The private-tmp guard fails a file that leaves a fixture behind, so every root is removed when the file ends.
+ */
 const roots: string[] = [];
 afterEach(() => forgetActivation());
-after(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); }); // the private-tmp guard fails a file that leaves a fixture behind
+after(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
 
 const validIssues = () => ({ [NAMED_ON]: issue(NAMED_ON, { body: `Pilot rows.\nPilot-rows: ${EVEN_ROW}, 4302\n` }), [EVEN_ROW]: issue(EVEN_ROW) });
 const options = (over = {}) => ({ row: EVEN_ROW, namedOn: NAMED_ON, caps: CAPS, dryRun: false, ...over });
@@ -81,6 +95,10 @@ async function succeededRun() {
   return { rig, launch };
 }
 
+/**
+ * The stub is a backstop behind the script's own read-only guard: a write that gets past the guard still fails the run.
+ * @param issues the rows to seed in the fake code host, keyed by number
+ */
 function fixture(issues: Record<number, ReturnType<typeof issue>>) {
   const root = mkdtempSync(join(tmpdir(), "headless-pilot-test-"));
   roots.push(root);
@@ -97,7 +115,6 @@ function fixture(issues: Record<number, ReturnType<typeof issue>>) {
   chmodSync(join(bin, "claude"), 0o755);
   const ghCalls: string[][] = [];
   const gitCalls: string[][] = [];
-  // The code host's rows are the fake's: the row facts are SEEDED, and each ask of `rowSnapshotOf` is noted with the `run` the pilot handed it (the guarded one).
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   for (const [number, seeded] of Object.entries(issues)) {
@@ -107,7 +124,6 @@ function fixture(issues: Record<number, ReturnType<typeof issue>>) {
   const snapshotOf = host.rows!.rowSnapshotOf;
   host.rows!.rowSnapshotOf = (request) => { snapshotAsks.push(request); return snapshotOf(request); };
   substituteCodeHost(host);
-  // The program the pilot is given: it FAILS THE RUN on anything but a read, whatever the script's own guard did before it, and the fake never starts it.
   const ghStub = (args: string[]) => {
     ghCalls.push(args);
     const isWriteCall = !(args[0] === "issue" && args[1] === "view") && !(args[0] === "api" && !args.includes("-X"));
@@ -128,7 +144,6 @@ test("the arguments claude is launched with EQUAL agentArgs(profile, { headless 
   assert.deepEqual(launch.args, agentArgs(profile, { headless: CAPS }), "a script that built its own flags is red");
   assert.equal(launch.args[launch.args.indexOf("--max-turns") + 1], "40");
   assert.equal(launch.args[launch.args.indexOf("--max-budget-usd") + 1], "2.5");
-  // negative control: other caps are other arguments, and the pane form is not this one
   assert.notDeepEqual(launch.args, agentArgs(profile, { headless: { maxTurns: 41, maxBudgetUsd: 2.5 } }));
   assert.notDeepEqual(launch.args, agentArgs(profile));
   assert.deepEqual(launchArgs(CAPS), launch.args);
@@ -163,7 +178,6 @@ test("each refusal fires for its own input and is silent for the same input made
     ["not-open", options(), { ...validIssues(), [EVEN_ROW]: issue(EVEN_ROW, { state: "CLOSED" }) }],
   ];
   for (const [expected, opts, issues] of cases) await assertRefusedUnlaunched(expected, opts, issues);
-  // a row NOT carrying a session label, with another label, is not "claimed"
   const other = fixture({ ...validIssues(), [EVEN_ROW]: issue(EVEN_ROW, { labels: ["lane:any", "ready"] }) });
   assert.equal(refusedWith(await runPilot(options({ dryRun: true }), other.deps)), null);
 });
@@ -225,12 +239,10 @@ test("the record carries the fields the row names, with the trace store's dollar
   assert.deepEqual(record.caps, CAPS);
   assert.equal(record.numTurns, 6);
   assert.equal(record.cliTotalCostUsd, 0.123);
-  // two priced turns of 1000 in + 500 out at Sonnet 5.5's $2 / $10 per million = 2 x 0.007; the third turn's model has no price, so the sum is a floor and says so
   assert.ok(Math.abs(record.traceCostUsd - 0.014) < 1e-9, `trace cost ${record.traceCostUsd}`);
   assert.equal(record.traceApiCalls, 3);
   assert.equal(record.unpricedTurns, 1);
   assert.notEqual(record.traceCostUsd, record.cliTotalCostUsd, "the two figures are different readings and are kept apart");
-  // negative control: no transcript means null, never 0
   const missing = fixture(validIssues());
   play("success", "pass");
   const none: any = await runPilot(options(), { ...missing.deps, configDir: join(missing.root, "elsewhere") });
@@ -252,7 +264,6 @@ test("gh is only ever read: the stub saw reads, git never pushed, and the worker
   play("success", "pass");
   await runPilot(options(), rig.deps);
   assert.deepEqual(rig.snapshotAsks.map((ask) => [ask.repo, ask.number]), [[REPO, EVEN_ROW], [REPO, NAMED_ON]], "positive control: the rows WERE read through the code host, so 'only reads' is not vacuous");
-  // The `run` the pilot handed each read has `assertGhRead` around it: a write is refused BEFORE the program, a read goes through to it.
   for (const ask of rig.snapshotAsks) {
     for (const write of [["issue", "edit", "1", "--add-label", "x"], ["issue", "comment", "1", "-b", "x"], ["pr", "create"], ["api", "-X", "POST", "repos/a/b/issues"], ["api", "repos/a/b/issues", "-f", "title=x"]]) {
       assert.throws(() => ask.run(write), /read-only against the org/, `gh ${write.join(" ")}`);
@@ -285,7 +296,6 @@ test("the stub itself fails on a write (the negative control for the stub)", () 
 
 test("the throwaway worktree is gone after a run that succeeds AND after one that fails", async () => {
   for (const [subtype, accept, exit] of [["success", "pass", 0], ["error_max_turns", "fail", 1]] as const) await assertWorktreeRemoved(subtype, accept, exit);
-  // a claude that cannot start still leaves a record and no worktree
   const rig = fixture(validIssues());
   const got: any = await runPilot(options(), { ...rig.deps, claudeBin: join(rig.root, "no-such-claude") });
   assert.equal(got.record.success, false);
@@ -313,7 +323,6 @@ test("--dry-run launches nothing, makes no worktree and prints the arguments and
   assert.ok(printed[0].startsWith("claude ") && printed[0].includes("--max-turns") && printed[0].includes("\"40\""));
   assert.ok(printed.length <= 22 && printed.length > 3, `${printed.length} lines`);
   assert.ok(printed.some((line) => line.includes(`Row #${EVEN_ROW}`)));
-  // negative control: the same input without --dry-run DOES launch
   play("success", "pass");
   await runPilot(options(), rig.deps);
   assert.equal(rig.launches().length, 1);

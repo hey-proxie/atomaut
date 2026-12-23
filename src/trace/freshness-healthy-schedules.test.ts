@@ -1,25 +1,4 @@
-// a11ign/agent-org#837: THE CLASS GUARD for the trace freshness check. Every other test of `storeFreshness` and `sessionsWorking` hands the check a store that a
-// fixture wrote by hand; this one generates HEALTHY work, the way a session really writes it (bursts of messages, quiet between them, a session that finishes and only
-// rewrites its bookkeeping, a state file lost mid-run), and drives the REAL `ingestTranscripts` with a clock that moves in five-minute ticks. A healthy schedule must never be
-// reported STALE: a stale reading is the alarm that raises the incident, so a false one is an alarm for nothing.
-//
-// A NEW SHAPE GOES IN THE GENERATOR (`schedule()` below), not in a fixture of `freshness.test.ts`: a fixture is one hand-written store, and a fixture is not a substitute for
-// the generator, which is what found the shapes that the fixtures missed. Every schedule is a seed, so a failure replays with the same seed (`SEEDS`), and the test names
-// its seed. The check is not made quieter here: `OWED_AFTER_MS` and the owed rule are what `freshness.ts` says, and this file asserts `stale: false`, nothing softer.
-//
-// THE SHAPES: #704 (a session that finished and only rewrote `last-prompt` and `cost-state`: it is not working, so it must not be stale) and #709 (a cold start, the state
-// file deleted mid-schedule: the next ingest reads from byte 0 and the store must still report the work as fresh). No shape is excluded. The #836 shape (a session that goes
-// silent for ten minutes and speaks again, its new messages inside the hold-back) and the 6-to-10-minute gap shape (agent-org#842: two messages of one working session that far
-// apart) were false alarms of `freshness.ts` until the hold-back fix (#836, merged as #856): with that fix every healthy schedule reads not stale, so each was excluded here and
-// the exclusions came out together. Any stale reading on a healthy schedule fails this file.
-//
-// THE POSITIVE CONTROL: the same schedules with ingest stopped for fifteen minutes while messages keep arriving must read STALE at the fifteen-minute mark. Without it, a check
-// that could never say STALE would pass every test here.
-//
-// MUTATION CHECK (a11ign/agent-org#837): restore the pre-#704 working test (a file's mtime, not its newest message) and the pre-#709 tail read (no going further back in
-// the store) in `freshness.ts`, one at a time; this file must go red for each. The mutations are temporary and the file is restored byte-identically.
-//
-// Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub: a scratch projects directory, a scratch store and a scratch state, under one temporary directory.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no test here calls `gh`; `ingestTranscripts` is the transcript half of a run and never reaches GitHub
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, rmSync, utimesSync } from "node:fs";
@@ -34,9 +13,13 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 const ROW_REPO = "a11ign/a11ign";
 const MINUTE = 60 * 1000;
 const TICK = 5 * MINUTE;
-// The transcript starts ten minutes before the first tick, so the first burst has settled by then: a store with no turn yet is a start-up, not a healthy steady state.
+/** The transcript starts ten minutes before the first tick, so the first burst has settled by then: a store with no turn yet is a start-up, not a healthy steady state. */
 const START = Date.parse("2026-10-04T23:50:00Z");
 const FIRST_TICK = START + 3 * TICK;
+/**
+ * Each schedule is made from a seed, and the test names it, so a failure replays with the same seed. A new shape goes in the generator, `schedule()`, and not in a
+ * hand-written fixture: the generator is what found the shapes the fixtures missed. Everything here is under one temporary directory; nothing reads the real store or GitHub.
+ */
 const SEEDS = Array.from({ length: 200 }, (_, index) => index + 1);
 const CYCLES = 6;
 
@@ -65,7 +48,8 @@ type Schedule = {
 /**
  * The healthy schedule of one seed: `CYCLES` bursts of 1 to 100 messages over up to ten minutes, each after a quiet of up to thirty minutes. With probability 0.3 the session
  * finishes after its last burst and rewrites its bookkeeping every two to five minutes for the next half hour (#704). With probability 0.3 the state file and the store are lost at a tick in the
- * middle of the schedule (#709). Every number comes from the seed.
+ * middle of the schedule (#709). Every number comes from the seed. A schedule is a seed, so a failure replays with the same seed.
+ * @param seed the seed every number of the schedule is drawn from
  */
 function schedule(seed: number): Schedule {
   const rand = prng(seed);
@@ -98,15 +82,16 @@ function restartAfterQuiet(after: number, int: Writing["int"], restarts: Schedul
   return after + quiet;
 }
 
+/**
+ * Writes one burst of messages from `clock`. A tool result follows its call by a second and only when a later message comes after that second, and a burst ends on an assistant message, since Claude Code answers every tool result.
+ * @param accumulator the schedule being written
+ * @param clock the time the burst starts
+ */
 function writeBurst(accumulator: Writing, clock: number) {
   const count = accumulator.int(1, 100);
   const span = accumulator.int(0, 10 * 60) * 1000;
   const offsets = Array.from({ length: count }, () => accumulator.int(0, span)).sort((a, b) => a - b);
   for (const [index, offset] of offsets.entries()) {
-    // Every tool result follows the assistant message that called the tool, as Claude Code writes it: a result with no message before it is not a turn. And a burst ends on
-    // an assistant message: Claude Code answers every tool result, so a result that ends a burst would be a quiet of up to thirty minutes after an unanswered tool call, which is
-    // a stall and not healthy work. The result lands a second after its call, so it is written only when the next message comes after that second: a result in the same
-    // second as the burst's last message would sort after it and end the burst on a user record (seed 183).
     writeMessage(accumulator, clock + offset);
     if (accumulator.id % 4 === 0 && index < offsets.length - 1 && offsets[index + 1] > offset + 1000) writeToolResult(accumulator, clock + offset + 1000);
   }
@@ -123,7 +108,10 @@ function writeToolResult(accumulator: Writing, at: number) {
   accumulator.last = Math.max(accumulator.last, at);
 }
 
-/** A mulberry32 generator: the same seed gives the same schedule on every run, so a failing seed replays. */
+/**
+ * A mulberry32 generator: the same seed gives the same schedule on every run, so a failing seed replays.
+ * @param seed the seed of the generator
+ */
 function prng(seed: number) {
   let state = seed >>> 0;
   return () => {
@@ -135,13 +123,15 @@ function prng(seed: number) {
   };
 }
 
-/** Drives one schedule: the writer appends every line written by `now`, the ingest runs, and the check reads the store with the same `now`. */
+/**
+ * Drives one schedule: the writer appends every line written by `now`, the ingest runs, and the check reads the store with the same `now`.
+ * @param timetable the schedule to drive
+ */
 function driver(timetable: Schedule) {
   const disk = world(timetable.seed);
   if (timetable.coldAt !== null) oldRollout(disk.codexRoot);
   let pending = [...timetable.lines];
   let written = START;
-  /** Appends every line written by `now` to the transcript, and sets its mtime to the newest of them, as a real write does. */
   const write = (now: number) => {
     const due: Line[] = [];
     while (pending.length > 0 && pending[0].at <= now) due.push(pending.shift() as Line);
@@ -158,7 +148,10 @@ function driver(timetable: Schedule) {
   return { disk, write, queue, ingest, check };
 }
 
-/** A scratch world: a projects directory with one transcript, a store and (beside it) a state, all under one temporary directory. */
+/**
+ * A scratch world: a projects directory with one transcript, a store and (beside it) a state, all under one temporary directory.
+ * @param seed the seed the temporary directory is named for
+ */
 function world(seed: number) {
   const dir = tmpDir(`freshness-healthy-${seed}-`);
   const root = join(dir, "projects");
@@ -169,8 +162,8 @@ function world(seed: number) {
 }
 
 /**
- * THE #709 SHAPE's other half: an old Codex reviewer rollout. The ingest reads the Claude sessions first and the Codex rollouts after them, so when the store is rebuilt from
- * nothing its END holds these two-day-old turns. More than a mebibyte of them, because the reader looks at a one-mebibyte tail first.
+ * An old Codex reviewer rollout. The ingest reads the Claude sessions and then the Codex rollouts, so when the store is rebuilt from nothing its end holds these two-day-old turns, more than a mebibyte of them, because the reader looks at a one-mebibyte tail first.
+ * @param codexRoot the Codex sessions directory
  */
 function oldRollout(codexRoot: string) {
   const dir = join(codexRoot, "2026", "10", "02");
@@ -192,6 +185,12 @@ test("POSITIVE CONTROL: with ingest stopped for fifteen minutes while messages k
   for (const seed of SEEDS) assertStaleAfterIngestStops(seed, driver(schedule(seed)));
 });
 
+/**
+ * A stale reading is the alarm that raises an incident, so a false one is an alarm for nothing: a healthy schedule must never read STALE. The check is not made quieter for the generator, and it asserts `stale: false`.
+ * @param harness the driver of the schedule
+ * @param timetable the schedule being read
+ * @param now the tick the check reads at
+ */
 function assertFreshAtTick(harness: Harness, timetable: Schedule, now: number) {
   if (now === timetable.coldAt) {
     rmSync(harness.disk.statePath, { force: true });
@@ -203,12 +202,15 @@ function assertFreshAtTick(harness: Harness, timetable: Schedule, now: number) {
   assert.equal(reading.stale, false, `seed ${timetable.seed}, tick ${iso(now)}${timetable.coldAt === now ? " (cold start)" : ""}: ${freshnessLine(reading)}`);
 }
 
+/**
+ * The positive control: a check that could never say STALE would pass every healthy test, so ingest is stopped and the check must read STALE at the fifteen-minute mark. At stop+15m the newest message at least ten minutes old is the one written at stop+4m (or a schedule's message just after it), which is owed a turn and has none. The messages from stop+6m to stop+10m are past the hold-back, so the session is working.
+ * @param seed the seed of the schedule
+ * @param harness the driver of the schedule
+ */
 function assertStaleAfterIngestStops(seed: number, harness: Harness) {
   const stop = FIRST_TICK + 3 * TICK;
   harness.write(stop);
   harness.ingest(stop);
-  // a message every two minutes after the stop: at stop+15m the newest message at least ten minutes old is the one written at stop+4m (or a schedule's message just after it), which is
-  // owed a turn and has none, and the ones from stop+6m to stop+10m are past the hold-back, so the session is working
   const keepAlive: Line[] = Array.from({ length: 8 }, (_, k) => ({ at: stop + (k + 1) * 2 * MINUTE, text: block(iso(stop + (k + 1) * 2 * MINUTE), `keep_${seed}_${k}`) }));
   harness.queue(keepAlive);
   harness.write(stop + 15 * MINUTE);

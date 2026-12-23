@@ -1,5 +1,4 @@
-// a11ign/a11ign#3526: the trace ingest reads only what a transcript gained since its last run. Fixtures only: a projects directory in the real record shape, a scratch
-// store and a scratch state. Nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no test here calls `gh`; `ingestTranscripts` is the transcript half of a run and never reaches GitHub
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
@@ -15,7 +14,8 @@ import { withoutKeys } from "../lib/without-keys.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const at = (iso: string) => Date.parse(iso);
-const NOW = at("2026-10-05T00:00:00Z"); // long after every record below: nothing is young, so nothing is held back unless a test says so
+/** Long after every record below: nothing is young, so nothing is held back unless a test says so. */
+const NOW = at("2026-10-05T00:00:00Z");
 
 const wake = (timestamp: string, session: string, body = "an order.") => JSON.stringify({
   type: "user", timestamp, message: { role: "user", content: `\n\n<pasted_content id="1">\nYou are \`${session}\` -- ${body}\n</pasted_content>` },
@@ -26,7 +26,10 @@ const block = (timestamp: string, id: string, output = 50) => JSON.stringify({
   type: "assistant", timestamp, requestId: `req_${id}`, message: { id, model: "claude-sonnet-5-5", role: "assistant", content: [{ type: "text", text: "x" }], usage: usage(output) },
 });
 
-/** The lead's orders are keyed by a pull request or a row, so a turn that loses its wake loses its row: `orchestrator` has no name to fall back on, unlike `worker-<n>`. */
+/**
+ * The lead's orders are keyed by a pull request or a row, so a turn that loses its wake loses its row: `orchestrator` has no name to fall back on, unlike `worker-<n>`.
+ * Each ledger line is paired with one wake: a later wake inside the 10-minute window of a line the first wake has used does not take it.
+ */
 const LEDGER = parseLedger([
   `${at("2026-10-04T10:30:00Z") - 1000}\torchestrator/draft-convinced-not-ready/pr-9100/abc12345`,
   `${at("2026-10-04T10:40:00Z") - 1000}\torchestrator/ready-row-unclaimed/9050`,
@@ -37,7 +40,10 @@ const LEAD_FIRST_APPEND = [toolResult("2026-10-04T10:31:00.000Z"), block("2026-1
 const LEAD_SECOND_APPEND = [wake("2026-10-04T10:40:00.000Z", "orchestrator"), block("2026-10-04T10:40:12.000Z", "msg_d")];
 const WORKER = [wake("2026-10-04T10:00:00.000Z", "worker-9001", "row 9001 has been claimed for you."), block("2026-10-04T10:00:04.000Z", "msg_w", 20)];
 
-/** A world whose transcripts are written, in the order given, before the first run. */
+/**
+ * A world whose transcripts are written, in the order given, before the first run.
+ * @param files the lines of each transcript, keyed by its name
+ */
 function worldWith(files: Record<string, any[]>) {
   const transcripts = world();
   for (const [name, lines] of Object.entries(files)) transcripts.write(name, lines);
@@ -79,7 +85,6 @@ test("(2) after one turn is appended, the next run parses only the appended byte
   const before = transcripts.stored().length;
   transcripts.append("lead", LEAD_FIRST_APPEND);
   const second = transcripts.run();
-  // the appended bytes, and the first HEAD_BYTES that prove the file was appended to and not rewritten
   assert.equal(second.bytesRead, size(LEAD_FIRST_APPEND) + HEAD_BYTES);
   assert.deepEqual([second.read, second.added], [1, 1]);
   assert.deepEqual(transcripts.stored().slice(before).map((event) => event.id), ["turn:msg_c"]);
@@ -87,7 +92,7 @@ test("(2) after one turn is appended, the next run parses only the appended byte
 
 test("(2b) a file that grew within the SAME mtime tick is still read: the size, not the mtime alone, says it changed", () => {
   const transcripts = world();
-  const tick = at("2026-10-04T10:31:00Z") / 1000; // whole seconds, so the restored mtime is bit-identical and not a float that rounds
+  const tick = at("2026-10-04T10:31:00Z") / 1000;
   transcripts.write("lead", LEAD_INITIAL);
   utimesSync(transcripts.file("lead"), tick, tick);
   transcripts.run();
@@ -148,7 +153,6 @@ test("(5) EQUIVALENCE: two incremental runs leave exactly the events (id AND con
   full.run();
   assert.ok(full.stored().length >= 8, "positive control: the full ingest holds the events at all");
   assert.deepEqual(byId(transcripts.stored()), byId(full.stored()));
-  // the ledger line of the first order is not re-used by the later one: the third segment's wake is paired with ITS line, the first with its own
   const wakes = transcripts.stored().filter((event) => event.kind === "wake" && event.session === "orchestrator");
   assert.deepEqual(wakes.map((event) => event.causeKey), ["orchestrator/draft-convinced-not-ready/pr-9100/abc12345", "orchestrator/ready-row-unclaimed/9050"]);
 });
@@ -157,7 +161,6 @@ test("(5b) a ledger line already used by a wake before the offset is not claimed
   const transcripts = world();
   transcripts.write("lead", LEAD_INITIAL);
   transcripts.run();
-  // 3 minutes later, a wake with no ledger line of its own: within the 10-minute window of the first order's line, which the first wake has consumed
   transcripts.append("lead", [wake("2026-10-04T10:33:00.000Z", "orchestrator"), block("2026-10-04T10:33:10.000Z", "msg_f")]);
   transcripts.run();
   const full = world();
