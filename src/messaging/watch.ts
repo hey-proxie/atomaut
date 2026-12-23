@@ -1,9 +1,7 @@
-import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 
 import { MessagingConfigRefusal, type MessagingOn, PROJECT_FILE, readMessagingConfig } from "./config.ts";
 import { REFUSE_ASKING_ANNOUNCEMENTS_FLAG, createMessenger } from "./core.ts";
@@ -15,49 +13,27 @@ import { type ProviderFactory, pluginProviders } from "./plugin.ts";
 import { observeEmergencyUses } from "./sources/emergency-priority.ts";
 import { observeIncidents } from "./sources/incidents.ts";
 import type { Observation } from "./sources/stall.ts";
-import { createReaders } from "./sources/readers.ts";
 import { observeMilestones, readMilestonesFile, seenMilestoneKeys } from "./sources/milestones.ts";
 import { observeReleases, seenKeys } from "./sources/releases.ts";
 import { observeWatched } from "./sources/watched.ts";
 import { observeSummary } from "./sources/summary.ts";
 import { createWatchReaders, hostFiles } from "./watch-list.ts";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failure-ledger.ts";
-import { readUnitsDeclaration, stateEntryPath } from "../host-config.ts";
+import { stateEntryPath } from "../host-config.ts";
 import { CANARY_STATE_FILE, machineryFlagOn, parseCanaryState } from "../ticket-mode/seat-prompt/canary-state.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration, TICKET_ONLY_CHECKOUT } from "../project-config.ts";
-import { completionPath } from "../lib/tick-completion.ts";
 import { settingsRootOf } from "../lib/settings-root.ts";
-import { isBrokenRed } from "../red-pr.ts";
-import type { AsyncRowsRun } from "../plugins/contracts/code-host-rows-facts.ts";
-import { rows } from "../plugins/rows.ts";
-import { sincePageSize, type SinceRead } from "../ticket-port/rows-since.ts";
+import { hostReaders } from "./host-readers.ts";
 
-const execFileAsync = promisify(execFile);
-const GH_TIMEOUT_MS = 60_000;
-const GH_MAX_BUFFER = 64_000_000;
+export { assertReadOnlyGh } from "./gh-read-only-guard.ts";
+import { createGhReader } from "./gh-reader.ts";
+export { createGhReader } from "./gh-reader.ts";
+
 const IDLE_ACTIONS = new Set(["duplicate", "held", "already-cleared", "resolved-before-sent", "abandoned"]);
 const EXIT = Object.freeze({ ok: 0, failed: 1, refused: 2 });
 
 /** The only methods a reader has. A fixture reader that throws on every OTHER name is how the tests prove the run is read-only. */
 export const READ_METHODS = Object.freeze(["issuesLabelled", "issueComments", "mergedPullsSince", "redPulls"]);
-
-const ALLOWED_VERBS = new Set(["issue list", "issue view", "pr list"]);
-/** `--label` and `--search` are left out: `gh` sends them as a GitHub search, and no reader builds one. */
-const ALLOWED_FLAGS = new Set(["-R", "--state", "--json", "--limit"]);
-/** The REST paths `gh api` may be given, after `repos/<owner>/<name>/`: the ones `sources/readers.ts` reads, each a listing or a lookup. */
-const READ_API_PATH = /^repos\/[\w.-]+\/[\w.-]+\/(pulls|issues|issues\/\d+\/comments|actions\/runs|actions\/workflows\/[\w.-]+\/runs|actions\/runs\/\d+\/jobs|releases|check-runs\/\d+\/annotations)(\?[\w=&.,%:-]*)?$/;
-/** The two lookups the milestones source makes beyond `READ_API_PATH`, after `repos/<owner>/<name>/`: one issue, one pull request. A NUMBER, never a search. */
-const MILESTONE_API_PATH = /^repos\/[\w.-]+\/[\w.-]+\/(issues|pulls)\/\d+$/;
-
-/** A GraphQL document that is a QUERY: the keyword opens it, and no operation of another kind is in it. */
-const GRAPHQL_QUERY = /^query=query[\s($]/;
-const GRAPHQL_WRITE = /\b(?:mutation|subscription)\b/;
-
-/**
- * What `gh` printed, started by the code host; the environment (and so the account) is the process's own. Asked when the first call is made, not when the reader is.
- * @param argv the arguments after `gh`
- */
-const runGh: AsyncRowsRun = (argv) => rows().asyncRunnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER, echo: false })(argv);
 
 /** A `key` marks a note about one thing, logged once per distinct reason and not once per tick. */
 export type Note = { reason: string; key?: string };
@@ -174,12 +150,6 @@ export const HOST_SOURCES = Object.freeze([INCIDENTS, EMERGENCY_PRIORITY]);
 /** The most one `gh api` call returns (GitHub's own cap), so a first read of a repository with a long history records all of it in one call. */
 const RELEASES_PER_PAGE = 100;
 
-/** `fleet-watch`'s own default state path (`packages/control/src/fleet-watch.mjs`'s `DEFAULT_STATE_PATH`), relative to the checkout its unit runs in: the one this unit runs in. */
-const FLEET_WATCH_STATE = join("runs", "fleet-watch-state.json");
-
-/** Where `fleet-watch` mirrors control's hourly drift record (`FLEET_DRIFT_MIRROR_PATH` there, A11-205), beside its state file. */
-const FLEET_DRIFT_MIRROR = join("runs", "fleet-drift-mirror.json");
-
 /**
  * What a caller may leave out. A spread and not parameter defaults: each default is a branch, and `main` was past the complexity limit. `root` is `HOME_CHECKOUT`
  * and NOT `process.cwd()` (#3485): the unit in tool form runs from the TOOL's checkout, which holds no `.agent-org/`, so a cwd root exited 2 on the project declaration.
@@ -190,6 +160,12 @@ const DEFAULT_DEPS = () => ({
   providers: pluginProviders() as Record<string, ProviderFactory>, fetch: globalThis.fetch,
   out: (line: string) => console.log(line), err: (line: string) => console.error(line),
 });
+
+type MainDeps = {
+    root?: string; env?: Record<string, string | undefined>; home?: string; now?: () => number; github?: any; readers?: Record<string, any>; watchReaders?: Readers;
+    providers?: Record<string, (config: any, context: { fetch: typeof fetch; log: (line: string) => void; }) => any>; fetch?: typeof fetch;
+    out?: (line: string) => void; err?: (line: string) => void; refusesAskingAnnouncements?: boolean;
+};
 
 /**
  * The exit code: 0 done (or off), 1 something failed this tick, 2 refused to start.
@@ -207,28 +183,34 @@ const DEFAULT_DEPS = () => ({
  * @param deps.err says a line on stderr
  * @param deps.refusesAskingAnnouncements whether announcements that ask are refused
  */
-export async function main(deps: {
-    root?: string; env?: Record<string, string | undefined>; home?: string; now?: () => number; github?: any; readers?: Record<string, any>; watchReaders?: Readers;
-    providers?: Record<string, (config: any, context: { fetch: typeof fetch; log: (line: string) => void; }) => any>; fetch?: typeof fetch;
-    out?: (line: string) => void; err?: (line: string) => void; refusesAskingAnnouncements?: boolean;
-} = {}): Promise<number> {
+export async function main(deps: MainDeps = {}): Promise<number> {
   const { root, env, home, now, github, readers, watchReaders, providers, fetch: fetchImpl, out, err, refusesAskingAnnouncements } = { ...DEFAULT_DEPS(), ...deps };
-  const hasNoProjectToWatch = root === TICKET_ONLY_CHECKOUT;
-  if (hasNoProjectToWatch) return EXIT.ok;
+  const configured = configToWatch({ root, home, err });
+  if ("exit" in configured) return configured.exit;
+  const started = await providerToStart({ config: configured.config, env, github, providers, fetch: fetchImpl, err });
+  if ("exit" in started) return started.exit;
+  const { reader, refuses } = readerAndRefuses({ github, refusesAskingAnnouncements, err });
+  const result = await runWatch(await watchArgs({ refuses, reader, provider: started.provider, root, config: configured.config, github, readers, watchReaders, now, home, err }));
+  for (const { key, action } of result.decisions) if (!IDLE_ACTIONS.has(action)) out(`${key}: ${action}`);
+  return exitCodeOf(result);
+}
+
+function configToWatch({ root, home, err }: { root: string; home: string; err: (line: string) => void; }): { exit: number; } | { config: MessagingOn; } {
+  if (root === TICKET_ONLY_CHECKOUT) return { exit: EXIT.ok };
   const config = loadConfig(root, home, err);
-  if (config === null) return EXIT.refused;
-  if (!config.enabled) return EXIT.ok;
+  if (config === null) return { exit: EXIT.refused };
+  if (!config.enabled) return { exit: EXIT.ok };
+  return { config };
+}
+
+async function providerToStart({ config, env, github, providers, fetch: fetchImpl, err }: { config: MessagingOn; env: Record<string, string | undefined>; github: unknown; providers: Parameters<typeof buildProvider>[0]["providers"]; fetch: typeof fetch; err: (line: string) => void; }): Promise<{ exit: number; } | { provider: unknown; }> {
   const refusal = refusalToStart({ config, env, github, providers });
   if (refusal !== null) {
     err(`messaging:watch: ${refusal.message}`);
-    return refusal.code;
+    return { exit: refusal.code };
   }
   const provider = await buildProvider({ config, providers, fetch: fetchImpl, err });
-  if (provider === null) return EXIT.failed;
-  const { reader, refuses } = readerAndRefuses({ github, refusesAskingAnnouncements, err });
-  const result = await runWatch(await watchArgs({ refuses, reader, provider, root, config, github, readers, watchReaders, now, home, err }));
-  for (const { key, action } of result.decisions) if (!IDLE_ACTIONS.has(action)) out(`${key}: ${action}`);
-  return exitCodeOf(result);
+  return provider === null ? { exit: EXIT.failed } : { provider };
 }
 
 /**
@@ -312,48 +294,6 @@ function canaryFlagOn(name: string, err: (line: string) => void): boolean {
 }
 
 /**
- * The reads the incident sources run on, for a real host. An INJECTED `github` is a test's, and these reach systemd and files a test
- * must not touch, so there are none for it unless the test brings its own. The completion path is not imported from `wake.ts`, which reads the project
- * declaration at import, and a watcher that cannot import is the outage these readers exist to see.
- * @param need what the readers are built from
- * @param need.root the checkout being watched
- * @param need.home the home whose ledger is written
- * @param need.err says a line
- * @param need.github the GitHub reader, if one is injected
- */
-function hostReaders({ root, home, err, github }: { root: string; home: string; err: (line: string) => void; github: any; }): ReturnType<typeof createReaders> {
-  return createReaders({
-    github, repo: trackerRepo(root), stateDir: dirname(defaultLedgerPath(home)), fleetStatePath: join(root, FLEET_WATCH_STATE), fleetDriftPath: join(root, FLEET_DRIFT_MIRROR),
-    unit: workTickUnit(root, err), systemctl: runSystemctl,
-    completionPath: completionPath(stateEntryPath("wake-ledger")),
-    failureLedgerPath: stateEntryPath(FAILURE_LEDGER_FILE),
-  });
-}
-
-/**
- * `systemctl <argv>`: only ever `--user show`, which `createReaders` builds and nothing else reaches.
- * @param argv the arguments for `systemctl`
- */
-async function runSystemctl(argv: string[]): Promise<string> {
-  const { stdout } = await execFileAsync("systemctl", argv, { timeout: GH_TIMEOUT_MS, encoding: "utf8" });
-  return stdout;
-}
-
-/**
- * The work-tick unit's name, or undefined after saying why not.
- * @param root the checkout being watched
- * @param err says a line
- */
-function workTickUnit(root: string, err: (line: string) => void): string | undefined {
-  try {
-    return `${readUnitsDeclaration(settingsRootOf(root)).prefix}work-tick.service`;
-  } catch (error) {
-    err(`messaging:watch: the work-tick unit's name is unknown, so incident:gate-crash cannot ask: ${describeError(error)}`);
-    return undefined;
-  }
-}
-
-/**
  * Why this program will not start, or null. Without a declared account, `gh` would spend a person's stored credentials, so the run refuses to start.
  * @param need what the program is asked with
  * @param need.config the loaded configuration
@@ -400,6 +340,15 @@ export function declaredCodeRepos(root: string): string[] {
   return [...new Set(repos)];
 }
 
+type WatchNeeds = {
+        github: any; provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; repo: string; readers?: Record<string, any>;
+        summary: { at: string; timezone: string; } | null; releaseRepos?: readonly string[]; milestonesPath?: string | null;
+        watchReaders?: Readers; log?: (line: string) => void; sources?: readonly Source[];
+        coreConfig?: object; refusesAskingAnnouncements?: boolean; failureLogPath?: string | null;
+};
+
+type WatchResult = { decisions: { key: string; action: string; }[]; failures: string[]; unanswered: string[]; };
+
 /**
  * One pass: observe, then tell. Everything it touches comes in as an argument, so a test owns the clock, the ledger, the reader and the
  * provider.
@@ -426,22 +375,27 @@ export function declaredCodeRepos(root: string): string[] {
 export async function runWatch({
   github, provider, ledger, now, repo, readers, summary, releaseRepos = [], milestonesPath = null, watchReaders, log = () => {},
   sources = sourcesFor({ summary, readers, releaseRepos, milestonesPath, watchReaders }), coreConfig, refusesAskingAnnouncements = false, failureLogPath = null,
-}: {
-        github: any; provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; repo: string; readers?: Record<string, any>;
-        summary: { at: string; timezone: string; } | null; releaseRepos?: readonly string[]; milestonesPath?: string | null;
-        watchReaders?: Readers; log?: (line: string) => void; sources?: readonly Source[];
-        coreConfig?: object; refusesAskingAnnouncements?: boolean; failureLogPath?: string | null;
-    }): Promise<{ decisions: { key: string; action: string; }[]; failures: string[]; unanswered: string[]; }> {
+}: WatchNeeds): Promise<WatchResult> {
   const history = ledger.read();
   const { events, notes, failures, unanswered } = await gather({ github, repo, now: now(), summary, readers: readers ?? {}, history, releaseRepos, milestonesPath, watchReaders }, sources);
   recordNotes({ notes, ledger, history, log });
+  const decisions = await tickMessenger({ provider, ledger, now, coreConfig, refusesAskingAnnouncements, failureLogPath, log, events });
+  for (const failure of failures) log(failure);
+  return { decisions, failures, unanswered };
+}
+
+type TickNeeds = {
+  provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; coreConfig?: object; refusesAskingAnnouncements: boolean;
+  failureLogPath: string | null; log: (line: string) => void; events: Record<string, unknown>[];
+};
+
+async function tickMessenger({ provider, ledger, now, coreConfig, refusesAskingAnnouncements, failureLogPath, log, events }: TickNeeds): Promise<{ key: string; action: string; }[]> {
   const onMisuse = (event: FailureEvent) => { if (failureLogPath !== null) recordFailures({ logPath: failureLogPath, events: [event], now: now(), report: log }); };
   const messenger = createMessenger({
     provider, ledger, now, config: coreConfig as Parameters<typeof createMessenger>[0]["config"], refusesAskingAnnouncements, onMisuse,
   });
   const decisions = await messenger.tick(events);
-  for (const failure of failures) log(failure);
-  return { decisions, failures, unanswered };
+  return decisions;
 }
 
 /**
@@ -521,79 +475,6 @@ async function observeInto({ events, notes, unanswered }: Gathered, source: Sour
   events.push(...observed.events);
   notes.push(...observed.notes);
   unanswered.push(...observed.unanswered ?? []);
-}
-
-/**
- * The real reader, over `gh`. `run` is injected so a test owns it, and every command it is given has been through `assertReadOnlyGh`.
- * A row's comments are read in full by `issueComments`, because the list returns only the oldest hundred. A red PR is `isBrokenRed` in `red-pr.ts`, and labels are fetched so a `hold:<session>` PR whose only red is the hold's own jobs is not reported as broken.
- * The merged pull requests are read newest-updated first back to `since`, since a connection cannot filter by `mergedAt`: a merge is an update, so none is missed. A window of more rows than `limit` throws, which the summary reads as unread.
- * @param need what the reader runs its commands with
- * @param need.run runs one argument list and resolves with what `gh` printed
- */
-export function createGhReader({ run = runGh }: { run?: AsyncRowsRun; } = {}) {
-  const readOnly: AsyncRowsRun = async (argv) => {
-    assertReadOnlyGh(argv);
-    return run(argv);
-  };
-  const connection = (ask: SinceRead): Promise<any[]> => rows().readRowsSinceAsync({ ask, run: readOnly });
-  return {
-    async issuesLabelled({ repo, label, comments = false, limit = 100 }: { repo: string; label: string; comments?: boolean; limit?: number; }) {
-      const select = `number title url updatedAt${comments ? " comments(first:100){nodes{body createdAt authorAssociation}}" : ""}`;
-      return connection({ kind: "issues", states: ["OPEN"], label, orderBy: "CREATED_AT", repo, select, newest: limit });
-    },
-    async issueComments({ repo, number }: { repo: string; number: number; }) {
-      return rows().issueCommentsAsync({ repo, number, run: readOnly });
-    },
-    async mergedPullsSince({ repo, sinceMs, limit = 100 }: { repo: string; sinceMs: number; limit?: number; }) {
-      const maxPages = Math.ceil(limit / sincePageSize()) + 1;
-      const pulls = await connection({ kind: "pullRequests", states: ["MERGED"], orderBy: "UPDATED_AT", repo, select: "number mergedAt", since: new Date(sinceMs).toISOString(), maxPages });
-      return pulls.filter((pull) => Date.parse(pull.mergedAt) >= sinceMs);
-    },
-    async redPulls({ repo, limit = 100 }: { repo: string; limit?: number; }) {
-      return (await rows().openPullChecksAsync({ repo, limit, run: readOnly })).filter(isBrokenRed);
-    },
-    async api(path: string) {
-      return rows().restGetAsync({ path, run: readOnly });
-    },
-  };
-}
-
-/**
- * The ban is in code, not in a comment: a later edit that reaches for `gh issue comment` fails here, before a process starts.
- * @param argv the arguments after `gh`
- * @throws {Error} when the command is anything but a list, or carries a flag the readers do not use
- */
-export function assertReadOnlyGh(argv: readonly string[]) {
-  if (argv[0] === "api") return assertReadOnlyApi(argv);
-  const verb = argv.slice(0, 2).join(" ");
-  if (!ALLOWED_VERBS.has(verb)) throw new Error(`chairman-watch reads only: \`gh ${verb}\` is not an allowed command`);
-  const stray = argv.slice(2).find((token) => token.startsWith("-") && !ALLOWED_FLAGS.has(token));
-  if (stray !== undefined) throw new Error(`chairman-watch reads only: \`gh ${verb} ${stray}\` is not an allowed flag`);
-}
-
-/**
- * `gh api <path>` and nothing after the path: a GET is the default and every flag that would change it (`-X`, `-f`, `-F`, `--input`) is a token this refuses.
- * The allowlist admits only a GET of the REST paths the readers use.
- * @param argv the arguments after `gh`
- */
-function assertReadOnlyApi(argv: readonly string[]) {
-  if (argv[1] === "graphql") return assertReadOnlyGraphql(argv);
-  if (argv.length !== 2 || !(READ_API_PATH.test(argv[1]) || MILESTONE_API_PATH.test(argv[1]))) throw new Error(`chairman-watch reads only: \`gh api ${argv.slice(1).join(" ")}\` is not an allowed read`);
-}
-
-/**
- * `gh api graphql -f query=<a query> [-F name=value]...` and nothing else (#5076): a READ over GraphQL, which `rows-since.ts` builds. The one `-f` is the document, and it is
- * refused unless it is a `query` with no `mutation` or `subscription` in it; every other token is a `-F name=value` variable, the one flag that cannot change a verb.
- * @param argv the arguments after `gh`
- */
-function assertReadOnlyGraphql(argv: readonly string[]) {
-  const rest = argv.slice(2);
-  const pairsOnly = rest.length >= 2 && rest.length % 2 === 0;
-  const flagsRight = pairsOnly && rest.every((token, at) => (at % 2 === 1 ? at === 1 || !token.includes("=@") && !token.startsWith("@") : at === 0 ? token === "-f" : token === "-F"));
-  const document = rest[1] ?? "";
-  if (!flagsRight || !GRAPHQL_QUERY.test(document) || GRAPHQL_WRITE.test(document)) {
-    throw new Error(`chairman-watch reads only: \`gh api graphql ${rest.join(" ").slice(0, 80)}\` is not an allowed read`);
-  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

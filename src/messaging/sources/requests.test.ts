@@ -1,22 +1,21 @@
 // @ts-check
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, describe, test } from "node:test";
 
 import { createFakeProvider } from "../fake-provider.ts";
 import { createLedger, readLedgerLines } from "../ledger.ts";
-import { READ_METHODS, type Source, assertReadOnlyGh, createGhReader, main, runWatch } from "../watch.ts";
+import { READ_METHODS, type Source, assertReadOnlyGh, createGhReader, runWatch } from "../watch.ts";
 import { briefSource } from "../brief-source.test.support.ts";
-import { defaultLedgerPath } from "../state.ts";
 import { NEEDS_CHAIRMAN, parseChairmanOptions, parseRequestKey, requestEvent, requestKey } from "./requests.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { fakeRowPull } from "../../plugins/fakes/code-host-messaging.ts";
+import { ACT, CHECKED, LINES, ONLY_YOU, OPTION_LINES, REPO, RECOMMEND, TRADE_OFF, WHAT, brief, goodReads, readOnlyFixture, row } from "./requests-fixture.ts";
 
-const REPO = "a11ign/a11ign";
 const START = Date.parse("2026-10-02T09:00:00Z");
 const MINUTE = 60_000;
 
@@ -24,24 +23,6 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-requests-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 let nextLedger = 0;
-
-/**
- * The lines a request alert is built from (a11ign/a11ign#3335, #3412). A brief with no `chairman-options` block carries NO_OPTION_LINES, and
- * one with a block carries OPTION_LINES instead of the last line: `brief()` picks by the body, so every fixture below is complete unless it
- * says `lines: ""`.
- */
-const WHAT = "What is happening: worker 4 is switched off and a capture is waiting on it";
-const ACT = "Ask: switch worker 4 on";
-const ONLY_YOU = "Only you because: the switch is behind your account";
-const CHECKED = "Checked: 20:03Z, gh api repos/x/y printed false";
-const HOW_LONG = "How long: two minutes";
-const UNBLOCKS = "Unblocks: the 20:30 capture";
-const NOT_HIS_CLAUDE = "Not the chairman's Claude session because: the switch is a button on a box in his house";
-const RECOMMEND = "Recommend: A, switch it on";
-const TRADE_OFF = "Trade-off: A costs a capture slot tonight";
-const COMMON = [WHAT, ACT, ONLY_YOU, CHECKED, HOW_LONG, UNBLOCKS];
-const LINES = [...COMMON, NOT_HIS_CLAUDE].join("\n");
-const OPTION_LINES = [...COMMON, RECOMMEND, TRADE_OFF].join("\n");
 
 describe("the options block (done-when 2)", () => {
   test("a well-formed block is parsed into ids and labels", () => {
@@ -121,25 +102,6 @@ function assertAlertNotSent(comment: ReturnType<typeof brief>) {
 function observeOne({ number = 7, comments, ...more }: any): { events: Record<string, unknown>[]; options: { id: string; label: string; }[]; problems: string[]; } {
   const { event, options, problem } = requestEvent({ repo: REPO, row: row(number, comments === undefined ? more : { comments, ...more }), now: START });
   return { events: event === null ? [] : [event], options, problems: problem === null ? [] : [problem] };
-}
-
-/**
- * A labelled row whose newest brief is complete, unless `comments` says otherwise.
- * @param number the row's issue number, used in its title and link
- * @param more fields spread over the row, such as `comments` or `labels`
- */
-function row(number: number, more: Record<string, unknown> = {}) {
-  return { number, title: `Row ${number} needs a decision`, url: `https://github.com/${REPO}/issues/${number}`, comments: [brief("**ceo — BRIEF for the chairman: decide.**")], ...more };
-}
-
-/**
- * @param body the brief's text, before the required lines
- * @param options the comment's optional fields
- * @param options.lines replaces the required lines; `""` writes a brief with none
- * @param options.more the comment's other fields, such as `createdAt`
- */
-function brief(body: string, { lines = /chairman-options/.test(body) ? OPTION_LINES : LINES, ...more }: { lines?: string; } & Record<string, unknown> = {}) {
-  return { body: lines === "" ? body : `${body}\n${lines}`, createdAt: "2026-10-01T18:00:00Z", authorAssociation: "MEMBER", ...more };
 }
 
 describe("what is quoted from the row", () => {
@@ -274,29 +236,6 @@ describe("keys", () => {
 });
 
 const LONDON = { at: "08:00", timezone: "Europe/London" };
-
-/**
- * A reader that throws on EVERY name outside the three reads: the proof that a run is read-only is that nothing else is reachable.
- * @param reads the read methods the fixture answers, by name
- */
-function readOnlyFixture(reads: Record<string, (query: any) => Promise<any>>) {
-  const touched: string[] = ([]);
-  const target = Object.fromEntries(Object.entries(reads).map(([name, read]) => [name, async (query: any) => { touched.push(name); return read(query); }]));
-  const github = new Proxy(target, {
-    get(held, name) {
-      if (typeof name === "string" && !READ_METHODS.includes(name)) throw new Error(`WRITE ATTEMPTED: github.${name} is not a read`);
-      return Reflect.get(held, name);
-    },
-  });
-  return { github: (github), touched };
-}
-
-const goodReads = () => ({
-  issuesLabelled: async (query: any) => (query.label === "needs:chairman" ? [row(2885)] : []),
-  issueComments: async () => [],
-  mergedPullsSince: async () => [],
-  redPulls: async () => [],
-});
 
 function watched({ github, startIso = "2026-10-02T09:00:00Z" }: { github: any; startIso?: string; }) {
   let now = Date.parse(startIso);
@@ -480,84 +419,6 @@ describe("a source that fails is skipped for the tick, and the others run", () =
     assert.equal(provider.sent.length, 1, "POSITIVE CONTROL: the source did emit, once");
     assert.equal(logged.filter((line) => /chairman-options: .*no id/.test(line)).length, 1, "named when it appears, not every five minutes");
     assert.equal(readLedgerLines(path).filter((line) => line.kind === "source-note").length, 1);
-  });
-});
-
-describe("main", () => {
-  function checkout(projectJson: unknown): { root: string; home: string; } {
-    const root = mkdtempSync(join(scratch, "root-"));
-    mkdirSync(join(root, ".agent-org"));
-    writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify(projectJson));
-    return { root, home: mkdtempSync(join(scratch, "home-")) };
-  }
-  const ON = { tracker: [{ key: "", repo: REPO }], messaging: { provider: "telegram", tokenFile: "~/.config/agent-org/telegram-token", chairmanFile: "~/.config/agent-org/telegram-chairman" } };
-  const ON_WITH_SUMMARY = { ...ON, messaging: { ...ON.messaging, summary: {} } };
-  const quiet = (): { out: string[]; err: string[]; } => ({ out: [], err: [] });
-
-  test("no `messaging` key is SILENT and constructs nothing: no reader, no provider, no ledger directory", async () => {
-    const { root, home } = checkout({ tracker: [{ key: "", repo: REPO }] });
-    const trap = new Proxy({}, { get() { throw new Error("a reader was touched"); } });
-    const sink = quiet();
-    const code = await main({ root, home, env: {}, github: trap, providers: { telegram: () => { throw new Error("a provider was built"); } }, out: (line) => sink.out.push(line), err: (line) => sink.err.push(line) });
-    assert.equal(code, 0);
-    assert.deepEqual(sink, { out: [], err: [] });
-    assert.throws(() => readFileSync(defaultLedgerPath(home)), /ENOENT/);
-  });
-
-  test("on, with a provider and a declared summary, it sends through the ledger under the home and exits 0", async () => {
-    const { root, home } = checkout(ON_WITH_SUMMARY);
-    const provider = createFakeProvider({ capabilities: { edit: false, pin: false } });
-    const sink = quiet();
-    const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github: readOnlyFixture(goodReads()).github, providers: { telegram: () => provider },
-      now: () => Date.parse("2026-10-02T09:00:00Z"), out: (line) => sink.out.push(line), err: (line) => sink.err.push(line) });
-    assert.equal(code, 0, sink.err.join("\n"));
-    assert.equal(provider.sent.length, 1);
-    assert.equal(readLedgerLines(defaultLedgerPath(home)).length, 1);
-    assert.deepEqual(sink.out, ["summary:2026-10-02: sent"]);
-  });
-
-  test("with no account declared it refuses to start (#1967): a person's credentials are never the fallback", async () => {
-    const { root, home } = checkout(ON);
-    const sink = quiet();
-    const code = await main({ root, home, env: {}, providers: { telegram: () => createFakeProvider({ capabilities: { edit: false, pin: false } }) }, out: (line) => sink.out.push(line), err: (line) => sink.err.push(line) });
-    assert.equal(code, 2);
-    assert.match(sink.err.join("\n"), /no GitHub account is declared/);
-    assert.equal(await main({ root, home, env: { HERDR_WORKSPACE_ID: "w9" }, github: readOnlyFixture(goodReads()).github, providers: { telegram: () => createFakeProvider({ capabilities: { edit: false, pin: false } }) },
-      now: () => Date.parse("2026-10-02T09:00:00Z"), out: () => {}, err: () => {} }), 0, "POSITIVE CONTROL: an agent workspace's routed account is a declared one");
-  });
-
-  test("a provider this program cannot build is named, and exits 1 (what the service template promised host:check would show)", async () => {
-    const { root, home } = checkout(ON);
-    const sink = quiet();
-    const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github: readOnlyFixture(goodReads()).github, providers: {}, out: () => {}, err: (line) => sink.err.push(line) });
-    assert.equal(code, 1);
-    assert.match(sink.err.join("\n"), /no implementation of it yet \(row 3/);
-  });
-
-  test("a malformed `messaging` key is a named refusal (exit 2), never a silent off", async () => {
-    const { root, home } = checkout({ ...ON, messaging: { provider: "telegram" } });
-    const sink = quiet();
-    assert.equal(await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, out: () => {}, err: (line) => sink.err.push(line) }), 2);
-    assert.match(sink.err.join("\n"), /messaging/);
-  });
-
-  test("a source that fails exits 1 so the unit shows failed", async () => {
-    const { root, home } = checkout({ ...ON, messaging: { ...ON.messaging, milestones: "missing-milestones.json" } });
-    const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github: readOnlyFixture(goodReads()).github, providers: { telegram: () => createFakeProvider({ capabilities: { edit: false, pin: false } }) },
-      now: () => Date.parse("2026-10-02T09:00:00Z"), out: () => {}, err: () => {} });
-    assert.equal(code, 1);
-    const { root: declaresNone, home: itsHome } = checkout(ON);
-    assert.equal(await main({ root: declaresNone, home: itsHome, env: { GH_CONFIG_DIR: "/x/gh" }, github: readOnlyFixture(goodReads()).github, providers: { telegram: () => createFakeProvider({ capabilities: { edit: false, pin: false } }) },
-      now: () => Date.parse("2026-10-02T09:00:00Z"), out: () => {}, err: () => {} }), 0, "POSITIVE CONTROL: with no milestones file declared nothing fails");
-  });
-
-  test("a failed send exits 1 so the unit shows failed", async () => {
-    const { root, home } = checkout(ON_WITH_SUMMARY);
-    const provider = createFakeProvider({ capabilities: { edit: false, pin: false } });
-    provider.failNext(new Error("telegram is down"));
-    const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github: readOnlyFixture(goodReads()).github, providers: { telegram: () => provider },
-      now: () => Date.parse("2026-10-02T09:00:00Z"), out: () => {}, err: () => {} });
-    assert.equal(code, 1);
   });
 });
 

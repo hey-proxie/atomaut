@@ -9,12 +9,12 @@ import type { KeyRecord, createLedger } from "./ledger.ts";
 import { AUDIENCE, AUDIENCES } from "./provider-contract.ts";
 import { createRateLimiter, DEFAULT_RATE } from "./rate-limit.ts";
 import { inFormFor, spokenForm } from "./spoken.ts";
+import { composeDigest, fit } from "./digest-text.ts";
+export { composeDigest } from "./digest-text.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
-const ELLIPSIS = "…";
 const DIGEST_KEY_PREFIX = "digest:";
-const DIGEST_ENTRY_LIMIT = 200;
 
 /**
  * THE AUDIENCE GUARD (a11ign#5112, agent-org#1222): with the flag ON, `deliver()` refuses an announcement whose text asks the chairman something, before any send.
@@ -56,6 +56,11 @@ type Plan = { action: "none"; why: string; }
  */
 type Decision = { key: string; action: string; };
 
+type MessengerOptions = {
+  provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; config?: Parameters<typeof resolveConfig>[0];
+  refusesAskingAnnouncements?: boolean; onMisuse?: (event: FailureEvent) => void;
+};
+
 /** What the messenger's effects close over, handed to the functions that make them: the provider, the ledger writer and its fold, the asks, the rate limiter and the config. */
 type Effects = {
   provider: any; limiter: ReturnType<typeof createRateLimiter>; record: (fields: Record<string, unknown>) => Record<string, any>;
@@ -74,45 +79,54 @@ type Effects = {
  * @param options.refusesAskingAnnouncements whether an announcement that asks is refused
  * @param options.onMisuse called with each refusal, for the failure ledger
  */
-export function createMessenger({ provider, ledger, now, config: overrides, refusesAskingAnnouncements = false, onMisuse = () => {} }: {
-  provider: any; ledger: ReturnType<typeof createLedger>; now: () => number; config?: Parameters<typeof resolveConfig>[0];
-  refusesAskingAnnouncements?: boolean; onMisuse?: (event: FailureEvent) => void;
-}) {
+export function createMessenger({ provider, ledger, now, config: overrides, refusesAskingAnnouncements = false, onMisuse = () => {} }: MessengerOptions) {
   const resolved = resolveConfig(overrides);
-  const maxText = provider.capabilities.maxText;
-  const history = ledger.read();
-  const state = foldLedger(history);
-  const refusedBefore = new Set(history.filter((line) => line.misuse === HALF.question).map((line) => `${line.key}\t${line.stateHash}`));
+  const { history, state, refusedBefore } = readLedger(ledger);
   const asks = createAsks({
     provider, history, now, noteDelivered: () => limiter.noteDelivered(), append: (fields) => record(fields),
     audienceOf: (key) => resolved.kinds[key.split(":")[0]]?.audience,
   });
-  const config: Config = { ...resolved, asksKept: asks.kept };
+  const limiter = limiterFor({ provider, config: resolved, now, history });
+  const record = ledgerWriter({ ledger, provider, state, asks });
+  const ctx: Effects = { provider, limiter, record, state, asks, config: { ...resolved, asksKept: asks.kept }, now, maxText: provider.capabilities.maxText, refusedBefore, refusesAskingAnnouncements, onMisuse };
+  return { tick: (events: unknown[]) => tickAll(ctx, events) };
+}
+
+function readLedger(ledger: ReturnType<typeof createLedger>) {
+  const history = ledger.read();
+  const state = foldLedger(history);
+  const refusedBefore = new Set(history.filter((line) => line.misuse === HALF.question).map((line) => `${line.key}\t${line.stateHash}`));
+  return { history, state, refusedBefore };
+}
+
+function limiterFor({ provider, config, now, history }: { provider: Effects["provider"]; config: Config; now: () => number; history: ReturnType<typeof readLedger>["history"]; }) {
   const limiter = createRateLimiter({
     now, ratePerSecond: provider.capabilities.ratePerSecond, burst: config.rate.burst,
     hourlyCap: config.rate.hourlyCap, windowMs: config.rate.windowMs,
   });
   for (const at of deliveredTimestamps(history)) limiter.noteDelivered(at);
+  return limiter;
+}
 
-  const record = (fields: Record<string, unknown>): Record<string, any> => {
+function ledgerWriter({ ledger, provider, state, asks }: {
+  ledger: ReturnType<typeof createLedger>; provider: Effects["provider"]; state: ReturnType<typeof foldLedger>; asks: ReturnType<typeof createAsks>;
+}) {
+  return (fields: Record<string, unknown>): Record<string, any> => {
     const line = ledger.append(deliveryLine({ provider: provider.id, ...fields } as Parameters<typeof deliveryLine>[0]));
     applyLine(state, line);
     asks.apply(line);
     return line;
   };
-  const ctx: Effects = { provider, limiter, record, state, asks, config, now, maxText, refusedBefore, refusesAskingAnnouncements, onMisuse };
+}
 
-  return {
-    async tick(events: unknown[]): Promise<Decision[]> {
-      const decisions = await flushDigest(ctx);
-      for (const raw of events) {
-        const read = readEvent(raw);
-        decisions.push("event" in read ? await observeOne(ctx, read.event) : recordInvalid(ctx, raw, read.error));
-      }
-      decisions.push(...await asks.syncList());
-      return decisions;
-    },
-  };
+async function tickAll(ctx: Effects, events: unknown[]): Promise<Decision[]> {
+  const decisions = await flushDigest(ctx);
+  for (const raw of events) {
+    const read = readEvent(raw);
+    decisions.push("event" in read ? await observeOne(ctx, read.event) : recordInvalid(ctx, raw, read.error));
+  }
+  decisions.push(...await ctx.asks.syncList());
+  return decisions;
 }
 
 function readEvent(raw: unknown): { event: MessagingEvent; } | { error: unknown; } {
@@ -141,55 +155,21 @@ async function flushDigest(ctx: Effects): Promise<Decision[]> {
   if (held.length === 0 || !limiter.hasHourlyRoom()) return [];
   const key = `${DIGEST_KEY_PREFIX}${new Date(now()).toISOString()}`;
   const message = inFormFor(ctx.provider.capabilities, { text: composeDigest(held as Parameters<typeof composeDigest>[0], maxText), silent: false, audience: AUDIENCE.ask });
-  const { status } = await attemptSend(ctx, key, message, { kind: "digest", covers: held.map((entry) => entry.key), audience: AUDIENCE.ask });
+  const { status } = await attemptSend(ctx, message, { key, extra: { kind: "digest", covers: held.map((entry) => entry.key), audience: AUDIENCE.ask } });
   return [{ key, action: status === STATUS.sent ? "digest-sent" : `digest-${status}` }];
 }
 
-/**
- * The ONE digest line for everything the hourly cap held back. When the entries do not all fit in `maxText` the last line says how
- * many more there are; every one of them is still covered by this digest, so none is lost.
- * @param entries the held-back notifications, in order
- * @param maxText the longest text the provider takes
- */
-export function composeDigest(entries: { kind: string; text: string; key: string; }[], maxText: number) {
-  const head = `${entries.length} notification${entries.length === 1 ? "" : "s"} held back by the hourly cap:`;
-  const lines = [head];
-  for (const [index, entry] of entries.entries()) {
-    lines.push(digestEntryLine(entry));
-    if (overflows(lines, entries.length - index - 1, maxText)) return fit([...lines.slice(0, -1), overflowLine(entries.length - index)].join("\n"), maxText);
-  }
-  return fit(lines.join("\n"), maxText);
-}
-
-function digestEntryLine({ kind, text }: { kind: string; text: string; }): string {
-  return `- ${kind === "cleared" ? "cleared: " : ""}${fit(text.split("\n")[0], DIGEST_ENTRY_LIMIT)}`;
-}
-
-/** Whether `lines`, followed by the line saying that `after` more are left, is longer than `maxText` */
-function overflows(lines: string[], after: number, maxText: number): boolean {
-  const trailer = after > 0 ? [overflowLine(after)] : [];
-  return [...lines, ...trailer].join("\n").length > maxText;
-}
-
-function overflowLine(count: number): string {
-  return `${ELLIPSIS}and ${count} more (see the delivery log)`;
-}
-
-function fit(body: string, maxText: number): string {
-  return body.length <= maxText ? body : `${body.slice(0, Math.max(0, maxText - 1))}${ELLIPSIS}`;
-}
 
 /**
  * Asks the rate limiter, then the provider.
  * @param ctx the messenger's effects
- * @param key the ledger key the attempt is for
  * @param message the message to send
- * @param extra the fields the ledger line carries besides the outcome
+ * @param attempt the ledger key the attempt is for, and the fields the ledger line carries besides the outcome
  */
-async function attemptSend(ctx: Effects, key: string, message: Record<string, any>, extra: Record<string, unknown>): Promise<{ status: string; line: Record<string, any>; }> {
+async function attemptSend(ctx: Effects, message: Record<string, any>, attempt: Attempted): Promise<{ status: string; line: Record<string, any>; }> {
   const gate = ctx.limiter.tryAcquire();
-  if (!gate.ok) return recordHeldBack(ctx, gate.reason, { key, extra });
-  return sendOrRecordFailure(ctx, message, { key, extra });
+  if (!gate.ok) return recordHeldBack(ctx, gate.reason, attempt);
+  return sendOrRecordFailure(ctx, message, attempt);
 }
 
 type Attempted = { key: string; extra: Record<string, unknown>; };
@@ -249,18 +229,19 @@ async function observeOne(ctx: Effects, event: MessagingEvent): Promise<Decision
  * @param config the resolved numbers, and whether the provider keeps the asks' record
  */
 export function planNotification(event: MessagingEvent, record: KeyRecord | undefined, nowMs: number, config: Config): Plan {
-  const plan = planWhatToDo(event, record, nowMs, config);
+  const plan = planWhatToDo({ event, record, nowMs, config });
   return plan.action === "send" ? { ...plan, audience: config.kinds[event.kind].audience } : plan;
 }
 
 /**
  * A stale observation of an episode that already ended is not a recurrence, and a new episode waits out its kind's hold-down, so a problem that clears in time is never announced.
- * @param event the observed event
- * @param record what the ledger says about its key, if anything
- * @param nowMs the current time, in epoch milliseconds
- * @param config the resolved numbers
+ * @param options the observed event, what the ledger says about its key, the current time and the config
+ * @param options.event the observed event
+ * @param options.record what the ledger says about its key, if anything
+ * @param options.nowMs the current time, in epoch milliseconds
+ * @param options.config the resolved numbers
  */
-function planWhatToDo(event: MessagingEvent, record: KeyRecord | undefined, nowMs: number, config: Config): Plan {
+function planWhatToDo({ event, record, nowMs, config }: { event: MessagingEvent; record: KeyRecord | undefined; nowMs: number; config: Config; }): Plan {
   const open = record?.open ?? false;
   const clearedAt = record?.clearedAt ?? null;
   if (!open && clearedAt !== null && event.firstSeenAt <= clearedAt) return { action: "none", why: "already-cleared" };
@@ -268,7 +249,7 @@ function planWhatToDo(event: MessagingEvent, record: KeyRecord | undefined, nowM
   const policy = config.kinds[event.kind];
   if (!open) return planAbandonment(record, policy.giveUp, nowMs) ?? planFirstSend(event, policy, nowMs);
   if (record && record.stateHash !== stateFingerprint(event)) return { action: "send", kind: "update" };
-  return planReminder(record, policy, nowMs, config);
+  return planReminder({ record, policy, nowMs, config });
 }
 
 function planFirstSend({ firstSeenAt }: MessagingEvent, { holdDownMs }: { holdDownMs: number; }, nowMs: number): Plan {
@@ -288,14 +269,15 @@ function planResolution(record: KeyRecord | undefined, { open }: { open: boolean
 
 /**
  * A kept ask is listed in the pinned message rather than reminded, since a second message a day would be the growth the list replaces. Otherwise reminders stop at the maximum and then silence lasts until the state changes, and a release, milestone or watch is a fact rather than a condition, so it is told once and never reminded.
- * @param record what the ledger says about the key, if anything
- * @param policy the kind's policy
- * @param policy.remind whether the kind is reminded at all
- * @param policy.audience who the kind is for, when declared
- * @param nowMs the current time, in epoch milliseconds
- * @param config the resolved numbers, and whether the provider keeps the asks' record
+ * @param options the key's record, the kind's policy, the current time and the config
+ * @param options.record what the ledger says about the key, if anything
+ * @param options.policy the kind's policy
+ * @param options.policy.remind whether the kind is reminded at all
+ * @param options.policy.audience who the kind is for, when declared
+ * @param options.nowMs the current time, in epoch milliseconds
+ * @param options.config the resolved numbers, and whether the provider keeps the asks' record
  */
-function planReminder(record: KeyRecord | undefined, policy: { remind: boolean; audience?: string; }, nowMs: number, config: Config): Plan {
+function planReminder({ record, policy, nowMs, config }: { record: KeyRecord | undefined; policy: { remind: boolean; audience?: string; }; nowMs: number; config: Config; }): Plan {
   if (config.asksKept === true && policy.audience === AUDIENCE.ask) return { action: "none", why: "listed" };
   if (!record || !policy.remind || record.reminders >= config.reminders.max) return { action: "none", why: "duplicate" };
   if (nowMs - record.lastNotifiedAt < config.reminders.everyMs) return { action: "none", why: "duplicate" };
@@ -343,7 +325,7 @@ async function sendMessage({ ctx, event, plan, told, audience }: SendBound): Pro
   const repliesUnderOriginal = !toChannel && plan.kind === "cleared" && provider.capabilities.replies && known?.messageRef;
   const message = { text, silent: policy.silent, audience, replyTo: repliesUnderOriginal ? known.messageRef : undefined, ...buttonsFor(event, plan, provider.capabilities) };
   const extra = ledgerExtra({ ctx, event, plan, told, text, asked: audience === AUDIENCE.ask });
-  const { status } = await attemptSend(ctx, event.key, message, extra);
+  const { status } = await attemptSend(ctx, message, { key: event.key, extra });
   return { key: event.key, action: status === STATUS.sent ? { first: "sent", update: "updated", reminder: "reminded", cleared: "cleared" }[plan.kind] : status };
 }
 

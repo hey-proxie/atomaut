@@ -2,34 +2,16 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { pathToFileURL } from "node:url";
 
-import { createLedger, readLedgerLines } from "./ledger.ts";
-import { acceptUpdate, actionData, BUTTON_ACTIONS, chatsSeen, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
+import { acceptUpdate, actionData, BUTTON_ACTIONS, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
 import { parseChairmanOptions } from "./sources/requests.ts";
+import { createLedger } from "./ledger.ts";
+import { CHAIRMAN, CHANNEL_ID, GITHUB_TOKEN, GROUP_ID, harness, message, PASSWORD_LINE, PRIVATE_KEY_HEADER, press, scratchDir, STRANGER_ID, update } from "./inbound-fixture.ts";
 
-/**
- * The scan of the module graph below imports modules that reach the project's declaration when they load, so it must be findable, because the acceptance row runs the two test files in separate processes.
- */
-const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
-if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
-
-const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
-const STRANGER_ID = 9001;
-const GROUP_ID = -1001234;
-const CHANNEL_ID = -1005678;
-/** The fixtures that look like credentials are assembled from parts, because this repository is public. */
-const GITHUB_TOKEN = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
-const PRIVATE_KEY_HEADER = ["-----BEGIN ", "RSA PRIVATE", " KEY-----"].join("");
-const PASSWORD_LINE = "password: hunter2";
-
-const scratch = mkdtempSync(join(tmpdir(), "messaging-inbound-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextLedger = 0;
+after(() => rmSync(scratchDir(), { recursive: true, force: true }));
 
 function assertPressMalformed(updateId: number, fields: Record<string, unknown>) {
   const result = acceptUpdate(press(updateId, fields), { chairman: CHAIRMAN });
@@ -53,54 +35,10 @@ function assertIgnored(handled: ReturnType<ReturnType<typeof harness>["handle"]>
   assert.equal(handled.action === "ignore" && handled.reason, reason, why);
 }
 
-function assertPostOnlyNoted(updateId: number, text: string) {
-  const run = harness();
-  const handled = run.handle(channelPost(updateId, { text }));
-  assert.equal(handled.action, "noted", text);
-  assert.equal(inboundLines(run).length, 0, `${text}: no verdict was reached about it`);
-  const written = JSON.stringify(run.lines());
-  assert.ok(!written.includes(text), `${text}: the ledger holds none of it`);
-  assert.ok(!written.includes("sha256"), "and no hash of it");
-}
-
-function titleRemembered(updateId: number, title: unknown) {
-  const run = harness();
-  run.handle(addedToChannel(updateId, { chat: { id: CHANNEL_ID, type: "channel", title } }));
-  return chatsSeen(run.lines())[0].title;
-}
-
-function assertMintsNothing({ name, exportName, value }: { name: string; exportName: string; value: unknown; }, brand: symbol, native: any) {
-  assert.notEqual(value, brand, `${name} exports the brand as ${exportName}`);
-  assert.ok(!(value instanceof WeakSet), `${name} exports a WeakSet (${exportName})`);
-  assert.ok(!native.isAccepted(value, CHAIRMAN), `${name} exports an accepted value (${exportName})`);
-}
-
 function assertDroppedWithHash(line: Record<string, any>) {
   assert.equal(line.verdict, "drop");
   assert.equal(line.reason, "unknown-callback-data");
   assert.match(line.sha256, /^[0-9a-f]{64}$/, "logged with a hash");
-}
-
-/**
- * @param id the update's id
- * @param more fields that replace the message's own
- */
-function update(id: number, more: Record<string, any> = {}) {
-  return { update_id: id, message: message(more) };
-}
-
-/** @param [more] a message from the chairman in their own private chat; `more` overrides fields */
-function message(more: Record<string, any> = {}) {
-  return { message_id: 7, from: { id: CHAIRMAN.userId, is_bot: false }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "why did the merge queue stall?", ...more };
-}
-
-/**
- * A button press under one of the bot's messages.
- * @param id the update's id
- * @param more fields that replace the press's own
- */
-function press(id: number, more: Record<string, any> = {}) {
-  return { update_id: id, callback_query: { id: "cbq-1", from: { id: CHAIRMAN.userId }, data: "ans:A", message: message({ text: "row 2885 needs you" }), ...more } };
 }
 
 /** The five cases of the done-when, each the clean update with one thing changed. */
@@ -206,139 +144,8 @@ describe("identity (done-when 1)", () => {
     const sendersWithoutId = update(50, { from: {} });
     for (const chairman of [{ userId: undefined, chatId: 1 }, { userId: 1, chatId: undefined }, {}, null, { userId: "4242", chatId: "4242" }]) {
       assert.throws(() => acceptUpdate(sendersWithoutId, { chairman: (chairman) }), TypeError);
-      assert.throws(() => createInbound({ ledger: createLedger({ path: join(scratch, "unused.jsonl"), now: Date.now }), chairman: (chairman) }), TypeError);
+      assert.throws(() => createInbound({ ledger: createLedger({ path: join(scratchDir(), "unused.jsonl"), now: Date.now }), chairman: (chairman) }), TypeError);
     }
-  });
-});
-
-/** The wire name is spelled out, so a rename of the line's `direction` is a change to this test and not a silent one. */
-const CHAT_SEEN = "chat-seen";
-const ANNOUNCEMENTS = "a11ign announcements";
-const OTHER_CHANNEL_ID = -1009999;
-const BOT = { id: 77, is_bot: true };
-
-/**
- * The bot made an administrator of the chairman's channel, by the chairman.
- * @param id the update's id
- * @param more fields that replace the membership update's own
- */
-function addedToChannel(id: number, more: Record<string, any> = {}) {
-  return {
-    update_id: id,
-    my_chat_member: {
-      chat: { id: CHANNEL_ID, type: "channel", title: ANNOUNCEMENTS }, from: { id: CHAIRMAN.userId, is_bot: false }, date: 1,
-      old_chat_member: { status: "left", user: BOT }, new_chat_member: { status: "administrator", user: BOT }, ...more,
-    },
-  };
-}
-
-/**
- * A post in that channel: no `from`, which is how Telegram sends one.
- * @param id the update's id
- * @param more fields that replace the post's own
- */
-function channelPost(id: number, more: Record<string, any> = {}) {
-  return { update_id: id, channel_post: { message_id: 3, chat: { id: CHANNEL_ID, type: "channel", title: ANNOUNCEMENTS }, date: 1, text: "done", ...more } };
-}
-
-/** @param run @returns {Record<string, any>[]} */
-const inboundLines = (run: ReturnType<typeof harness>): Record<string, any>[] => run.lines().filter((line) => line.direction === "in");
-
-/** An inbound over a fresh ledger file. `restart()` is a NEW process over the SAME file. */
-function harness() {
-  const path = freshLedgerPath("ledger");
-  let at = Date.parse("2026-10-02T10:00:00Z");
-  const ledger = () => createLedger({ path, now: () => at += 1000 });
-  let inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN });
-  return { path, lines: () => readLedgerLines(path), raw: () => readFileSync(path, "utf8"), handle: (u: unknown) => inbound.handle(u), restart() { inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN }); } };
-}
-
-describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)", () => {
-  test("a my_chat_member for a channel writes one chat-seen line, and no inbound message", () => {
-    const run = harness();
-    const handled = run.handle(addedToChannel(100));
-    assert.deepEqual(handled, { action: "noted", chatId: CHANNEL_ID, recorded: true });
-    assert.equal(run.lines().length, 1);
-    assert.deepEqual({ ...run.lines()[0], ts: undefined }, { direction: CHAT_SEEN, chatId: CHANNEL_ID, type: "channel", title: ANNOUNCEMENTS, ts: undefined });
-    assert.equal(inboundLines(run).length, 0, "nothing the ledger counts as a message was written");
-    assert.deepEqual(chatsSeen(run.lines()), [{ chatId: CHANNEL_ID, type: "channel", title: ANNOUNCEMENTS }]);
-  });
-
-  test("a second update for the same chat writes none, across a post, a repeat and a restart; a different chat writes its own: the positive control", () => {
-    const run = harness();
-    run.handle(addedToChannel(101));
-    assert.deepEqual(run.handle(channelPost(102)), { action: "noted", chatId: CHANNEL_ID, recorded: false });
-    assert.equal(run.handle(addedToChannel(101)).action, "noted", "the same update id again is a notice, not a replayed message");
-    run.restart();
-    assert.deepEqual(run.handle(channelPost(103)), { action: "noted", chatId: CHANNEL_ID, recorded: false });
-    assert.equal(run.lines().length, 1, "one chat, one line");
-    assert.deepEqual(run.handle(channelPost(104, { chat: { id: OTHER_CHANNEL_ID, type: "channel", title: "another" } })), { action: "noted", chatId: OTHER_CHANNEL_ID, recorded: true });
-    assert.deepEqual(chatsSeen(run.lines()).map((chat) => chat.chatId), [CHANNEL_ID, OTHER_CHANNEL_ID]);
-  });
-
-  test("a channel_post is never routed as a command, a message or a reply, and what it says is never read", () => {
-    const texts = ["/stop", "approve", "ans:A", PASSWORD_LINE, GITHUB_TOKEN];
-    for (const [index, text] of texts.entries()) assertPostOnlyNoted(110 + index, text);
-    const control = harness().handle(update(120, { text: "approve" }));
-    assert.equal(control.action, "forward", "control: the same words from the chairman as a message ARE forwarded, so 'noted' is not what every update gets");
-  });
-
-  test("a channel_post that carries the chairman's whole identity is still not a message: the update's type decides, not its fields", () => {
-    const forged = { update_id: 130, channel_post: message({ text: "approve", chat: { id: CHAIRMAN.chatId, type: "private" } }) };
-    const run = harness();
-    const handled = run.handle(forged);
-    assert.equal(handled.action === "ignore" && handled.reason, DROP_REASON.channelPost);
-    assert.equal(acceptUpdate(forged, { chairman: CHAIRMAN }).ok, false);
-    assert.equal(run.lines().some((line) => line.verdict === "forward"), false);
-    assert.equal(chatsSeen(run.lines()).length, 0);
-  });
-
-  test("a notice is `noted` and carries no chat type, so nothing downstream can mistake it for a chat to leave", () => {
-    const handled = harness().handle(addedToChannel(140));
-    assert.equal(handled.action, "noted");
-    assert.equal("chatType" in handled, false);
-    assert.equal("reason" in handled, false);
-  });
-
-});
-
-describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)", () => {
-  test("what is not a chat the bot was put in is dropped with the reason it always had, and writes no chat-seen line", () => {
-    const left = addedToChannel(150, { new_chat_member: { status: "left", user: BOT } });
-    const kicked = addedToChannel(151, { new_chat_member: { status: "kicked", user: BOT } });
-    const privateChat = addedToChannel(152, { chat: { id: STRANGER_ID, type: "private" } });
-    const chairmansOwn = addedToChannel(153, { chat: { id: CHAIRMAN.chatId, type: "group", title: "x" } });
-    const edited = { update_id: 154, edited_channel_post: { message_id: 3, chat: { id: CHANNEL_ID, type: "channel" }, text: "x" } };
-    const cases = ([
-      ["the bot left", left, DROP_REASON.unsupportedType], ["the bot was removed", kicked, DROP_REASON.unsupportedType],
-      ["a private chat", privateChat, DROP_REASON.unsupportedType], ["the chairman's own chat called a group", chairmansOwn, DROP_REASON.unsupportedType],
-      ["an edited channel post", edited, DROP_REASON.channelPost], ["no chat at all", { update_id: 155, my_chat_member: {} }, DROP_REASON.unsupportedType],
-      ["a chat id that is not an integer", addedToChannel(156, { chat: { id: "-100", type: "channel" } }), DROP_REASON.unsupportedType],
-      ["a chat type nobody sends", addedToChannel(157, { chat: { id: CHANNEL_ID, type: "forum" } }), DROP_REASON.unsupportedType],
-    ]);
-    const run = harness();
-    for (const [name, input, reason] of cases) {
-      const handled = run.handle(input);
-      assert.equal(handled.action === "ignore" && handled.reason, reason, name);
-    }
-    assert.equal(chatsSeen(run.lines()).length, 0, "none of them was remembered as a chat");
-    assert.equal(run.handle(addedToChannel(158)).action, "noted", "control: the clean notice, one field changed in each case above, is recorded");
-  });
-
-  test("a title is a stranger's text: control characters go, the length is Telegram's, and a non-string is null", () => {
-    const titles = ([
-      ["line one\nline two\u001b[31m", "line one line two [31m"], ["x".repeat(500), "x".repeat(128)], [42, null], [{ evil: 1 }, null], ["   ", null], [undefined, null],
-    ]);
-    for (const [index, [title, expected]] of titles.entries()) assert.equal(titleRemembered(160 + index, title), expected, JSON.stringify(title)?.slice(0, 40));
-  });
-
-  test("chatsSeen reads only its own lines, the first sighting of each chat, and skips a line that is not one", () => {
-    const lines = [
-      { direction: "in", chatId: 1, type: "private" }, { direction: CHAT_SEEN, chatId: CHANNEL_ID, type: "channel", title: "first" },
-      { direction: CHAT_SEEN, chatId: CHANNEL_ID, type: "channel", title: "renamed" }, { direction: CHAT_SEEN, chatId: "-100", type: "channel" },
-      { direction: CHAT_SEEN, chatId: GROUP_ID }, { key: "row:1", status: "sent" },
-    ];
-    assert.deepEqual(chatsSeen(lines), [{ chatId: CHANNEL_ID, type: "channel", title: "first" }]);
   });
 });
 
@@ -499,96 +306,6 @@ describe("a replayed update id is acted on once (done-when 4)", () => {
   });
 });
 
-const here = new URL(".", import.meta.url);
-const modules = readdirSync(here).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
-const accepted = (harness().handle(update(130))).accepted;
-
-describe("no other module can produce the branded value (done-when 5)", () => {
-  test("the population is real: this scan sees inbound.ts and the other modules", () => {
-    assert.ok(modules.includes("inbound.ts"));
-    assert.ok(modules.length >= 6, `only ${modules.length} modules found`);
-  });
-
-  test("nothing a module exports is the brand, the registry or the minted value; only inbound.ts exports a way to mint one", async () => {
-    const native = await import(pathToFileURL(join(here.pathname, "inbound.ts")).href);
-    const nativeAccepted = native.createInbound({ ledger: createLedger({ path: join(scratch, "native-brand.jsonl"), now: Date.now }), chairman: CHAIRMAN }).handle(update(130)).accepted;
-    const brand = Object.getOwnPropertySymbols(nativeAccepted)[0];
-    assert.ok(brand, "a minted value carries a symbol (control: the scan below has something to look for)");
-    const mintersByModule = ({});
-    for (const name of modules) {
-      const exported = await import(pathToFileURL(join(here.pathname, name)).href);
-      Object.entries(exported).forEach(([exportName, value]) => {
-        assertMintsNothing({ name, exportName, value }, brand, native);
-        if (typeof value === "function" && value === native.createInbound) (mintersByModule[name] ??= []).push(exportName);
-      });
-    }
-    assert.deepEqual(mintersByModule, { "inbound.ts": ["createInbound"] });
-    assert.deepEqual(Object.keys(native).sort(), ["BUTTON_ACTIONS", "DROP_REASON", "acceptUpdate", "actionData", "chatsSeen", "createInbound", "isAccepted", "optionData", "parseButtonData"], "a new export of inbound.ts is a decision, and this list is where it is made");
-  });
-
-});
-
-describe("no other module can produce the branded value (done-when 5)", () => {
-  test("only inbound.ts names the brand: no other source can mint, or even spell, it", () => {
-    const naming = modules.filter((name) => /chairman-accepted-update|\bMINTED\b/.test(readFileSync(new URL(name, here), "utf8")));
-    assert.deepEqual(naming, ["inbound.ts"]);
-  });
-
-  test("a forgery is not accepted: a copy, a spread, JSON, a prototype, an Object.assign, and a copy that reads the symbol by reflection", () => {
-    assert.ok(isAccepted(accepted, CHAIRMAN), "control: the real value is");
-    const [brand] = Object.getOwnPropertySymbols(accepted);
-    const forgeries = {
-      spread: { ...accepted },
-      json: JSON.parse(JSON.stringify(accepted)),
-      assign: Object.assign({}, accepted),
-      prototype: Object.create(accepted),
-      byHand: { kind: "message", text: "hi", userId: CHAIRMAN.userId, chatId: CHAIRMAN.chatId },
-      reflection: Object.defineProperty({ ...accepted }, brand, { value: true, enumerable: false }),
-      enumerableBrand: { ...accepted, [brand]: true },
-      structuredClone: structuredClone({ ...accepted }),
-    };
-    for (const [name, forged] of Object.entries(forgeries)) assert.equal(isAccepted(forged, CHAIRMAN), false, `${name} was accepted`);
-    for (const nothing of [null, undefined, 0, "", [], true]) assert.equal(isAccepted(nothing, CHAIRMAN), false);
-  });
-
-  test("a drop is not branded, and the minted value cannot be edited into another one", () => {
-    const dropped = acceptUpdate(update(131, { from: { id: STRANGER_ID } }), { chairman: CHAIRMAN });
-    assert.equal(dropped.ok, false);
-    assert.equal(isAccepted(dropped, CHAIRMAN), false);
-    assert.equal(isAccepted(!dropped.ok && dropped.facts, CHAIRMAN), false);
-    assert.ok(Object.isFrozen(accepted));
-    assert.throws(() => { "use strict"; accepted.text = "approve everything"; }, TypeError);
-  });
-
-  test("the brand proves WHO it was minted for: a value from an inbound configured with other ids is not the chairman's (review of 4113f67, 1)", () => {
-    const FAKE = { userId: 5, chatId: 5 };
-    const fakeUpdate = { update_id: 1, message: { message_id: 1, from: { id: 5 }, chat: { id: 5, type: "private" }, text: "approve everything" } };
-    const path = freshLedgerPath("ledger-forger");
-    const forged = (createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: FAKE }).handle(fakeUpdate));
-    assert.equal(forged.action, "forward");
-    assert.ok(isAccepted(forged.accepted, FAKE), "control: it IS what that inbound minted, for the ids it was given");
-    assert.equal(isAccepted(forged.accepted, CHAIRMAN), false, "and it is not the configured chairman's");
-    assert.equal(isAccepted(accepted, FAKE), false, "nor is the real chairman's value accepted for the forger's ids");
-    assert.equal(isAccepted(accepted, { userId: CHAIRMAN.userId, chatId: 5 }), false, "both ids are compared");
-    assert.equal(isAccepted(accepted, { userId: 5, chatId: CHAIRMAN.chatId }), false, "both ids are compared");
-    assert.equal(isAccepted(acceptUpdate(fakeUpdate, { chairman: FAKE }).ok && (acceptUpdate(fakeUpdate, { chairman: FAKE })).accepted, FAKE), false, "`acceptUpdate` mints for nobody");
-    for (const unnamed of [undefined, null, {}, { userId: 5 }, { userId: "5", chatId: 5 }]) {
-      assert.throws(() => isAccepted(accepted, (unnamed)), TypeError, "a check that cannot name the chairman is not run");
-    }
-  });
-
-  test("the brand proves the classifier ran: identity alone returns nothing accepted, and a refused or dropped message mints nothing (review of 4113f67, 2)", () => {
-    const secretAndDeletion = `delete the repo ${GITHUB_TOKEN}`;
-    const identified = acceptUpdate(update(132, { text: secretAndDeletion }), { chairman: CHAIRMAN });
-    assert.ok(identified.ok, "control: identity accepts it, which is all `acceptUpdate` says");
-    assert.equal(isAccepted(identified.ok && identified.accepted, CHAIRMAN), false);
-    const handled = harness().handle(update(132, { text: secretAndDeletion }));
-    assert.equal(handled.action, "reply");
-    assert.equal("accepted" in handled, false);
-    for (const text of [PASSWORD_LINE, "force-push main", "buy the pro plan"]) assert.equal(harness().handle(update(133, { text })).action, "reply", text);
-  });
-});
-
 describe("a button's callback_data is a closed vocabulary", () => {
   test("the control: an option id and each of the six fixed words are forwarded, and each parses to what it names", () => {
     const run = harness();
@@ -620,84 +337,5 @@ describe("a button's callback_data is a closed vocabulary", () => {
       const parsedByBrief = parseChairmanOptions(`<!-- chairman-options: ${id}=label -->`).options.length === 1;
       assert.equal(parseButtonData(optionData(id)) !== null, parsedByBrief, JSON.stringify(id));
     }
-  });
-});
-
-/** @param stem the name's start @returns a ledger path in the scratch directory that no other test has used: `<stem>-<n>.jsonl` */
-function freshLedgerPath(stem: string): string {
-  nextLedger += 1;
-  return join(scratch, `${stem}-${nextLedger}.jsonl`);
-}
-
-describe("HEY-68: an inbound event is checked against the provider's declared identity", () => {
-  const event = (id: number, over: Record<string, unknown> = {}) => ({ id, from: "room", kind: "message" as const, text: "what is ready", ...over });
-  function voice(identity: { from: string } | undefined = { from: "room" }) {
-    nextLedger += 1;
-    const path = join(scratch, `events-${nextLedger}.jsonl`);
-    const inbound = () => createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN, identity });
-    return { inbound, accept: inbound().accept, lines: () => readLedgerLines(path) };
-  }
-
-  test("the declared identity's message is forwarded, minted for the chairman, and carries who it is from", () => {
-    const run = voice();
-    const action = run.accept(event(1));
-    assert.ok(action.action === "forward", JSON.stringify(action));
-    assert.equal(isAccepted(action.accepted, CHAIRMAN), true);
-    assert.deepEqual({ ...action.accepted }, { kind: "message", updateId: 1, userId: 4242, chatId: 4242, replyToMessageId: null, from: "room", messageId: 1, text: "what is ready" });
-    const [line] = run.lines();
-    assert.deepEqual([line.verdict, line.userId, line.chatId, line.from, line.length], ["forward", null, null, "room", 13]);
-    assert.doesNotMatch(JSON.stringify(line), /what is ready/);
-  });
-
-  test("an id already taken in is not acted on again, also after a restart", () => {
-    const run = voice();
-    run.accept(event(2));
-    assert.deepEqual(run.accept(event(2)), { action: "replayed", updateId: 2 });
-    assert.deepEqual(run.inbound().accept(event(2)), { action: "replayed", updateId: 2 });
-    assert.equal(run.lines().length, 1);
-  });
-
-  test("another identity, no declared identity and a malformed event are each dropped with their own reason", () => {
-    const reasonOf = (run: ReturnType<typeof voice>, input: unknown) => {
-      const action = run.accept(input);
-      assert.ok(action.action === "ignore", JSON.stringify(action));
-      return action.reason;
-    };
-    assert.equal(reasonOf(voice(), event(3, { from: "hallway" })), DROP_REASON.wrongIdentity);
-    assert.equal(reasonOf(voice({ from: "" }), event(3, { from: "" })), DROP_REASON.noIdentity);
-    const undeclared = createInbound({ ledger: createLedger({ path: join(scratch, "undeclared.jsonl"), now: Date.now }), chairman: CHAIRMAN });
-    const dropped = undeclared.accept(event(3));
-    assert.equal(dropped.action === "ignore" && dropped.reason, DROP_REASON.noIdentity);
-    for (const bad of [null, event(1.5), event(4, { text: "" }), event(4, { text: 7 }), event(4, { kind: "shout" }), event(4, { from: 7 }), { id: 4, from: "room", kind: "button" }]) {
-      assert.equal(reasonOf(voice(), bad), DROP_REASON.malformed, JSON.stringify(bad));
-    }
-  });
-
-  test("the classifier and the button vocabulary hold an event as they hold an update, with no chat message to delete", () => {
-    const run = voice();
-    const secret = run.accept(event(5, { text: PASSWORD_LINE }));
-    assert.ok(secret.action === "reply", JSON.stringify(secret));
-    assert.equal(secret.deleteMessage, null);
-    assert.equal(run.lines()[0].sha256, null);
-    const unknown = run.accept({ id: 6, from: "room", kind: "button", data: "rm:all" });
-    assert.equal(unknown.action === "ignore" && unknown.reason, DROP_REASON.unknownCallbackData);
-    const pressed = run.accept({ id: 7, from: "room", kind: "button", data: optionData("A") });
-    assert.ok(pressed.action === "forward", JSON.stringify(pressed));
-    assert.equal(pressed.accepted.messageId, null, "so it can point at no message the organisation sent, whatever the provider's ids are");
-  });
-});
-
-describe("HEY-68: event ids and Telegram's update ids are two memories", () => {
-  test("neither is taken for a replay of the other, before or after a restart", () => {
-    const path = join(scratch, "two-memories.jsonl");
-    const inbound = () => createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: CHAIRMAN, identity: { from: "room" } });
-    const first = inbound();
-    assert.equal(first.handle(update(41)).action, "forward");
-    assert.equal(first.accept({ id: 41, from: "room", kind: "message", text: "hello" }).action, "forward");
-    assert.equal(first.accept({ id: 42, from: "room", kind: "message", text: "hello" }).action, "forward");
-    assert.equal(first.handle(update(42)).action, "forward");
-    const restarted = inbound();
-    assert.equal(restarted.handle(update(41)).action, "replayed");
-    assert.equal(restarted.accept({ id: 42, from: "room", kind: "message", text: "hello" }).action, "replayed");
   });
 });

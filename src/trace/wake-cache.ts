@@ -143,13 +143,19 @@ function readSeatWakes({ sessions, wakes, turns, compactions }: { sessions: stri
   const firstTurns: FirstTurn[] = [];
   let noTurn = 0;
   for (const session of sessions) {
-    const firsts = firstTurnsOf(turns.get(session) ?? []);
-    wakes.filter((candidate) => candidate.session === session).forEach((wake) => {
-      const read = readWake({ wake, firsts, compactions: compactions.get(session) ?? [] });
-      if (read === null) noTurn += 1; else firstTurns.push(read);
-    });
+    noTurn += readSessionWakes({ session, wakes, firsts: firstTurnsOf(turns.get(session) ?? []), compactions: compactions.get(session) ?? [], firstTurns });
   }
   return { firstTurns, noTurn };
+}
+
+function readSessionWakes({ session, wakes, firsts, compactions, firstTurns }: { session: string; wakes: TraceEvent[]; firsts: ReturnType<typeof firstTurnsOf>; compactions: TraceEvent[]; firstTurns: FirstTurn[] }): number {
+  let noTurn = 0;
+  wakes.filter((candidate) => candidate.session === session).forEach((wake) => {
+    const read = readWake({ wake, firsts, compactions });
+    if (read === null) noTurn += 1;
+    else firstTurns.push(read);
+  });
+  return noTurn;
 }
 
 /**

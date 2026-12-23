@@ -142,6 +142,9 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state.ts`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
+  ...nonVocabulary("messaging/reply-cli-fixture.ts", ['"lane:', '"ready"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
+  ...nonVocabulary("messaging/reply-fixture.ts", ['"in-progress"', '"lane:', '"ready"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
+  ...nonVocabulary("messaging/sources/requests-fixture.ts", ['"needs:chairman"'], "the rows and labels the messaging tests feed the reader, moved out of a test file"),
   ...nonVocabulary("messaging/sources/requests.ts", ['"needs:chairman"'], "a leaf module's own copy of a vocabulary label, pinned equal to it below"),
   ...nonVocabulary("messaging/sources/summary.ts", ['"ready"', '"in-progress"', '"needs:chairman"'], "a leaf module's own copy of vocabulary labels, pinned equal to them below"),
   ...nonVocabulary("monitoring/replay-fixture.ts", ['"started"'], "the event Vector gives systemd's started-or-finished line (HEY-289), not a label"),

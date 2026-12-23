@@ -105,7 +105,9 @@ export async function sendSelftest({ home = homedir(), now = Date.now, queue, qu
 async function forwardKeepingThrow(wiring: Parameters<typeof createConverse>[0], accepted: Parameters<ReturnType<typeof createConverse>["forward"]>[0]): Promise<string | null> {
   const converse = createConverse(wiring);
   let thrown: string | null = null;
-  await converse.forward(accepted).catch((error) => { thrown = describeError(error); });
+  await converse.forward(accepted).catch((error) => {
+    thrown = describeError(error);
+  });
   return thrown;
 }
 

@@ -301,10 +301,16 @@ function namesTheRepository(text: string): boolean {
 }
 
 /**
- * Each is a surface a later row of #69 moves. A file that joins them is declared HERE, beside its reason. Empty since #1607: the tool's
- * non-test source names the repository only in row references, so no file carries the bare literal to declare.
+ * Each is a surface a later row of #69 moves. A file that joins them is declared HERE, beside its reason. Since #1607 the tool's own source
+ * names the repository only in row references: the files below are fixtures that only tests import (`no-project-names.test.ts` holds that).
  */
-const DECLARED_CARRIERS: Declaration[] = [];
+const DECLARED_CARRIERS: Declaration[] = [
+  { name: "messaging/core-fixture.ts", reason: "a fixture the core tests share: the request key they expect is built from the repository's name" },
+  { name: "messaging/reply-cli-fixture.ts", reason: "a fixture the reply command's tests share: the host project it writes names its repository" },
+  { name: "messaging/reply-fixture.ts", reason: "a fixture the reply tests share: the stand-in answers name the repository they are about" },
+  { name: "messaging/sources/requests-fixture.ts", reason: "a fixture the request tests share: the stand-in rows are the repository's" },
+  { name: "trace/trace-fixture.ts", reason: "a fixture the trace tests share: the pull requests they read are the repository's" },
+];
 
 /**
  * A bare literal in one file and a row reference to it in another: the scan must count only the first.
