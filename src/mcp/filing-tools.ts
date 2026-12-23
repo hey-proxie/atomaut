@@ -19,6 +19,7 @@ import type { Tool, ToolAnswer } from "./protocol.ts";
 export type FilingDeps = ActionDeps & Readonly<{ now?: () => number }>;
 
 const ID_SCHEMA = { type: "string", description: "a held filing's id as `filings` lists it (found:<run>:<64 hex>), or a prefix of it of at least 12 characters that names only one" } as const;
+const DISMISS_ID_SCHEMA = { type: "string", description: `${ID_SCHEMA.description}; or the id of a detector item as its \`needs_attention\` act shows it (<kind>:<target>), or such a prefix of it` } as const;
 const IDS_SCHEMA = { type: "array", items: ID_SCHEMA, minItems: 1, maxItems: 50, description: "several held filings, in place of id: all are done, or none when one is refused" } as const;
 const STATES = ["held", "released", "dismissed", "all"] as const;
 const GROUPS: TrimmableList = { path: ["groups"], drop: "back", get: () => "filings with a state, or filing_dismiss on the ones that are not wanted" };
@@ -59,8 +60,8 @@ function releaseTool(deps: FilingDeps): Tool {
  * @param deps the board
  */
 function dismissTool(deps: FilingDeps): Tool {
-  return actionTool({ name: "filing_dismiss", title: "Dismiss a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: ID_SCHEMA, ids: IDS_SCHEMA, reason: { type: "string", description: "why it is dropped, on one line (at most 500 characters)" }, confirm: CONFIRM_SCHEMA }, ["reason", "confirm"]),
-    description: "Give id, or ids for up to 50 at once, with one reason for all. Drop a held filing, with the others of its group, for good: it is never filed, and `filings` with state dismissed lists it with the reason. Needs confirm: true." }, (args) => dismiss(deps, args));
+  return actionTool({ name: "filing_dismiss", title: "Dismiss a held filing", annotations: CHANGES, inputSchema: objectSchema({ id: DISMISS_ID_SCHEMA, ids: { ...IDS_SCHEMA, items: DISMISS_ID_SCHEMA, description: "several filings or detector items, in place of id: all are done, or none when one is refused" }, reason: { type: "string", description: "why it is dropped, on one line (at most 500 characters)" }, confirm: CONFIRM_SCHEMA }, ["reason", "confirm"]),
+    description: "Give id, or ids for up to 50 at once, with one reason for all. Drop a held filing, with the others of its group, or a detector item that `needs_attention` lists, held or not, for good: it is never filed, and `filings` with state dismissed lists it with the reason. A detector item is dropped alone. Needs confirm: true." }, (args) => dismiss(deps, args));
 }
 
 /**

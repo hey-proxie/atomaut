@@ -10,8 +10,10 @@ import { afterEach, test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { detectorId } from "../board-filing/ledger.ts";
 import { loadMarks, saveMarks } from "../board-filing/marks.ts";
+import { filingsRoute } from "../board-filing/route.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { RoundCause, RunEvent } from "../queue/run-log.ts";
 import { takeWorkersLogin } from "../reviewer-port.ts";
@@ -41,9 +43,9 @@ type Case = Readonly<{
 const urlOf = (number: number): string => fakePullUrl(REPOSITORY, number);
 const newFeedback = (number: number, author: string): string => `New review feedback on ${urlOf(number)}, the newest from ${author}.`;
 
-type Dismissed = Readonly<{ key: string; number: number; cause: RoundCause; droppedAt: string }>;
-const dismissalOf = ({ key, number, cause, droppedAt }: Dismissed) =>
-  ({ [detectorId("round-not-done", `${urlOf(number)} ${cause} ${new Date(at(droppedAt) + 60_000).toISOString()}`)]: { reason: `${key} is met`, at: 1, title: key } });
+type Dismissed = Readonly<{ number: number; cause: RoundCause; droppedAt: string }>;
+const dismissalOf = ({ number, cause, droppedAt }: Dismissed) =>
+  ({ [detectorId("round-not-done", `${urlOf(number)} ${cause} ${new Date(at(droppedAt) + 60_000).toISOString()}`)]: { reason: "met", at: 1 } });
 
 const EIGHT: Readonly<Record<string, Case>> = {
   "HEY-272": { number: 2588, cause: "asked", round: "20:16:31", reviews: [approved("20:17:28")] },
@@ -75,12 +77,17 @@ const EIGHT: Readonly<Record<string, Case>> = {
 
 test("HEY-327: of the 8 first items only A11-838's stays", async () => {
   const { stateDir, listed } = board(EIGHT);
-  saveMarks(stateDir, { ...loadMarks(stateDir), dismissed: {
-    ...dismissalOf({ key: "HEY-299", number: 2603, cause: "decisions", droppedAt: "23:27:39" }),
-    ...dismissalOf({ key: "A11-744", number: 744, cause: "feedback", droppedAt: "19:00:00" }),
-  } });
+  assert.deepEqual(await listed(), ["A11-744", "A11-838", "HEY-299"], "what no rule settles");
+  for (const { key, act } of boardSignalItems(loadSignals(stateDir))) if (key !== "A11-838") dismissAsActSays(stateDir, act);
   assert.deepEqual(await listed(), ["A11-838"]);
 });
+
+/** Dismiss through the route of the board in `stateDir` the item whose id `act` gives. */
+function dismissAsActSays(stateDir: string, act: string): void {
+  const id = /filing_dismiss\(id: "([^"]+)"/.exec(act)?.[1];
+  const [status] = filingsRoute({ stateDir, now: () => at("23:59:00") }, { method: "POST", path: "/api/filings/dismiss", body: { id, reason: "met by later work" } })!;
+  assert.equal(status, 200, act);
+}
 
 test("HEY-327: a decision is never settled by an approval", async () => {
   assert.deepEqual(await board({ "HEY-299": { ...EIGHT["HEY-299"], reviews: [approved("23:50:00")] } }).listed(), ["HEY-299"]);
@@ -158,7 +165,7 @@ test("HEY-327: a dismissal made while the pull requests are read is kept", async
   const slow = board({ "NBF-1": { ...ASKED, reviews: [] } });
   const read = slow.host.readPullRecord!;
   slow.host.readPullRecord = async (url) => {
-    saveMarks(slow.stateDir, { ...loadMarks(slow.stateDir), dismissed: dismissalOf({ key: "NBF-1", number: 7, cause: "feedback", droppedAt: "19:00:00" }) });
+    saveMarks(slow.stateDir, { ...loadMarks(slow.stateDir), dismissed: dismissalOf({ number: 7, cause: "feedback", droppedAt: "19:00:00" }) });
     return read(url);
   };
   assert.deepEqual(await slow.listed(), []);
