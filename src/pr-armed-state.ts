@@ -33,7 +33,7 @@ type Refusal = { kind: "ejected" | "held" | "cannot-ask"; why: string };
  *
  * A PULL REQUEST A PERSON HOLDS IS NOT ARMED EITHER (HEY-305): the same read carries what that is decided from, so no arming path can ask one and not the other.
  *
- * `run` is the caller's own executor while the caller has not moved (the sweep's, the gate's), or absent: the code host runs it.
+ * `ask` names the pull request. Its `run` is the caller's own executor while the caller has not moved (the sweep's, the gate's), or absent: the code host runs it.
  */
 export function ejectionVerdict(ask: Ask): { kind: "clear" } | Refusal {
   const read = readEjectionOr(ask);

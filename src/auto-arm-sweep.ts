@@ -187,7 +187,7 @@ function armOnePull(bound: ArmOneBound): void {
 }
 
 /** HEY-305: asked before the ready write, which `arm-pr` comes after. A draft a person made is left a draft, with no ready or arm call; `bound` is the pull request being armed. */
-function isKeptDraft(bound: ArmOneBound): boolean {
+function leaveHeldDraft(bound: ArmOneBound): boolean {
   if (bound.verdict.act !== "ready-and-arm") return false;
   const hold = personHoldVerdict({ number: bound.pr.number, repo: bound.repo, run: bound.run });
   if (hold.kind === "clear") return false;
