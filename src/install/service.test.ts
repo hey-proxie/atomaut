@@ -852,3 +852,9 @@ async function assertAsyncReadMatches([platform, file, answer, interval]: ProbeC
   assert.equal(asked.length, 1);
   assert.ok(asked[0].startsWith(file));
 }
+
+test("a stopped instance or ui is not a failed unit, and is still restarted (HEY-289)", () => {
+  const { deps: serviceDeps } = withTerminal("linux");
+  for (const name of ["instance", "ui"] as const) assert.match(unitFor(name, serviceDeps).text, /^SuccessExitStatus=143\nRestartForceExitStatus=143$/m, name);
+  assert.doesNotMatch(unitFor("terminal", serviceDeps).text, /SuccessExitStatus/);
+});

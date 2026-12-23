@@ -31,6 +31,8 @@ Then on each shipper (here `agents`):
 node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper
 ```
 
+Wait about a minute after an install before you look for numbers: the first load, memory and disk figures show that late.
+
 The installer first says how many lines of the last 24 hours hold a secret, then installs. `--dry-run` says that and what it would do, and changes nothing. It copies what it runs into `~/.local/share/atomaut-monitoring`, so a later atomaut update changes nothing until you run it again.
 
 Vector reads the journal from the moment it is installed: earlier lines are not loaded. It reads the current boot only, so what a host logs after Vector stops at a shutdown is not sent either.
@@ -48,8 +50,29 @@ Then open <http://127.0.0.1:3300> and sign in as `admin` with the password in `~
 The home page is **Hosts and failures**: the last 24 hours, with a host picker and a "Last 7 days" link.
 
 - **Last line received** turns red after 10 minutes of silence from a host: its shipper or the tunnel stopped.
+- **Units failing now**: one row for each unit whose last failure has no success after it (a `Finished` line, or a `Started` older than 5 minutes), with the last line it wrote.
 - **Units that failed or restarted** and **Top 20 repeated errors**: the unit's name opens its matching lines. Numbers and ids are collapsed, so one error with many ids is one row.
 - A line counts as an error when systemd marks a unit failed, its priority is `err` or worse, or its text says so (`error`, `failed`, `refused`, `not found` and the like).
+- Some lines say "error" and are no failure, and are not counted: a page server's access line (`announcement-emulator-frozen-pages`) with a status under 500; the kernel's AppArmor denial for `who`; anything of a `*-frozen-pages-test-*` unit, which tests make fail; and a prune job's report of what it kept. This is decided on the host that writes the line, so after an update run the install again on every host; lines already stored keep their old mark.
+
+## Alerts
+
+Grafana checks four rules every minute (**Alerting → Alert rules**, folder `Monitoring`). A failure is identified by its host, its unit and its kind: `unit-failed` for a unit systemd marked failed, or, for an error line of the board's instance or watchdog, the line's text with numbers and ids collapsed. A success is a unit's `Finished` line.
+
+| Rule | Fires when | Ends when |
+| --- | --- | --- |
+| Keeps failing | a unit failed 5 times in 3 hours (a board line: 20 times), at least once in the last hour, and for a unit, no success in the last hour | a success, or an hour without a failure |
+| New, and repeats | 5 in the last hour, and none in the 7 days before the last 24 hours | an hour without 5, or a day after it first appeared |
+| Far above its usual rate | 50 in the last hour, and over 10 times the hourly mean of the 7 days before the last 24 hours | the rate falls, or about a day after it rose |
+| Should have happened | a unit of [`should-have-run.yaml`](../../host/monitoring/should-have-run.yaml) has no success within its time | a success |
+
+"New" and "far above" stay silent for a host until the store holds more than 8 days of its lines, and "should have happened" for a unit until it holds a line of it older than the unit's time, so a new install raises nothing false. A unit that has run on a host and is then disabled or moved stays listed as "should have happened" until its lines are 30 days old. A service that is not a one-shot logs `Started` and never `Finished`, so its alert ends after an hour without a failure. An alert ends a few minutes after its rule stops holding. No notification is sent: the alerts are read in Grafana.
+
+To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes):
+
+```bash
+ATOMAUT_HOST_TESTS=1 node --import ./src/test-host-setup.ts --test src/monitoring/replay.host.test.ts
+```
 
 ## Secrets
 
@@ -60,6 +83,8 @@ node ~/.atomaut/tool/current/src/monitoring/scan.ts
 ```
 
 It prints counts by unit and pattern, never the text.
+
+Many matches are no secret of yours. A server of saved web pages (`announcement-emulator-frozen-pages`) logs a request line for everything a page asks for, and third parties' public values and parts of URLs in them match `google-api-key`, `telegram-token` and `named-secret`. Those lines are dropped all the same, so they are missing from the dashboard too.
 
 ## What it costs
 

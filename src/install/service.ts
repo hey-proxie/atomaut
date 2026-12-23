@@ -24,7 +24,7 @@
 // NO SECRET IS IN A UNIT. The unit names the host file, and the board reads the tracker key from where the host file says.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { homedir, userInfo } from "node:os";
+import { homedir, userInfo, constants } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { COMMANDS } from "../commands.ts";
@@ -557,6 +557,13 @@ export const CLAUDE_ENV_LINE = "EnvironmentFile=-%h/.config/agent-org/claude.env
 /** Where the systemd units of the person `deps` acts for are. */
 const systemdUserDir = (deps: ServiceDeps): string => join(deps.home, ".config", "systemd", "user");
 
+/**
+ * A stopped instance or ui exits 128 + SIGTERM (`server.ts`), which systemd records as a failed unit, so that every update counted as one (HEY-289). The first line makes it a success; the second keeps
+ * a stop that nobody asked systemd for restarted, as it was.
+ */
+const CLEAN_STOP_EXIT = 128 + constants.signals.SIGTERM;
+const CLEAN_STOP_LINES = `SuccessExitStatus=${CLEAN_STOP_EXIT}\nRestartForceExitStatus=${CLEAN_STOP_EXIT}\n`;
+
 /** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`. */
 function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, environment, workingDirectory, tool, everySeconds }: UnitSource): Unit {
   const dir = systemdUserDir(deps);
@@ -577,7 +584,7 @@ Type=simple
 ${body}${memory === "" ? "" : `\n${memory}`}
 ${tool ? `# Exit ${REFUSED_EXIT} is a refusal (a host file that does not parse, a port in use), which a restart does not mend.\n` : ""}Restart=on-failure
 RestartSec=10
-${tool ? `RestartPreventExitStatus=${REFUSED_EXIT}\n` : ""}
+${tool ? `RestartPreventExitStatus=${REFUSED_EXIT}\n${CLEAN_STOP_LINES}` : ""}
 [Install]
 WantedBy=default.target
 `;

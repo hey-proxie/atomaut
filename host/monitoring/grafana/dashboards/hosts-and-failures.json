@@ -153,6 +153,94 @@
       }
     },
     {
+      "id": 9,
+      "type": "table",
+      "title": "Units failing now (no success since their last failure, over 26 hours)",
+      "datasource": {
+        "type": "victoriametrics-logs-datasource",
+        "uid": "victorialogs"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "victoriametrics-logs-datasource",
+            "uid": "victorialogs"
+          },
+          "expr": "host:in($host) _time:26h | stats by (host, unit) max(_time) if (event:=failed) failed_at, max(_time) if (event:=started (_msg:~\"^Finished \" OR _time:26h offset 5m)) ok_at, field_max(_time, _msg) if (event:=log !_msg:~\"^(Failed to start |Starting |Stopping |Stopped |[^ ]+\\\\.(service|scope): )\") last_line | filter failed_at:* | math (failed_at - (ok_at default 0)) as since | filter since:>0 | fields host, unit, failed_at, last_line | sort by (failed_at desc)",
+          "queryType": "instant"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "extractFields",
+          "options": {
+            "source": "labels",
+            "format": "json",
+            "replace": true
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "host": 0,
+              "unit": 1,
+              "failed_at": 2,
+              "last_line": 3
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No unit is failing"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "unit"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Matching log lines",
+                    "url": "/explore?orgId=1&left={%22datasource%22:%22victorialogs%22%2C%22queries%22:%5B{%22refId%22:%22A%22%2C%22datasource%22:{%22type%22:%22victoriametrics-logs-datasource%22%2C%22uid%22:%22victorialogs%22}%2C%22expr%22:%22host:%3D%5C%22${__data.fields.host}%5C%22%20unit:%3D%5C%22${__data.fields.unit}%5C%22%20event:in%28failed%2C%20restart%29%22%2C%22queryType%22:%22instant%22}%5D%2C%22range%22:{%22from%22:%22${__from}%22%2C%22to%22:%22${__to}%22}}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "last_line"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "It wrote no line of its own"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "timeFrom": "26h",
+      "hideTimeOverride": true
+    },
+    {
       "id": 3,
       "type": "table",
       "title": "Units that failed or restarted",
@@ -162,7 +250,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 4,
+        "y": 12,
         "w": 24,
         "h": 10
       },
@@ -252,7 +340,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 22,
         "w": 24,
         "h": 10
       },
@@ -338,7 +426,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 32,
         "w": 24,
         "h": 8
       },
@@ -386,7 +474,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
+        "y": 40,
         "w": 8,
         "h": 8
       },
@@ -425,7 +513,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 32,
+        "y": 40,
         "w": 8,
         "h": 8
       },
@@ -464,7 +552,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 32,
+        "y": 40,
         "w": 8,
         "h": 8
       },
