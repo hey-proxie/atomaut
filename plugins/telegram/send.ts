@@ -84,66 +84,86 @@ export function createTelegramProvider({ token, chatId, announcementsChatId, fet
         token: Secret; chatId: number | string; announcementsChatId?: number | string; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>;
         log?: (line: string) => void; apiBase?: string; deadline?: (ms: number) => AbortSignal; redactingFetch: RedactingFetch;
     }) {
+  checkSettings({ token, chatId, announcementsChatId });
+  const { chatFor, destinations } = destinationsOf({ chatId, announcementsChatId });
+  const wire: Wire = { token, guardedFetch: redactingFetch(fetchImpl, token), apiBase, deadline, sleep, note: log };
+  return providerFrom({ wire, chatId, chatFor, destinations });
+}
+
+function checkSettings({ token, chatId, announcementsChatId }: { token: Secret; chatId: number | string; announcementsChatId?: number | string; }): void {
   if (typeof token?.reveal !== "function") throw new TypeError("createTelegramProvider: token must be a Secret (createSecret / readSecretFile)");
   if (chatId === undefined || chatId === null || chatId === "") throw new TypeError("createTelegramProvider: chatId is required");
   if (announcementsChatId === null || announcementsChatId === "") throw new TypeError("createTelegramProvider: announcementsChatId, when given, must be a chat id");
-  const chatFor: Record<string, number | string> = { [AUDIENCE.ask]: chatId, [AUDIENCE.announcement]: announcementsChatId ?? chatId };
-  const destinations = new Set(Object.values(chatFor).map(String)).size;
+}
+
+type ChatFor = Record<string, number | string>;
+
+function destinationsOf({ chatId, announcementsChatId }: { chatId: number | string; announcementsChatId?: number | string; }): { chatFor: ChatFor; destinations: number; } {
+  const chatFor: ChatFor = { [AUDIENCE.ask]: chatId, [AUDIENCE.announcement]: announcementsChatId ?? chatId };
+  return { chatFor, destinations: new Set(Object.values(chatFor).map(String)).size };
+}
+
+function providerFrom({ wire, chatId, chatFor, destinations }: { wire: Wire; chatId: number | string; chatFor: ChatFor; destinations: number; }) {
   const hasChannel = destinations === AUDIENCES.length;
-  const guardedFetch = redactingFetch(fetchImpl, token);
-  const note = log;
-  const wire: Wire = { token, guardedFetch, apiBase, deadline, sleep, note };
-
-  async function clearKeyboard(messageRef: string): Promise<void> {
-    const messageId = messageIdOf(messageRef);
-    try {
-      await callOnce(wire, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } });
-    } catch (error) {
-      if (!isNotModified(error)) throw error;
-    }
-  }
-
-  async function edit({ messageRef, text, audience }: { messageRef: string; text: string; audience?: string; }): Promise<{ messageRef: string; unchanged: boolean; }> {
-    const chat = chatFor[knownAudience(audience)];
-    const messageId = messageIdOf(messageRef);
-    if (typeof text !== "string" || text === "") throw new RangeError("telegram: text is empty");
-    if (text.length > TELEGRAM_MAX_MESSAGE) throw new RangeError(`telegram: an edit is one message and ${text.length} characters exceeds ${TELEGRAM_MAX_MESSAGE}`);
-    return editText(wire, { chat_id: chat, message_id: messageId, text }, messageRef);
-  }
-
-  async function pin({ messageRef, audience }: { messageRef: string; audience?: string; }): Promise<{ messageRef: string; }> {
-    const chat = chatFor[knownAudience(audience)];
-    await callOnce(wire, "pinChatMessage", { chat_id: chat, message_id: messageIdOf(messageRef), disable_notification: true });
-    return { messageRef };
-  }
-
   return {
     id: "telegram",
-    capabilities: Object.freeze({
-      silent: true, buttons: true, replies: true, conversation: false, edit: true, pin: true,
-      maxText: TELEGRAM_MAX_MESSAGE * MAX_PARTS, ratePerSecond: 1, destinations,
-    }),
-    clearKeyboard,
-    edit,
-    pin,
-    async send(message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string; }): Promise<{ messageRef: string; silent: boolean; messageRefs: string[]; audience: string; }> {
-      const parts = partsOf(message?.text);
-      const audience = audienceOf(message, { hasChannel });
-      const keyboard = keyboardOf(message.actions);
-      const silent = message.silent === true;
-      const chat = chatFor[audience];
-      const messageRefs: string[] = [];
-      for (const [index, part] of parts.entries()) {
-        if (index > 0) await sleep(PART_SPACING_MS);
-        try {
-          messageRefs.push(await sendPart(wire, payloadFor({ chatId: chat, text: part, silent, replyTo: index === 0 ? message.replyTo : undefined, keyboard: index === 0 ? keyboard : undefined })));
-        } catch (error) {
-          throw partial(error, { index, total: parts.length });
-        }
-      }
-      return { messageRef: messageRefs[0], silent, messageRefs, audience };
-    },
+    capabilities: capabilitiesOf(destinations),
+    clearKeyboard: (messageRef: string) => clearKeyboardIn(wire, chatId, messageRef),
+    edit: (given: { messageRef: string; text: string; audience?: string; }) => editIn(wire, chatFor, given),
+    pin: (given: { messageRef: string; audience?: string; }) => pinIn(wire, chatFor, given),
+    send: (message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string; }) => sendMessage({ wire, chatFor, hasChannel, message }),
   };
+}
+
+function capabilitiesOf(destinations: number) {
+  return Object.freeze({
+    silent: true, buttons: true, replies: true, conversation: false, edit: true, pin: true,
+    maxText: TELEGRAM_MAX_MESSAGE * MAX_PARTS, ratePerSecond: 1, destinations,
+  });
+}
+
+async function clearKeyboardIn(wire: Wire, chatId: number | string, messageRef: string): Promise<void> {
+  const messageId = messageIdOf(messageRef);
+  try {
+    await callOnce(wire, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } });
+  } catch (error) {
+    if (!isNotModified(error)) throw error;
+  }
+}
+
+async function editIn(wire: Wire, chatFor: ChatFor, { messageRef, text, audience }: { messageRef: string; text: string; audience?: string; }): Promise<{ messageRef: string; unchanged: boolean; }> {
+  const chat = chatFor[knownAudience(audience)];
+  const messageId = messageIdOf(messageRef);
+  if (typeof text !== "string" || text === "") throw new RangeError("telegram: text is empty");
+  if (text.length > TELEGRAM_MAX_MESSAGE) throw new RangeError(`telegram: an edit is one message and ${text.length} characters exceeds ${TELEGRAM_MAX_MESSAGE}`);
+  return editText(wire, { chat_id: chat, message_id: messageId, text }, messageRef);
+}
+
+async function pinIn(wire: Wire, chatFor: ChatFor, { messageRef, audience }: { messageRef: string; audience?: string; }): Promise<{ messageRef: string; }> {
+  const chat = chatFor[knownAudience(audience)];
+  await callOnce(wire, "pinChatMessage", { chat_id: chat, message_id: messageIdOf(messageRef), disable_notification: true });
+  return { messageRef };
+}
+
+async function sendMessage({ wire, chatFor, hasChannel, message }: { wire: Wire; chatFor: ChatFor; hasChannel: boolean; message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string; }; }): Promise<{ messageRef: string; silent: boolean; messageRefs: string[]; audience: string; }> {
+  const parts = partsOf(message?.text);
+  const audience = audienceOf(message, { hasChannel });
+  const silent = message.silent === true;
+  const messageRefs = await sendParts({ wire, parts, chat: chatFor[audience], silent, replyTo: message.replyTo, keyboard: keyboardOf(message.actions) });
+  return { messageRef: messageRefs[0], silent, messageRefs, audience };
+}
+
+async function sendParts({ wire, parts, chat, silent, replyTo, keyboard }: { wire: Wire; parts: string[]; chat: number | string; silent: boolean; replyTo?: string; keyboard: { text: string; callback_data: string; }[][] | undefined; }): Promise<string[]> {
+  const messageRefs: string[] = [];
+  for (const [index, part] of parts.entries()) {
+    if (index > 0) await wire.sleep(PART_SPACING_MS);
+    try {
+      messageRefs.push(await sendPart(wire, payloadFor({ chatId: chat, text: part, silent, replyTo: index === 0 ? replyTo : undefined, keyboard: index === 0 ? keyboard : undefined })));
+    } catch (error) {
+      throw partial(error, { index, total: parts.length });
+    }
+  }
+  return messageRefs;
 }
 
 /**
@@ -179,14 +199,13 @@ function isNotModified(error: unknown): boolean {
  * @param payload what is posted
  */
 async function callOnce(wire: Wire, method: string, payload: Record<string, unknown>): Promise<Record<string, any>> {
-  const { note, sleep } = wire;
   const first = await attempt(wire, method, payload);
   if (first.ok) return first.result;
   if (isNotModified(first.error)) throw first.error;
   const { status, retryAfter } = first.error;
   if (status !== TOO_MANY_REQUESTS || retryAfter === undefined || retryAfter > MAX_RETRY_WAIT_SECONDS) throw refused(wire, first.error, { retried: false });
-  note(`telegram: 429, waiting ${retryAfter}s as Telegram asked, then sending once more`);
-  await sleep(retryAfter * MS_PER_SECOND);
+  wire.note(`telegram: 429, waiting ${retryAfter}s as Telegram asked, then sending once more`);
+  await wire.sleep(retryAfter * MS_PER_SECOND);
   const second = await attempt(wire, method, payload);
   if (second.ok) return second.result;
   throw refused(wire, second.error, { retried: true });
@@ -234,16 +253,17 @@ type Attempted = { ok: true; result: Record<string, any>; } | { ok: false; error
  */
 async function request({ token, guardedFetch, apiBase, deadline }: Wire, method: string, payload: Record<string, unknown>): Promise<{ response: Awaited<ReturnType<Wire["guardedFetch"]>> } | Extract<Attempted, { ok: false }>> {
   try {
-    return { response: await guardedFetch(`${apiBase}/bot${token.reveal()}/${method}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: deadline(REQUEST_TIMEOUT_MS),
-    }) };
+    return { response: await postMethod({ wire: { token, guardedFetch, apiBase, deadline }, method, payload }) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { ok: false, error: new TelegramSendError(token.scrub(`telegram ${method} failed: no response: ${reason}`)) };
   }
+}
+
+async function postMethod({ wire, method, payload }: { wire: Pick<Wire, "token" | "guardedFetch" | "apiBase" | "deadline">; method: string; payload: Record<string, unknown>; }): Promise<Awaited<ReturnType<Wire["guardedFetch"]>>> {
+  const url = `${wire.apiBase}/bot${wire.token.reveal()}/${method}`;
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), signal: wire.deadline(REQUEST_TIMEOUT_MS) };
+  return wire.guardedFetch(url, init);
 }
 
 /**

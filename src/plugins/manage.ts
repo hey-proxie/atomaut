@@ -122,19 +122,32 @@ export function messagingReport(state: MessagingState): BlockReport {
  */
 export function planInstall(name: string, options: Readonly<{ sets: readonly string[]; replace: boolean; given?: GivenSettings }>, context: PlanContext): Plan {
   const target = targetOf(name, context);
-  const { plugin, place, report } = target;
-  refuseFake(plugin);
-  refuseWhileAliased(target, context.providers);
-  const replaced = otherNamed(report, plugin.name);
-  if (replaced !== null && !options.replace) {
-    refuse(`the ${CONCERN_LABEL[plugin.concern]} is ${replaced} (${report.from === "block" ? keyOf(place) : "its default"}) and exactly one ${CONCERN_LABEL[plugin.concern]} plugin is installed: use --replace to replace ${replaced} with ${name}, which drops ${replaced}'s settings`);
-  }
-  const dropped: Change[] = replaced !== null && report.from === "block" ? [{ key: keyOf(place), remove: true }] : [];
-  const concernKept: Change[] = dropped.length === 0 ? [] : [...concernSettingsKept(target), ...coreMessagingKept(target)].map(([setting, value]) => ({ key: keyOf(place, setting), value }));
+  const { plugin, place } = target;
+  refuseBeforeInstall(target, context.providers);
+  const replaced = otherNamed(target.report, plugin.name);
+  if (replaced !== null && !options.replace) refuseUnreplaced(target, name, replaced);
+  const [dropped, concernKept] = replacedChanges(target, replaced);
   refuseUneditedPlaceholders(plugin, options.sets);
   const changes: Change[] = [...dropped, { key: keyOf(place, "provider"), value: plugin.name }, { key: keyOf(place, "enabled"), value: true }, ...concernKept, ...settingChanges(place, options.sets), ...givenChanges(place, options.given ?? {})];
   const said = replaced === null ? `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}` : `installed ${name} as the ${CONCERN_LABEL[plugin.concern]}, replacing ${replaced}`;
   return { changes, said, file: place.file, ...(replaced === null ? {} : { leaves: leavingOf(target, context.catalog) }) };
+}
+
+function refuseBeforeInstall(target: Target, providers: Providers): void {
+  refuseFake(target.plugin);
+  refuseWhileAliased(target, providers);
+}
+
+function refuseUnreplaced(target: Target, name: string, replaced: string): void {
+  const { plugin, place, report } = target;
+  refuse(`the ${CONCERN_LABEL[plugin.concern]} is ${replaced} (${report.from === "block" ? keyOf(place) : "its default"}) and exactly one ${CONCERN_LABEL[plugin.concern]} plugin is installed: use --replace to replace ${replaced} with ${name}, which drops ${replaced}'s settings`);
+}
+
+function replacedChanges(target: Target, replaced: string | null): [Change[], Change[]] {
+  const { place, report } = target;
+  if (replaced === null || report.from !== "block") return [[], []];
+  const concernKept: Change[] = [...concernSettingsKept(target), ...coreMessagingKept(target)].map(([setting, value]) => ({ key: keyOf(place, setting), value }));
+  return [[{ key: keyOf(place), remove: true }], concernKept];
 }
 
 /** Refuses the printed install command pasted as it stands (HEY-268): a `--set` of `sets` still holding `plugin`'s placeholder. The reader would accept Slack's as `run`, since it names `{prs}` and `{dir}`. */
@@ -261,9 +274,12 @@ function planSwitch(target: Target, context: PlanContext, given: GivenSettings =
     ...kept.map(([name, value]): Change => ({ key: keyOf(place, name), value })), ...givenChanges(place, given)];
   const said = `switched the ${CONCERN_LABEL[plugin.concern]} from ${report.provider} to ${plugin.name}, keeping ${kept.length === 0 ? "no settings" : kept.map(([name]) => name).join(", ")}`
     + `${dropped.length === 0 ? "" : ` and dropping ${dropped.join(", ")}, which ${plugin.name} does not declare`}${Object.keys(given).length === 0 ? "" : `, and setting ${Object.keys(given).join(", ")}`}`;
+  return { changes, said, file: place.file, leaves: leavingOf(target, context.catalog), ...ownTerminalOf(target, declared) };
+}
+
+function ownTerminalOf({ place, report }: Target, declared: string[]): Pick<Plan, "ownTerminal"> {
   const terminal = report.settings.terminal?.value;
-  return { changes, said, file: place.file, leaves: leavingOf(target, context.catalog),
-    ...(typeof terminal === "string" && declared.includes("terminal") ? { ownTerminal: { key: keyOf(place, "terminal"), address: terminal } } : {}) };
+  return typeof terminal === "string" && declared.includes("terminal") ? { ownTerminal: { key: keyOf(place, "terminal"), address: terminal } } : {};
 }
 
 function refuseUnlessInstalled(target: Target): void {
@@ -323,11 +339,15 @@ export function planUninstall(name: string, context: PlanContext): Plan {
   refuseUnlessInstalled(target);
   const { place, plugin } = target;
   const fallback = plugin.concern === "messaging" ? "none" : DEFAULT_PROVIDER[blockOf(plugin.concern)!];
-  const whole = plugin.concern === "messaging" ? `, and the whole messaging key goes with it (its summary and milestones too; ${place.file}.bak holds it)` : "";
   const kept = concernSettingsKept(target);
   const changes: Change[] = [{ key: keyOf(place), remove: true }, ...(kept.length === 0 ? [] : [{ key: keyOf(place, "provider"), value: fallback }, ...kept.map(([setting, value]): Change => ({ key: keyOf(place, setting), value }))])];
-  return { changes, file: place.file, leaves: leavingOf(target, context.catalog),
-    said: `uninstalled ${name}: the ${CONCERN_LABEL[plugin.concern]} falls back to its default, ${fallback}${kept.length === 0 ? "" : `, keeping ${kept.map(([setting, value]) => `${setting}: ${JSON.stringify(value)}`).join(", ")}, which is the ${CONCERN_LABEL[plugin.concern]}'s and not ${name}'s`}${whole}` };
+  return { changes, file: place.file, leaves: leavingOf(target, context.catalog), said: uninstalledSaid({ name, target, fallback, kept }) };
+}
+
+function uninstalledSaid({ name, target, fallback, kept }: { name: string; target: Target; fallback: string; kept: [string, unknown][] }): string {
+  const { plugin, place } = target;
+  const whole = plugin.concern === "messaging" ? `, and the whole messaging key goes with it (its summary and milestones too; ${place.file}.bak holds it)` : "";
+  return `uninstalled ${name}: the ${CONCERN_LABEL[plugin.concern]} falls back to its default, ${fallback}${kept.length === 0 ? "" : `, keeping ${kept.map(([setting, value]) => `${setting}: ${JSON.stringify(value)}`).join(", ")}, which is the ${CONCERN_LABEL[plugin.concern]}'s and not ${name}'s`}${whole}`;
 }
 
 /**

@@ -147,6 +147,12 @@ function projectRows(helpers: () => RowsHelpers): Pick<CodeHostRows, "acts" | "t
     openItemsQuery: OPEN_ITEMS_QUERY,
     corePoolProbe: CORE_POOL_PROBE,
     ticketAdapter: (options) => githubTicketAdapter(options, helpers()),
+    ...boardMembershipRows(helpers),
+  };
+}
+
+function boardMembershipRows(helpers: () => RowsHelpers): Pick<CodeHostRows, "boardFiledRow" | "isIssueOnBoard" | "boardItemOf"> {
+  return {
     boardFiledRow: (request) => boardFiledRow(request, helpers().homeTracker()),
     isIssueOnBoard: (issueNumber, { read, tracker }) => isIssueOnBoard(issueNumber, { read, tracker: tracker ?? helpers().homeTracker() }),
     boardItemOf,
@@ -179,7 +185,12 @@ function listRows(helpers: () => RowsHelpers): Pick<CodeHostRows, "readUnlessRef
  */
 function movedCallers(helpers: () => RowsHelpers, { own, queue }: RowsRunners): Omit<CodeHostRows, keyof ReturnType<typeof projectRows> | keyof typeof pullRequestRows | keyof ReturnType<typeof listRows> | keyof typeof gateRows | keyof typeof wakeRows | keyof typeof claimRows | keyof typeof filingRows | keyof typeof rulesRows | keyof ReturnType<typeof miscRowsOf> | keyof ReturnType<typeof policyRunners> | keyof typeof messagingRows | keyof typeof traceRows | keyof typeof healthRows | keyof typeof doraRows | keyof typeof boardRows | keyof ReturnType<typeof pullworkRowsOf> | keyof ReturnType<typeof auditRowsOf> | keyof ReturnType<typeof closingRowsOf> | keyof ReturnType<typeof classesRowsOf> | keyof ReturnType<typeof queueRowsOf> | keyof ReturnType<typeof readoutsRowsOf> | keyof ReturnType<typeof plumbingRowsOf> | "gateRun" | "runTogether" | "ownRunWithin" | "recentlyClosedRowsOf" | "closedRowsCarryingLabels"> {
   return {
-    ownRun: own,
+    ownRun: own, ...armingOperations(helpers, own), ...sweepAndGuardOperations(own), ...mergeAndDisarmOperations(own, queue),
+  };
+}
+
+function armingOperations(helpers: () => RowsHelpers, own: RowsRun): Pick<CodeHostRows, "armedQueryArgs" | "armedFromApi" | "armedReason" | "ejectionQueryArgs" | "queueEjectionOf" | "openBlockersOf" | "settledReason" | "dequeueByHandCommand" | "openPullRequestsQueryArgs" | "armedNodeOf" | "armedReasonOf" | "readQueueEjection" | "openBlockersOfRow" | "labelsOfRow" | "readPullComments" | "commentOnPull" | "addLabelsToPull" | "readPullForArming" | "pullStateOf" | "armPullAuto" | "armMergeOf" | "trunkRunsPage" | "readQueueSeat" | "jumpToFront" | "graphqlPoolOf"> {
+  return {
     armedQueryArgs, armedFromApi, armedReason, ejectionQueryArgs, queueEjectionOf, openBlockersOf, settledReason, dequeueByHandCommand, openPullRequestsQueryArgs,
     armedNodeOf: withOwnRun(armedNodeOf, own), armedReasonOf: withOwnRun(armedReasonOf, own), readQueueEjection: withOwnRun(readQueueEjection, own),
     openBlockersOfRow: withOwnRun(openBlockersOfRow, own), labelsOfRow: withOwnRun(labelsOfRow, own), readPullComments: withOwnRun(readPullComments, own), commentOnPull: withOwnRun(commentOnPull, own),
@@ -187,11 +198,21 @@ function movedCallers(helpers: () => RowsHelpers, { own, queue }: RowsRunners): 
     armMergeOf: (request, seams) => armMergeOf({ ...request, run: request.run ?? own }, seams), trunkRunsPage: withOwnRun(trunkRunsPage, own),
     readQueueSeat: withOwnRun(readQueueSeat, own), jumpToFront: withOwnRun(jumpToFront, own),
     graphqlPoolOf: (run = own) => helpers().pool.fromResponse(helpers().pool.rawResponse(GRAPHQL_POOL_PROBE, run)),
+  };
+}
+
+function sweepAndGuardOperations(own: RowsRun): Pick<CodeHostRows, "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "readSweepFacts" | "isCrossRepositoryPull" | "readOutsideArmListed" | "requiredContextsOf" | "checkRunsOfCommit" | "mainTipDateOf" | "behindByOf" | "closingIssuesOf" | "recentClosesPrsOf" | "pullForGuard" | "pullForCiGate" | "pullOutcomeOf" | "openPullsOfBranch"> {
+  return {
     readOpenPullNodes: withOwnRun(readOpenPullNodes, own), isMergedPull: withOwnRun(isMergedPull, own), isArmedPull: withOwnRun(isArmedPull, own), readSweepFacts: withOwnRun(readSweepFacts, own),
     isCrossRepositoryPull: withOwnRun(isCrossRepositoryPull, own), readOutsideArmListed: withOwnRun(readOutsideArmListed, own),
     requiredContextsOf: withOwnRun(requiredContextsOf, own), checkRunsOfCommit: withOwnRun(checkRunsOfCommit, own), mainTipDateOf: withOwnRun(mainTipDateOf, own), behindByOf: withOwnRun(behindByOf, own),
     closingIssuesOf: withOwnRun(closingIssuesOf, own), recentClosesPrsOf: withOwnRun(recentClosesPrsOf, own), pullForGuard: withOwnRun(pullForGuard, own), pullForCiGate: withOwnRun(pullForCiGate, own),
     pullOutcomeOf: withOwnRun(pullOutcomeOf, own), openPullsOfBranch: withOwnRun(openPullsOfBranch, own),
+  };
+}
+
+function mergeAndDisarmOperations(own: RowsRun, queue: RowsRun): Pick<CodeHostRows, "openPullsForQueue" | "mergeQueuedPull" | "compareWithMain" | "deleteBranchOf" | "approvalFactsOf" | "readDisarmSeat" | "disableAutoMergeOf" | "readyPullRequest" | "dequeuePullRequestOf" | "testsFirstReadsOf"> {
+  return {
     openPullsForQueue: (request = {}) => openPullsForQueue({ run: request.run ?? queue }), mergeQueuedPull: withOwnRun(mergeQueuedPull, queue), compareWithMain: withOwnRun(compareWithMain, queue), deleteBranchOf: withOwnRun(deleteBranchOf, queue),
     approvalFactsOf: (pull, run = own) => approvalFactsOf(pull, run), readDisarmSeat: withOwnRun(readDisarmSeat, own), disableAutoMergeOf: withOwnRun(disableAutoMergeOf, own), readyPullRequest: withOwnRun(readyPullRequest, own),
     dequeuePullRequestOf: withOwnRun(dequeuePullRequestOf, own), testsFirstReadsOf: (request, run = own) => testsFirstReadsOf(request, run),

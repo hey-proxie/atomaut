@@ -111,44 +111,78 @@ export function gateOperations(world: FakeRowsWorld): ReturnType<typeof rowReads
 function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "gateRun" | "runTogether" | "readRequiredContexts" | "mainTipOf" | "pullsOfBranch" | "newestMergedPulls" | "openPullListArgs" | "pullFileNamesOf" | "commitShasOf"
   | "compareDiffOf" | "failingCheckNamesAt" | "checkRunSummariesAt" | "mergeGroupRunsOf" | "jobsOfMergeGroupRun" | "actionsJobOf"> {
   return {
+    ...gateSetupOperations(world),
+    ...pullListingOperations(world),
+    ...pullFileOperations(world),
+    ...compareDiffOperation(world),
+    ...failingChecksOperations(world),
+    ...mergeGroupOperations(world),
+    ...actionsJobOperation(world),
+  };
+}
+
+function gateSetupOperations(world: FakeRowsWorld): Pick<CodeHostRows, "gateRun" | "runTogether" | "readRequiredContexts" | "mainTipOf"> {
+  return {
     gateRun: noGh("the gate's executor"),
     runTogether: noGh("a batch of calls"),
     readRequiredContexts: () => (world.gate.requiredChecks !== null && world.gate.requiredChecks.length > 0
       ? { contexts: [...world.gate.requiredChecks] }
       : { contexts: null, diagnosis: "the fake code host's world lists no required checks." }),
     mainTipOf: () => world.gate.mainTip,
+  };
+}
+
+function pullListingOperations(world: FakeRowsWorld): Pick<CodeHostRows, "pullsOfBranch" | "newestMergedPulls" | "openPullListArgs"> {
+  return {
     pullsOfBranch: ({ branch, limit }) => [...world.pulls.values()].filter((pull) => pull.headRefName === branch).slice(0, limit)
       .map((pull) => ({ number: pull.number, state: pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN" })),
     newestMergedPulls: () => [...world.pulls.values()].filter((pull) => pull.merged && pull.mergedAt !== null).sort((a, b) => String(b.mergedAt).localeCompare(String(a.mergedAt))).slice(0, 100)
       .map((pull) => ({ number: pull.number, headRefName: pull.headRefName, mergedAt: String(pull.mergedAt), title: pull.title ?? `Pull ${pull.number}`, labels: pull.labels.map((name) => ({ name })) })),
     openPullListArgs: (limit, fields) => ["fake-open-pull-list", String(limit), fields],
-    pullFileNamesOf: ({ number }) => {
-      const pull = world.pulls.get(number);
-      if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
-      return [...(pull.files ?? [])];
-    },
-    commitShasOf: ({ number }) => {
-      const pull = world.pulls.get(number);
-      if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
-      return [...(pull.commits ?? [])];
-    },
+  };
+}
+
+function pullFileOperations(world: FakeRowsWorld): Pick<CodeHostRows, "pullFileNamesOf" | "commitShasOf"> {
+  return {
+    pullFileNamesOf: ({ number }) => [...(pullOrThrow(world, number).files ?? [])],
+    commitShasOf: ({ number }) => [...(pullOrThrow(world, number).commits ?? [])],
+  };
+}
+
+function compareDiffOperation(world: FakeRowsWorld): Pick<CodeHostRows, "compareDiffOf"> {
+  return {
     compareDiffOf: ({ base, head }) => {
       world.calls.push(`compareDiffOf ${base}...${head}`);
       const found = world.gate.diffs.get(`${base}...${head}`);
       if (found === undefined) throw new Error(`the fake holds no diff ${base}...${head}`);
       return answer(found);
     },
+  };
+}
+
+function failingChecksOperations(world: FakeRowsWorld): Pick<CodeHostRows, "failingCheckNamesAt" | "checkRunSummariesAt"> {
+  return {
     failingCheckNamesAt: ({ commit }) => {
       world.calls.push(`failingCheckNamesAt ${commit}`);
       return [...answer(world.gate.failingChecks.get(commit) ?? [])];
     },
     checkRunSummariesAt: ({ commit }) => [...answer(world.gate.checkSummaries.get(commit) ?? [])],
+  };
+}
+
+function mergeGroupOperations(world: FakeRowsWorld): Pick<CodeHostRows, "mergeGroupRunsOf" | "jobsOfMergeGroupRun"> {
+  return {
     mergeGroupRunsOf: ({ withConclusion }) => answer(world.gate.mergeGroupRuns).map(({ conclusion, ...run }) => (withConclusion ? { ...run, conclusion } : run)),
     jobsOfMergeGroupRun: ({ runId }) => {
       const found = world.gate.mergeGroupJobs.get(runId);
       if (found === undefined) throw new Error(`the fake holds no jobs of run ${runId}`);
       return [...answer(found)];
     },
+  };
+}
+
+function actionsJobOperation(world: FakeRowsWorld): Pick<CodeHostRows, "actionsJobOf"> {
+  return {
     actionsJobOf: ({ jobId }) => {
       world.calls.push(`actionsJobOf ${jobId}`);
       const found = world.gate.actionsJobs.get(jobId);
@@ -163,31 +197,51 @@ function pullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "gateRun" | "r
  * @param world the world the writes change
  */
 function rowWrites(world: FakeRowsWorld): Pick<CodeHostRows, "commentOnRow" | "addLabelToRow" | "removeLabelFromRow" | "setRowBody" | "ensureLabel" | "fileLabelledRow" | "addLabelToRowByApi" | "markPullReady" | "addRowToProject" | "setProjectStatus"> {
-  const labelRow = (number: number | string, label: string): void => {
-    const row = rowOf(world, number);
-    if (!row.labels.includes(label)) row.labels.push(label);
-  };
   return {
-    commentOnRow: ({ number, body }) => commentOf(world, rowOf(world, number), body),
-    addLabelToRow: ({ number, label }) => labelRow(number, label),
+    ...labelWriteOperations(world),
+    ...rowTextWriteOperations(world),
+    ...pullReadyOperation(world),
+    ...boardWriteOperations(world),
+  };
+}
+
+function labelWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "addLabelToRow" | "removeLabelFromRow" | "addLabelToRowByApi" | "ensureLabel"> {
+  return {
+    addLabelToRow: ({ number, label }) => labelRow(world, number, label),
     removeLabelFromRow: ({ number, label }) => {
       const row = rowOf(world, number);
       row.labels = row.labels.filter((existing) => existing !== label);
     },
-    setRowBody: ({ number, body }) => { rowOf(world, number).body = body; },
+    addLabelToRowByApi: ({ number, label }) => labelRow(world, number, label),
     ensureLabel: ({ name }) => { if (!world.labelsCreated.includes(name)) world.labelsCreated.push(name); },
+  };
+}
+
+function rowTextWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "commentOnRow" | "setRowBody" | "fileLabelledRow"> {
+  return {
+    commentOnRow: ({ number, body }) => commentOf(world, rowOf(world, number), body),
+    setRowBody: ({ number, body }) => { rowOf(world, number).body = body; },
     fileLabelledRow: ({ title, label, body }) => {
       const number = world.takeNumber();
       world.rows.set(number, { number, title, body, state: "OPEN", labels: [label], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
       return `https://github.com/${world.repo}/issues/${number}\n`;
     },
-    addLabelToRowByApi: ({ number, label }) => labelRow(number, label),
+  };
+}
+
+function pullReadyOperation(world: FakeRowsWorld): Pick<CodeHostRows, "markPullReady"> {
+  return {
     markPullReady: ({ number, repo }) => {
       const pull = world.pulls.get(Number(number));
       if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
       world.calls.push(`markPullReady ${repo ?? ""}#${number}`);
       pull.isDraft = false;
     },
+  };
+}
+
+function boardWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "addRowToProject" | "setProjectStatus"> {
+  return {
     addRowToProject: ({ url }) => { rowOf(world, Number(/(\d+)$/.exec(url)?.[1])).onBoard = true; },
     setProjectStatus: ({ url, status }) => {
       const row = rowOf(world, Number(/(\d+)$/.exec(url)?.[1]));
@@ -201,31 +255,42 @@ function rowWrites(world: FakeRowsWorld): Pick<CodeHostRows, "commentOnRow" | "a
  * The reads of rows the gate makes: their history, their comments and the facts a wait or a promotion reads.
  * @param world the world the reads read from
  */
-function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" | "labeledEventTimesOf" | "newestLabellerOf" | "commentActivityOf" | "rowTimelineOf" | "waitRefOf" | "incidentItemOf" | "rowBodyOf"
-  | "rowStateAndNewestComment" | "rowForPromotion" | "issueEventsPage" | "closedPullsPage" | "tagExistsOn" | "newestCommentsOf" | "recentlyClosedRowsOf" | "commentBodiesOfRow" | "openRowsOf" | "labelNamesWithPrefix"
-  | "closedClaimedRowsOf" | "closedRowsCarryingLabels"> {
-  const commentsOf = (number: number) => {
-    if (world.gate.commentsRefused.has(number)) throw new Error(`the fake refuses the comments of #${number}`);
-    return rowOf(world, number).comments;
+function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" | "labeledEventTimesOf" | "newestLabellerOf" | "commentActivityOf" | "rowTimelineOf" | "waitRefOf" | "incidentItemOf" | "rowBodyOf" | "rowStateAndNewestComment" | "rowForPromotion" | "issueEventsPage" | "closedPullsPage" | "tagExistsOn" | "newestCommentsOf" | "recentlyClosedRowsOf" | "commentBodiesOfRow" | "openRowsOf" | "labelNamesWithPrefix" | "closedClaimedRowsOf" | "closedRowsCarryingLabels"> {
+  return {
+    ...labelHistoryReads(world),
+    ...timelineReads(world),
+    ...rowStateReads(world),
+    ...promotionAndWaitReads(world),
+    ...incidentItemRead(world),
+    ...closedPullAndTagReads(world),
+    ...listingReads(world),
+    ...closedClaimedAndLabelledReads(world),
   };
+}
+
+function labelHistoryReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" | "labeledEventTimesOf" | "newestLabellerOf"> {
   return {
     unlabeledEventsOf: ({ number }) => eventsOf(world, number).filter((e) => e.event === "unlabeled").map((e) => ({ name: e.label, at: e.at })),
     labeledEventTimesOf: ({ number, label }) => noted(world, `labeledEventTimesOf #${number}`, () => eventsOf(world, number).filter((e) => e.event === "labeled" && e.label === label).map((e) => e.at)),
     newestLabellerOf: ({ number, label }) => eventsOf(world, number).filter((e) => e.event === "labeled" && e.label === label).at(-1)?.actor ?? null,
-    commentActivityOf: ({ number }) => commentsOf(number).map((c) => ({ author: c.author ?? "", at: c.createdAt, body: c.body.slice(0, 200) })),
+  };
+}
+
+function timelineReads(world: FakeRowsWorld): Pick<CodeHostRows, "rowTimelineOf" | "commentActivityOf" | "commentBodiesOfRow" | "newestCommentsOf"> {
+  return {
     rowTimelineOf: ({ number }) => [
       ...eventsOf(world, number).map((e) => ({ event: e.event as string, label: { name: e.label }, ...(e.actor === null ? {} : { actor: e.actor }), created_at: e.at })),
-      ...commentsOf(number).map((c) => ({ event: "commented", ...(c.author === undefined ? {} : { actor: c.author }), id: c.id, created_at: c.createdAt })),
+      ...commentsOfRow(world, number).map((c) => ({ event: "commented", ...(c.author === undefined ? {} : { actor: c.author }), id: c.id, created_at: c.createdAt })),
     ].sort((a, b) => a.created_at.localeCompare(b.created_at)),
-    waitRefOf: ({ repo, number }) => {
-      world.calls.push(`waitRefOf ${repo}#${number}`);
-      return waitRefOf(world, repo, number);
-    },
-    incidentItemOf: ({ ref }) => {
-      const [repo, number] = ref.split("#");
-      const row = rowIn(world, repo, Number(number));
-      return { open: row.state === "OPEN", labels: [...row.labels], body: row.body };
-    },
+    commentActivityOf: ({ number }) => commentsOfRow(world, number).map((c) => ({ author: c.author ?? "", at: c.createdAt, body: c.body.slice(0, 200) })),
+    commentBodiesOfRow: ({ number }) => rowOf(world, number).comments.map((c) => c.body),
+    newestCommentsOf: ({ numbers, last }) => new Map(numbers.filter((n) => world.rows.has(n)).map((n) => [n, rowOf(world, n).comments.slice(-last)
+      .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, author: { login: c.author ?? "" } }))])),
+  };
+}
+
+function rowStateReads(world: FakeRowsWorld): Pick<CodeHostRows, "rowBodyOf" | "rowStateAndNewestComment"> {
+  return {
     rowBodyOf: ({ number }) => rowOf(world, number).body,
     rowStateAndNewestComment: ({ number }) => {
       const row = world.rows.get(number);
@@ -233,41 +298,62 @@ function rowReads(world: FakeRowsWorld): Pick<CodeHostRows, "unlabeledEventsOf" 
       const last = row.comments.at(-1);
       return { state: row.state.toLowerCase(), lastComment: last === undefined ? null : { body: last.body, createdAt: last.createdAt } };
     },
+  };
+}
+
+function promotionAndWaitReads(world: FakeRowsWorld): Pick<CodeHostRows, "rowForPromotion" | "waitRefOf"> {
+  return {
     rowForPromotion: ({ number }) => {
       const row = rowOf(world, number);
       return { labels: [...row.labels], state: row.state, body: row.body, blockedBy: { nodes: row.blockedBy.map((blocker) => ({ number: blocker, state: world.rows.get(blocker)?.state ?? "OPEN" })) } };
     },
+    waitRefOf: ({ repo, number }) => {
+      world.calls.push(`waitRefOf ${repo}#${number}`);
+      return waitRefOf(world, repo, number);
+    },
+  };
+}
+
+function incidentItemRead(world: FakeRowsWorld): Pick<CodeHostRows, "incidentItemOf"> {
+  return {
+    incidentItemOf: ({ ref }) => {
+      const [repo, number] = ref.split("#");
+      const row = rowIn(world, repo, Number(number));
+      return { open: row.state === "OPEN", labels: [...row.labels], body: row.body };
+    },
+  };
+}
+
+function closedPullAndTagReads(world: FakeRowsWorld): Pick<CodeHostRows, "issueEventsPage" | "closedPullsPage" | "tagExistsOn"> {
+  return {
     issueEventsPage: ({ page, pageSize }) => answer(world.gate.issueEvents).slice((page - 1) * pageSize, page * pageSize),
     closedPullsPage: ({ repo, page, pageSize }) => {
       world.calls.push(`closedPullsPage ${repo}`);
       return answer(world.gate.closedPullsByRepo?.get(repo) ?? world.gate.closedPulls).slice((page - 1) * pageSize, page * pageSize);
     },
     tagExistsOn: ({ tag }) => world.gate.tags.has(tag),
-    newestCommentsOf: ({ numbers, last }) => new Map(numbers.filter((n) => world.rows.has(n)).map((n) => [n, rowOf(world, n).comments.slice(-last)
-      .map((c) => ({ id: c.id, body: c.body, createdAt: c.createdAt, author: { login: c.author ?? "" } }))])),
+  };
+}
+
+function listingReads(world: FakeRowsWorld): Pick<CodeHostRows, "recentlyClosedRowsOf" | "openRowsOf" | "labelNamesWithPrefix"> {
+  return {
     recentlyClosedRowsOf: ({ limit }) => world.gate.recentlyClosed !== undefined ? answer(world.gate.recentlyClosed) as ReturnType<CodeHostRows["recentlyClosedRowsOf"]> : [...world.rows.values()].filter((row) => row.state === "CLOSED" && row.closedAt !== null)
       .sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt))).slice(0, limit).map((row) => ({ number: row.number, closedAt: row.closedAt, updatedAt: row.closedAt })),
-    commentBodiesOfRow: ({ number }) => rowOf(world, number).comments.map((c) => c.body),
     openRowsOf: ({ limit }) => [...world.rows.values()].filter((row) => row.state === "OPEN").sort((a, b) => b.number - a.number).slice(0, limit).map((row) => ({ number: row.number, title: row.title, body: row.body,
       labels: row.labels.map((name) => ({ name })), blockedBy: { nodes: row.blockedBy.map((number) => ({ number })) }, milestone: null, updatedAt: row.createdAt, createdAt: row.createdAt })),
     labelNamesWithPrefix: ({ prefix }) => (world.gate.labelListNotAList ? null : [...new Set([...world.labelsCreated, ...[...world.rows.values()].flatMap((row) => row.labels)])].filter((name) => name.startsWith(prefix))),
+  };
+}
+
+function closedClaimedAndLabelledReads(world: FakeRowsWorld): Pick<CodeHostRows, "closedClaimedRowsOf" | "closedRowsCarryingLabels"> {
+  return {
     closedClaimedRowsOf: ({ aim, numbers, claimLabel }) => numbers.flatMap((number) => {
       const row = (aim === undefined ? undefined : world.foreignRows.get(`${aim}#${number}`)) ?? world.rows.get(number);
       if (row === undefined || row.state !== "CLOSED" || !row.labels.includes(claimLabel)) return [];
       return [{ number, labels: row.labels.map((name) => ({ name })), comments: row.comments.map((c) => ({ body: c.body, createdAt: c.createdAt, author: { login: c.author } })),
         closedByPullRequestsReferences: (world.gate.crossReferences.get(number) ?? []).slice(0, 5) }];
     }),
-    closedRowsCarryingLabels: ({ names, kind }) => {
-      const refusal = world.failures.get(`closedRowsCarryingLabels ${kind}`);
-      if (refusal !== undefined) throw refusal;
-      if (world.gate.closedRowsNotWhole.has(kind)) return null;
-      const carrying = (labels: string[]) => world.gate.closedRowsUnfiltered || names.some((name) => labels.includes(name));
-      if (kind === "issues") {
-        return [...world.rows.values()].filter((row) => row.state === "CLOSED" && carrying(row.labels)).map((row) => ({ number: row.number, title: row.title, state: row.state, labels: row.labels.map((name) => ({ name })) }));
-      }
-      return [...world.pulls.values()].filter((pull) => (pull.merged || closedUnmerged(pull)) && carrying(pull.labels))
-        .map((pull) => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, state: pull.merged ? "MERGED" : "CLOSED", isDraft: pull.isDraft, labels: pull.labels.map((name) => ({ name })) }));
-    },
+    closedRowsCarryingLabels: (args) => closedRowsCarryingLabelsOf(world, args),
   };
 }
 
@@ -319,4 +405,32 @@ export function seedLabelHistory(world: FakeRowsWorld, { number, label, actors, 
   const events = kept === undefined || kept instanceof Error ? [] : kept;
   logins.forEach((login, at) => events.push({ event: "labeled", label, actor: login === "null" ? null : login, at: new Date(endingAt - (logins.length - at) * 60_000).toISOString() }));
   world.gate.events.set(number, events);
+}
+
+function labelRow(world: FakeRowsWorld, number: number | string, label: string): void {
+  const row = rowOf(world, number);
+  if (!row.labels.includes(label)) row.labels.push(label);
+}
+
+function pullOrThrow(world: FakeRowsWorld, number: number) {
+  const pull = world.pulls.get(number);
+  if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
+  return pull;
+}
+
+function commentsOfRow(world: FakeRowsWorld, number: number) {
+  if (world.gate.commentsRefused.has(number)) throw new Error(`the fake refuses the comments of #${number}`);
+  return rowOf(world, number).comments;
+}
+
+function closedRowsCarryingLabelsOf(world: FakeRowsWorld, { names, kind }: { names: string[]; kind: "issues" | "pullRequests" }): ReturnType<CodeHostRows["closedRowsCarryingLabels"]> {
+  const refusal = world.failures.get(`closedRowsCarryingLabels ${kind}`);
+  if (refusal !== undefined) throw refusal;
+  if (world.gate.closedRowsNotWhole.has(kind)) return null;
+  const carrying = (labels: string[]) => world.gate.closedRowsUnfiltered || names.some((name) => labels.includes(name));
+  if (kind === "issues") {
+    return [...world.rows.values()].filter((row) => row.state === "CLOSED" && carrying(row.labels)).map((row) => ({ number: row.number, title: row.title, state: row.state, labels: row.labels.map((name) => ({ name })) }));
+  }
+  return [...world.pulls.values()].filter((pull) => (pull.merged || closedUnmerged(pull)) && carrying(pull.labels))
+    .map((pull) => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, state: pull.merged ? "MERGED" : "CLOSED", isDraft: pull.isDraft, labels: pull.labels.map((name) => ({ name })) }));
 }

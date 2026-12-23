@@ -8,15 +8,21 @@ import type { FakeRowsWorld } from "./code-host-rows.ts";
  */
 export function approvedUnqueuedOperations(world: FakeRowsWorld): Pick<CodeHostRows, "reviewsOf" | "mergedWindowOf"> {
   return {
-    reviewsOf: ({ number }) => {
-      const pull = world.pulls.get(number);
-      if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
-      return (pull.reviews ?? []).map(({ state, submittedAt }) => ({ state, submitted_at: submittedAt }));
-    },
-    mergedWindowOf: ({ window }) => [...world.pulls.values()]
-      .filter((pull) => pull.merged && pull.mergedAt !== null)
-      .sort((a, b) => Date.parse(b.updatedAt ?? b.mergedAt!) - Date.parse(a.updatedAt ?? a.mergedAt!))
-      .slice(0, window)
-      .map((pull) => ({ number: pull.number, mergedAt: pull.mergedAt, reviews: [...(pull.reviews ?? [])], queuedAt: [...(pull.queuedAt ?? [])] })),
+    reviewsOf: ({ number }) => reviewsOfPull(world, number),
+    mergedWindowOf: ({ window }) => newestMergedPulls(world, window),
   };
+}
+
+function reviewsOfPull(world: FakeRowsWorld, number: number) {
+  const pull = world.pulls.get(number);
+  if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
+  return (pull.reviews ?? []).map(({ state, submittedAt }) => ({ state, submitted_at: submittedAt }));
+}
+
+function newestMergedPulls(world: FakeRowsWorld, window: number) {
+  return [...world.pulls.values()]
+    .filter((pull) => pull.merged && pull.mergedAt !== null)
+    .sort((a, b) => Date.parse(b.updatedAt ?? b.mergedAt!) - Date.parse(a.updatedAt ?? a.mergedAt!))
+    .slice(0, window)
+    .map((pull) => ({ number: pull.number, mergedAt: pull.mergedAt, reviews: [...(pull.reviews ?? [])], queuedAt: [...(pull.queuedAt ?? [])] }));
 }

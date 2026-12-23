@@ -40,6 +40,16 @@ const noPublishing = (): PublishingHelpers => ({
   briefText: notInjected("publishing", "briefText", "publishingHelpers()"), result: notInjected("publishing", "result", "publishingHelpers()"),
 });
 
+const unansweredSeams = (): Pick<PluginDeps, "fetch" | "exec" | "execAsync" | "readFile" | "mode" | "probe" | "place"> => ({
+  fetch: () => Promise.reject(new Error("fetch is not injected")),
+  exec: () => NO_PROGRAM,
+  execAsync: () => Promise.resolve(NO_PROGRAM),
+  readFile: (path) => { throw new Error(`ENOENT: ${path}`); },
+  mode: () => null,
+  probe: () => Promise.resolve(null),
+  place: () => Promise.resolve({ kind: "no-project" }),
+});
+
 /**
  * Plugin deps for a test: `over` replaces any seam. Every other seam answers nothing, so a plugin that reaches past what its test injected fails loudly instead of touching the network, a program or the disk.
  * This file loads `../rows.ts`, which registers the part of row mode that reads nothing of the project, so a test needs no project to build a code host.
@@ -49,14 +59,8 @@ const noPublishing = (): PublishingHelpers => ({
 export function fakePluginDeps(over: Partial<PluginDeps> = {}): PluginDeps {
   return {
     env: {}, stateDir: "/state", log: () => undefined, pick: "assigned", clones: {}, policy: corePolicy(),
-    fetch: () => Promise.reject(new Error("fetch is not injected")),
-    exec: () => NO_PROGRAM,
-    execAsync: () => Promise.resolve(NO_PROGRAM),
-    readFile: (path) => { throw new Error(`ENOENT: ${path}`); },
-    mode: () => null,
-    probe: () => Promise.resolve(null),
+    ...unansweredSeams(),
     messaging: noMessaging(), publishing: noPublishing(), reviewing: noGate(), rows: coreRowsHelpers,
-    place: () => Promise.resolve({ kind: "no-project" }),
     ...over,
   };
 }

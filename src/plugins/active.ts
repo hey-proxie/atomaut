@@ -70,34 +70,45 @@ export function activatePlugins(providers: Providers, catalog: Catalog, deps: Pl
 export async function loadActive(providers: Providers, catalog: Catalog, deps: PluginDeps, importModule?: ImportModule, blocks: readonly ProviderBlock[] = PROVIDER_BLOCKS): Promise<Active> {
   const { loaded: enabled, refusals } = await loadEnabled(providers, catalog, deps, importModule, blocks);
   if (refusals.length > 0) return refused(refusals.map(({ plugin, concern, why }) => `the ${concern} plugin ${plugin} was refused: ${why}`).join("; "), { final: refusals.every(({ final }) => final === true) });
+  const loaded = await loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled });
+  return activeOf({ providers, loaded, blocks });
+}
+
+async function loadedWithExposureDefault({ providers, catalog, deps, importModule, blocks, enabled }: { providers: Providers; catalog: Catalog; deps: PluginDeps; importModule: ImportModule | undefined; blocks: readonly ProviderBlock[]; enabled: readonly LoadedPlugin[] }): Promise<readonly LoadedPlugin[]> {
   const needsDefault = blocks.includes("exposure") && !providers.blocks.exposure.enabled;
   const fallback = needsDefault ? await loadDefault("exposure", providers, catalog, deps, importModule) : null;
   if (fallback?.refusal !== undefined) return refused(`the exposure plugin ${fallback.refusal.plugin} was refused: ${fallback.refusal.why}`, { final: fallback.refusal.final === true });
-  const loaded = fallback?.loaded === undefined ? enabled : [...enabled, fallback.loaded];
+  return fallback?.loaded === undefined ? enabled : [...enabled, fallback.loaded];
+}
+
+function activeOf({ providers, loaded, blocks }: { providers: Providers; loaded: readonly LoadedPlugin[]; blocks: readonly ProviderBlock[] }): Active {
   return {
     loaded,
-    tracker: () => implementationOf<TicketSource>(providers, loaded, "tracker", "tracker"),
-    codeHost: () => implementationOf<CodeHost>(providers, loaded, "codeHost", "code host"),
-    exposure: () => {
-      const { provider } = providers.blocks.exposure;
-      const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === "exposure");
-      if (plugin !== undefined) return plugin.implementation as Exposure;
-      if (!blocks.includes("exposure")) return refused("the exposure was not built by this process: it asked for the other plugins only");
-      return refused(`the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`atomaut plugin list\`)`, { final: true });
-    },
-    publisher: () => optionalImplementationOf<Publisher>(providers, loaded, "publish", blocks, "publisher"),
-    reviewer: () => optionalImplementationOf<Reviewer>(providers, loaded, "reviewer", blocks, "reviewer"),
+    tracker: () => implementationOf<TicketSource>({ providers, loaded, concern: "tracker", label: "tracker" }),
+    codeHost: () => implementationOf<CodeHost>({ providers, loaded, concern: "codeHost", label: "code host" }),
+    exposure: () => exposureOf({ providers, loaded, blocks }),
+    publisher: () => optionalImplementationOf<Publisher>({ providers, loaded, block: "publish", blocks, label: "publisher" }),
+    reviewer: () => optionalImplementationOf<Reviewer>({ providers, loaded, block: "reviewer", blocks, label: "reviewer" }),
   };
+}
+
+function exposureOf({ providers, loaded, blocks }: { providers: Providers; loaded: readonly LoadedPlugin[]; blocks: readonly ProviderBlock[] }): Exposure {
+  const { provider } = providers.blocks.exposure;
+  const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === "exposure");
+  if (plugin !== undefined) return plugin.implementation as Exposure;
+  if (!blocks.includes("exposure")) return refused("the exposure was not built by this process: it asked for the other plugins only");
+  return refused(`the exposure is ${provider}, which has no code to run on a host: name a bundled exposure plugin in tickets.providers.exposure (\`atomaut plugin list\`)`, { final: true });
 }
 
 /**
  * The implementation of the enabled plugin of `concern`, or the refusal that names the block and the plugin it holds.
- * @param providers the providers the host file enables
- * @param loaded the plugins that loaded
- * @param concern the concern whose implementation is asked for
- * @param label the concern's name as a refusal words it
+ * @param options what the implementation is asked for
+ * @param options.providers the providers the host file enables
+ * @param options.loaded the plugins that loaded
+ * @param options.concern the concern whose implementation is asked for
+ * @param options.label the concern's name as a refusal words it
  */
-function implementationOf<Implementation>(providers: Providers, loaded: readonly LoadedPlugin[], concern: "tracker" | "codeHost", label: string): Implementation {
+function implementationOf<Implementation>({ providers, loaded, concern, label }: { providers: Providers; loaded: readonly LoadedPlugin[]; concern: "tracker" | "codeHost"; label: string }): Implementation {
   const { provider } = providers.blocks[concern];
   const plugin = loaded.find(({ plugin: candidate }) => candidate.concern === concern);
   if (plugin === undefined) return refused(`the ${label} is ${provider}, which has no code to run on a host: name a bundled ${label} plugin in tickets.providers.${concern} (\`atomaut plugin list\`)`, { final: true });
@@ -107,13 +118,14 @@ function implementationOf<Implementation>(providers: Providers, loaded: readonly
 /**
  * The implementation of the enabled plugin of an OPTIONAL concern (the publisher, the reviewer), or null when the block is none or disabled: "none" is the absence of an enabled plugin. The
  * refusal names the block and the plugin it holds, as {@link implementationOf} does.
- * @param providers the providers the host file enables
- * @param loaded the plugins that loaded
- * @param block the optional block asked for
- * @param blocks the blocks this process builds
- * @param label the concern's name as a refusal words it
+ * @param options what the implementation is asked for
+ * @param options.providers the providers the host file enables
+ * @param options.loaded the plugins that loaded
+ * @param options.block the optional block asked for
+ * @param options.blocks the blocks this process builds
+ * @param options.label the concern's name as a refusal words it
  */
-function optionalImplementationOf<Implementation>(providers: Providers, loaded: readonly LoadedPlugin[], block: "publish" | "reviewer", blocks: readonly ProviderBlock[], label: string): Implementation | null {
+function optionalImplementationOf<Implementation>({ providers, loaded, block, blocks, label }: { providers: Providers; loaded: readonly LoadedPlugin[]; block: "publish" | "reviewer"; blocks: readonly ProviderBlock[]; label: string }): Implementation | null {
   const report = providers.blocks[block];
   if (!isActive(report)) return null;
   if (!blocks.includes(block)) return refused(`the ${label} was not built by this process: it asked for the other plugins only`);

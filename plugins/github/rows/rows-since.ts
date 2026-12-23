@@ -47,15 +47,14 @@ export async function readRowsSinceAsync({ ask, run }: { ask: SinceRead; run: As
  * @param WindowCutShort the error thrown when the window is longer than its pages
  */
 function pageWalk(ask: SinceRead, WindowCutShort: CutShort): { first: string[]; fold(raw: string): { rows: any[] } | { args: string[] } } {
-  let rows: any[] = [];
-  let pagesRead = 0;
+  const walked: { rows: any[]; pagesRead: number } = { rows: [], pagesRead: 0 };
   return {
     first: sincePageArgs(ask, null),
     fold(raw) {
-      pagesRead += 1;
-      const folded = foldPage({ ask, rows, page: parsePage(raw, ask), pagesRead }, WindowCutShort);
-      rows = folded.rows;
-      return folded.next === null ? { rows } : { args: sincePageArgs(ask, folded.next) };
+      walked.pagesRead += 1;
+      const folded = foldPage({ ask, rows: walked.rows, page: parsePage(raw, ask), pagesRead: walked.pagesRead }, WindowCutShort);
+      walked.rows = folded.rows;
+      return folded.next === null ? { rows: walked.rows } : { args: sincePageArgs(ask, folded.next) };
     },
   };
 }
@@ -187,13 +186,14 @@ export function readMergedPullRequests({ repo, select, run, window, base }: {
 }, deps: { pool: Pool; WindowCutShort: CutShort; }): Record<string, unknown>[] {
   const fields = `${select} mergedAt${base === undefined ? "" : " baseRefName"}`;
   const states = ["MERGED"] as const;
-  if ("newest" in window) {
-    const ask: SinceRead = { kind: "pullRequests", states, orderBy: "CREATED_AT", repo, select: fields, newest: window.newest };
-    return readRowsSince({ ask, run }, deps).filter((row) => base === undefined || row.baseRefName === base).map(asListJson);
-  }
+  if ("newest" in window) return newestMergedOf({ ask: { kind: "pullRequests", states, orderBy: "CREATED_AT", repo, select: fields, newest: window.newest }, run, base }, deps);
   const ask: SinceRead = { kind: "pullRequests", states, orderBy: "UPDATED_AT", repo, select: fields, since: window.since, ...(window.maxPages === undefined ? {} : { maxPages: window.maxPages }) };
   const from = Date.parse(window.since);
   return readRowsSince({ ask, run }, deps).filter((row) => Date.parse(row.mergedAt) >= from && (base === undefined || row.baseRefName === base)).map(asListJson);
+}
+
+function newestMergedOf({ ask, run, base }: { ask: SinceRead; run: Run; base?: string }, deps: { pool: Pool; WindowCutShort: CutShort }): Record<string, unknown>[] {
+  return readRowsSince({ ask, run }, deps).filter((row) => base === undefined || row.baseRefName === base).map(asListJson);
 }
 
 /**

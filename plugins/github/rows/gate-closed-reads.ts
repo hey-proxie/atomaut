@@ -104,11 +104,7 @@ const ANSWER_ROW_LABELS = "labels(first:30){nodes{name}}";
  * @param pool the pool the read's refusals are remembered in
  */
 export function closedRowsCarryingLabels({ names, kind, run }: { names: string[]; kind: "issues" | "pullRequests"; run: RowsRun }, pool: RowsReadHelpers["pool"]): ClosedLabelledRow[] | null {
-  const states = kind === "issues" ? "CLOSED" : "[CLOSED, MERGED]";
-  const extra = kind === "issues" ? "" : " isDraft";
-  const aliased = names.map((name, at) => `a${at}: ${kind}(labels: [${JSON.stringify(name)}], states: ${states}, first: ${CLOSED_ANSWER_ROWS_PER_LABEL}, `
-    + `orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title state${extra} ${ANSWER_ROW_LABELS} } }`);
-  const args = ["api", "graphql", "-f", `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){ ${aliased.join(" ")} }}`, "-F", "owner={owner}", "-F", "name={repo}"];
+  const args = labelledRowsQueryArgs(names, kind);
   const parsed = JSON.parse(readUnlessRefused({ what: `CLOSED ${kind} labelled ${names.length} answer label(s)`, run, pool, read: () => run(args) }));
   const repository = parsed?.errors ? null : parsed?.data?.repository;
   if (repository === null || typeof repository !== "object") return null;
@@ -117,4 +113,12 @@ export function closedRowsCarryingLabels({ names, kind, run }: { names: string[]
   const seen = new Set<number>();
   return connections.flatMap((connection) => connection.nodes).filter((row: any) => !seen.has(row.number) && seen.add(row.number))
     .map((row: any) => ({ ...row, labels: row.labels.nodes }));
+}
+
+function labelledRowsQueryArgs(names: string[], kind: "issues" | "pullRequests"): string[] {
+  const states = kind === "issues" ? "CLOSED" : "[CLOSED, MERGED]";
+  const extra = kind === "issues" ? "" : " isDraft";
+  const aliased = names.map((name, at) => `a${at}: ${kind}(labels: [${JSON.stringify(name)}], states: ${states}, first: ${CLOSED_ANSWER_ROWS_PER_LABEL}, `
+    + `orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { number title state${extra} ${ANSWER_ROW_LABELS} } }`);
+  return ["api", "graphql", "-f", `query=query($owner:String!,$name:String!){repository(owner:$owner,name:$name){ ${aliased.join(" ")} }}`, "-F", "owner={owner}", "-F", "name={repo}"];
 }

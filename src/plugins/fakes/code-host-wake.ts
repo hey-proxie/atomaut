@@ -23,55 +23,82 @@ const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString(
  */
 export function wakeOperations(world: FakeRowsWorld): Pick<CodeHostRows, "titleAndCommentsOf" | "labelNamesOfRow" | "rowStateOf" | "labelsBodyTitleOf" | "closeHomeRowWithComment" | "fileRowWithLabels" | "lastLabelEventOf"
   | "markedCommentsOf" | "isPullQueued" | "pullStateWordOf" | "issueStateAndLabelsOf" | "firstCommentTimeStartingWith" | "ownRunWithin" | "readRestJson"> {
+  return { ...rowOperations(world), ...pullAndCommentOperations(world) };
+}
+
+function rowOperations(world: FakeRowsWorld): Pick<CodeHostRows, "titleAndCommentsOf" | "labelNamesOfRow" | "rowStateOf" | "labelsBodyTitleOf" | "closeHomeRowWithComment" | "fileRowWithLabels" | "lastLabelEventOf"> {
   return {
-    titleAndCommentsOf: ({ repo, number }) => {
-      const row = rowIn(world, repo, number);
-      return { title: row.title, comments: row.comments.map((comment) => ({ id: comment.id, body: comment.body, createdAt: comment.createdAt, author: { login: comment.author } })) };
-    },
+    titleAndCommentsOf: (request) => titleAndCommentsOfRow(world, request),
     labelNamesOfRow: ({ repo, number }) => [...rowIn(world, repo, number).labels],
     rowStateOf: ({ number, repo }) => rowIn(world, repo, number).state,
-    labelsBodyTitleOf: ({ repo, number }) => {
-      const row = rowIn(world, repo, number);
-      return { labels: [...row.labels], body: row.body, title: row.title };
-    },
-    closeHomeRowWithComment: ({ number, comment }) => {
-      const row = rowIn(world, undefined, number);
-      row.comments.push({ id: world.takeCommentId(), body: comment, createdAt: iso(world) });
-      row.state = "CLOSED";
-      row.closedAt = iso(world);
-    },
-    fileRowWithLabels: ({ title, body, labels }) => {
-      const number = world.takeNumber();
-      world.rows.set(number, { number, title, body, state: "OPEN", labels: [...labels], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
-      return `https://github.com/${world.repo}/issues/${number}\n`;
-    },
-    lastLabelEventOf: ({ number, label }) => {
-      const events = world.gate.events.get(number) ?? [];
-      if (events instanceof Error) throw events;
-      const last = events.filter((event) => event.label === label).at(-1);
-      return last === undefined ? null : { event: last.event, at: Date.parse(last.at), by: String(last.actor) };
-    },
+    labelsBodyTitleOf: (request) => labelsBodyTitleOfRow(world, request),
+    closeHomeRowWithComment: (request) => closeHomeRowWithComment(world, request),
+    fileRowWithLabels: (request) => fileRowWithLabels(world, request),
+    lastLabelEventOf: (request) => lastLabelEventOfRow(world, request),
+  };
+}
+
+function pullAndCommentOperations(world: FakeRowsWorld): Pick<CodeHostRows, "markedCommentsOf" | "isPullQueued" | "pullStateWordOf" | "issueStateAndLabelsOf" | "firstCommentTimeStartingWith" | "ownRunWithin" | "readRestJson"> {
+  return {
     markedCommentsOf: ({ number, marker }) => rowIn(world, undefined, number).comments.map((comment) => ({ id: comment.id, login: comment.author ?? "", at: Date.parse(comment.createdAt), marked: comment.body.includes(marker) })),
     isPullQueued: ({ number }) => !(world.queue.entries instanceof Error) && world.queue.entries.some((entry) => entry.pull === number),
-    pullStateWordOf: ({ repo, number }) => {
-      const pull = isHome(world, repo) ? world.pulls.get(number) : undefined;
-      if (pull === undefined) throw new Error(`the fake holds no pull request ${repo}#${number}`);
-      return pull.merged || closedUnmerged(pull) ? "closed" : "open";
-    },
-    issueStateAndLabelsOf: ({ repo, number }) => {
-      const row = findRow(world, repo, number);
-      if (row !== null) return { open: row.state === "OPEN", labels: [...row.labels] };
-      const pull = isHome(world, repo) ? world.pulls.get(number) : undefined;
-      return pull === undefined ? null : { open: !pull.merged && !closedUnmerged(pull), labels: [...pull.labels] };
-    },
+    pullStateWordOf: (request) => pullStateWordOfPull(world, request),
+    issueStateAndLabelsOf: (request) => issueStateAndLabelsOfRow(world, request),
     firstCommentTimeStartingWith: ({ repo, number, prefix }) => rowIn(world, repo, number).comments.find((comment) => comment.body.startsWith(prefix))?.createdAt ?? null,
-    readRestJson: () => {
-      throw new Error("the fake code host has no gh: a test of code that reads GitHub's REST api through the code host runs against the GitHub plugin");
-    },
-    ownRunWithin: () => () => {
-      throw new Error("the fake code host has no gh: a test of code that reaches GitHub through the code host's own runner runs against the GitHub plugin");
-    },
+    readRestJson: refuseRestJson,
+    ownRunWithin: () => refuseOwnRunner,
   };
+}
+
+function titleAndCommentsOfRow(world: FakeRowsWorld, { repo, number }: Parameters<CodeHostRows["titleAndCommentsOf"]>[0]) {
+  const row = rowIn(world, repo, number);
+  return { title: row.title, comments: row.comments.map((comment) => ({ id: comment.id, body: comment.body, createdAt: comment.createdAt, author: { login: comment.author } })) };
+}
+
+function labelsBodyTitleOfRow(world: FakeRowsWorld, { repo, number }: Parameters<CodeHostRows["labelsBodyTitleOf"]>[0]) {
+  const row = rowIn(world, repo, number);
+  return { labels: [...row.labels], body: row.body, title: row.title };
+}
+
+function closeHomeRowWithComment(world: FakeRowsWorld, { number, comment }: Parameters<CodeHostRows["closeHomeRowWithComment"]>[0]): void {
+  const row = rowIn(world, undefined, number);
+  row.comments.push({ id: world.takeCommentId(), body: comment, createdAt: iso(world) });
+  row.state = "CLOSED";
+  row.closedAt = iso(world);
+}
+
+function fileRowWithLabels(world: FakeRowsWorld, { title, body, labels }: Parameters<CodeHostRows["fileRowWithLabels"]>[0]): string {
+  const number = world.takeNumber();
+  world.rows.set(number, { number, title, body, state: "OPEN", labels: [...labels], createdAt: iso(world), closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
+  return `https://github.com/${world.repo}/issues/${number}\n`;
+}
+
+function lastLabelEventOfRow(world: FakeRowsWorld, { number, label }: Parameters<CodeHostRows["lastLabelEventOf"]>[0]) {
+  const events = world.gate.events.get(number) ?? [];
+  if (events instanceof Error) throw events;
+  const last = events.filter((event) => event.label === label).at(-1);
+  return last === undefined ? null : { event: last.event, at: Date.parse(last.at), by: String(last.actor) };
+}
+
+function pullStateWordOfPull(world: FakeRowsWorld, { repo, number }: Parameters<CodeHostRows["pullStateWordOf"]>[0]) {
+  const pull = isHome(world, repo) ? world.pulls.get(number) : undefined;
+  if (pull === undefined) throw new Error(`the fake holds no pull request ${repo}#${number}`);
+  return pull.merged || closedUnmerged(pull) ? "closed" : "open";
+}
+
+function issueStateAndLabelsOfRow(world: FakeRowsWorld, { repo, number }: Parameters<CodeHostRows["issueStateAndLabelsOf"]>[0]) {
+  const row = findRow(world, repo, number);
+  if (row !== null) return { open: row.state === "OPEN", labels: [...row.labels] };
+  const pull = isHome(world, repo) ? world.pulls.get(number) : undefined;
+  return pull === undefined ? null : { open: !pull.merged && !closedUnmerged(pull), labels: [...pull.labels] };
+}
+
+function refuseRestJson(): never {
+  throw new Error("the fake code host has no gh: a test of code that reads GitHub's REST api through the code host runs against the GitHub plugin");
+}
+
+function refuseOwnRunner(): never {
+  throw new Error("the fake code host has no gh: a test of code that reaches GitHub through the code host's own runner runs against the GitHub plugin");
 }
 
 /**

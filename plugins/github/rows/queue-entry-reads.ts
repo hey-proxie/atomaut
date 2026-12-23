@@ -19,15 +19,17 @@ export function queueEntriesOf({ repo, branch, run }: { repo: string; branch: st
   if (queue === null || queue === undefined) throw new Error(`${repo} has no merge queue for ${branch}, or the answer did not carry one`);
   const nodes = queue.entries?.nodes;
   if (!Array.isArray(nodes)) throw new Error("the merge queue's entries are not a list");
-  return nodes.map((node: any) => {
-    if (typeof node?.state !== "string" || typeof node?.enqueuedAt !== "string" || !Number.isInteger(node?.position)) throw new Error("a merge-queue entry carries no state, enqueuedAt or position");
-    return {
-      state: node.state, enqueuedAt: node.enqueuedAt, position: node.position,
-      headSha: typeof node.headCommit?.oid === "string" ? node.headCommit.oid : null,
-      pull: Number.isInteger(node.pullRequest?.number) ? node.pullRequest.number : null,
-      pullId: typeof node.pullRequest?.id === "string" ? node.pullRequest.id : null,
-    };
-  });
+  return nodes.map((node) => queueEntryOf(node));
+}
+
+function queueEntryOf(node: any): QueueEntry {
+  if (typeof node?.state !== "string" || typeof node?.enqueuedAt !== "string" || !Number.isInteger(node?.position)) throw new Error("a merge-queue entry carries no state, enqueuedAt or position");
+  return {
+    state: node.state, enqueuedAt: node.enqueuedAt, position: node.position,
+    headSha: typeof node.headCommit?.oid === "string" ? node.headCommit.oid : null,
+    pull: Number.isInteger(node.pullRequest?.number) ? node.pullRequest.number : null,
+    pullId: typeof node.pullRequest?.id === "string" ? node.pullRequest.id : null,
+  };
 }
 
 /**

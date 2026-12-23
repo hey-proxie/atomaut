@@ -21,17 +21,16 @@ const firstLineOf = (text: string): string => text.split("\n").find((line) => li
  */
 export async function readReviewClaims(repository: string, head: string, gh: AsyncGh): Promise<ReviewClaimRead> {
   try {
-    const lines = (await gh(["api", "--paginate", "-H", "Cache-Control: no-cache", `repos/${repository}/commits/${head}/statuses?per_page=100`, "--jq", `.[] | select(.context == "${REVIEW_CLAIM_CONTEXT}") | [.id, .created_at, .description] | @tsv`]))
-      .split("\n").filter((line) => line !== "");
-    return {
-      entries: lines.map((line) => {
-        const [id, created, ...description] = line.split("\t");
-        return { id: Number(id), description: description.join("\t"), created: Date.parse(created) };
-      }),
-    };
+    const printed = await gh(["api", "--paginate", "-H", "Cache-Control: no-cache", `repos/${repository}/commits/${head}/statuses?per_page=100`, "--jq", `.[] | select(.context == "${REVIEW_CLAIM_CONTEXT}") | [.id, .created_at, .description] | @tsv`]);
+    return { entries: printed.split("\n").filter((line) => line !== "").map(claimOf) };
   } catch (err) {
     return { unreadable: reasonOf(err) };
   }
+}
+
+function claimOf(line: string) {
+  const [id, created, ...description] = line.split("\t");
+  return { id: Number(id), description: description.join("\t"), created: Date.parse(created) };
 }
 
 /**

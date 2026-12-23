@@ -63,25 +63,40 @@ function countsIn(found: Partial<CallCounts> | null): CallCounts | null {
  */
 export function callLog({ stateDir, now = Date.now, write = writeFileSync }: Readonly<{ stateDir: string; now?: () => number; write?: typeof writeFileSync }>): CallLog {
   const attempts: { at: number; failed: boolean }[] = [];
-  let wrote = Number.NEGATIVE_INFINITY;
+  const keep = snapshotKeeper(stateDir, write);
   return {
     record(failed) {
-      const at = now();
-      attempts.push({ at, failed });
-      while (attempts.length > 0 && attempts[0].at <= at - WINDOW_MS) attempts.shift();
-      const counts: CallCounts = { at, windowMs: WINDOW_MS, calls: attempts.length, failures: attempts.filter((attempt) => attempt.failed).length };
-      if (stateDir !== "" && at - wrote >= (failed ? WRITE_AFTER_FAILURE_MS : WRITE_EVERY_MS)) {
-        wrote = at;
-        try {
-          writeCounts(join(stateDir, CALLS_FILE), counts, write);
-        } catch {
-          // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-          // the count is for a person to read: a state folder that cannot be written does not fail a call
-        }
-      }
+      const counts = countAttempt(attempts, { at: now(), failed });
+      keep(counts, failed);
       return counts;
     },
   };
+}
+
+function countAttempt(attempts: { at: number; failed: boolean }[], attempt: { at: number; failed: boolean }): CallCounts {
+  const { at } = attempt;
+  attempts.push(attempt);
+  while (attempts.length > 0 && attempts[0].at <= at - WINDOW_MS) attempts.shift();
+  return { at, windowMs: WINDOW_MS, calls: attempts.length, failures: attempts.filter((each) => each.failed).length };
+}
+
+function snapshotKeeper(stateDir: string, write: typeof writeFileSync): (counts: CallCounts, failed: boolean) => void {
+  let wrote = Number.NEGATIVE_INFINITY;
+  return (counts, failed) => {
+    if (stateDir !== "" && counts.at - wrote >= (failed ? WRITE_AFTER_FAILURE_MS : WRITE_EVERY_MS)) {
+      wrote = counts.at;
+      writeWherePossible(stateDir, counts, write);
+    }
+  };
+}
+
+function writeWherePossible(stateDir: string, counts: CallCounts, write: typeof writeFileSync): void {
+  try {
+    writeCounts(join(stateDir, CALLS_FILE), counts, write);
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // the count is for a person to read: a state folder that cannot be written does not fail a call
+  }
 }
 
 /** Writes `counts` to `file` with `write`, making its folder first. THROWS when it cannot. */

@@ -42,22 +42,9 @@
       "count": 1
     }
   },
-  "plugins/github-issues/fake-github.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
   "plugins/github-issues/moves.ts": {
     "max-params": {
       "count": 1
-    }
-  },
-  "plugins/github-issues/source.ts": {
-    "max-lines-per-function": {
-      "count": 6
     }
   },
   "plugins/github/app-token.ts": {
@@ -71,30 +58,12 @@
       "count": 3
     }
   },
-  "plugins/github/call-counter.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "plugins/github/checks.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "plugins/github/ci-spend.ts": {
     "max-params": {
       "count": 1
     }
   },
   "plugins/github/close-pull.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/closed-work.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
@@ -106,25 +75,15 @@
   },
   "plugins/github/code-host.ts": {
     "max-lines-per-function": {
-      "count": 3
+      "count": 1
     },
     "max-params": {
       "count": 1
     }
   },
-  "plugins/github/command-exec.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
   "plugins/github/comment-review.test.ts": {
     "max-params": {
       "count": 1
-    }
-  },
-  "plugins/github/conditional-reads.ts": {
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "plugins/github/equal-patch-approval.ts": {
@@ -142,19 +101,6 @@
       "count": 1
     }
   },
-  "plugins/github/identity-checks.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/merge-flow-checks.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "plugins/github/merge-flow.ts": {
     "max-params": {
       "count": 2
@@ -163,11 +109,6 @@
   "plugins/github/merge-queue.ts": {
     "max-params": {
       "count": 2
-    }
-  },
-  "plugins/github/onboard.ts": {
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "plugins/github/pull-feedback.test.ts": {
@@ -183,49 +124,13 @@
       "count": 3
     }
   },
-  "plugins/github/pull-snapshot-fixture.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "plugins/github/pull-snapshot.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    },
     "max-params": {
       "count": 1
     }
   },
   "plugins/github/replies.test.ts": {
     "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/repositories.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/github/review-claims.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/github/reviews.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/rows/adapter.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "plugins/github/rows/audit-reads.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -239,19 +144,9 @@
       "count": 1
     }
   },
-  "plugins/github/rows/classes-rows.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "plugins/github/rows/closed-claim-reads.test.ts": {
     "max-params": {
       "count": 1
-    }
-  },
-  "plugins/github/rows/closed-row-page.ts": {
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "plugins/github/rows/closing-merged-window.test.ts": {
@@ -269,42 +164,9 @@
       "count": 1
     }
   },
-  "plugins/github/rows/gate-closed-reads.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/github/rows/index.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "plugins/github/rows/plumbing-rows.test.ts": {
     "max-params": {
       "count": 1
-    }
-  },
-  "plugins/github/rows/plumbing-rows.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/github/rows/project-membership.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/rows/queue-entry-reads.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/github/rows/queue-rows.ts": {
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "plugins/github/rows/release-incidents.ts": {
@@ -312,41 +174,13 @@
       "count": 1
     }
   },
-  "plugins/github/rows/rows-since.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "plugins/github/rows/rules-delivery.ts": {
     "max-params": {
       "count": 1
     }
   },
-  "plugins/github/rows/tests-first-reads.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "plugins/github/stack-extension.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/github/stack-live-check.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 2
-    }
-  },
   "plugins/github/stack-retarget.test.ts": {
     "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/github/stack-retarget.ts": {
-    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -356,15 +190,7 @@
     }
   },
   "plugins/github/wrapper.ts": {
-    "max-lines-per-function": {
-      "count": 5
-    },
     "max-params": {
-      "count": 2
-    }
-  },
-  "plugins/linear/call-log.ts": {
-    "max-lines-per-function": {
       "count": 2
     }
   },
@@ -394,62 +220,14 @@
       "count": 2
     }
   },
-  "plugins/local/exposure.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/tailscale/checks.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "plugins/tailscale/exposure.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/tailscale/onboard.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/tailscale/stub.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "plugins/tailscale/tailnet.ts": {
     "max-params": {
       "count": 2
     }
   },
-  "plugins/telegram/checks.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "plugins/telegram/pair.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
   "plugins/telegram/poll.test.ts": {
     "max-lines": {
       "count": 1
-    }
-  },
-  "plugins/telegram/poll.ts": {
-    "max-lines-per-function": {
-      "count": 5
-    }
-  },
-  "plugins/telegram/send.ts": {
-    "max-lines-per-function": {
-      "count": 4
     }
   },
   "scripts/board-restart-check.ts": {
@@ -4731,23 +4509,12 @@
     }
   },
   "src/plugins/activate-host-sync.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
   },
   "src/plugins/active.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
-      "count": 4
-    }
-  },
-  "src/plugins/check-child.ts": {
-    "max-lines-per-function": {
       "count": 2
     }
   },
@@ -4757,11 +4524,8 @@
     }
   },
   "src/plugins/cli.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
-      "count": 3
+      "count": 1
     }
   },
   "src/plugins/conformance/code-host.ts": {
@@ -4772,40 +4536,7 @@
       "count": 10
     }
   },
-  "src/plugins/conformance/exposure.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/conformance/reviewer.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/conformance/rows-audit.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/conformance/rows-classes.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/conformance/rows-queue.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/conformance/rows-readouts.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/plugins/conformance/suite.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
@@ -4828,25 +4559,7 @@
       "count": 27
     }
   },
-  "src/plugins/fakes/approved-unqueued-world.test.support.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-approved-unqueued.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/plugins/fakes/code-host-audit.test.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-audit.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    },
     "max-params": {
       "count": 1
     }
@@ -4861,115 +4574,12 @@
       "count": 2
     }
   },
-  "src/plugins/fakes/code-host-ci.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-claim.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-classes.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "src/plugins/fakes/code-host-closing.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/plugins/fakes/code-host-dora.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-filing.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-gate.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "src/plugins/fakes/code-host-health.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "src/plugins/fakes/code-host-merge.ts": {
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "src/plugins/fakes/code-host-messaging.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-misc.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-plumbing.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-pull-record.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/plugins/fakes/code-host-pullwork.ts": {
-    "max-lines-per-function": {
-      "count": 5
-    }
-  },
-  "src/plugins/fakes/code-host-queue.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "src/plugins/fakes/code-host-readouts.ts": {
-    "max-lines-per-function": {
-      "count": 5
-    }
-  },
   "src/plugins/fakes/code-host-rows.ts": {
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
       "count": 6
-    }
-  },
-  "src/plugins/fakes/code-host-rules.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-snapshot.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-trace.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/code-host-wake.ts": {
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/plugins/fakes/code-host.ts": {
@@ -4983,39 +4593,9 @@
       "count": 4
     }
   },
-  "src/plugins/fakes/deps.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/plugins/fakes/doctor-seam.ts": {
     "max-params": {
       "count": 1
-    }
-  },
-  "src/plugins/fakes/exposure.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/pr-hold-cli-child.test.support.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/publisher.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/repairs.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/plugins/fakes/reviewer.ts": {
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/plugins/fakes/tracker.ts": {
@@ -5032,20 +4612,7 @@
       "count": 2
     }
   },
-  "src/plugins/fakes/yield-world.test.support.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/plugins/health-read.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/plugins/health.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }
@@ -5053,11 +4620,6 @@
   "src/plugins/loader.ts": {
     "max-params": {
       "count": 2
-    }
-  },
-  "src/plugins/manage.ts": {
-    "max-lines-per-function": {
-      "count": 3
     }
   },
   "src/plugins/manifest.ts": {
@@ -5081,16 +4643,6 @@
       "count": 3
     }
   },
-  "src/plugins/real-seams.ts": {
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "src/plugins/registry.ts": {
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
   "src/plugins/reviewing-helpers.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 7
@@ -5103,9 +4655,6 @@
     }
   },
   "src/plugins/secret-place.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    },
     "max-params": {
       "count": 1
     }

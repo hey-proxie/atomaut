@@ -11,13 +11,17 @@ export const LOOPBACK_ONLY = "local serves on loopback only";
 const REFUSED: ServeResult = { status: 1, stdout: "", stderr: LOOPBACK_ONLY, refusal: LOOPBACK_ONLY };
 const FREE: PortState = Object.freeze({ kind: "free", proxy: null, funnel: false });
 
+const noAddresses = (): Pick<Exposure, "machineName" | "hosts" | "origins" | "terminal"> => ({
+  machineName: () => Promise.resolve(null),
+  hosts: () => [],
+  origins: () => [],
+  terminal: () => null,
+});
+
 /** The local exposure. */
 export function createExposure(): Exposure {
   return {
-    machineName: () => Promise.resolve(null),
-    hosts: () => [],
-    origins: () => [],
-    terminal: () => null,
+    ...noAddresses(),
     serve: () => REFUSED,
     unserve: () => REFUSED,
     portState: () => FREE,

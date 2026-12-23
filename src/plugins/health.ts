@@ -178,14 +178,17 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
   const installed = named && report.from === "block";
   const enabled = named && report.enabled;
   const checks = input.checks[plugin.name] ?? [];
-  const refusedKey = plugin.concern === "messaging" && enabled ? input.messagingFailure : null;
-  const failure = refusedKey ?? failureOf(plugin, input, checks);
-  const place = plugin.concern === "messaging" ? messagingPlaceOf(input.messaging) : PROJECT_MESSAGING;
-  const secrets = secretsOf(plugin, report, { platform: input.platform ?? process.platform, place });
-  const commandOnly = isInstalledByCommandOnly(plugin, secrets);
+  const failure = (plugin.concern === "messaging" && enabled ? input.messagingFailure : null) ?? failureOf(plugin, input, checks);
+  const { place, secrets, commandOnly } = installSetupOf(plugin, report, input);
   const state: HealthState = failure !== null ? "failed" : enabled ? "enabled" : named ? "disabled" : "not installed";
   return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed, enabled,
     checks, failure, controls: controlsOf(plugin, { installed, enabled, commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
+}
+
+function installSetupOf(plugin: CatalogPlugin, report: BlockReport, input: HealthInput): Readonly<{ place: MessagingPlace; secrets: readonly SecretCommand[]; commandOnly: boolean }> {
+  const place = plugin.concern === "messaging" ? messagingPlaceOf(input.messaging) : PROJECT_MESSAGING;
+  const secrets = secretsOf(plugin, report, { platform: input.platform ?? process.platform, place });
+  return { place, secrets, commandOnly: isInstalledByCommandOnly(plugin, secrets) };
 }
 
 /** Whether the page can leave the command of `setting` of `plugin` to the host: the install asks for it in its dialog, or the plugin does without it (`absent: "default"`). */
@@ -298,7 +301,7 @@ type SecretHost = Readonly<{ platform: string; place: MessagingPlace }>;
 
 function secretsOf(plugin: CatalogPlugin, report: BlockReport, host: SecretHost): readonly SecretCommand[] {
   return Object.entries(plugin.settings).filter(([, entry]) => isSecret(entry))
-    .map(([setting, entry]) => ({ setting, command: fillCommand(entry.setCommand!, report.provider === plugin.name ? heldValue(setting, report) : undefined), field: fieldOf(plugin, setting, report, host) }));
+    .map(([setting, entry]) => ({ setting, command: fillCommand(entry.setCommand!, report.provider === plugin.name ? heldValue(setting, report) : undefined), field: fieldOf({ plugin, setting, report, host }) }));
 }
 
 /**
@@ -314,12 +317,13 @@ export function fillCommand(template: string, value: unknown): string {
 
 /**
  * The write-only field of a secret, or null when the page does not take it.
- * @param plugin the plugin the secret belongs to
- * @param setting the name of the secret setting
- * @param report the block report the plugin's provider is read from
- * @param host the machine's platform and the place its messaging keys are read at
+ * @param options the secret and the machine it is read on
+ * @param options.plugin the plugin the secret belongs to
+ * @param options.setting the name of the secret setting
+ * @param options.report the block report the plugin's provider is read from
+ * @param options.host the machine's platform and the place its messaging keys are read at
  */
-function fieldOf(plugin: CatalogPlugin, setting: string, report: BlockReport, host: SecretHost): SecretField | null {
+function fieldOf({ plugin, setting, report, host }: Readonly<{ plugin: CatalogPlugin; setting: string; report: BlockReport; host: SecretHost }>): SecretField | null {
   const found = secretPlace(plugin, setting, report, host.platform);
   if (!isPlace(found)) return null;
   const place = found.kind === "path" ? `the file ${found.place}` : `the Keychain service ${found.place}`;

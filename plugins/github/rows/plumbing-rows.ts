@@ -18,14 +18,23 @@ const NO_LOG = /log not found/;
  */
 export function plumbingRowsOf(runners: RowsRunners, _helpers: () => RowsHelpers): PlumbingRows {
   const own = (run: RowsRun | undefined): RowsRun => run ?? runners.own;
-  const refuse = (): never => { throw new Error("this code host's rows were built with no runner of their own, so a runner with a policy cannot be made"); };
   return {
     releasePublishedAtOf: ({ repo, tag, run }) => releasePublishedAtOf({ repo, tag, run: own(run) }),
     gatingCiRunOf: ({ repo, run }) => gatingCiRunOf({ repo, run: own(run) }),
     ciRunLogOf: ({ repo, id, run }) => ciRunLogOf({ repo, id, run: own(run) }),
     restLabelNamesOf: ({ repo, number, run }) => restLabelNamesOf({ repo, number, run: own(run) }),
     graphqlPoolProbeArgs: () => GRAPHQL_POOL_PROBE,
-    answeringRunnerWith: (request?: RunnerRequest): AnsweringRun => (runners.withAnswer ?? refuse)(request ?? {}),
+    answeringRunnerWith: (request?: RunnerRequest): AnsweringRun => (runners.withAnswer ?? refuseRunnerWithPolicy)(request ?? {}),
+    ...reviewEvalRows(own),
+  };
+}
+
+function refuseRunnerWithPolicy(): never {
+  throw new Error("this code host's rows were built with no runner of their own, so a runner with a policy cannot be made");
+}
+
+function reviewEvalRows(own: (run: RowsRun | undefined) => RowsRun): Pick<PlumbingRows, "pullForReviewEvalOf" | "rowForReviewEvalOf"> {
+  return {
     pullForReviewEvalOf: ({ repo, number, run }) => pullForReviewEvalOf({ repo, number, run: own(run) }),
     rowForReviewEvalOf: ({ repo, number, run }) => rowForReviewEvalOf({ repo, number, run: own(run) }),
   };

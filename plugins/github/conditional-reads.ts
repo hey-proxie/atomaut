@@ -24,26 +24,34 @@ const isPath = (path: string | undefined): path is string => path !== undefined 
  */
 export function conditionalReads(gh: AsyncGh, counter?: Pick<CallCounter, "notModified">): AsyncGh {
   const kept = new Map<string, Kept>();
-  const keep = (key: string, value: Kept): void => {
-    kept.delete(key);
-    kept.set(key, value);
-    if (kept.size > KEPT) kept.delete(kept.keys().next().value as string);
-  };
-  return async (args) => {
-    const read = plainRead(args);
-    if (read === null) return gh(args);
-    const key = `${read.headers.join(" ")} ${read.path}`;
-    const before = kept.get(key);
-    const fetched = await fetchWithEtag(gh, read, before);
-    if ("notModified" in fetched) {
-      counter?.notModified();
-      return fetched.notModified;
-    }
-    const reply = parseReply(fetched.text);
-    if (reply === null) return gh(args);
-    if (reply.etag !== null) keep(key, { etag: reply.etag, body: reply.body });
-    return reply.body;
-  };
+  return (args) => readConditionally(args, { gh, kept, counter });
+}
+
+type ReadThrough = Readonly<{ gh: AsyncGh; kept: Map<string, Kept>; counter?: Pick<CallCounter, "notModified"> }>;
+
+async function readConditionally(args: Parameters<AsyncGh>[0], { gh, kept, counter }: ReadThrough): Promise<string> {
+  const read = plainRead(args);
+  if (read === null) return gh(args);
+  const key = `${read.headers.join(" ")} ${read.path}`;
+  const fetched = await fetchWithEtag(gh, read, kept.get(key));
+  if ("notModified" in fetched) {
+    counter?.notModified();
+    return fetched.notModified;
+  }
+  return keptBodyOf(fetched.text, kept, key) ?? gh(args);
+}
+
+function keptBodyOf(text: string, kept: Map<string, Kept>, key: string): string | null {
+  const reply = parseReply(text);
+  if (reply === null) return null;
+  if (reply.etag !== null) keep(kept, key, { etag: reply.etag, body: reply.body });
+  return reply.body;
+}
+
+function keep(kept: Map<string, Kept>, key: string, value: Kept): void {
+  kept.delete(key);
+  kept.set(key, value);
+  if (kept.size > KEPT) kept.delete(kept.keys().next().value as string);
 }
 
 /**

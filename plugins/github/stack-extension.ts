@@ -54,6 +54,10 @@ export function ensureStackExtension(run: ProgramRunner): StackExtension {
   if (listed.status !== 0) return { state: "failed", reason: `the extension list failed: ${firstLine(listed)}` };
   const present = stackExtensionIn(listed.stdout);
   if (present !== null) return { state: "present", version: present.version };
+  return installStackExtension(run);
+}
+
+function installStackExtension(run: ProgramRunner): StackExtension {
   const installed = run(["extension", "install", STACK_EXTENSION]);
   if (installed.status !== 0) return { state: "failed", reason: firstLine(installed) };
   const after = run(["extension", "list"]);

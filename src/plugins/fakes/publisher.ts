@@ -12,17 +12,21 @@ export function createFakePublisher(connectors: readonly string[] = ["^mcp__fake
   const briefs: { dir: string; prs: readonly PublishedPull[]; run: string }[] = [];
   const results: PublishResult[] = [];
   const publisher: Publisher = {
-    briefText(request) {
-      briefs.push(request);
-      return publishBriefText(request);
-    },
+    briefText: (request) => recordBrief(briefs, request),
     connectors: () => connectors,
     agent: () => agent,
-    result(outcomeText, dir) {
-      const result = publishResult(outcomeText, dir);
-      results.push(result);
-      return result;
-    },
+    result: (outcomeText, dir) => recordResult(results, outcomeText, dir),
   };
   return Object.assign(publisher, { briefs, results });
+}
+
+function recordBrief(briefs: { dir: string; prs: readonly PublishedPull[]; run: string }[], request: { dir: string; prs: readonly PublishedPull[]; run: string }): string {
+  briefs.push(request);
+  return publishBriefText(request);
+}
+
+function recordResult(results: PublishResult[], outcomeText: string, dir: string): PublishResult {
+  const result = publishResult(outcomeText, dir);
+  results.push(result);
+  return result;
 }

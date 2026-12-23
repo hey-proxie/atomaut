@@ -15,7 +15,7 @@ import { TicketSettingsRefusal } from "../ticket-mode/settings-refusal.ts";
 import { realPluginDeps } from "./active.ts";
 import { readsConcernContract, unreadMajorRefusal } from "./version.ts";
 import type { ImportModule } from "./loader.ts";
-import type { Catalog, CatalogPlugin, PluginModule, PluginSettings, StepResult } from "./manifest.ts";
+import type { Catalog, CatalogPlugin, PluginDeps, PluginModule, PluginSettings, StepResult } from "./manifest.ts";
 import { configLines, type Plan, type PlanContext, planConfig, planDisable, planEnable, planInstall, PluginCommandRefusal, planUninstall } from "./manage.ts";
 import { messagingStateOf } from "./messaging-state.ts";
 import { defaultCatalog } from "./registry.ts";
@@ -131,17 +131,18 @@ async function runCommand(command: string, call: Invocation, deps: PluginCliDeps
   const context = await planContextOf(deps);
   if (command === "list") deps.log(formatList(viewConcerns(context.providers, deps.catalog, context.messaging), deps.catalog));
   else if (command === "config") await configure(call, context, deps);
-  else await change(command, call, context, deps);
+  else await change({ command, call, context, deps });
 }
 
 /**
  * Plans a command that changes the host file, and writes it.
- * @param command the command that changes the host file
- * @param call the command as it was given
- * @param context what the plan functions read
- * @param deps the host file, catalog and output the command uses
+ * @param options what the change is made with
+ * @param options.command the command that changes the host file
+ * @param options.call the command as it was given
+ * @param options.context what the plan functions read
+ * @param options.deps the host file, catalog and output the command uses
  */
-async function change(command: string, call: Invocation, context: PlanContext, deps: PluginCliDeps): Promise<void> {
+async function change({ command, call, context, deps }: Readonly<{ command: string; call: Invocation; context: PlanContext; deps: PluginCliDeps }>): Promise<void> {
   const plans: Readonly<Record<string, () => Plan>> = {
     install: () => planInstall(call.name, { sets: call.sets, replace: call.replace }, context),
     enable: () => planEnable(call.name, context),
@@ -199,7 +200,7 @@ async function releaseAndSave({ plan, outgoing, changes }: PlanWrite, { confirme
   refuseUnconfirmed(preview.changes, confirmed);
   const released = releasePlugin(plan, outgoing);
   const save = () => saveEdit(options, file, changes, { base: preview.base, confirmed });
-  return { released, saved: await saveOrRestore(save, plan, outgoing, released) };
+  return { released, saved: await saveOrRestore({ save, plan, outgoing, released }) };
 }
 
 /** Refuses a file whose hash is `current` when the caller last read it as `seen`. */
@@ -231,23 +232,45 @@ export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettin
   if (!readsConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, plugin.contract));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
   const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
-  let machineName: string | null = null;
-  if (module.release !== undefined) {
-    try {
-      const implementation = module.create(settings, deps) as { machineName?: () => Promise<string | null> };
-      machineName = typeof implementation.machineName === "function" ? await implementation.machineName() : null;
-    } catch {
-      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // A plugin that cannot be built has no name to give, and its release says why it cannot run.
-    }
+  const machineName = module.release === undefined ? null : await nameOfBuilt(module, settings, deps);
+  return {
+    machineName,
+    restore: (released) => module.restore?.(settings, deps, released) ?? { ok: true, detail: "" },
+    release: releaseOf(module, settings, deps),
+  };
+}
+
+/**
+ * The name the built plugin answers to on this machine, or null when it has none or cannot be built.
+ * @param module the plugin's loaded module
+ * @param settings the settings the plugin's block holds
+ * @param deps the dependencies the plugin is built with
+ */
+async function nameOfBuilt(module: PluginModule, settings: PluginSettings, deps: PluginDeps): Promise<string | null> {
+  try {
+    const implementation = module.create(settings, deps) as { machineName?: () => Promise<string | null> };
+    return typeof implementation.machineName === "function" ? await implementation.machineName() : null;
+  } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the comment below gives the reason for the null
+    // A plugin that cannot be built has no name to give, and its release says why it cannot run.
+    return null;
   }
-  return { machineName, restore: (released) => module.restore?.(settings, deps, released) ?? { ok: true, detail: "" }, release: () => {
+}
+
+/**
+ * The release of a loaded plugin: what its `release` took off the machine, and a throw as a refusal's words.
+ * @param module the plugin's loaded module
+ * @param settings the settings the plugin's block holds
+ * @param deps the dependencies the plugin is built with
+ */
+function releaseOf(module: PluginModule, settings: PluginSettings, deps: PluginDeps): () => StepResult {
+  return () => {
     try {
       return module.release?.(settings, deps) ?? { ok: true, detail: "" };
     } catch (error) {
       return { ok: false, detail: error instanceof Error ? error.message : String(error) };
     }
-  } };
+  };
 }
 
 /**
@@ -297,12 +320,13 @@ function releasePlugin(plan: Plan, outgoing: Outgoing | null): StepResult | null
 
 /**
  * Saves the change; when the save fails AFTER a release (the file changed since the readers looked, or could not be written), the plugin is put back and the refusal says so, so the file and the machine agree.
- * @param save writes the change, and answers what it saved
- * @param plan the plan whose change was saved
- * @param outgoing the plugin the change leaves, or null when it leaves none
- * @param released what the release took off the machine, or null when nothing was released
+ * @param options what the save is made with
+ * @param options.save writes the change, and answers what it saved
+ * @param options.plan the plan whose change was saved
+ * @param options.outgoing the plugin the change leaves, or null when it leaves none
+ * @param options.released what the release took off the machine, or null when nothing was released
  */
-async function saveOrRestore(save: () => ReturnType<typeof saveEdit>, plan: Plan, outgoing: Outgoing | null, released: StepResult | null): ReturnType<typeof saveEdit> {
+async function saveOrRestore({ save, plan, outgoing, released }: Readonly<{ save: () => ReturnType<typeof saveEdit>; plan: Plan; outgoing: Outgoing | null; released: StepResult | null }>): ReturnType<typeof saveEdit> {
   try {
     return await save();
   } catch (error) {

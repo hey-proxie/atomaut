@@ -29,6 +29,34 @@ const answer = <T>(found: T | Error): T => {
   return found;
 };
 
+const headOfPull = (world: FakeRowsWorld, number: string | number): string => {
+  const pull = world.pulls.get(Number(number));
+  if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
+  return pull.headRefOid ?? `head-${pull.number}`;
+};
+
+const checkRunsOf = (ci: FakeCi, head: string): { checks: CiJob[]; total: number } => {
+  const found = ci.checks.get(head);
+  if (found === undefined) return { checks: [], total: 0 };
+  const { checks, total } = answer(found);
+  return { checks: [...checks], total: total ?? checks.length };
+};
+
+const jobsOf = (ci: FakeCi, runId: string | number): CiJob[] => {
+  const found = ci.jobs.get(String(runId));
+  if (found === undefined) throw new Error(`the API returned no job list for run ${runId}`);
+  return [...answer(found)];
+};
+
+const stateOf = ({ world, ci }: { world: FakeRowsWorld; ci: FakeCi }, repo: string, number: string | number): string => {
+  const key = `${repo}#${number}`;
+  const found = ci.rowStates.get(key);
+  if (found !== undefined) return String(answer(found)).toUpperCase();
+  const row = repo === world.repo ? world.rows.get(Number(number)) : world.foreignRows.get(key);
+  if (row === undefined) throw new Error(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issue)`);
+  return row.state;
+};
+
 /**
  * The reads of CI and of a row's state, over the world. An absent run, log or check list answers empty, and an absent job list or row throws, as GitHub's own "not found" does.
  * @param world the world whose CI facts and rows are read
@@ -36,32 +64,12 @@ const answer = <T>(found: T | Error): T => {
 export function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "headOfChange" | "checkRunsOfHead" | "workflowRunsOf" | "jobsOfRun" | "failedLogOfRun" | "stateOfRow"> {
   const { ci } = world;
   return {
-    headOfChange: (_repo, number) => {
-      const pull = world.pulls.get(Number(number));
-      if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
-      return pull.headRefOid ?? `head-${pull.number}`;
-    },
-    checkRunsOfHead: (_repo, head) => {
-      const found = ci.checks.get(head);
-      if (found === undefined) return { checks: [], total: 0 };
-      const { checks, total } = answer(found);
-      return { checks: [...checks], total: total ?? checks.length };
-    },
+    headOfChange: (_repo, number) => headOfPull(world, number),
+    checkRunsOfHead: (_repo, head) => checkRunsOf(ci, head),
     workflowRunsOf: (_repo, workflow, eventFilter) => [...answer(ci.runs.get(`${workflow}|${eventFilter}`) ?? [])],
-    jobsOfRun: (_repo, runId) => {
-      const found = ci.jobs.get(String(runId));
-      if (found === undefined) throw new Error(`the API returned no job list for run ${runId}`);
-      return [...answer(found)];
-    },
+    jobsOfRun: (_repo, runId) => jobsOf(ci, runId),
     failedLogOfRun: (_repo, runId) => answer(ci.logs.get(String(runId)) ?? ""),
-    stateOfRow: (repo, number) => {
-      const key = `${repo}#${number}`;
-      const found = ci.rowStates.get(key);
-      if (found !== undefined) return String(answer(found)).toUpperCase();
-      const row = repo === world.repo ? world.rows.get(Number(number)) : world.foreignRows.get(key);
-      if (row === undefined) throw new Error(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issue)`);
-      return row.state;
-    },
+    stateOfRow: (repo, number) => stateOf({ world, ci }, repo, number),
   };
 }
 

@@ -1,5 +1,5 @@
 import type { CodeHostWrapper, HostPlace, WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
-import type { CodeHostPolicy, PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { CodeHostPolicy, ExecResult, PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { GH_TIMEOUT_MS } from "./gh.ts";
 import { githubRepoOf } from "./stack-extension.ts";
 import { appsOfSettings, appRolesOf, createWrapper, identityOfRole, inputsOfSettings, mintScriptOf, MINTER, probeMint, probePermissions, wrapperRoles } from "./wrapper.ts";
@@ -97,21 +97,20 @@ function rowsOfWrapper(settings: PluginSettings, deps: PluginDeps, declared: { w
 function claimStatusChecks(settings: PluginSettings, deps: PluginDeps, script: (role: string) => string | undefined): PluginCheck[] {
   return deps.policy.claimIdentities.map((claim) => {
     const identity = identityOfRole(settings, claim.role);
-    return identity.mode === "github-apps" ? appStatusRow(deps, script(claim.role), claim, identity) : accountStatusRow(deps, claim);
+    return identity.mode === "github-apps" ? appStatusRow({ deps, script: script(claim.role), claim, app: identity }) : accountStatusRow(deps, claim);
   });
 }
 
 /**
  * The row for one identity the review claim uses, when its role is an App: the App's installation is READ with its JWT, which writes nothing and mints no token, and `statuses` must be the access the claim
  * needs. A failure names the App and the exact permission to grant, and says the organisation must accept the change on the installation, since an App's permission change takes effect only then.
- * @param deps the functions the checks run through
- * @param script the minter's script for the role, or undefined when the wrapper names none
- * @param claim the identity the review claim uses
- * @param claim.role the role's name
- * @param claim.access the access the claim needs, `read` or `write`
- * @param app the App the role is declared as
+ * @param input the arguments of the row
+ * @param input.deps the functions the checks run through
+ * @param input.script the minter's script for the role, or undefined when the wrapper names none
+ * @param input.claim the identity the review claim uses
+ * @param input.app the App the role is declared as
  */
-function appStatusRow(deps: PluginDeps, script: string | undefined, { role, access }: ClaimIdentity, app: Parameters<typeof probePermissions>[3]): PluginCheck {
+function appStatusRow({ deps, script, claim: { role, access }, app }: { deps: PluginDeps; script: string | undefined; claim: ClaimIdentity; app: Parameters<typeof probePermissions>[3] }): PluginCheck {
   const name = `commit statuses ${role}`;
   const said = script === undefined ? { failure: "the wrapper names no minter, so the installation cannot be read" } : probePermissions(deps, script, role, app);
   if ("failure" in said) {
@@ -139,14 +138,15 @@ function accountStatusRow(deps: PluginDeps, { role, access, env }: ClaimIdentity
   if (repo === null) return ok(name, `the ${role} role is a user account, and no clone of this host names a GitHub repository to read its access to`);
   const needs = access === "write" ? "push" : "pull";
   const result = deps.exec("gh", ["api", `repos/${repo}`, "--jq", ".permissions"], { timeoutMs: GH_TIMEOUT_MS, env });
-  if (result.status !== 0) {
-    const why = result.stderr.split("\n").find((line) => line.trim() !== "") ?? `exit ${result.status}`;
-    return failed(name, `the ${role} account's access to ${repo} could not be read: ${why}`, `check that the ${role} account (${env.GH_CONFIG_DIR ?? "this machine's gh account"}) is signed in, then run \`atomaut doctor\``);
-  }
-  const held = permissionsHeld(result.stdout);
-  if (held[needs] === true) return ok(name, `the ${role} account has ${needs} access to ${repo}, which a commit status needs (${access})`);
+  if (result.status !== 0) return unreadableAccountRow({ name, role, env, repo, result });
+  if (permissionsHeld(result.stdout)[needs] === true) return ok(name, `the ${role} account has ${needs} access to ${repo}, which a commit status needs (${access})`);
   return failed(name, `the ${role} account has no ${needs} access to ${repo}, which ${access === "write" ? "writing" : "listing"} a commit status needs`,
     `give the ${role} account (${env.GH_CONFIG_DIR ?? "this machine's gh account"}) ${needs} access to ${repo}, then run \`atomaut doctor\``);
+}
+
+function unreadableAccountRow({ name, role, env, repo, result }: { name: string; role: string; env: ClaimIdentity["env"]; repo: string; result: ExecResult }): PluginCheck {
+  const why = result.stderr.split("\n").find((line) => line.trim() !== "") ?? `exit ${result.status}`;
+  return failed(name, `the ${role} account's access to ${repo} could not be read: ${why}`, `check that the ${role} account (${env.GH_CONFIG_DIR ?? "this machine's gh account"}) is signed in, then run \`atomaut doctor\``);
 }
 
 /**

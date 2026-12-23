@@ -37,19 +37,20 @@ export function boardItemOf(issueNumber: number, read: ReadGh, tracker: Tracker)
 
 /** The item of issue `issueNumber` on the page of its `projectItems` that starts after `cursor`, read by `read` for the project of `tracker`, or the cursor of the page after it (`null` for the last). */
 function searchPage(issueNumber: number, cursor: string | null, { read, tracker }: { read: ReadGh; tracker: Tracker }): { item: any } | { cursor: string | null } {
-  const page = projectItemsPage(issueNumber, cursor, read, tracker.repo);
+  const page = projectItemsPage({ issueNumber, cursor, read, repo: tracker.repo });
   const item = page.nodes.find((n) => isBoardOf(tracker, n?.project));
   return item ? { item } : { cursor: page.hasNextPage ? page.endCursor : null };
 }
 
 /**
  * One page of the issue's `projectItems`. Throws, never guesses, on a failed call or an unexpected shape.
- * @param issueNumber the issue's number
- * @param cursor the cursor the page starts after, or null for the first page
- * @param read the gh reader
- * @param repo the tracker the issue lives in
+ * @param params the request
+ * @param params.issueNumber the issue's number
+ * @param params.cursor the cursor the page starts after, or null for the first page
+ * @param params.read the gh reader
+ * @param params.repo the tracker the issue lives in
  */
-function projectItemsPage(issueNumber: number, cursor: string | null, read: ReadGh, repo: string): { nodes: any[]; hasNextPage: boolean; endCursor: string | null; } {
+function projectItemsPage({ issueNumber, cursor, read, repo }: { issueNumber: number; cursor: string | null; read: ReadGh; repo: string; }): { nodes: any[]; hasNextPage: boolean; endCursor: string | null; } {
   const [owner, name] = repo.split("/");
   const after = cursor === null ? "" : `, after: "${cursor}"`;
   const query = `query { repository(owner: "${owner}", name: "${name}") { issue(number: ${issueNumber}) `
@@ -73,11 +74,7 @@ function readMembership(issueNumber: number, query: string, read: ReadGh): strin
 /** The page of `projectItems` that the response `raw` for issue `issueNumber` carries. Throws, never guesses, on a response that is not JSON or not the shape asked for. */
 function pageOfMembership(issueNumber: number, raw: string): { nodes: any[]; hasNextPage: boolean; endCursor: string | null; } {
   const parsed = parsedMembership(issueNumber, raw);
-  const items = (parsed as any)?.data?.repository?.issue?.projectItems;
-  if (!Array.isArray(items?.nodes)) {
-    throw new Error(`row-file: gh's Project-membership response for #${issueNumber} did not have the `
-      + `expected shape -- refusing to guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
-  }
+  const items = projectItemsOf(issueNumber, parsed);
   const endCursor = items.pageInfo?.endCursor ?? null;
   const hasNextPage = items.pageInfo?.hasNextPage === true;
   if (hasNextPage && endCursor === null) {
@@ -85,6 +82,15 @@ function pageOfMembership(issueNumber: number, raw: string): { nodes: any[]; has
       + "-- refusing to guess whether it is on the Project.");
   }
   return { nodes: items.nodes, hasNextPage, endCursor };
+}
+
+function projectItemsOf(issueNumber: number, parsed: unknown) {
+  const items = (parsed as any)?.data?.repository?.issue?.projectItems;
+  if (!Array.isArray(items?.nodes)) {
+    throw new Error(`row-file: gh's Project-membership response for #${issueNumber} did not have the `
+      + `expected shape -- refusing to guess. Got: ${JSON.stringify(parsed).slice(0, 300)}`);
+  }
+  return items;
 }
 
 /** `raw` as JSON; THROWS, refusing to guess, when the Project-membership response for issue `issueNumber` is not JSON. */

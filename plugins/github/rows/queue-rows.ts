@@ -24,6 +24,17 @@ export const QUEUE_QUERY = "query($o:String!,$r:String!){repository(owner:$o,nam
  */
 export function queueRowsOf({ own }: RowsRunners, helpers: () => RowsHelpers): QueueRows {
   return {
+    ...workflowAndCheckRowsOf(own),
+    originPullOfCommit: withOwnRun(originPullOfCommit, own),
+    openPullRowsOf: withOwnRun(openPullRowsOf, own),
+    pullQueueStatesOf: withOwnRun(pullQueueStatesOf, own),
+    checkRunBriefsOf: withOwnRun(checkRunBriefsOf, own),
+    apiBudgetOf: (request) => apiBudgetOf(helpers, request),
+  };
+}
+
+function workflowAndCheckRowsOf(own: RowsRun): Pick<QueueRows, "mainShaOf" | "checkRunTotalOf" | "dispatchWorkflow" | "checkoutWorkflowRunsOf" | "openMainPullRollupsOf" | "workflowRunsOnMain" | "trunkRunsOf" | "annotationsOfCheckRun"> {
+  return {
     mainShaOf: withOwnRun(mainShaOf, own),
     checkRunTotalOf: withOwnRun(checkRunTotalOf, own),
     dispatchWorkflow: withOwnRun(dispatchWorkflow, own),
@@ -32,11 +43,6 @@ export function queueRowsOf({ own }: RowsRunners, helpers: () => RowsHelpers): Q
     workflowRunsOnMain: withOwnRun(workflowRunsOnMain, own),
     trunkRunsOf: withOwnRun(trunkRunsOf, own),
     annotationsOfCheckRun: withOwnRun(annotationsOfCheckRun, own),
-    originPullOfCommit: withOwnRun(originPullOfCommit, own),
-    openPullRowsOf: withOwnRun(openPullRowsOf, own),
-    pullQueueStatesOf: withOwnRun(pullQueueStatesOf, own),
-    checkRunBriefsOf: withOwnRun(checkRunBriefsOf, own),
-    apiBudgetOf: (request) => apiBudgetOf(helpers, request),
   };
 }
 
@@ -79,7 +85,11 @@ export function pullQueueStatesOf({ repo, run }: { repo: string; run: RowsRun })
 export function openPullRowsOf({ repo, run }: { repo: string; run: RowsRun }): OpenPullRow[] | null {
   const pulls = JSON.parse(run(["api", `repos/${repo}/pulls?state=open&per_page=100`]));
   if (!Array.isArray(pulls)) return null;
-  return pulls.map((pull: any): OpenPullRow => ({
+  return pulls.map((pull) => openPullRowOf(pull));
+}
+
+function openPullRowOf(pull: any): OpenPullRow {
+  return {
     number: pull.number,
     headRefName: pull.head?.ref ?? "?",
     headRefOid: pull.head?.sha ?? "",
@@ -87,7 +97,7 @@ export function openPullRowsOf({ repo, run }: { repo: string; run: RowsRun }): O
     draft: pull.draft ?? null,
     labels: (pull.labels ?? []).map((label: any) => String(label?.name ?? "")),
     auto_merge: pull.auto_merge ?? null,
-  }));
+  };
 }
 
 export function originPullOfCommit({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): OriginPull | null {

@@ -35,11 +35,12 @@ export function seeded({ repo, now, readingRow }: DaysWorld, { comments = [], ar
     for (const { number } of prs) held.pulls.set(number, openPull({ number, armed: armed.includes(number), createdAt }));
     for (const done of merged) held.pulls.set(done.number, mergedPull(done, createdAt));
   });
-  const run = (args: string[]): string => {
-    if (args[0] === "fake-armed-query") return JSON.stringify(rows().armedNodeOf({ repo: args[1], number: Number(args[2]) }));
-    throw new Error(`no gh: ${args.join(" ").slice(0, 80)}`);
-  };
   const asked = (operation: string) => calls.filter((call) => call.op === operation).map((call) => call.request);
   const writes = () => calls.filter((call) => call.op === "postRowComment" || call.op === "editComment");
-  return { run, held: world, calls, asked, writes, comments: () => world.rows.get(readingRow)!.comments };
+  return { run: answerFakeGh, held: world, calls, asked, writes, comments: () => world.rows.get(readingRow)!.comments };
+}
+
+function answerFakeGh(args: string[]): string {
+  if (args[0] === "fake-armed-query") return JSON.stringify(rows().armedNodeOf({ repo: args[1], number: Number(args[2]) }));
+  throw new Error(`no gh: ${args.join(" ").slice(0, 80)}`);
 }
