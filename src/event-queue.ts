@@ -132,11 +132,14 @@ function noteEventLine({ text, lineNumber, queuePath, events }: { text: string; 
  * @param text one line of the queue, trimmed
  */
 export function parseEvent(text: string): QueueLine | null {
-  let value: any;
-  try { value = JSON.parse(text); } catch { return null; }
+  const value: any = jsonOrNull(text);
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   if (typeof value.deliveryId !== "string" || typeof value.event !== "string") return null;
   return value as QueueLine;
+}
+
+function jsonOrNull(text: string): unknown {
+  try { return JSON.parse(text); } catch { return null; }
 }
 
 /**
@@ -181,13 +184,16 @@ export function scopesOf(events: QueueLine[]): Scope[] {
   const scopes: Scope[] = [];
   for (const event of events) {
     const scope = scopeOf(event);
-    if (scope === null) continue;
-    const key = `${scope.repo}\n${scope.kind}\n${"number" in scope ? scope.number : scope.sha}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    scopes.push(scope);
+    if (scope !== null && addIfNew(seen, scope)) scopes.push(scope);
   }
   return scopes;
+}
+
+function addIfNew(seen: Set<string>, scope: Scope): boolean {
+  const key = `${scope.repo}\n${scope.kind}\n${"number" in scope ? scope.number : scope.sha}`;
+  if (seen.has(key)) return false;
+  seen.add(key);
+  return true;
 }
 
 /**

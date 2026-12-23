@@ -331,6 +331,17 @@ test("a standing red is kept in its own file, so the ledger's format is as it wa
   });
 });
 
+function writeStderrInto(reported: string[], run: () => void): void {
+  const stderr = redirectStderr(reported);
+  try { run(); } finally { process.stderr.write = stderr; }
+}
+
+function redirectStderr(reported: string[]): typeof process.stderr.write {
+  const stderr = process.stderr.write.bind(process.stderr);
+  process.stderr.write = ((line: string) => { reported.push(String(line)); return true; }) as typeof process.stderr.write;
+  return stderr;
+}
+
 test("the standing red is saved only when the ledger took the line, so a refused append is retried", () => {
   inScratch((dir) => {
     const stateDir = join(dir, "state");
@@ -340,13 +351,7 @@ test("the standing red is saved only when the ledger took the line, so a refused
     mkdirSync(logPath);
     writeFileSync(join(stateDir, `${FAILURE_LEDGER_FILE}-hand-read`), String(NOW));
     const reported: string[] = [];
-    const stderr = process.stderr.write.bind(process.stderr);
-    process.stderr.write = ((line: string) => { reported.push(String(line)); return true; }) as typeof process.stderr.write;
-    try {
-      recordTickFailures({ trunkRed: null, keyedTrunkReds: [keyedRed(LAB_REPO, EARLIER_PUSH_RUN, [LEG])], prs: [], stateDir, now: NOW, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", say: () => {} });
-    } finally {
-      process.stderr.write = stderr;
-    }
+    writeStderrInto(reported, () => recordTickFailures({ trunkRed: null, keyedTrunkReds: [keyedRed(LAB_REPO, EARLIER_PUSH_RUN, [LEG])], prs: [], stateDir, now: NOW, ownerOf: () => ({ source: "label" }), homeRepo: "a11ign/a11ign", say: () => {} }));
     assert.equal(existsSync(episodes), false, "nothing was recorded, so nothing is standing");
     assert.match(reported.join(""), /NOT RECORDED main-red/);
     rmSync(logPath, { recursive: true });

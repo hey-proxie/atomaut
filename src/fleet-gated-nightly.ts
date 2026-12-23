@@ -40,11 +40,20 @@ function main() {
 
   const result = performFiring();
   if (result.kind === "cannot-ask") {
-    process.stderr.write(`${result.message}\n`);
-    process.exit(EXIT.CANNOT_ASK);
+    reportCannotAsk(result.message);
     return;
   }
 
+  reportFiring(result);
+  process.exit(EXIT.OK);
+}
+
+function reportCannotAsk(message: string): void {
+  process.stderr.write(`${message}\n`);
+  process.exit(EXIT.CANNOT_ASK);
+}
+
+function reportFiring(result: Exclude<FiringResult, { kind: "cannot-ask" }>): void {
   process.stdout.write(`${result.comment}\n`);
   if (result.kind === "quiet") {
     process.stdout.write("QUIET -- no fleet-gated row open right now; nobody woken.\n");
@@ -54,7 +63,6 @@ function main() {
     if (result.wakeReport) process.stderr.write(`${result.wakeReport}\n`);
     process.stdout.write(`WOKE ${SESSION}\n`);
   }
-  process.exit(EXIT.OK);
 }
 
 /**
@@ -83,25 +91,36 @@ export function performFiring({ herdrRun = defaultHerdrRun, stateDir = REVIEWER_
         herdrRun?: (args: string[]) => string; stateDir?: string; allowance?: (label: string) => string | null;
         now?: () => string; sleep?: (ms: number) => void;
     } = {}): FiringResult {
-  let issues: { number: number; comments: unknown[]; }[];
+  const listed = listFleetGatedOrMessage();
+  if ("message" in listed) return { kind: "cannot-ask", message: listed.message };
+  return examineAndWake(listed.issues, now(), { herdrRun, allowance, sleep });
+}
+
+function listFleetGatedOrMessage(): { issues: { number: number; comments: unknown[]; }[] } | { message: string } {
   try {
-    issues = fleetGatedRows();
+    return { issues: fleetGatedRows() };
   } catch (error: any) {
-    return { kind: "cannot-ask", message: `CANNOT ASK: could not list fleet-gated rows `
+    return { message: `CANNOT ASK: could not list fleet-gated rows `
       + `(${error?.message ?? error}). Nothing was examined and nothing was posted.` };
   }
+}
 
-  const comment = examinedComment(issues, now());
+function examineAndWake(issues: { number: number; comments: unknown[]; }[], firedAtIso: string, seams: WakeSeams): FiringResult {
+  const comment = examinedComment(issues, firedAtIso);
+  const posted = postExaminedComment(comment);
+  if (posted !== null) return { kind: "cannot-ask", message: posted };
+  if (issues.length === 0) return { kind: "quiet", comment };
+  return wakeSeat(comment, issues, seams);
+}
+
+function postExaminedComment(comment: string): string | null {
   try {
     rows().commentOnIssue({ repo: REPO, issue: STANDING_ROW, body: comment, run: gh });
+    return null;
   } catch (error: any) {
-    return { kind: "cannot-ask", message: `CANNOT ASK: could not post the examined-count comment on `
-      + `#${STANDING_ROW} (${error?.message ?? error}).` };
+    return `CANNOT ASK: could not post the examined-count comment on `
+      + `#${STANDING_ROW} (${error?.message ?? error}).`;
   }
-
-  if (issues.length === 0) return { kind: "quiet", comment };
-
-  return wakeSeat(comment, issues, { herdrRun, allowance, sleep });
 }
 
 /**
