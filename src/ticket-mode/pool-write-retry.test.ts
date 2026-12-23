@@ -28,14 +28,27 @@ const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((
 type Attempt = (n: number) => string | void | Promise<string | void>;
 
 /**
+ * One transient error: the run is not ended by it, and the write is tried again after its wait and completes the ticket.
+ * @param blip the error the first completion write throws
+ */
+async function assertTransientRetried(blip: Error): Promise<void> {
+  const run = await doneRun((n) => { if (n === 1) throw blip; });
+  assert.equal(run.entry(KEY).outcome, undefined, `${blip.message}: not ended`);
+  await run.tick(writeWait(1));
+  assert.equal(run.entry(KEY).outcome?.kind, "done", blip.message);
+  assert.equal(run.tracker.ticketOf(KEY)?.status, "Done", blip.message);
+}
+
+/**
  * NBF-1's run, ended `done`, over a tracker whose completion is `attempt`. `clock.now` is the pool's time, moved by `tick`. The first tick after the outcome is written is the first try.
  *
  * @param attempt makes the completion write's try number n: it throws to fail the write, or returns a string the write answers with
- * @param outcome the outcome the worker wrote
- * @param tickets the ticket settings, merged over the default working state
- * @param tracker the fake tracker the run completes in
+ * @param options what the run is given, all optional
+ * @param options.outcome the outcome the worker wrote
+ * @param options.tickets the ticket settings, merged over the default working state
+ * @param options.tracker the fake tracker the run completes in
  */
-async function doneRun(attempt: Attempt, outcome: Record<string, unknown> = DONE, tickets: Record<string, unknown> = {}, tracker = createFakeTracker([fakeTicket(KEY)])) {
+async function doneRun(attempt: Attempt, { outcome = DONE, tickets = {}, tracker = createFakeTracker([fakeTicket(KEY)]) }: { outcome?: Record<string, unknown>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker> } = {}) {
   const calls: number[] = [];
   const source: TicketSource = { ...tracker, complete: async (key, comment) => {
     calls.push(calls.length + 1);
@@ -78,7 +91,7 @@ test("the first two completion writes fail on the network and the third succeeds
 
 test("a completion that moved the ticket and then failed on the network is not lost: the retry posts the worker's evidence as a comment, and completes nothing twice", async () => {
   const moved = createFakeTracker([fakeTicket(KEY)]);
-  const run = await doneRun(async (n) => { if (n === 1) { await moved.complete!(KEY, "moved, comment lost"); throw networkBlip(); } }, DONE, {}, moved);
+  const run = await doneRun(async (n) => { if (n === 1) { await moved.complete!(KEY, "moved, comment lost"); throw networkBlip(); } }, { tracker: moved });
   assert.equal(moved.ticketOf(KEY)?.status, "Done", "the move went through before the failure");
   await run.tick(writeWait(1));
   assert.equal(run.calls.length, 1, "complete is not called again for a ticket that is already finished");
@@ -88,13 +101,7 @@ test("a completion that moved the ticket and then failed on the network is not l
 
 test("each kind of transient error is tried again: fetch failed, ECONNRESET, ETIMEDOUT, a 5xx and a 429", async () => {
   const blips = [new TypeError("fetch failed"), networkBlip("ECONNRESET"), networkBlip("ETIMEDOUT"), answered(503, "Linear answered 503: upstream"), answered(429, "Linear answered 429: rate limited")];
-  for (const blip of blips) {
-    const run = await doneRun((n) => { if (n === 1) throw blip; });
-    assert.equal(run.entry(KEY).outcome, undefined, `${blip.message}: not ended`);
-    await run.tick(writeWait(1));
-    assert.equal(run.entry(KEY).outcome?.kind, "done", blip.message);
-    assert.equal(run.tracker.ticketOf(KEY)?.status, "Done", blip.message);
-  }
+  for (const blip of blips) await assertTransientRetried(blip);
 });
 
 test("the worker's outcome is never rewritten: the run log ends done, and each failed write is an event of its own", async () => {
@@ -138,14 +145,23 @@ test("a tracker that has no state to complete the ticket in ends Needs you under
   assert.equal((run.entry(KEY).outcome as { escalation?: string }).escalation, "access");
 });
 
+/**
+ * One tick of a transient failure's wait, before the hour: the run is still tried again and is not Needs you.
+ * @param run the run whose write waits
+ * @param started the pool's time when the failures began
+ */
+async function assertStillTriedWithin(run: Awaited<ReturnType<typeof doneRun>>, started: number): Promise<void> {
+  await run.tick(Math.min(writeWait(run.calls.length), HOUR - 1 - (run.clock.now - started)));
+  assert.equal(run.entry(KEY).outcome, undefined, `still tried again ${run.clock.now - started} ms in`);
+  assert.notEqual(runStatus(run.entry(KEY)), "needs-you");
+}
+
 test("a transient error that lasts more than an hour ends Needs you off the escalation list, with the tracker's words and the worker's reason; before the hour it is still tried again", async () => {
   const failure = networkBlip();
   const run = await doneRun(() => { throw failure; });
   const started = run.clock.now;
   while (run.clock.now - started < HOUR - 1 && run.entry(KEY).outcome === undefined) {
-    await run.tick(Math.min(writeWait(run.calls.length), HOUR - 1 - (run.clock.now - started)));
-    assert.equal(run.entry(KEY).outcome, undefined, `still tried again ${run.clock.now - started} ms in`);
-    assert.notEqual(runStatus(run.entry(KEY)), "needs-you");
+    await assertStillTriedWithin(run, started);
   }
   const tries = run.calls.length;
   assert.ok(tries > 4, "tried more than the first few times");
@@ -163,7 +179,7 @@ test("a transient error that lasts more than an hour ends Needs you off the esca
 
 test("a run waiting to try its write again is never marked stalled or prompted, however long its agent has been idle", async () => {
   const STALL_MINUTES = 5;
-  const run = await doneRun(() => { throw networkBlip(); }, DONE, { stallMinutes: STALL_MINUTES });
+  const run = await doneRun(() => { throw networkBlip(); }, { tickets: { stallMinutes: STALL_MINUTES } });
   for (let minute = 0; minute < 40; minute += 1) await run.tick(60_000);
   assert.equal(run.entry(KEY).outcome, undefined, "still waiting, within the hour");
   assert.equal(run.entry(KEY).working?.stalled, undefined);
