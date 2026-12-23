@@ -57,20 +57,43 @@ const needsReading = (note: WorkingNote): boolean => {
  * @param say told once of an item that cannot be read
  */
 export function pollWhenDue(polls: WaitPolls, name: string, note: WorkingNote, clock: () => number, seams: WaitSeams, say: SaidUnreadable = () => undefined): void {
-  const { waits } = note;
-  if (waits === undefined) return void polls.delete(name);
-  if (!needsReading(note)) return;
-  const poll = pollFor(polls, name, note);
-  const now = clock();
-  const pollNotDue = poll.running || (poll.startedAt !== null && now - poll.startedAt < POLL_EVERY_MS);
-  if (pollNotDue) return;
-  poll.running = true;
-  poll.startedAt = now;
+  const started = startedPoll({ polls, name, note, clock });
+  if (started === undefined) return;
+  const { poll, waits, now } = started;
   void readWaits(waits, poll.readings, seams).then((readings) => {
     poll.readings = new Map(readings.map((reading) => [waitKey(reading.wait), reading]));
     countUnreadable(poll, readings, say);
     poll.judged = { verdict: judgeWaits(readings), readAt: now, text: waitText(readings, clock()) };
   }).catch(() => undefined).finally(() => { poll.running = false; });
+}
+
+/** The poll a read is starting on, with the wait it reads and the time it starts at: marked as running from now. */
+type StartedPoll = Readonly<{ poll: WaitPoll; waits: readonly Wait[]; now: number }>;
+
+/**
+ * The poll of a due read, marked as running, or undefined when no read is due. A note with no waits drops the poll held for its run.
+ * @param args the polls the board holds, the run's herdr name, its working note and the clock
+ */
+function startedPoll(args: Readonly<{ polls: WaitPolls; name: string; note: WorkingNote; clock: () => number }>): StartedPoll | undefined {
+  const { polls, name, note, clock } = args;
+  const { waits } = note;
+  if (waits === undefined) return void polls.delete(name);
+  if (!needsReading(note)) return undefined;
+  const poll = pollFor(polls, name, note);
+  const now = clock();
+  if (pollNotDue(poll, now)) return undefined;
+  poll.running = true;
+  poll.startedAt = now;
+  return { poll, waits, now };
+}
+
+/**
+ * Whether a read of the poll is under way, or one began less than {@link POLL_EVERY_MS} before `now`.
+ * @param poll the poll held for the note
+ * @param now the time now, in ms
+ */
+function pollNotDue(poll: WaitPoll, now: number): boolean {
+  return poll.running || (poll.startedAt !== null && now - poll.startedAt < POLL_EVERY_MS);
 }
 
 /** Counts each item's unreadable reads in a row in `poll` from `readings`, and says once, through `say`, of an item that reaches {@link UNREADABLE_SAID_AFTER}. A read that is anything else starts the count again. */
