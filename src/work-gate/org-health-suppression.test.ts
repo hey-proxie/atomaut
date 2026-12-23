@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `org-health-suppression.ts` reads and writes only a directory it is given (a temp one per test) and reaches nothing else (a11ign/a11ign#4065, #4055 move 1b).
-//
-// WHAT THE TESTS SHOW, each with its positive control beside it: a `page` class is delivered on first sight and not again inside the window (the control: it IS delivered again once the window has passed,
-// and a different key is delivered at once); a `digest` class is never delivered by itself and is counted in the digest (the control: the same harness delivers it at the crossing); the crossing is
-// once, and again only after a fall; a quiet window is no digest; and EVERY class a detector can emit is declared (the control: the discovery finds the classes it is known to hold).
-// ONE HARNESS: `Tick` runs `quietOrgHealth` on a temp directory with a fake clock, so each negative differs from its positive by one fact.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +14,11 @@ const HOUR = 3_600_000;
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-/** @param cls @param {string} key @param {string} [session] */
+/**
+ * @param cls the org-health class of the order
+ * @param key the key the class is counted under
+ * @param session the session the order goes to, ceo by default
+ */
 const order = (cls: string, key: string, session: string = "ceo") => ({ session, cause: "org-health", subject: cls, discriminator: key, prompt: `ORG HEALTH: ${cls}`, causeKey: `${session}/org-health/${cls}@${key}` });
 const other = (session = "ceo") => ({ session, cause: "pr-green", subject: "x", discriminator: "1", prompt: "a green PR", causeKey: `${session}/pr-green/1` });
 
@@ -28,7 +28,7 @@ function harness() {
   dirs.push(dir);
   const said: string[] = [];
   const paths = suppressionPaths(dir);
-  const tick = (/** @type {any[]} */ orders: any[], /** @type {number} */ now: number) => quietOrgHealth(orders, { now, dir, log: (line) => said.push(line) });
+  const tick = (orders: any[], now: number) => quietOrgHealth(orders, { now, dir, log: (line) => said.push(line) });
   const logLines = () => (existsSync(paths.log) ? readFileSync(paths.log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   return { dir, said, paths, tick, logLines };
 }
@@ -101,8 +101,8 @@ test("the digest rides at most once per DIGEST_EVERY, and what is gathered meanw
 
 test("a digest class whose churn passes the bound is delivered ONCE at the crossing, and again only after it has fallen and crossed again", () => {
   const { tick } = harness();
-  const keys = (/** @type {number} */ n: number, /** @type {string} */ p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`);
-  const woke = (/** @type {string} */ key: string, /** @type {number} */ at: number) => tick([order("overdue", key)], at).length;
+  const keys = (n: number, p: string) => Array.from({ length: n }, (_, i) => `${p}${i}`);
+  const woke = (key: string, at: number) => tick([order("overdue", key)], at).length;
   for (const [i, k] of keys(CHURN_BOUND, "a").entries()) assert.equal(woke(k, T0 + i * 1000), 0, `key ${i + 1} of ${CHURN_BOUND}: at the bound, not past it`);
   assert.equal(woke("a-cross", T0 + 20_000), 1, "POSITIVE: the key that takes the class past the bound wakes");
   assert.equal(woke("a-after", T0 + 21_000), 0, "NEGATIVE: not again while it stays above");
@@ -170,8 +170,6 @@ test("the A11IGN_ORG_HEALTH_SUPPRESSION=off switch restores the old behaviour: t
   assert.equal(existsSync(paths.state), false);
   assert.deepEqual(quietOrgHealth(orders, { now: T0, dir, env: {} }), [], "CONTROL: without it the same call holds the order");
 });
-
-// ---- every class is declared
 
 /** The 18 classes the trace store showed `ceo` for 2026-10-01T08:40Z..10-08T08:40Z (`cause: org-health`, class = the causeKey text before its first `@`, `/` or `:`): the Open-check's own command. */
 const OBSERVED_CLASSES = ["overdue", "runner-behind-newest-release", "order-deferred-too-long", "stale-wait", "idle-with-open-rows", "row-without-exactly-one-state", "stale-wait-order", "api-pool-low",

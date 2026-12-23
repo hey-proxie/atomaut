@@ -12,6 +12,7 @@ import { MAX_ROW_ORDERS_PER_TICK, REFUSAL_REASON_CHARS, REVIEWER_REGISTRY_FILE, 
  * Why a `gh` call threw, in one line: `gh`'s own first line of stderr when it was captured (`err.stderr`, or the lines after the first of
  * a batched call's message), else the error's first line. An `execFileSync` failure's first line is `Command failed: gh <args>`, which
  * the verb already says and which a long `--search` fills the cut with, so that line is the last choice and not the first.
+ * @param err the thrown value of the failed `gh` call
  */
 const reasonOf = (err: unknown): string => {
   const failure = err as { stderr?: unknown; message?: unknown } | null;
@@ -52,7 +53,14 @@ let closedRowsRefusal: string | null = null;
  *
  * THE REASON IS KEPT BESIDE THE `null`, NOT IN IT (a11ign/agent-org#483): the return stays `null` so no caller changes, and
  * `closedRowsRefusal` says which call failed and its first line, for `closedAnswerRows` to print when the answer is used.
+ * A repository with no `answer:` label prints zero bytes from `gh label list`, so empty output is an empty answer, while text that does not parse is a refusal.
+ * A limit the by-label reads already met (#5050) is not answered by asking the label list. An ended session's label is not asked for, since the label list
+ * never shrinks and each label costs GraphQL points on every tick (agent-org#1636). The closed rows are kept for `KEPT_ANSWERS_MAX_AGE_MS` while the labels
+ * asked for stay the same, and a refusal is never kept.
  *
+ * @param run how `gh` is run, `defaultRun` by default
+ * @param goneTest the ended-session test from the live gate (`endedAnswerSessionTest`), `null` to ask for every label; a test passes `null`, because its `run` stands for `gh` alone and must not read herdr
+ * @param conditional the conditional-read memo the closed rows are kept in, made for `gh` only
  * @returns `null` when refused, never `[]` -- "could not ask" is not "nobody owes anything"
  */
 export function readClosedAnswerRows(run: (args: string[]) => string = defaultRun, goneTest: (() => ((session: string) => boolean) | null) | null = null,
@@ -60,22 +68,12 @@ export function readClosedAnswerRows(run: (args: string[]) => string = defaultRu
   closedRowsRefusal = null;
   let asking = "";
   try {
-    // `gh label list --json` prints ZERO BYTES, not `[]`, when nothing matches (#472): a repository with no `answer:`
-    // label -- agent-org, since it became a declared tracker -- is "nobody owes anything", not a refusal. Only the
-    // EMPTY stdout is read so; text that does not parse, a non-array and a thrown `gh` stay `null` below.
-    // #5050: under the tick's refusal memory too -- a limit the by-label reads met is not answered by asking the label list.
     const names = readUnlessRefused({ what: "the answer: label names", run, read: () => { asking = "label list"; return codeHostRows().labelNamesWithPrefix({ prefix: ANSWER_PREFIX, run }); } });
     if (names === null) return refusedClosedRows(asking, "answered something that is not a list");
     if (names.length === 0) return [];
-    // agent-org#1636: ONE ALIAS PER LABEL IS ONE GRAPHQL POINT PER LABEL PER KIND, and the label list never shrinks (34 in the home repository, 27 of them an ended session's:
-    // measured 2026-10-17, 34 points for the issues read and 34 for the pull requests', every tick). An ended session's label is taken off every row it came back on
-    // (`withoutEndedAnswerSessions`), so a row carrying only such labels was read for nothing: they are not asked for. `goneTest` is `endedAnswerSessionTest`, handed by the live
-    // gate (a test's `run` stands for `gh` alone and must not read herdr), and `null` -- also what a herdr or a ledger that will not say gives -- asks for all.
     const isGone = goneTest === null ? null : goneTest();
     const asked = isGone === null ? names : names.filter((name) => !isGone(name.slice(ANSWER_PREFIX.length)));
     if (asked.length === 0) return [];
-    // Named for what they ARE, not for the `api graphql` they travel as: the line a refusal leaves says which of the three reads failed.
-    // agent-org#1636: kept for `KEPT_ANSWERS_MAX_AGE_MS` while the labels asked for are the same (`keptClosedAnswers`); a refusal is `null` there and is never kept.
     const merged = keptClosedAnswers(asked.join(","), () => {
       asking = "issue list";
       const closedIssues = closedRowsCarrying(asked, { kind: "issues", run });
@@ -99,6 +97,10 @@ export function readClosedAnswerRows(run: (args: string[]) => string = defaultRu
  * states:CLOSED) ... }`, a connection, where `issue list --search 'label:"answer:x","answer:y"'` was a SEARCH. A search's `label:a,b` is OR and a connection's `labels:[a,b]` is AND,
  * hence one alias per label and a row carrying two of them read twice and kept once.
  *
+ * @param names the answer labels to look for, one alias each
+ * @param options what to read and how `gh` is run
+ * @param options.kind `issues` for closed issues, `pullRequests` for closed and merged pull requests
+ * @param options.run how `gh` is run
  * @returns the rows in the shape `gh` gave (`labels` an array); `null` when the answer is not whole (`errors` beside `data` is refused too, as for the reads beside it); a throw
  * is the caller's `catch`, which names the refused call
  */
@@ -106,7 +108,11 @@ function closedRowsCarrying(names: string[], { kind, run }: { kind: "issues" | "
   return codeHostRows().closedRowsCarryingLabels({ names, kind, run });
 }
 
-/** Records the reason and answers the `null` the read returns. */
+/**
+ * Records the reason and answers the `null` the read returns.
+ * @param verb the read that was refused, such as `issue list`
+ * @param reason the first line of what refused it
+ */
 function refusedClosedRows(verb: string, reason: string): null {
   closedRowsRefusal = `${verb}: ${reason}`;
   return null;
@@ -143,6 +149,11 @@ export function closedAnswerRows(rows: any[] | null): any[] {
  * The herdr call is made only when a closed row carries an `answer:` label at all, so a quiet tracker pays nothing.
  *
  * Only the ENDED session's label is taken off the row COPY; another session's `answer:` on the same row still orders.
+ * @param rows the closed rows, with their labels
+ * @param options the herdr listing, the ended-session reader and where a note is written
+ * @param options.agents the labels herdr lists, `null` when it will not say
+ * @param options.ended the sessions the ledgers say ended, with the time each ended
+ * @param options.say where a note is written
  */
 export function withoutEndedAnswerSessions(rows: any[], { agents = liveWorkspaceLabels, ended = endedSessionLabels,
   say = (line) => process.stderr.write(line) }: { agents?: () => string[] | null; ended?: () => Map<string, number>; say?: (line: string) => void; } = {}): any[] {
@@ -155,12 +166,18 @@ export function withoutEndedAnswerSessions(rows: any[], { agents = liveWorkspace
 /**
  * `endedSessionTest` said nowhere: the read of the rows asks only for the labels of sessions this does not name. `listing` is a herdr listing the caller already holds (the gate reads
  * herdr ONCE per tick, so the follow-ups hand theirs and this does not read it again, nor from another moment); without one it reads the live herdr. `null` is a listing that failed.
+ * @param listing herdr's listing of the live sessions, read here when omitted, `null` when it failed
+ * @param ended the sessions the ledgers say ended, with the time each ended
  */
 export const endedAnswerSessionTest = (listing?: { label: string; }[] | null, ended: () => Map<string, number> = endedSessionLabels) =>
   endedSessionTest({ agents: listing === undefined ? liveWorkspaceLabels : () => (listing === null ? null : listing.map((a) => a.label)), ended }, () => {});
 
 /**
  * Has this session ENDED (see above)? `null` when herdr or the ledgers will not say, which classifies NOTHING as gone and says so through `say`.
+ * @param options the herdr listing and the ended-session reader
+ * @param options.agents the labels herdr lists, `null` when it will not say
+ * @param options.ended the sessions the ledgers say ended, with the time each ended
+ * @param say where a note is written
  */
 function endedSessionTest({ agents, ended }: { agents: () => string[] | null; ended: () => Map<string, number>; }, say: (line: string) => void): ((session: string) => boolean) | null {
   const live = agents();
@@ -181,6 +198,9 @@ function endedSessionTest({ agents, ended }: { agents: () => string[] | null; en
 
 /**
  * `row` without its `answer:<session>` labels for sessions `isGone` names, saying each one -- as GONE, never as busy.
+ * @param row the closed row, with its labels
+ * @param isGone whether a session has ended
+ * @param say where each dropped label is said
  */
 function dropGoneLabels(row: any, isGone: (session: string) => boolean, say: (line: string) => void) {
   const goneLabels = labelsOf(row).filter((n) => n.startsWith(ANSWER_PREFIX) && isGone(n.slice(ANSWER_PREFIX.length)));
@@ -211,6 +231,9 @@ export function liveWorkspaceLabels(): string[] | null {
  * closed; `reviewer-endings`) and two registries name what STARTED and has not ended: an entry stamped at or after the
  * ending is a later instance under the same name, and the label is not ended. THROWS on a file that exists and cannot be
  * read, so the caller drops nothing on a reading it could not make.
+ * @param options the state directory and the file reader
+ * @param options.dir the directory the ledgers and registries are in, the reviewer state directory by default
+ * @param options.read the file reader, `readFileSync` by default
  */
 export function endedSessionLabels({ dir = REVIEWER_STATE_DIR, read = readFileSync }: { dir?: string; read?: typeof readFileSync; } = {}): Map<string, number> {
   const ended: Map<string, number> = new Map();
@@ -230,7 +253,11 @@ export function endedSessionLabels({ dir = REVIEWER_STATE_DIR, read = readFileSy
   return ended;
 }
 
-/** @returns `""` for a file that is not there; THROWS otherwise */
+/**
+ * @param path the file to read
+ * @param read the file reader
+ * @returns `""` for a file that is not there; THROWS otherwise
+ */
 function evidenceText(path: string, read: typeof readFileSync): string {
   try {
     return String(read(path, "utf8"));
@@ -240,7 +267,11 @@ function evidenceText(path: string, read: typeof readFileSync): string {
   }
 }
 
-/** @returns an unparseable line is skipped: it cannot establish an ending */
+/**
+ * @param path the file whose lines are read
+ * @param read the file reader
+ * @returns an unparseable line is skipped: it cannot establish an ending
+ */
 function evidenceLines(path: string, read: typeof readFileSync): any[] {
   return evidenceText(path, read).split("\n").filter((line) => line.trim() !== "").flatMap((line) => {
     try {
@@ -251,7 +282,10 @@ function evidenceLines(path: string, read: typeof readFileSync): any[] {
   });
 }
 
-/** The rows that owe someone an answer. */
+/**
+ * The rows that owe someone an answer.
+ * @param rows the rows and pull requests to filter, `null` for none
+ */
 export function withAnswerLabel(rows: any[]) {
   return (rows ?? []).filter((r) => labelsOf(r).some((n: string) => n.startsWith(ANSWER_PREFIX)));
 }
@@ -262,6 +296,10 @@ export function withAnswerLabel(rows: any[]) {
  * which is why a label on #2376 woke nobody), and the closed rows still owing (#2202). Kept as one named
  * function so a fourth place is one line here, and a test can call it rather than read `main`'s text. `closedRows`
  * is every subject that is no longer open: closed ISSUES (#2202) and merged or closed pull requests (#2641).
+ * @param options the open rows, the open pull requests and the closed rows
+ * @param options.openRows the open rows, as this tick read them
+ * @param options.openPrs the open pull requests, as this tick read them
+ * @param options.closedRows the closed rows and pull requests still owing an answer
  */
 export function rowsOwingAnswers({ openRows, openPrs, closedRows }: { openRows: any[]; openPrs: any[]; closedRows: any[]; }) {
   return [...withAnswerLabel(openRows), ...withAnswerLabel(openPrs), ...closedRows];
@@ -281,6 +319,9 @@ export function rowsOwingAnswers({ openRows, openPrs, closedRows }: { openRows: 
  * a row, a date nor a person -- was then correctly re-answered FOUR TIMES IN NINE HOURS (23:43, 01:44, 05:45, 08:21), each a full turn
  * reaching the identical conclusion, because nothing could record that the question had been answered.
  * On 2026-09-20 eleven rows carried the `blocked` label with the queue empty behind them, one (#1731) about code fixed the day before.
+ * @param rows the open rows
+ * @param readyRows the rows that are claimable now
+ * @param today an ISO `YYYY-MM-DD`
  */
 export function blockedReferentOrders(rows: any[], readyRows: any[], today: string = todayIso()) {
   if (readyRows.length > 0) return [];
@@ -332,23 +373,16 @@ export function blockedReferentOrders(rows: any[], readyRows: any[], today: stri
  * on a hosted-runner behaviour, not a row or a date). What is refused is a `blocked` that says nothing
  * at all, because a claim nobody can evaluate is one only a human re-reading the row can ever lift --
  * which is exactly how these eleven got to be a day stale with the queue empty behind them.
+ *
+ * A `needs:chairman` label names a person, so the row is a referent and is left out: clearing it is a chairman's act, which no comment can do.
+ * Without that exclusion the cause fired again and again on such a row, since nothing in the org could clear the wait.
+ *
+ * @param rows the rows to read
+ * @param today an ISO `YYYY-MM-DD`
  */
 export function blockedWithoutReferent(rows: any[], today: string = todayIso()) {
   return (rows ?? []).filter((row) => labelsOf(row).includes(BLOCKED_LABEL)
     && waitingOn(row, today) === null
-    // `needs:chairman` IS A REFERENT, AND OMITTING IT MADE THIS CAUSE LOOP.
-    //
-    // It names a person, it is machine-readable, `chairman-blocked` already routes it, and removing it
-    // is the act of clearing -- every property `blockedBy` and `Not-before:` have. It existed before
-    // this cause did, and the prompt's three options were therefore the wrong three.
-    //
-    // MEASURED 2026-09-20 on #72 ("configure npm trusted publishing, then revoke the token"), which
-    // waits on an npm org-owner logging into npmjs.com -- a chairman action. `product-manager` read the
-    // three options, correctly found that neither `--add-blocked-by` nor `Not-before:` fits, took the
-    // third (name in one line what would clear it) and wrote a complete, accurate comment. The row then
-    // still carried `blocked` and still named nothing checkable, SO THE CAUSE FIRED AGAIN -- and would
-    // have forever. It cost one turn rather than one every two hours only because `product-manager`
-    // recognised its own prior comment and declined to re-post.
     && !labelsOf(row).includes(CHAIRMAN_LABEL));
 }
 
@@ -432,6 +466,9 @@ function isPullRequest(row: any) {
 
 /**
  * PURE. Who owes an answer on which rows -- `{ session: rows }`, oldest row first within each session.
+ * A bare `answer:` label names no session, so it is skipped: an empty name would reach `wake` as an order with nowhere to go.
+ *
+ * @param rows the rows and pull requests, read for their `answer:` labels
  */
 export function answersOwed(rows: any[]): Map<string, any[]> {
   const owed: Map<string, any[]> = new Map();
@@ -439,8 +476,6 @@ export function answersOwed(rows: any[]): Map<string, any[]> {
     labelsOf(row).forEach((name) => {
       if (!name.startsWith(ANSWER_PREFIX)) return;
       const session = name.slice(ANSWER_PREFIX.length).trim();
-      // AN EMPTY SESSION NAME IS NOT A SESSION. A bare `answer:` would otherwise wake a session called
-      // "", which herdr reports as unknown and `wake` then counts as an order with nowhere to go.
       if (!session) return;
       owed.set(session, [...(owed.get(session) ?? []), row]);
     });
@@ -482,7 +517,11 @@ export function answerGivenOrders(openRows: any[], run: (args: string[]) => stri
   return readWithFirstWaveTogether((read) => answerGivenOrdersFromTimelines(askable, read, nowMs), run, batch);
 }
 
-/** @param rows touched, claimed and live */
+/**
+ * @param rows touched, claimed and live
+ * @param run how `gh` is run, for the row timelines
+ * @param nowMs the gate's clock, in milliseconds
+ */
 function answerGivenOrdersFromTimelines(rows: any[], run: (args: string[]) => string, nowMs: number) {
   const orders = [];
   for (const row of rows) {
@@ -503,6 +542,8 @@ function answerGivenOrdersFromTimelines(rows: any[], run: (args: string[]) => st
  * `null` ON A REFUSED READ, NEVER `[]`: an empty timeline would read every outstanding `answer:` label on
  * it as bare, which is the false-positive direction a refused read must not produce (`readCommitShas`'s
  * own rule, applied here).
+ * @param number the row's or pull request's number
+ * @param run how `gh` is run, `defaultRun` by default
  */
 export function readRowTimeline(number: number, run: (args: string[]) => string = defaultRun): { event: string; label?: { name: string; }; actor?: string; id?: number; created_at: string; }[] | null {
   try {
@@ -514,6 +555,9 @@ export function readRowTimeline(number: number, run: (args: string[]) => string 
 
 /**
  * One order: tell `claimant` that `answered`'s question on `row` was answered, with where the answer is.
+ * @param row the row or pull request the question was on
+ * @param claimant the session that claimed the row and is told
+ * @param given the answer's author, the removal and the answering comment, from `answersGiven`
  */
 function answerGivenOrder(row: any, claimant: string, given: ReturnType<typeof answersGiven>[number]) {
   const { answered, removedAt, removedBy, commentId } = given;
@@ -564,6 +608,9 @@ export function bareAnswerLabelOrders(rowsOwingAnswers: any[], run: (args: strin
 /**
  * Every unexplained `answer:` label on ONE row/PR, turned into orders. PAID ONLY BY A ROW THAT ALREADY
  * CARRIES THE LABEL AT ALL: the timeline read happens after both cheap checks below have already refused.
+ * @param row the row or pull request carrying the labels
+ * @param run how `gh` is run, for the row's timeline
+ * @param nowMs the gate's clock, in milliseconds
  */
 function bareAnswerLabelOrdersForRow(row: any, run: (args: string[]) => string, nowMs: number) {
   const holder = sessionOf(row);

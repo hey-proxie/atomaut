@@ -4,57 +4,20 @@ import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { MAX_ROW_ORDERS_PER_TICK, digestOf, labelsOf, sessionOf } from "../vocabulary.ts";
 
 /**
- * THE MARKERS A ROW USES TO SAY "THIS CHANGED UNDER YOU" -- #2110.
- *
- * DECLARED AND PARSED, NEVER INFERRED FROM PROSE, and that is the whole design rather than a nicety. A
- * cause that fired on ANY comment on a claimed row would wake the holder for their own claim record,
- * their own build report and every clarifying reply -- comment-noise arriving one door along from the
- * gap it was meant to close. So this reads the same shape the `Acceptance:`/`Closes:`/`Not-before:`
- * family already established: a literal a writer has to choose on purpose.
- *
- * TWO SPELLINGS BECAUSE THE TWO WRITERS ARE DIFFERENT. A ruling lands as a COMMENT (`## CONSTRAINT` is
- * the heading `product-manager` used on #2099 at 10:22:34Z, before this cause existed to read it); a
- * constraint the row is filed or amended with lands in the BODY, where `row-file`'s own sections live and
- * where a comment would be the wrong place. Both are append-only from a reader's point of view.
+ * A ruling lands as a comment under this heading, so a comment counts only when it carries it. A cause that fired on any comment on a claimed row would wake the holder for their own claim record and build report.
  */
 export const CONSTRAINT_COMMENT_MARKER = "## CONSTRAINT";
 
+/**
+ * A constraint filed or amended with the row lands in its body, where a comment would be the wrong place.
+ */
 export const CONSTRAINT_BODY_PREFIX = "Constraint:";
 
 /**
- * A ROW MOVED UNDER THE SESSION HOLDING IT, AND NOTHING IN THIS ORG SAID SO -- #2110.
- *
- * MEASURED TWICE IN ONE MORNING, 2026-09-23. #2099 was claimed by `worker-capture` at 09:54:06Z and built
- * by 10:16:50Z; at 10:22:34Z `product-manager` recorded `ceo`'s ruling on it -- *"this row may NOT be
- * implemented by granting a token"* -- 28 minutes after the claim and 6 minutes after the work was
- * finished. It happened to be complied with, and nothing in this org CAUSED that: the gate emitted no
- * cause for `worker-capture` at all, because a claimed row is outside every population it walks.
- * `ready-row-unclaimed` had stopped matching at 09:54 and `blocker-cleared` is the only cause whose
- * subject is a row somebody already holds. The same hour, `orchestrator` was holding #1918 while it
- * acquired an open `blockedBy` on #2100 -- the same defect wearing the other marker.
- *
- * NOT A MESSAGING ROW, AND THAT WAS RULED RATHER THAN ASSUMED. The tempting fix is to make `SendMessage`
- * addresses discoverable; `ceo` steered away from it on 2026-09-23 because the ruling landed precisely
- * BECAUSE it was put on the row. This repo's own rule names the remedy in so many words: if you think you
- * need a cron, the gate is missing a question. This is that question, and it needs no address book at all
- * -- the row's own `session:` label names who owes the answer.
- *
- * ONE ORDER PER ROW, KEYED ON WHAT IS CURRENTLY THERE. The key names EVERY marker the row carries rather
- * than a count or a clock, which is `fleetBatchOrders`'s and `blocker-cleared`'s shape and buys the two
- * properties done-when 3 asks for: a second constraint changes the set, so it is a second question that
- * reaches the holder; an unchanged row mints the identical key on every subsequent tick and the ledger
- * drops it. It is deliberately not "the newest marker" -- the three kinds share no clock (a body line has
- * no timestamp at all), so "newest" would have to be invented, and a constraint REPLACED by a different
- * one would key the same under it and never be told.
- *
- * THE POSITIVE CONTROL LIVES IN `work-gate.test.ts`: an ordinary comment on a claimed row -- a claim
- * record, a build report -- must emit NOTHING. Without it this is a comment-noise generator and the tests
- * that assert silence would all pass against a function that returns `[]`.
+ * The orders for each claimed row that carries an amendment, up to the per-tick limit.
  *
  * @param rows every open row (`readOpenRows`)
- *
- *        `readClaimedRowComments`'s answer. `[]` is "not asked or refused", which evaluates the body and
- *        edge markers and not the comment one -- a degradation that can go quiet, never one that invents.
+ * @param claimedComments `readClaimedRowComments`'s answer. `[]` is "not asked or refused", which reads the body and edge markers and not the comment one: a degradation that can go quiet, never one that invents.
  */
 export function claimedRowAmendedOrders(rows: any[], claimedComments: { number?: number; comments?: { body?: string; id?: string; }[]; }[] = []): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -76,21 +39,7 @@ export function claimedRowAmendedOrders(rows: any[], claimedComments: { number?:
 /**
  * Pure: the amendments a CLAIMED row is currently carrying, in a form a causeKey can name.
  *
- * THREE MARKERS, AND EACH ONE ANSWERS "AFTER THE CLAIM" DIFFERENTLY. This is stated here rather than
- * discovered by the next reader, because one of the three cannot answer it at all:
- *
- *   `comment`    ANSWERED EXACTLY -- its position after the newest claim record, see above.
- *   `blocked-by` ANSWERED BY A RULE ELSEWHERE. `blocked-by-edge-rule.ts` (#1886, closed 2026-09-22)
- *                REFUSES a claim on a row carrying an open `blockedBy`, so an open edge on a row that IS
- *                claimed can only have arrived after the claim. That is exactly #1918: claimed while
- *                clean, blocked by #2100 afterwards, where no claim-time rule can ever reach it.
- *   `body`       NOT ANSWERED, AND SAYING SO IS THE POINT. Nothing in `gh issue list --json` dates a body
- *                line, and dating one would cost a timeline call PER ROW -- the one thing this read may
- *                not become. So a row FILED with a `Constraint:` line and then claimed emits this cause
- *                once, on the first tick after the claim. That is one order telling a holder to read a
- *                constraint on a row they hold, which is not the failure this cause is about; it is
- *                keyed like the others, so it is once and never again.
- *
+ * Only the comment marker is dated against the claim, and an open `blockedBy` edge on a claimed row must have arrived after it, since the claim refuses one. A body line is not dated at all, because dating it would cost a timeline call per row, so a constraint filed before the claim fires once after it.
  *
  * @param row the row whose body and open `blockedBy` edges are read for amendments
  * @param comments this row's comments, oldest first
@@ -114,8 +63,9 @@ export function amendmentsOn(row: any, comments: { body?: string; id?: string; }
 /**
  * Pure: the row's STILL-OPEN `blockedBy` numbers, sorted, or `[]`.
  *
- * SORTED for `declaredBlockers`'s reason one function up: GitHub returns the nodes in its own order and an
- * unsorted key would mint a different question for the same set of blockers.
+ * The numbers are sorted because GitHub returns them in its own order, and an unsorted key would mint a different question for the same blockers.
+ *
+ * @param row the row whose `blockedBy` nodes are read
  */
 export function openBlockers(row: any): number[] {
   return (row?.blockedBy?.nodes ?? [])
@@ -127,9 +77,9 @@ export function openBlockers(row: any): number[] {
 /**
  * Pure: the row body's `Constraint:` lines, whole, in the order they appear.
  *
- * THE WHOLE LINE IS THE MARKER because the whole line is what changes. Keying on the mere PRESENCE of a
- * `Constraint:` line would make a row whose constraint was REPLACED look unchanged, and the replacement
- * is precisely the amendment a holder must be told about.
+ * The whole line is the marker, because a replaced constraint must read as a change; keying on the mere presence of a line would hide it.
+ *
+ * @param body the row body
  */
 function constraintLines(body: string): string[] {
   return [...(body ?? "").matchAll(new RegExp(`^${CONSTRAINT_BODY_PREFIX}\\s*(?:.*\\S)`, "gm"))]
@@ -139,16 +89,7 @@ function constraintLines(body: string): string[] {
 /**
  * Pure: the `## CONSTRAINT` comments a row gained AFTER its newest claim record, oldest first.
  *
- * THE CLAIM RECORD IS THE CLOCK, AND IT COSTS NOTHING. `row-claim` appends `CLAIM_RECORD_MARKER` to the
- * thread on every claim, and `gh issue list --json comments` returns comments OLDEST-FIRST -- so
- * "after the claim" is a position in a list this gate already has in hand, with no timestamp arithmetic
- * and no second read. A row claimed, released and claimed again anchors on the NEWEST record, which is
- * `claimRecordFrom`'s own rule for the same reason: the current holder is the one being told.
- *
- * A ROW WITH NO CLAIM RECORD ANCHORS AT THE START OF THE THREAD. Pre-#987 claims wrote labels and no
- * comment, and the rows carrying them are real; refusing to look would make this cause silently blind to
- * the oldest claims in the tracker, which is a worse failure than announcing a constraint that has been
- * sitting there. It is still one order, because the key names the marker.
+ * The claim record is the clock: comments come oldest first, so a position is enough. A row with no claim record anchors at the start of the thread, so its oldest claims are still seen, and a row claimed again anchors on the newest record, which is the current holder.
  *
  * @param comments oldest first, as `gh issue list --json comments` returns
  */
@@ -164,22 +105,23 @@ export function constraintsAfterClaim(comments: { body?: string; id?: string; }[
 /**
  * Pure: does this comment body carry the `## CONSTRAINT` heading as a HEADING?
  *
- * ANCHORED TO A LINE START, so a comment that QUOTES the marker in a sentence -- or that quotes this very
- * rule while explaining it -- is not itself a constraint. That is the mention-versus-use trap
- * `acceptance-commands.ts` names, and it is the one a plain `includes` would walk straight into: the
- * comment announcing this cause on the row would have fired it.
+ * It is anchored to a line start, so a comment that quotes the marker inside a sentence is not a constraint; a plain `includes` would fire on that quote.
+ *
+ * @param body the comment body
  */
 function hasConstraintHeading(body: string) {
   return new RegExp(`^${CONSTRAINT_COMMENT_MARKER}\\s*$`, "m").test(body);
 }
 
 /**
- * The order itself, split out so `claimedRowAmendedOrders` stays a walk over rows (the Stepdown Rule, and
- * `max-lines-per-function`).
+ * The order itself, split out so `claimedRowAmendedOrders` stays a walk over rows, under the `max-lines-per-function` limit.
  *
- * INCIDENT BEHIND THE ORDER'S TEXT (moved out of it, #3444: the agent reading the order cannot use it):
- * on 2026-09-23 a ruling reached #2099 six minutes AFTER the build was finished and 28 minutes after the claim; it was honoured only because
- * a human read the thread, and this gate said nothing to the session that held the row.
+ * The key names every marker, so a second constraint is a new question and an unchanged row repeats the old one. It is not the newest marker, since the three kinds share no clock.
+ *
+ * @param order the inputs of one order
+ * @param order.row the claimed row
+ * @param order.session the session holding the row
+ * @param order.markers the amendments the row carries, from `amendmentsOn`
  */
 function amendedOrder({ row, session, markers }: { row: any; session: string; markers: { kind: string; id: string; says: string; }[]; }) {
   const key = markers.map((m) => m.id).join("+");

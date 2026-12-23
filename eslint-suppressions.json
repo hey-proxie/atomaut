@@ -21837,14 +21837,8 @@
     }
   },
   "src/work-gate/causes/org-health-chain-wait.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 15
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 26
     },
     "clean-code-book/max-block-statements": {
       "count": 2
@@ -21854,14 +21848,8 @@
     }
   },
   "src/work-gate/causes/org-health-github-incident.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 13
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 11
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 30
     },
     "clean-code-book/max-block-statements": {
       "count": 2
@@ -21871,20 +21859,11 @@
     }
   },
   "src/work-gate/causes/org-health-host-drift.ts": {
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/work-gate/causes/org-health-host.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 5
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -21896,9 +21875,6 @@
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
     },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 11
-    },
     "clean-code-book/max-block-statements": {
       "count": 2
     },
@@ -21907,9 +21883,6 @@
     }
   },
   "src/work-gate/causes/org-health-reviewer-auth.ts": {
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 23
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -21918,28 +21891,16 @@
     }
   },
   "src/work-gate/causes/pr-checks.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 1
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
     },
     "clean-code-book/max-block-statements": {
       "count": 1
     }
   },
   "src/work-gate/causes/pr-ejected.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 35
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 5
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 26
     },
     "clean-code-book/max-block-statements": {
       "count": 7
@@ -21955,9 +21916,6 @@
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
     },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 5
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -21966,12 +21924,6 @@
     }
   },
   "src/work-gate/causes/pr-reviews.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 15
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 42
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -21982,23 +21934,9 @@
       "count": 4
     }
   },
-  "src/work-gate/causes/queue-entry-no-run.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 11
-    }
-  },
   "src/work-gate/causes/queue-entry-no-run.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 21
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 17
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 16
     },
     "clean-code-book/max-block-statements": {
       "count": 4
@@ -22008,9 +21946,6 @@
     }
   },
   "src/work-gate/causes/rows-amended.ts": {
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 7
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -22019,14 +21954,8 @@
     }
   },
   "src/work-gate/causes/rows-answers.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 25
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 3
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 39
     },
     "clean-code-book/max-block-statements": {
       "count": 3
@@ -22042,12 +21971,6 @@
     }
   },
   "src/work-gate/causes/rows-backlog.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 24
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 7
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -22056,12 +21979,6 @@
     }
   },
   "src/work-gate/causes/rows-blocker-cleared.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 15
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 24
-    },
     "clean-code-book/max-block-statements": {
       "count": 3
     },
@@ -22073,9 +21990,6 @@
     }
   },
   "src/work-gate/causes/rows-chairman.ts": {
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -22084,12 +21998,6 @@
     }
   },
   "src/work-gate/causes/rows-claims-closed.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -22101,12 +22009,6 @@
     }
   },
   "src/work-gate/causes/rows-claims.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 49
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 31
-    },
     "clean-code-book/max-block-statements": {
       "count": 4
     },
@@ -22121,14 +22023,8 @@
     }
   },
   "src/work-gate/causes/rows-closed-under-half.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 12
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 11
     },
     "clean-code-book/max-block-statements": {
       "count": 2
@@ -22138,44 +22034,23 @@
     }
   },
   "src/work-gate/causes/rows-epics.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 16
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 10
-    },
     "max-lines-per-function": {
       "count": 4
     }
   },
   "src/work-gate/causes/rows-fleet-batch.ts": {
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 2
     }
   },
   "src/work-gate/causes/rows-off-board.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 4
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/work-gate/causes/rows-offer.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 59
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 10
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 54
     },
     "clean-code-book/max-block-statements": {
       "count": 2
@@ -22188,14 +22063,8 @@
     }
   },
   "src/work-gate/claim-stall-tick.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 33
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 5
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 91
     },
     "clean-code-book/max-block-statements": {
       "count": 6
@@ -22211,12 +22080,6 @@
     }
   },
   "src/work-gate/claim-stall-waiting-for.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 13
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 5
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -22225,41 +22088,18 @@
     }
   },
   "src/work-gate/due-index-write.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/work-gate/github-status-url.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 3
-    }
-  },
   "src/work-gate/held-on-satisfied-orders.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 12
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 14
     }
   },
   "src/work-gate/idle-hold-incidents.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 19
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 2
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 6
     },
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -22269,14 +22109,8 @@
     }
   },
   "src/work-gate/lab-job-orders.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 16
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 3
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 6
     },
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -22285,18 +22119,7 @@
       "count": 2
     }
   },
-  "src/work-gate/not-convinced-held-pr.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 2
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 2
-    }
-  },
   "src/work-gate/open-rows-null-said.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 1
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
     },
@@ -22305,12 +22128,6 @@
     }
   },
   "src/work-gate/orders.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 17
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 7
-    },
     "clean-code-book/max-block-statements": {
       "count": 3
     },
@@ -22318,36 +22135,9 @@
       "count": 4
     }
   },
-  "src/work-gate/org-health-fleet-build-fact.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 2
-    }
-  },
-  "src/work-gate/org-health-reads.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 1
-    }
-  },
-  "src/work-gate/org-health-suppression.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 13
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 2
-    }
-  },
   "src/work-gate/org-health-suppression.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 30
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 2
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 27
     },
     "clean-code-book/max-block-statements": {
       "count": 5
@@ -22360,25 +22150,13 @@
     }
   },
   "src/work-gate/org-health.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 4
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     }
   },
   "src/work-gate/org-health.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 49
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 6
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 161
     },
     "clean-code-book/max-block-statements": {
       "count": 6
@@ -22391,20 +22169,11 @@
     }
   },
   "src/work-gate/outside-acceptance-shadow.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 3
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 5
-    },
     "clean-code-book/max-block-statements": {
       "count": 2
     }
   },
   "src/work-gate/outside-session-pr.ts": {
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 2
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     }
@@ -22413,30 +22182,13 @@
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
     },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 12
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     }
   },
-  "src/work-gate/pr-orders.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 5
-    }
-  },
   "src/work-gate/pr-orders.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 32
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 5
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 59
     },
     "clean-code-book/max-block-statements": {
       "count": 1
@@ -22452,14 +22204,8 @@
     }
   },
   "src/work-gate/pr-orders/pr-gate-readings.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 33
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 3
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 103
     },
     "clean-code-book/max-block-statements": {
       "count": 3
@@ -22475,14 +22221,8 @@
     }
   },
   "src/work-gate/pr-owners.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 16
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 3
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 25
     },
     "max-lines-per-function": {
       "count": 1
@@ -22492,25 +22232,13 @@
     }
   },
   "src/work-gate/pr-state.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 2
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 11
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/work-gate/pr-waits.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 8
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 2
     },
     "max-lines-per-function": {
       "count": 1
@@ -22536,20 +22264,9 @@
       "count": 4
     }
   },
-  "src/work-gate/reads/gate-runner-host.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 1
-    }
-  },
   "src/work-gate/reads/read-memo-and-exit.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 142
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 28
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 72
     },
     "clean-code-book/max-block-statements": {
       "count": 9
@@ -22565,23 +22282,11 @@
     }
   },
   "src/work-gate/ready-when-unblocked.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 6
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 3
-    },
     "clean-code-book/max-block-statements": {
       "count": 2
     }
   },
   "src/work-gate/ready-when-unblocked.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 14
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 14
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -22590,9 +22295,6 @@
     }
   },
   "src/work-gate/review-gate.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 7
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     },
@@ -22601,25 +22303,13 @@
     }
   },
   "src/work-gate/route-outcome-pass.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 10
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 7
-    },
     "clean-code-book/max-block-statements": {
       "count": 2
     }
   },
   "src/work-gate/route-outcome-pass.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 22
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 13
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 8
     },
     "clean-code-book/max-block-statements": {
       "count": 4
@@ -22628,21 +22318,7 @@
       "count": 4
     }
   },
-  "src/work-gate/row-call-count-assessment.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 1
-    }
-  },
   "src/work-gate/row-call-count-orders.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 12
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 9
-    },
     "clean-code-book/max-block-statements": {
       "count": 3
     },
@@ -22654,76 +22330,33 @@
     }
   },
   "src/work-gate/same-head-refail.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 2
-    },
     "max-params": {
       "count": 1
     }
   },
-  "src/work-gate/scope-added-orders.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 7
-    }
-  },
   "src/work-gate/scope-added-orders.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 13
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 4
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/work-gate/shared-file-orders-recheck-switch.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 2
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 2
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     }
   },
-  "src/work-gate/shared-file-orders-recheck.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 3
-    }
-  },
   "src/work-gate/shared-file-orders.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 4
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 17
-    },
     "max-lines-per-function": {
       "count": 3
     }
   },
   "src/work-gate/tick-record-row.test.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 1
-    },
     "clean-code-book/max-block-statements": {
       "count": 1
     }
   },
   "src/work-gate/tick.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 9
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 1
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 28
     },
     "clean-code-book/max-block-statements": {
       "count": 9
@@ -22739,14 +22372,8 @@
     }
   },
   "src/work-gate/tick/tick-decisions-and-flags.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 90
-    },
     "clean-code-book/error-handling-is-one-thing": {
       "count": 5
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 102
     },
     "clean-code-book/max-block-statements": {
       "count": 3
@@ -22759,14 +22386,6 @@
     },
     "max-params": {
       "count": 4
-    }
-  },
-  "src/work-gate/vocabulary.ts": {
-    "clean-code-book/ai-no-inline-comments": {
-      "count": 13
-    },
-    "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 11
     }
   },
   "src/work-tick-cost.test.ts": {

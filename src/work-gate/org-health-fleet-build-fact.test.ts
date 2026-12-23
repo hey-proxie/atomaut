@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- `orgHealthNow` is handed a fake `readFleetBuildIncident`, so nothing here calls `gh`, ssh or the fleet.
 /**
  * `src/work-gate/org-health.ts`, #4405 (agent-org#960): THE GATE PASSES `orgHealthNow` ITS FLEET BUILD INCIDENT, so the 4-hour wake that agent-org#943 built can fire. The reading existed and was
@@ -8,6 +9,9 @@
  * the `fleetBuildIncidentFact` spread (the positive control goes red), spread the fact as `[]` always (the positive control goes red), read `null` as `[]` (the unknown test goes red), read
  * "does not ask" as a refused read (the negative controls' silence assertions go red), and drop the argument at the gate's call site (the wiring test goes red).
  */
+/**
+ * The host file is set first, and `./org-health.ts` is imported after it, dynamically, because this file runs against a recorded project and the tool resolves that project at import.
+ */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +20,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { workGateSource } from "../lib/work-gate-source.ts";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-auto-off-refusal.test.ts`'s rule): the host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-fleet-build-fact-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");

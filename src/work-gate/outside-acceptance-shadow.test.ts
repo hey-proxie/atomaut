@@ -1,5 +1,6 @@
-// agent-org#1579 (the follow-up to agent-org#1580, a11ign#5613): the outside home of a11ign's `acceptance` job, SHADOW when `outside.acceptance` is on.
-// The gate's own seams are injected (`verdictOf`, `outsideSwitches`, `log`, `stateDir`), so no test reaches `gh`, a checkout or a runner.
+/**
+ * The gate's own seams are injected (`verdictOf`, `outsideSwitches`, `log`, `stateDir`), so no test reaches `gh`, a checkout or a runner.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OUTSIDE_ACCEPTANCE_FLAG, outsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict, type OrgSideVerdict } from "../acceptance-commands.ts";
@@ -13,11 +14,22 @@ const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
 const agentPr = (over: Record<string, unknown> = {}) => ({ number: 1, headRefName: "agent/some-row-1612", headRefOid: HEAD, isCrossRepository: false, body: "x",
   headRepository: { nameWithOwner: BASE }, author: { login: "a11ign-worker[bot]" }, ...over });
 const ON = { [OUTSIDE_ACCEPTANCE_FLAG]: true };
-const OFF: Record<string, unknown>[] = [{}, { [OUTSIDE_ACCEPTANCE_FLAG]: false }, { [OUTSIDE_ACCEPTANCE_FLAG]: "true" }, { [OUTSIDE_ACCEPTANCE_FLAG]: 1 }];
+/**
+ * Switch sets that keep the acceptance shadow off. `outside.guards` on is the guards shadow's flag, not this one: it must not turn this on.
+ */
+const OFF: Record<string, unknown>[] =[{}, { [OUTSIDE_ACCEPTANCE_FLAG]: false }, { [OUTSIDE_ACCEPTANCE_FLAG]: "true" }, { [OUTSIDE_ACCEPTANCE_FLAG]: 1 }];
 const verdict = (kind: OrgSideVerdict["kind"], head = HEAD): OrgSideVerdict => ({ kind, head, lines: [], why: `${kind} from the verdict seam` } as OrgSideVerdict);
 const rollupOf = (conclusion: string, name = "acceptance") => [{ name, conclusion, completedAt: "2026-10-16T10:00:00Z" }, { name: "ts", conclusion: "FAILURE", completedAt: "2026-10-16T10:00:00Z" }];
 
-/** The gate with the acceptance switch off and the guards switch off: only the outside home can speak. Every seam is a fake. */
+/**
+ * The gate with the acceptance switch off and the guards switch off: only the outside home can speak. Every seam is a fake.
+ * @param prs the open pull requests the gate reads
+ * @param options what the run varies
+ * @param options.kind the verdict the outside job gives for every pull request
+ * @param options.switches the outside switches the gate reads, or undefined for none
+ * @param options.unarmed the numbers of the pull requests not yet armed
+ * @param options.env the environment the gate reads
+ */
 const shadowRun = (prs: any[], { kind = "fail", switches, unarmed = [1], env = {} }: { kind?: OrgSideVerdict["kind"]; switches?: Record<string, unknown>; unarmed?: number[]; env?: Record<string, string | undefined>; } = {}) => {
   const asked: string[] = [];
   const said: string[] = [];
@@ -30,7 +42,6 @@ const shadowRun = (prs: any[], { kind = "fail", switches, unarmed = [1], env = {
 test("(1579 i) the flag is `outside.acceptance`, and only a literal true turns it on: absent, false and every other value are off", () => {
   assert.equal(OUTSIDE_ACCEPTANCE_FLAG, "outside.acceptance");
   assert.equal(outsideAcceptanceOn({ "outside.acceptance": true }), true, "POSITIVE CONTROL");
-  // `outside.guards` on is the guards shadow's flag, not this one: it must not turn this on
   for (const off of [...OFF, { "outside.guards": true }, null, undefined]) assert.equal(outsideAcceptanceOn(off as never), false, JSON.stringify(off));
 });
 

@@ -27,12 +27,15 @@ export type EjectionFacts = { removedAt: string | null; runId: number | null; fa
  * DROPPED FROM BOTH SIDES: it is neither called unarmed nor called ejected, because either would be a guess and an order
  * built on a guess is the defect this fixes. A refused read sends no order, never a false all-clear.
  *
+ * The evidence the re-queue decides from is kept apart from the facts, because the order's tests compare the facts whole.
+ *
  * @param unarmed `readUnarmed`'s answer
+ * @param run the runner for the queue's reads, `defaultRun` unless a test passes one
  */
 export function readEjections(unarmed: number[] | null, run: (args: string[]) => string = defaultRun): { unarmed: number[]; ejections: Map<number, EjectionFacts>; evidence: Map<number, EjectionEvidence>; } | null {
   if (unarmed === null) return null;
   const ejections = new Map();
-  const evidence = new Map<number, EjectionEvidence>(); // a11ign#5125: what the re-queue decides from; apart from the facts, which the order's tests compare whole
+  const evidence = new Map<number, EjectionEvidence>();
   const stillUnarmed = [];
   for (const number of unarmed) {
     const ejection = readEjection(number, run);
@@ -45,13 +48,18 @@ export function readEjections(unarmed: number[] | null, run: (args: string[]) =>
   return { unarmed: stillUnarmed, ejections, evidence };
 }
 
+/**
+ * A refused or unreadable timeline counts as `queueEjectionOf(null)`'s own answer, that the API did not say.
+ * @param number the pull request's number
+ * @param run the runner for the queue's reads
+ */
 function readEjection(number: number, run: (args: string[]) => string) {
   try {
     const timeline = JSON.parse(run(ejectionQueryArgs({ number, repo: repoNow() })));
     const ejection = queueEjectionOf(timeline);
     return ejection === null ? null : { ...ejection, failedEntries: failedEntriesSincePush(timeline) };
   } catch {
-    return null; // refused or not JSON: `queueEjectionOf(null)`'s own answer for "the API did not say"
+    return null;
   }
 }
 
@@ -61,9 +69,12 @@ function readEjection(number: number, run: (args: string[]) => string) {
  *
  * The run is found by its branch (`gh-readonly-queue/main/pr-<n>-<sha>`, measured on `agent-org#16`): the newest failed
  * `merge_group` run for this PR created no later than the removal. A PR ejected twice has two, and the removal time picks.
+ * Its `runs` and `log` are kept for the re-queue, so the same two reads are not made again.
+ * @param number the pull request's number
+ * @param removedAt when the queue removed it, `null` when the timeline did not say
+ * @param run the runner for the queue's reads
  */
 function readEjectionRun(number: number, removedAt: string | null, run: (args: string[]) => string) {
-  // `runs` and `log` are a11ign#5125's evidence (the queue's newest runs, and the failed run's own log): the same two reads, kept for the re-queue instead of read again.
   const found = { removedAt, runId: (null as number | null), failingTests: (null as string[] | null), runs: (null as MergeGroupRun[] | null), log: (null as string | null) };
   try {
     const runs = rows().mergeGroupRunsOf({ repo: repoNow(), withConclusion: true, run }) as (MergeGroupRun & { id: number; })[];
@@ -77,7 +88,8 @@ function readEjectionRun(number: number, removedAt: string | null, run: (args: s
     found.log = rows().failedLogOfRun(repoNow(), failed.id, run);
     found.failingTests = failingSubtestsOf(found.log);
   } catch {
-    /* the facts read so far stand; the order says the rest could not be read */
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // the facts read so far stand; the order says the rest could not be read
   }
   return found;
 }
@@ -85,6 +97,7 @@ function readEjectionRun(number: number, removedAt: string | null, run: (args: s
 /**
  * The failing subtest identities in a `--log-failed` dump, capped so a mass failure does not become the order.
  * `null` when the log names none: "the log did not say" is a different report from "no subtest failed".
+ * @param log the failed run's log, as `--log-failed` prints it
  */
 function failingSubtestsOf(log: string): string[] | null {
   const lines = log.split("\n").map((line) => line.replace(/^.*?\t.*?\t/, "").replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z /, ""));
@@ -95,41 +108,14 @@ function failingSubtestsOf(log: string): string[] | null {
 
 const MAX_EJECTION_SUBTESTS = 5;
 
-// a11ign#5125: A PULL REQUEST THE QUEUE EJECTED FOR A FAILURE OUTSIDE ITS OWN DIFF IS RE-QUEUED BY THE GATE, ONCE, WHEN THE NEWEST MERGE GROUP IS GREEN.
-//
-// Measured 2026-10-11: #5115, #5122 and #5124 were each ejected (`failed_checks`) by ONE test that reads the world (the newest release), and nothing re-queued them once `main` was green: auto-merge is
-// cleared on ejection, so they sat approved, clean and unarmed until the chairman's session armed them by hand. `arm-pr` and `auto-arm-sweep` refuse an ejected PR with an unmoved head (#3019, #3487), and
-// that is right when the red may be the PR's own; this is the case where it provably is not.
-//
-//   OWN OR NOT is #5098's question asked of the ejection's own failed run: the file each failing job names (from the `--log-failed` the order already reads) against the PR's changed files (`touchesDiff`,
-//   widened to the same stem, so `x.ts` and `x.real-tree.test.ts` cover each other). ONLY A POSITIVE "OUTSIDE" RE-QUEUES: a job whose log names no file or a diff that could not be listed whole is
-//   `unknown`, and unknown is today's order to the owner.
-//   ONCE PER HEAD: a second `failed_checks` entry since the last push is the owner's, whatever the log says, so a wrong "outside" costs one queue run and never a loop.
-//   WHEN: the newest merge group run on the repository is settled, green and later than the ejection. A red or running one means `main` is not known to be fixed.
-//   THE FLAG `queue.reenqueueEjected` (`machinery-canary.json`, default OFF): off reads nothing more and sends today's order.
-//   THE DETECTOR: a not-own ejection still out of the queue after `UNQUEUED_MINUTES` is counted into `approved-unqueued` (the canary's signal) and said once on the pull request, so one the gate could
-//   not re-queue is not silent.
-//   THE ARM is `gh pr merge --auto --merge` from here, one new call shape (`pr merge`, within `docs/gh-call-baseline.json`'s allowance, which this does not raise): the code-host port's `armMerge` runs
-//   `arm-pr`, which refuses an ejected PR by design, and a fifth port operation is `ceo`'s to rule (ADR 0046).
-
-/** The machinery flag that lets the gate re-arm an ejection that is not the pull request's own. */
+/**
+ * The machinery flag that lets the gate re-arm an ejection that is not the pull request's own. It is off by default, in `machinery-canary.json`.
+ */
 export const REENQUEUE_EJECTED_FLAG = "queue.reenqueueEjected";
 
-// agent-org#1647: A NETWORK ERROR IN AN INSTALL STEP IS INFRASTRUCTURE, AND THE GATE RE-QUEUES IT ONCE.
-//
-// Measured 2026-10-16: agent-org#1639 was approved and green, and the queue ejected it because the merge group's `typecheck` job failed in its dependency install with `npm error code ECONNRESET` (run 38936509518).
-// A job that fails before any source runs names no file, so `ownershipOfFailure` called it `unknown` and the ejection stayed the owner's for about two hours, until a person re-armed it. The org already knows
-// what a network failure looks like (`READS_OUTSIDE`), so this reads it in the failed log.
-//
-//   THE SHAPE: the failing job's FAILED STEP is an install (its name says `install`) and a line of that step carries `READS_OUTSIDE` or a registry 5xx. The LAST error line is no signature: npm ends on `A complete log
-//   of this run can be found in`, so the whole step is read. A failure that names a file the PR changes is still `own`, and a log with no signature is still `unknown`.
-//   ONCE PER HEAD: the same bound `REQUEUES_PER_HEAD` keeps for the other case. A second `failed_checks` on this head is the owner's, whatever the log says.
-//   NO GREEN-MERGE-GROUP WAIT: that wait answers "is main fixed"; a dropped connection broke nothing on main, and the bound already caps what a wrong reading costs at one queue run.
-//   THE FLAG `queue.reenqueueInfra` (`machinery-canary.json`, default OFF), apart from `queue.reenqueueEjected`: off sends today's order, and nothing is read or written.
-//   THE DETECTOR: an ejection that stays the owner's while its failure is of this shape is never silent. `networkNotRequeued` names it with its error line, the tick says so, and the canary counts it
-//   (`ejected-network-not-requeued`) whether the flag is on (the bound is spent, the arm failed) or off (nothing re-queued it). The reading is of the log the tick already holds: no further call is made.
-
-/** The machinery flag that lets the gate re-arm an ejection whose failure was a network error in an install step. */
+/**
+ * The machinery flag that lets the gate re-arm an ejection whose failure was a network error in an install step. It is off by default, in `machinery-canary.json`.
+ */
 export const REENQUEUE_INFRA_FLAG = "queue.reenqueueInfra";
 
 /** A step that installs: the failed step's name says so (`Install the dev dependencies ...`, `Install the tool's dependencies`). */
@@ -158,7 +144,9 @@ const NAMED_SOURCE_FILE = /((?:[\w@.-]+\/)*[\w@.-]+\.(?:tsx?|mts|cts|jsx?|mjs|cj
 /** How far past the failing line a log may name the file: the TAP diagnostic block carries `location:` a few lines on. */
 const FILE_WINDOW_LINES = 30;
 
-/** An ejected PR is re-queued by the gate this many times per head; the next `failed_checks` entry is its owner's. */
+/**
+ * An ejected PR is re-queued by the gate this many times per head; the next `failed_checks` entry is its owner's. A wrong reading then costs one queue run, and never a loop.
+ */
 const REQUEUES_PER_HEAD = 1;
 
 /** The marker the record on the pull request carries, so the next tick finds it in the comments it already read and says nothing twice. */
@@ -167,6 +155,7 @@ const STRANDED_MARKER = "ejected-unqueued:";
 /**
  * PURE. How many times the queue removed this pull request for `failed_checks` since its head last moved: the trailing run of queue events in the timeline (a commit or a force-push ends it). `queueEjectionOf`
  * answers whether the NEWEST event is such a removal; this is how many there have been, which is what "once" is counted from.
+ * @param pr the pull request as the tick read it, with its timeline
  */
 export function failedEntriesSincePush(pr: { timelineItems?: { nodes?: unknown } } | null): number {
   const nodes = pr?.timelineItems?.nodes;
@@ -212,11 +201,13 @@ type RequeueDecision = { requeue: true; why: string; network?: string; flag: str
 type Allowed = { ejected: boolean; infra: boolean };
 
 /**
- * a11ign#5125: RE-QUEUE THE EJECTIONS THAT WERE NOT THE PULL REQUEST'S OWN, and hand back the rest for today's order. `remaining` is `ejections` less the re-queued ones; `stranded` is the not-own ones still out of
+ * RE-QUEUE THE EJECTIONS THAT WERE NOT THE PULL REQUEST'S OWN, and hand back the rest for today's order. `remaining` is `ejections` less the re-queued ones; `stranded` is the not-own ones still out of
  * the queue `UNQUEUED_MINUTES` after the ejection, which the caller counts into `approved-unqueued`. With BOTH flags OFF nothing is read or written and `ejections` comes back whole.
- * agent-org#1647: `networkNotRequeued` is every ejection whose failure was a network error in an install step and that this call did NOT re-queue, flags on or off: it is said in the tick's log with its error line,
+ * `networkNotRequeued` is every ejection whose failure was a network error in an install step and that this call did NOT re-queue, flags on or off: it is said in the tick's log with its error line,
  * and the canary counts it. It is a reading of the log the tick holds, so it costs no call. With only `queue.reenqueueInfra` on, only that kind is acted on and the rest are left untouched and unsaid.
  * Never throws: every refused read is a "keep", and a kept ejection is the owner's order as it was.
+ * @param ejections the queue's ejections, by pull request number
+ * @param ctx the tick's context: pull requests, flags, log and evidence
  */
 export function requeueEjected(ejections: Map<number, EjectionFacts>, ctx: RequeueContext): RequeueOutcome {
   const remaining = new Map(ejections);
@@ -224,7 +215,7 @@ export function requeueEjected(ejections: Map<number, EjectionFacts>, ctx: Reque
   const allowed = { ejected: machineryFlagOn(ctx.state, REENQUEUE_EJECTED_FLAG), infra: machineryFlagOn(ctx.state, REENQUEUE_INFRA_FLAG) };
   for (const [number, facts] of ejections) {
     const decision = decideRequeue(number, facts, ctx, allowed);
-    if (!allowed.ejected && !(allowed.infra && decision.network !== undefined)) { noteNetwork(number, facts, decision, outcome, ctx); continue; } // today's behaviour, less the detector's reading
+    if (!allowed.ejected && !(allowed.infra && decision.network !== undefined)) { noteNetwork(number, facts, decision, outcome, ctx); continue; }
     const failed = decision.requeue ? armEjected(number, ctx, decision) : decision.why;
     if (failed === null) { remaining.delete(number); outcome.requeued.push(number); ctx.log(`pr-ejected-requeued: re-armed #${number} -- ${decision.why}.\n`); continue; }
     ctx.log(`pr-ejected-requeued: #${number} stays the owner's -- ${failed}.\n`);
@@ -234,7 +225,16 @@ export function requeueEjected(ejections: Map<number, EjectionFacts>, ctx: Reque
   return outcome;
 }
 
-/** The arm itself, and the record of it. `null` when the pull request is armed again, else why it is not. */
+/**
+ * The arm itself, and the record of it. `null` when the pull request is armed again, else why it is not.
+ * It does not go through `arm-pr`, which refuses an ejected pull request by design, and a fifth port operation is `ceo`'s to rule (ADR 0046).
+ * The call stays within `docs/gh-call-baseline.json`'s allowance and does not raise it.
+ * @param number the pull request's number
+ * @param ctx the tick's context
+ * @param decision the gate's answer for the ejection
+ * @param decision.why why the ejection is re-queued, in words
+ * @param decision.flag the flag the re-queue is decided under
+ */
 function armEjected(number: number, ctx: RequeueContext, { why, flag }: { why: string; flag: string; }): string | null {
   const pr = ctx.prs.find((candidate) => Number(candidate?.number) === number);
   const blocker = blockerVerdict({ repo: ctx.scope, prBody: pr?.body ?? null, run: (args) => ctx.run(args) });
@@ -252,13 +252,21 @@ function armEjected(number: number, ctx: RequeueContext, { why, flag }: { why: s
   return null;
 }
 
+/**
+ * The gate's answer for one ejection: re-queue it, or keep today's order. An install failure waits for no green merge group, because a dropped connection broke nothing on main; the bound already caps a wrong reading at one queue run.
+ * It is classified before the bound, so a spent bound is still counted by the detector.
+ * @param number the pull request's number
+ * @param facts what the queue recorded about the ejection
+ * @param ctx the tick's context
+ * @param allowed which of the two re-queues are on
+ */
 function decideRequeue(number: number, facts: EjectionFacts, ctx: RequeueContext, allowed: Allowed): RequeueDecision {
   const evidence = ctx.evidence.get(number);
   const keep = (why: string, { outside = false, network }: { outside?: boolean; network?: string; } = {}): RequeueDecision => ({ requeue: false, why, outside, ...(network === undefined ? {} : { network }) });
   if (evidence === undefined || evidence.log === null) return keep("the failed merge group run's log could not be read, so the failure cannot be placed");
   const pr = ctx.prs.find((candidate) => Number(candidate?.number) === number);
   const owned = ownershipOfFailure({ failures: jobFailuresOf(evidence.log), changed: changedFilesOf(pr) });
-  const network = owned.kind === "infrastructure" ? owned.line : undefined; // classified BEFORE the bound, so a spent bound is still counted by the detector
+  const network = owned.kind === "infrastructure" ? owned.line : undefined;
   if (evidence.failedEntries > REQUEUES_PER_HEAD) return keep(`it has failed the queue ${evidence.failedEntries} times on this head, and the gate re-queues once`, { network });
   if (owned.kind === "infrastructure") return allowed.infra ? { requeue: true, why: owned.why, network, flag: REENQUEUE_INFRA_FLAG } : keep(`${owned.why}; ${REENQUEUE_INFRA_FLAG} is off`, { network });
   if (!allowed.ejected) return keep(owned.why);
@@ -270,7 +278,9 @@ function decideRequeue(number: number, facts: EjectionFacts, ctx: RequeueContext
 
 /**
  * PURE. Is the NEWEST merge group on the repository settled, green and later than `since`? A group is the runs on one `gh-readonly-queue/` branch. It must be LATER than the ejection, because an older green says nothing
- * about the failure that ejected the PR, and SETTLED, because a running one is neither. The reason is said in words for the record on the pull request.
+ * about the failure that ejected the PR, and SETTLED, because a running one is neither. The reason is said in words for the record on the pull request. A red or running group means `main` is not known to be fixed.
+ * @param runs the merge group runs the tick read
+ * @param since the ejection's time, as an ISO string, or empty when unknown
  */
 export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: string): { green: boolean; why: string; } {
   const groups = new Map<string, MergeGroupRun[]>();
@@ -286,7 +296,8 @@ export function mergeGroupGreenSince(runs: readonly MergeGroupRun[], since: stri
 /**
  * PURE. The failing jobs of a `--log-failed` dump (`<job>\t<step>\t<time> <line>`) and the file each names: from the job's first failing line on, the first source file within `FILE_WINDOW_LINES`, with the
  * runner's checkout prefix removed. The roll-up job is left out (it names no cause), and a job with no failing line is `null`: absence is not "outside". This is `ci-failure-class.ts`'s `failingFile`
- * on the log the order already reads, so the ownership question costs no further call.
+ * on the log the order already reads, so the ownership question costs no further call. The network line is searched across the whole install step, because npm ends its log on a line that is no signature.
+ * @param log the failed run's `--log-failed` dump
  */
 export function jobFailuresOf(log: string): JobFailure[] {
   const byJob = new Map<string, { step: string; line: string }[]>();
@@ -315,7 +326,10 @@ function fileNamedIn(lines: readonly string[]): string | null {
 /**
  * PURE. Does the failure of an ejected run sit OUTSIDE the pull request's diff? Every failing job must name a file, and none of those files may be one the PR changes or the one beside it (`touchesDiff`, and the
  * same stem). ONE OWN FILE IS OWN; no failing job, one log that names no file or a diff that could not be listed is UNKNOWN: neither is ever `outside`.
- * INFRASTRUCTURE (agent-org#1647) is every failing job having failed in an install step on the network or the registry, and it is asked AFTER own: a file the PR changes outranks it.
+ * INFRASTRUCTURE is every failing job having failed in an install step on the network or the registry, and it is asked AFTER own: a file the PR changes outranks it.
+ * @param input the failing jobs of the ejected run, and the files the pull request changes
+ * @param input.failures the failing jobs, as `jobFailuresOf` reads them
+ * @param input.changed the files the pull request changes, `null` when the list is not whole
  */
 export function ownershipOfFailure({ failures, changed }: { failures: readonly JobFailure[]; changed: readonly string[] | null; }): Ownership {
   if (failures.length === 0) return { kind: "unknown", why: "the log names no failing job but the roll-up" };
@@ -330,14 +344,26 @@ export function ownershipOfFailure({ failures, changed }: { failures: readonly J
   return { kind: "outside", why: `it fails in ${files.join(", ")}, which the pull request does not change` };
 }
 
-/** The files a pull request changes as the tick's list carries them, or `null` when the list is not the whole of it (a truncated list proves nothing about a file it does not show). */
+/**
+ * The files a pull request changes as the tick's list carries them, or `null` when the list is not the whole of it (a truncated list proves nothing about a file it does not show).
+ * @param pr the pull request as the tick read it, with its files
+ */
 function changedFilesOf(pr: any): string[] | null {
   const files = Array.isArray(pr?.files) ? pr.files.map((f: any) => String(f?.path ?? f)) : null;
   const isComplete = files !== null && files.length > 0 && files.length >= Number(pr?.changedFiles ?? Infinity);
   return isComplete ? files : null;
 }
 
-/** agent-org#1647: the detector. An ejection that stays the owner's while its failure is a network error is recorded, once per tick, with the install line. */
+/**
+ * The detector. An ejection that stays the owner's while its failure is a network error is recorded, once per tick, with the install line.
+ * @param number the pull request's number
+ * @param facts what the queue recorded about the ejection
+ * @param decision the gate's answer for the ejection
+ * @param decision.network the install line, when the failure was a network error in an install step
+ * @param decision.why why the ejection is kept or re-queued, in words
+ * @param outcome the outcome being built
+ * @param ctx the tick's context
+ */
 function noteNetwork(number: number, facts: EjectionFacts, decision: { network?: string; why: string; }, outcome: RequeueOutcome, ctx: RequeueContext): void {
   if (decision.network === undefined) return;
   const at = Date.parse(facts.removedAt ?? "");
@@ -345,7 +371,15 @@ function noteNetwork(number: number, facts: EjectionFacts, decision: { network?:
   ctx.log(`ejected-network-not-requeued: #${number} stays the owner's although its install failed on the network (${decision.network}) -- ${decision.why}.\n`);
 }
 
-/** A not-own ejection still unqueued past the clock is counted, and said once on the pull request; a younger one waits for the next tick. */
+/**
+ * A not-own ejection still unqueued past the clock is counted, and said once on the pull request, so one the gate could not re-queue is not silent; a younger one waits for the next tick.
+ * @param number the pull request's number
+ * @param facts what the queue recorded about the ejection
+ * @param options what the tick holds for the record
+ * @param options.ctx the tick's context
+ * @param options.outcome the outcome being built
+ * @param options.why why the gate did not re-queue it
+ */
 function noteStranded(number: number, facts: EjectionFacts, { ctx, outcome, why }: { ctx: RequeueContext; outcome: RequeueOutcome; why: string; }): void {
   const removed = Date.parse(facts.removedAt ?? "");
   if (!Number.isFinite(removed) || ctx.now - removed < UNQUEUED_MINUTES * MS_PER_MINUTE) return;

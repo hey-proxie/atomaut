@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `perPullRequestOrders` and `decide` over in-memory pull requests, and the flag's reader over a throwaway state directory; nothing reaches `gh`, `git`, herdr or the fleet
 /**
  * agent-org#1185 (half 2 of #1166): A SAME-HEAD RE-FAIL REACHES THE OWNER A SECOND TIME, BEHIND `checks.sameHeadRefail`.
@@ -36,6 +37,10 @@ const run = (job: number, conclusion: string, minute: number, name = "suite") =>
   name, status: "COMPLETED", conclusion, startedAt: `2026-10-13T11:${String(minute).padStart(2, "0")}:00Z`,
   completedAt: `2026-10-13T11:${String(minute + 5).padStart(2, "0")}:30Z`, detailsUrl: `https://github.com/o/r/actions/runs/555/job/${job}`,
 });
+/**
+ * The fixture pull request. It has no `isCrossRepository: false`, so with the host's owner routing, on by default, it reads as outside and its red is withheld.
+ * @param statusCheckRollup the check runs the pull request carries
+ */
 const prOf = (statusCheckRollup: unknown[]) => ({
   number: 1130, headRefOid: HEAD, isDraft: false, headRefName: "agent/some-slug-1130", labels: [{ name: "session:worker-7" }], closingIssuesReferences: [], statusCheckRollup,
 });
@@ -83,7 +88,6 @@ test("(4) FLAG ON: a CANCELLED earlier run is not a failure that was reported, s
 });
 
 test("(5) decide passes the reading through, and the flag's reader follows `machinery:flag`", () => {
-  // prOwnerRouting pinned OFF: an omitted reading is the host's `prs.ownerRouting` (#1325), ON here, and the fixture PR has no `isCrossRepository: false`, so it reads as outside and its red is withheld.
   const keyOf = ({ sameHeadRefail }: { sameHeadRefail: boolean }) => red(decide({ prs: [prOf(SECOND)], readyRows: [], nowMs: NOW, sameHeadRefail, prOwnerRouting: false }) as Order[])[0].causeKey;
   assert.equal(keyOf({ sameHeadRefail: true }), `${KEY}/refail-1`, "on");
   assert.equal(keyOf({ sameHeadRefail: false }), KEY, "off");

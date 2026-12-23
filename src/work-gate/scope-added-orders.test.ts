@@ -1,4 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches GitHub: every row, comment page and body is a fixture value, and `orgHealthNow` is given its own fakes for the waits, the merge and the fleet
+/**
+ * FIRST: the fixture host is set before anything under test is imported, because `claim-scope.ts` reaches `region-paths.ts`, which resolves the project at import. `org-health.ts` does the same, so the dynamic imports below stay after the host is set.
+ */
 /**
  * a11ign/a11ign#4759 (class `row-not-finishable`, #4627): A CLAIMED ROW WHOSE REGION OR ACCEPTANCE CHANGED AFTER THE CLAIM IS ORDERED TO `product-manager` AS A NEW ROW'S WORTH OF SCOPE.
  *
@@ -14,8 +18,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 
-// `claim-scope.ts` reaches `region-paths.ts`, which resolves the project it serves at import, and so does `org-health.ts`: the fixture host is set FIRST and everything under test imported
-// AFTER it (the recorded fixture project `node-strips-types.test.ts` uses). It is also why the Acceptance command needs no `ATOMAUT_HOST` of its own.
 const SCRATCH = mkdtempSync(join(tmpdir(), "scope-added-orders-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -40,7 +42,12 @@ const WIDER = BODY.replace("scope-added-orders.ts\n", "scope-added-orders.ts\nat
 const NEW_ACCEPTANCE = BODY.replace("scope-added-orders.test.ts", "scope-added-orders.test.ts src/row-claim.test.ts");
 const PROSE_ONLY = BODY.replace("Prose the hash does not read.", "A different introduction.").replace("1. merged", "1. merged, and read back");
 
-/** The claim record as `claimRecordComment` writes it: the marker, who, the git objects, and `Claimed-scope:` when the claim read the body. */
+/**
+ * The claim record as `claimRecordComment` writes it: the marker, who, the git objects, and `Claimed-scope:` when the claim read the body.
+ * @param options what the record says
+ * @param options.scope the scope hash the claim recorded, or `null` for none
+ * @param options.released whether the record is a release
+ */
 const record = ({ scope, released = false }: { scope?: string | null; released?: boolean } = {}) => [
   CLAIM_RECORD_MARKER, `**Claim record** -- ${released ? "released" : "claimed"} by \`worker-1\`.`, "",
   ...(released ? [] : ["Claimed-branch: agent/x-1", "Claimed-worktree: ../wt-1", ...(scope ? [`${CLAIM_RECORD_SCOPE} ${scope}`] : [])]),
@@ -49,7 +56,15 @@ const record = ({ scope, released = false }: { scope?: string | null; released?:
 const CLAIMED_HASH = scopeHash(BODY);
 
 const readingsOf = (input: ReturnType<typeof claimed>) => scopeAddedReadings({ claimed: claimedScopesOf(input) });
-/** One open row, claimed by `worker-1`, whose live body is `body` and whose comment page carries `comments` (record bodies, oldest first). */
+/**
+ * One open row, claimed by `worker-1`, whose live body is `body` and whose comment page carries `comments` (record bodies, oldest first).
+ * @param options the row's fixture
+ * @param options.body the row's live body
+ * @param options.comments the record bodies on its comment page, or `null` when the page was refused
+ * @param options.labels the row's labels
+ * @param options.number the row's number
+ * @param options.extra fields added to the row
+ */
 function claimed({ body = BODY, comments = [record({ scope: CLAIMED_HASH })], labels = ["in-progress", "session:worker-1"], number = 7, extra = {} }:
   { body?: unknown; comments?: string[] | null; labels?: string[]; number?: number; extra?: Record<string, unknown> } = {}) {
   const openRows = [{ number, body, labels: labels.map((name) => ({ name })), ...extra }];
@@ -136,12 +151,15 @@ test("the cap bounds the orders of one tick, and the class the order carries is 
   assert.ok(Object.hasOwn(ORG_HEALTH_CLASSES, many[0].kind), "and it is declared, so the suppression discovery has nothing to refuse");
 });
 
-// ---- the wiring: proved through the tick, not the module alone
-
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 
-/** The org-health tick over one claimed row, with every other read stood in; the orders it offers that are about THIS reading. */
+/**
+ * The org-health tick over one claimed row, with every other read stood in; the orders it offers that are about THIS reading.
+ * @param input the claimed row's fixture, from `claimed`
+ * @param options what the tick is asked
+ * @param options.ask whether the comment pages are passed in, true by default
+ */
 function tick(input: ReturnType<typeof claimed>, { ask = true } = {}) {
   const orders = orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: input.openRows, ...(ask && { claimedComments: input.claimedComments }), decideArgs, decided: [] } as never,
     { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,

@@ -1,9 +1,5 @@
-// no-token: gh -- `ready-when-unblocked.ts` reaches GitHub only through the `ReadyIo` it is given; every one this file builds is a fake over an in-memory world, so nothing here writes a row (a11ign/a11ign#4064)
-// a11ign/a11ign#4064: a cleared row whose filer declared `Ready-when-unblocked: yes` is promoted by the gate; every other cleared row is offered to `product-manager` exactly as before.
-//
-// THE POSITIVE CONTROL for every "not promoted" below is the first test: the SAME harness (`world`, `tick`) promotes a row there, so an empty `calls` is a reading of a wired pass and not of one
-// that cannot write. Each negative differs from the promoting case by ONE fact. The ORDER is read through the gate's own `unclaimedBlockerClearedOrders`, after the same `unclaimedClearings`
-// the tick uses, so "offered as before" is the real cause and not a restatement of it.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `ready-when-unblocked.ts` reaches GitHub only through the `ReadyIo` it is given; every one this file builds is a fake over an in-memory world, so nothing here writes a row (a11ign/a11ign#4064) a11ign/a11ign#4064: a cleared row whose filer declared `Ready-when-unblocked: yes` is promoted by the gate; every other cleared row is offered to `product-manager` exactly as before.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { NOT_STARTABLE } from "./vocabulary.ts";
@@ -26,7 +22,10 @@ const WITHOUT_OPEN_CHECK = `${COMPLETE.split("## Open-check")[0]}${LINE}\n`;
  */
 const tickRow = (number: number, more: Record<string, any> = {}) => ({ number, title: `row ${number}`, labels: [{ name: "backlog" }], body: COMPLETE, blockedBy: { nodes: [{ number: 1, state: "CLOSED" }] }, ...more });
 
-/** The tick's two steps in the tick's order: promote what is declared, then ask the order cause about whatever is left. */
+/**
+ * The tick's two steps in the tick's order: promote what is declared, then ask the order cause about whatever is left.
+ * @param setup the open rows the tick read, and the answers of the fake GitHub built from them
+ */
 function tick(setup: Parameters<typeof world>[0]) {
   const { io, calls } = world(setup);
   const clearings = unclaimedClearings(setup.rows, TODAY, NOW).filter(({ row }) => declaresReadyWhenUnblocked(row.body));
@@ -39,6 +38,12 @@ function tick(setup: Parameters<typeof world>[0]) {
 
 /**
  * A GitHub in memory. `live` is what a fresh read of each row says (labels, body), defaulting to the tick's own; `calls` logs every call; `refuse` makes the promotion refuse; `fail` makes a call throw.
+ * @param setup the fake GitHub's rows and answers
+ * @param setup.rows the open rows, as the tick read them
+ * @param setup.live what a fresh read of a row says, by row number, in place of the tick's own
+ * @param setup.merged the merged pull request that names a row, by row number
+ * @param setup.refuse the refusal a promotion of a row gives, by row number
+ * @param setup.fail the names of the calls that throw (`read`)
  */
 function world({ rows, live = {}, merged = {}, refuse = {}, fail = [] }: { rows: any[]; live?: Record<number, { labels?: string[]; body?: string; state?: string; blockedBy?: any; }>; merged?: Record<number, { number: number; mergedAt: string; }>; refuse?: Record<number, string>; fail?: string[]; }) {
   const calls: string[] = [];

@@ -52,6 +52,9 @@ export const FLEET_GATED_SELECTOR = Object.freeze({
  * whose answers are already recorded in a field.
  *
  * @param rows every open row
+ * @param clock the day and the time in milliseconds the hold checks read, both defaulting to the present
+ * @param clock.today today's date, todayIso() by default
+ * @param clock.nowMs the clock in milliseconds, Date.now() by default
  */
 export function fleetBatchOrders(rows: any[], clock: { today?: string; nowMs?: number; } = {}): {
     session: string; cause: string; subject: string; discriminator: string;
@@ -82,6 +85,10 @@ export function fleetBatchOrders(rows: any[], clock: { today?: string; nowMs?: n
 
 /**
  * The `fleet-gated` rows that ARE dispatchable -- the batch #914 describes.
+ * @param rows the open rows, every one
+ * @param clock the day and the time in milliseconds the hold checks read, both defaulting to the present
+ * @param clock.today today's date, todayIso() by default
+ * @param clock.nowMs the clock in milliseconds, Date.now() by default
  */
 export function fleetBatchRows(rows: any[], clock: { today?: string; nowMs?: number; } = {}) {
   return partitionFleetBatch(rows, clock).batch;

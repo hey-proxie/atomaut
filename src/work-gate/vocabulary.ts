@@ -93,21 +93,12 @@ export const LANE_OWNER = Object.freeze({ [`${LANE_PREFIX}ceo`]: "ceo", [`${LANE
  * A ROUTED ROW CAN NOW RETURN AN ARRAY -- #1828. `ROUTED_TO`'s value is a pool, not a name, and this
  * function hands that value straight back rather than picking one: every caller (`laneBacklogOrders`,
  * `decide`'s pool-count math) must read a two-name owner as "reaches both", not "reaches the first".
+ * A `decision` with no lane goes to `product-manager`, because assigning an owner to an unowned decision is that job; without that, a decision reached nobody.
+ * @param row the row whose owner is found
  */
 export function ownerOf(row: any): string | readonly string[] | null {
   const byLane = laneOwnerOf(row);
   if (byLane) return byLane;
-  // A `decision` ROW WITH NO LANE IS AN UNOWNED DECISION, AND THAT IS A FILING GAP.
-  //
-  // `decision` is in `NOT_PICKABLE` and rightly -- an engineer cannot decide a thing the org has not
-  // assigned. But it was read as "not work" again, so a `decision` row reached NOBODY: measured
-  // 2026-09-21, FOUR were open and not one was visible to any cause. #1734 -- "the gate can only see
-  // GitHub objects" -- had sat unreachable for days while being cited repeatedly as awaiting a ruling,
-  // and #1817 was filed BY THIS SESSION for `ceo` with a label that guaranteed `ceo` would never see it.
-  //
-  // A laned decision reaches its lane owner by the line above. An UNLANED one reaches
-  // `product-manager`, whose brief names "lane labels" and filing: assigning an owner to an unowned
-  // decision is that job, not a decision in itself.
   if (labelsOf(row).includes("decision")) return "product-manager";
   const routed = labelsOf(row).find((n: string) => n in ROUTED_TO);
   return routed ? (ROUTED_TO as Record<string, string | readonly string[]>)[routed] : null;
@@ -115,6 +106,7 @@ export function ownerOf(row: any): string | readonly string[] | null {
 
 /**
  * The session a row's lane assigns it to, or `null` for the engineer pool.
+ * @param row the row whose labels are read
  */
 export function laneOwnerOf(row: any) {
   const lane = labelsOf(row).find((n: string) => n in LANE_OWNER);
@@ -195,6 +187,7 @@ export const labelsOf = (x: any): string[] => (x?.labels ?? []).map((label: any)
  *
  * #2493: `held` rides along too -- whether the PR carries a `hold:` label -- from `labels`, already on that call.
  *
+ * A `hold:` label marks a pull request held, the other half of the exclusion `fileOverlapReason` reads.
  * @param prs the pull requests whose files, closes and holds are compared
  * @param [seams] the comparison's options
  * @param [seams.trackerRepo] the tracker whose rows a `Closes` is read against; the project's first when omitted
@@ -206,7 +199,6 @@ export function comparablePrFiles(prs: any[], { trackerRepo }: { trackerRepo?: s
       changedFiles: Number(pr?.changedFiles),
       files: (pr?.files ?? []).map((f: any) => String(f?.path ?? f)),
       closes: declaredClosedRows(pr?.body, { ...(pr?.repo === undefined ? {} : { prRepo: pr.repo }), ...(trackerRepo === undefined ? {} : { trackerRepo }) }),
-      // #2493: the other half of the exclusion `fileOverlapReason` reads -- a `hold:` label on the PR.
       held: holdersOf(labelsOf(pr)).length > 0,
       ...(pr?.repo === undefined ? {} : { repo: String(pr.repo), repoKey: String(pr.repoKey ?? "") }),
     }))
@@ -218,6 +210,7 @@ export type Yielding = { row: number; holders: { kind: "row" | "pr"; number: num
 
 /**
  * The session a pull request belongs to, from its own `session:` label, or `null`.
+ * @param pr the pull request, with its labels
  *
  * THE PR CARRIES THE LABEL, which is what makes a red build routable at all. The author field cannot do
  * it -- every PR here is opened by the shared `a11ign-ai-workers` account -- but `arm-pr` puts the
@@ -250,6 +243,7 @@ export const PROMOTION_ASK_WINDOW_MS = 2 * HOUR_MS;
  * SORTED, so the causeKey is stable: GitHub returns `blockedBy.nodes` in its own order, and an unsorted
  * key would mint a different question for the same clearing depending on what that order happened to be
  * -- `fleetBatchOrders` pays for this exact property one function up.
+ * @param row the row whose declared blockers are read
  */
 export function declaredBlockers(row: any): number[] | null {
   const nodes = row?.blockedBy?.nodes ?? [];
@@ -261,6 +255,7 @@ export function declaredBlockers(row: any): number[] | null {
 /**
  * A short, stable name for a marker GitHub gives no id to -- a body line. Content-derived, so it moves
  * when the line does, which is what makes a REPLACED constraint a new question.
+ * @param text the text to name
  */
 export function digestOf(text: string) {
   return createHash("sha1").update(text).digest("hex").slice(0, 12);
@@ -269,24 +264,31 @@ export function digestOf(text: string) {
 /** The label the chairman puts on a row he wants picked up NEXT. Nothing but a label by `CHAIRMAN_LOGINS` makes a row one (#4524). */
 export const CHAIRMAN_PRIORITY_LABEL = "priority:chairman";
 
-/** @param row @param {ReadonlySet<number> | undefined} chairmanRows */
+/**
+ * Whether the row is one of the chairman's.
+ * @param row the row to test
+ * @param chairmanRows the verified chairman rows, when known
+ */
 export const isChairmanRow = (row: any, chairmanRows: ReadonlySet<number> | undefined) => chairmanRows?.has(Number(row?.number)) === true;
 
 export const standingText = (ms: number): string => (ms >= 2 * 3_600_000 ? `${Math.floor(ms / 3_600_000)}h` : `${Math.max(1, Math.round(ms / 60_000))} min`);
-
-// --- #2401: A REVIEWER WHOSE CODEX FAILED TO AUTHENTICATE
 
 export const MS_PER_MINUTE = 60_000;
 
 /**
  * The repository a scope's read is AIMED at, or `undefined` for the primary project's own: its reads are made exactly as
  * they were before a second repository existed, with nothing added to the call.
+ * @param scope the scope whose read is made
+ * @param part the scope's repository, or `null` for the primary project
  */
 export const aimOf = (scope: Scope, part: ScopeRepository | null): string | undefined => (scope.key === "" || part === null ? undefined : part.repo);
 
 /**
  * A list a reader returned, its members marked with the repository they came from -- and `null` (a refusal) left as `null`.
  * The primary project's members are returned UNTOUCHED, so its records stay byte-identical to what they were.
+ * @param list the reader's list, or `null` for a refusal
+ * @param key the repository's key, empty for the primary project
+ * @param repo the repository the list came from
  */
 export function tagged(list: any[] | null, key: string, repo: string | undefined): any[] | null {
   return list === null || key === "" ? list : list.map((item) => ({ ...item, repoKey: key, repo }));

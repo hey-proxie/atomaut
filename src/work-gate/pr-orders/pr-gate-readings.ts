@@ -158,8 +158,8 @@ export const STALL_REASONS_WITHOUT_A_CAUSE = Object.freeze([STALL_REASON.CONFLIC
  */
 export const CAUSE_OF_STALL = Object.freeze({
   [STALL_REASON.RED]: "pr-checks-failing",
-  [STALL_REASON.EJECTED]: "pr-checks-failing", // #3019: a red build, one the queue found rather than the PR's own run
-  [STALL_REASON.HUNG_CHECK]: "pr-checks-failing", // #3120: a build that has not finished is the owner's to cancel or fix, as a red one is
+  [STALL_REASON.EJECTED]: "pr-checks-failing",
+  [STALL_REASON.HUNG_CHECK]: "pr-checks-failing",
   [STALL_REASON.CONFLICTED]: "pr-merge-conflict",
   [STALL_REASON.AWAITING_REVIEW]: "pr-review-blocked",
   [STALL_REASON.AWAITING_AUTHOR_DRAFT]: "draft-awaiting-verdict",
@@ -177,6 +177,11 @@ const REASON_SENTENCE = Object.freeze({
 /**
  * PURE. #2968: the orders for every stalled pull request among `prs`, ascending by number. `reasons` narrows which
  * stall reasons are SENT (`STALL_REASONS_WITHOUT_A_CAUSE` is what `decide` passes); the default is all of them.
+ * @param prs the pull requests to classify
+ * @param options the narrowing of the stall reasons and the clock
+ * @param options.required the required check names, or null when unread
+ * @param options.reasons the stall reasons to send, or null for all of them
+ * @param options.nowMs the clock a check's age is measured against
  */
 export function stalledPrOrders(prs: any[], { required = null, reasons = null, nowMs = Date.now() }: { required?: string[] | null; reasons?: readonly string[] | null; nowMs?: number; } = {}) {
   return (prs ?? [])
@@ -229,12 +234,16 @@ export function stalledPrOrders(prs: any[], { required = null, reasons = null, n
  * `nowMs` is an argument so the classifier stays pure under test; the default is the one clock read, the way
  * `awaitingEvidenceStaleOrders` takes its own, so a caller that has no tick time to hand over needs no change.
  *
+ * A red whose every failing check names a review, or a human, as its remedy is a wait on that act, not a failure of the code.
+ *
+ * @param pr the pull request whose stall reason this is
+ * @param required the required check names, or null when unread
+ * @param nowMs the clock a running check's age is measured against
  * @returns a `STALL_REASON` value
  */
 export function stallReasonOf(pr: any, required: string[] | null = null, nowMs: number = Date.now()): string {
   if (!armabilityOf({ labels: labelsOf(pr) }).arm || awaitingEvidence(pr)) return STALL_REASON.HELD_ON_PURPOSE;
   const settled = settledChecksOf(pr, required);
-  // a11ign#5528: a red whose every failing check names a review (or a human) as its remedy is a wait on that act, not a failure of the code
   if (settled === false && reviewGateOf(pr, required) !== null) return pr?.isDraft === true ? STALL_REASON.AWAITING_AUTHOR_DRAFT : STALL_REASON.AWAITING_REVIEW;
   if (settled === false) return STALL_REASON.RED;
   if (conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING) return STALL_REASON.CONFLICTED;
@@ -259,6 +268,8 @@ function greenStallReason(pr: any): string {
  * `true` settled green, `false` settled red, `null` nothing settled (none, or still running) -- on the checks that can
  * hold the pull request. A red that exists only because a superseded run is cancelled while another still runs is
  * NOT red, exactly as in `failingChecksOrder`: the two must agree or `red` would name a pull request that order skips.
+ * @param pr the pull request whose checks are read
+ * @param required the required check names, or null when unread
  */
 function settledChecksOf(pr: any, required: string[] | null): boolean | null {
   const onHead = newestPerName(pr?.statusCheckRollup ?? []);
@@ -281,7 +292,8 @@ function settledChecksOf(pr: any, required: string[] | null): boolean | null {
  * with nothing in flight on the head it is still settled red and still reaches its author, never silence.
  * `NO_VERDICT` is IMPORTED: the rollup spells it in upper case, the REST read in lower (#1100), and the concept is one ruling either way.
  *
- * @param blocking the blocking checks, narrowed @param head every check on the head, narrowed
+ * @param blocking the checks that can hold the pull request
+ * @param head every check on the head
  */
 export function redOnlyBySupersededRun(blocking: any[], head: any[]) {
   const red = blocking.filter((c) => checksSettledGreen([c]) === false);
@@ -296,6 +308,8 @@ export function redOnlyBySupersededRun(blocking: any[], head: any[]) {
  * review of the old head never clears the new one. A failing check with no marker, or a red set with any unmarked member, is `null`, and that
  * pull request is red exactly as before (`failingChecksOrder`). A superseded-run red is `null` for the same reason it is not red there.
  *
+ * @param pr the pull request whose failing checks are read
+ * @param required the required check names, or null when unread
  * @returns `review`, `human`, or `null` for "not review-gated"
  */
 export function reviewGateOf(pr: any, required: string[] | null = null): "review" | "human" | null {
@@ -317,6 +331,9 @@ export function reviewGateOf(pr: any, required: string[] | null = null): "review
  * never asked: a hung check on one is its author's work in progress. A check with NO readable `startedAt` is never accused --
  * absent is not an age, and a run that cannot be aged stays `progressing` as it always did. Of several hung checks the one that
  * started FIRST is named, so the order's key moves only when that check does.
+ * @param pr the pull request whose checks are read
+ * @param required the required check names, or null when unread
+ * @param nowMs the clock the run's age is measured against
  */
 export function hungCheckOf(pr: any, required: string[] | null, nowMs: number): { name: string; startedAt: string; runningMinutes: number; detailsUrl: string | null; } | null {
   if (pr?.isDraft === true) return null;
@@ -341,7 +358,10 @@ export function hungCheckOf(pr: any, required: string[] | null, nowMs: number): 
  * keyed on the reason and never the head: a push that did not clear a stall must not re-wake the owner.
  *
  * `hung-check` (#3120) is keyed on the check's `startedAt`, like an ejection on `removedAt`: a re-run keeps the head and is a new start,
- * so the same head hanging twice is two orders, and the same hang on a later tick is one.
+ * so the same head hanging twice is two orders, and the same hang on a later tick is one. An ejection is keyed on when it happened: a push that fails the queue again wakes the owner again, and one unanswered ejection stays one order.
+ * @param pr the pull request the order is about
+ * @param required the required check names, or null when unread
+ * @param nowMs the clock a hung check's age is measured against
  */
 export function stallOrderOf(pr: any, required: string[] | null = null, nowMs: number = Date.now()): { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; } | null {
   const reason = stallReasonOf(pr, required, nowMs);
@@ -360,9 +380,6 @@ export function stallOrderOf(pr: any, required: string[] | null = null, nowMs: n
     subject: ref,
     discriminator: reason,
     prompt: `${subjectMention(pr)} is STALLED: ${sentence} ${ownershipOf(pr, owner.source, "fix")}`,
-    // An ejection is KEYED ON WHEN IT HAPPENED: a push that fails the queue again is a new fact and must wake the owner
-    // again, while the same unanswered ejection stays one order. A hung check is keyed on when IT STARTED, for the same reason.
-    // The other reasons are keyed on the reason alone.
     causeKey: `${owner.session}/${cause}/${ref}/${reason}${reason === STALL_REASON.EJECTED ? `/${pr.ejection?.removedAt ?? ""}` : ""}${hung ? `/${hung.startedAt}` : ""}`,
   };
 }
@@ -389,6 +406,8 @@ export function ownershipOf(pr: any, source: string, task: string) {
 /**
  * The clause after "and it" in a `conflicted` order: what the pull request is besides conflicting, from the facts that
  * DISTINGUISH the states #2950 fell between. Never claims a check state the payload did not carry.
+ * @param pr the pull request whose standing is read
+ * @param required the required check names, or null when unread
  */
 function standingOf(pr: any, required: string[] | null) {
   const settled = settledChecksOf(pr, required);
@@ -404,6 +423,7 @@ function standingOf(pr: any, required: string[] | null) {
  * #3019: THE WORDS OF AN `ejected` ORDER. It says what the queue did, names the run and the subtests it failed, and says
  * in words that re-arming without a push fails the same way -- because the order it replaces told `product-manager` to
  * do exactly that. A run or a subtest list the read could not get is SAID to be unread, never left out and never guessed.
+ * @param ejection what the queue recorded for the pull request, or undefined when nothing was read
  */
 function ejectedSentence(ejection: { removedAt?: string | null; runId?: number | null; failingTests?: string[] | null; } | undefined) {
   const run = ejection?.runId ? `run ${ejection.runId}` : "its `merge_group` run (the run id could NOT be read)";
@@ -418,6 +438,11 @@ function ejectedSentence(ejection: { removedAt?: string | null; runId?: number |
 /**
  * #3120: THE WORDS OF A `hung-check` ORDER. It names the check, how long it has run and which run it is, so the engineer it wakes can
  * open the run without reading anything else. A run the rollup carried no link for is SAID to be unfound, never guessed.
+ * @param check the hung check
+ * @param check.name the check's name
+ * @param check.startedAt when the run started
+ * @param check.runningMinutes how many minutes the run has been going
+ * @param check.detailsUrl the run's link, or null when the rollup had none
  */
 function hungSentence({ name, startedAt, runningMinutes, detailsUrl }: { name: string; startedAt: string; runningMinutes: number; detailsUrl: string | null; }) {
   const run = detailsUrl ? `the run is ${detailsUrl}` : "the run link was NOT in the check rollup, so find it under the pull request's Checks tab";
@@ -447,6 +472,10 @@ export type UnarmedFacts = { numbers: number[]; of?: number; armed?: number; tri
  *
  * PURE: `gateOf` is what runs (or fetches a cached) verdict, and is called once per pull request that is in `unarmed`.
  *
+ * @param unarmed the pull requests still unarmed
+ * @param seams the pull request lookup and the verdict source
+ * @param seams.prOf the pull request with this number, or nothing when the list lacks it
+ * @param seams.gateOf the org-side verdict for a pull request, or null when the org runs none
  * @returns `armable` and `withheld` partition `unarmed`, each in the order given
  */
 export function acceptanceGateOf(unarmed: number[], { prOf, gateOf }: {
@@ -481,6 +510,14 @@ export function acceptanceGateOf(unarmed: number[], { prOf, gateOf }: {
  * family, a checkout that cannot be made or prepared, and a run that timed out, are `not-run`: they say nothing about the pull request.
  *
  * PURE over its seams: an ineligible pull request makes no checkout and runs nothing.
+ * @param pr the pull request to verify
+ * @param seams the steps the verdict is built from
+ * @param seams.eligible whether the org runs its guards on this pull request, and why not
+ * @param seams.checkout the path of a checkout at this head, made for this number
+ * @param seams.prepare readies the checkout before any guard is listed
+ * @param seams.discover lists the guard files declared in the checkout
+ * @param seams.run runs the guard files and reports their result
+ * @param seams.release gives the checkout back when the verdict is made
  */
 export function treeWideGuardVerdict(pr: any, { eligible, checkout, prepare = () => {}, discover, run, release = () => {} }: {
   eligible: (pr: any) => { eligible: true; } | { eligible: false; reason: string; };
@@ -527,6 +564,7 @@ function prHeadOf(pr: any): string | null {
 /**
  * agent-org#1503: TWO FAMILIES GATE ONE ARMING, so the verdict `acceptanceGateOf` reads is the first that is not a `pass`, and a `pass` only when every
  * family passed AT THE SAME HEAD. A family that was switched off is simply not in the list; an empty list is no verdict (`null`: the org said nothing).
+ * @param verdicts the verdicts of the org-side families that ran
  */
 export function firstRefusalOf(verdicts: OrgSideVerdict[]): OrgSideVerdict | null {
   if (verdicts.length === 0) return null;
@@ -614,7 +652,15 @@ export function greenUnarmedOrders(facts: number[] | UnarmedFacts | null, scope:
   }];
 }
 
-/** The paragraph that carries the gate's count into the order; empty for a bare list, which is the order as it was. */
+/**
+ * The paragraph that carries the gate's count into the order; empty for a bare list, which is the order as it was.
+ * @param unarmed how many pull requests are unarmed
+ * @param of how many candidates the tick had, or undefined when the gate did not count them
+ * @param armed how many of the candidates the API says are armed
+ * @param tried the pull requests the gate ran the arming command on, each with why it did not arm
+ * @param key the repository's key, for the subject refs
+ * @param withheld the pull requests the acceptance verdict held back, each with why
+ */
 function unarmedCountText(unarmed: number, of: number | undefined, armed: number | undefined, tried: { number: number; why: string; }[], key: string,
   withheld: { number: number; why: string; }[] = []): string {
   const held = withheld.length === 0 ? "" : `ACCEPTANCE HOLDS ${withheld.map((t) => `${subjectMention({ repoKey: key, number: t.number })}: ${t.why}`).join("; ")}. `
@@ -681,6 +727,16 @@ export type RefusalsShadow = {
  * home asks the verdict the arming doors already ask (`deliberateRefusalVerdict`: `mergeSafetyVerdict` and `closesVerdictOf`, the job's own commands) and appends it to
  * {@link REFUSALS_SHADOW_FILE} beside the job's. It returns nothing the gate acts on: a disagreement is a line in the log and a record, never a hold, a label or a refusal to arm.
  * IDEMPOTENT BY RECORD: a head already in the file is not asked again, so the second pass over the same tick writes nothing. Off or unreadable: no read and no write at all.
+ * @param openPrs the open pull requests of the tick
+ * @param seams the repository, the command and log seams, and the switch
+ * @param seams.scope the repository these pull requests are in
+ * @param seams.run the command seam, run in the project's shell
+ * @param seams.log the log seam, one line at a time
+ * @param seams.stateDir the gate's state directory the shadow file is in
+ * @param seams.switchesPath the project's decisions file the switch is read from
+ * @param seams.on the switch, when the caller states one
+ * @param seams.now the timestamp for each record
+ * @param seams.verdictOf the verdict the arming doors give
  */
 export function settleOutsideRefusals(openPrs: any[], { scope, run, log, switchesPath = decisionSwitchesPath(HOME_SETTINGS), on, stateDir, now = () => new Date().toISOString(), verdictOf = deliberateRefusalVerdict }: {
   scope: string; run: (args: string[]) => string; log: (line: string) => void; stateDir: string; switchesPath?: string; on?: boolean; now?: () => string; verdictOf?: typeof deliberateRefusalVerdict;
@@ -775,6 +831,8 @@ function refusalDetail(home: "pass" | "refuse", reason: string): string {
 /**
  * agent-org#1578: WHAT THE PROJECT'S `deliberateRefusals` JOB SAID AT THIS HEAD, from the check rollup the tick already holds (no extra read). `null` is "not said yet or said nothing usable":
  * no run, a run still going, a cancelled one, or a conclusion this does not know. A skipped job is a pass, as `gate` counts it. Absence is never a pass.
+ * @param pr the pull request
+ * @param pr.statusCheckRollup the checks the rollup carries
  */
 export function refusalsJobVerdict(pr: { statusCheckRollup?: unknown; }): "pass" | "refuse" | null {
   const run = newestPerName(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup as any[] : []).find((check: any) => check?.name === REFUSALS_JOB) as { status?: string; conclusion?: string; } | undefined;
@@ -836,6 +894,7 @@ export function refusalsJobVerdict(pr: { statusCheckRollup?: unknown; }): "pass"
  * KEYED ON THE STATE AND NEVER THE HEAD, for the set order and the per-PR ones alike (#2084): the per-PR key is
  * `<session>/pr-review-blocked/pr-<n>/<CODE>`, so a push during a rework does not re-fire it. The head
  * is in the PROMPT of a refusal instead, as its first fact, where it informs without re-waking.
+ * @param blocked the pull requests GitHub's review decision holds, each with its code and why
  */
 export function reviewBlockedOrders(blocked: {
         number: number; code: string; why: string; session?: string | null; head?: string;
@@ -849,12 +908,20 @@ export function reviewBlockedOrders(blocked: {
   return [...reviewBlockedSetOrder(unowned), ...owned.map(ownedReviewBlockedOrder)];
 }
 
-/** A pull request whose blocked state is its own session's to act on: labelled and REFUSED (#3592: AWAITING_REVIEW is its reviewer's, never reported here). */
+/**
+ * A pull request whose blocked state is its own session's to act on: labelled and REFUSED. A pull request awaiting review is its reviewer's, never reported here.
+ * @param b the blocked pull request
+ * @param b.code the review state's code
+ * @param b.session the session on the pull request's label, or null
+ */
 function ownedBy(b: { code: string; session?: string | null; }) {
   return Boolean(b.session) && b.code === REVIEW_STATE.REFUSED;
 }
 
-/** The unlabelled set, and every UNRECOGNISED one: ONE order for `product-manager`, exactly as #2084 built it. */
+/**
+ * The unlabelled set, and every UNRECOGNISED one: ONE order for `product-manager`.
+ * @param blocked the pull requests in the set
+ */
 function reviewBlockedSetOrder(blocked: { number: number; repoKey?: string; code: string; why: string; refusalLifted?: boolean; }[]) {
   if (blocked.length === 0) return [];
   const key = blocked.map((b) => `${subjectRef(b.repoKey, b.number)}:${b.code}`).join(".");
@@ -881,8 +948,10 @@ function reviewBlockedSetOrder(blocked: { number: number; repoKey?: string; code
 }
 
 /**
- * a11ign#3199: THE SENTENCE A LIFTED REFUSAL ADDS TO ITS LINE. Nobody owes rework for it (it was posted for a check that has since cleared at an equal
+ * THE SENTENCE A LIFTED REFUSAL ADDS TO ITS LINE. Nobody owes rework for it (it was posted for a check that has since cleared at an equal
  * patch, a defect that was in the base), so the set order must not read as one more refusal to chase: its reviewer seat is asked by `draft-awaiting-verdict`.
+ * @param refused the refused pull request
+ * @param refused.refusalLifted whether the refusal was lifted
  */
 function liftedNote(refused: { refusalLifted?: boolean; }) {
   return refused.refusalLifted === true
@@ -893,6 +962,14 @@ function liftedNote(refused: { refusalLifted?: boolean; }) {
 /**
  * One labelled pull request's order, to the session on its label. PER PULL REQUEST, where the set order is one
  * for the set: this is one author's one branch, and a set order would wake them about work that is not theirs.
+ * @param blocked the pull request, with its session and code
+ * @param blocked.number the pull request's number
+ * @param blocked.repoKey the repository's key, when it is not the primary one
+ * @param blocked.code the review state's code
+ * @param blocked.session the session on the pull request's label, or null
+ * @param blocked.head the head the refusal was read at
+ * @param blocked.refusedAt the head the refusing review was posted at, or null
+ * @param blocked.patchUnchanged whether the patch is the same as when it was refused
  */
 function ownedReviewBlockedOrder(blocked: { number: number; repoKey?: string; code: string; session?: string | null; head?: string; refusedAt?: string | null; patchUnchanged?: boolean | null; }) {
   const session = String(blocked.session);
@@ -909,7 +986,15 @@ function ownedReviewBlockedOrder(blocked: { number: number; repoKey?: string; co
 /**
  * THE FIRST FACT IS THE COMPARISON, and it decides what the rest means (#2084: #2049 sat seven hours on a
  * refusal posted at a head the author had already fixed). Three readings, and the third is not the first:
- * the refusal is at the current head, at an OLDER head, or the payload named no commit at all.
+ * the refusal is at the current head, at an OLDER head, or the payload named no commit at all. A verdict is valid for a patch on a base: a refusal posted while a check failed, which no check fails at this head, refused something that is not in this patch, so there is no rework to do and only a fresh look lifts it. A head with the same patch is the same work, so the refusal stands at it and the rework is the author's.
+ * @param refused the pull request and the review that refused it
+ * @param refused.number the pull request's number
+ * @param refused.repo the repository, when it is not the primary one
+ * @param refused.repoKey the repository's key, when it is not the primary one
+ * @param refused.head the head the pull request is at
+ * @param refused.refusedAt the head the refusing review was posted at, or null
+ * @param refused.patchUnchanged whether the patch is the same as when it was refused
+ * @param refused.refusalLifted whether the refusal was lifted
  */
 function refusedPrompt(refused: {
         number: number; repo?: string; repoKey?: string; head?: string; refusedAt?: string | null; patchUnchanged?: boolean | null;
@@ -925,15 +1010,11 @@ function refusedPrompt(refused: {
   } else if (refused.refusedAt === head) {
     fact = `The refusal was posted AT the current head \`${short(head)}\`: it is live and the rework is yours.`;
   } else if (refused.refusalLifted === true) {
-    // a11ign#3199: A VERDICT IS VALID FOR A PATCH ON A BASE. The refusal was posted while a check failed, and none fails at this head, so what it
-    // refused was not in the patch (a11ign#3154: a defect on `main`). There is no rework to do and nobody to do it: a fresh look is the only thing that lifts it.
     fact = `The refusal was posted at \`${short(refused.refusedAt)}\` while a check was failing, and the head is now \`${short(head)}\` with none failing: `
       + "what it refused was not in this patch, so there is no rework to do. Only a newer review lifts it, so "
       + `ask \`${reviewerSeat(refused)}\` for a fresh look at the head (\`pnpm run prompt:session ${reviewerSeat(refused)} "${subjectMention(refused)} ..."\`; `
       + "a QUEUED exit 2 is delivery, do not retry).";
   } else if (refused.patchUnchanged === true) {
-    // #3045: A HEAD WITH THE SAME PATCH IS THE SAME WORK. The refusal stands at it exactly as at the head it was posted at, so there is no
-    // new work for `reviewer-<n>` to look at and nothing to ask for: the rework is the author's.
     fact = `The refusal was posted at \`${short(refused.refusedAt)}\` and the head is now \`${short(head)}\`, but the PATCH is unchanged since: `
       + "what the review refused is still what this pull request does, so the refusal stands at the same work, the rework is yours, "
       + `and a re-ask of \`${reviewerSeat(refused)}\` is not owed. Only a changed patch earns a fresh look.`;
@@ -968,8 +1049,6 @@ export const MS_PER_MINUTE = 60_000;
  */
 export const UNOWNED_PR_SESSION = "ceo";
 
-// The login the writer app opens a pull request as (a11ign/agent-org#1239) is `AUTOMATION_WRITER_LOGIN`, in `review-trust.ts`: the trust
-// decision and this order must name the same account, so the constant lives where both can read it.
 
 /**
  * WHERE A RED PULL REQUEST GOES WHEN ITS OWNER'S SESSION NO LONGER EXISTS (#3078). `ownerOfPr`'s `label` rung never outranks, so a
@@ -983,6 +1062,7 @@ export const DEAD_OWNER_FALLBACK = "product-manager";
 /**
  * The `owner-gone` basis in words, lower-case so a sentence can splice it in. A PR with no `session:` label (#5201) carries no label to name, so it says
  * so, and names the row it closes or its branch names. A PR whose label names an ENDED session says that, as it always did.
+ * @param pr the pull request whose owner is gone or named
  */
 function deadOwnerBasis(pr: any) {
   if (!sessionOf(pr)) return `it carries no \`${SESSION_PREFIX}\` label, and ${deadOwnerRowClause(pr)}`;
@@ -994,6 +1074,7 @@ function deadOwnerBasis(pr: any) {
  * is closed" is true of one: a row the owner left OPEN and back in the queue is not closed, and saying so would send the reader to a row that is not there.
  * A PR that closes no row at all (#5115) says so, rather than pointing at a row it never named. `closingRowsClosed` keeps its words, so a PR flagged before
  * #4808 reads as it did.
+ * @param pr the pull request whose closing rows are read
  */
 function deadOwnerRowClause(pr: any) {
   if (pr?.closingRowsNone) return "it closes no row";
@@ -1040,6 +1121,7 @@ const capitalised = (clause: string) => clause.charAt(0).toUpperCase() + clause.
  *  10. `ceo`          nobody could be named. Never `product-manager` for a PR with no dead owner to name.
  * "Live" in rungs 2-5 is the same test #2912 made: the session still HOLDS A CLAIM on an open row. `isLiveSession`
  * is not asked, so a live session holding NO claim is answered by `ceo`, which can act.
+ * @param pr the pull request whose owner is named
  */
 export function ownerOfPr(pr: any): PrOwner {
   return namedOwnerRung(pr) ?? unownedOwnerRung(pr) ?? { session: UNOWNED_PR_SESSION, source: "ceo" };
@@ -1140,23 +1222,23 @@ function nobodyBasis(pr: any, unlabelled: string) {
  * rerun that fails the same way was the first failure's key and the delivered ledger dropped it: agent-org#1130's `suite` failed, its rerun failed identically, and nobody
  * was told. ON, `/refail-<n>` follows the key, `n` being how many EARLIER runs of a still-red check failed at this head ({@link earlierFailuresOnHead}); `n` is absent
  * for a head that has failed once, so every key a head has today is byte for byte the same. OFF (the default, and every caller that does not pass it) never reads the
- * earlier runs at all.
+ * earlier runs at all. Only a check that can hold the pull request counts as red: a red job outside the required set is somebody's problem, not a block on this pull request. A review-gated red is a reviewer's question, never the author's.
+ * @param pr the pull request whose checks are read
+ * @param required the required check names, or null when unread
+ * @param baseTip the base branch's tip when it was read, or null
+ * @param options the switches the order is built with
+ * @param options.sameHeadRefail whether a re-fail at the same head is its own order
  */
 export function failingChecksOrder(pr: any, required: string[] | null = null, baseTip: { sha: string; date: string; } | null = null,
   { sameHeadRefail = false }: { sameHeadRefail?: boolean } = {}) {
-  // ONLY A CHECK THAT CAN HOLD THE PULL REQUEST COUNTS AS RED. A settled-red job outside the required
-  // set is a real failure and somebody's problem -- it is not THIS pull request being blocked, and
-  // waking its session to "fix the cause on that branch" is a prompt spent on a PR that merges anyway.
   const onHead = newestPerName(pr.statusCheckRollup ?? []);
   const blocking = blockingChecks(onHead, required);
   if (checksSettledGreen(blocking) !== false) return null;
   if (redOnlyBySupersededRun(blocking, onHead)) return null;
-  // a11ign#5528: a review-gated red is a reviewer's question (`draftOrder`), never the author's `pr-checks-failing`
   if (reviewGateOf(pr, required) !== null) return null;
   const head = String(pr.headRefOid ?? "");
   if (!head) return null;
   const shortHead = head.slice(0, 8);
-  // `ownerOfPr` IS TOTAL (#2941): an unlabelled red PR is still a stalled PR, and its last answer is a session that can act.
   const { session } = ownerOfPr(pr);
   if (redOnlyFromAHold(pr) || redWhileWaiting(pr)) return null;
   const conflicting = conflictStateOf(pr) === CONFLICT_STATE.CONFLICTING;
@@ -1192,6 +1274,7 @@ function failingChecksOrderOf({ session, pr, shortHead, blocking, baseTip, confl
  * `orchestrator`, and `STUCK ... delivered 6 times and the cause is still true` repeated for 63 minutes. Same shape as {@link redOnlyFromAHold},
  * so the same ending: a push (new head) or a closed edge and the order is emitted again, and `endedRuns` writes `RESET` for the key that stopped.
  * NOT "any open edge hides a red": a new head is new work, which is the whole of the guard. `isWaitingRed` is the decider; the stamp is `pr-waits.ts`'s.
+ * @param pr the pull request whose wait is read
  */
 function redWhileWaiting(pr: any) {
   return isWaitingRed(pr);
@@ -1216,6 +1299,7 @@ function redWhileWaiting(pr: any) {
  * WHAT IT CANNOT SEE: `deliberateRefusals` also carries #549's `Closes` comparison, and a rollup names the JOB, not the step. A held PR whose
  * body ALSO declares the wrong `Closes` is red for two reasons and silent about one of them until the hold is released, when the refusal
  * reappears with nothing else red.
+ * @param pr the pull request whose red checks are read
  */
 function redOnlyFromAHold(pr: any) {
   return isHeldRed(pr);
@@ -1245,6 +1329,11 @@ function earlierFailuresOnHead(rollup: any[], blocking: any[]): { name: string; 
  * The words the FALLBACK is typed instead of the owner's (#3078): `wake.ts` swaps this in for `prompt` only when the order is
  * delivered to {@link DEAD_OWNER_FALLBACK}. The owner's `prompt` reads as though its addressee were alive and says "yours to fix",
  * which would send the fallback to fix code it does not own; so this one says the session is gone and what the receiver does.
+ * @param order the pull request and what the order is built from
+ * @param order.pr the pull request
+ * @param order.head8 the head's first eight characters
+ * @param order.session the label of the session that no longer exists
+ * @param order.conflicting whether the pull request also conflicts with `main`
  */
 function deadOwnerPrompt({ pr, head8, session, conflicting }: { pr: any; head8: string; session: string; conflicting: boolean; }) {
   return `${subjectMention(pr)} at \`${head8}\` has FAILING checks${conflicting ? " and also CONFLICTS with `main`" : ""}, and the session that owns it, `
@@ -1264,6 +1353,7 @@ const CONFLICTING_RED_SENTENCE = "IT ALSO CONFLICTS with `main` (GitHub reports 
 /**
  * agent-org#1185: what a re-fail's order says first. The check FAILED AGAIN at this head, so the rerun the owner (or the tick) made did not clear it and a further rerun is the
  * one thing that cannot: the failing assertion, read from the job's log, is added to the order by the wake tick (`withCiFailureClass`).
+ * @param refailed the checks that failed again, each with how many earlier runs failed
  */
 const sameHeadRefailSentence = (refailed: { name: string; earlier: number }[]) => `${refailed.map(({ name }) => `\`${name}\``).join(", ")} FAILED AGAIN at this same head: `
   + `${refailed.map(({ name, earlier }) => `${earlier} earlier run${earlier === 1 ? "" : "s"} of \`${name}\``).join(", ")} failed here and a rerun did not clear it, so rerunning it again will not either. `
@@ -1279,6 +1369,14 @@ const sameHeadRefailSentence = (refailed: { name: string; earlier: number }[]) =
  * `arm` regime) needs `gh run rerun`, and there is nothing to push. Same red; what tells them apart is
  * whether the failing assertion names a defect or a refusal. #2087 (2026-09-23) cost two sessions a cycle
  * each, and they reached opposite readings of one PR.
+ * @param opts the pull request and what the order is built from
+ * @param opts.pr the pull request
+ * @param opts.head8 the head's first eight characters
+ * @param opts.blocking the checks that can hold the pull request
+ * @param opts.baseTip the base branch's tip when it was read, or null
+ * @param opts.conflicting whether the pull request conflicts with `main`
+ * @param opts.nowMs the clock the run's age is measured against
+ * @param opts.refailed the checks that failed again at this head
  */
 function failingChecksPrompt({ pr, head8, blocking, baseTip, conflicting, nowMs, refailed = [] }: { pr: any; head8: string; blocking: any[]; baseTip: { sha: string; date: string; } | null; conflicting: boolean; nowMs: number; refailed?: { name: string; earlier: number }[]; }) {
   return `${subjectMention(pr)} at \`${head8}\` has FAILING checks and is blocked. `
@@ -1294,7 +1392,13 @@ function failingChecksPrompt({ pr, head8, blocking, baseTip, conflicting, nowMs,
     + "there is nothing to push. Read the failing job to see which.";
 }
 
-/** The sentence of `failingChecksPrompt` that says whose the fix is, and on whose authority. */
+/**
+ * The sentence of `failingChecksPrompt` that says whose the fix is, and on whose authority.
+ * @param pr the pull request whose owner is named
+ * @param opts the checks and the clock the sentence may need
+ * @param opts.blocking the checks that can hold the pull request
+ * @param opts.nowMs the clock the run's age is measured against
+ */
 function ownershipSentence(pr: any, { blocking, nowMs }: { blocking: any[]; nowMs: number; }) {
   const { source } = ownerOfPr(pr);
   const branch = `\`${pr.headRefName}\``;
@@ -1316,6 +1420,10 @@ function ownershipSentence(pr: any, { blocking, nowMs }: { blocking: any[]; nowM
 /**
  * THE LAST RUNG'S WORDS: the PR number, the red checks and how long they have been red, because nothing else
  * names the PR to a session that was handed it with no history.
+ * @param pr the pull request to route
+ * @param opts the checks and the clock the sentence may need
+ * @param opts.blocking the checks that can hold the pull request
+ * @param opts.nowMs the clock the run's age is measured against
  */
 function unownedSentence(pr: any, { blocking, nowMs }: { blocking: any[]; nowMs: number; }) {
   const names = blocking.filter((c) => checksSettledGreen([c]) === false).map((c) => String(c?.name ?? c?.context)).join(", ");
@@ -1331,6 +1439,7 @@ function unownedSentence(pr: any, { blocking, nowMs }: { blocking: any[]; nowMs:
  * When the newest failing blocking check started, or `null`. THE LATEST, not the earliest: "main moved
  * since" is then true of EVERY red check, so the sentence never overstates. `checksSettledGreen([c])`
  * is `false` for exactly the settled-red ones.
+ * @param blocking the checks that can hold the pull request
  */
 export function failingRunStartedAt(blocking: any[]): string | null {
   const started = blocking.filter((c) => checksSettledGreen([c]) === false)
@@ -1341,6 +1450,8 @@ export function failingRunStartedAt(blocking: any[]): string | null {
 /**
  * The one sentence of fact. Three unknowns stay UNKNOWN rather than collapsing to "has not moved": absence
  * of a start time or of a tip is not evidence that `main` stood still.
+ * @param startedAt when the failing run started, or null when no check carried one
+ * @param baseTip the base branch's tip when it was read, or null
  */
 function baseMovedSentence(startedAt: string | null, baseTip: { sha: string; date: string; } | null) {
   if (startedAt === null) {
@@ -1400,7 +1511,15 @@ export function settledVerdictOrder(...args: Parameters<typeof verdictOrder>) {
  * `draft-convinced-not-ready` IS THE ONE REVIEW CAUSE THAT STAYS DRAFT-ONLY (#2176): it is about flipping a
  * draft ready. A convinced verdict on a pull request that is already ready asks nothing of anybody -- UNLESS
  * it is only a comment (#2365), which `unreviewedConvincedOrder` asks about. `not-convinced` applies to both,
- * because rework is owed whatever state the pull request is in.
+ * because rework is owed whatever state the pull request is in. The gate performs this ready-flip itself, since every condition for it has been checked by the time it is built, and the order stays as the fallback if `gh pr ready` fails. A verdict nobody attributed, or one signed by the pull request's author, is left for a human to look at. An attributed verdict by someone other than the author can be finished by any session, so a busy `product-manager` does not hold it. Any other settled verdict is left alone, because re-prompting a reviewer who has already answered costs more than waiting for a human.
+ * @param pr the pull request the verdict is about
+ * @param found the verdict found on it, who gave it, and whether the author did
+ * @param found.verdict the verdict's word, such as convinced
+ * @param found.by who gave the verdict, or null
+ * @param found.byIsAuthor whether the author gave it, or null when unknown
+ * @param heads the head the verdict stands for, and its key
+ * @param required the required check names, or null when unread
+ * @param trust whether the reviewer is inside the org or outside it
  */
 function verdictOrder(pr: any, found: {
         verdict: string | null; by: string | null;
@@ -1419,26 +1538,12 @@ function verdictOrder(pr: any, found: {
         + "PR is marked ready once the reviewer is convinced. Mark it ready for review, or say on the PR "
         + "why it must stay a draft -- an unexplained convinced draft is work nobody is finishing.",
       causeKey: `product-manager/draft-convinced-not-ready/pr-${subjectRef(pr.repoKey, pr.number)}/${key}`,
-      // THE GATE ALREADY KNOWS THE ANSWER, SO IT DOES THIS ONE ITSELF (see `performActions`). Every
-      // condition for a safe ready-flip has been checked by the time we are here: not red, still a
-      // draft, checks SETTLED green, and a convinced verdict AT THIS HEAD. The order stays attached as
-      // the FALLBACK -- if `gh pr ready` fails, `product-manager` is woken exactly as before.
-      //
-      // `byIsAuthor === false` AND NOT `!== true`, deliberately. `verdictAtHead` returns `null` when the
-      // opener named nobody (#1244) and refuses to guess, and a self-signed or unattributed verdict is
-      // the one case where a human should look. Automating the attributed case and waking on the rest
-      // keeps `ceo`'s one-in-five spot-check pointed at the verdicts that can actually be wrong.
       ...(found.byIsAuthor === false ? { action: { kind: "ready", pr: Number(pr.number), ...(pr.repo === undefined ? {} : { repo: pr.repo }) } } : {}),
-      // #3465: THE SAME CONDITION DECLARES THE ORDER RE-LANEABLE, and for the same reason: an attributed verdict by someone who is not the author is a
-      // finishing act ANY session can carry out, so a `product-manager` busy past the bound (#3448) does not hold it. A self-signed or unattributed
-      // verdict is the one a human should look at (above), and re-laning it to whichever engineer is idle would hand that look to the wrong reader.
       ...(found.byIsAuthor === false ? { mayRelane: true } : {}),
     };
   }
   if (found.verdict === "convinced") return unreviewedConvincedOrder(pr, found, heads, trust);
   if (found.verdict === "not-convinced") return heldOnPurpose(pr) ? null : notConvincedOrder(pr, found, heads);
-  // Any other settled verdict -- `unrecognised`, or one the opener did not attribute -- is left alone:
-  // re-prompting a reviewer who has already answered costs more than waiting for a human to look.
   return null;
 }
 
@@ -1464,6 +1569,8 @@ function heldDraftOrder(pr: any, key: string) {
  * only at an older head never reach it.
  *
  * `pr-open` is unchanged: a pull request is still never OPENED ready without a green stamp.
+ * @param pr the pull request whose stamp is read
+ * @param required the required check names, or null when unread
  */
 function stampWithholdsReady(pr: any, required: string[] | null) {
   if (pr.verifyStamp?.state !== VERIFY_STATE.RED) return false;
@@ -1483,6 +1590,12 @@ function stampWithholdsReady(pr: any, required: string[] | null) {
  *
  * `pr.verifyStamp` is stamped by the caller; ABSENT IS NOT RED, so a pull request nobody read, and a project with no verify script
  * (`no-verify`, stamped by name), keep the action they always had.
+ * @param pr the pull request whose stamp is read
+ * @param found the verdict found on it
+ * @param found.by who gave the verdict, or null
+ * @param heads the head the verdict stands for
+ * @param heads.head8 the head's first eight characters
+ * @param heads.key the verdict's key
  */
 function unverifiedReadyOrder(pr: any, found: { by: string | null; }, { head8, key }: ReviewHeads) {
   const owner = ownerOfPr(pr);
@@ -1520,7 +1633,14 @@ function unverifiedReadyOrder(pr: any, found: { by: string | null; }, { head8, k
  *
  * NOT HELD, and green (`draftOrder` has already required green): a held pull request is not merging BY
  * DECISION, so an approval nobody wants yet is no defect. Keyed on the AUTHORED head, so update-branch does
- * not re-fire it.
+ * not re-fire it. An outside pull request's reviewer has no credentials or network, so the gate posts the approval itself from the verdict block the reviewer writes, and the reviewer is not told to post it.
+ * @param pr the pull request with the comment
+ * @param found the verdict found on it
+ * @param found.verdict the verdict's word, such as convinced
+ * @param found.by who gave the verdict, or null
+ * @param found.byIsAuthor whether the author gave it, or null when unknown
+ * @param heads the head the verdict stands for
+ * @param trust whether the reviewer is inside the org or outside it
  */
 function unreviewedConvincedOrder(pr: any, found: { verdict: string | null; by: string | null; byIsAuthor: boolean | null; }, heads: ReviewHeads, trust: ReviewTrust = INSIDE) {
   if (pr.isDraft) return null;
@@ -1532,8 +1652,6 @@ function unreviewedConvincedOrder(pr: any, found: { verdict: string | null; by: 
     ? " That comment is signed by the pull request's own author, so it is not a review of anything: "
       + "review the change first, and post the approval only if it stands."
     : "";
-  // #1311: AN OUTSIDE PULL REQUEST IS NOT READ BY A REVIEWER WHO CAN POST. Its sandbox has no credentials and no network, so the approval is
-  // posted by the gate from the verdict block the reviewer writes (`outsidePrompt`), and the instruction to post with the door is withheld.
   if (trust === OUTSIDE) return { session, cause: "verdict-comment-unreviewed", subject: `pr-${subjectRef(pr.repoKey, pr.number)}`, discriminator: key,
     prompt: outsidePrompt(pr, head8, reviewerRoleFile(pr)) + authored, causeKey: `${session}/verdict-comment-unreviewed/pr-${subjectRef(pr.repoKey, pr.number)}/${key}`, trust };
   return {
@@ -1564,6 +1682,8 @@ function unreviewedConvincedOrder(pr: any, found: { verdict: string | null; by: 
  *
  * ANY head with the same patch counts, not only the current one: an approval at an earlier head is the same
  * work as the head after an update-branch or a rebase, exactly as `verdictAmong` treats a verdict (#3045).
+ * @param pr the pull request, with its reviews
+ * @param heads the heads a verdict may stand at
  */
 export function approvedAtHead(pr: any, heads: string[]): boolean | null {
   if (!Array.isArray(pr.reviews)) return null;
@@ -1591,6 +1711,14 @@ export function approvedAtHead(pr: any, heads: string[]): boolean | null {
  * own work; so with an owner, REWORK is the default and a DISPUTE is the escalation, and the escalation
  * goes back to `product-manager` exactly as before. With no `session:` label both the lookup and the
  * decision are genuinely `product-manager`'s, and that prompt is unchanged.
+ * @param pr the pull request the verdict is on
+ * @param found the verdict found on it
+ * @param found.verdict the verdict's word, such as not-convinced
+ * @param found.by who gave the verdict, or null
+ * @param found.byIsAuthor whether the author gave it, or null when unknown
+ * @param heads the head the verdict stands for
+ * @param heads.head8 the head's first eight characters
+ * @param heads.key the verdict's key
  */
 function notConvincedOrder(pr: any, found: {
         verdict: string | null; by: string | null;
@@ -1622,6 +1750,7 @@ function notConvincedOrder(pr: any, found: {
  * tick until `MAX_DELIVERIES` escalated it to `ceo`, for a wait the tick already read. The same two keys as {@link redOnlyFromAHold} and {@link redWhileWaiting}, with
  * no red needed: a `hold:*` label on the PR (whoever placed it), or an open edge at the head the wait was recorded at (`isWaitingRed`). The order returns when the
  * label comes off, the edge closes, or a new head is pushed, because each of those leaves nothing that holds it here.
+ * @param pr the pull request whose holds and waits are read
  */
 function heldOnPurpose(pr: any) {
   return holdsOn(pr).length > 0 || isWaitingRed(pr);
