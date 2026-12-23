@@ -14,12 +14,14 @@ const held: HeldClaim[] = [{ key: "A11-196", state: "running", paths: ["agent-or
 const single = (claims?: readonly HeldClaim[]) => planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones, run: "plan {key} into {dir}", ...(claims ? { claims } : {}) });
 const batch = (claims?: readonly HeldClaim[]) => batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones, run: "plan {keys} into {dir}", ...(claims ? { claims } : {}) });
 
+function assertHeldPathsListed(name: string, brief: string): void {
+  assert.ok(brief.includes("## Paths other tickets hold"), `${name}: the section`);
+  assert.ok(brief.includes("### agent-org\n\n- A11-196 (running): `agent-org:ui/src/shell/`, `agent-org:ui/test/`"), `${name}: a line for the ticket in its repository`);
+  assert.ok(brief.includes("### screenreader-worker\n\n- A11-198 (queued): `screenreader-worker:src/a.ts`"), `${name}: and the other repository`);
+}
+
 test("A11-212: both planner briefs list the paths every other queued and running ticket holds, grouped by repository, with why each is held", () => {
-  for (const [name, brief] of [["single", single(held)], ["batch", batch(held)]] as const) {
-    assert.ok(brief.includes("## Paths other tickets hold"), `${name}: the section`);
-    assert.ok(brief.includes("### agent-org\n\n- A11-196 (running): `agent-org:ui/src/shell/`, `agent-org:ui/test/`"), `${name}: a line for the ticket in its repository`);
-    assert.ok(brief.includes("### screenreader-worker\n\n- A11-198 (queued): `screenreader-worker:src/a.ts`"), `${name}: and the other repository`);
-  }
+  for (const [name, brief] of [["single", single(held)], ["batch", batch(held)]] as const) assertHeldPathsListed(name, brief);
 });
 
 test("A11-212: both briefs say so when nothing is held", () => {

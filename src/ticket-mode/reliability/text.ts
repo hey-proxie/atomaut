@@ -22,6 +22,10 @@ export function reopenComment(watch: Watch): string {
   const { spec, breach } = watch;
   if (spec === null || breach === undefined) throw new Error(`${watch.key} has no breach to say`);
   const peak = watch.peak === undefined ? "" : `, the highest ${sayReading(spec.figure, watch.peak.value)}`;
+  return reopenText({ watch, spec, breach, peak });
+}
+
+function reopenText({ watch, spec, breach, peak }: { watch: Watch; spec: NonNullable<Watch["spec"]>; breach: NonNullable<Watch["breach"]>; peak: string }): string {
   return [
     `atomaut reopened this ticket: the figure it named did not hold after its fix was released.`,
     "",

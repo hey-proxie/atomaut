@@ -30,11 +30,20 @@ function sleptBy(reread: typeof confirmArmed): number[] {
 }
 
 function withEnv<T>(value: string | undefined, body: () => T): T {
-  const before = process.env[SWEEP_WAIT_ENV];
-  if (value === undefined) delete process.env[SWEEP_WAIT_ENV]; else process.env[SWEEP_WAIT_ENV] = value;
+  const before = overrideWaitEnv(value);
   try { return body(); } finally {
     if (before === undefined) delete process.env[SWEEP_WAIT_ENV]; else process.env[SWEEP_WAIT_ENV] = before;
   }
+}
+
+/**
+ * Sets the override to `value` (or unsets it when undefined) and returns the value it replaced.
+ * @param value the new value of the override, or undefined to unset it
+ */
+function overrideWaitEnv(value: string | undefined): string | undefined {
+  const before = process.env[SWEEP_WAIT_ENV];
+  if (value === undefined) delete process.env[SWEEP_WAIT_ENV]; else process.env[SWEEP_WAIT_ENV] = value;
+  return before;
 }
 
 test("the production waits are 2 s, pinned where a fast test cannot move them", () => {
@@ -93,12 +102,16 @@ test("nothing sets the override but the tests: no shipped unit, project unit, wo
   assert.deepEqual(namingTheOverride(sources), []);
 });
 
+function plantOverrideUnits(dir: string): void {
+  mkdirSync(join(dir, "units"));
+  writeFileSync(join(dir, "units", "a.service"), `[Service]\nEnvironment=${SWEEP_WAIT_ENV}=0\n`);
+  writeFileSync(join(dir, "clean.service"), "[Service]\nExecStart=/bin/true\n");
+}
+
 test("CONTROL: the scan notices the variable in a unit, and in a source, when one is planted", () => {
   const dir = mkdtempSync(join(tmpdir(), "sweep-wait-3768-"));
   try {
-    mkdirSync(join(dir, "units"));
-    writeFileSync(join(dir, "units", "a.service"), `[Service]\nEnvironment=${SWEEP_WAIT_ENV}=0\n`);
-    writeFileSync(join(dir, "clean.service"), "[Service]\nExecStart=/bin/true\n");
+    plantOverrideUnits(dir);
     assert.deepEqual(namingTheOverride(filesUnder(dir)), [join(dir, "units", "a.service")]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

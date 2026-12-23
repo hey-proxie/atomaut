@@ -9,7 +9,7 @@ import { logOf } from "./run-log.ts";
 import { recordStoppedStates, releaseWait, requeueBehindBlocker, resumesStoppedSession, unlistedKeysDue } from "./queue-blocker-wait.ts";
 import { cycleDecided, cycleRoundStarted } from "./queue-cycle.ts";
 import { releasedNote, waitNote, waitsOn } from "../board-view/pull-status-and-notes.ts";
-import type { Ticket } from "../source.ts";
+import type { Blocker, Ticket } from "../source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 const FILES = ["lab:middleware/runtime/main.py"];
@@ -36,15 +36,17 @@ test("A11-272: a run that is not live is left alone", () => {
   assert.equal(requeueBehindBlocker(queue, "A11-229", WAIT, 50), queue);
 });
 
+function assertDeadlockLetsGo(requeued: Queue, listed: readonly Blocker[]): void {
+  const read = recordBlockers(requeued, new Map([["A11-231", listed]]));
+  assert.deepEqual(nextStarts(read, 0, 14).map((e) => e.ticket.key), ["A11-229"]);
+  const waiter = read.entries.find((e) => e.ticket.key === "A11-231")!;
+  assert.deepEqual(waitsOn(waiter, read.entries).map(({ key }) => key), ["A11-229"]);
+  assert.equal(waitNote(waiter, read.entries), "Waits for A11-229 to be done: its worker waits on it");
+}
+
 test("A11-272: the deadlock lets go: A11-229 starts on the files, and A11-231 waits for it whether or not the tracker lists the relation", () => {
   const requeued = requeueBehindBlocker(deadlocked(), "A11-231", { ...WAIT, session: "session-1" }, 50);
-  for (const listed of [[], [{ key: "A11-229", state: "unstarted", status: "Todo", pulls: {} }]]) {
-    const read = recordBlockers(requeued, new Map([["A11-231", listed]]));
-    assert.deepEqual(nextStarts(read, 0, 14).map((e) => e.ticket.key), ["A11-229"]);
-    const waiter = read.entries.find((e) => e.ticket.key === "A11-231")!;
-    assert.deepEqual(waitsOn(waiter, read.entries).map(({ key }) => key), ["A11-229"]);
-    assert.equal(waitNote(waiter, read.entries), "Waits for A11-229 to be done: its worker waits on it");
-  }
+  for (const listed of [[], [{ key: "A11-229", state: "unstarted", status: "Todo", pulls: {} }]]) assertDeadlockLetsGo(requeued, listed);
 });
 
 test("A11-272: a blocker it was stopped for is waited on until done, never stacked on, even with a branch pushed in its repository", () => {

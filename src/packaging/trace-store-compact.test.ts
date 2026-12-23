@@ -93,9 +93,7 @@ for (const stage of ["scanned", "written"] as RewriteStage[]) {
   });
 }
 
-test("a line a second writer appended to the OLD file after the rename (it had the file open) is carried to the new one", () => {
-  const { store } = scratch();
-  write(store, [EVENT_A, EVENT_A_CORRECTED, EVENT_B]);
+function rewriteWithOpenReceiver(store: string): void {
   const receiver = openSync(store, "a");
   try {
     rewriteStore(store, { during: (at) => {
@@ -104,6 +102,12 @@ test("a line a second writer appended to the OLD file after the rename (it had t
   } finally {
     closeSync(receiver);
   }
+}
+
+test("a line a second writer appended to the OLD file after the rename (it had the file open) is carried to the new one", () => {
+  const { store } = scratch();
+  write(store, [EVENT_A, EVENT_A_CORRECTED, EVENT_B]);
+  rewriteWithOpenReceiver(store);
   assert.deepEqual(idsOnDisk(store), ["a", "b", "from-receiver"]);
 });
 

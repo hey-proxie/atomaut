@@ -257,6 +257,13 @@ test("A11-270: a request that finds the tunnel down with its retry more than 3 s
   assert.equal(far.runs.length, runs + 1, "one 3 s off is started now");
 });
 
+async function assertRemoteFailsWith(info: Exit & { stdout: string }, reason: RegExp): Promise<void> {
+  const harness = remotes({ info });
+  const err = await harness.remotes.reach("personal").then(() => null, (e: Error) => e);
+  assert.match(String(err?.message), reason, JSON.stringify(info));
+  assert.equal([err?.message, ...harness.logs].join("\n").includes(KEY), false, "the key is in no reason and no log");
+}
+
 test("why a remote cannot be read is said in words a person can act on, and never quotes what holds the key", async () => {
   const cases: [Exit & { stdout: string }, RegExp][] = [
     [{ code: 255, stdout: "", stderr: "agents: Permission denied (publickey).\n" }, /^agents: Permission denied \(publickey\)\.$/],
@@ -267,12 +274,7 @@ test("why a remote cannot be read is said in words a person can act on, and neve
     [{ code: 0, stdout: JSON.stringify({ port: 4747, key: `${KEY}x`, terminal: null }), stderr: "" }, /gave no board key$/],
     [{ code: 0, stdout: JSON.stringify({ port: 0, key: KEY, terminal: null }), stderr: "" }, /gave no port$/],
   ];
-  for (const [info, reason] of cases) {
-    const harness = remotes({ info });
-    const err = await harness.remotes.reach("personal").then(() => null, (e: Error) => e);
-    assert.match(String(err?.message), reason, JSON.stringify(info));
-    assert.equal([err?.message, ...harness.logs].join("\n").includes(KEY), false, "the key is in no reason and no log");
-  }
+  for (const [info, reason] of cases) await assertRemoteFailsWith(info, reason);
 });
 
 test("the info is read from the last line, past a login message, and a terminal that is not an http address is dropped", () => {

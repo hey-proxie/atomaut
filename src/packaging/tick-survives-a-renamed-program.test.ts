@@ -68,29 +68,47 @@ function withHost(release: (sandbox: GitSandbox) => void, fn: (host: Host) => vo
   withGitSandbox((sandbox) => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), "tick-renamed-4392-")));
     try {
-      sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-      for (const file of ["work-tick.mjs", "update-tool.mjs", "update-primary.mjs", "bin.mjs", "lib/crash-exit.mjs"]) write(join(sandbox.dir, "src", file), `// ${file}\n`);
-      sandbox.run(["add", "."]);
-      sandbox.commit("old programs");
-      sandbox.run(["tag", "v1.0.0"]);
-      const tool = join(scratch, "tool");
-      execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnv(), encoding: "utf8" });
-      release(sandbox);
-      sandbox.run(["add", "-A"]);
-      sandbox.commit("the release under test");
-      sandbox.run(["tag", "v1.0.1"]);
-      const git = gitAt(tool);
-      git(["fetch", "--force", "--tags", "--quiet", "origin"]);
-      git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
-      const installedDir = join(scratch, "units");
-      const binDir = join(scratch, "bin");
-      write(join(installedDir, UNIT), unitNaming(tool, "src/work-tick.mjs"));
-      write(join(binDir, "atomaut"), launcherNaming(tool, "src/bin.mjs"));
-      fn({ tool, installedDir, binDir, git, sandbox });
+      const host = layOutHost(sandbox, scratch, release);
+      fn(host);
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+}
+
+function layOutHost(sandbox: GitSandbox, scratch: string, release: (sandbox: GitSandbox) => void): Host {
+  seedOldPrograms(sandbox);
+  const tool = join(scratch, "tool");
+  execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnv(), encoding: "utf8" });
+  makeReleaseUnderTest(sandbox, release);
+  const git = fetchAndDetachAtOldRelease(tool);
+  const installedDir = join(scratch, "units");
+  const binDir = join(scratch, "bin");
+  write(join(installedDir, UNIT), unitNaming(tool, "src/work-tick.mjs"));
+  write(join(binDir, "atomaut"), launcherNaming(tool, "src/bin.mjs"));
+  return { tool, installedDir, binDir, git, sandbox };
+}
+
+function seedOldPrograms(sandbox: GitSandbox): void {
+  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
+  for (const file of ["work-tick.mjs", "update-tool.mjs", "update-primary.mjs", "bin.mjs", "lib/crash-exit.mjs"]) write(join(sandbox.dir, "src", file), `// ${file}\n`);
+  sandbox.run(["add", "."]);
+  sandbox.commit("old programs");
+  sandbox.run(["tag", "v1.0.0"]);
+}
+
+function makeReleaseUnderTest(sandbox: GitSandbox, release: (sandbox: GitSandbox) => void): void {
+  release(sandbox);
+  sandbox.run(["add", "-A"]);
+  sandbox.commit("the release under test");
+  sandbox.run(["tag", "v1.0.1"]);
+}
+
+function fetchAndDetachAtOldRelease(tool: string): (args: string[]) => string {
+  const git = gitAt(tool);
+  git(["fetch", "--force", "--tags", "--quiet", "origin"]);
+  git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
+  return git;
 }
 
 /**

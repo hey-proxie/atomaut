@@ -102,18 +102,20 @@ test("A11-250: a run whose workspace is gone is not waiting: the answer is in th
   assert.ok(made.held.description.includes("* **Answer:** Keep it."));
 });
 
+async function assertRefusedWhileNotWaiting(outcome: Record<string, unknown> | null, message: RegExp): Promise<void> {
+  const made = answerFixture();
+  await made.endsOn(outcome as Record<string, unknown>);
+  await assert.rejects(made.pool.answer("NBF-1", { answer: "Keep it." }), message);
+  assert.equal(made.writes.length, 0);
+  assert.equal(made.prompts().length, 0);
+}
+
 test("A11-250: a run that is not waiting on a person is refused, naming why, and nothing is written", async () => {
   const cases: { outcome: Record<string, unknown> | null; message: RegExp }[] = [
     { outcome: { kind: "checked", reason: "nothing to change" }, message: /NBF-1 is not waiting on a person: its run ended checked/ },
     { outcome: { kind: "ready-pr", prs: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }], reason: "done" }, message: /not waiting on a person: its run ended ready-pr/ },
   ];
-  for (const { outcome, message } of cases) {
-    const made = answerFixture();
-    await made.endsOn(outcome as Record<string, unknown>);
-    await assert.rejects(made.pool.answer("NBF-1", { answer: "Keep it." }), message);
-    assert.equal(made.writes.length, 0);
-    assert.equal(made.prompts().length, 0);
-  }
+  for (const { outcome, message } of cases) await assertRefusedWhileNotWaiting(outcome, message);
   const running = answerFixture();
   await running.pool.tick();
   await assert.rejects(running.pool.answer("NBF-1", { answer: "Keep it." }), /NBF-1 is still running, not waiting on a person/);

@@ -20,12 +20,16 @@ async function logged(run: () => Promise<void>): Promise<string> {
   const said: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
+  await restoringStderr(run, write);
+  return said.join("");
+}
+
+async function restoringStderr(run: () => Promise<void>, write: typeof process.stderr.write): Promise<void> {
   try {
     await run();
   } finally {
     process.stderr.write = write;
   }
-  return said.join("");
 }
 
 /**

@@ -189,13 +189,19 @@ function rawStoreReads(root: string, files: string[] = sources(root)): { file: s
   const found: { file: string; line: number; text: string; }[] = [];
   for (const file of files) {
     const source = readFileSync(join(root, file), "utf8");
-    const names = new RegExp(`\\b(?:${storeNames(source).join("|")})\\b`);
-    [...source.matchAll(RAW_READ)].forEach((call) => {
-      const args = callText(source, (call.index ?? 0) + call[0].length - 1);
-      const aimed = SPAWNERS.has(call[1]) ? LINE_TOOLS.test(firstArgument(args).trim()) && (STORE_TOKEN.test(args) || names.test(args)) : STORE_TOKEN.test(firstArgument(args)) || names.test(firstArgument(args));
-      if (aimed) found.push({ file, line: source.slice(0, call.index).split("\n").length, text: `${call[1]}(${args.slice(0, 80)}` });
-    });
+    found.push(...rawReadsIn(source, file));
   }
+  return found;
+}
+
+function rawReadsIn(source: string, file: string): { file: string; line: number; text: string; }[] {
+  const names = new RegExp(`\\b(?:${storeNames(source).join("|")})\\b`);
+  const found: { file: string; line: number; text: string; }[] = [];
+  [...source.matchAll(RAW_READ)].forEach((call) => {
+    const args = callText(source, (call.index ?? 0) + call[0].length - 1);
+    const aimed = SPAWNERS.has(call[1]) ? LINE_TOOLS.test(firstArgument(args).trim()) && (STORE_TOKEN.test(args) || names.test(args)) : STORE_TOKEN.test(firstArgument(args)) || names.test(firstArgument(args));
+    if (aimed) found.push({ file, line: source.slice(0, call.index).split("\n").length, text: `${call[1]}(${args.slice(0, 80)}` });
+  });
   return found;
 }
 

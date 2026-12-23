@@ -20,18 +20,20 @@ const listed = (watch: Watch): boolean => watch.state !== "held" && !(watch.orig
  * @param figures the health figures the board serves, or null when it serves none
  */
 export function reliabilityRows(watches: readonly Watch[], figures: HealthFigures | null): readonly ReliabilityRow[] {
-  return watches.filter(listed).sort((a, b) => a.key.localeCompare(b.key)).map((watch): ReliabilityRow => {
-    const name = `reliability ${watch.key}`;
-    if (watch.spec === null) {
-      return { name, detail: `labelled board-reliability, and ${watch.why ?? "names no figure"}`, warning: true, fix: `add a line such as \`Figure: synchronous holds under 10 an hour, for 7d\` to its ## Done-when; the figures are ${FIGURE_NAMES.join(", ")}` };
-    }
-    const reading = figures === null ? null : readFigure(watch.spec.figure, figures);
-    const now = reading === null ? "no reading now" : `${sayReading(watch.spec.figure, reading)} now`;
-    const over = reading !== null && breaches(reading, watch.spec);
-    const owed = owesReopen(watch);
-    return { name, detail: `${watch.title}: ${saySpec(watch.spec)}; ${now}; ${standing(watch)}`, warning: over || owed,
-      fix: over || owed ? "the board reopens a closed ticket whose figure does not hold; `GET /api/health` names the calls that hold the loop and the failing service" : null };
-  });
+  return watches.filter(listed).sort((a, b) => a.key.localeCompare(b.key)).map((watch): ReliabilityRow => rowOf(watch, figures));
+}
+
+function rowOf(watch: Watch, figures: HealthFigures | null): ReliabilityRow {
+  const name = `reliability ${watch.key}`;
+  if (watch.spec === null) {
+    return { name, detail: `labelled board-reliability, and ${watch.why ?? "names no figure"}`, warning: true, fix: `add a line such as \`Figure: synchronous holds under 10 an hour, for 7d\` to its ## Done-when; the figures are ${FIGURE_NAMES.join(", ")}` };
+  }
+  const reading = figures === null ? null : readFigure(watch.spec.figure, figures);
+  const now = reading === null ? "no reading now" : `${sayReading(watch.spec.figure, reading)} now`;
+  const over = reading !== null && breaches(reading, watch.spec);
+  const owed = owesReopen(watch);
+  return { name, detail: `${watch.title}: ${saySpec(watch.spec)}; ${now}; ${standing(watch)}`, warning: over || owed,
+    fix: over || owed ? "the board reopens a closed ticket whose figure does not hold; `GET /api/health` names the calls that hold the loop and the failing service" : null };
 }
 
 /**

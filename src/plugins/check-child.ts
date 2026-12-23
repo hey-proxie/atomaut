@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
+import type { Readable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { providersOfText } from "../ticket-mode/providers.ts";
 import type { PickScope } from "../ticket-mode/settings.ts";
@@ -34,6 +35,8 @@ const CHECK_PROGRAM = fileURLToPath(import.meta.url);
 export const pageDeps = (scope: CheckScope): PluginDeps => ({ ...realPluginDeps({ reviewing: gateHelpers(), env: process.env, ...scope }), dependencyEpic: scope.dependencyEpic ?? null, log: () => undefined, place: async (): ReturnType<PluginDeps["place"]> => ({ kind: "skipped" }) });
 
 type ChildResult = Readonly<{ status: number | null; stdout: string; stderr: string; stopped: boolean }>;
+
+type Printed = { stdout: string; stderr: string; stopped: boolean };
 
 /** The process groups of the children still running: they end with this process, since a board that stops leaves no checks behind it. */
 const running = new Set<number>();
@@ -86,27 +89,30 @@ function failureOf(result: ChildResult, timeoutMs: number): string {
  * @param timeoutMs the time limit in milliseconds
  */
 export function runInGroup(args: readonly string[], timeoutMs: number): Promise<ChildResult> {
-  return new Promise((done) => {
-    const child = spawn(process.execPath, [...args], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
-    const pid = child.pid;
-    if (pid !== undefined) track(pid);
-    let stdout = "";
-    let stderr = "";
-    let stopped = false;
-    child.stdout.setEncoding("utf8").on("data", (chunk: string) => { stdout += chunk; });
-    child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr += chunk; });
-    const timer = setTimeout(() => {
-      stopped = true;
-      if (pid !== undefined) killGroup(pid);
-    }, timeoutMs);
-    const end = (result: ChildResult): void => {
-      clearTimeout(timer);
-      if (pid !== undefined) untrack(pid);
-      done(result);
-    };
-    child.on("error", (error) => end({ status: null, stdout, stderr: error.message, stopped }));
-    child.on("close", (status) => end({ status, stdout, stderr, stopped }));
-  });
+  return new Promise((done) => startChildInGroup(args, timeoutMs, done));
+}
+
+function startChildInGroup(args: readonly string[], timeoutMs: number, done: (result: ChildResult) => void): void {
+  const child = spawn(process.execPath, [...args], { detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const pid = child.pid;
+  if (pid !== undefined) track(pid);
+  const printed = collectOutput(child.stdout, child.stderr);
+  const timer = setTimeout(() => { printed.stopped = true; if (pid !== undefined) killGroup(pid); }, timeoutMs);
+  const end = (result: ChildResult): void => { clearTimeout(timer); if (pid !== undefined) untrack(pid); done(result); };
+  child.on("error", (error) => end({ status: null, stdout: printed.stdout, stderr: error.message, stopped: printed.stopped }));
+  child.on("close", (status) => end({ status, stdout: printed.stdout, stderr: printed.stderr, stopped: printed.stopped }));
+}
+
+/**
+ * Keeps what the child prints on each stream, as it prints it.
+ * @param stdout the child's standard output
+ * @param stderr the child's standard error
+ */
+function collectOutput(stdout: Readable, stderr: Readable): Printed {
+  const printed: Printed = { stdout: "", stderr: "", stopped: false };
+  stdout.setEncoding("utf8").on("data", (chunk: string) => { printed.stdout += chunk; });
+  stderr.setEncoding("utf8").on("data", (chunk: string) => { printed.stderr += chunk; });
+  return printed;
 }
 
 /**

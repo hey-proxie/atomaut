@@ -209,10 +209,7 @@ function fakeGh(state: { runs: { workflow_runs: { id: number; head_sha: string; 
   const refusal = new Error("HTTP 403");
   tail.queue.trunkRuns.set(trunkRunsKey(PRIMARY_TRUNK.repo, "trunk.yml", null), state.refuse === "runs" ? refusal : state.runs.workflow_runs);
   for (const run of state.runs.workflow_runs) {
-    ci.jobs.set(String(run.id), state.refuse === "side-reads" ? refusal : state.jobs?.jobs ?? []);
-    if (state.log !== undefined) ci.logs.set(String(run.id), state.log);
-    const pull = state.pulls?.[0];
-    tail.queue.originPulls.set(run.head_sha, state.refuse === "side-reads" ? refusal : pull === undefined ? null : { number: pull.number, title: pull.title, labels: pull.labels.map((label) => label.name) });
+    seedRunFacts({ ci, tail, run, state, refusal });
   }
   const recheck = state.jobs?.jobs.find((job) => job.name === RECHECK_JOB);
   if (recheck !== undefined) tail.queue.annotations.set(String(recheck.id), state.annotations ?? []);
@@ -221,6 +218,17 @@ function fakeGh(state: { runs: { workflow_runs: { id: number; head_sha: string; 
     return readTrunkRed(NO_RUN);
   };
   return { read, calls: host.rowsWorld.calls };
+}
+
+type FakeWorld = ReturnType<typeof createFakeCodeHost>["rowsWorld"];
+type FakeGhState = Parameters<typeof fakeGh>[0];
+
+function seedRunFacts(seed: { ci: FakeWorld["ci"]; tail: FakeWorld["tail"]; run: FakeGhState["runs"]["workflow_runs"][number]; state: FakeGhState; refusal: Error }): void {
+  const { ci, tail, run, state, refusal } = seed;
+  ci.jobs.set(String(run.id), state.refuse === "side-reads" ? refusal : state.jobs?.jobs ?? []);
+  if (state.log !== undefined) ci.logs.set(String(run.id), state.log);
+  const pull = state.pulls?.[0];
+  tail.queue.originPulls.set(run.head_sha, state.refuse === "side-reads" ? refusal : pull === undefined ? null : { number: pull.number, title: pull.title, labels: pull.labels.map((label) => label.name) });
 }
 
 test("a HEALTHY main costs exactly ONE call, and reports nothing", () => {
@@ -312,11 +320,15 @@ test("the revert script is GONE from the tool, and the guard that reverts nothin
   assert.ok(existsSync(path.join(TOOL_SRC, "parent-recheck-summary.ts")));
 });
 
+function assertOrderDoesNotRevert(scenario: Parameters<typeof trunkRedOrders>[0]): void {
+  const [order] = trunkRedOrders(scenario);
+  const stripped = order.prompt.replace(/DO NOT REVERT|Nothing reverts a merge[^\n]*\n/g, "");
+  assert.doesNotMatch(stripped.replace(/not `git revert`[^.]*\./g, ""), /\brevert (the|this) (merge|push)\b/i);
+}
+
 test("no order a session can be handed tells it to revert -- only to NOT revert", () => {
   for (const scenario of [red(), red({ recheck: "fail", parentFailingTests: [TEST] }), red({ recheck: "unknown" }),
     red({ originPr: null, failedJobs: ["trunkGate"], failingTests: null })]) {
-    const [order] = trunkRedOrders(scenario);
-    const stripped = order.prompt.replace(/DO NOT REVERT|Nothing reverts a merge[^\n]*\n/g, "");
-    assert.doesNotMatch(stripped.replace(/not `git revert`[^.]*\./g, ""), /\brevert (the|this) (merge|push)\b/i);
+    assertOrderDoesNotRevert(scenario);
   }
 });

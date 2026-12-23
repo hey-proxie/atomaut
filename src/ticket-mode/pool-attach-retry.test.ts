@@ -35,6 +35,31 @@ type Attempt = (n: number, key: string) => void;
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 const answered = (status: number, message: string) => Object.assign(new Error(message), { status });
 
+async function assertNetworkFailureEndsNeedsYou(failure: Error): Promise<void> {
+  const planned = await planning(() => { throw failure; }, { spent: true });
+  await assertThreeTriesThenWait(planned);
+  await assertFourthTryEndsNeedsYou(planned, failure);
+}
+
+async function assertThreeTriesThenWait({ entry, calls, tick }: Awaited<ReturnType<typeof planning>>): Promise<void> {
+  await tick();
+  assert.equal(entry("NBF-1").working?.reason, "attaching the plan (retry 1)");
+  await tick(ATTACH_WAITS_MS[0]);
+  assert.equal(entry("NBF-1").working?.reason, "attaching the plan (retry 2)");
+  await tick(ATTACH_WAITS_MS[1]);
+  assert.equal(entry("NBF-1").working?.reason, "attaching the plan (retry 3)");
+  assert.deepEqual([calls.length, entry("NBF-1").outcome], [3, undefined], "three failures are not yet a person's");
+}
+
+async function assertFourthTryEndsNeedsYou({ entry, calls, tick, dir }: Awaited<ReturnType<typeof planning>>, failure: Error): Promise<void> {
+  await tick(ATTACH_WAITS_MS[2]);
+  assert.equal(calls.length, 4);
+  assert.equal(entry("NBF-1").outcome?.kind, "needs-human");
+  assert.equal(reasonOf(entry("NBF-1").outcome), `the plan could not be attached after 4 tries (${messageOf(failure)}): its files are in ${join(dir, "plan")}`);
+  await tick(ATTACH_WAITS_MS[2]);
+  assert.equal(calls.length, 4, "an ended run is not tried again");
+}
+
 /**
  * A pool over a planning run (a batch's, with `batch`) whose plan the tracker is asked to attach; `clock.now` is the pool's time, moved by the test. Paused after its first tick, so a freed slot starts nothing. With `spent`, the tickets have used their fresh planners (A11-492), so a plan that cannot be attached parks as it did before. The stall watch that follows an attach in the same tick would otherwise mark a run waiting to try again stalled and prompt its planner.
  * @param attempt what the tracker does with the nth attach, counted from 1: throws, or takes the plan
@@ -63,17 +88,19 @@ async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spe
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
   const dir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, keys[0]);
   const planFile = join(dir, "plan", ...(batch ? [keys[0]] : []), PLAN_FILE);
-  for (const key of keys) {
-    const file = join(dir, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
-    mkdirSync(join(file, ".."), { recursive: true });
-    writeFileSync(file, PLAN_TEXT);
-  }
+  for (const key of keys) writePlanFile(join(dir, "plan", ...(batch ? [key] : [])), key);
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(batch ? "b0-0" : keys[0]), "idle");
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
   const prompts = () => herdr.calls.filter((args) => args.includes("prompt"));
   const starts = () => herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
   return { entry, calls, tick, prompts, starts, planFile, dir, pool, status };
+}
+
+function writePlanFile(folder: string, key: string): void {
+  const file = join(folder, `${key}-0001-plan-fit.md`);
+  mkdirSync(join(file, ".."), { recursive: true });
+  writeFileSync(file, PLAN_TEXT);
 }
 
 test("a network error then success attaches with no person: the card says retry 1 while it waits, nothing is asked of the tracker before the wait is over, and the retry attaches the same files", async () => {
@@ -98,22 +125,7 @@ test("a network error then success attaches with no person: the card says retry 
 });
 
 test("four network failures end Needs you, naming the error and the plan folder, after waits of 5 s, 30 s and 2 min; the tracker was asked exactly four times", async () => {
-  for (const failure of [networkBlip(), answered(503, "Linear answered 503: upstream")]) {
-    const { entry, calls, tick, dir } = await planning(() => { throw failure; }, { spent: true });
-    await tick();
-    assert.equal(entry("NBF-1").working?.reason, "attaching the plan (retry 1)");
-    await tick(ATTACH_WAITS_MS[0]);
-    assert.equal(entry("NBF-1").working?.reason, "attaching the plan (retry 2)");
-    await tick(ATTACH_WAITS_MS[1]);
-    assert.equal(entry("NBF-1").working?.reason, "attaching the plan (retry 3)");
-    assert.deepEqual([calls.length, entry("NBF-1").outcome], [3, undefined], "three failures are not yet a person's");
-    await tick(ATTACH_WAITS_MS[2]);
-    assert.equal(calls.length, 4);
-    assert.equal(entry("NBF-1").outcome?.kind, "needs-human");
-    assert.equal(reasonOf(entry("NBF-1").outcome), `the plan could not be attached after 4 tries (${messageOf(failure)}): its files are in ${join(dir, "plan")}`);
-    await tick(ATTACH_WAITS_MS[2]);
-    assert.equal(calls.length, 4, "an ended run is not tried again");
-  }
+  for (const failure of [networkBlip(), answered(503, "Linear answered 503: upstream")]) await assertNetworkFailureEndsNeedsYou(failure);
 });
 
 test("a 4xx ends Needs you at once, naming the refusal, with one call and no retry note", async () => {

@@ -91,11 +91,7 @@ function fixtureProject(): string {
   cpSync(join(REPO, ".agent-org/project.json"), join(checkout, ".agent-org/project.json"));
   cpSync(join(REPO, ".agent-org/roles"), join(checkout, ".agent-org/roles"), { recursive: true });
   const causes = JSON.parse(readFileSync(join(checkout, ".agent-org/project.json"), "utf8")).causes;
-  if (causes !== undefined) {
-    const pluginPath = join(checkout, ".agent-org", causes.module);
-    mkdirSync(dirname(pluginPath), { recursive: true });
-    writeFileSync(pluginPath, "export const causeDeclarations = [];\n");
-  }
+  if (causes !== undefined) { writeCausePlugin(checkout, causes.module); }
   writeFileSync(join(checkout, "docs/lane-ownership.json"), JSON.stringify(FIXTURE_LANES));
   writeFileSync(join(checkout, "docs/owned-path-facts.json"), JSON.stringify(FIXTURE_FACTS));
   writeFileSync(join(checkout, FIXTURE_ROOT_FILE), "x\n");
@@ -108,6 +104,13 @@ function fixtureProject(): string {
   git("commit", "-q", "-m", "fixture");
   return checkout;
 }
+
+function writeCausePlugin(checkout: string, moduleFile: string): void {
+  const pluginPath = join(checkout, ".agent-org", moduleFile);
+  mkdirSync(dirname(pluginPath), { recursive: true });
+  writeFileSync(pluginPath, "export const causeDeclarations = [];\n");
+}
+
 function scratch(): string {
   const dir = mkdtempSync(join(tmpdir(), "standalone-roots-"));
   scratchDirs.push(dir);

@@ -65,8 +65,14 @@ export function itemOf(event: RunEvent): Readonly<{ source: string; text: string
     case "needs-you": return { source: "needs-you", text: event.reason };
     case "auto-answered": return { source: "needs-you:answered", text: `a question the answerer settled from what is written down: ${event.answer}` };
     case "round": return fixRoundItem(event);
-    case "verdict": return event.review === "changes-requested" ? { source: "review", text: `the reviewer requested changes on ${event.url}` } : null;
-    case "rereview": return event.verdict === "not-convinced" ? { source: "rereview", text: event.reasons } : null;
+    case "verdict": return verdictItem(event);
+    case "rereview": return rereviewItem(event);
+    default: return endItemOf(event);
+  }
+}
+
+function endItemOf(event: RunEvent): Readonly<{ source: string; text: string }> | null {
+  switch (event.kind) {
     case "cap": return capItem(event);
     case "standoff": return standoffItem(event);
     case "finished": return finishedItem(event);
@@ -85,6 +91,20 @@ type StandoffEvent = Extract<RunEvent, { kind: "standoff" }>;
 
 /** The run log's `finished` events: how a run ended. */
 type FinishedEvent = Extract<RunEvent, { kind: "finished" }>;
+
+/** The run log's `verdict` events: what a reviewer answered on a pull request. */
+type VerdictEvent = Extract<RunEvent, { kind: "verdict" }>;
+
+/** The run log's `rereview` events: what a re-review of a pull request answered. */
+type RereviewEvent = Extract<RunEvent, { kind: "rereview" }>;
+
+function verdictItem(event: VerdictEvent): Readonly<{ source: string; text: string }> | null {
+  return event.review === "changes-requested" ? { source: "review", text: `the reviewer requested changes on ${event.url}` } : null;
+}
+
+function rereviewItem(event: RereviewEvent): Readonly<{ source: string; text: string }> | null {
+  return event.verdict === "not-convinced" ? { source: "rereview", text: event.reasons } : null;
+}
 
 /**
  * The item a `round` event gives the retro: a round whose cause is something a worker got wrong and that names its reason, else `null`. PURE.

@@ -79,15 +79,17 @@ test("A11-290: a stand-off ends with no person when the pull request moves to a 
   assert.deepEqual(today, { date: "1970-01-01", needsYou: 0, fixes: 0, total: 0, standoffs: 1, autoAnswers: 0, personAnswers: 0 }, "the health number shows it, and it is no intervention: the total stays 0");
 });
 
+function assertStandoffRoundStops(open: Queue, stage: "planner" | "worker"): void {
+  const round = standoffRound(open, "A11-270", stage, "x", 200);
+  const stopped = finish(round, "A11-270", { kind: "needs-human", reason: "the fix needs a licence", escalation: "legal" }, 300);
+  assert.equal(entryOf(stopped).standoff?.stage, "done", stage);
+  const later = checkRound(stopped, "A11-270", "a check is red", 400, {});
+  assert.equal(entryOf(later).standoff?.stage, "done", `a red-check round after a ${stage} round that stopped is a plain round`);
+}
+
 test("A11-290: a stand-off round that ends on anything but reviewed has ended its route, so a later round of the run is no stand-off round", () => {
   const open = recordRereview(run(), "A11-270", RESULT, 100);
-  for (const stage of ["planner", "worker"] as const) {
-    const round = standoffRound(open, "A11-270", stage, "x", 200);
-    const stopped = finish(round, "A11-270", { kind: "needs-human", reason: "the fix needs a licence", escalation: "legal" }, 300);
-    assert.equal(entryOf(stopped).standoff?.stage, "done", stage);
-    const later = checkRound(stopped, "A11-270", "a check is red", 400, {});
-    assert.equal(entryOf(later).standoff?.stage, "done", `a red-check round after a ${stage} round that stopped is a plain round`);
-  }
+  for (const stage of ["planner", "worker"] as const) assertStandoffRoundStops(open, stage);
   const reviewed = finish(standoffRound(open, "A11-270", "worker", "x", 200), "A11-270", { kind: "reviewed", prs: [] }, 300);
   assert.equal(entryOf(reviewed).standoff?.stage, "worker", "a worker round that reviewed is ended by the pool, which says so (workerRoundEnded)");
 });
