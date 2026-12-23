@@ -9,6 +9,8 @@ import { dependencyUpdateSweep, type DependencySweepDeps } from "./sweep.ts";
 import { defectRequests } from "../watchdog-defect.ts";
 import { readRecord, watchdogPath } from "../watchdog-record.ts";
 import { fixRequests } from "../main-red/fix-request.ts";
+import { scheduledFixRequestsOf } from "../scheduled-runs/fix-request.ts";
+import { scheduledRunsPath } from "../scheduled-runs/state.ts";
 
 /** The file the sweep keeps what it asked for in: beside the queue, in the board's tickets directory. */
 export const DEPENDENCY_TICKETS_FILE = "dependency-tickets.json";
@@ -48,7 +50,7 @@ export function boardDependencySweep(board: BoardDependencies): () => Promise<vo
     writer: () => (settings.writer === null ? null : { model: choice().writerModel ?? settings.writer.model, effort: choice().writerEffort ?? settings.writer.effort }),
     runChoice: () => ({ model: choice().model, effort: choice().effort }),
     queueTickets: board.queueTickets, wake: board.wake, now: board.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`),
-    requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? fixRequests(board.store.get(), tickets) : []), ...(board.moreRequests?.(tickets) ?? [])],
+    requests: (tickets) => [...defectRequestsOf(watchdogPath(settings.stateDir), board.now()), ...(settings.fixRedMain === true ? [...fixRequests(board.store.get(), tickets), ...scheduledFixRequestsOf(scheduledRunsPath(settings.stateDir))] : []), ...(board.moreRequests?.(tickets) ?? [])],
   });
   return async () => {
     remote = await warmOrigins(settings.clones);

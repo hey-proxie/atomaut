@@ -100,7 +100,7 @@ const droppedLine = (repository: string, trigger: StuckWorkflow, declared: Decla
  * everything else (a read that answered null or rejected, a file that is binary, too large or a directory, a text that does not parse). A code host without `readRepoPath` is asked nothing and answers for no path. A path no entry is
  * for, and a null, both keep a trigger stuck. Read at every sweep, not only for a trigger with no run in the window, because the failures a fixed workflow left stay in the window for about a day and would find it stuck again.
  */
-async function declaredBy(codeHost: Pick<CodeHost, "readRepoPath">, repository: string, stuck: readonly StuckWorkflow[]): Promise<DeclaredEvents> {
+export async function declaredBy(codeHost: Pick<CodeHost, "readRepoPath">, repository: string, stuck: readonly Pick<StuckWorkflow, "workflow">[]): Promise<DeclaredEvents> {
   const read = codeHost.readRepoPath?.bind(codeHost);
   if (read === undefined) return new Map();
   const paths = [...new Set(stuck.map(({ workflow }) => workflow))];

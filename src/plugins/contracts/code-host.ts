@@ -378,6 +378,12 @@ export interface CodeHostRepositories {
 }
 
 /**
+ * What a listener on one pull request is told (contract 4.18, HEY-287): the stream is `attached`, which it may say again after a break; something `changed`, its `state` (merged, closed, reopened, ready or draft) or anything else of
+ * the `pull` request (a review, a push, a conflict, a check suite); or listening has `failed` and is over, with why. A change says nothing of what the pull request is now: the code host is read for that.
+ */
+export type PullListener = Readonly<{ attached(): void; changed(what: "state" | "pull"): void; failed(reason: string): void }>;
+
+/**
  * A code host plugin. Every read answers `null` for "could not ask", never for "there is none": a caller that acts on `null` acts on a guess.
  */
 export interface CodeHost extends CodeHostPort {
@@ -455,9 +461,9 @@ export interface CodeHost extends CodeHostPort {
   readStackSettles?(repository: string, since: number): Promise<readonly StackSettle[] | null>;
   /**
    * The newest `limit` workflow runs of `repository` (`owner/name`), of every workflow and branch, newest first (contract 4.7), or null for "could not ask": a repository the host cannot read and an answer it cannot read are both null, never
-   * "no runs". The board reads them to report a workflow whose trigger never starts. A host without it is read as one that cannot be asked, and the board then reports none.
+   * "no runs". With `event` (contract 4.19, HEY-342), only the runs that event started. The board reads them to report a workflow whose trigger never starts, or a scheduled one that failed. A host without it is read as one that cannot be asked, and the board then reports none.
    */
-  recentWorkflowRuns?(repository: string, limit: number): Promise<readonly WorkflowRunBrief[] | null>;
+  recentWorkflowRuns?(repository: string, limit: number, event?: string): Promise<readonly WorkflowRunBrief[] | null>;
   /**
    * How the workflow in file `workflow` (a name such as `release.yml`) of `repository` (`owner/name`) stands on its default branch (contract 4.16), or null for "could not ask": a repository the host cannot read, a refused read and an
    * answer it cannot read are all null, never `none`. Null too while an unsettled re-run leaves it untold ({@link WorkflowStanding}). A host without it is asked nothing, and the board then lists no failed release.
@@ -605,6 +611,12 @@ export interface CodeHost extends CodeHostPort {
    * as the sweep; a caller that writes what it read down to compare it with the pull request later (a head, a description) calls this first. A host that holds nothing back has nothing to drop, and is read as one that has it.
    */
   refreshPull?(url: string): void;
+  /**
+   * Listens to what happens to the pull request at `url` (contract 4.18, optional, HEY-287), telling `listener`, and returns what stops it. Events that happened before `attached`, or while the stream was detached, are not replayed.
+   * It tells nothing before it has returned.
+   * It tells nothing once stopped, or once it has `failed`.
+   */
+  listenToPull?(url: string, listener: PullListener): () => void;
   /** The claim entries on `head` of `repository`, read fresh (never from a cache another account's write would not have dropped), or why they could not be read (contract 1.5). */
   readReviewClaims(repository: string, head: string): Promise<ReviewClaimRead>;
   /**

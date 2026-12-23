@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * A repository's newest workflow runs, as the board reads them to report a workflow whose trigger never starts (contract 4.7, A11-534). Read with `gh api repos/<repository>/actions/runs?per_page=<limit>` through the plugin's own
+ * A repository's newest workflow runs, as the board reads them to report a workflow whose trigger never starts (contract 4.7, A11-534) and a scheduled one that failed (the `event` filter, contract 4.19, HEY-342). Read with `gh api repos/<repository>/actions/runs?per_page=<limit>` through the plugin's own
  * `gh`, so this stays the one place a call to GitHub is made on ticket mode's behalf. One page is read: the board asks for the newest runs, never the whole history. Null is "could not ask", as `readCiRun` has it: a refused `gh`,
  * and an answer that does not parse or lists no runs as GitHub does are null, never "no runs". A run in the list that lacks a field the board reads is left out, rather than making the whole page unreadable.
  *
@@ -13,13 +13,18 @@ import type { AsyncGh } from "./gh.ts";
 /** The most runs GitHub answers in one page. */
 export const MAX_RUNS = 100;
 
-/** The `gh` arguments that read the newest `limit` runs of `repository`, `limit` held to one page. */
-export const workflowRunsArgs = (repository: string, limit: number): string[] =>
-  ["api", `repos/${repository}/actions/runs?per_page=${Math.min(Math.max(Math.trunc(limit), 1), MAX_RUNS)}`];
+/** Which runs are asked for: the newest `limit` of `repository` (`owner/name`), only those `event` started when it is given. */
+export type RunsAsk = Readonly<{ repository: string; limit: number; event?: string | undefined }>;
 
-/** The newest `limit` workflow runs of `repository` (`owner/name`), newest first, read through `gh`, or null for "could not ask": a refusal or an answer that is not a list of runs. */
-export function recentWorkflowRuns(repository: string, limit: number, gh: AsyncGh): Promise<readonly WorkflowRunBrief[] | null> {
-  return gh(workflowRunsArgs(repository, limit)).then(runsIn).catch(() => null);
+/** The `gh` arguments that read the newest `limit` runs of `repository`, `limit` held to one page, only those `event` started when it is given. */
+export const workflowRunsArgs = ({ repository, limit, event }: RunsAsk): string[] => {
+  const filter = event === undefined ? "" : `&event=${encodeURIComponent(event)}`;
+  return ["api", `repos/${repository}/actions/runs?per_page=${Math.min(Math.max(Math.trunc(limit), 1), MAX_RUNS)}${filter}`];
+};
+
+/** The newest workflow runs `asked` for, newest first, read through `gh`, or null for "could not ask": a refusal or an answer that is not a list of runs. */
+export function recentWorkflowRuns(asked: RunsAsk, gh: AsyncGh): Promise<readonly WorkflowRunBrief[] | null> {
+  return gh(workflowRunsArgs(asked)).then(runsIn).catch(() => null);
 }
 
 /** The runs in `text`, as `gh` printed it, each one the board can read, or null when it lists none as GitHub does. */
