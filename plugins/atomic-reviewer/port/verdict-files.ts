@@ -6,14 +6,17 @@ import { join } from "node:path";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
 import { boardOf, type Context } from "./port-context.ts";
 
+/** The pull request and head a verdict file must be for, and the board's reader of verdict lines. */
+type WantedVerdict = { number: number; head: string; verdict: ReviewerBoard["verdict"] };
+
 /**
  * THE VERDICT FILE A REVIEWER WROTE FOR `head` (A11-83). The role file asks the reviewer to write its verdict to a file and post it through the door, and names no path, so the file is found by
  * what it says: the newest file, at the checkout's top or one folder down, whose first line is the verdict line for pull request `number` at `head` (`headMatches`, a prefix either way). Null
  * when there is none. `tree` is the checkout searched, and `verdict` the board's verdict reader.
  */
-export function verdictFileIn(tree: string, number: number, head: string, verdict: ReviewerBoard["verdict"]): string | null {
+export function verdictFileIn(tree: string, wanted: WantedVerdict): string | null {
   let found: VerdictFile | null = null;
-  for (const path of [...filesIn(tree), ...foldersIn(tree).flatMap(filesIn)]) found = newerOf(found, verdictFileOf(path, { number, head, verdict }));
+  for (const path of [...filesIn(tree), ...foldersIn(tree).flatMap(filesIn)]) found = newerOf(found, verdictFileOf(path, wanted));
   return found?.path ?? null;
 }
 
@@ -28,7 +31,7 @@ const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) 
 type VerdictFile = { path: string; at: number };
 
 /** The verdict file at `path` for pull request `number` at `head`, read through `verdict`, or null when it is not one, or has been removed since it was listed (not a file to post). */
-function verdictFileOf(path: string, { number, head, verdict }: { number: number; head: string; verdict: ReviewerBoard["verdict"] }): VerdictFile | null {
+function verdictFileOf(path: string, { number, head, verdict }: WantedVerdict): VerdictFile | null {
   const line = firstLineOfFile(path);
   if (line === null || !line.startsWith(`**Review of #${number} at `)) return null;
   const read = verdict.reviewVerdict(line);

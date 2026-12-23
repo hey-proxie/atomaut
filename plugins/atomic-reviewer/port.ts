@@ -67,7 +67,7 @@ function reviewerCallsOf(context: Context): Pick<ReviewerPort, "start" | "nudge"
 
 function verdictFileOfReviewer(context: Context, { pr, head }: ReviewerRef) {
   const seat = seatOf(context, pr);
-  return "refusal" in seat ? null : verdictFileIn(checkoutPathOf(context, seat.label), seat.number, head, boardOf(context).verdict);
+  return "refusal" in seat ? null : verdictFileIn(checkoutPathOf(context, seat.label), { number: seat.number, head, verdict: boardOf(context).verdict });
 }
 
 function blockedFileOfReviewer(context: Context, { pr, head }: ReviewerRef) {
