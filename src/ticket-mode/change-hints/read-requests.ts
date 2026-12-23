@@ -2,7 +2,7 @@
 /**
  * What a change hint asks the board to read, and how often (HEY-287). Nothing here writes state from a hint: only what the code host then answers is recorded.
  *
- * AT MOST ONE HINTED READ OF A REPOSITORY EVERY 20 s: the first hint reads at once, and those that follow within the window join one read at its end. A merge read is not held back.
+ * AT MOST ONE HINTED READ OF A REPOSITORY EVERY 20 s: the first hint reads at once, and those that follow within the window join one read at its end. The read of a closed or reopened pull request is not held back.
  */
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { canonicalPull, repositorySlugOf } from "../board-view/pull-url.ts";
@@ -28,8 +28,8 @@ export type ReadRequestDeps = Readonly<{
   later: (run: () => void, ms: number) => void;
 }>;
 
-/** The pull requests of each repository waiting for the end of its window (a repository with no entry has no window open), and the reads of how a pull request ended that are under way. */
-type Waiting = Readonly<{ windows: Map<string, Set<string>>; ending: Map<string, Promise<void>> }>;
+/** The pull requests of each repository waiting for the end of its window (a repository with no entry has no window open), and the reads of how a pull request stands that are under way. */
+type Waiting = Readonly<{ windows: Map<string, Set<string>>; standing: Map<string, Promise<void>> }>;
 
 /** What the reads of some hints are made with. */
 type Asking = Readonly<{ deps: ReadRequestDeps; waiting: Waiting }>;
@@ -39,7 +39,7 @@ type Asking = Readonly<{ deps: ReadRequestDeps; waiting: Waiting }>;
  * @param deps the board's reads, the log and the timer
  */
 export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint[]) => void {
-  const asking: Asking = { deps, waiting: { windows: new Map(), ending: new Map() } };
+  const asking: Asking = { deps, waiting: { windows: new Map(), standing: new Map() } };
   return (hints) => {
     const open = deps.reads.openPulls();
     const wanted = new Map<string, string[]>();
@@ -49,7 +49,7 @@ export function readRequests(deps: ReadRequestDeps): (hints: readonly ChangeHint
 }
 
 /**
- * Takes one hint: a closed pull request's merge is read now, and the rest add to what is `wanted` of their repository. A hint for a repository with no pull request open on the board is dropped, but a reopened pull request is asked about first:
+ * Takes one hint: how a closed pull request ended is read now, and the rest add to what is `wanted` of their repository. A hint for a repository with no pull request open on the board is dropped, but a reopened pull request is asked about first:
  * the board may hold it as closed, and then does not count it open.
  * @param asking the deps and what is waiting
  * @param taken the hint, the board's open pull requests, and the reads gathered so far
@@ -62,7 +62,7 @@ function takeHint(asking: Asking, { hint, open, wanted }: Readonly<{ hint: Chang
   if (hint.kind === "reopened") readReopened(asking, hint);
   const held = open.filter(({ url }) => repositorySlugOf(url)?.toLowerCase() === repo);
   if (held.length === 0) return;
-  if (hint.kind === "closed") return readMerge(asking, held, hint);
+  if (hint.kind === "closed") return readClosed(asking, held, hint);
   const urls = targetsOf(held, hint);
   if (urls.length > 0) wanted.set(repo, [...(wanted.get(repo) ?? []), ...urls]);
 }
@@ -99,9 +99,9 @@ function namedBy(held: readonly HeldPull[], hint: ChangeHint): Readonly<{ url: s
  * @param held the board's open pull requests of the repository
  * @param hint a closed pull request's hint
  */
-function readMerge(asking: Asking, held: readonly HeldPull[], hint: ChangeHint): void {
+function readClosed(asking: Asking, held: readonly HeldPull[], hint: ChangeHint): void {
   const { url, isHeld } = namedBy(held, hint);
-  if (isHeld && !asking.waiting.ending.has(canonicalPull(url))) readEnding(asking, url);
+  if (isHeld && !asking.waiting.standing.has(canonicalPull(url))) readStanding(asking, url);
 }
 
 /**
@@ -110,7 +110,7 @@ function readMerge(asking: Asking, held: readonly HeldPull[], hint: ChangeHint):
  * @param hint a reopened pull request's hint
  */
 function readReopened(asking: Asking, hint: ChangeHint): void {
-  readEnding(asking, namedBy([], hint).url);
+  readStanding(asking, namedBy([], hint).url);
 }
 
 /**
@@ -118,14 +118,14 @@ function readReopened(asking: Asking, hint: ChangeHint): void {
  * @param asking the deps and what is waiting
  * @param url the pull request's address
  */
-function readEnding(asking: Asking, url: string): void {
-  const { ending } = asking.waiting;
+function readStanding(asking: Asking, url: string): void {
+  const { standing } = asking.waiting;
   const pull = canonicalPull(url);
-  const read = () => saidOnFailure(asking.deps, `how ${url} ended could not be recorded`, () => asking.deps.reads.recordStanding(url));
-  const reading: Promise<void> = (ending.get(pull)?.then(read) ?? read()).then(() => {
-    if (ending.get(pull) === reading) ending.delete(pull);
+  const read = () => saidOnFailure(asking.deps, `how ${url} stands could not be recorded`, () => asking.deps.reads.recordStanding(url));
+  const reading: Promise<void> = (standing.get(pull)?.then(read) ?? read()).then(() => {
+    if (standing.get(pull) === reading) standing.delete(pull);
   });
-  ending.set(pull, reading);
+  standing.set(pull, reading);
 }
 
 /**

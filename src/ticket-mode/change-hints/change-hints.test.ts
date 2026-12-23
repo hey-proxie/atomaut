@@ -115,6 +115,22 @@ test("HEY-287: a reopen that arrives while the close is being read is read after
   assert.deepEqual(made.merges, [url(1), url(1, "O/R")]);
 });
 
+test("HEY-287: a merge recorded while a reopened pull request is being read is not taken back", async () => {
+  const board = await hintedBoard();
+  board.host.pullAt(board.url)!.state = "closed";
+  await board.deliver({ action: "closed" });
+  board.host.pullAt(board.url)!.state = "open";
+  const read = board.host.readPullMerge.bind(board.host);
+  board.host.readPullMerge = async (url: string) => {
+    const stale = await read(url);
+    const queue = board.fixture.store.get();
+    board.fixture.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, pullStates: { [url]: "merged" } })) });
+    return stale;
+  };
+  await board.deliver({ deliveryId: "d-2", action: "reopened" });
+  assert.equal(board.entry().pullStates?.[board.url], "merged");
+});
+
 test("HEY-287: with an old heartbeat the source says so once, the stored delivery still reads, and the poll reads as it does today", async () => {
   const board = await hintedBoard({ green: false });
   board.clock.now = T0 + 120_000;

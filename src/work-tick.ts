@@ -150,7 +150,6 @@ const GITHUB_STATUS_WALL = /^(?:github-status: operational \(call |github-status
 /** The sender a pane-dialog order is attributed to: the tick is not a session, and an order with no sender is also recorded as an unidentified caller's. */
 const PANE_DIALOG_SENDER = "work-tick";
 
-
 /** The scopes the tick hands the gate (`tick-scopes.ts`), named in `A11Y_TICK_SCOPES_FILE` only for a webhook tick that hand over one. */
 export const TICK_SCOPES_ENTRY = "tick-scopes.json";
 export const TICK_SCOPES_ENV = "A11Y_TICK_SCOPES_FILE";

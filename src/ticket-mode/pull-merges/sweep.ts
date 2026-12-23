@@ -74,11 +74,10 @@ export async function syncPullMerges(ctx: PoolContext): Promise<void> {
  * @param url the pull request's address
  */
 export async function recordPullStandingNow(ctx: PoolContext, url: string): Promise<void> {
-  const holders = holdersOf(ctx, url);
-  const read = holders.length === 0 ? null : await readEnded(ctx, url);
+  const read = holdersOf(ctx, url).length === 0 ? null : await readEnded(ctx, url);
   if (read === null) return;
   const pass: Pass = { ctx, memory: memoryOf(ctx), budget: new Budget() };
-  for (const { pull, recorded } of holders) recordStanding(pass, { pull, read, at: ctx.now() }, recorded);
+  for (const { pull, recorded } of holdersOf(ctx, url)) recordStanding(pass, { pull, read, at: ctx.now() }, recorded);
 }
 
 /**
