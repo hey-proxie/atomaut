@@ -3,8 +3,10 @@ import { screenOf, type Step } from "./update-copy.ts";
 import type { UpdateView } from "./update-model.ts";
 
 /**
- * The page while the board restarts for an update, on the page that was open (A11-217): the card of `AtomautUpdating`, `AtomautUpdatingBreaking`, `AtomautUpdatingSlow` and `AtomautUpdatingBack`, which the
+ * The page while the board restarts for an update, on the page that was open: the card of `AtomautUpdating`, `AtomautUpdatingBreaking`, `AtomautUpdatingSlow` and `AtomautUpdatingBack`, which the
  * frame draws in the main column in place of the page. The sidebar beside it stays as the last known state. The steps are a story, not progress from the updater.
+ * @param props the update to show
+ * @param props.view the update's state, which picks the card's words and steps
  */
 export function UpdatingScreen({ view }: Readonly<{ view: Exclude<UpdateView, Readonly<{ kind: "none" }>> }>) {
   const screen = screenOf(view);

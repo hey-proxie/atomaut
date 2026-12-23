@@ -5,7 +5,7 @@ import { useShell } from "./ShellProvider.tsx";
 import { projectLabel } from "./shell-model.ts";
 
 /**
- * The Project and Goal chips under the Tickets header at 1024px and below, where the sidebar's projects and goals are not drawn (A11-427). Both open one dialog. Above 1024px they are not drawn
+ * The Project and Goal chips under the Tickets header at 1024px and below, where the sidebar's projects and goals are not drawn. Both open one dialog. Above 1024px they are not drawn
  * (`shell.css`). Nothing is drawn before the tickets are read, as the sidebar draws its skeleton then.
  */
 export function ScopeChips() {
@@ -24,7 +24,14 @@ export function ScopeChips() {
   );
 }
 
-/** A chip under the Tickets header: what it chooses, and what is chosen. */
+/**
+ * A chip under the Tickets header: what it chooses, and what is chosen.
+ * @param props the chip's content
+ * @param props.kind the name of what it chooses, "Project" or "Goal"
+ * @param props.value the label of what is chosen, or empty when nothing is
+ * @param props.open whether the dialog is open
+ * @param props.onOpen opens the dialog
+ */
 function Chip({ kind, value, open, onOpen }: Readonly<{ kind: string; value: string; open: boolean; onOpen: () => void }>) {
   return (
     <button type="button" className="scope-chip" aria-haspopup="dialog" aria-expanded={open} onClick={onOpen}>
@@ -36,8 +43,10 @@ function Chip({ kind, value, open, onOpen }: Readonly<{ kind: string; value: str
 }
 
 /**
- * The Project and goal dialog (A11-427): the sidebar's Projects and Goals lists, with the same state and handlers (`ProjectsAndGoals`), and Done. A bottom sheet on a phone and a centred panel on a
+ * The Project and goal dialog: the sidebar's Projects and Goals lists, with the same state and handlers (`ProjectsAndGoals`), and Done. A bottom sheet on a phone and a centred panel on a
  * tablet (`shell.css`). The focus is kept inside it, Escape closes it, and a press on the dimmed page beside it closes it too.
+ * @param props the dialog's content
+ * @param props.onClose closes the dialog
  */
 function ScopeDialog({ onClose }: Readonly<{ onClose: () => void }>) {
   const { projects, project, chooseProject, goals, goal, chooseGoal } = useShell();
@@ -65,7 +74,14 @@ function ScopeDialog({ onClose }: Readonly<{ onClose: () => void }>) {
   );
 }
 
-/** One choice of the sheet: a button pressed when it is the one shown, with its count, or none for a project not read yet. */
+/**
+ * One choice of the sheet: a button pressed when it is the one shown, with its count, or none for a project not read yet.
+ * @param props the choice's content
+ * @param props.label the name shown on the button
+ * @param props.count how many tickets it holds, or null for a project not read yet
+ * @param props.pressed whether it is the one shown
+ * @param props.onPress chooses it
+ */
 function Choice({ label, count, pressed, onPress }: Readonly<{ label: string; count: number | null; pressed: boolean; onPress: () => void }>) {
   return (
     <button type="button" className="scope-choice" aria-pressed={pressed} onClick={onPress}>

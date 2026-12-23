@@ -6,10 +6,14 @@ import { ShellProvider } from "../shell/ShellProvider.tsx";
 import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import { TICKETS, writerBoard, type Run, type WriterBoard } from "./new-ticket-fixtures.ts";
 
-// What the New ticket checks share: the Tickets page over a stand-in instance that writes tickets, and the ways to look at the dialog and the strip.
 export const standOn = ({ instance }: WriterBoard): Stand => ({ connections: [HERE], instances: { here: instance } });
 
-/** The page over a board whose writer has `runs`. */
+/**
+ * The page over a board whose writer has `runs`.
+ * @param runs the runs the board's writer lists
+ * @param more the board's other answers, as `writerBoard` takes them
+ * @param config the instance's config
+ */
 export const pageOver = (runs: readonly Run[] = [], more: Parameters<typeof writerBoard>[1] = {}, config?: Parameters<typeof writerBoard>[2]) => {
   const board = writerBoard(runs, more, config);
   return pageWith(standOn(board), { writes: config?.writer !== false }).then(async (page) => {
@@ -18,7 +22,13 @@ export const pageOver = (runs: readonly Run[] = [], more: Parameters<typeof writ
   });
 };
 
-/** The Tickets page inside the shell, reading from `stand`; `wrap` stands between the page and its `fetch`, to hold or watch a call. Resolves once the tickets are drawn. */
+/**
+ * The Tickets page inside the shell, reading from `stand`; `wrap` stands between the page and its `fetch`, to hold or watch a call. Resolves once the tickets are drawn.
+ * @param stand the instance the page reads from
+ * @param options the page's options
+ * @param options.wrap stands between the page and its `fetch`
+ * @param options.writes whether the instance writes tickets, so its button and requests are waited for
+ */
 export async function pageWith(stand: Stand, { wrap = (base) => base, writes = true }: Readonly<{ wrap?: (base: ReturnType<typeof standFetch>) => Fetch; writes?: boolean }> = {}) {
   const base = standFetch(stand);
   const fetchWith = wrap(base);
@@ -30,7 +40,6 @@ export async function pageWith(stand: Stand, { wrap = (base) => base, writes = t
     </ShellProvider>,
   );
   await waitFor(() => expect(screen.queryByRole("status", { name: "Loading tickets" })).toBeNull());
-  // An instance that writes tickets has its button enabled, and has read its requests, once the page has drawn.
   if (writes) await waitFor(() => expect(screen.getAllByRole("button", { name: "New ticket" }).every((button) => !(button as HTMLButtonElement).disabled)).toBe(true));
   if (writes) await waitFor(() => expect(base.paths.some((path) => path.endsWith("/api/writer"))).toBe(true));
   return { ...view, base };
@@ -44,7 +53,10 @@ export const writeButton = () => inDialog().getByRole("button", { name: /^(Write
 export const strips = () => screen.queryAllByRole("region", { name: "New ticket request" });
 export const textOf = (element: Element | null): string => element?.textContent ?? "";
 
-/** The bodies posted to `/api/writer` itself, not to a run's Stop or Dismiss. */
+/**
+ * The bodies posted to `/api/writer` itself, not to a run's Stop or Dismiss.
+ * @param base the stand's fetch, with the requests it has made
+ */
 export const sent = (base: ReturnType<typeof standFetch>) => base.requests.filter(({ method, path }) => method === "POST" && path === "/c/here/api/writer").map(({ body }) => body);
 
 export { TICKETS };

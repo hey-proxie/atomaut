@@ -4,8 +4,6 @@ import type { InstanceAnswers } from "../../test/fixtures.ts";
 import { writingConfig } from "../new-ticket/new-ticket-fixtures.ts";
 import { finished, items, keeping, panelOver, readAgain, textOf } from "./notifications-harness.tsx";
 
-// Queue after writing (A11-420): the Done notification of a request that asked for its tickets to be queued.
-
 const QUEUE_AFTER = { model: "sonnet", effort: "high", plan: true };
 const TWO = [
   { key: "A11-143", url: "https://tracker.example/A11-143", inPick: true, title: "The unreachable banner offers Retry" },
@@ -19,7 +17,13 @@ const chips = () => [...item().querySelectorAll(".notification-ticket")].map((ro
 const note = () => item().querySelector(".notification-not-queued");
 const queueThem = () => item().querySelector(".notification-queue-them") as HTMLButtonElement | null;
 
-/** The panel open over one finished request, with `queue` as the live queue and `more` as what else the instance answers. */
+/**
+ * The panel open over one finished request, with `queue` as the live queue and `more` as what else the instance answers.
+ * @param run the finished request, as `finished` takes it.
+ * @param queue the live queue the instance answers with.
+ * @param more what else the instance answers.
+ * @param config the instance's writing config.
+ */
 function panelWith(run: Parameters<typeof finished>[0], queue: QueueView, more: InstanceAnswers = {}, config = writingConfig()) {
   return panelOver([finished(run)], (view) => ({ post: keeping(view), queue, ...more }), "tickets", undefined, config);
 }
@@ -47,7 +51,6 @@ describe("the Done notification of a request that queued its tickets", () => {
 describe("the Done notification of a request whose tickets were not queued", () => {
   it("shows the amber note with the recorded reason and Queue them, which queues the keys on the stamped choice; once they are on the queue the note goes and each is Queued", async () => {
     const posts: { path: string; body: unknown }[] = [];
-    // The instance's answers, once the page is open: a queue the button's post changes, as the instance's does.
     let instance: InstanceAnswers = {};
     const more = (view: Parameters<typeof keeping>[0]): InstanceAnswers => ({
       queue: queueHolding(),

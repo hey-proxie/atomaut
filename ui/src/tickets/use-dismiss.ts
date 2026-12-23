@@ -3,6 +3,9 @@ import { useEffect, type RefObject } from "react";
 /**
  * Closes what the caller shows (it calls this only while it is shown) when the person presses Escape or clicks outside `container`, as the boards' popover and menus do. Escape also
  * gives the focus back to `opener`, the control that opened it; a click elsewhere leaves the focus where the click put it.
+ * @param close the function that hides what the caller shows
+ * @param container the element whose own clicks do not count as outside
+ * @param opener the control that opened the shown element, focused again on Escape
  */
 export function useDismiss(close: () => void, container: RefObject<HTMLElement | null>, opener: RefObject<HTMLElement | null>): void {
   useEffect(() => {

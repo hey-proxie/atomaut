@@ -13,11 +13,11 @@ import { countText, outcomesQueryOf, sameChoice, TABLES, weekAfter, weekBefore, 
 /**
  * The Outcomes page (A11-430): what the runs of a window cost and how they went, by model and effort, by repository and by label, from `/api/outcomes`. The window is the page's own `?from=&to=`,
  * passed on to the instance, or the last seven days. A log or price table the instance cannot read is its sentence in the shared banner, never an empty week.
+ * Only the default week is kept in the tab, since each chosen week is its own address and keeping every week a person steps through would fill the tab's storage.
  */
 export function OutcomesPage() {
   const { client, connection, connectionsReady } = useShell();
   const query = useMemo(() => outcomesQueryOf(globalThis.location?.search ?? ""), []);
-  // Only the default week is kept in the tab (HEY-215): each chosen week is its own address, and keeping every week a person steps through would fill the tab's storage.
   const read = useMemo(() => client.outcomes(query), [client, query]);
   const outcomes = usePoll(read, { connection, enabled: connectionsReady, keep: query === "", isEmpty: (view) => view.runs.length === 0 });
   return (
@@ -35,7 +35,11 @@ export function OutcomesPage() {
   );
 }
 
-/** The tables and, under them, the runs of the figure chosen. Choosing the figure that is chosen again goes back to every run. */
+/**
+ * The tables and, under them, the runs of the figure chosen. Choosing the figure that is chosen again goes back to every run.
+ * @param props what the page shows
+ * @param props.view the outcomes the instance answered with
+ */
 function Loaded({ view }: Readonly<{ view: OutcomesView }>) {
   const [choice, setChoice] = useState<Choice | null>(null);
   const choose = (next: Choice) => setChoice((before) => (sameChoice(before, next) ? null : next));
@@ -48,7 +52,12 @@ function Loaded({ view }: Readonly<{ view: OutcomesView }>) {
   );
 }
 
-/** The heading, the count line, and the window with the weeks either side of it, once a read has said which window it is. */
+/**
+ * The heading, the count line, and the window with the weeks either side of it, once a read has said which window it is.
+ * @param props what the heading shows
+ * @param props.view the outcomes read, or null before a read has answered
+ * @param props.loading true while the outcomes are read
+ */
 function Header({ view, loading }: Readonly<{ view: OutcomesView | null; loading: boolean }>) {
   const after = view === null ? null : weekAfter(view.window, Date.now());
   return (

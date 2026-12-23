@@ -18,7 +18,11 @@ export function MenuChevron() {
   );
 }
 
-/** The chevron of a section's collapse button: down while the section is open, right while it is closed. */
+/**
+ * The chevron of a section's collapse button: down while the section is open, right while it is closed.
+ * @param props whether the section is open
+ * @param props.open true while the section is open
+ */
 export function FoldChevron({ open }: Readonly<{ open: boolean }>) {
   return (
     <svg className={open ? "fold-chevron" : "fold-chevron fold-chevron-closed"} width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
@@ -49,6 +53,8 @@ export function OptionsIcon() {
 /**
  * A section's status icon. The boards draw Backlog's, a dashed circle; the other statuses have the plain ring until a board draws theirs (the tracker names them, so there is no
  * telling which a workflow has).
+ * @param props the section's status
+ * @param props.status the status name; Backlog is the dashed one
  */
 export function StatusIcon({ status }: Readonly<{ status: string }>) {
   const dashed = status === "Backlog";
@@ -67,6 +73,8 @@ const URGENT = 1;
 /**
  * A ticket's priority, in the place the boards draw "No priority": three dashes, which the priority lights from the left (Urgent lights all three in the warning colour). The boards draw
  * only the dashes of a ticket with no priority, so the others are this mark lit.
+ * @param props the ticket's priority
+ * @param props.priority the priority number, 0 for none up to 4 for Urgent
  */
 export function PriorityMark({ priority }: Readonly<{ priority: number }>) {
   const lit = LIT[priority] ?? 0;
@@ -80,7 +88,12 @@ export function PriorityMark({ priority }: Readonly<{ priority: number }>) {
   );
 }
 
-/** A document with a mark on it: the ticket has no plan of its own. Muted when its parent's plan covers it. */
+/**
+ * A document with a mark on it: the ticket has no plan of its own. Muted when its parent's plan covers it.
+ * @param props the mark's label and whether a parent's plan covers the ticket
+ * @param props.note the words the mark is labelled and titled with
+ * @param props.covered true when the parent's plan covers the ticket
+ */
 export function NoPlanMark({ note, covered }: Readonly<{ note: string; covered: boolean }>) {
   return (
     <span className={covered ? "no-plan no-plan-covered" : "no-plan"} role="img" aria-label={note} title={note}>

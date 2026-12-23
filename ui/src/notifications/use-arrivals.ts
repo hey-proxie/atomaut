@@ -6,7 +6,9 @@ type Runs = WritersView["runs"];
 
 /**
  * The requests that finished while this page was open: each was seen under way and is now finished, so it is new to the person. This is the page's memory only: a page that first sees a
- * request finished marks nothing, so a reload does, and nothing is stored or sent. `onArrive` is called once a read brings new ones.
+ * request finished marks nothing, so a reload does, and nothing is stored or sent.
+ * @param runs the writers' requests as the latest read gave them
+ * @param onArrive called once a read brings new finished requests
  */
 export function useArrivals(runs: Runs, onArrive: () => void): ReadonlySet<string> {
   const underWay = useRef<ReadonlySet<string>>(new Set());

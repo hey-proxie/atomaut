@@ -2,7 +2,12 @@ import { safeHref } from "../../../src/ticket-mode/board-view.ts";
 import type { RunEntry } from "../runs/runs-model.ts";
 import type { Properties as PropertiesView } from "./run-detail-model.ts";
 
-/** "Properties": the ticket, repositories, model and plan, then the worker, tokens and version, each only when the run has one. */
+/**
+ * "Properties": the ticket, repositories, model and plan, then the worker, tokens and version, each only when the run has one.
+ * @param props the run and the values to show
+ * @param props.entry the run the panel describes
+ * @param props.values the values the panel shows
+ */
 export function Properties({ entry, values }: Readonly<{ entry: RunEntry; values: PropertiesView }>) {
   return (
     <aside aria-label="Run properties" className="props">
@@ -39,7 +44,11 @@ export function Properties({ entry, values }: Readonly<{ entry: RunEntry; values
   );
 }
 
-/** The ticket's key, linking to the tracker when the queue sends an address that is safe to follow. */
+/**
+ * The ticket's key, linking to the tracker when the queue sends an address that is safe to follow.
+ * @param props the run whose ticket is linked
+ * @param props.entry the run, with its ticket
+ */
 function TicketLink({ entry }: Readonly<{ entry: RunEntry }>) {
   const href = safeHref(entry.ticket.url);
   return href === "" ? <span className="mono prop-key">{entry.ticket.key}</span> : <a className="link mono prop-key" href={href} target="_blank" rel="noreferrer">{entry.ticket.key}</a>;

@@ -10,6 +10,8 @@ import { openTerminalWhenReady } from "../tickets/terminal.ts";
 /**
  * When the queue the page draws was read: the poll's own `readAt` (the shell hands the whole poll on, though its type names less), else the moment this page first drew the queue it holds, which is
  * never earlier than the read.
+ * @param read the poll's view, which names when the queue was read, if it does
+ * @param queue the queue the page draws
  */
 export function useQueueReadAt(read: object, queue: QueueView): number {
   const drawn = useMemo(() => Date.now(), [queue]);
@@ -20,6 +22,12 @@ export function useQueueReadAt(read: object, queue: QueueView): number {
  * A click on the run's terminal link built from a queue older than one poll interval: the pane it names may have moved (the instance restarted since), so the click opens the tab itself, in the
  * click, the only moment a browser allows it, and points it at the link read afresh, or closes it when the run is over. A tab of that name that already shows a terminal is only pointed at the
  * fresh link, never closed. A fresh link, a browser that blocks the tab, and a click that asks for something else than this tab (a modifier or another button) follow the link as it is, as `ui.html` does.
+ * @param inputs the actions' inputs
+ * @param inputs.client the client that reads the run
+ * @param inputs.connection the instance's connection, when there is one
+ * @param inputs.config the instance's config, which names its terminal
+ * @param entry the run whose terminal link is followed
+ * @param readAt when the queue was read, in milliseconds
  */
 export function useFollowTerminal({ client, connection, config }: ActionInputs, entry: RunEntry, readAt: number): (event: MouseEvent) => void {
   return (event) => {

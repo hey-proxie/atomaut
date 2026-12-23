@@ -18,7 +18,12 @@ export type RunActions = Readonly<{
 
 export type ActionInputs = Readonly<{ client: Client; connection: ViewConnection | null; config: ConfigView | null; refresh: () => void }>;
 
-/** Looks at a run on the queue again: its terminal link while it is live or parked, and over once it has ended with no workspace, as `ui.html`'s `ticketTerminal` does (A11-171). */
+/**
+ * Looks at a run on the queue again: its terminal link while it is live or parked, and over once it has ended with no workspace, as `ui.html`'s `ticketTerminal` does (A11-171).
+ * @param client the API client that reads the queue
+ * @param template the terminal's address template from the machine's config, or null for none
+ * @param key the ticket key of the run to look at
+ */
 export const lookAtRun = (client: Client, template: string | null, key: string) => async (): Promise<TerminalLook> => {
   const answer = await client.queue();
   const run = answer.ok ? answer.data.entries.find((candidate) => candidate.ticket.key === key) : undefined;
@@ -30,6 +35,12 @@ export const lookAtRun = (client: Client, template: string | null, key: string) 
  * A press on a row's button, as `ui.html` does it: the verb is posted to `/api/queue/<key>/<verb>` and the shell reads the queue again, so the rows and the Runs badge follow at once. The row's buttons wait
  * while its request is out. A refusal is the server's sentence, for the page's banner. Talk to it opens a blank tab in the click (the only moment a browser allows it) when the machine names a terminal, and
  * points it at the run's terminal once the queue shows one; a refused post closes the tab.
+ * With no terminal or no connection there is no pane to point a tab at, so Talk only asks the board.
+ * @param props the row's inputs
+ * @param props.client the API client that posts the verbs
+ * @param props.connection the instance the page reads, or null when there is none
+ * @param props.config the instance's config, which names the machine's terminal, or null before it is read
+ * @param props.refresh called after an accepted press, so the queue is read again
  */
 export function useRunActions({ client, connection, config, refresh }: ActionInputs): RunActions {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
@@ -45,7 +56,6 @@ export function useRunActions({ client, connection, config, refresh }: ActionInp
 
   const run = async (entry: RunEntry, verb: RunAction) => {
     const key = entry.ticket.key;
-    // A machine with no terminal or no connection has no pane to point a tab at: Talk to it then only asks the board.
     const template = config?.terminal ?? null;
     const tab = verb === "talk" && template !== null && connection !== null ? window.open("", terminalTab(entry)) : null;
     wait(key);
@@ -53,7 +63,6 @@ export function useRunActions({ client, connection, config, refresh }: ActionInp
     stopWaiting(key);
     setRefusal(answer.ok ? null : answer.refusal);
     if (answer.ok) refresh();
-    // A tab that already shows the terminal (a second press) is left where it is; a blank one is pointed at the terminal, or closed when the post was refused.
     if (tab === null || !isBlank(tab)) return;
     if (answer.ok) openTerminalWhenReady(tab, connection, lookAtRun(client, template, key));
     else tab.close();
@@ -62,7 +71,10 @@ export function useRunActions({ client, connection, config, refresh }: ActionInp
   return { busy, refusal, clearRefusal: () => setRefusal(null), press: (entry, verb) => void run(entry, verb) };
 }
 
-/** Whether a tab is still the blank one this page opened, so one that already shows a terminal is never closed by a press that failed. */
+/**
+ * Whether a tab is still the blank one this page opened, so one that already shows a terminal is never closed by a press that failed.
+ * @param tab the tab the page opened for a press
+ */
 export function isBlank(tab: Window): boolean {
   try {
     return tab.location.href === "about:blank" || tab.location.href === "";

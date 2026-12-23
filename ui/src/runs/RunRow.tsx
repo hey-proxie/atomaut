@@ -24,10 +24,18 @@ export type RowContext = Readonly<{
   ticks: Ticks | null;
 }>;
 
-/** The number a pull request's address ends in. */
+/**
+ * The number a pull request's address ends in.
+ * @param pull the pull request whose number is wanted
+ */
 const numberOf = (pull: PullRef): string => pull.url.split("/").pop() ?? "";
 
-/** One run: its status icon, its key and title (a link to Run detail), its status, repositories, model and tokens, its note, its CI line, its automatic answer, its pull requests and timing, and its buttons. */
+/**
+ * One run: its status icon, its key and title (a link to Run detail), its status, repositories, model and tokens, its note, its CI line, its automatic answer, its pull requests and timing, and its buttons.
+ * @param props the row's content
+ * @param props.entry the run the row shows
+ * @param props.context what the page gives the row: the queue, the publisher, the time, and what its buttons do
+ */
 export function RunRow({ entry, context }: Readonly<{ entry: RunEntry; context: RowContext }>) {
   const { queue } = context;
   const status = shownStatus(entry, queue.publish, queue.entries);
@@ -69,7 +77,13 @@ export function RunRow({ entry, context }: Readonly<{ entry: RunEntry; context: 
   );
 }
 
-/** The reserved first column of a machine with a publisher: a tick box on a run that can be published, and nothing on any other, so the rows stay in line. */
+/**
+ * The reserved first column of a machine with a publisher: a tick box on a run that can be published, and nothing on any other, so the rows stay in line.
+ * @param props the column's content
+ * @param props.entry the run the tick box is for
+ * @param props.context the row's context
+ * @param props.ticks the page's ticks and the press that changes them
+ */
 function Tick({ entry, context, ticks }: Readonly<{ entry: RunEntry; context: RowContext; ticks: Ticks }>) {
   const { key } = entry.ticket;
   return (
@@ -84,8 +98,10 @@ function Tick({ entry, context, ticks }: Readonly<{ entry: RunEntry; context: Ro
 }
 
 /**
- * The run's automatic answer (A11-438): what the answerer answered and how sure it was, or that a person overruled it, with each source it cites, linked when it has an http or https address. A person overrules it
+ * The run's automatic answer: what the answerer answered and how sure it was, or that a person overruled it, with each source it cites, linked when it has an http or https address. A person overrules it
  * through the board's answer route (`docs/answering-a-run.md`).
+ * @param props the line's content
+ * @param props.entry the run whose automatic answer is drawn
  */
 function AutoAnswerLine({ entry }: Readonly<{ entry: RunEntry }>) {
   const line = autoAnswerLineOf(entry);
@@ -103,14 +119,23 @@ function AutoAnswerLine({ entry }: Readonly<{ entry: RunEntry }>) {
   );
 }
 
-/** The run's CI line (A11-261): what its pushes cost, in the existing warn tone once the ticket is over its budget or the run is held for it. */
+/**
+ * The run's CI line: what its pushes cost, in the existing warn tone once the ticket is over its budget or the run is held for it.
+ * @param props the line's content
+ * @param props.entry the run whose CI line is drawn
+ */
 function CiLine({ entry }: Readonly<{ entry: RunEntry }>) {
   const line = ciLineOf(entry);
   if (line === null) return null;
   return <div className={line.tone === "warn" ? "run-ci tone-warn" : "run-ci"}>{line.text}</div>;
 }
 
-/** The row's second column: the pull requests, and the timing lines. */
+/**
+ * The row's second column: the pull requests, and the timing lines.
+ * @param props the column's content
+ * @param props.entry the run whose pull requests and timing are drawn
+ * @param props.now the time the timing is counted from
+ */
 function Timing({ entry, now }: Readonly<{ entry: RunEntry; now: number }>) {
   const pulls = pullsOf(entry);
   const { timing, started } = timingOf(entry, now);
@@ -126,7 +151,11 @@ function Timing({ entry, now }: Readonly<{ entry: RunEntry; now: number }>) {
   );
 }
 
-/** A pull request of the run: `#1836`, linking to GitHub. An address that is not http or https is drawn as text, never as a link. */
+/**
+ * A pull request of the run: `#1836`, linking to GitHub. An address that is not http or https is drawn as text, never as a link.
+ * @param props the pill's content
+ * @param props.pull the pull request the pill shows
+ */
 function PullPill({ pull }: Readonly<{ pull: PullRef }>) {
   const href = safeHref(pull.url);
   const label = `#${numberOf(pull)}`;
@@ -142,7 +171,11 @@ function PullPill({ pull }: Readonly<{ pull: PullRef }>) {
   );
 }
 
-/** The link to the Slack message a publish run posted, beside the pull requests; none for a run that has no message, or whose address is not http or https. */
+/**
+ * The link to the Slack message a publish run posted, beside the pull requests; none for a run that has no message, or whose address is not http or https.
+ * @param props the link's content
+ * @param props.entry the run whose message is linked
+ */
 function MessageLink({ entry }: Readonly<{ entry: RunEntry }>) {
   const href = safeHref(entry.published?.link ?? "");
   if (href === "") return null;
@@ -154,7 +187,12 @@ function MessageLink({ entry }: Readonly<{ entry: RunEntry }>) {
   );
 }
 
-/** The run's buttons: exactly the verbs `runActions` returns, in its order, as icon buttons. They wait while the row's request is out. */
+/**
+ * The run's buttons: exactly the verbs `runActions` returns, in its order, as icon buttons. They wait while the row's request is out.
+ * @param props the buttons' content
+ * @param props.entry the run whose buttons are drawn
+ * @param props.context the row's context
+ */
 function Buttons({ entry, context }: Readonly<{ entry: RunEntry; context: RowContext }>) {
   const held = context.busy.has(entry.ticket.key);
   return (

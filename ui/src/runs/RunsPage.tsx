@@ -25,10 +25,17 @@ import { useFailure } from "./use-failure.ts";
 import { usePicked, usePublish } from "./use-publish.ts";
 import { useRunActions } from "./use-run-actions.ts";
 
-/** The queue as the lifecycle draws it: a failed read is the page's banner above the last list, so the lifecycle sees it as ready. */
+/**
+ * The queue as the lifecycle draws it: a failed read is the page's banner above the last list, so the lifecycle sees it as ready.
+ * @param queue the queue view the page holds
+ */
 const lifecycleOf = (queue: LifecycleView<QueueView>): LifecycleView<QueueView> => (queue.state === "error" ? { ...queue, state: "ready" } : queue);
 
-/** The Runs page: the worker pool bar, and the runs under their headings. */
+/**
+ * The Runs page: the worker pool bar, and the runs under their headings.
+ * @param props what the page is drawn for
+ * @param props.filter the status the rail chose, or null for all runs
+ */
 export function RunsPage({ filter }: Readonly<{ filter: RunStatus | null }>) {
   return useShell().connectionsReady ? <Content filter={filter} /> : <Pending />;
 }
@@ -43,7 +50,12 @@ function Pending() {
   );
 }
 
-/** The header: the h1 and the count line, which is the board's skeleton while the queue is read and nothing when it could not be read. */
+/**
+ * The header: the h1 and the count line, which is the board's skeleton while the queue is read and nothing when it could not be read.
+ * @param props what the header shows
+ * @param props.count the count line, or null while it is not known
+ * @param props.loading true while the queue is read
+ */
 function Header({ count, loading }: Readonly<{ count: string | null; loading: boolean }>) {
   return (
     <div className="page-header">
@@ -58,6 +70,9 @@ function Header({ count, loading }: Readonly<{ count: string | null; loading: bo
 /**
  * The page once the connections are read. While an SSH instance cannot be reached the rows and the pool's button are the last known ones, and nothing on them is pressed; nor while the
  * queue drawn is the tab's kept copy (A11-270), until the instance's own answer arrives.
+ * A refusal keeps the ticks, so the person can read the sentence and try again; a post the server took drops the runs it posted, and a run ticked while it was out stays ticked.
+ * @param props what the page is drawn for
+ * @param props.filter the status the rail chose, or null for all runs
  */
 function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
   const { queue, client, config, connection, unreachable } = useShell();
@@ -73,7 +88,6 @@ function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
   const count = queue.data === null ? null : countText(queue.data.entries.length, runningCount(queue.data));
   const ticks = publishes ? { picked: picked.keys, toggle: picked.toggle } : null;
   const context = (data: QueueView): RowContext => ({ queue: data, publisher: config?.publisher, now: Date.now(), busy: actions.busy, disabled, press: actions.press, ticks });
-  // A refusal keeps the ticks, so the person can read the sentence and try again; a post the server took drops the runs it posted, and a run ticked while it was out stays ticked.
   const post = () => {
     const keys = picked.keys;
     void publisher.publish(keys).then((accepted) => accepted && picked.remove(keys));
@@ -99,7 +113,10 @@ function Content({ filter }: Readonly<{ filter: RunStatus | null }>) {
   );
 }
 
-/** How many rows are drawn: 50, and 50 more for each Load more. It starts again at 50 when the rail chooses another status, and is kept while the list is replaced by a reconnecting or unreachable frame. */
+/**
+ * How many rows are drawn: 50, and 50 more for each Load more. It starts again at 50 when the rail chooses another status, and is kept while the list is replaced by a reconnecting or unreachable frame.
+ * @param filter the status the rail chose, or null for all runs
+ */
 function useLimit(filter: RunStatus | null): Readonly<{ limit: number; more: () => void }> {
   const [state, setState] = useState({ filter, limit: PAGE_SIZE });
   const limit = state.filter === filter ? state.limit : PAGE_SIZE;
@@ -107,8 +124,11 @@ function useLimit(filter: RunStatus | null): Readonly<{ limit: number; more: () 
 }
 
 /**
- * The lists below the runs: the open pull requests no run lists, the open After-merge checks and the filings the board holds back (HEY-160). A pull request can be a person's while no run exists, and a check outlives its run, so they are drawn under the
- * empty panel too. An instance older than A11-277 lists no checks, and one older than the held filings lists none.
+ * The lists below the runs: the open pull requests no run lists, the open After-merge checks and the filings the board holds back. A pull request can be a person's while no run exists, and a check outlives its run, so they are drawn under the
+ * empty panel too.
+ * @param props what the lists are drawn from
+ * @param props.queue the queue view the page holds
+ * @param props.disabled true while the rows can not be pressed
  */
 function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boolean }>) {
   return (
@@ -121,7 +141,14 @@ function Lists({ queue, disabled }: Readonly<{ queue: QueueView; disabled: boole
   );
 }
 
-/** The panel of a queue with no run: the pool bar over the board's "No runs yet". */
+/**
+ * The panel of a queue with no run: the pool bar over the board's "No runs yet".
+ * @param props what the panel is drawn from
+ * @param props.queue the queue view the page holds
+ * @param props.pool the worker pool
+ * @param props.disabled true while the buttons can not be pressed
+ * @param props.reviewer the reviewer the config names, if any
+ */
 function NoRuns({ queue, pool, disabled, reviewer }: Readonly<{ queue: QueueView; pool: Pool; disabled: boolean; reviewer: ConfigView["reviewer"] | undefined }>) {
   return (
     <>

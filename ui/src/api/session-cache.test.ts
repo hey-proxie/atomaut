@@ -6,7 +6,11 @@ import type { ViewConnection } from "./types.ts";
 const HERE: ViewConnection = { name: "here", kind: "local" };
 const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
 
-/** Replaces the tab's `sessionStorage` for one `check`, as a private window or a full store does, and puts it back after. */
+/**
+ * Replaces the tab's `sessionStorage` for one `check`, as a private window or a full store does, and puts it back after.
+ * @param storage the storage the tab reads while `check` runs
+ * @param check the assertions to run against that storage
+ */
 function whileStorageIs(storage: () => Storage, check: () => void): void {
   const own = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
   try {

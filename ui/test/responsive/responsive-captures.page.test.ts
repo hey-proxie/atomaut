@@ -6,9 +6,6 @@ import { compareWithBaseline } from "./baselines.ts";
 import { fitOf, FRAMES, hitProblems } from "./layout.ts";
 import { openScreenOf, SCREENS } from "./screens.ts";
 
-// A11-427: every responsive screen at the canvas's three frames, in Chromium over the built site: it fits the screen's width, matches its baseline (ADR 0018), and on a phone takes every tap 20px
-// above and below a control's centre.
-
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {

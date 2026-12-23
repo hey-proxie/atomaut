@@ -22,7 +22,10 @@ async function pageShowing(title: string): Promise<void> {
   await screen.findByText(title);
 }
 
-/** What the card's CI line says of a run, and whether it is in the warn tone. */
+/**
+ * What the card's CI line says of a run, and whether it is in the warn tone.
+ * @param key the key of the run's row
+ */
 const seen = (key: string): { text: string; warn: boolean } => ({ text: textOf(lineOf(key)), warn: lineOf(key)?.classList.contains("tone-warn") === true });
 
 describe("the CI line of a run's card (A11-261)", () => {

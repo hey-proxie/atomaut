@@ -3,7 +3,6 @@ import { queueOf } from "../../test/fixtures.ts";
 import type { QueueView } from "../api/types.ts";
 import { answers, pageOn, standOf } from "./tickets-harness.tsx";
 
-// The Tickets page while a breaking update drains (A11-217): the banner `AtomautTicketsDraining` draws above the header, from the backend's own words.
 const NOTE = { target: "v0.280.0", deadline: new Date(2026, 9, 24, 14, 30).getTime(), finishing: 3, forced: false, stopped: 0 };
 const BANNER = "Updating to v0.280 (breaking): no new runs start; 3 runs finishing; forced at 14:30";
 

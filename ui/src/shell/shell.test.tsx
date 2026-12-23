@@ -13,7 +13,11 @@ beforeEach(() => {
   history.replaceState(null, "", "/tickets");
 });
 
-/** The shell on `page`, reading from a stand-in instance; resolves once the sidebar has its first answers. */
+/**
+ * The shell on `page`, reading from a stand-in instance; resolves once the sidebar has its first answers.
+ * @param page the page the shell frames
+ * @param stand the stand-in instance the shell reads from
+ */
 async function shellOn(page: Page, stand: Stand = {}) {
   const fetchWith = standFetch(stand);
   const view = render(
@@ -48,7 +52,10 @@ const pill = (): HTMLElement => {
   if (found === undefined) throw new Error("no connection pill in the sidebar");
   return found;
 };
-/** The top bar's mark and tabs (A11-427): in the document at every width, drawn only at 1024px and below, which a component check, with no stylesheet, does not see. */
+/**
+ * The top bar's mark and tabs: in the document at every width, drawn only at 1024px and below, which a component check, with no stylesheet, does not see.
+ * @param element the element to test
+ */
 const inTopBar = (element: Element): boolean => element.closest(".tabs, .topbar-brand") !== null;
 /** The sidebar's own Main navigation, drawn above 1024px. */
 const sidebarNav = (): HTMLElement => {
@@ -206,7 +213,6 @@ describe("the main navigation", () => {
     ["models", ["Models", "Settings"]], ["workers", ["Workers", "Settings"]], ["machine", ["Machine", "Settings"]], ["plugins", ["Plugins", "Settings"]],
   ];
 
-  /** The text of every link the sidebar marks as the current page, count badges dropped. */
   const currentItems = async (): Promise<string[]> => within(sidebar()).getAllByRole("link").filter((link) => !inTopBar(link) && link.getAttribute("aria-current") === "page").map((link) => textOf(link).replace(/\d+$/, ""));
 
   it.each(pages)("marks the active items on %s", async (page, items) => {

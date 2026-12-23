@@ -2,7 +2,10 @@ import { SettingRow } from "../settings/SettingRow.tsx";
 import { idOf, type RowGroup } from "../settings/settings-model.ts";
 import { usePage } from "./PageContext.ts";
 
-/** A concern's own settings, as the boards draw them under its checks: a card of the host file's rows, each edited in place through the Settings flow (staged, reviewed, saved). */
+/** A concern's own settings, as the boards draw them under its checks: a card of the host file's rows, each edited in place through the Settings flow (staged, reviewed, saved).
+ * @param props the concern's groups of settings rows
+ * @param props.groups the groups whose rows are drawn, in order
+ */
 export function ConcernSettings({ groups }: Readonly<{ groups: readonly RowGroup[] }>) {
   const { editing } = usePage();
   const staged = new Set(editing.staged.map(({ id }) => id));

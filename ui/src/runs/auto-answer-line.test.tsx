@@ -1,7 +1,6 @@
 import { runsStand, working } from "../../test/runs/runs-stand.ts";
 import { pageOn, rowOf, screen, textOf } from "./runs-harness.tsx";
 
-// A11-438: a run's card shows the answer the answerer gave its question, with its sources, and that a person overruled it.
 const MINUTE = 60_000;
 const answered = { question: "Off the escalation list: which repository?", answer: "agent-org", confidence: 0.97, at: 1, sources: [{ label: "the parent ticket A11-429", url: "https://linear.app/a11ign/issue/A11-429" }, { label: "agent-org's AGENTS.md" }] };
 

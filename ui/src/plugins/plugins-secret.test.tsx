@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { answerOf, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { card, head, pageOn, posts } from "./plugins-harness.tsx";
 
-// A11-445: a plugin's secret is typed in a write-only field, sent once, and never drawn again.
+/** A plugin's secret is typed in a write-only field, sent once, and never drawn again. */
 const TOKEN = "lin_api_typedonceSECRET";
 const field = () => within(card("Tracker")).getByLabelText("Set key.path:") as HTMLInputElement;
 const secrets = (fetchWith: Parameters<typeof posts>[0]) => posts(fetchWith).filter(({ path }) => path.endsWith("/api/plugins/secret")).map(({ body }) => body);

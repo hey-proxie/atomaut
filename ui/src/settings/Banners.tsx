@@ -5,7 +5,11 @@ import type { SettingsView } from "../api/types.ts";
 import { CONFLICT_SENTENCE, refusedHeading, sentenceOf } from "./settings-model.ts";
 import type { Outcome } from "./use-host-file.ts";
 
-/** The files the readers refused when the page read them, each with the reader's own sentence, in the boards' alert. */
+/**
+ * The files the readers refused when the page read them, each with the reader's own sentence, in the boards' alert.
+ * @param props what the alert lists
+ * @param props.refusals the files refused, each with its message
+ */
 export function ReadRefusals({ refusals }: Readonly<{ refusals: SettingsView["refusals"] }>) {
   if (refusals.length === 0) return null;
   return (
@@ -18,7 +22,11 @@ export function ReadRefusals({ refusals }: Readonly<{ refusals: SettingsView["re
   );
 }
 
-/** What the page says plainly, not as an error: such as that the machine declares no project. */
+/**
+ * What the page says plainly, not as an error: such as that the machine declares no project.
+ * @param props what the notes are drawn from
+ * @param props.notes the sentences to say, one line each
+ */
 export function Notes({ notes }: Readonly<{ notes: readonly string[] }>) {
   return (
     <>
@@ -33,7 +41,12 @@ export function Notes({ notes }: Readonly<{ notes: readonly string[] }>) {
 
 type Actions = Readonly<{ busy: boolean; onRestore: () => void; onReadAgain: () => void }>;
 
-/** What the last save, restore or review came to, in the boards' banners: saved, refused by the readers, the file changed, or a restore the instance refused. */
+/**
+ * What the last save, restore or review came to, in the boards' banners: saved, refused by the readers, the file changed, or a restore the instance refused.
+ * @param props what the banner shows
+ * @param props.outcome the outcome of the last change, or null when there is none
+ * @param props.actions the buttons the banner offers and whether they are busy
+ */
 export function OutcomeBanner({ outcome, actions }: Readonly<{ outcome: Outcome | null; actions: Actions }>) {
   if (outcome === null) return null;
   switch (outcome.kind) {

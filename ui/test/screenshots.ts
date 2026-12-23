@@ -1,8 +1,3 @@
-// module: the screenshot helper -- a route at 1440px and at 390px wide, a full-page PNG at each, and a failure when the page is wider than the screen
-//
-// IT REUSES A11-151's `ticket:capture` WHERE THAT FITS: `captureName` names each file `<route>-<W>x<H>.png`, and `pngSize` reads each PNG's width from its header
-// to hold it to the width asked (both are pure, and `capture.ts` imports nothing). It does not reuse `ticket:capture` itself: that starts an instance and
-// a paired `ui.html` board and waits on that page's own selectors, which a static build has none of.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext } from "playwright-core";
@@ -27,7 +22,16 @@ export type Prepare = (context: BrowserContext) => Promise<void>;
 
 type Target = Readonly<{ origin: string; route: string; prepare?: Prepare }>;
 
-/** Captures `route` of the site at `origin` at each screen, writes `<route>-<W>x<H>.png` into `outDir`, and REFUSES a page wider than a screen or a PNG not as wide as asked. @returns the files written. */
+/**
+ * Captures `route` of the site at `origin` at each screen, writes `<route>-<W>x<H>.png` into `outDir`, and REFUSES a page wider than a screen or a PNG not as wide as asked. @returns the files written.
+ * It does not reuse `ticket:capture` itself: that starts an instance and a paired `ui.html` board, and waits on that page's own selectors, which a static build has none of.
+ * @param browser the browser the pages are opened in
+ * @param target where the page is and how it is set up
+ * @param target.origin the address of the running site
+ * @param target.route the page's path, which names its file
+ * @param target.prepare what runs on each new context before the page opens, if anything
+ * @param outDir the folder the PNGs are written into, the screenshots folder by default
+ */
 export async function captureScreens(browser: Browser, { origin, route, prepare }: Target, outDir: string = SCREENSHOT_DIR): Promise<string[]> {
   mkdirSync(outDir, { recursive: true });
   const written: string[] = [];
@@ -46,7 +50,15 @@ async function captureAtScreen(browser: Browser, { origin, route, prepare }: Tar
   return path;
 }
 
-/** Opens `page` at `screen`, and measures it and takes a full-page PNG once the network is idle. `prepare` runs on the new context first. */
+/**
+ * Opens `page` at `screen`, and measures it and takes a full-page PNG once the network is idle. `prepare` runs on the new context first.
+ * @param browser the browser the page is opened in
+ * @param page the route and the address to open
+ * @param page.route how the route is named in a file and in a failure
+ * @param page.url the address that is opened
+ * @param screen the width and height of the screen
+ * @param prepare what runs on the new context before the page opens, if anything
+ */
 export async function look(browser: Browser, { route, url }: Page, screen: Size, prepare?: Prepare): Promise<{ fit: Fit; png: Buffer }> {
   const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
   try {
@@ -65,7 +77,14 @@ async function openAndShoot(context: BrowserContext, { route, url }: Page, width
   return { fit: { route, width, scrollWidth, clientWidth }, png: await page.screenshot({ fullPage: true }) };
 }
 
-/** The failure for a document wider than the viewport, naming the route, the width, `scrollWidth` and `clientWidth`, or null when it fits. PURE. */
+/**
+ * The failure for a document wider than the viewport, naming the route, the width, `scrollWidth` and `clientWidth`, or null when it fits. PURE.
+ * @param fit what the page measured
+ * @param fit.route the route that was measured
+ * @param fit.width the screen width it was measured at
+ * @param fit.scrollWidth the document's scroll width
+ * @param fit.clientWidth the viewport's client width
+ */
 export function overflowProblem({ route, width, scrollWidth, clientWidth }: Fit): string | null {
   if (scrollWidth <= clientWidth) return null;
   return `${route} overflows horizontally at ${width}px: scrollWidth ${scrollWidth} is wider than clientWidth ${clientWidth}`;

@@ -13,10 +13,19 @@ export function browserStorage(): Storage | null {
 export const CONNECTION_MEMORY = "ticket-mode.connection";
 export const PROJECT_MEMORY = "ticket-mode.project";
 
-/** The one value remembered under `name`, or null. */
+/**
+ * The one value remembered under `name`, or null.
+ * @param storage the browser's storage, or null where it is refused
+ * @param name the key the choice is kept under
+ */
 export const recalled = (storage: Storage | null, name: string): string | null => [...recall(storage, name)][0] ?? null;
 
-/** Remember `value` as the one choice under `name`. */
+/**
+ * Remember `value` as the one choice under `name`.
+ * @param storage the browser's storage, or null where it is refused
+ * @param name the key the choice is kept under
+ * @param value the choice to keep
+ */
 export const remembered = (storage: Storage | null, name: string, value: string): void => remember(storage, name, new Set([value]));
 
 /** What reading a JSON value back says: nothing is kept under the name, the value kept, or why it could not be read (the browser refused, or what is kept is not JSON). */
@@ -29,7 +38,11 @@ const ABSENT: Recalled = { kind: "absent" };
 const unreadable = (reason: string): Recalled => ({ kind: "unreadable", reason });
 const reasonOf = (error: unknown): string => (error instanceof Error && error.message !== "" ? error.message : STORAGE_REFUSED);
 
-/** The JSON value kept under `name`, told apart from no value and from a value that cannot be read. */
+/**
+ * The JSON value kept under `name`, told apart from no value and from a value that cannot be read.
+ * @param storage the browser's storage, or null where it is refused
+ * @param name the key the value is kept under
+ */
 export function recalledJson(storage: Storage | null, name: string): Recalled {
   return storage === null ? unreadable(STORAGE_REFUSED) : readBack(storage, name);
 }
@@ -51,7 +64,12 @@ function keptValueOf(saved: string, name: string): Recalled {
   }
 }
 
-/** Keeps `value` as JSON under `name`, or forgets it when it is null: the reason when the browser refused, else null. */
+/**
+ * Keeps `value` as JSON under `name`, or forgets it when it is null: the reason when the browser refused, else null.
+ * @param storage the browser's storage, or null where it is refused
+ * @param name the key the value is kept under
+ * @param value the value to keep as JSON, or null to forget it
+ */
 export function rememberedJson(storage: Storage | null, name: string, value: unknown): string | null {
   return storage === null ? STORAGE_REFUSED : keepOrForget(storage, name, value);
 }

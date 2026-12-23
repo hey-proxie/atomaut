@@ -6,10 +6,18 @@ import { pickableIn, type Section } from "./tickets-model.ts";
 /** What a section needs of the page besides its rows' context: which sections are open, and how a section is opened or closed. */
 export type SectionsContext = Readonly<{ row: RowContext; open: ReadonlySet<string>; toggleSection: (status: string) => void; queue: QueueView | null }>;
 
-/** "Showing 12 of 25 backlog tickets": how many the filters keep of what the project holds in the status. */
+/**
+ * "Showing 12 of 25 backlog tickets": how many the filters keep of what the project holds in the status.
+ * @param section the status's section
+ */
 export const footerText = (section: Section): string => `Showing ${section.shown} of ${section.total} ${section.status.toLowerCase()} tickets`;
 
-/** The list: one section per status. */
+/**
+ * The list: one section per status.
+ * @param props the list's props
+ * @param props.sections the sections, one per status
+ * @param props.context what the page gives each section
+ */
 export function Sections({ sections, context }: Readonly<{ sections: readonly Section[]; context: SectionsContext }>) {
   return (
     <>
@@ -18,7 +26,12 @@ export function Sections({ sections, context }: Readonly<{ sections: readonly Se
   );
 }
 
-/** One status of the list: its header, then, while it is open, its tickets as a tree (or "No tickets match this filter.") and the count of what is shown. */
+/**
+ * One status of the list: its header, then, while it is open, its tickets as a tree (or "No tickets match this filter.") and the count of what is shown.
+ * @param props the section's props
+ * @param props.section the status's section
+ * @param props.context what the page gives the section
+ */
 export function SectionView({ section, context }: Readonly<{ section: Section; context: SectionsContext }>) {
   const open = context.open.has(section.status);
   return (
@@ -35,7 +48,13 @@ export function SectionView({ section, context }: Readonly<{ section: Section; c
   );
 }
 
-/** The header of a section: its collapse button, Select all shown, the status icon, the status and how many tickets the project holds in it. */
+/**
+ * The header of a section: its collapse button, Select all shown, the status icon, the status and how many tickets the project holds in it.
+ * @param props the header's props
+ * @param props.section the status's section
+ * @param props.open whether the section is open
+ * @param props.context what the page gives the section
+ */
 function SectionHead({ section, open, context }: Readonly<{ section: Section; open: boolean; context: SectionsContext }>) {
   const { status, total } = section;
   const pickable = pickableIn(section, context.queue).map(({ key }) => key);

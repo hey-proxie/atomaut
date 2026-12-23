@@ -2,14 +2,15 @@ import { PERSONAL, queueingConfig, type Stand } from "../../test/fixtures.ts";
 import { completed, queueWith, runsStand, working, type RunFields } from "../../test/runs/runs-stand.ts";
 import { fireEvent, pageOn, rail, screen, textOf, within } from "./runs-harness.tsx";
 
-// The features `ui.html` has on its Board tab that A11-197 left off the Runs page (A11-220): the held, reviewer-off and claim notices, and the Pull requests and After-merge checks lists.
-
 const MINUTE = 60_000;
 const HELD = { name: "tickets.preflight", reason: "the disk is 97% full", since: 0 };
 const MINE = "https://github.com/a11ign/agent-org/pull/1900";
 const MINE_REVIEW = "waiting on a reviewer";
 
-/** Two merged runs, one After-merge line each (one names who runs it, one does not), which the board lists as open checks, and a run at work. */
+/**
+ * Two merged runs, one After-merge line each (one names who runs it, one does not), which the board lists as open checks, and a run at work.
+ * The After-merge list shows the person only the checks that wait on them.
+ */
 const withAfterMerge = (): RunFields[] => [
   { ...completed({ key: "A11-70", title: "A merged run", startedAgo: 40 * MINUTE }), afterMerge: [{ line: "The chairman: check the release is out", owner: null }] },
   { ...completed({ key: "A11-71", title: "Another merged run", startedAgo: 50 * MINUTE }), afterMerge: [{ line: "Read the dashboard", owner: null }] },
@@ -18,7 +19,15 @@ const withAfterMerge = (): RunFields[] => [
 
 type Extras = Readonly<{ held?: typeof HELD | null; claimWarning?: string | null; pulls?: Readonly<Record<string, string>>; reviewer?: string; runs?: RunFields[] }>;
 
-/** A stand whose queue holds the given notices and pull requests. */
+/**
+ * A stand whose queue holds the given notices and pull requests.
+ * @param extras the notices, pull requests, reviewer setting and runs of the stand.
+ * @param extras.held the check that holds every run, with its reason, or null.
+ * @param extras.claimWarning the review claims GitHub refused, or null.
+ * @param extras.pulls the pull requests no run has, by address, with their review line.
+ * @param extras.reviewer the reviewer setting: on, off, off-required or none.
+ * @param extras.runs the runs the queue holds.
+ */
 function standWith({ held = null, claimWarning = null, pulls = {}, reviewer = "on", runs = withAfterMerge() }: Extras = {}): Stand {
   const queue = { ...queueWith(runs), pulls, held, claimWarning };
   return { connections: [PERSONAL], instances: { personal: { config: queueingConfig({ reviewer } as never), queue } } };
@@ -73,7 +82,6 @@ describe("the Pull requests list", () => {
   });
 
   it("leaves out a pull request a run lists", async () => {
-    // The Ready to merge run of the boards lists a11ign/lab #150, which the stand's pool also read.
     await pageOn(runsStand());
     expect(screen.queryByRole("region", { name: "Pull requests" })).toBeNull();
   });
@@ -105,7 +113,7 @@ describe("the After-merge checks list", () => {
     const list = within(screen.getByRole("region", { name: "After-merge checks" }));
     expect(list.getByRole("link", { name: "A11-70" }).getAttribute("href")).toBe("https://linear.app/a11ign/issue/A11-70");
     expect(list.getByText("The chairman: check the release is out", { exact: false })).toBeTruthy();
-    expect(list.getByText(/^Runs it: The chairman · you · /)).toBeTruthy(); // the list shows the person only the checks that wait on them (A11-302)
+    expect(list.getByText(/^Runs it: The chairman · you · /)).toBeTruthy();
     expect(textOf(document.querySelector(".runs-extra-head"))).toBe("After-merge checks2");
   });
 

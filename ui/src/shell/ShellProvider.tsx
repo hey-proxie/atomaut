@@ -104,7 +104,10 @@ const NO_CONNECTIONS: Listing = { connections: [], refusal: null };
 
 const listingOf = (view: ConnectionsView): Listing => ({ connections: view.connections, refusal: view.refusal });
 
-/** The instance the page opens on: a link's `?connection=` (A11-129), else the one this browser remembers. `chosenConnection` then falls back to this machine's. */
+/**
+ * The instance the page opens on: a link's `?connection=` (A11-129), else the one this browser remembers. `chosenConnection` then falls back to this machine's.
+ * @param storage the browser's storage the remembered instance is read from, or null when there is none.
+ */
 const nameToOpenOn = (storage: Storage | null): string | null => new URLSearchParams(globalThis.location?.search ?? "").get("connection") ?? recalled(storage, CONNECTION_MEMORY);
 
 type Chosen = Readonly<{
@@ -121,15 +124,18 @@ type Chosen = Readonly<{
 /**
  * The shell's data. It reads the connections once; the instance shown is `?connection=`, else the one remembered, else this machine's (`chosenConnection`), and a switch
  * remembers the choice and gives every read a new client for that instance, which starts them again from what the tab kept of that instance, else from `loading`. `fetchWith` and `reload` are for a test; the page uses the browser's.
+ * The connection is one object per instance, since a new object would give every read a new client and start them again. A `?connection=` link is remembered too, so the next page opens on that instance.
+ * @param props the shell's inputs.
+ * @param props.fetchWith a test's stand-in for the browser's `fetch`, or undefined to use the browser's.
+ * @param props.reload a test's stand-in for the page reload that follows an update, or undefined to reload the page.
+ * @param props.children the page or pages inside the shell.
  */
 export function ShellProvider({ fetchWith, reload, children }: Readonly<{ fetchWith?: Fetch; reload?: () => void; children: ReactNode }>) {
   const { listing, retry } = useListing(fetchWith);
   const storage = browserStorage();
   const [name, setName] = useState<string | null>(() => nameToOpenOn(storage));
   const chosen = listing === null ? null : chosenConnection(listing.connections, name);
-  // One object per instance: the fresh list that follows the kept one names the same connection, and a new object would give every read a new client and start them again.
   const connection = useMemo(() => chosen, [chosen?.kind, chosen?.name]);
-  // A link names the instance for one page, and every page is a page load now: what it names is remembered, so the next page (a click on Runs, say) opens on it too, as the old one-page board stayed on it.
   useEffect(() => {
     const linked = new URLSearchParams(globalThis.location?.search ?? "").get("connection");
     if (listing !== null && linked !== null && listing.connections.some((candidate) => candidate.name === linked)) remembered(storage, CONNECTION_MEMORY, linked);
@@ -147,14 +153,23 @@ export function ShellProvider({ fetchWith, reload, children }: Readonly<{ fetchW
   );
 }
 
-/** The reads of one connection. It is keyed by the connection, so a switch drops every read and every choice made on the other instance. */
+/**
+ * The reads of one connection. It is keyed by the connection, so a switch drops every read and every choice made on the other instance. While the Updating screen shows, the queue is polled every POLL_MS rather than on the backoff of up to 60 s, so the page returns within one poll of the instance.
+ * The Updating screen starts from what the instance itself answers here, not from a queue the tab kept. The new-ticket requests are polled for as long as the shell is, so the bell on every page has them. Reads beside the tickets wait for a live answer, since the last data of an unreachable connection is no reason to ask for more; the kept tickets and config are not asked for, as the instance works the parents out from the tickets it listed.
+ * @param props the connection's inputs and the shell's actions.
+ * @param props.listing the connections file as it was last read.
+ * @param props.connection the instance these reads go to, or null when there is none.
+ * @param props.switchConnection chooses another connection by name.
+ * @param props.retryConnections reads the connections file again.
+ * @param props.fetchWith a test's stand-in for the browser's `fetch`, or undefined to use the browser's.
+ * @param props.reload a test's stand-in for the page reload, or undefined to reload the page.
+ * @param props.children the page or pages inside the shell.
+ */
 function ConnectionReads({ listing, connection, switchConnection, retryConnections, fetchWith, reload, children }: Chosen) {
   const client = useMemo(() => createClient(connection, fetchWith === undefined ? {} : { fetch: fetchWith }), [connection, fetchWith]);
   const config = usePoll<ConfigView>(client.config, { connection, repeat: false, isEmpty: () => false });
-  // While the Updating screen shows, the queue is tried every POLL_MS and not on the backoff up to 60 s, so the page is back within one poll of the instance (A11-217).
   const updating = useRef(false);
   const queue = usePoll<QueueView>(client.queue, { connection, isEmpty: queueIsEmpty, maxWaitMs: () => (updating.current ? POLL_MS : Infinity) });
-  // A queue the tab kept is not this page's read: the Updating screen starts from what the instance itself answers here, as before the tab kept anything (A11-270).
   const update = useUpdate(queue.cached ? { state: queue.state, data: null } : queue, reload);
   useEffect(() => {
     updating.current = update.kind === "updating";
@@ -164,10 +179,7 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
   const [rememberedProject, setRememberedProject] = useState(() => recalled(storage, PROJECT_MEMORY));
   const [goalChoice, setGoalChoice] = useState(ALL_GOALS_ID);
 
-  // What is read beside the tickets waits for a read that answered: the last known data an unreachable connection shows is not a reason to ask for more of it, and the reads would not be made again on recovery.
-  // Nor are the tickets and the config the tab kept (A11-270): the instance works the parents out from the tickets it last listed, so they are asked once it has listed them again.
   const fresh = (read: PollView<unknown>): boolean => isLive(read.state) && !read.cached;
-  // A11-378: an instance that reads a project at a time offers the tracker's projects, and opens on the one this browser picked last, else on the person's own tickets.
   const projectsOn = config.data?.projects === true;
   const reads = useScopeReads(client, { listed: fresh(ticketsRead), onDemand: fresh(config) && config.data?.scopes === true, projects: fresh(config) && projectsOn });
   const [scopeChoice, setScopeChoice] = useState<string | null>(null);
@@ -191,7 +203,6 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
     for (const read of [config, ticketsRead]) if (!isLive(read.state)) read.refresh();
   };
   const { allTickets, projects, project, projectTickets, goals } = derivedOf({ ticketsData: tickets.data, ticketsReadData: ticketsRead.data, extra: reads.extra, configData: config.data, picked, projectNames: reads.projectNames, read: reads.read, rememberedProject });
-  // The requests of an instance that writes tickets are polled for as long as the shell is, so the bell on every page has them; an instance that writes none is not asked.
   const writers = useWriterRuns({ client, connection, tickets, enabled: config.data?.writer === true });
   const value: ShellValue = {
     connectionsReady: true, client, fetch: fetchWith ?? browserFetch, connections: listing.connections, connection, connectionsRefusal: listing.refusal, switchConnection, retryConnections,
@@ -205,7 +216,6 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
     chooseProject: (name) => {
       setRememberedProject(name);
       remembered(storage, PROJECT_MEMORY, name);
-      // Each project opens on its own first scope: Anyone in a project, the person's own in My tickets.
       if (projectsOn) setScopeChoice(null);
     },
     goals, goal: goalShown(goals, goalChoice), chooseGoal: setGoalChoice, projectTickets, writers,
@@ -213,10 +223,19 @@ function ConnectionReads({ listing, connection, switchConnection, retryConnectio
   return <ShellContext.Provider value={value}>{children}</ShellContext.Provider>;
 }
 
+/**
+ * Which project and Assignee scope the page shows, and the sentence of a refused scope read that belongs to it. A project's list starts on Anyone so that it holds the project's tickets whoever has them.
+ * @param picks the inputs the choice is made from.
+ * @param picks.projectsOn whether the instance reads a project at a time.
+ * @param picks.projectNames the projects the tracker lists, or null until read.
+ * @param picks.rememberedProject the project this browser picked last, or null.
+ * @param picks.configData the instance's config, or null until read.
+ * @param picks.scopeChoice the Assignee scope the person chose, or null for the default.
+ * @param picks.refusal the last refused scope read, or null.
+ */
 function picksOf({ projectsOn, projectNames, rememberedProject, configData, scopeChoice, refusal }: Readonly<{ projectsOn: boolean; projectNames: readonly string[] | null; rememberedProject: string | null; configData: ConfigView | null; scopeChoice: string | null; refusal: ScopeReads["refusal"]; }>) {
   const picked = projectsOn ? pickedProject(projectNames, rememberedProject) : null;
   const inAProject = picked !== null && picked !== MY_TICKETS;
-  // A project's list starts on Anyone, so it holds the project's tickets whoever has them; My tickets is the person's own.
   const scope = scopeOf(configData, scopeChoice ?? (inAProject ? ANYONE : null));
   const refused = refusal !== null && (refusal.scope === scope || (inAProject && refusal.scope === projectRead(picked)));
   return { picked, inAProject, scope, refusalSentence: refused ? refusal?.sentence ?? null : null };
@@ -237,6 +256,8 @@ function derivedOf({ ticketsData, ticketsReadData, extra, configData, picked, pr
  * sentence the person is trying to fix is not cleared by the failure.
  * THE KEPT LIST IS TAKEN UP AFTER HYDRATION, before the browser paints: the island's first render must be the page's static HTML, which was built with nothing kept, or React throws that
  * HTML away (error #418). Everything that reads a kept answer of its own sits beneath the list, so it is mounted afresh then, not hydrated.
+ * The static HTML that `Shell.astro` holds back for a tab with a kept list is shown once that list is drawn, before the browser paints.
+ * @param fetchWith a test's stand-in for the browser's `fetch`, or undefined to use the browser's.
  */
 function useListing(fetchWith: Fetch | undefined): Readonly<{ listing: Listing | null; retry: () => void }> {
   const client = useMemo(() => createClient(null, fetchWith === undefined ? {} : { fetch: fetchWith }), [fetchWith]);
@@ -245,7 +266,6 @@ function useListing(fetchWith: Fetch | undefined): Readonly<{ listing: Listing |
     const kept = readCached<ConnectionsView>(null, client.connections.path);
     if (kept !== null) setListing((before) => before ?? listingOf(kept.data));
   }, [client]);
-  // Drawn from a list: the static HTML `Shell.astro` held back for a tab that kept one can be shown, before the browser paints this.
   useLayoutEffect(() => {
     if (listing !== null) delete document.documentElement.dataset.kept;
   }, [listing]);

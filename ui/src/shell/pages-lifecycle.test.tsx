@@ -13,8 +13,6 @@ import { RunsApp } from "../runs/RunsApp.tsx";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { answers, renderOn, standOf as ticketsStand } from "../tickets/tickets-harness.tsx";
 
-// THE LIFECYCLE OF EVERY PAGE (A11-202, PARITY.md "Every page"): the failure of a page's first read is the shared banner with the instance's own sentence and Retry, and an instance that is
-// restarting is the quiet Reconnecting line with no red. Each page reads what it needs in its own way, so each is failed in the read it depends on.
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();

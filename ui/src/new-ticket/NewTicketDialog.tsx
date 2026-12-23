@@ -14,8 +14,14 @@ import type { NewTicketRequest } from "./use-new-ticket-request.ts";
 type DialogProps = Readonly<{ request: NewTicketRequest; config: ConfigView; /** The SSH connection that cannot be reached, whose pause holds Write ticket; null while it can. */ paused: string | null; options: ManualOptions; onClose: () => void }>;
 
 /**
- * The New ticket dialog: the request, Quick or Grill, Auto or Manual placement, what happens to the tickets after writing (A11-420), and the writer pill. The form and where the request is belong to the page (`request`), so this dialog
+ * The New ticket dialog: the request, Quick or Grill, Auto or Manual placement, what happens to the tickets after writing, and the writer pill. The form and where the request is belong to the page (`request`), so this dialog
  * shows them as they are when it opens, and closing it stops nothing. The focus goes to the request, stays inside, and goes back to the button that opened it.
+ * @param props the request, the config it is stamped with and the dialog's inputs
+ * @param props.request the form and the request's state, which the page owns
+ * @param props.config the saved settings the request is stamped with
+ * @param props.paused the unreachable connection that holds Write ticket, or null while it can be reached
+ * @param props.options the choices for manual placement
+ * @param props.onClose closes the dialog
  */
 export function NewTicketDialog({ request, config, paused, options, onClose }: DialogProps) {
   const { dialog, onKeyDown } = useModalFocus<HTMLFormElement>(onClose);
@@ -47,7 +53,14 @@ export function NewTicketDialog({ request, config, paused, options, onClose }: D
   );
 }
 
-/** Cancel and Write ticket: the latter reads Sending… and is busy while the request goes out, and says why it cannot be pressed when it cannot. */
+/**
+ * Cancel and Write ticket: the latter reads Sending… and is busy while the request goes out, and says why it cannot be pressed when it cannot.
+ * @param props the footer's inputs
+ * @param props.request the request whose start and sending state the buttons show
+ * @param props.config the saved settings the pills show
+ * @param props.paused the unreachable connection that holds Write ticket, or null
+ * @param props.onClose closes the dialog
+ */
 function Footer({ request, config, paused, onClose }: Pick<DialogProps, "request" | "config" | "paused" | "onClose">) {
   const sending = request.sending.phase === "sending";
   const queues = request.form.after === "queue";
@@ -65,13 +78,25 @@ function Footer({ request, config, paused, onClose }: Pick<DialogProps, "request
   );
 }
 
-/** The writer's pill: its model and effort, as the next request is stamped with them. */
+/**
+ * The writer's pill: its model and effort, as the next request is stamped with them.
+ * @param props the saved settings
+ * @param props.config the config the writer's model and effort come from
+ */
 function WriterPill({ config }: Readonly<{ config: ConfigView }>) {
   const { model, effort, title, label } = writerPillOf(config);
   return <ChoicePill name="Writer" choice={`${model} · ${effort}`} title={title} label={label} />;
 }
 
-/** A footer pill: a saved choice the request is stamped with, by its name, linking to Settings, where it is changed. */
+/**
+ * A footer pill: a saved choice the request is stamped with, by its name, linking to Settings, where it is changed.
+ * @param props the pill's name, its choice and its labels
+ * @param props.name the name the pill shows
+ * @param props.choice the saved choice the pill shows
+ * @param props.title the pill's tooltip
+ * @param props.label the pill's accessible label
+ * @param props.className the pill's class, the default one unless given
+ */
 function ChoicePill({ name, choice, title, label, className = "nt-pill" }: Readonly<{ name: string; choice: string; title: string; label: string; className?: string }>) {
   return (
     <a className={className} href={settingsHref} title={title} aria-label={label}>
@@ -82,13 +107,21 @@ function ChoicePill({ name, choice, title, label, className = "nt-pill" }: Reado
   );
 }
 
-/** The Queue pill beside the Writer's (A11-420), while "Queue them" is chosen: the queue defaults the request is stamped with. */
+/**
+ * The Queue pill beside the Writer's, while "Queue them" is chosen: the queue defaults the request is stamped with.
+ * @param props the saved settings
+ * @param props.config the config the queue defaults come from
+ */
 function QueuePill({ config }: Readonly<{ config: ConfigView }>) {
   const { choice, title, label } = queuePillOf(config);
   return <ChoicePill name="Queue" choice={choice} title={title} label={label} className="nt-pill nt-queue-pill" />;
 }
 
-/** The box of a request the server refused: its sentence, and that nothing the person entered is lost. */
+/**
+ * The box of a request the server refused: its sentence, and that nothing the person entered is lost.
+ * @param props the refusal
+ * @param props.sentence the server's sentence for the refusal
+ */
 function RefusedBox({ sentence }: Readonly<{ sentence: string }>) {
   return (
     <div role="alert" className="nt-refused">
@@ -97,7 +130,13 @@ function RefusedBox({ sentence }: Readonly<{ sentence: string }>) {
   );
 }
 
-/** The request's box, labelled, with how long it is and how many tickets it may become. */
+/**
+ * The request's box, labelled, with how long it is and how many tickets it may become.
+ * @param props the request's text and how it changes
+ * @param props.request the text in the box
+ * @param props.onChange called with the new text as the person types
+ * @param props.field the ref the box is focused through
+ */
 function RequestField({ request, onChange, field }: Readonly<{ request: string; onChange: (request: string) => void; field: RefObject<HTMLTextAreaElement | null> }>) {
   return (
     <div className="nt-field">

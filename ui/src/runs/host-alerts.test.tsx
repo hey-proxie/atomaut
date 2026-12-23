@@ -3,8 +3,6 @@ import { queueWith, working, type RunFields } from "../../test/runs/runs-stand.t
 import type { QueueView } from "../api/types.ts";
 import { pageOn, screen, textOf } from "./runs-harness.tsx";
 
-// A11-279: the Runs page names what is wrong with the host itself in a banner above the runs, with when it began, and draws nothing while the host has no alert.
-
 const MINUTE = 60_000;
 const RUNS: RunFields[] = [working({ key: "A11-72", title: "A run at work", startedAgo: 5 * MINUTE })];
 

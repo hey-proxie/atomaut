@@ -4,12 +4,14 @@ import { detailStand } from "../../test/run-detail/run-detail-stand.ts";
 import { pageFor, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 import { checkRowsOf } from "./run-detail-model.ts";
 
-// A11-302: a ticket's Run detail lists its After-merge checks of every runner, since the org verifies its own work and the board's list shows a person only their own.
-
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const NOW = Date.now();
 
+/**
+ * A check of any runner: the org verifies its own work, so the Run detail lists every runner's checks, not only the person's own.
+ * @param over the fields that differ from the default check
+ */
 const check = (over: Partial<TicketCheck>): TicketCheck => ({ id: "A11-9#1", line: "For a week, no run is lost in a restart.", runner: "board", state: "open", listedAt: NOW - 2 * DAY, watching: null, windowEnds: null, ...over });
 
 describe("a ticket's After-merge check rows", () => {

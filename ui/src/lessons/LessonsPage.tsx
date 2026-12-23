@@ -14,12 +14,12 @@ type Change = Readonly<{ edit: (repo: string, id: string, text: string) => Promi
 /**
  * The Lessons page (A11-432): what the daily retro learnt from each repository's runs, from `/api/lessons`, which worker and planner briefs carry while `tickets.lessons` is on. A person edits a lesson
  * the retro worded wrongly, or deletes one that is wrong; the instance's refusal is shown under the lesson, in its own words. A file the instance cannot read is said, never shown as empty.
+ * A change that is taken reads the lessons again, so the page shows what the next brief carries.
  */
 export function LessonsPage() {
   const { client, connection, connectionsReady } = useShell();
   const read = useMemo(() => client.lessons, [client]);
   const lessons = usePoll(read, { connection, enabled: connectionsReady, isEmpty: isEmptyLessons });
-  // A change that is taken reads the lessons again, so the page shows what the next brief carries.
   const taken = (answer: Readonly<{ ok: true } | { ok: false; refusal: string }>): string | null => {
     if (!answer.ok) return answer.refusal;
     lessons.refresh();
@@ -49,7 +49,12 @@ export function LessonsPage() {
   );
 }
 
-/** Each repository's lessons, the files the instance could not read, and the line on whether briefs carry them. */
+/**
+ * Each repository's lessons, the files the instance could not read, and the line on whether briefs carry them.
+ * @param props what the page shows and the sending of changes
+ * @param props.view the lessons the instance answered with
+ * @param props.change the edit and delete a person sends
+ */
 function Loaded({ view, change }: Readonly<{ view: LessonsView; change: Change }>) {
   return (
     <div className="lessons">
@@ -67,7 +72,13 @@ function Loaded({ view, change }: Readonly<{ view: LessonsView; change: Change }
   );
 }
 
-/** One lesson: its text and the runs it cites, with Edit and Delete; or, while it is edited, the text box with Save and Cancel; or, once Delete is pressed, the question. */
+/**
+ * One lesson: its text and the runs it cites, with Edit and Delete; or, while it is edited, the text box with Save and Cancel; or, once Delete is pressed, the question.
+ * @param props the lesson to draw and the sending of its changes
+ * @param props.repo the repository the lesson belongs to
+ * @param props.lesson the lesson to draw
+ * @param props.change the edit and delete a person sends
+ */
 function LessonItem({ repo, lesson, change }: Readonly<{ repo: string; lesson: Lesson; change: Change }>) {
   const [mode, setMode] = useState<"read" | "edit" | "delete">("read");
   const [text, setText] = useState(lesson.text);

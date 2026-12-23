@@ -5,8 +5,6 @@ import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
 import { boxOf, drawn, hitProblems, LANDSCAPE, openAt, PHONE, TABLET } from "./layout.ts";
 import { bell, expectStuckUnderBar, HIT_TARGET, openScreen, projectChip, rows, runRows, scopeDialog, searchButton, TAB_BAR, tabBar, TOP_BAR, topBar } from "./screens.ts";
 
-// A11-427: the breakpoints, the top bar and the tab bar, the touch rules, and where the sidebar's content goes at 1024px and below, in Chromium over the built site.
-
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {

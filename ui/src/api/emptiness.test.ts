@@ -1,7 +1,10 @@
 import { queueIsEmpty, ticketsPageIsEmpty, writersAreEmpty } from "./emptiness.ts";
 import type { QueueView, TicketsPageView, WritersView } from "./types.ts";
 
-// The answers' other fields are not what emptiness reads, so these are the parts of each that it does.
+/**
+ * The answers' other fields are not what emptiness reads, so the fixtures carry only the parts it does.
+ * @param entries the queue's entries
+ */
 const queueOf = (entries: unknown[]) => ({ entries }) as unknown as QueueView;
 const writersOf = (runs: unknown[]) => ({ runs }) as unknown as WritersView;
 const pageOf = (tickets: unknown[]) => ({ tickets, next: null }) as unknown as TicketsPageView;

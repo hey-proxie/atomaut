@@ -13,6 +13,10 @@ const trimmed = (held: Readonly<Record<string, string>>): Given => Object.fromEn
  * The dialog that asks before a change the backend asks to have confirmed: an uninstall, a switch of a concern's plugin, a dangerous key of the host file. Its body is the backend's own
  * sentence, then the restart note and where the previous file is kept, as the boards have them. An install that needs files (HEY-239) asks for them here, one input each, filled with the
  * suggestion; the yes is off while one is blank. Cancel sends nothing, and what was typed is lost.
+ * @param props the dialog's inputs
+ * @param props.pending the change asked for: its heading, sentence, input fields, file and confirm label
+ * @param props.onCancel called when the person cancels, and sends nothing
+ * @param props.onConfirm called with what the person gave in the inputs, each trimmed
  */
 export function ConfirmDialog({ pending, onCancel, onConfirm }: Readonly<{ pending: Pending; onCancel: () => void; onConfirm: (given: Given) => void }>) {
   const { dialog, onKeyDown } = useModalFocus(onCancel);

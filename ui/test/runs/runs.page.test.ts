@@ -96,7 +96,6 @@ describe("the list, over a stand-in instance in Chromium", () => {
 });
 
 describe("no horizontal overflow, and the captures of the four boards", () => {
-  /** What each board draws, and what it waits for: the list, the board's skeleton, nothing queued yet, workers paused, and a refused action over the list. */
   type State = Readonly<{ name: string; serving: () => Serving; ready: (page: Page) => Promise<void>; drive?: (page: Page) => Promise<void> }>;
   const refusing = (): Stand => runsStand({ post: () => ({ status: 409, error: "A11-179 is not a run the board can dismiss right now" }) });
   const STATES: readonly State[] = [
@@ -113,7 +112,6 @@ describe("no horizontal overflow, and the captures of the four boards", () => {
     },
   ];
 
-  /** The page in `state` at `screen`: measured for overflow, and written as `runs-<state>-<W>x<H>.png`. */
   async function assertFitsThenCapture(state: State, screen: (typeof SCREENS)[number]): Promise<void> {
     const { page, context } = await open(state.serving(), screen.width);
     try {

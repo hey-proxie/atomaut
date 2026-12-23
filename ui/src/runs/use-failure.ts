@@ -14,9 +14,15 @@ export type Failure = Readonly<{ sentence: string | null; title: string | undefi
  * The one failure the page shows: the server's sentence for an action a row's button was refused, else for a Publish it refused, else the publisher's reason when the publish run failed (`failedRun`, null on a
  * machine with no publisher), else for a Pause or Start workers it was refused, else for a queue read that failed. The two publish sentences are headed "Not published." Retry clears the refusals and
  * reads the queue again; Dismiss clears them too, and the banner hides that sentence until the next failure.
+ * A pool refusal is a state the hook keeps; the page marks the one it has cleared, and a new refusal is a new state.
+ * @param props what the banner is drawn from
+ * @param props.queue the queue the page reads
+ * @param props.actions the row actions and their refusal
+ * @param props.publisher the publisher and its refusal
+ * @param props.failedRun the publisher's reason when the publish run failed, or null
+ * @param props.pool the worker pool and its pause state
  */
 export function useFailure({ queue, actions, publisher, failedRun, pool }: Readonly<{ queue: LifecycleView<QueueView>; actions: RunActions; publisher: Publisher; failedRun: string | null; pool: Pool }>): Failure {
-  // A pool refusal is a state the hook keeps; the page marks the one it has cleared, and a new refusal is a new state.
   const [cleared, setCleared] = useState<SaveState | null>(null);
   const poolSentence = pool.pauseState.kind === "failed" && pool.pauseState !== cleared ? pool.pauseState.sentence : null;
   const readSentence = queue.state === "error" ? queue.refusal : null;

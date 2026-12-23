@@ -22,6 +22,10 @@ const WRITER: Group = {
 /**
  * "Defaults for new work": the model and effort of new runs, of planning (where a planner is configured) and of the ticket writer (where a writer is). They save as they change, through
  * `/api/choice`, and never go through the review of the host file. `disabled` holds them while the config is not the instance's own answer yet.
+ * @param props what the section shows and where its choices go
+ * @param props.config the instance's config, which says which groups there are
+ * @param props.choices the saved choices and how to change them
+ * @param props.disabled whether the selects wait, false by default
  */
 export function ChoiceSection({ config, choices, disabled = false }: Readonly<{ config: ConfigView; choices: Choices; disabled?: boolean }>) {
   return (
@@ -53,7 +57,17 @@ function ChoiceGroup({ group, config, choices, writer, disabled }: Readonly<{ gr
   );
 }
 
-/** One select that saves as it changes, with its quiet state beside it. The writer's first option clears the choice, so it names the host file's value that then applies. */
+/**
+ * One select that saves as it changes, with its quiet state beside it. The writer's first option clears the choice, so it names the host file's value that then applies.
+ * @param props the select to draw and the choice it changes
+ * @param props.id the select's id, which its label points at
+ * @param props.kind whether it chooses the model or the effort
+ * @param props.part the choice it saves
+ * @param props.options the values the select offers
+ * @param props.hostDefault the host file's value the first option names, or null outside the writer's group
+ * @param props.choices the saved choices and how to change them
+ * @param props.disabled whether the select waits
+ */
 function ChoiceSelect({ id, kind, part, options, hostDefault, choices, disabled }: Readonly<{ id: string; kind: Kind; part: ChoicePart; options: readonly string[]; hostDefault: string | null; choices: Choices; disabled: boolean }>) {
   return (
     <div className="settings-card-row">

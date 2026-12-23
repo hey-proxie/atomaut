@@ -22,7 +22,12 @@ afterAll(async () => {
 /** Where the screenshots go: this page's own folder. */
 const CAPTURES = join(UI_ROOT, "captures", "run-detail");
 
-/** Run detail in a new context at `width`, its instance calls answered by `serving`. */
+/**
+ * Run detail in a new context at `width`, its instance calls answered by `serving`.
+ * @param serving the stand that answers the instance's calls
+ * @param address the run's address on the site
+ * @param width the viewport's width in pixels
+ */
 async function open(serving: Serving, address: string, width = 1440): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   await serveInstance(context, serving);
@@ -33,7 +38,10 @@ async function open(serving: Serving, address: string, width = 1440): Promise<{ 
 
 const widthOf = (page: Page) => page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
 
-/** The breadcrumb of a run: the page's own, which is not drawn before the island has read the address and its run (until then the shell is the Runs page's list). */
+/**
+ * The breadcrumb of a run: the page's own, which is not drawn before the island has read the address and its run (until then the shell is the Runs page's list).
+ * @param page the page to wait on
+ */
 const drawn = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" }).waitFor();
 
 /** What each board draws first, which the capture waits for. */
@@ -76,7 +84,6 @@ describe("Run detail in Chromium, over a stand-in instance", () => {
 });
 
 describe("no horizontal overflow, and the captures of the twelve boards", () => {
-  /** The page in `state` at `screen`: measured for overflow, and written as `run-detail-<state>-<W>x<H>.png`. */
   async function assertFitsThenCapture(state: State, screen: (typeof SCREENS)[number]): Promise<void> {
     const { page, context } = await open({ stand: detailStand(state, { terminal: TERMINAL }) }, addressOf(state), screen.width);
     try {
@@ -119,7 +126,7 @@ describe("no horizontal overflow, and the captures of the twelve boards", () => 
   });
 });
 
-/** A way herdr does not open when Talk to it is pressed (A11-446): the stand that makes it, what the page's banner then says, and whether the browser refuses every new tab. */
+/** A way herdr does not open when Talk to it is pressed: the stand that makes it, what the page's banner then says, and whether the browser refuses every new tab. */
 type HerdrCase = Readonly<{ name: string; stand: () => ReturnType<typeof detailStand>; says: string; blocksTabs?: boolean }>;
 
 const READY_RUN = RUNS_OF.ready.runs[0];
@@ -131,7 +138,6 @@ const HERDR_CASES: readonly HerdrCase[] = [
 ];
 
 describe("herdr does not open: each way Talk to it fails, in the page's failure banner, captured", () => {
-  /** Run detail with Talk to it pressed in `herdr`'s case at `screen`: the banner waited for, measured for overflow, and written as `run-detail-herdr-<case>-<W>x<H>.png`. */
   async function assertFitsThenCapture(herdr: HerdrCase, screen: (typeof SCREENS)[number]): Promise<void> {
     const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
     try {
@@ -143,7 +149,6 @@ describe("herdr does not open: each way Talk to it fails, in the page's failure 
   }
 
   async function pressTalkToIt(context: BrowserContext, herdr: HerdrCase): Promise<Page> {
-    // A browser that blocks pop-ups gives the page no window, as `window.open` does then.
     if (herdr.blocksTabs === true) await context.addInitScript(() => { window.open = () => null; });
     await serveInstance(context, { stand: herdr.stand() });
     const page = await context.newPage();
@@ -159,7 +164,14 @@ describe("herdr does not open: each way Talk to it fails, in the page's failure 
   });
 });
 
-/** `page` fits `screen`'s width, failing as `route`, and is written under `name` as `run-detail-<name>-<W>x<H>.png` in this page's captures. */
+/**
+ * `page` fits `screen`'s width, failing as `route`, and is written under `name` as `run-detail-<name>-<W>x<H>.png` in this page's captures.
+ * @param page the page to measure and capture
+ * @param target the page's route and capture name
+ * @param target.route the route the failure names
+ * @param target.name the name the capture is written under
+ * @param screen the screen whose width it must fit
+ */
 async function assertPageFitsThenSave(page: Page, { route, name }: Readonly<{ route: string; name: string }>, screen: (typeof SCREENS)[number]): Promise<void> {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   expect(overflowProblem({ route, width: screen.width, ...(await widthOf(page)) })).toBeNull();

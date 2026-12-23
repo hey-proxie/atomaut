@@ -1,9 +1,11 @@
+/**
+ * A title may be 42 px high: two lines of 19 px and the 4 px under them, since a title of three lines is cut at two.
+ * A tap lands on the 40 px square, because the label's hit area lies over the box, as a finger's does.
+ */
 import type { Browser } from "playwright-core";
 import { launchBrowser, startSite, type Site } from "../site.ts";
 import { boxOf, drawn, openAt, PHONE } from "./layout.ts";
 import { CHECK_BOX, expectBottomSheet, OVER_TAB_BAR, PHONE_PADDING, rows, runRows, tabBar } from "./screens.ts";
-
-// A11-427: the Tickets page at 390px, in Chromium over the built site: its header, filters, card rows, selection bar and the paused banner, as the brief's Tickets section lays them out.
 
 let site: Site;
 let browser: Browser;
@@ -75,7 +77,6 @@ describe("the Tickets rows and bars at 390px", () => {
     expect([line.size, line.clamp]).toEqual(["14px", "2"]);
     expect(line.top).toBeGreaterThanOrEqual(key.y + key.height);
     const long = await boxOf(page.locator('[data-key="A11-65"] .row-title'));
-    // Two lines of 19px and the 4px under them: a title of three lines is cut at two.
     expect(long.height).toBe(42);
     expect(chip.y).toBeGreaterThan(line.top + 14);
     expect(Math.abs(project.y - chip.y)).toBeLessThanOrEqual(2);
@@ -86,7 +87,6 @@ describe("the Tickets rows and bars at 390px", () => {
 
   it("fixes the selection bar 76px above the bottom with two tickets selected, and opens Run options as a bottom sheet", async () => {
     const { page, context } = await openAt(browser, site.origin, "/tickets", PHONE, { ready: rows });
-    // A tap on the 40px square: the label's hit area lies over the box, as a finger's does.
     for (const key of ["A11-63", "A11-62"]) await page.locator(`[data-key="${key}"] .row-check`).tap();
     expect(await page.getByRole("checkbox", { name: "Select A11-63" }).isChecked()).toBe(true);
     const bar = page.getByRole("region", { name: "Queue selected tickets" });

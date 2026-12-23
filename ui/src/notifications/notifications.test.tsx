@@ -4,8 +4,6 @@ import { writerRun } from "../new-ticket/new-ticket-fixtures.ts";
 import { pageOver, strips } from "../new-ticket/new-ticket-harness.tsx";
 import { bell, failedRun, FILED, finished, inPanel, items, keeping, openPanel, pageIn, panel, panelOver, readAgain, REQUEST, textOf } from "./notifications-harness.tsx";
 
-// The notification centre, as the ticket's scenarios read: the bell on every page, the panel, its items, clearing, the filters and the arrival of a request.
-
 const TWO_DONE_ONE_FAILED = () => [finished({ id: "w1" }), finished({ id: "w2", minutes: 5 }), failedRun({ id: "w3", minutes: 9 })];
 
 describe("the bell", () => {
@@ -339,7 +337,6 @@ describe("the keyboard", () => {
   it("names every button in the panel", async () => {
     await panelOver([finished(), failedRun({ id: "w2" })]);
     const names = inPanel().getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? textOf(button).trim());
-    // Clear all, Close (drawn on a phone only, A11-427), the three filters, and each item's clear.
     expect(names.length).toBe(7);
     expect(names.every((name) => name !== "")).toBe(true);
   });

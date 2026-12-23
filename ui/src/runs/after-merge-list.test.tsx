@@ -3,8 +3,6 @@ import { completed, queueWith, type RunFields } from "../../test/runs/runs-stand
 import type { AfterMergeCheck, QueueView } from "../api/types.ts";
 import { fireEvent, pageOn, posts, screen, textOf, waitFor, within } from "./runs-harness.tsx";
 
-// A11-277, A11-302: the After-merge list shows only the checks that wait on the person: its rows carry their age, close with one line of evidence, and a failed check offers a pre-filled follow-up.
-
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const LINE = "The chairman chooses the licence.";

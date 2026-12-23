@@ -17,7 +17,14 @@ beforeEach(() => {
 const POLL_MS_OF_BACKOFF = MIN_BACKOFF_MS + 200;
 const NOTHING_WRONG: Stand = { connections: [HERE] };
 
-/** A Settings page's sub-nav over a stand-in instance, with the Plugins page's shared read around it when `shared`. */
+/**
+ * A Settings page's sub-nav over a stand-in instance, with the Plugins page's shared read around it when `shared`.
+ * @param page the Settings page the sub-nav is on
+ * @param options what the stand-in instance answers with, and whether the shared read wraps the page
+ * @param options.stand the instance's connections
+ * @param options.plugins the plugins the instance answers its read with
+ * @param options.shared whether the Plugins page's shared read wraps the page
+ */
 async function subNav(page: Page, { stand = NOTHING_WRONG, plugins = pluginsOf(), shared = false }: Readonly<{ stand?: Stand; plugins?: PluginsStand; shared?: boolean }> = {}) {
   const fetchWith = pluginsFetch(stand, plugins);
   const frame = (

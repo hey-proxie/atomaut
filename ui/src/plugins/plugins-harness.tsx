@@ -5,7 +5,6 @@ import { pluginsFetch, pluginsSettings, standOf as pluginsOf, type PluginsStand 
 import type { SettingsStand } from "../../test/settings/settings-stand.ts";
 import { PluginsApp } from "./PluginsApp.tsx";
 
-// What the Plugins page's component checks share: a stand-in instance with the plugins and Settings routes, the page drawn inside the shell over it, and the ways to look at what it draws.
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -16,7 +15,14 @@ export const standOf = (connection = HERE): Stand => ({ connections: [connection
 
 type Options = Readonly<{ stand?: Stand; plugins?: PluginsStand; settings?: SettingsStand; ready?: boolean }>;
 
-/** The Plugins page inside the shell over the stand-ins; resolves once the plugins have been drawn. */
+/**
+ * The Plugins page inside the shell over the stand-ins; resolves once the plugins have been drawn.
+ * @param options the stand-ins the page is drawn over
+ * @param options.stand the instance's stand-in
+ * @param options.plugins the plugins the stand-in answers with
+ * @param options.settings the settings the stand-in answers with
+ * @param options.ready false to resolve before the plugins are drawn
+ */
 export async function pageOn({ stand = standOf(), plugins = pluginsOf(), settings = pluginsSettings(), ready = true }: Options = {}) {
   const fetchWith = pluginsFetch(stand, plugins, settings);
   const view = render(<PluginsApp fetchWith={fetchWith} />);
@@ -25,11 +31,21 @@ export async function pageOn({ stand = standOf(), plugins = pluginsOf(), setting
   return { ...view, fetchWith, plugins, settings };
 }
 
-/** The card of a concern or a Claude plugin, by its name. */
+/**
+ * The card of a concern or a Claude plugin, by its name.
+ * @param name the card's accessible name
+ */
 export const card = (name: string): HTMLElement => screen.getByRole("region", { name });
 
-/** The card's header button, which opens it. */
+/**
+ * The card's header button, which opens it.
+ * @param name the card's accessible name
+ */
 export const head = (name: string): HTMLElement => within(card(name)).getAllByRole("button")[0];
 
-/** The requests the page made that changed something, with their methods and bodies. */
+/**
+ * The requests the page made that changed something, with their methods and bodies.
+ * @param fetchWith the stand-in fetch whose requests are read
+ * @param fetchWith.requests the requests made, each with its method, path and body
+ */
 export const posts = (fetchWith: { requests: readonly { method: string; path: string; body?: unknown }[] }) => fetchWith.requests.filter(({ method }) => method === "POST");

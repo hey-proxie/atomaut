@@ -1,4 +1,3 @@
-// module: the data the New ticket checks share -- a new-ticket request in each of its five states as `/api/writer` answers it, and an instance that writes tickets
 import { queueingConfig, ticket, type InstanceAnswers } from "../../test/fixtures.ts";
 import type { ConfigView, TicketView, WritersView } from "../api/types.ts";
 import { answers, BACKLOG } from "../tickets/tickets-harness.tsx";
@@ -25,7 +24,10 @@ export const STAGES = {
 
 export type Stage = keyof typeof STAGES;
 
-/** The config of a machine that writes tickets: a terminal, a Grill, the repositories and priorities it offers, and the writer's host-file default. */
+/**
+ * The config of a machine that writes tickets: a terminal, a Grill, the repositories and priorities it offers, and the writer's host-file default.
+ * @param fields the config fields to change from the defaults above
+ */
 export const writingConfig = (fields: Partial<ConfigView> = {}): ConfigView => queueingConfig({
   terminal: "https://terminal.example/{workspace}/{pane}", repos: ["agent-org", "a11ign"], priorities: ["urgent", "high", "medium", "low", "none"],
   writerDefault: { model: "sonnet", effort: "high" }, ...fields,
@@ -43,7 +45,12 @@ export type WriterView = { runs: Run[]; show: (runs: readonly Run[]) => void };
 /** The runs `/api/writer` lists, which a check changes between reads, and the answers of an instance that writes tickets. */
 export type WriterBoard = Readonly<{ view: WriterView; instance: InstanceAnswers }>;
 
-/** `more` is what else the instance answers; a function of the runs, for a `post` that adds to them. */
+/**
+ * `more` is what else the instance answers; a function of the runs, for a `post` that adds to them.
+ * @param runs the runs `/api/writer` lists at the start
+ * @param more what else the instance answers, or a function of the view for a `post` that adds to the runs
+ * @param config the config the instance answers with
+ */
 export function writerBoard(runs: readonly Run[] = [], more: InstanceAnswers | ((view: WriterBoard["view"]) => InstanceAnswers) = {}, config: ConfigView = writingConfig()): WriterBoard {
   const view: WriterView = { runs: [...runs], show: (next) => { view.runs = [...next]; } };
   return { view, instance: answers(TICKETS, { config, writer: view as never, ...(typeof more === "function" ? more(view) : more) }) };

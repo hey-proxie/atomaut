@@ -1,7 +1,3 @@
-// module: a stand-in instance for the Run detail page's checks -- one run for each of the twelve boards, in a queue the board's functions read
-//
-// THE SHELL'S STAND-IN (`../fixtures.ts`) HOLDS A QUEUE OF BARE PHASES, and a page ticket does not edit it. These are runs with the fields `runStatus`, `runActions`, `reasonOf`, `waitNote` and `promptNote` read, so the page's words
-// are the backend's own over them. Used by the component checks (as the client's `fetch`, through `standFetch`) and by the page checks (through Playwright's route), so both see the same instance.
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunEvent } from "../../../src/ticket-mode/queue/run-log.ts";
 import type { QueueView } from "../../src/api/types.ts";
@@ -9,7 +5,7 @@ import { PERSONAL, queueingConfig, type Failure, type Stand } from "../fixtures.
 
 const MINUTE = 60_000;
 
-/** A run as the queue sends it: the board's functions read these fields. */
+/** A run as the queue sends it: the board's functions read these fields, so the page's words are the backend's own, which the shell's stand-in of bare phases cannot show. */
 export type RunFields = Readonly<Record<string, unknown>>;
 
 /** The twelve boards. */
@@ -21,12 +17,29 @@ const ticketOf = (key: string, title: string) => ({ key, title, url: `https://li
 
 type Base = Readonly<{ key: string; title: string; startedAgo?: number; repos?: readonly string[] }> & RunFields;
 
-/** A run at work: running, with the repositories it works in and its place on the machine that runs it. */
+/**
+ * A run at work: running, with the repositories it works in and its place on the machine that runs it.
+ * @param run the run's fields
+ * @param run.key its ticket key
+ * @param run.title its ticket's title
+ * @param run.startedAgo how many milliseconds before now it started
+ * @param run.repos the repositories it works in
+ * @param run.more the other fields the run carries
+ */
 function atWork({ key, title, startedAgo = 5 * MINUTE, repos = ["agent-org"], ...more }: Base): RunFields {
   return { ticket: ticketOf(key, title), phase: "running", model: "sonnet", effort: "high", planned: true, repos, queuedAt: Date.now() - startedAgo - MINUTE, startedAt: Date.now() - startedAgo, worker: { instance: "agents", host: "a11y-worker-11" }, ...more };
 }
 
-/** A run that finished `tookMinutes` after it started, with `more` to say how. */
+/**
+ * A run that finished `tookMinutes` after it started, with `more` to say how.
+ * @param run the run's fields
+ * @param run.key its ticket key
+ * @param run.title its ticket's title
+ * @param run.startedAgo how many milliseconds before now it started
+ * @param run.tookMinutes how many minutes after it started it finished
+ * @param run.repos the repositories it works in
+ * @param run.more the other fields the run carries
+ */
 function finishedRun({ key, title, startedAgo = 20 * MINUTE, tookMinutes = 14, repos = ["agent-org"], ...more }: Base & Readonly<{ tookMinutes?: number }>): RunFields {
   const startedAt = Date.now() - startedAgo;
   return { ticket: ticketOf(key, title), phase: "finished", model: "sonnet", effort: "high", planned: true, repos, queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + tookMinutes * MINUTE, ...more };
@@ -94,7 +107,15 @@ const LOG_OF: Readonly<Partial<Record<State, (run: RunFields) => readonly RunEve
 /** The terminal the stand's machine names when a check asks for one. */
 export const TERMINAL = "https://worker.example/{workspace}/{pane}";
 
-/** The stand for a board: the instance holds its run, `terminal` names the machine's terminal, `post` answers a pressed verb, and `queueFails` makes the queue read fail. Loading holds the queue read, as a slow one does. */
+/**
+ * The stand for a board: the instance holds its run, `terminal` names the machine's terminal, `post` answers a pressed verb, and `queueFails` makes the queue read fail. Loading holds the queue read, as a slow one does.
+ * @param state the board the stand is for
+ * @param options the stand's settings
+ * @param options.runs the runs the instance holds, in place of the board's own
+ * @param options.terminal the terminal the machine names, or none
+ * @param options.post answers a pressed verb
+ * @param options.queueFails the failure the queue read gives
+ */
 export function detailStand(state: State, { runs, terminal = null, post, queueFails }: Readonly<{ runs?: readonly RunFields[]; terminal?: string | null; post?: (path: string, body: unknown) => unknown; queueFails?: Failure }> = {}): Stand {
   return {
     connections: [PERSONAL],
@@ -103,12 +124,19 @@ export function detailStand(state: State, { runs, terminal = null, post, queueFa
   };
 }
 
-/** The queue the page reads: `runs` on it, ten workers, started, and the pool's review line of the Ready to merge run's pull request. The instance runs v0.286.1. `runLog` is what the board recorded of the runs. */
+/**
+ * The queue the page reads: `runs` on it, ten workers, started, and the pool's review line of the Ready to merge run's pull request. The instance runs v0.286.1. `runLog` is what the board recorded of the runs.
+ * @param runs the runs on the queue
+ * @param runLog what the board recorded of the runs, by ticket key
+ */
 export function queueOf(runs: readonly RunFields[], runLog?: Readonly<Record<string, readonly RunEvent[]>>): QueueView {
   return { entries: runs as unknown as ViewEntry[], max: 10, paused: false, pulls: { [LAB_PULL.url]: "approved at 1f6009d" }, update: { note: null, version: "v0.286.1" }, writers: [], held: null, claimWarning: null, ...(runLog === undefined ? {} : { runLog }) } as unknown as QueueView;
 }
 
-/** The log of the run each board opens, under its ticket's key, or none for a board whose run has none. */
+/**
+ * The log of the run each board opens, under its ticket's key, or none for a board whose run has none.
+ * @param state the board whose run is logged
+ */
 export function runLogOf(state: State): Readonly<Record<string, readonly RunEvent[]>> | undefined {
   const { key, runs } = RUNS_OF[state];
   const run = runs.find((candidate) => (candidate.ticket as { key: string }).key === key);
@@ -116,5 +144,8 @@ export function runLogOf(state: State): Readonly<Record<string, readonly RunEven
   return log === undefined ? undefined : { [key]: log };
 }
 
-/** The address a board is opened at. */
+/**
+ * The address a board is opened at.
+ * @param state the board
+ */
 export const addressOf = (state: State): string => `/runs/${RUNS_OF[state].key}`;

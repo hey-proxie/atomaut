@@ -144,7 +144,6 @@ describe("Talk to it, when herdr does not open", () => {
   it("points the tab at the run's terminal once the queue shows a pane, with nothing in the banner", async () => {
     const tab = blankTab();
     const open = rstest.spyOn(window, "open").mockReturnValue(tab as never);
-    // The instance holds the run's pane once it has been asked to talk, as the real one does.
     const withPane = { ...readyRun, workspace: "ws-9", pane: "p-9" } as RunFields;
     const asked = { runs: [readyRun] };
     const instance: InstanceAnswers = { config: queueingConfig({ terminal: TERMINAL } as never), get queue() { return queueOf(asked.runs); }, post: () => { asked.runs = [withPane]; return queueOf(asked.runs); } };
@@ -158,14 +157,12 @@ describe("Talk to it, when herdr does not open", () => {
 });
 
 describe("polling", () => {
-  /** An instance whose queue the check changes between the shell's reads. */
   function movingInstance(first: readonly RunFields[]) {
     const state = { runs: first };
     const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueOf(state.runs); } };
     return { state, stand: { connections: [PERSONAL], instances: { personal: instance } } };
   }
   const advance = (ms: number) => act(async () => { await rstest.advanceTimersByTimeAsync(ms); });
-  /** Renders the page under fake time and lets the connections, the config and the queue be read. */
   async function opened(state: State, stand: Stand) {
     history.replaceState(null, "", addressOf(state));
     render(<RunsApp fetchWith={standFetch(stand)} />);

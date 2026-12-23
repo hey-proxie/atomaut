@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { SaveStateText } from "./SaveStateText.tsx";
 import type { Pool } from "./use-pool.ts";
 
-/** "Worker pool": how many runs work at once, and whether workers are started. Both save as they change. */
+/**
+ * "Worker pool": how many runs work at once, and whether workers are started. Both save as they change.
+ * @param props the pool's state and its controls
+ * @param props.pool the pool the page reads and changes
+ */
 export function WorkerPool({ pool }: Readonly<{ pool: Pool }>) {
   const paused = pool.paused === true;
   return (
@@ -34,11 +38,14 @@ export function WorkerPool({ pool }: Readonly<{ pool: Pool }>) {
   );
 }
 
-/** The number of workers. It commits on the browser's own `change` (leaving the field, Enter, or a step of its spinner), not on every keystroke, as today's page does. */
+/**
+ * The number of workers. It commits on the browser's own `change` (leaving the field, Enter, or a step of its spinner), not on every keystroke. What the instance holds is what the field shows, after an answer and after a refusal puts it back.
+ * @param props the pool whose number the field shows
+ * @param props.pool the pool the page reads and changes
+ */
 function MaxInput({ pool }: Readonly<{ pool: Pool }>) {
   const field = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(pool.max === null ? "" : String(pool.max));
-  // What the instance holds is what the field shows: after an answer, and after a refusal puts it back.
   useEffect(() => {
     if (pool.maxState.kind !== "saving") setText(pool.max === null ? "" : String(pool.max));
   }, [pool.max, pool.maxState]);

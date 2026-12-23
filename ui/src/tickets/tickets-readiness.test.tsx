@@ -3,8 +3,6 @@ import { queueingConfig, ticket } from "../../test/fixtures.ts";
 import type { ReadinessAnswer, ReadinessView } from "../../../src/ticket-mode/readiness.ts";
 import { answers, BACKLOG, openPage, posts, rowOf, standOf, textOf } from "./tickets-harness.tsx";
 
-// Each ticket's readiness score (A11-443): a low one shows its score, its reasons and "Improve with the writer", which opens the New ticket dialog filled in with the ticket and its reasons.
-
 const LOW: ReadinessView = { state: "scored", score: 20, reasons: ["No acceptance criteria.", "No repository is named."], low: true };
 const READY: ReadinessView = { state: "scored", score: 90, reasons: [], low: false };
 

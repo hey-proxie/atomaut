@@ -7,7 +7,10 @@ import { UI_ROOT } from "./site.ts";
 const SRC = join(UI_ROOT, "src");
 const TOKENS = join(SRC, "styles", "tokens.css");
 
-/** Every file under `dir`, recursively. */
+/**
+ * Every file under `dir`, recursively.
+ * @param dir the folder to search
+ */
 function filesUnder(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]));
 }
@@ -22,13 +25,15 @@ const name = (path: string): string => relative(UI_ROOT, path);
 /** The colour literals in `text`: a hex colour, or a call of rgb, rgba, hsl or hsla. */
 const COLOUR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/g;
 
-/** The two breakpoints (A11-427): tablet at 1024px and below, phone at 640px and below. A media query cannot read a custom property, so these are the only lengths a stylesheet writes beside the tokens. */
+/** The two breakpoints: tablet at 1024px and below, phone at 640px and below. A media query cannot read a custom property, so these are the only lengths a stylesheet writes beside the tokens. */
 const MEDIA_RULE = /@media \(max-width: (?:1024|640)px\)/g;
 /** Every width a media rule names. */
 const MEDIA_WIDTH = /@media[^{]*\((?:max|min)-width:\s*([^)]+)\)/g;
 
-/** The `/* ... *\/` comments are prose: a value named in one is not a value used. */
-
+/**
+ * The `/* ... *\/` comments are prose: a value named in one is not a value used.
+ * @param text the source to strip, such as a stylesheet or a component
+ */
 const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
 
 describe("the design tokens are the one file that holds values", () => {

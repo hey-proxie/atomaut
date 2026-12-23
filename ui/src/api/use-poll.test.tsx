@@ -150,7 +150,6 @@ describe("usePoll's cap on the wait after failures (A11-217)", () => {
     await advance(16_000);
     await advance(5_000 + 5_000);
     const gaps = seen(calls, start).map((at, index, all) => at - (all[index - 1] ?? 0)).slice(1);
-    // 2s, 4s and 8s uncapped; the 16s wait was scheduled before the cap came, then the cap holds each wait to 5s.
     expect(gaps.slice(0, 4)).toEqual([2_000, 4_000, 8_000, 16_000]);
     expect(gaps.slice(4, 6)).toEqual([5_000, 5_000]);
   });
@@ -456,21 +455,31 @@ describe("usePoll unreachable versus reconnecting versus error, with the proxy's
   });
 });
 
-/** The hook on a scripted read, its first read settled; `start` is when it began, for `seen`. */
+/**
+ * The hook on a scripted read, its first read settled; `start` is when it began, for `seen`.
+ * @param script the answers the read gives, in turn
+ */
 async function scriptedPoll<T>(script: readonly Answer<T>[]) {
   const start = Date.now();
   const { read, calls } = scripted(script);
   return { ...(await polling(read)), calls, start };
 }
 
-/** Render the hook on `read` and let its first read settle. */
+/**
+ * Render the hook on `read` and let its first read settle.
+ * @param read the read the hook polls
+ * @param options the options the hook is rendered with, LOCAL by default
+ */
 async function polling<T>(read: (signal: AbortSignal) => Promise<Answer<T>>, options: Parameters<typeof usePoll<T>>[1] = { connection: LOCAL }) {
   const rendered = renderHook(() => usePoll(read, options));
   await advance(0);
   return rendered;
 }
 
-/** A `read` that answers from `script` in turn, repeating the last, and records when each call was made. */
+/**
+ * A `read` that answers in turn, and records when each call was made.
+ * @param script the answers, one per read; the last repeats
+ */
 function scripted<T>(script: readonly Answer<T>[]) {
   const calls: number[] = [];
   const signals: AbortSignal[] = [];
@@ -677,7 +686,6 @@ describe("usePoll.current, the data fresh enough to build a link from (A11-211)"
   });
 });
 
-// A READ THAT NAMES ITS PATH STARTS FROM WHAT THE TAB KEPT (A11-270): a page after the first draws its last data at once, refreshes it in place, and says it is `cached` until a read of its own answers.
 describe("usePoll from the answer the tab kept", () => {
   const PERSONAL: ViewConnection = { name: "personal", kind: "ssh" };
   const named = <T,>(read: (signal: AbortSignal) => Promise<Answer<T>>, path = "/api/queue") => Object.assign(read, { path });

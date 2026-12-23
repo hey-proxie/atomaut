@@ -8,8 +8,6 @@ import { serveInstance } from "../instance-routes.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
 
-// A11-387: the "Search tickets" palette in Chromium -- its layout on a 390px touch screen, its focus ring, and its skeleton under reduced motion.
-
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -52,7 +50,6 @@ async function open({ route = "/runs", width = DESKTOP.width, touch = false, red
   });
   await context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
   await serveInstance(context, { stand: STAND });
-  // Added after, so it is asked first.
   if (holdSearch) await context.route("**/api/search?*", () => undefined);
   const page = await context.newPage();
   await page.goto(`${site.origin}${route}`);
@@ -77,7 +74,13 @@ async function sizes(locator: Locator): Promise<{ name: string; width: number; h
   }));
 }
 
-/** Checks the page does not scroll sideways at 390px, captures it, and closes it. */
+/**
+ * Checks the page does not scroll sideways at 390px, captures it, and closes it.
+ * @param opened the open page and the context it runs in
+ * @param opened.page the page to check and capture
+ * @param opened.context the context that is closed after the check
+ * @param name the name the capture is saved under
+ */
 async function fitsPhone({ page, context }: Opened, name: string): Promise<void> {
   const { scrollWidth, clientWidth } = await fit(page);
   expect(overflowProblem({ route: name, width: PHONE.width, scrollWidth, clientWidth })).toBeNull();
@@ -101,7 +104,6 @@ describe("the palette on a 390px touch screen", () => {
     await palette(page).getByRole("option").first().waitFor();
     const row = palette(page).getByRole("option").filter({ hasText: "A11-312" });
     expect(await row.locator(".search-action").evaluateAll((actions) => actions.map((action) => [action.textContent, (action as HTMLElement).offsetParent !== null]))).toEqual([["Open ticket", true], ["View run", true]]);
-    // A row that is not the active one shows its action too: there is no hover to show it by.
     expect(await palette(page).getByRole("option").filter({ hasText: "A11-301" }).getByText("Open ticket").isVisible()).toBe(true);
     const controls = await sizes(palette(page).locator("button, a[href]"));
     expect(controls.map(({ name }) => name)).toEqual(["Close search", "Open ticket", "View run", "Open ticket"]);
@@ -123,7 +125,6 @@ describe("the palette on a 390px touch screen", () => {
 });
 
 describe("the focus ring", () => {
-  /** The outline the focused element draws, and its name. */
   const focused = (page: Page) => page.evaluate(() => {
     const element = document.activeElement as HTMLElement;
     const style = getComputedStyle(element);
@@ -134,7 +135,6 @@ describe("the focus ring", () => {
     const { page, context } = await open({ route: "/tickets" });
     await page.locator(".pill").click();
     const reached: string[] = [];
-    // From the pill, the button is the next stop but the loop line's, which has nothing to focus.
     for (let step = 0; step < 3 && !reached.includes("Search tickets"); step++) {
       if (await tabOntoSearchButton(page)) reached.push("Search tickets");
     }
@@ -142,7 +142,6 @@ describe("the focus ring", () => {
     await page.keyboard.press("Enter");
     await palette(page).getByRole("combobox").fill("worktree");
     await palette(page).getByRole("option").first().waitFor();
-    // The input's ring is the box's underline, as the board draws it.
     expect(await palette(page).locator(".search-box").evaluate((box) => getComputedStyle(box).boxShadow)).toBe(`${RING.colour} 0px -2px 0px 0px inset`);
     for (const name of ["Close search", "Open ticket", "View run"]) {
       await page.keyboard.press("Tab");

@@ -9,6 +9,8 @@ const KEEPS_TRYING = "Atomaut keeps trying: after 2 seconds, then less often, up
  * The Tickets page's unreachable view, drawn as the Instance unreachable board draws it: the alert with the backend's sentence, what the page keeps doing, Check now and, when a local
  * connection is listed, Switch to this machine, above the last tickets read. Once the connection answers again the alert gives way to the board's "reached over SSH again" banner, which
  * stays until the connection is switched or the page is left, as the board draws no timer and no dismiss.
+ * @param props what the view wraps
+ * @param props.children the last tickets read, drawn under the alert
  */
 export function TicketsUnreachable({ children }: Readonly<{ children: ReactNode }>) {
   const { unreachable, reconnected, connection, connections, checkNow, switchConnection } = useShell();

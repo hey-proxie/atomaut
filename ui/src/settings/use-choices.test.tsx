@@ -4,7 +4,6 @@ import type { ConfigView } from "../api/types.ts";
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { useChoices } from "./use-choices.ts";
 
-// A11-294: a read of /api/config that lands while a save is in flight replaces the config object; the answer to the save must still show what was saved, not the older read's choice.
 describe("a choice saved while the page reads its config again", () => {
   it("still shows the saved value when the config is replaced before the save answers", async () => {
     const first = modelsConfig();

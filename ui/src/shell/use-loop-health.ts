@@ -14,8 +14,11 @@ export const LOOP_POLL_MS = 10_000;
 type HealthAnswer = Readonly<{ loop?: Readonly<{ requests?: LoopReading; board?: LoopReading; page?: LoopReading }>; figures?: HealthFigures | null; watchdog?: WatchdogView | null; load?: BoardLoadView | null }>;
 
 /**
- * The loop readings of the connection shown and of the page's own service (A11-282), read now and every LOOP_POLL_MS. A read that fails, or a service from
+ * The loop readings of the connection shown and of the page's own service, read now and every LOOP_POLL_MS. A read that fails, or a service from
  * before `/api/health` (a 404), gives no reading, so the line is not drawn. A change of connection starts again from no reading.
+ * A read still waiting on a slow instance is left to finish, so reads never pile up behind it.
+ * @param connection the connection shown, or null when none is
+ * @param fetch the function that sends the reads
  */
 export function useLoopHealth(connection: ViewConnection | null, fetch: Fetch): LoopHealth {
   const [health, setHealth] = useState<LoopHealth>({});
@@ -24,7 +27,6 @@ export function useLoopHealth(connection: ViewConnection | null, fetch: Fetch): 
     const reading = new AbortController();
     let inFlight = false;
     const read = async () => {
-      // A read still waiting on a slow instance is left to finish, so reads never pile up behind it.
       if (inFlight) return;
       inFlight = true;
       const call = { method: "GET", path: "/api/health", signal: reading.signal } as const;

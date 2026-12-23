@@ -9,7 +9,11 @@ const KEY = "0123456789abcdef0123456789abcdef0123456789abcdef";
 
 type Seen = { method?: string; url?: string; headers: IncomingHttpHeaders; body: string };
 
-/** A fake instance on a free port: it records what it was sent and answers `status` with `answer` as JSON. */
+/**
+ * A fake instance on a free port: it records what it was sent and answers `status` with `answer` as JSON.
+ * @param status the HTTP status it answers with
+ * @param answer the value it answers with, sent as JSON
+ */
 async function fakeInstance(status: number, answer: unknown): Promise<{ server: Server; port: number; seen: Seen[] }> {
   const seen: Seen[] = [];
   const server = createServer((req, res) => {
@@ -25,7 +29,10 @@ async function fakeInstance(status: number, answer: unknown): Promise<{ server: 
   return { server, port: (server.address() as AddressInfo).port, seen };
 }
 
-/** The dev server's middleware on a free port, as Vite mounts it: `/api/*` is passed on, anything else reaches `next`. */
+/**
+ * The dev server's middleware on a free port, as Vite mounts it: `/api/*` is passed on, anything else reaches `next`.
+ * @param readRemoteInfo the reader the proxy takes the instance's port and key from
+ */
 async function devServer(readRemoteInfo: ReadRemoteInfo): Promise<{ server: Server; port: number; proxy: InstanceProxy }> {
   const proxy = instanceProxy(readRemoteInfo);
   const server = createServer((req, res) => proxy.handle(req, res, () => { res.writeHead(200).end("next"); }));
@@ -162,7 +169,10 @@ describe("the instance read from remote-info", () => {
   });
 });
 
-/** What `parseRemoteInfo` threw for `stdout`, or "" when it threw nothing. */
+/**
+ * What `parseRemoteInfo` threw for `stdout`, or "" when it threw nothing.
+ * @param stdout the text it is given
+ */
 function refusalOf(stdout: string): string {
   try {
     parseRemoteInfo(stdout);

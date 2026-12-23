@@ -4,8 +4,13 @@ import { afterTextOf, type AfterWriting } from "./new-ticket-model.ts";
 type Props = Readonly<{ after: AfterWriting; /** The live queue, whose pause holds queued tickets; null before it is read. */ queue: QueueView | null; disabled: boolean; onChoose: (after: AfterWriting) => void }>;
 
 /**
- * What happens to the tickets once the writer has filed them (A11-420): "Keep in backlog", chosen when the dialog opens, or "Queue them", with the board's one line under it. The toggle
+ * What happens to the tickets once the writer has filed them: "Keep in backlog", chosen when the dialog opens, or "Queue them", with the board's one line under it. The toggle
  * is Placement's, and is disabled whenever the form cannot be sent.
+ * @param props the section's props
+ * @param props.after the choice made
+ * @param props.queue the live queue, or null before it is read
+ * @param props.disabled whether the choice is disabled
+ * @param props.onChoose takes the choice the person makes
  */
 export function AfterWritingSection({ after, queue, disabled, onChoose }: Props) {
   return (

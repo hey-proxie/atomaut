@@ -34,7 +34,12 @@ const LISTED: readonly Run[] = [
 /** The page, and `replaceRun`, which puts `run` in place of the writer's run of the same id, for the next read to list. */
 type Opened = Readonly<{ page: Page; context: BrowserContext; replaceRun: (run: Run) => void }>;
 
-/** A page of the board at `width` over a machine that writes tickets whose writer lists `runs`; a dismiss or Clear all removes what it names from them. */
+/**
+ * A page of the board at `width` over a machine that writes tickets whose writer lists `runs`; a dismiss or Clear all removes what it names from them. The wait is for the bell's count, which the page reads after it has hydrated.
+ * @param runs the runs the writer lists
+ * @param route the path the page opens at
+ * @param width the viewport width, the desktop's by default
+ */
 async function open(runs: readonly Run[], route = "/tickets", width = DESKTOP.width): Promise<Opened> {
   const stand = writingStand({
     runs,
@@ -50,7 +55,6 @@ async function open(runs: readonly Run[], route = "/tickets", width = DESKTOP.wi
   await serveInstance(context, { stand });
   const page = await context.newPage();
   await page.goto(`${site.origin}${route}`);
-  // The bell is in the static page: it is the page's own once it counts the finished requests, which are read after the page has hydrated.
   await page.getByRole("button", { name: `Notifications, ${runs.filter(({ phase }) => phase === "finished").length}`, exact: true }).waitFor();
   const replaceRun = (next: Run) => { stand.view.runs = stand.view.runs.map((run) => (run.id === next.id ? next : run)); };
   return { page, context, replaceRun };
@@ -138,7 +142,10 @@ describe("the panel, in Chromium", () => {
 
 type Board = Readonly<{ name: string; file: string; runs: readonly Run[]; drive: (page: Page, replaceRun: Opened["replaceRun"]) => Promise<void> }>;
 
-/** Reads the requests again, as the poll does every 5 s. */
+/**
+ * Reads the requests again, as the poll does every 5 s.
+ * @param page the page to read them on
+ */
 const readAgain = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
 const BOARDS: readonly Board[] = [

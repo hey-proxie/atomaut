@@ -4,8 +4,6 @@ import { join } from "node:path";
 import { previewEdit, saveEdit, SettingsEditRefusal } from "../../../src/ticket-mode/settings-edit.ts";
 import { CONFLICT_SENTENCE, isConflict } from "../../src/settings/settings-model.ts";
 
-// THE PAGE TELLS A FILE THAT CHANGED FROM A REFUSAL BY ITS SENTENCE, because the backend refuses both the same way (`SettingsEditRefusal`) and the client's answer carries only the sentence.
-// The backend is not changed for this page, so this holds the sentence the page keeps to the one `saveEdit` throws: if the backend's words change, this fails and the page is changed with them.
 const HOST = `{ "clones": { "nbl-ui-netbox": "/r/netbox" }, "stateDir": "STATE", "tickets": { "port": 4747, "uiPort": 4748, "drafts": true } }\n`;
 
 describe("the conflict sentence", () => {
@@ -24,7 +22,9 @@ describe("the conflict sentence", () => {
   });
 });
 
-/** A save to a host file in `dir` that changed since its preview is refused with the page's sentence. */
+/**
+ * A save to a host file in `dir` that changed since its preview is refused with the page's sentence. The page tells a changed file from other refusals by that sentence, because the backend refuses both the same way, so if the backend's words change, this fails and the page is changed with them.
+ */
 async function assertStaleSaveSaysConflict(dir: string): Promise<void> {
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, HOST.replace("STATE", join(dir, "state")), { mode: 0o600 });

@@ -47,6 +47,11 @@ const holds = (runs: Runs, id: string): boolean => runs.some((run) => run.id ===
  * Tickets page draws those under way and the notification centre those finished. An accepted request is answered with its run, and the poll's own read may be one already in flight that says
  * nothing of it, so that run is kept beside the poll's until a read holds it. `tickets` is the tickets read, which is read again when the runs hold a ticket it did not. `enabled` is false for an
  * instance that writes no tickets, which is not asked.
+ * @param props the hook's props
+ * @param props.client the client the instance's writer routes are called on
+ * @param props.connection the instance the runs are read from, or null for this machine
+ * @param props.tickets the tickets read, which is read again when the runs hold a ticket it did not
+ * @param props.enabled false for an instance that writes no tickets, which is not asked
  */
 export function useWriterRuns({ client, connection, tickets, enabled }: Readonly<{ client: Client; connection: ViewConnection | null; tickets: Readonly<{ refresh: () => void }>; enabled: boolean }>): WriterRuns {
   const poll = usePoll(client.writer, { connection, isEmpty: (view) => view.runs.length === 0, enabled });
@@ -61,7 +66,6 @@ export function useWriterRuns({ client, connection, tickets, enabled }: Readonly
   useEffect(() => {
     if (polled !== null && answered.some((run) => holds(polled, run.id))) setAnswered((before) => before.filter((run) => !holds(polled, run.id)));
   }, [polled, answered]);
-  // A dismissed request leaves the strip at once, and its id is forgotten once a read no longer lists it.
   useEffect(() => {
     if (polled !== null && [...gone].some((id) => !holds(polled, id))) setGone((before) => new Set([...before].filter((id) => holds(polled, id))));
   }, [polled, gone]);
@@ -97,7 +101,11 @@ export function useWriterRuns({ client, connection, tickets, enabled }: Readonly
   };
 }
 
-/** Reads the tickets list again when the runs hold a ticket they did not, or a Grill of a row has finished, as `ui.html` reads Pick again. The first read only sets the baseline. */
+/**
+ * Reads the tickets list again when the runs hold a ticket they did not, or a Grill of a row has finished, as `ui.html` reads Pick again. The first read only sets the baseline.
+ * @param runs the runs the page last read, or null before it is read
+ * @param tickets the tickets list to read again
+ */
 function useRefreshTicketsOnNew(runs: Runs | null, tickets: Readonly<{ refresh: () => void }>): void {
   const seen = useRef<ReturnType<typeof newnessOf> | null>(null);
   useEffect(() => {
@@ -110,7 +118,10 @@ function useRefreshTicketsOnNew(runs: Runs | null, tickets: Readonly<{ refresh: 
   }, [runs, tickets]);
 }
 
-/** The keys of every ticket the runs made, and the ids of the Grill runs on a ticket that have finished: what the tickets list is read again for. */
+/**
+ * The keys of every ticket the runs made, and the ids of the Grill runs on a ticket that have finished: what the tickets list is read again for.
+ * @param runs the runs to read the tickets and the finished Grill runs from
+ */
 function newnessOf(runs: Runs): Readonly<{ made: ReadonlySet<string>; grilled: ReadonlySet<string> }> {
   return {
     made: new Set(runs.flatMap((run) => run.tickets.map((ticket) => ticket.key))),

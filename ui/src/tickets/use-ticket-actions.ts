@@ -27,7 +27,12 @@ export type ActionInputs = Readonly<{ selection: Selection; batch: BatchState; o
 /**
  * Queue, Queue its children and Grill, as `ui.html` does them. A refused action is the server's sentence, shown in the page's banner; an accepted one refreshes the queue poll, so
  * the rows and the Runs badge update at once, and the queue the server answered with is kept until the poll has caught up (`useQueueNow`). Queue clears the selection, and puts the batch
- * back on the default unless it was changed while the request was out.
+ * back on the default unless it was changed while the request was out. Grill opens its tab in the click, the only moment a browser allows it, and points it at the run's terminal once the run has one.
+ * @param inputs the selection, the next batch, its options, and the queue's learn call
+ * @param inputs.selection the selected tickets
+ * @param inputs.batch the next batch and its plan setting
+ * @param inputs.options the batch's queue options
+ * @param inputs.learn takes the queue an answer gives
  */
 export function useTicketActions({ selection, batch, options, learn }: ActionInputs): TicketActions {
   const { client, config, connection, queue } = useShell();
@@ -62,7 +67,6 @@ export function useTicketActions({ selection, batch, options, learn }: ActionInp
   };
 
   const grill = async (ticket: TicketView) => {
-    // The tab is opened in the click, the only moment a browser allows it, and pointed at the run's terminal once the run has one.
     const tab = window.open("", "_blank");
     const answer = await client.grillTicket(ticket.key);
     const run = answer.ok ? answer.data.runs.at(-1) : undefined;
@@ -75,7 +79,12 @@ export function useTicketActions({ selection, batch, options, learn }: ActionInp
   return { busy, refusal, clearRefusal: () => setRefusal(null), notice, queueSelected: () => void queueSelected(), queueChildren: (ticket) => void queueChildren(ticket), grill: (ticket) => void grill(ticket) };
 }
 
-/** The sentence a Queue its children answers with: what was queued, and the note on any it left out or ordered by identifier. */
+/**
+ * The sentence a Queue its children answers with: what was queued, and the note on any it left out or ordered by identifier.
+ * @param key the ticket whose children were queued
+ * @param queued the keys that were queued
+ * @param note the note on any child left out or ordered by identifier, or null
+ */
 export function childrenSentence(key: string, queued: readonly string[], note: string | null): string {
   const sentence = queued.length === 0 ? `None of ${key}'s sub-issues could be queued.` : `Queued ${key}'s children: ${queued.join(", ")}.`;
   return note === null || note === "" ? sentence : `${sentence} Note: ${note}.`;

@@ -8,8 +8,6 @@ import { withWriter } from "../new-ticket/new-ticket-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
 
-// The loop line under the connection pill (A11-282), in Chromium over the built site, on the Tickets board at 1440px and at 390px: a quiet instance, one whose sweeps hold its loop,
-// and one from before `/api/health`, which draws no line. The instance is the Tickets board's stand-in; its `/api/health` and the page service's own are answered here, beside it.
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -31,12 +29,15 @@ const LOOPS: readonly Loop[] = [
   { name: "slow", board: reading(1_004, 1_213, 6_680), text: "Loop p99 1.2 s: background work is holding the board", warn: true, title: "Board p50 1.0 s / p99 1.2 s / max 6.7 s, Page p50 0 ms / p99 1 ms / max 3 ms" },
 ];
 
-/** The Tickets board at `width`, its instance answering `board` on `/api/health` (or nothing, as one from before it), once its sidebar has the instance's counts. */
+/**
+ * The Tickets board at `width`, its instance answering `board` on `/api/health` (or nothing, as one from before it), once its sidebar has the instance's counts.
+ * The health route is registered after the stand-in because Playwright runs the last route that matches.
+ * The sidebar's count is waited on, not the top bar's, because the top bar leaves it out at 1024px and below.
+ */
 async function openOn(board: LoopReading | null, width: number): Promise<Readonly<{ page: Page; context: BrowserContext; healthReads: () => number }>> {
   let healthReads = 0;
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
   await serveInstance(context, withWriter({ stand: ticketsBoardStand() }));
-  // Registered after the stand-in, so it is asked first (Playwright runs the last route that matches).
   await context.route("**/api/health", (route) => {
     healthReads += 1;
     const atRoot = new URL(route.request().url()).pathname === "/api/health";
@@ -46,7 +47,6 @@ async function openOn(board: LoopReading | null, width: number): Promise<Readonl
   });
   const page = await context.newPage();
   await page.goto(`${site.origin}/tickets`);
-  // The sidebar's count is in the page at every width; the top bar leaves it out at 1024px and below (A11-427).
   await page.locator(".nav-count").filter({ hasText: "37" }).waitFor({ state: "attached" });
   return { page, context, healthReads: () => healthReads };
 }
@@ -76,9 +76,19 @@ describe("the loop line under the connection pill, in Chromium", () => {
   });
 });
 
+/**
+ * Checks the loop line's text, title, warning and size, then captures the page.
+ * At 1024px and below the top bar leaves the line out, so the line is read, not drawn.
+ * @param page the Tickets board, with its loop line
+ * @param loop the loop case the line should show
+ * @param loop.name the case's name, used in the capture
+ * @param loop.text the text the line should say
+ * @param loop.warn whether the line should carry the warning class
+ * @param loop.title the title the line should carry
+ * @param screen the viewport the page is sized to
+ */
 async function assertLoopLineThenCapture(page: Page, { name, text, warn, title }: Loop, screen: (typeof SCREENS)[number]): Promise<void> {
   const line = page.locator(".sidebar-head .loop-line");
-  // At 1024px and below the top bar leaves the line out (A11-427): it is read, not drawn.
   await line.waitFor({ state: screen.width > 1024 ? "visible" : "attached" });
   expect(await line.textContent()).toBe(text);
   expect(await line.getAttribute("title")).toBe(title);

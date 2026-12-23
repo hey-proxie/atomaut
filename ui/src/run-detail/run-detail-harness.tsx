@@ -3,18 +3,25 @@ import { standFetch, type Stand } from "../../test/fixtures.ts";
 import { addressOf, detailStand, type State } from "../../test/run-detail/run-detail-stand.ts";
 import { RunsApp } from "../runs/RunsApp.tsx";
 
-// What the Run detail page's component checks share: the page drawn inside the shell over a stand-in instance at a run's address, and the ways to look at what it drew.
 beforeEach(() => {
   localStorage.clear();
 });
 
-/** Waits for what a board draws first: the run's h1, the skeleton, or the "run gone" panel. */
+/**
+ * Waits for what a board draws first: the run's h1, the skeleton, or the "run gone" panel.
+ * @param state the board state the page is drawn for, which decides what to wait for
+ */
 const drawn = (state: State) => {
   if (state === "loading") return screen.findByRole("status", { name: "Loading run" });
   return state === "missing" ? screen.findByText("This run is no longer on the board") : screen.findByRole("heading", { level: 1 });
 };
 
-/** Run detail for the board `state` (or at `address`), reading from a stand-in instance; resolves once a run, "run gone" or the skeleton has been drawn. */
+/**
+ * Run detail for the board `state` (or at `address`), reading from a stand-in instance; resolves once a run, "run gone" or the skeleton has been drawn.
+ * @param state the board state the page is drawn for
+ * @param stand the stand-in instance the page reads from
+ * @param address the run's address the page is opened at
+ */
 export async function pageFor(state: State, stand: Stand = detailStand(state), address: string = addressOf(state)) {
   history.replaceState(null, "", address);
   const fetchWith = standFetch(stand);

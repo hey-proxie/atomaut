@@ -1,7 +1,3 @@
-// module: a stand-in instance for the Runs page's checks -- the queue the Runs boards draw (90 runs, 10 workers), and the ways to change it
-//
-// THE SHELL'S STAND-IN (`../fixtures.ts`) HOLDS A QUEUE OF BARE PHASES, and a page ticket does not edit it. These are runs with the fields the board's functions read, so `runStatus`, `repoLabel`, the notes and the actions are the backend's
-// own over them. Used by the component checks (as the client's `fetch`, through `standFetch`) and by the page checks (through Playwright's route), so both see the same instance.
 import { emptyChecks, seedChecks, type ListedRun } from "../../../src/ticket-mode/after-merge/checks.ts";
 import { afterMergeChecks as afterMergeChecksOf } from "../../../src/ticket-mode/board-view.ts";
 import type { ViewEntry } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
@@ -11,28 +7,58 @@ import { PERSONAL, queueingConfig, type Failure, type Stand } from "../fixtures.
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-/** A run as the queue sends it: the board's functions read these fields. */
+/**
+ * A run as the queue sends it: the board's functions read these fields.
+ * The shell's stand-in holds only bare phases, so `runStatus`, `repoLabel`, the notes and the actions are the backend's own over these fields.
+ */
 export type RunFields = Readonly<Record<string, unknown>>;
 
 const pullUrl = (repo: string, number: number): string => `https://github.com/${repo}/pull/${number}`;
 
 type Base = Readonly<{ key: string; title: string; startedAgo: number; tookMinutes?: number; repos?: readonly string[]; tokens?: Readonly<{ input: number; output: number }> }>;
 
-/** A run whose plan is being written: it carries the planning run's choice. */
+/**
+ * A run whose plan is being written: it carries the planning run's choice.
+ * @param base the run's ticket key, title and start time, with any other fields it has
+ */
 export const planning = (base: Base & RunFields): RunFields => working({ plan: { model: "opus", effort: "high" }, planned: false, ...base });
 
-/** A run still at work: running, with the repositories it works in. */
+/**
+ * A run still at work: running, with the repositories it works in.
+ * @param run the run's ticket key, title and start time, its repositories and its other fields
+ * @param run.key the ticket's key
+ * @param run.title the ticket's title
+ * @param run.startedAgo how long ago the run started, in milliseconds
+ * @param run.repos the repositories it works in, `agent-org` by default
+ * @param run.more the other fields of the run, as they came
+ */
 export function working({ key, title, startedAgo, repos = ["agent-org"], ...more }: Base & RunFields): RunFields {
   return { ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "running", model: "sonnet", effort: "high", planned: true, repos, queuedAt: Date.now() - startedAgo - MINUTE, startedAt: Date.now() - startedAgo, ...more };
 }
 
 type Finished = Base & Readonly<{ prs?: readonly (readonly [string, number])[]; afterMerge?: number }> & RunFields;
 
-/** A run waiting for a worker slot. */
+/**
+ * A run waiting for a worker slot.
+ * @param key the ticket's key
+ * @param title the ticket's title
+ * @param queuedAgo how long ago the run was queued, in milliseconds
+ * @param more the other fields of the run
+ */
 export const queuedRun = (key: string, title: string, queuedAgo = 3 * MINUTE, more: RunFields = {}): RunFields =>
   ({ ticket: { key, title, url: `https://linear.app/a11ign/issue/${key}` }, phase: "queued", model: "sonnet", effort: "high", queuedAt: Date.now() - queuedAgo, ...more });
 
-/** The stand the Runs boards draw: `personal`, an instance that queues, with the board's 90 runs unless `runs` says others. `queueFails` makes the queue read fail. */
+/**
+ * The stand the Runs boards draw: `personal`, an instance that queues, with the board's 90 runs unless `runs` says others. `queueFails` makes the queue read fail.
+ * Used by the component checks (as the client's fetch) and by the page checks (as Playwright's route), so both see one instance.
+ * @param options the stand's settings, all of them optional
+ * @param options.runs the queue's runs, the board's 90 by default
+ * @param options.paused whether the queue is paused
+ * @param options.max the number of workers the queue has
+ * @param options.queueFails the failure the queue read gives, when it fails
+ * @param options.terminal the terminal the config names, or null
+ * @param options.post what the instance answers a POST with
+ */
 export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueFails, terminal = null, post }: Readonly<{ runs?: readonly RunFields[]; paused?: boolean; max?: number; queueFails?: Failure; terminal?: string | null; post?: (path: string, body: unknown) => unknown }> = {}): Stand {
   return {
     connections: [PERSONAL],
@@ -40,10 +66,17 @@ export function runsStand({ runs = boardRuns(), paused = false, max = 10, queueF
   };
 }
 
-/** The queue of the boards: `runs`, ten workers, started unless `paused`, and the review line the pool read of the Ready to merge run's pull request. */
+/**
+ * The queue of the boards: `runs`, ten workers, started unless `paused`, and the review line the pool read of the Ready to merge run's pull request.
+ * A stand's After-merge lines are given the runner a plan gives a check only the person can do, so the list has rows to draw.
+ * @param runs the runs the queue holds, in the board's order
+ * @param options the queue's settings, all of them optional
+ * @param options.paused whether the queue is paused
+ * @param options.max the number of workers the queue has
+ * @param options.pulls the review line the pool read of each pull request, by its address
+ * @param options.org what the pool bar says of the org's own checks, or nothing
+ */
 export function queueWith(runs: readonly RunFields[], { paused = false, max = 10, pulls = {}, org }: Readonly<{ paused?: boolean; max?: number; pulls?: Readonly<Record<string, string>>; org?: Readonly<{ open: number; stale: number }> }> = {}): QueueView {
-  // The board lists the runs' After-merge lines as checks of their own (A11-277), each copied once, open, as its sweep copies them, and lists the person only the checks that wait on them (A11-302): a stand's
-  // lines are given the runner a plan gives a check only the person can do, so the list has rows to draw. `org` is what the pool bar says of the org's own checks.
   const now = Date.now();
   const planned = new Map((runs as unknown as ListedRun[]).map((run) => [run.ticket.key, (run.afterMerge ?? []).map(({ line }) => ({ line, runner: "person" as const, escalation: "outward", evidence: "the person's word" }))]));
   const afterMergeChecks = afterMergeChecksOf(seedChecks(emptyChecks(), runs as unknown as ListedRun[], now, planned));
@@ -67,7 +100,19 @@ export function boardRuns(): RunFields[] {
   return [...named, ...earlier, checked({ key: "A11-100", title: "A ticket the worker checked and found nothing to change", startedAgo: 2 * HOUR })];
 }
 
-/** A run that finished, took `tookMinutes` and ended Completed: its pull requests merged. */
+/**
+ * A run that finished, took `tookMinutes` and ended Completed: its pull requests merged.
+ * @param run the run's ticket, timing, outcome and other fields
+ * @param run.key the ticket's key
+ * @param run.title the ticket's title
+ * @param run.startedAgo how long ago the run started, in milliseconds
+ * @param run.tookMinutes how many minutes the run took
+ * @param run.repos the repositories it works in, `agent-org` by default
+ * @param run.prs the pull requests it opened, as repository and number
+ * @param run.afterMerge how many After-merge checks it leaves, 0 by default
+ * @param run.tokens the tokens it used, when it has a count
+ * @param run.more the other fields of the run, as they came
+ */
 export function completed({ key, title, startedAgo, tookMinutes = 10, repos = ["agent-org"], prs = [["a11ign/agent-org", 1836]], afterMerge = 0, tokens, ...more }: Finished): RunFields {
   const startedAt = Date.now() - startedAgo;
   const pulls = prs.map(([repo, number]) => ({ repo, url: pullUrl(repo, number) }));
@@ -79,7 +124,17 @@ export function completed({ key, title, startedAgo, tookMinutes = 10, repos = ["
   };
 }
 
-/** A run whose reviewed pull request is approved at its head with nothing red or running: Ready to merge. */
+/**
+ * A run whose reviewed pull request is approved at its head with nothing red or running: Ready to merge.
+ * @param run the run's ticket, timing, outcome and other fields
+ * @param run.key the ticket's key
+ * @param run.title the ticket's title
+ * @param run.startedAgo how long ago the run started, in milliseconds
+ * @param run.tookMinutes how many minutes the run took, 14 by default
+ * @param run.repos the repositories it works in, `lab` by default
+ * @param run.tokens the tokens it used, when it has a count
+ * @param run.more the other fields of the run, as they came
+ */
 export function ready({ key, title, startedAgo, tookMinutes = 14, repos = ["lab"], tokens, ...more }: Base & RunFields): RunFields {
   const startedAt = Date.now() - startedAgo;
   const pull = { repo: "a11ign/lab", url: pullUrl("a11ign/lab", 150) };
@@ -89,7 +144,16 @@ export function ready({ key, title, startedAgo, tookMinutes = 14, repos = ["lab"
   };
 }
 
-/** A run that checked its ticket and found nothing to change. */
+/**
+ * A run that checked its ticket and found nothing to change.
+ * @param run the run's ticket, timing and other fields
+ * @param run.key the ticket's key
+ * @param run.title the ticket's title
+ * @param run.startedAgo how long ago the run started, in milliseconds
+ * @param run.tookMinutes how many minutes the run took, 6 by default
+ * @param run.repos the repositories it works in, `agent-org` by default
+ * @param run.more the other fields of the run, as they came
+ */
 export function checked({ key, title, startedAgo, tookMinutes = 6, repos = ["agent-org"], ...more }: Base & RunFields): RunFields {
   const startedAt = Date.now() - startedAgo;
   return {

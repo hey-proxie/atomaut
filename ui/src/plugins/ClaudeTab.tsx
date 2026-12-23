@@ -22,7 +22,9 @@ export function ClaudeTab() {
   );
 }
 
-/** The form that adds a Claude plugin to `tickets.plugins` by its `name@marketplace`. */
+/**
+ * The form that adds a Claude plugin to `tickets.plugins` by its `name@marketplace`. What was typed stays until the plugin is added: a cancelled confirmation or a refusal leaves it to be tried again.
+ */
 function AddForm() {
   const { answer, changes } = usePage();
   const [entry, setEntry] = useState("");
@@ -32,7 +34,6 @@ function AddForm() {
   const add = () => {
     if (ready) changes.change([addPluginChange(listed, text)], claudeSaid.added(text), answer.bases["host.json"]);
   };
-  // What was typed stays until the plugin is added: a cancelled confirmation or a refusal leaves it to be tried again.
   useEffect(() => {
     if (changes.notice?.kind === "applied" && changes.notice.said === claudeSaid.added(text)) setEntry("");
   }, [changes.notice, text]);
@@ -75,7 +76,11 @@ function ClaudeCard({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   );
 }
 
-/** What a Claude plugin's health says, line by line: whether workers get it, then each way its contract and this machine disagree. */
+/**
+ * What a Claude plugin's health says, line by line: whether workers get it, then each way its contract and this machine disagree.
+ * @param props the plugin to check
+ * @param props.plugin the Claude plugin, with its contract
+ */
 function Health({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   const { answer, instance } = usePage();
   return (
@@ -94,7 +99,11 @@ function Health({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   );
 }
 
-/** "Which skill does each job": the jobs this plugin's contract provides a skill for, and the plan file its planner writes. */
+/**
+ * "Which skill does each job": the jobs this plugin's contract provides a skill for, and the plan file its planner writes.
+ * @param props the plugin whose skills are chosen
+ * @param props.plugin the Claude plugin, with its contract
+ */
 function Skills({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   const jobs = SKILL_JOBS.filter((job) => skillOptions(job, plugin).length > 0);
   const planFile = plugin.contract?.provides.planner?.planFile;
@@ -115,7 +124,12 @@ function Skills({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   );
 }
 
-/** The select that names the skill doing a job: its choices are what the contract provides there. A key that names no single skill of this plugin shows its text instead. */
+/**
+ * The select that names the skill doing a job: its choices are what the contract provides there. A key that names no single skill of this plugin shows its text instead.
+ * @param props the job and the plugin it is chosen for
+ * @param props.job the job whose skill is chosen
+ * @param props.plugin the Claude plugin, with its contract
+ */
 function SkillSelect({ job, plugin }: Readonly<{ job: SkillJob; plugin: ClaudePlugin }>) {
   const { answer, view, viewWords, controls, changes } = usePage();
   const text = heldText(view, job.key);
@@ -142,7 +156,11 @@ function SkillSelect({ job, plugin }: Readonly<{ job: SkillJob; plugin: ClaudePl
   );
 }
 
-/** "Needs from this machine": each connector and command the contract needs, and whether this machine has it. */
+/**
+ * "Needs from this machine": each connector and command the contract needs, and whether this machine has it.
+ * @param props the plugin whose needs are listed
+ * @param props.plugin the Claude plugin, with its contract
+ */
 function Needs({ plugin }: Readonly<{ plugin: ClaudePlugin }>) {
   const { instance } = usePage();
   const needs = needsOf(plugin, instance);

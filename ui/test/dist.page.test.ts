@@ -18,7 +18,6 @@ beforeAll(() => requireBuild());
 describe("the build, as static files", () => {
   it("holds only static assets and no server entry", () => {
     const extensions = new Set(filesUnder(DIST).map((path) => extname(path)));
-    // No stylesheet file: every page carries its styles inline (see the next check).
     expect([...extensions].sort()).toEqual([".html", ".js", ".woff2"]);
     expect(existsSync(join(DIST, "server"))).toBe(false);
     expect(existsSync(join(DIST, "_worker.js"))).toBe(false);

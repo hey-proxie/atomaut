@@ -22,7 +22,6 @@ afterAll(async () => {
   await site?.stop();
 });
 
-/** Where the screenshots go, beside the page's checks: this page's own folder. */
 const CAPTURES = join(UI_ROOT, "captures", "plugins");
 
 const PATH = "/settings/plugins";
@@ -48,10 +47,19 @@ type Board = Readonly<{
   drive?: (page: Page, plugins: PluginsStand, settings: SettingsStand) => Promise<void>;
 }>;
 
-/** Waits until the plugins are drawn: the tabs are on the Loading board too, so a card is what says they are read. */
+/**
+ * Waits until the plugins are drawn: the tabs are on the Loading board too, so a card is what says they are read.
+ * @param page the Plugins page
+ */
 const ready = (page: Page) => page.getByRole("region", { name: "Tracker" }).waitFor();
 const open = (page: Page, name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
-/** Opens a concern's card and presses the control that asks first, to reach the dialog of `heading`. */
+/**
+ * Opens a concern's card and presses the control that asks first, to reach the dialog of `heading`.
+ * @param page the Plugins page
+ * @param concern the concern whose card is opened, such as Publisher
+ * @param control the control that asks first
+ * @param heading the heading of the dialog it reaches
+ */
 async function askedBy(page: Page, concern: string, control: ReturnType<Page["getByRole"]>, heading: string) {
   await ready(page);
   await open(page, concern);
@@ -63,7 +71,10 @@ const publisherDisable = async (page: Page) => {
   await page.getByRole("button", { name: "Disable slack" }).click();
 };
 
-/** The plugins of the first board, with the Claude plugins tab holding `claude` instead (A11-446). */
+/**
+ * The plugins of the first board, with the Claude plugins tab holding `claude` instead.
+ * @param claude the Claude plugins the tab holds
+ */
 const claudeTabWith = (claude: typeof NO_CLAUDE) => (): PluginsStand => pluginsOf({ answer: () => answerOf({ host: BOARD_PLUGINS_HOST, messaging: TELEGRAM, checks: UNPAIRED, claude }) });
 /** The board's plugin, installed only for another folder, so a worker does not get it: the sentence `pluginProblems` gives then. */
 const NOT_LOADING = a11ign({
@@ -71,7 +82,10 @@ const NOT_LOADING = a11ign({
   installs: [{ scope: "project", projectPath: "/home/agents/repos/lab" }],
   why: "a11ign@applied-ai is installed only for project /home/agents/repos/lab, so a worker in /home/agents/repos/.tickets runs without it: install it for every folder with `claude plugin install a11ign@applied-ai --scope user`.",
 });
-/** Opens the Claude plugins tab and waits for `drawn`, what the tab's state draws first. */
+/**
+ * Opens the Claude plugins tab and waits for `drawn`, what the tab's state draws first.
+ * @param drawn waits for what the tab's state draws first
+ */
 const onClaudeTab = (drawn: (page: Page) => ReturnType<ReturnType<Page["getByRole"]>["waitFor"]>) => async (page: Page) => {
   await ready(page);
   await page.getByRole("tab", { name: /^Claude plugins/ }).click();
@@ -147,7 +161,11 @@ const BOARDS: readonly Board[] = [
   },
 ];
 
-/** One board's state at one screen: opened, driven, measured for horizontal overflow, and written as `plugins-<state>-<W>x<H>.png` in this page's captures. */
+/**
+ * One board's state at one screen: opened, driven, measured for horizontal overflow, and written as `plugins-<state>-<W>x<H>.png` in this page's captures.
+ * @param board the board to draw
+ * @param screen the width and height of the screen
+ */
 async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
   const { page, context } = await opened(board, screen);
   try {
@@ -164,7 +182,11 @@ async function assertPageFitsThenCapture(page: Page, board: Board, screen: (type
   writeFileSync(join(CAPTURES, captureName(`plugins-${board.file}`, screen)), await page.screenshot({ fullPage: true }));
 }
 
-/** The page in `board`'s state at `screen`, opened and driven there; the caller closes the context, which is closed here when the state is not reached. */
+/**
+ * The page in `board`'s state at `screen`, opened and driven there; the caller closes the context, which is closed here when the state is not reached.
+ * @param board the board whose state is opened
+ * @param screen the width and height of the screen
+ */
 async function opened(board: Board, screen: (typeof SCREENS)[number]): Promise<{ page: Page; context: BrowserContext }> {
   const plugins = board.plugins?.() ?? withAttention();
   const settings = pluginsSettings();
@@ -173,7 +195,6 @@ async function opened(board: Board, screen: (typeof SCREENS)[number]): Promise<{
     const page = await openAndDrive(context, board, { plugins, settings });
     return { page, context };
   } catch (error) {
-    // A state that is never reached leaves no context open behind it.
     await context.close();
     throw error;
   }
@@ -192,7 +213,10 @@ async function openAndDrive(context: BrowserContext, board: Board, { plugins, se
   return page;
 }
 
-/** An instance sized as the boards' (37 tickets, three runs running) on a connection. */
+/**
+ * An instance sized as the boards' (37 tickets, three runs running) on a connection.
+ * @param connection the connection the instance is on
+ */
 function standOn(connection: ViewConnection): Stand {
   const sized = boardSizedStand(connection);
   const instance = { ...sized.instances?.[connection.name], config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never };

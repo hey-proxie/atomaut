@@ -5,7 +5,13 @@ import { useShell } from "../shell/ShellProvider.tsx";
 import { emptyPanelOf, NO_TICKETS_TEXT } from "./tickets-model.ts";
 import type { ListView } from "./use-tickets-page.ts";
 
-/** The empty panel of the chosen scope, with the board's buttons where the board draws them. */
+/**
+ * The empty panel of the chosen scope, with the board's buttons where the board draws them.
+ * @param props the panel's settings
+ * @param props.list the list whose chosen scope is empty
+ * @param props.writer whether the board offers New ticket
+ * @param props.onNewTicket opens the New ticket dialog, when the button is offered
+ */
 export function EmptyPanelView({ list, writer, onNewTicket }: Readonly<{ list: ListView; writer: boolean; onNewTicket?: () => void }>) {
   const { chooseScope, allTickets } = useShell();
   const instanceText = useInstanceEmptyText(allTickets);
@@ -20,7 +26,10 @@ export function EmptyPanelView({ list, writer, onNewTicket }: Readonly<{ list: L
   return <EmptyState title={panel.title} text={panel.text ?? ""} {...(actions === undefined ? {} : { actions })} />;
 }
 
-/** What the instance says when it lists no ticket at all, read once when that is the case; null until it has answered. */
+/**
+ * What the instance says when it lists no ticket at all, read once when that is the case; null until it has answered.
+ * @param listed the tickets the instance lists
+ */
 function useInstanceEmptyText(listed: readonly unknown[]): string | null {
   const { client } = useShell();
   const [text, setText] = useState<string | null>(null);

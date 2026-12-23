@@ -6,6 +6,8 @@ import { useShell } from "./ShellProvider.tsx";
  * The start of the top bar at 1024px and below (A11-427): the mark, which goes to Tickets, and the tabs Tickets, Runs and Settings. At 640px and below the wordmark is left out and the tabs are the
  * bottom tab bar, with the number of runs running on Runs. Neither is drawn above 1024px, where the sidebar has the mark and these links (`shell.css`). The top bar's other controls are the sidebar's own
  * bell, instance switcher and Search tickets button, which the same stylesheet sets in the bar's row, so each exists once.
+ * @param props the top bar's inputs.
+ * @param props.page the page shown, which marks its tab as current.
  */
 export function TopBarStart({ page }: Readonly<{ page: Page }>) {
   const tabs = [

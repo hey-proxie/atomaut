@@ -6,12 +6,21 @@ export const PROVIDER_HINT = "Change the provider with the Plugins section or at
 
 type Edit = Readonly<{ draft: string | undefined; onType: (text: string) => void; readOnly: boolean }>;
 
-/** Whether the row can be returned to its default: it is edited in place, the file holds a value for it, and nothing has been emptied on it yet. */
+/**
+ * Whether the row can be returned to its default: it is edited in place, the file holds a value for it, and nothing has been emptied on it yet.
+ * @param row the row to return
+ * @param edit the row's edit, or null when it is not edited in place
+ */
 const canReturnToDefault = (row: Row, edit: Edit | null): edit is Edit => edit !== null && !edit.readOnly && row.raw !== null && edit.draft !== "";
 
 /**
  * One host-file key as the boards draw it: the key, what it does, when it is by default and in force, and, on the right, the input that changes it. A key the page does not change in place
  * shows its value (or the alias text of an old key that is set) and says why it is read-only. A row with a staged change is tinted; a draft that does not read is said on its row.
+ * @param props what the row is drawn from
+ * @param props.row the host-file key the row draws
+ * @param props.edit the row's edit, or null when the row is not edited in place
+ * @param props.staged true when the row has a staged change
+ * @param props.problem the sentence saying what is wrong with the draft, if anything
  */
 export function SettingRow({ row, edit, staged, problem }: Readonly<{ row: Row; edit: Edit | null; staged: boolean; problem: string | undefined }>) {
   const classes = ["setting-row", staged ? "setting-row-staged" : "", row.nest === null ? "" : "setting-row-nested"].filter((name) => name !== "").join(" ");
@@ -41,19 +50,27 @@ export function SettingRow({ row, edit, staged, problem }: Readonly<{ row: Row; 
   );
 }
 
-/** Empties the row's draft, and puts focus on the row's input: the button goes with the draft, and a keyboard user is not left on the page's body. */
+/**
+ * Empties the row's draft, and puts focus on the row's input: the button goes with the draft, and a keyboard user is not left on the page's body.
+ * @param button the "Return to default" button that was pressed
+ * @param edit the row's edit, whose draft is emptied
+ */
 function returnToDefault(button: HTMLElement, edit: Edit): void {
   const input = button.closest(".setting-control")?.querySelector<HTMLElement>("input, textarea");
   edit.onType("");
   input?.focus();
 }
 
-/** The input of an editable row, by the kind of input the schema gives its key: a switch, a number or text field, or a textarea for JSON. */
+/**
+ * The input of an editable row, by the kind of input the schema gives its key: a switch, a number or text field, or a textarea for JSON. A switch whose default is a sentence (it depends on what else is set) says "not set" while the file holds none, rather than a value it does not know.
+ * @param props what the input is drawn for
+ * @param props.row the row the input changes
+ * @param props.edit the row's edit: its draft, what typing does and whether it is read-only
+ */
 function RowInput({ row, edit }: Readonly<{ row: Row; edit: Edit }>) {
   const text = edit.draft ?? baselineOf(row);
   const name = { "aria-label": row.key } as const;
   if (row.input === "boolean") {
-    // A switch whose default is a sentence (it depends on what else is set) says "not set" while the file holds none, rather than a value it does not know.
     const unknown = row.raw === null && row.default !== "true" && row.default !== "false";
     return (
       <label className="settings-switch">
@@ -68,7 +85,10 @@ function RowInput({ row, edit }: Readonly<{ row: Row; edit: Edit }>) {
   return <input {...name} className="settings-input" type={row.input === "number" ? "number" : "text"} value={text} readOnly={edit.readOnly} onChange={(event) => edit.onType(event.target.value)} />;
 }
 
-/** What the row says under its explanation: what the key is when its file does not hold it, and when a change is in force, in the schema's own words. */
+/**
+ * What the row says under its explanation: what the key is when its file does not hold it, and when a change is in force, in the schema's own words.
+ * @param row the row whose meta line is made
+ */
 export function metaOf(row: Row): string {
   const base = typeof row.default === "string" ? `Default: ${row.default}` : "Not set by default";
   return typeof row.inForce === "string" ? `${base} · ${row.inForce.replace(/\.$/, "")}` : base;

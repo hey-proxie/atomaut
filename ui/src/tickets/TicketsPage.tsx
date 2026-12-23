@@ -34,7 +34,10 @@ type Page = ReturnType<typeof usePage>;
 /** Why Grill and Improve with the writer cannot start on a machine with no ticket writer, in `ui.html`'s words. */
 const NO_WRITER = "this machine names no tickets.writer, so it writes no tickets: name one in the host file";
 
-/** Why "Improve with the writer" cannot open on this machine, or null when it can: it opens the New ticket dialog, which needs a ticket writer. */
+/**
+ * Why "Improve with the writer" cannot open on this machine, or null when it can: it opens the New ticket dialog, which needs a ticket writer.
+ * @param shell the shell's read values
+ */
 const improveReasonOf = (shell: ShellValue): string | null => (shell.config?.writer === true ? null : NO_WRITER);
 
 /** The Tickets page: the list of what is open, its filters, and the queue bar. */
@@ -52,14 +55,16 @@ function Pending() {
   );
 }
 
-/** The page once the connections are read: the header, the unreachable frame (or the failure banner), and the body. */
+/**
+ * The page once the connections are read: the header, the unreachable frame (or the failure banner), and the body. New ticket needs an instance that writes tickets and answers: it opens nothing before the config is read, and nothing while the connection is paused.
+ * It sits outside the unreachable frame, which swaps its element when the connection drops or returns: a request held in what it wraps would be lost with it.
+ */
 function TicketsContent() {
   const shell = useShell();
   const page = usePage(shell);
   const { tickets, connection, config, unreachable } = shell;
   const loaded = tickets.state !== "loading" && page.list.source !== null;
   const [newTicketOpen, setNewTicketOpen] = useState(false);
-  // New ticket needs an instance that writes tickets and answers: it opens nothing before the config is read, and nothing while the connection is paused.
   const writing = config?.writer === true;
   const openNewTicket = writing && unreachable === null ? () => setNewTicketOpen(true) : undefined;
   const header = (
@@ -75,7 +80,6 @@ function TicketsContent() {
     <>
       {header}
       <ScopeChips />
-      {/* Outside the unreachable frame, which swaps its element when the connection drops or returns: a request held in what it wraps would be lost with it. */}
       {writing && config !== null ? <NewTicket config={config} paused={pausedNameOf(unreachable, connection)} open={newTicketOpen} onClose={() => setNewTicketOpen(false)} /> : null}
       {improveDialogOf({ writing, config, page })}
       <TicketsUnreachable>
@@ -120,7 +124,13 @@ function improveDialogOf(seams: { writing: boolean; config: ShellValue["config"]
   return seams.writing && seams.config !== null && seams.page.improving !== null ? <ImproveDialog improving={seams.page.improving} config={seams.config} onClose={() => seams.page.setImproving(null)} /> : null;
 }
 
-/** Everything the page holds besides what the shell read: the filters, the folding, the selection, the batch's options and the actions. */
+/**
+ * Everything the page holds besides what the shell read: the filters, the folding, the selection, the batch's options and the actions.
+ * A match the search found outside the list can be picked and queued as a listed ticket can.
+ * A ticket opened from the "Search tickets" palette arrives ticked, with the banner that says so.
+ * Each listed ticket's readiness score is asked only while tickets.readiness is on; a parent is not scored, since it is never queued itself.
+ * @param shell the shell's read values
+ */
 function usePage(shell: ShellValue) {
   const filters = useFilters(shell.goal);
   const list = useList(filters);
@@ -128,24 +138,26 @@ function usePage(shell: ShellValue) {
   const folding = useFolding(list);
   const selection = useSelection();
   const batch = useBatch();
-  // A match the search found outside the list can be picked and queued as a listed ticket can (A11-378).
   const selected = mergedTickets(shell.allTickets, search.results).filter(({ key }) => selection.selected.has(key));
   const options = shell.config === null ? NO_OPTIONS : queueOptionsOf(shell.config, selected, batch);
   const suggestion = useSuggestion(shell.client, [...selection.selected]);
   const { queue, learn } = useQueueNow();
   const actions = useTicketActions({ selection, batch, options, learn });
-  // A ticket opened from the "Search tickets" palette arrives here ticked, with the banner that says so (A11-387).
   const fromSearch = useFromSearch(shell, selection, batch);
-  // Each listed ticket's readiness score (A11-443), asked only while tickets.readiness is on: a parent is not scored, since it is never queued itself.
   const scored = shell.config?.readiness === true ? shell.projectTickets.filter((ticket) => !isParentTicket(ticket)).map(({ key }) => key) : [];
   const readiness = useReadiness(shell.client, scored);
   const [improving, setImproving] = useState<Improving | null>(null);
   return { filters, list, search, folding, selection, batch, options, suggestion, actions, queue, fromSearch, readiness, improving, setImproving };
 }
 
-/** The page under its header: the Reconnecting line while the instance restarts, the filters, the paused banner, the notice of the last Queue its children, and the list. */
+/**
+ * The page under its header: the Reconnecting line while the instance restarts, the filters, the paused banner, the notice of the last Queue its children, and the list.
+ * @param props the page's held state, what the shell read and the new ticket opener
+ * @param props.page the page's held state
+ * @param props.shell the shell's read values
+ * @param props.onNewTicket opens the New ticket dialog, when it can be opened
+ */
 function Body({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellValue; onNewTicket?: () => void }>) {
-  // The instance is restarting (A11-211): the quiet line, and the list as it was read, or its skeleton when nothing was.
   const reconnecting = shell.queue.state === "reconnecting" || shell.tickets.state === "reconnecting";
   const restarting = reconnecting ? <ReconnectingNote refusal={shell.queue.refusal ?? shell.tickets.refusal} /> : null;
   if (shell.tickets.data === null && shell.tickets.state !== "loading") return reconnecting ? <>{restarting}<TicketsSkeleton /></> : null;
@@ -163,17 +175,27 @@ function Body({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellV
   );
 }
 
-/** The list by the tickets read's state: its skeleton, its empty panel, or its sections. */
+/**
+ * The list by the tickets read's state: its skeleton, its empty panel, or its sections. The queue says which tickets are already on it, so nothing is offered to be picked until it has been read.
+ * @param props the page's held state, what the shell read and the new ticket opener
+ * @param props.page the page's held state
+ * @param props.shell the shell's read values
+ * @param props.onNewTicket opens the New ticket dialog, when it can be opened
+ */
 function ListByState({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellValue; onNewTicket?: () => void }>) {
   const { state } = shell.tickets;
-  // The queue says which tickets are already on it, so nothing is offered to be picked until it has been read.
   const stillLoading = state === "loading" || (shell.queue.data === null && shell.queue.state === "loading");
   if (stillLoading) return <TicketsSkeleton />;
   if (state === "empty") return <EmptyPanelView list={page.list} writer={shell.config?.writer !== false} {...(onNewTicket === undefined ? {} : { onNewTicket })} />;
   return shell.tickets.data === null ? null : <Listing page={page} shell={shell} />;
 }
 
-/** The sections, the search's matches outside them, and the queue bar while tickets are selected. */
+/**
+ * The sections, the search's matches outside them, and the queue bar while tickets are selected.
+ * @param props the page's held state and the shell's read values
+ * @param props.page the page's held state
+ * @param props.shell the shell's read values
+ */
 function Listing({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
   const { list, selection, actions, batch, options, suggestion } = page;
   const held = shell.tickets.cached || shell.queue.cached;
@@ -189,10 +211,13 @@ function Listing({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
   );
 }
 
-/** What every row needs of the page: the listed ones and the search's matches outside the list alike. */
+/**
+ * What every row needs of the page: the listed ones and the search's matches outside the list alike. While the tickets or the queue drawn are the tab's kept copy, Queue, Queue children and Grill wait for the instance's own answer.
+ * @param page the page's held state
+ * @param shell the shell's read values
+ */
 function contextOf(page: Page, shell: ShellValue): SectionsContext {
   const { list, folding, selection, actions } = page;
-  // While the tickets or the queue drawn are the tab's kept copy (A11-270), Queue, Queue children and Grill wait for the instance's own answer.
   const held = shell.tickets.cached || shell.queue.cached;
   return {
     open: folding.open, toggleSection: folding.toggleSection, queue: page.queue,
@@ -205,7 +230,10 @@ function contextOf(page: Page, shell: ShellValue): SectionsContext {
   };
 }
 
-/** Why Grill cannot start on this machine, in `ui.html`'s words, or null when it can. */
+/**
+ * Why Grill cannot start on this machine, in `ui.html`'s words, or null when it can.
+ * @param shell the shell's read values
+ */
 function grillReasonOf(shell: ShellValue): string | null {
   if (shell.config?.writer !== true) return NO_WRITER;
   return shell.config.writerGrill ? null : "Grill needs a terminal: name tickets.terminal in the host file";

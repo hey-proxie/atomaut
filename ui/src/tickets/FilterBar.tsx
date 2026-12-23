@@ -4,7 +4,12 @@ import { MenuChevron, SearchIcon } from "./icons.tsx";
 import type { Menu, Segment } from "./tickets-model.ts";
 import { useDismiss } from "./use-dismiss.ts";
 
-/** The search box: "Filter by key, title or project". */
+/**
+ * The search box: "Filter by key, title or project".
+ * @param props what the search box holds
+ * @param props.value the text in the box
+ * @param props.onChange called with the text a person types
+ */
 export function SearchBox({ value, onChange }: Readonly<{ value: string; onChange: (value: string) => void }>) {
   return (
     <label className="search">
@@ -15,7 +20,13 @@ export function SearchBox({ value, onChange }: Readonly<{ value: string; onChang
   );
 }
 
-/** The Assignee group: Mine, Anyone, Unassigned and each other person, with the count on the pressed one. It wraps at narrow widths. */
+/**
+ * The Assignee group: Mine, Anyone, Unassigned and each other person, with the count on the pressed one. It wraps at narrow widths.
+ * @param props what the group offers
+ * @param props.segments the choices, each with its text, whether it is pressed, and its count
+ * @param props.signedIn whether a person is signed in, so Mine is offered
+ * @param props.onChoose called with the scope of the choice a person presses
+ */
 export function AssigneeGroup({ segments, signedIn, onChoose }: Readonly<{ segments: readonly Segment[]; signedIn: boolean; onChoose: (scope: string) => void }>) {
   return (
     <div role="group" aria-label="Assignee" className="segments" {...(signedIn ? {} : { title: NO_VIEWER })}>
@@ -32,6 +43,9 @@ export function AssigneeGroup({ segments, signedIn, onChoose }: Readonly<{ segme
 /**
  * One filter: a dashed button that opens a menu in the Run options popover's surface, with the filter's choices as checkable items and how many tickets each holds. A menu
  * that chooses several has checkboxes; the Plan menu chooses one, with radios. Escape and a click outside close it.
+ * @param props what the filter offers
+ * @param props.menu the filter's menu: its name and its items
+ * @param props.onChoose called with the id of the item a person chooses
  */
 export function FilterMenu({ menu, onChoose }: Readonly<{ menu: Menu; onChoose: (itemId: string) => void }>) {
   const [open, setOpen] = useState(false);
@@ -51,7 +65,15 @@ export function FilterMenu({ menu, onChoose }: Readonly<{ menu: Menu; onChoose: 
 
 type PanelProps = Readonly<{ menu: Menu; onChoose: (itemId: string) => void; close: () => void; anchor: RefObject<HTMLElement | null>; trigger: RefObject<HTMLElement | null> }>;
 
-/** The open menu: its items as native checkboxes or radios, closed by Escape or a click outside. */
+/**
+ * The open menu: its items as native checkboxes or radios, closed by Escape or a click outside.
+ * @param props what the open menu offers
+ * @param props.menu the menu: its label and its items
+ * @param props.onChoose called with the id of the item a person chooses
+ * @param props.close closes the menu
+ * @param props.anchor the element the menu is anchored to
+ * @param props.trigger the button that opens the menu
+ */
 function MenuPanel({ menu, onChoose, close, anchor, trigger }: PanelProps) {
   useDismiss(close, anchor, trigger);
   return (

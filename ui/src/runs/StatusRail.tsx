@@ -10,6 +10,9 @@ export type RailProps = Readonly<{ filter: RunStatus | null; onChoose: (status: 
  * The sidebar's Run status rail: "All runs", then every status under its head with how many runs have it, whether workers are paused or not. It is the board's skeleton while the queue is read, and is not
  * drawn while the queue holds no run or has never answered. The choice is the page's: the list shows the runs of the status chosen. At 1024px and below it is the sticky strip of pills under the top bar
  * (A11-427), where a status no run has is left out; the canvas draws no rail there, and losing the filter on a small screen was judged worse than that deviation.
+ * @param props the rail's inputs.
+ * @param props.filter the status shown, or null for all runs.
+ * @param props.onChoose chooses a status, or null for all runs.
  */
 export function StatusRail({ filter, onChoose }: RailProps) {
   const { queue } = useShell();
@@ -44,7 +47,14 @@ function RailSkeleton() {
   );
 }
 
-/** One status of the rail: a toggle pressed when it is the one shown, dimmed when no run has it. */
+/**
+ * One status of the rail: a toggle pressed when it is the one shown, dimmed when no run has it.
+ * @param props the button's inputs.
+ * @param props.label the status's name.
+ * @param props.count how many runs have the status.
+ * @param props.pressed whether this is the status shown.
+ * @param props.onPress chooses the status.
+ */
 function RailButton({ label, count, pressed, onPress }: Readonly<{ label: string; count: number; pressed: boolean; onPress: () => void }>) {
   return (
     <button type="button" className={count === 0 ? "rail-button rail-button-empty" : "rail-button"} aria-pressed={pressed} onClick={onPress}>

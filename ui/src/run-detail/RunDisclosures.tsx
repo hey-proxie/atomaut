@@ -6,6 +6,8 @@ const saysNothing = ({ changed, learns, proposal, noted }: Disclosures): boolean
 /**
  * What `ui.html` shows of a run that the callout does not: what changed in its ticket, what it learns from, the proposed edit's text and the whole of its note, each a disclosure in the boards'
  * style, closed to start with. A run with none of them draws nothing.
+ * @param props the component's inputs
+ * @param props.disclosures what the run shows beyond its callout: the ticket's change, what it learns from, the proposed edit and the note
  */
 export function RunDisclosures({ disclosures }: Readonly<{ disclosures: Disclosures }>) {
   const { changed, learns, proposal, noted } = disclosures;
@@ -20,7 +22,11 @@ export function RunDisclosures({ disclosures }: Readonly<{ disclosures: Disclosu
   );
 }
 
-/** Every line of the run's note, whole. */
+/**
+ * Every line of the run's note, whole.
+ * @param props the component's inputs
+ * @param props.lines the run's note, one entry per line
+ */
 function Noted({ lines }: Readonly<{ lines: readonly string[] }>) {
   return (
     <details className="disclosure">
@@ -32,7 +38,10 @@ function Noted({ lines }: Readonly<{ lines: readonly string[] }>) {
   );
 }
 
-/** The worker's proposed edit to its ticket: the text the ticket has now, and the text it would have. Apply edit and Discard edit are the header's. */
+/** The worker's proposed edit to its ticket: the text the ticket has now, and the text it would have. Apply edit and Discard edit are the header's.
+ * @param props the component's inputs
+ * @param props.proposal the proposed edit: its summary, the text now and the text proposed
+ */
 function ProposedEdit({ proposal }: Readonly<{ proposal: Proposal }>) {
   return (
     <details className="disclosure">
@@ -47,7 +56,11 @@ function ProposedEdit({ proposal }: Readonly<{ proposal: Proposal }>) {
   );
 }
 
-/** The pull requests of its blockers that a queued run's planner learns from, each linked. */
+/**
+ * The pull requests of its blockers that a queued run's planner learns from, each linked.
+ * @param props the component's inputs
+ * @param props.links the pull requests, each with its text and its address
+ */
 function Learns({ links }: Readonly<{ links: Disclosures["learns"] }>) {
   return (
     <p className="disclosure-line">
@@ -65,7 +78,10 @@ function Learns({ links }: Readonly<{ links: Disclosures["learns"] }>) {
   );
 }
 
-/** What changed in the ticket's description, as a line diff: the old lines struck, the new ones added. The text is drawn as text, never as markup. */
+/** What changed in the ticket's description, as a line diff: the old lines struck, the new ones added. The text is drawn as text, never as markup.
+ * @param props the component's inputs
+ * @param props.change the ticket's change: its heading, its summary and its diff lines
+ */
 function Changed({ change }: Readonly<{ change: TicketChange }>) {
   return (
     <details className="disclosure">

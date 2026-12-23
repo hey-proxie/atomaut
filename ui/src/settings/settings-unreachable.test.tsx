@@ -4,7 +4,6 @@ import { instanceOf, keysShown, pageOn, PERSONAL, screen, standOf, within } from
 import { standOf as settingsOf, viewOf } from "../../test/settings/settings-stand.ts";
 import { PluginsApp } from "../plugins/PluginsApp.tsx";
 
-// The Settings board for an SSH remote that cannot be reached (A11-195): Retry and no Last known pill, above the last settings the proxy kept.
 describe("the Settings page of an SSH remote that cannot be reached", () => {
   const REFUSAL = "cannot reach personal over SSH: Permission denied (publickey)";
 
@@ -40,15 +39,12 @@ describe("the Settings page of an SSH remote that cannot be reached", () => {
   });
 });
 
-// A PAGE THE TAB HAS DRAWN, OPENED AGAIN WHILE ITS REMOTE CANNOT BE REACHED (A11-270): the settings it last read are drawn under the frame, never the refusal in their place, and so are
-// the proxy's last known plugins on a Plugins page that holds none of its own yet.
 describe("a Settings page whose SSH remote drops between two visits", () => {
   const HUNG_UP = { status: 502, error: "cannot reach personal over SSH: socket hung up" };
   const live = () => standOf(instanceOf(), PERSONAL);
   const down = () => standOf(instanceOf({ configFail: HUNG_UP, queueFails: HUNG_UP }), PERSONAL);
   const framed = async () => (await screen.findAllByRole("alert")).map((alert) => alert.textContent ?? "").join(" ");
 
-  /** Draw `section` with its remote answering, then again with the remote gone, as a click back to it after a drop does: resolves to the keys the first visit drew. */
   async function reopenedWhileDown(section: "machine" | "models" | "workers"): Promise<string[]> {
     await pageOn(section, { stand: live() });
     const shown = keysShown();

@@ -45,7 +45,12 @@ async function assertOneNeedsAttention(path: string, screen: (typeof SCREENS)[nu
   }
 }
 
-/** A Settings page in a fresh context at `screen`, its instance and plugin calls answered by the stand-ins, and the badge of its Plugins link. */
+/**
+ * A Settings page in a fresh context at `screen`, its instance and plugin calls answered by the stand-ins, and the badge of its Plugins link.
+ * @param path the Settings route to open
+ * @param plugins the plugin answers the page is served
+ * @param screen the viewport the page is sized to
+ */
 async function sidebarBadge(path: string, plugins: PluginsStand, screen: (typeof SCREENS)[number]) {
   const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
   try {

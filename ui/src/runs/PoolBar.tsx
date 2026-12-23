@@ -11,6 +11,10 @@ import { useHealth } from "./use-health.ts";
 /**
  * The worker pool bar: whether workers are started, a square for each slot with one filled for each run holding one (the planning colour for a Planning run), what that comes to in words, the health number, what happens to
  * queued tickets, the way to the limit, and the button that pauses or starts workers. The numbers are the queue's own.
+ * @param props the pool bar's props
+ * @param props.queue the queue whose numbers the bar shows
+ * @param props.pool the worker pool and its pause state
+ * @param props.disabled whether the pause button is disabled
  */
 export function PoolBar({ queue, pool, disabled }: Readonly<{ queue: QueueView; pool: Pool; disabled: boolean }>) {
   const words = poolWords(pool.paused === true ? "paused" : "started");
@@ -49,11 +53,13 @@ export function PoolBar({ queue, pool, disabled }: Readonly<{ queue: QueueView; 
 }
 
 /**
- * The count of After-merge checks the org itself has open past three days (A11-302): the org verifies its own work, so the person sees only their own checks in the list, and this number says whether the org keeps up. Its title says how many
- * are open in all. Nothing from an instance that sends no count.
+ * The count of After-merge checks the org itself has open past three days: the org verifies its own work, so the person sees only their own checks in the list, and this number says whether the org keeps up. Its title says how many
+ * are open in all. Nothing from an instance that sends no count. A checks file that cannot be read is said, not counted as none: the list and the count would both read clean.
+ * @param props the org's checks
+ * @param props.org the org's open and stale checks, when the instance sends them
+ * @param props.unreadable why the checks file cannot be read, when it cannot
  */
 function OrgChecks({ org, unreadable }: Readonly<{ org: QueueView["afterMergeOrg"]; unreadable: QueueView["afterMergeUnreadable"] }>) {
-  // A checks file that cannot be read is said, not counted as none: the list and the count would both read clean (A11-302).
   if (unreadable !== undefined) return <span className="pool-note pool-org-checks" title={unreadable}>Org checks: cannot be read</span>;
   if (org === undefined) return null;
   return <span className="pool-note pool-org-checks" title={`${org.open} After-merge checks the org verifies are open; this counts those older than 3 days and outside their window`}>Org checks open over 3 days: {org.stale}</span>;
@@ -62,12 +68,22 @@ function OrgChecks({ org, unreadable }: Readonly<{ org: QueueView["afterMergeOrg
 /** The count `value` as the CI note writes it, its thousands separated. */
 const count = (value: number): string => value.toLocaleString("en-US");
 
-/** A line of the CI note's title: the week `from` its Monday, with `soFar` after the date of a week still running, and its `weighted` minutes, `pushes` and `jobs`. */
+/**
+ * A line of the CI note's title: the week `from` its Monday, with `soFar` after the date of a week still running, and its `weighted` minutes, `pushes` and `jobs`.
+ * @param week the week's figures
+ * @param week.from the date of the week's Monday
+ * @param week.weighted its weighted CI minutes
+ * @param week.pushes its pushes
+ * @param week.jobs its jobs
+ * @param soFar the text put after the date, such as so far, or empty
+ */
 const weekLine = ({ from, weighted, pushes, jobs }: WeekCi, soFar = ""): string => `week of ${from}${soFar}: ${count(weighted)} weighted min, pushes: ${count(pushes)}, jobs: ${count(jobs)}`;
 
 /**
- * The weighted CI minutes of the last two complete `weeks` (HEY-26), so a fall is seen where the person looks: each week's dates, pushes and jobs, and the week so far, are in the title. A week the ledger was not kept for is left out rather
+ * The weighted CI minutes of the last two complete `weeks`, so a fall is seen where the person looks: each week's dates, pushes and jobs, and the week so far, are in the title. A week the ledger was not kept for is left out rather
  * than shown as 0. Nothing while the first read is under way; a read that failed, or a ledger that cannot be read, is said.
+ * @param props the CI weeks' props
+ * @param props.weeks the last two complete weeks and the week so far, or the reason they cannot be read
  */
 function CiWeeksNote({ weeks }: Readonly<{ weeks: CiWeeksView | null }>) {
   if (weeks === null) return null;
@@ -78,10 +94,13 @@ function CiWeeksNote({ weeks }: Readonly<{ weeks: CiWeeksView | null }>) {
   return <span className="pool-note pool-ci-weeks" title={title}>CI: {totals.length === 0 ? "no full week recorded yet" : totals.join(" · ")}</span>;
 }
 
-/** The tests that need a fix (A11-300): how many flaked three times in seven days, each named with its count in the title. Nothing while the list is unread (a read that failed) and nothing while no test needs a fix; a log that is there and cannot be read is said. */
+/**
+ * The tests that need a fix: how many flaked three times in seven days, each named with its count in the title. Nothing while the list is unread (a read that failed) and nothing while no test needs a fix; a log that is there and cannot be read is said. An unreadable log is not an empty one: the list of flaky tests is unknown.
+ * @param props the flaky tests' props
+ * @param props.flakes the tests that flaked, or the reason the log cannot be read
+ */
 function FlakyTests({ flakes }: Readonly<{ flakes: FlakesView | null }>) {
   if (flakes === null) return null;
-  // An unreadable log is not an empty one: the list of flaky tests is unknown, and the note says so (A11-300).
   if (flakes.unreadable !== undefined) return <span className="pool-note pool-flakes" title={flakes.unreadable}>Flaky tests: the flake log cannot be read</span>;
   if (flakes.tests.length === 0) return null;
   const { tests, limit, days } = flakes;
@@ -89,8 +108,10 @@ function FlakyTests({ flakes }: Readonly<{ flakes: FlakesView | null }>) {
 }
 
 /**
- * The health number (A11-257): today's person-interventions, with the last 7 days, each as its date and count, in the title. When the board settled stand-offs with no person today (a re-review that stayed not convinced, settled by the planner and the worker, A11-290),
+ * The health number: today's person-interventions, with the last 7 days, each as its date and count, in the title. When the board settled stand-offs with no person today (a re-review that stayed not convinced, settled by the planner and the worker),
  * the words say so after the number, so the chairman sees that route work. Nothing while the number is unread or its read failed.
+ * @param props the health number's props
+ * @param props.health the person interventions by day, or null before the read
  */
 function HealthNumber({ health }: Readonly<{ health: InterventionsView | null }>) {
   if (health === null) return null;
@@ -99,8 +120,14 @@ function HealthNumber({ health }: Readonly<{ health: InterventionsView | null }>
 }
 
 /**
- * A day of the title: its date and count, the stand-offs the board settled with no person that day when it settled any (A11-290), and the questions answered that day, automatically and by a person, apart, when any was
- * (A11-438). An instance from before A11-438 sends no answer counts, which read as none.
+ * A day of the title: its date and count, the stand-offs the board settled with no person that day when it settled any, and the questions answered that day, automatically and by a person, apart, when any was.
+ * An instance that sends no answer counts reads as none.
+ * @param day the day's figures
+ * @param day.date the day's date
+ * @param day.total the day's count, as the title writes it
+ * @param day.standoffs the stand-offs the board settled with no person that day
+ * @param day.autoAnswers the questions answered automatically that day
+ * @param day.personAnswers the questions a person answered that day
  */
 function dayLine({ date, total, standoffs, autoAnswers = 0, personAnswers = 0 }: InterventionsView["days"][number]): string {
   const notes = [

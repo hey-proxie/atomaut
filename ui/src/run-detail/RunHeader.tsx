@@ -7,7 +7,11 @@ import type { RunEntry } from "../runs/runs-model.ts";
 import { RunIcon } from "./icons.tsx";
 import { drawnBoardOf, STATUS_WORD_TONE, statusWordOf, TERMINAL_TITLE, timesOf, type HeaderAction, type RunBoard } from "./run-detail-model.ts";
 
-/** "Runs / A11-183": the way back to the list, and the run's key. */
+/**
+ * "Runs / A11-183": the way back to the list, and the run's key.
+ * @param props the crumb's inputs.
+ * @param props.runKey the run's key, such as A11-183.
+ */
 export function Breadcrumb({ runKey }: Readonly<{ runKey: string }>) {
   return (
     <nav aria-label="Breadcrumb" className="crumbs">
@@ -26,7 +30,15 @@ export type HeaderControls = Readonly<{
   actions: readonly HeaderAction[]; terminalHref: string | null; followTerminal: (event: MouseEvent) => void; busy: boolean; disabled: boolean; onPress: (verb: RunAction) => void; publish: PublishControl | null;
 }>;
 
-/** The header: the board's icon, the ticket's title, the status, the timing and when it started, and the buttons. */
+/**
+ * The header: the board's icon, the ticket's title, the status, the timing and when it started, and the buttons.
+ * @param props the header's inputs.
+ * @param props.entry the run shown.
+ * @param props.queue the queue read.
+ * @param props.board the board the run is on.
+ * @param props.now the current time, which the timing is worked out from.
+ * @param props.controls the header's buttons and what they do.
+ */
 export function RunHeader({ entry, queue, board, now, controls }: Readonly<{ entry: RunEntry; queue: QueueView; board: RunBoard; now: number; controls: HeaderControls }>) {
   const { timing, started } = timesOf(entry, now);
   const drawn = drawnBoardOf(entry, queue, board);
@@ -48,7 +60,17 @@ export function RunHeader({ entry, queue, board, now, controls }: Readonly<{ ent
   );
 }
 
-/** The header's buttons: Publish first on a machine with a publisher, the run's one Talk to it when it is the terminal link, which carries the board's terminal mark, then each verb `runActions` returns, in its order as text. */
+/**
+ * The header's buttons: Publish first on a machine with a publisher, the run's one Talk to it when it is the terminal link, which carries the board's terminal mark, then each verb `runActions` returns, in its order as text.
+ * @param controls the header's buttons and what they do.
+ * @param controls.actions the run's verbs, in order.
+ * @param controls.terminalHref the terminal link's address, or null when there is none.
+ * @param controls.followTerminal opens the terminal link.
+ * @param controls.busy whether a request is out.
+ * @param controls.disabled whether the instance cannot be reached.
+ * @param controls.onPress runs a verb.
+ * @param controls.publish the Publish button, or null on a machine with no publisher.
+ */
 function Buttons({ actions, terminalHref, followTerminal, busy, disabled, onPress, publish }: HeaderControls) {
   const held = busy || disabled;
   return (
@@ -69,7 +91,12 @@ function Buttons({ actions, terminalHref, followTerminal, busy, disabled, onPres
   );
 }
 
-/** Publish, which posts this run's pull requests to the channel and merges nothing: enabled while a person can publish the run, disabled while the publish run is already posting it. */
+/**
+ * Publish, which posts this run's pull requests to the channel and merges nothing: enabled while a person can publish the run, disabled while the publish run is already posting it.
+ * @param props the Publish button's inputs.
+ * @param props.control the Publish button's state and press.
+ * @param props.held whether the header's buttons are held.
+ */
 function PublishButton({ control, held }: Readonly<{ control: PublishControl; held: boolean }>) {
   const posting = control.state === "publishing";
   return (

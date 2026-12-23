@@ -6,8 +6,6 @@ import { defaultCatalog } from "../../../src/plugins/registry.ts";
 import { baseOf } from "../../../src/ticket-mode/settings-edit.ts";
 import { CONFLICT_SENTENCE, isConflict } from "../../src/settings/settings-model.ts";
 
-// THE PAGE TELLS A FILE THAT CHANGED FROM A REFUSAL BY ITS SENTENCE, because `runAction` refuses both as a command refusal and the client's answer carries only the sentence. The backend is not changed
-// for this page, so this holds the sentence the page keeps to the one `writePlan` throws for a stale `base`: if the backend's words change, this fails and the page is changed with them.
 const HOST = { clones: { "nbl-ui-netbox": "/r/netbox" }, tickets: { providers: { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } } } };
 
 describe("the conflict sentence of a plugin action", () => {
@@ -26,7 +24,11 @@ describe("the conflict sentence of a plugin action", () => {
   });
 });
 
-/** An action on a host file in `dir` that changed since it was read is refused with the page's sentence. */
+/**
+ * An action on a host file in `dir` that changed since it was read is refused with the page's sentence.
+ * The page tells a changed file from a refusal by its sentence, since runAction refuses both and the client's answer carries only the sentence.
+ * The sentence must match the one writePlan throws for a stale base, so if the backend's words change this fails and the page changes with them.
+ */
 async function assertStaleActionSaysConflict(dir: string): Promise<void> {
   const hostPath = join(dir, "host.json");
   const text = JSON.stringify({ ...HOST, stateDir: join(dir, "state") }, null, 2);
