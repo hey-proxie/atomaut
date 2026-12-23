@@ -5,11 +5,13 @@ A ready-made, self-hosted stack that reads each host's journal and shows the fai
 | Part | Runs on | Does | Memory limit |
 | --- | --- | --- | --- |
 | Vector 0.64.0 (MPL-2.0), `monitoring-vector.service` | every host | ships the journal, load, memory and disk | 128 MB |
-| VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 256 MB |
+| VictoriaLogs v1.56.0 (Apache-2.0), in Docker | the store | keeps the lines 30 days, at most 15 GiB | 512 MB |
 | VictoriaMetrics v1.159.0 (Apache-2.0), in Docker | the store | keeps the numbers 30 days | 128 MB |
 | Grafana 13.4.1 (AGPL-3.0), in Docker | the store | the dashboard | 512 MB |
 
 The images are used unmodified, pinned by digest. Grafana also downloads the VictoriaLogs data source 0.36.1 (Apache-2.0) from grafana.com when it first starts; its usage reporting and update checks are off.
+
+VictoriaLogs runs two queries at a time, with four readers each, and a third waits its turn. It does not count all the memory a query takes: given more memory and no such limit, it was killed by ten `atomaut errors` at once. Change its memory (`-memory.allowedBytes` and the container's limit) and these two flags together, in [`compose.yaml`](../../host/monitoring/compose.yaml), and run `src/monitoring/log-store-memory.host.test.ts` as that file says.
 
 **The store** is one host with Docker Compose and disk to spare. **A shipper** is any other host. Every port listens on 127.0.0.1 only: Grafana 3300, VictoriaLogs 9428, VictoriaMetrics 8428. A shipper's lines travel through an SSH tunnel that the store opens to the shipper's own loopback, so nothing is sent in the clear and the store needs no open port. The tunnel ends at two write-only ports of the store's Vector (9429 and 8429): a shipper can add lines and numbers, and can read or delete none. VictoriaLogs and VictoriaMetrics themselves ask for no sign-in, so any user of the store host can read them.
 
@@ -69,6 +71,8 @@ Grafana checks five rules every minute (**Alerting → Alert rules**, folder `Mo
 
 "New" and "far above" stay silent for a host until the store holds more than 8 days of its lines, and "should have happened" for a unit until it holds a line of it older than the unit's time, so a new install raises nothing false. A unit that has run on a host and is then disabled or moved stays listed as "should have happened" until its lines are 30 days old. A service that is not a one-shot logs `Started` and never `Finished`, so its alert ends after an hour without a failure. An alert ends a few minutes after its rule stops holding. No notification is sent: the alerts are read in Grafana, and by the board (below). A line of the board that ends `error=<code>` is counted under that code, whatever its words: the codes are one list in [`error-line.ts`](../../src/ticket-mode/error-line.ts), and such a line also names its `ticket=` and `run=` when it has them.
 
+A rule that Grafana cannot run, because the log store refuses its query, say, is not read as "nothing fails". The rule's state is `Error`, and the board lists one item for each such rule: `the monitoring rule "<name>" could not be run, so what it watches for is not seen`. The alerts that rule had firing disappear after a few minutes and return once it runs again. So a list that shows none of them beside such an item does not mean that nothing fails.
+
 To change a threshold or the list, edit the files of [`host/monitoring/`](../../host/monitoring/) and run the store's install again. The rules are proven by a replay of one bad day in a throwaway store, on a host with Docker (about 4 minutes), and "stays failed" by a test of its own (about 3):
 
 ```bash
@@ -93,7 +97,7 @@ The board reads the stack only when its host file says where it is, and each par
 The store's install makes the token (a Grafana service account `atomaut-board` with the Viewer role, in a mode-600 file it never prints) and says the line to set. Restart the board after you set it.
 
 - `grafana` and `tokenFile`: at each tracker refresh, each failing host, unit and kind is one `failure-repeats` item of `needs_attention`, for the managing agent, gone when its alerts end. **Set these on one board only, the store host's**, or each alert is an item on every board. A Grafana that cannot be read keeps the last items for an hour, then is one item that says so. To make a token by hand, add a Viewer service account under **Administration → Service accounts** and put its token in the file.
-- `logs`: `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`, and the `errors` tool of `atomaut mcp`, list the failed units and repeated errors. Agents run the command; they need no port of the store and no password. It answers on the board that has `logs`: a shipper's tunnel only writes.
+- `logs`: `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`, and the `errors` tool of `atomaut mcp`, list the failed units and repeated errors. A query the store has no memory for is asked again three times before the refusal is said. Agents run the command; they need no port of the store and no password. It answers on the board that has `logs`: a shipper's tunnel only writes.
 - `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
 
 ## Secrets
@@ -116,7 +120,7 @@ On the store, while the stack runs:
 node ~/.atomaut/tool/current/src/monitoring/load.ts --minutes=30
 ```
 
-It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted, which `docker inspect` shows as `OOMKilled`: report what it needed before raising a limit.
+It prints the bytes the stack writes per second against the 0.1 MB/s limit, its memory and the size of its volumes. A container that hits its memory limit is killed and restarted. `docker inspect` shows `OOMKilled`, which can read `false` again after the automatic restart, so look at `RestartCount` and the kernel's log (`journalctl -k`) too. Report what it needed before raising a limit.
 
 ## Remove it
 

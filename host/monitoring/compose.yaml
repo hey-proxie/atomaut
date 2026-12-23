@@ -1,5 +1,7 @@
 # The store: Grafana, VictoriaLogs and VictoriaMetrics on ai-server. `src/monitoring/install.ts --role=store` copies this folder and starts it.
-# EVERY PORT IS PUBLISHED ON 127.0.0.1 ONLY. The memory limits and Vector's 128 MB add up to 1 GB (HEY-289). If one is not enough, report the measured need; do not raise it.
+# EVERY PORT IS PUBLISHED ON 127.0.0.1 ONLY. The memory limits and Vector's 128 MB add up to 1.25 GB (HEY-289, HEY-322). If one is not enough, report the measured need.
+# VictoriaLogs does not count all the memory a query takes, so it also runs two queries at a time with four readers each: with more memory alone, ten `atomaut errors` at once got it killed.
+# Change its memory and these two flags together, and run `src/monitoring/log-store-memory.host.test.ts`.
 # Container logs use the `local` driver, so the stack's own lines never go back into the journal it reads.
 name: atomaut-monitoring
 
@@ -46,15 +48,17 @@ services:
   victorialogs:
     <<: *store
     image: victoriametrics/victoria-logs:v1.56.0@sha256:66f069eca6c23ac2480e4344df62e70875834d90659d54897ab8ab46380ab673
-    mem_limit: 256m
-    memswap_limit: 256m
+    mem_limit: 512m
+    memswap_limit: 512m
     ports:
       - "127.0.0.1:${MONITORING_LOGS_PORT:-9428}:9428"
     command:
       - -storageDataPath=/data
       - -retentionPeriod=30d
       - -retention.maxDiskSpaceUsageBytes=15GiB
-      - -memory.allowedBytes=96MiB
+      - -memory.allowedBytes=256MiB
+      - -search.maxConcurrentRequests=2
+      - -defaultParallelReaders=4
     volumes:
       - logs-data:/data
 

@@ -4,6 +4,7 @@
  * reader besides Grafana. The queries count a line under the same kind as the dashboard and the alert rules do.
  * @module
  */
+import { setTimeout as sleep } from "node:timers/promises";
 
 /** A line that ends with an error code (`error-line.ts`) is counted under `error=<code>`, not under its words. The rules and the dashboard hold this same text. */
 export const CODE_KIND = "| extract_regexp \" error=(?P<code>[a-z][a-z-]*)( ticket=[A-Za-z0-9_-]+)?( run=[^ ]+)?$\" from _msg | format if (code:*) \"error=<code>\" as kind";
@@ -17,17 +18,22 @@ export type ErrorsRead = Readonly<{ since: number; failedUnits: readonly FailedU
 
 const FAILED_UNITS_SHOWN = 30;
 const ERRORS_SHOWN = 20;
+/** How long one read may take, both queries and their waits together: under the 20 s the board's client waits. */
 const READ_MS = 15_000;
+/** The waits before a query the store had no memory for is asked again. */
+const RETRY_AFTER_MS = [250, 500, 1000];
 
 /** Whether `value` is a host or unit name, which is all a filter may hold: anything else could add to the query. */
 export const isName = (value: string): boolean => /^[A-Za-z0-9_.@:\\-]+$/.test(value);
 
 const exact = (field: string, value: string | undefined): string => (value === undefined ? "" : ` ${field}:=${JSON.stringify(value)}`);
 
-/** What the store at `logs` holds for `ask`. */
+/** What the store at `logs` holds for `ask`. The queries run one after the other, so that one read cannot refuse itself. */
 export async function readErrors(logs: string, ask: ErrorsAsk): Promise<ErrorsRead> {
   const queries = queriesOf(ask);
-  const [failed, errors] = await Promise.all([rows(logs, queries.failedUnits, ask.sinceMs), rows(logs, queries.errors, ask.sinceMs)]);
+  const from = { logs, sinceMs: ask.sinceMs, signal: AbortSignal.timeout(READ_MS) };
+  const failed = await rows(from, queries.failedUnits);
+  const errors = await rows(from, queries.errors);
   return { since: ask.sinceMs, failedUnits: failed.map(failedUnitOf), errors: errors.map(errorOf) };
 }
 
@@ -43,13 +49,27 @@ export function queriesOf({ host, unit }: ErrorsAsk): Readonly<{ failedUnits: st
 const failedUnitOf = ({ host = "", unit = "", failed, restarts, last = "" }: Record<string, string>): FailedUnit => ({ host, unit, failed: Number(failed), restarts: Number(restarts), last });
 const errorOf = ({ host = "", unit = "", kind = "", total, example = "" }: Record<string, string>): RepeatedError => ({ host, unit, kind, total: Number(total), example });
 
-/** The rows of `query` over the lines since `sinceMs` in the store at `logs`. THROWS when it does not answer. */
-async function rows(logs: string, query: string, sinceMs: number): Promise<Record<string, string>[]> {
+type Reading = Readonly<{ logs: string; sinceMs: number; signal: AbortSignal }>;
+
+/**
+ * The rows of `query` over the lines since `from` says, in its store. A refusal for want of memory is asked again after each of `waits`. THROWS when the store does not answer, and in one line without the query
+ * when it stays short of memory.
+ */
+async function rows(from: Reading, query: string, waits: readonly number[] = RETRY_AFTER_MS): Promise<Record<string, string>[]> {
+  const { response, text } = await asked(from, query);
+  if (response.ok) return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, string>);
+  if (response.status !== 400 || !text.includes("not enough memory")) throw new Error(`${from.logs} answered ${response.status}: ${text.slice(0, 200)}`);
+  const [wait, ...left] = waits;
+  if (wait === undefined) throw new Error(`it is short of memory and refused the query ${RETRY_AFTER_MS.length + 1} times. Run this again in a minute, or ask for a shorter time (since).`);
+  await sleep(wait);
+  return rows(from, query, left);
+}
+
+/** One try of `query` against the store at `logs`, over the lines since `sinceMs`, given up at `signal`. */
+async function asked({ logs, sinceMs, signal }: Reading, query: string): Promise<{ response: Response; text: string }> {
   const body = new URLSearchParams({ query, start: new Date(sinceMs).toISOString() });
-  const response = await fetch(`${logs}/select/logsql/query`, { method: "POST", body, signal: AbortSignal.timeout(READ_MS) });
-  const text = await response.text();
-  if (!response.ok) throw new Error(`${logs} answered ${response.status}: ${text.slice(0, 200)}`);
-  return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, string>);
+  const response = await fetch(`${logs}/select/logsql/query`, { method: "POST", body, signal });
+  return { response, text: await response.text() };
 }
 
 const LINE_CHARS = 200;

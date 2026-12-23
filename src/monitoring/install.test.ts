@@ -28,11 +28,17 @@ test("every published port is on 127.0.0.1", () => {
   for (const port of ports) assert.match(port, /^127\.0\.0\.1:/);
 });
 
-test("the memory limits of the stack and Vector add up to at most 1 GB, with no swap beyond them", () => {
+test("the memory limits of the stack and Vector add up to at most 1280 MB, with no swap beyond them", () => {
   const vector = /^MemoryMax=(\S+)$/m.exec(serviceText("monitoring-vector.service", { DIR: "/d", RECEIVE: "" }))?.[1] ?? "";
   const total = services.reduce((sum, service) => sum + megabytesOf(service.mem_limit), megabytesOf(vector));
-  assert.ok(total <= 1024, `${total} MB`);
+  assert.ok(total <= 1280, `${total} MB`);
   for (const service of services) assert.equal(service.memswap_limit, service.mem_limit);
+});
+
+test("the log store's memory is set together with how many queries it runs at once", () => {
+  const { mem_limit, memswap_limit, command = [] } = compose.services.victorialogs;
+  const flags = ["-memory.allowedBytes=", "-search.maxConcurrentRequests=", "-defaultParallelReaders="].map((flag) => command.find((argument) => argument.startsWith(flag)));
+  assert.deepEqual([mem_limit, memswap_limit, ...flags], ["512m", "512m", "-memory.allowedBytes=256MiB", "-search.maxConcurrentRequests=2", "-defaultParallelReaders=4"]);
 });
 
 test("logs and metrics are kept 30 days, and the logs have a size cap under the 20 GB budget", () => {

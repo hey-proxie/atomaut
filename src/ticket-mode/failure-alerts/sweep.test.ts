@@ -72,6 +72,17 @@ test("the seven alerts of the replay are seven signals, each one item of the boa
   assert.equal(grafana.state.requests[0]?.authorization, "Bearer made-up-token");
 });
 
+/** A rule Grafana 13.4.1 could not run, as `/api/prometheus/grafana/api/v1/alerts` answers it: named by the rule's `title`, with no `rulename`, host or unit. */
+const unrun = (title: string): Alert => ({ state: "Error", labels: { alertname: title }, annotations: { summary: "[no value] on [no value] has not succeeded in 2h" }, activeAt: "2026-12-23T02:00:00Z" });
+
+test("each rule that could not be run is one item that names it", async () => {
+  const grafana = await standIn();
+  grafana.state.alerts = [unrun("A unit keeps failing"), unrun("A unit stays failed")];
+  const { ctx, stateDir } = board(reading(grafana.url));
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir).map((signal) => signal.reason), ["A unit keeps failing", "A unit stays failed"].map((title) => `the monitoring rule "${title}" could not be run, so what it watches for is not seen`));
+});
+
 test("an alert is raised once, not again while it fires, and its item is gone when a success ends it", async () => {
   const grafana = await standIn();
   grafana.state.alerts = [alert("atomaut-terminal.service"), { ...alert("atomaut-terminal.service", "agents", { rule: "new-and-repeats" }), annotations: { summary: "a new way" } }];
