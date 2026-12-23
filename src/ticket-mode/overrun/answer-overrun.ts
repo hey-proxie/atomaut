@@ -14,8 +14,8 @@ import { log, messageOf, update } from "../pool-state.ts";
 import { MAX_REFUSALS } from "../pr-state-machine.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";
-import { isLate, isOverlong, isRerunGoing, overrunFound, overrunHead, passedByItself, roundOn, STOP_WAIT_MS, stopStep, withOverrun, type OverrunHead, type StopStep } from "./overrun-step.ts";
-import { overrunRound, refusedNote, refusedRerunRound, reranNote, stoppedNote, unstoppableNote } from "./overrun-words.ts";
+import { isLate, isOverlong, isRerunGoing, overrunFound, overrunHead, passedByItself, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun, type OverrunHead, type StopStep } from "./overrun-step.ts";
+import { cancelledRerunRound, overrunRound, refusedNote, refusedRerunRound, reranNote, stoppedNote, unstoppableNote } from "./overrun-words.ts";
 import { usualDuration } from "./usual-duration.ts";
 
 /** The pull request a check runs too long on, with the run that holds it and what the board read. */
@@ -35,8 +35,17 @@ export async function answerOverrun(watched: WatchedPull, known: CheckHead | und
   if (held !== undefined && isStopping(held)) return stopping(watched, held);
   const found = await findOverrun(watched, known);
   if (found !== null) return cancel(watched, found);
-  if (held?.step === "rerun" && await showsTheAttemptBefore(watched, held)) return { lines: [], answer: held };
-  return { known };
+  return held?.step === "rerun" ? afterRerun(watched, held) : { known };
+}
+
+/** One watch, `watched`, of a head whose overlong check was rerun, or ended by itself, as `held` records: the attempt before may still be what it shows, and a rerun that was cancelled goes to the worker; else the red-check rules go on. */
+async function afterRerun(watched: WatchedPull, held: OverrunHead): Promise<OverrunAnswer> {
+  const { read, url } = watched;
+  const { passed, overrun } = held.rerun;
+  if (passed === true) return { known: resumedFrom(held, read) };
+  if (await showsTheAttemptBefore(watched, held)) return { lines: [], answer: held };
+  if (read.failing.length === 0 && wasCancelled(overrun, read)) return { lines: cancelledRerunRound(url, overrun.checks), answer: roundOn(held) };
+  return { known: resumedFrom(held, read) };
 }
 
 /** The record of the checks that have now run too long on the head of `watched`, whose record is `known`, or null when none has, or the host could not stop one. */
@@ -55,17 +64,17 @@ async function overlongOf(watched: WatchedPull, check: RunningCheck): Promise<Ov
   const { name, detailsUrl, startedAt } = check;
   const ranMs = ctx.now() - startedAt;
   if (!isLate(ranMs) || detailsUrl === null || repository === null) return [];
-  const usualMs = await usualDuration(ctx, { repository, name, detailsUrl });
+  const usualMs = await usualDuration(ctx, { repository, name, detailsUrl }, (usual) => isOverlong(ranMs, usual));
   return usualMs !== null && isOverlong(ranMs, usualMs) ? [{ name, ranMs, usualMs, detailsUrl }] : [];
 }
 
-/** Whether what the head of `watched` shows after the rerun of `held` is still the attempt before it: the rerun is going, or the failure is older than the rerun and its workflow has not completed. */
+/** Whether what the head of `watched` shows after the rerun of `held` is still the attempt before it: the rerun is going, or its workflow has not completed and the head shows the cancelled check, or a failure older than the rerun. */
 async function showsTheAttemptBefore(watched: WatchedPull, held: OverrunHead): Promise<boolean> {
   const { ctx, read } = watched;
   const { overrun, at } = held.rerun;
   if (isRerunGoing(overrun, read.running ?? [])) return true;
-  if (read.failing.length === 0 || read.failedAt === null || read.failedAt > at) return false;
-  return headIsBusy(ctx, addressesOf(held), held.head);
+  const isOldFailure = read.failing.length > 0 && read.failedAt !== null && read.failedAt <= at;
+  return (isOldFailure || wasCancelled(overrun, read)) && headIsBusy(ctx, addressesOf(held), held.head);
 }
 
 /** The addresses of the jobs of `held` that ran too long. PURE. */
@@ -86,31 +95,45 @@ async function act(watched: WatchedPull, held: OverrunHead, step: StopStep): Pro
   switch (step) {
     case "cancel": return cancel(watched, held);
     case "stuck": return noted(watched, held, withOverrun(held, {}, unstoppableNote(held.head, overrun, `it still runs ${STOP_WAIT_MS / 60_000} min after the code host took the cancel`)));
-    case "passed": return overrun.final === true && held.rerun.candidates.length > 0 ? { known: held } : { lines: [], answer: passedByItself(held) };
-    case "failed": return { known: overrun.final === true ? held : undefined };
+    case "passed": return overrun.final === true && held.rerun.candidates.length > 0 ? { known: resumedFrom(held, watched.read) } : { lines: [], answer: passedByItself(held) };
+    case "failed": return { known: overrun.final === true ? resumedFrom(held, watched.read) : overrun.hold };
     case "rerun": return rerunOnce(watched, held);
     case "round": return { lines: overrunRound(watched.url, overrun, await logsOf(watched.ctx, held)), answer: roundOn(held) };
     default: return { lines: [], answer: held };
   }
 }
 
-/** Asks the code host to stop the runs of `found` on the pull request `watched`. The record is written first, so a board that restarts in between knows it was stopping them. */
+/** Asks the code host to stop the runs of `found` on the pull request `watched`. The record is written first, so a board that restarts in between knows it was stopping them. A check that has ended meanwhile is not asked for. */
 async function cancel(watched: WatchedPull, found: OverrunHead): Promise<OverrunAnswer> {
-  const { ctx, entry, url } = watched;
-  update(ctx, (queue) => keepCheckHeads(queue, entry.ticket.key, { [url]: found }));
+  const { ctx, read } = watched;
+  record(watched, found);
+  const addresses = addressesOf(found).filter((address) => (read.running ?? []).some(({ detailsUrl }) => detailsUrl === address));
+  const why = await refusalOf(async () => ctx.codeHost.cancelRuns === undefined ? "the code host cannot stop a run" : ctx.codeHost.cancelRuns(addresses));
+  const next = afterCancel(found, why, ctx.now());
+  record(watched, next);
+  return noted(watched, found, next);
+}
+
+/** The record `found` once the code host answered the cancel at `now`: `why` it refused, or null when it took it. PURE. */
+function afterCancel(found: OverrunHead, why: string | null, now: number): OverrunHead {
   const { overrun } = found.rerun;
-  const why = await refusalOf(async () => ctx.codeHost.cancelRuns === undefined ? "the code host cannot stop a run" : ctx.codeHost.cancelRuns(addressesOf(found)));
-  if (why === null) return noted(watched, found, withOverrun(found, { stoppedAt: ctx.now() }, stoppedNote(found.head, overrun)));
+  if (why === null) return withOverrun(found, { stoppedAt: now }, stoppedNote(found.head, overrun));
   const refused = (overrun.refused ?? 0) + 1;
   const note = refused >= MAX_REFUSALS ? unstoppableNote(found.head, overrun, why) : refusedNote(found.head, overrun, why);
-  return noted(watched, found, withOverrun(found, { refused }, note));
+  return withOverrun(found, { refused }, note);
+}
+
+/** Writes the record `head` of the pull request `watched` now, and not at the end of the pass: the run may be handed a round, or the board stop, before then. */
+function record(watched: WatchedPull, head: OverrunHead): void {
+  const { ctx, entry, url } = watched;
+  update(ctx, (queue) => keepCheckHeads(queue, entry.ticket.key, { [url]: head }));
 }
 
 /** Reruns the failed and cancelled jobs of the runs of `held` on the pull request `watched`, once, or asks the worker when the code host refuses. */
 async function rerunOnce(watched: WatchedPull, held: OverrunHead): Promise<OverrunAnswer> {
-  const { ctx, url } = watched;
+  const { ctx, url, read } = watched;
   const { overrun } = held.rerun;
-  const why = await refusalOf(() => ctx.codeHost.rerunFailedChecks(addressesOf(held)));
+  const why = await refusalOf(() => ctx.codeHost.rerunFailedChecks(unpassedAddresses(overrun, read)));
   const reran = withOverrun(held, { stage: "reran" }, reranNote(held.head, overrun.checks));
   if (why === null) return noted(watched, held, { ...reran, rerun: { ...reran.rerun, at: ctx.now() } });
   return { lines: refusedRerunRound(url, overrun.checks, why), answer: roundOn(reran) };

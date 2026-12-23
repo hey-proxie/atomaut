@@ -37,7 +37,7 @@ test("the newest review, conversation comment or inline comment by anyone but th
   }));
   const read = await readPullFeedback(URL, "worker-bot", run);
   assert.deepEqual(read, { state: "open", feedbackAt: ms(20), authors: ["carol", "bob", "a11ign-reviewer"], failing: [], failures: [], failedAt: null, conflicting: false, behind: false, mergeable: true, head: null, approvedAtHead: false, base: "main", files: [], filesComplete: true,
-    verdictAtHead: null, pendingRequired: [], body: "", blocked: false, cancelledRequired: [], running: [] },
+    verdictAtHead: null, pendingRequired: [], body: "", blocked: false, cancelledRequired: [], running: [], cancelled: [] },
     "an approval and the workers' own comments are not feedback");
   assert.deepEqual(run.reads.pulls, [["netboxlabs/nbl-ui-netbox", 806]], "the pull request is read once, from the snapshot of its repository");
 });
@@ -323,22 +323,28 @@ test("A11-344: the head's file is asked only for a private repository without th
 const jobUrl = (run: number, job: number) => `https://github.com/netboxlabs/nbl-ui-netbox/actions/runs/${run}/job/${job}`;
 const inProgress = (name: string, run: number, job: number) => ({ __typename: "CheckRun", name, status: "IN_PROGRESS", conclusion: null, startedAt: at(1), detailsUrl: jobUrl(run, job) });
 const REQUIRES_GATE = { branchProtectionRule: { requiredStatusChecks: [{ context: "gate" }] } };
-/** The names of what is running on a head with `checks`, whose base requires `gate`. */
-const runningOn = async (checks: unknown[], baseRef: unknown = REQUIRES_GATE) => (await readPullFeedback(URL, "me", answering({ ...pullWith({ checks }), baseRef }).run))?.running;
+/** The pull request with `checks` on its head, whose base has the rules `baseRef`. */
+const requiring = (checks: unknown[], baseRef: unknown = REQUIRES_GATE) => ({ ...pullWith({ checks }), baseRef });
 
 test("HEY-278: on a first attempt the required gate has no check run yet, so every check in progress is listed, with its start and its job, and a queued one is not", async () => {
   const queued = { ...inProgress("suite", 5, 3), status: "QUEUED" };
-  assert.deepEqual(await runningOn([inProgress("ui", 5, 2), queued, { __typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: jobUrl(5, 4) }]),
+  assert.deepEqual((await readPullFeedback(URL, "me", answering(requiring([inProgress("ui", 5, 2), queued, { __typename: "CheckRun", name: "lint", status: "COMPLETED", conclusion: "SUCCESS", detailsUrl: jobUrl(5, 4) }])).run))?.running,
     [{ name: "ui", startedAt: ms(1), detailsUrl: jobUrl(5, 2) }]);
 });
 
 test("HEY-278: on a rerun the cancelled gate of the attempt before brings in the jobs of its run, and no other workflow's", async () => {
   const gate = { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "CANCELLED", isRequired: true, detailsUrl: jobUrl(5, 9) };
-  assert.deepEqual((await runningOn([gate, inProgress("ui", 5, 12), inProgress("preview", 6, 1)]))?.map(({ name }) => name), ["ui"]);
+  assert.deepEqual((await readPullFeedback(URL, "me", answering(requiring([gate, inProgress("ui", 5, 12), inProgress("preview", 6, 1)])).run))?.running?.map(({ name }) => name), ["ui"]);
 });
 
 test("HEY-278: a required check that has not come to the head makes every check in progress count, though another required one is there", async () => {
   const baseRef = { branchProtectionRule: { requiredStatusChecks: [{ context: "gate" }, { context: "title" }] } };
   const title = { __typename: "CheckRun", name: "title", status: "COMPLETED", conclusion: "SUCCESS", isRequired: true, detailsUrl: jobUrl(6, 1) };
-  assert.deepEqual((await runningOn([title, inProgress("ui", 5, 2)], baseRef))?.map(({ name }) => name), ["ui"]);
+  assert.deepEqual((await readPullFeedback(URL, "me", answering(requiring([title, inProgress("ui", 5, 2)], baseRef)).run))?.running?.map(({ name }) => name), ["ui"]);
+});
+
+test("HEY-278: a check whose newest run was cancelled is named, required or not, and one a newer run replaced is not", async () => {
+  const run = (name: string, conclusion: string | null, minute: number) => ({ __typename: "CheckRun", name, conclusion, completedAt: at(minute), isRequired: false });
+  const read = await readPullFeedback(URL, "me", answering(pullWith({ checks: [run("bench", "CANCELLED", 10), run("ui", "CANCELLED", 10), run("ui", "SUCCESS", 20), run("lint", "FAILURE", 5)] })).run);
+  assert.deepEqual(read?.cancelled, ["bench"]);
 });

@@ -294,6 +294,7 @@ function feedbackOf(pr: Record<string, any>, self: string, alsoIgnore: readonly 
     verdictAtHead: verdictAtHeadOf(pr, head, self),
     pendingRequired: pendingRequired(contexts, policy, flowRequires),
     running: runningChecks(contexts, new Set([...requiredNamesOf(pr.baseRef), ...flowRequires])),
+    cancelled: newestRuns(contexts, policy).filter(({ conclusion }) => conclusion === "CANCELLED").map(({ name }) => name ?? ""),
     body: typeof pr.body === "string" ? pr.body : "",
     ...queueFeedback(pr),
   };
@@ -383,14 +384,9 @@ function requiredNames(contexts: readonly Check[], flowRequires: readonly string
  * under way replaces the failure it re-runs. A required check that has no run on the head yet is not in the rollup and is not named.
  */
 function pendingRequired(contexts: readonly Check[], policy: CodeHostPolicy, flowRequires: readonly string[]): string[] {
-  const newest = new Map<string, Check>();
-  for (const run of asCheckRuns(contexts)) {
-    const seen = newest.get(run.name ?? "");
-    if (seen === undefined || policy.isAtLeastAsNew(run, seen)) newest.set(run.name ?? "", run);
-  }
   const required = requiredNames(contexts, flowRequires);
   const unpassed = (run: Check): boolean => (run.state !== undefined ? UNCONCLUDED_STATUSES.has(run.state) : run.conclusion === null || run.conclusion === undefined || NOT_PASSED_CONCLUSIONS.has(run.conclusion));
-  return [...newest.values()].filter((run) => (required === null || required.has(run.name ?? "")) && unpassed(run)).map(({ name }) => name ?? "");
+  return newestRuns(contexts, policy).filter((run) => (required === null || required.has(run.name ?? "")) && unpassed(run)).map(({ name }) => name ?? "");
 }
 
 /**
@@ -413,4 +409,14 @@ export function runningChecks(contexts: readonly Check[], required: ReadonlySet<
 function runOf(check: Check): string | null {
   const job = jobOfDetails(check.detailsUrl ?? "");
   return job === null ? null : `${job.repo}#${job.runId}`;
+}
+
+/** The newest run of each check of `contexts`, a commit status read as a run, as `policy` says which of two is newer. PURE. */
+function newestRuns(contexts: readonly Check[], policy: CodeHostPolicy): Check[] {
+  const newest = new Map<string, Check>();
+  for (const run of asCheckRuns(contexts)) {
+    const seen = newest.get(run.name ?? "");
+    if (seen === undefined || policy.isAtLeastAsNew(run, seen)) newest.set(run.name ?? "", run);
+  }
+  return [...newest.values()];
 }

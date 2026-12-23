@@ -72,6 +72,10 @@ const quotedLog = (name: string, lines: readonly string[]): string[] =>
 export const refusedRerunRound = (url: string, checks: readonly OverlongCheck[], why: string): string[] =>
   [`${namesOf(checks)} ran ${ranOf(checks)}, ${usualOf(checks)} min, on the head commit of ${url}. The board stopped it, and could not rerun it (${why}). Find what does not end, and push a fix. ${NO_RERUN_ADVICE}`];
 
+/** The lines of the round that asks the worker of the pull request at `url` when the rerun of the stopped `checks` was cancelled, as a job is by its own time limit. */
+export const cancelledRerunRound = (url: string, checks: readonly OverlongCheck[]): string[] =>
+  [`${namesOf(checks)} ran ${ranOf(checks)}, ${usualOf(checks)} min, on the head commit of ${url}. The board stopped it and ran it again, and that run was cancelled before it ended, as a job is at its own time limit. Find what does not end, and push a fix. ${NO_RERUN_ADVICE}`];
+
 /** The last lines of a stopped job's `log` that are the job's own: up to its cancellation, without the runner's clean-up, the colour codes and the timestamps. */
 export function logEnd(log: string): string[] {
   const lines = withoutColour(log).split("\n").map((line) => line.replace(LOG_TIMESTAMP, "").trimEnd());

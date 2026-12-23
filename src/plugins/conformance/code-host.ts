@@ -129,8 +129,11 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
       expect(feedback.reviewDecision === undefined || [null, "approved", "changes-requested", "review-required"].includes(feedback.reviewDecision), "feedback.reviewDecision, when the host says it, must be approved, changes-requested, review-required or null (contract 1.13)");
       expect(feedback.verdictAtHead === undefined || [null, "approved", "changes-requested"].includes(feedback.verdictAtHead), "feedback.verdictAtHead, when the host says it, must be approved, changes-requested or null (contract 1.13)");
       expect(feedback.pendingRequired === undefined || (Array.isArray(feedback.pendingRequired) && feedback.pendingRequired.every(isString)), "feedback.pendingRequired, when the host says it, must be a list of check names (contract 1.13)");
-      expect(feedback.running === undefined || (Array.isArray(feedback.running) && feedback.running.every(({ name, startedAt, detailsUrl }) => isString(name) && Number.isFinite(startedAt) && (detailsUrl === null || isString(detailsUrl)))), "feedback.running, when the host says it, must be a list of { name, startedAt, detailsUrl } (contract 4.17)");
       expect(feedback.body === undefined || isString(feedback.body), "feedback.body, when the host says it, must be text (contract 1.13)");
+    };
+    const checksShape = () => {
+      expect(feedback.running === undefined || (Array.isArray(feedback.running) && feedback.running.every(({ name, startedAt, detailsUrl }) => isString(name) && Number.isFinite(startedAt) && (detailsUrl === null || isString(detailsUrl)))), "feedback.running, when the host says it, must be a list of { name, startedAt, detailsUrl } (contract 4.17)");
+      expect(feedback.cancelled === undefined || (Array.isArray(feedback.cancelled) && feedback.cancelled.every(isString)), "feedback.cancelled, when the host says it, must be a list of check names (contract 4.17)");
     };
     const queueShape = () => {
       expect(feedback.queue === undefined || (isObject(feedback.queue) && typeof feedback.queue.queued === "boolean" && Array.isArray(feedback.queue.removals)
@@ -138,6 +141,7 @@ const ALWAYS: Readonly<Record<string, (subject: Subject) => unknown>> = {
       "feedback.queue, when the host says it, must be { queued, removals: [{ at, reason, actor, groupCommit }] } (contract 1.21)");
     };
     shape();
+    checksShape();
     queueShape();
     const isCommentReview = (named: unknown): boolean => named === undefined || named === null || (isObject(named) && isString(named.author) && Number.isFinite(named.at) && isString(named.url));
     expect(isCommentReview(feedback.commentReviewAtHead), "feedback.commentReviewAtHead, when the host says it, must be { author, at, url } or null (contract 4.2)");

@@ -25,10 +25,18 @@ test("HEY-278: an overrun is final at a head that had its rerun, whatever that w
   assert.deepEqual([isFinal(), isFinal({ head: "old", step: "rerun" }), isFinal(carryOverrun({ head: HEAD, step: "not-ours" }, found(), 0)!)], [false, false, true]);
 });
 
-test("HEY-278: a green head just after the cancel is read again before it is believed", () => {
+test("HEY-278: a green head is believed only when the stopped check itself was not cancelled", () => {
   const { overrun } = found().rerun;
   const read = { failing: [], failures: [], pendingRequired: [], running: [] };
-  assert.deepEqual([1, 2].map((minutes) => stopStep({ ...overrun, stoppedAt: 0 }, { read, now: minutes * MINUTE, busy: false })), ["wait", "passed"]);
+  assert.deepEqual([[], ["ui"]].map((cancelled) => stopStep({ ...overrun, stoppedAt: 0 }, { read: { ...read, cancelled }, now: MINUTE, busy: false })), ["passed", "rerun"]);
+});
+
+test("HEY-278: a hold that comes after a rerun of the head keeps that it was made, and is the same record at every watch", () => {
+  const hold: CheckHead = { head: HEAD, step: "not-ours", note: "lint is red on main" };
+  const carried = carryOverrun(hold, { head: HEAD, step: "rerun", note: "Reran ui: a runner was lost" }, 5)!;
+  assert.equal(overrunAt(found(carried), HEAD)?.final, true);
+  assert.deepEqual(carryOverrun(hold, carried, 9), carried);
+  assert.equal(carryOverrun(hold, { head: "old", step: "rerun" }, 5), hold);
 });
 
 test("HEY-278: the note names each check that ran too long, with its own figures", () => {

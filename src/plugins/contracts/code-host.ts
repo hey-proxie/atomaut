@@ -7,7 +7,6 @@
 // imports nothing else of core: `ReviewState` is declared here, and `ticket-mode/reviewer-port.ts` re-exports it.
 // An operation joins this contract only when a sibling ticket moves a call that needs it (A11-160 moves the gate's).
 // ROW MODE'S GITHUB OPERATIONS are an optional `rows` group of this contract, not a second plugin (`docs/adr/0002-row-mode-github-is-an-optional-part-of-the-code-host-contract.md`); the group is declared in `code-host-rows.ts`.
-// 4.17 (HEY-278): `PullFeedback.running`, `readUsualDurations` and `cancelRuns`, all OPTIONAL: the watched checks in progress, how long a check usually takes, and the stop of a run that is still going, by which the board stops a check that runs far too long and reruns it once (`ticket-mode/overrun/`). A plugin of 4.16 has none of them, and the board then leaves every running check alone, as before.
 // 4.7 (A11-534): `recentWorkflowRuns`, OPTIONAL: the newest workflow runs of a repository, each with its workflow's path and name, its event and its conclusion (`WorkflowRunBrief`), which the board reads to report a workflow whose trigger never starts: its newest runs on one event all ended `startup_failure`, a run with no job that turns no check red (`ticket-mode/workflow-startups/`). A plugin of 4.6 is read as one that cannot be asked, and the board then reports none. 4.15 (HEY-305): `PullRecord.holdEvents`, OPTIONAL: the events of a pull request's timeline that a person's hold is read from (a draft, a ready, a queueing, a removal, a push, a review, each with its actor), which the board reads to leave a pull request a person holds and to say so. A plugin of 4.14 gives none, and the board then keeps what it last knew. `holdFromQueue(url, true)` also turns auto-merge off and takes the pull request out of the merge queue, answering true only when all of it is so. 4.16 (HEY-303): `readWorkflowStanding`, OPTIONAL: how one workflow stands on a repository's default branch (`WorkflowStanding`), which the board reads to list a failed release. A plugin of 4.15 is asked nothing, and the board then lists none.
 // 4.6 (A11-506): `PullRecord.labels`, OPTIONAL: the names of the pull request's labels in what `readPullRecord` answers, which `atomaut mcp`'s `arm` reads to refuse a pull request with a `hold:` label; absent when the host listed them in part. A plugin of 4.5 reports none, and `arm` then refuses, saying a hold cannot be ruled out: an absent list is never "no hold".
 // 4.5 (A11-505): `readRepoPath`, OPTIONAL: one path of a repository read at a ref, or at the default branch when none is named (`code-host-repo-path.ts`): a file's text, a directory's listing, or a file named but not answered (binary, or over 10 MiB), which `atomaut mcp`'s `repo_file` answers a person with. `missing` is the host's 404; null is "could not ask". A plugin of 4.4 is read as one that cannot be asked, and `repo_file` then refuses by name.
@@ -204,6 +203,8 @@ export type PullFeedback = Readonly<{
    * check has no run on the head yet, or none is required. A queued check has not started and is not listed. Empty when none runs; absent when the host does not say.
    */
   running?: readonly RunningCheck[];
+  /** The checks on the head commit whose newest run was cancelled, by name, required or not (contract 4.17). Empty when none; absent when the host does not say. */
+  cancelled?: readonly string[];
   /** The pull request's body (contract 1.13), where a `Blocked-by:` line names the ticket that owns what it is waiting on. Absent when the host does not say. */
   body?: string;
   /** What the merge queue did to it since its head last moved (contract 1.21). Absent when the host does not say, which is not the same as no removals. */
@@ -609,7 +610,7 @@ export interface CodeHost extends CodeHostPort {
    */
   readUsualDurations?(detailsUrl: string): Promise<readonly number[] | null>;
   /**
-   * Cancels the runs the addresses name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused (its own first line), or null once it took them: the runs may still be going for a while after. An address that names no
+   * Cancels the runs the addresses name (`FailingCheck.detailsUrl`), each run once however many of its jobs are named, and answers why the host refused one (its own first line, after it tried them all), or null once it took them all: the runs may still be going for a while after. An address that names no
    * run is left out (contract 4.17). A host without it is read as one that cannot, and the board then stops nothing.
    */
   cancelRuns?(detailsUrls: readonly string[]): Promise<string | null>;
