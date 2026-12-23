@@ -57,33 +57,60 @@ type Tick = { gate: string; wakeExit?: number; ghFails?: Fails; recordIsADirecto
 function runTick({ gate, wakeExit = 0, ghFails = false as Fails, recordIsADirectory = false, tickSource = (original) => original }: Tick) {
   const dir = mkdtempSync(join(tmpdir(), "tick-heartbeat-"));
   try {
-    const src = join(dir, "src");
-    const bin = join(dir, "bin");
-    mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}');
-    mkdirSync(bin);
-    const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-    for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-    writeFileSync(join(src, "work-tick.ts"), tickSource(readFileSync(join(SRC, "work-tick.ts"), "utf8")));
-    writeFileSync(join(src, "work-gate.ts"), gate);
-    writeFileSync(join(src, "wake.ts"),
-      `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
-      + `import { fileURLToPath } from "node:url";\n`
-      + `if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(${wakeExit});\n`);
-    const ledger = join(dir, "ledger.jsonl");
-    const record = completionPath(ledger);
-    if (recordIsADirectory) mkdirSync(record);
-    const log = join(dir, "gh.log");
-    writeFileSync(join(bin, "gh"), ghStub(log, record, ghFails));
-    chmodSync(join(bin, "gh"), 0o755);
-    const ran = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(src, "work-tick.ts"), `--ledger=${ledger}`], {
-      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: bin, GH_CONFIG_DIR: "" },
-    });
-    const calls: Call[] = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
-    return { ran, calls, record: !recordIsADirectory && existsSync(record) ? readCompletion(record) : null };
+    return runTickInDir(dir, { gate, wakeExit, ghFails, recordIsADirectory, tickSource });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runTickInDir(dir: string, tick: Required<Tick>) {
+  const paths = setUpTick(dir, tick);
+  const ran = spawnTick(paths);
+  const calls = readCalls(paths.log);
+  return { ran, calls, record: !tick.recordIsADirectory && existsSync(paths.record) ? readCompletion(paths.record) : null };
+}
+
+type TickPaths = { dir: string; src: string; bin: string; ledger: string; record: string; log: string };
+
+function setUpTick(dir: string, tick: Required<Tick>): TickPaths {
+  const src = join(dir, "src");
+  const bin = join(dir, "bin");
+  writeTickSource(src, bin, tick);
+  const ledger = join(dir, "ledger.jsonl");
+  const record = completionPath(ledger);
+  if (tick.recordIsADirectory) mkdirSync(record);
+  const log = join(dir, "gh.log");
+  writeFileSync(join(bin, "gh"), ghStub(log, record, tick.ghFails));
+  chmodSync(join(bin, "gh"), 0o755);
+  return { dir, src, bin, ledger, record, log };
+}
+
+function writeTickSource(src: string, bin: string, tick: Required<Tick>) {
+  mkdirSync(src);
+  writeFileSync(join(src, "package.json"), '{"type":"module"}');
+  mkdirSync(bin);
+  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
+  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
+  writeFileSync(join(src, "work-tick.ts"), tick.tickSource(readFileSync(join(SRC, "work-tick.ts"), "utf8")));
+  writeFileSync(join(src, "work-gate.ts"), tick.gate);
+  writeWakeStub(src, tick.wakeExit);
+}
+
+function writeWakeStub(src: string, wakeExit: number) {
+  writeFileSync(join(src, "wake.ts"),
+    `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
+    + `import { fileURLToPath } from "node:url";\n`
+    + `if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(${wakeExit});\n`);
+}
+
+function spawnTick(paths: TickPaths) {
+  return spawnSync(process.execPath, [`--import=${PRELOAD}`, join(paths.src, "work-tick.ts"), `--ledger=${paths.ledger}`], {
+    encoding: "utf8", cwd: paths.dir, env: { ...process.env, PATH: paths.bin, GH_CONFIG_DIR: "" },
+  });
+}
+
+function readCalls(log: string): Call[] {
+  return existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line)) : [];
 }
 
 /**
@@ -193,14 +220,7 @@ test("#3880: the unit-level `writeHeartbeat` never throws, whatever the code hos
   host.rowsWorld.failures.set("writeHeartbeatVariable", Object.assign(new Error("boom"), { stderr: "gh: nope" }));
   host.rowsWorld.failures.set("editComment", Object.assign(new Error("boom"), { stderr: "gh: nope" }));
   substituteCodeHost(host);
-  const written: string[] = [];
-  const realWrite = process.stderr.write;
-  process.stderr.write = ((text: string) => { written.push(text); return true; }) as typeof process.stderr.write;
-  try {
-    assert.doesNotThrow(() => writeHeartbeat(1, () => TRACKERS.map((repo) => ({ repo }))));
-  } finally {
-    process.stderr.write = realWrite;
-  }
+  const written = captureStderr(() => assert.doesNotThrow(() => writeHeartbeat(1, () => TRACKERS.map((repo) => ({ repo })))));
   assert.equal(written.length, WRITES, "one line per object, the comment is attempted though the variable failed, and a refusal on one tracker stops no other write");
   assert.match(written[0], new RegExp(`HEARTBEAT NOT WRITTEN to ${TRACKER} variable ${HEARTBEAT_ACTIONS_NAME}: gh: nope`));
   assert.match(written[1], new RegExp(`HEARTBEAT COMMENT NOT WRITTEN to ${TRACKER} comment ${HEARTBEAT_COMMENT_ID}: gh: nope`));
@@ -220,16 +240,29 @@ function withRefusingGh(body: () => void): void {
   withEnv({ ATOMAUT_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
 }
 
-test("#3880: a code host the tick cannot reach is a line on stderr like any refused write, never a throw (the heartbeat is the last thing a completed tick does)", () => {
-  substituteCodeHost(null);
+function captureStderr(body: () => void): string[] {
   const written: string[] = [];
+  runThenRestore(body, redirectStderr(written));
+  return written;
+}
+
+function redirectStderr(written: string[]): () => void {
   const realWrite = process.stderr.write;
   process.stderr.write = ((text: string) => { written.push(text); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = realWrite; };
+}
+
+function runThenRestore(body: () => void, restore: () => void) {
   try {
-    withRefusingGh(() => assert.doesNotThrow(() => writeHeartbeat(1, () => [{ repo: TRACKER }])));
+    body();
   } finally {
-    process.stderr.write = realWrite;
+    restore();
   }
+}
+
+test("#3880: a code host the tick cannot reach is a line on stderr like any refused write, never a throw (the heartbeat is the last thing a completed tick does)", () => {
+  substituteCodeHost(null);
+  const written = captureStderr(() => withRefusingGh(() => assert.doesNotThrow(() => writeHeartbeat(1, () => [{ repo: TRACKER }]))));
   assert.equal(written.length, 2, "the variable and the comment each say they were not written");
   assert.match(written[0], /HEARTBEAT NOT WRITTEN to /);
 });

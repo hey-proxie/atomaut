@@ -23,17 +23,25 @@ const noSettle = () => {};
 /** A transcript root that holds nothing. A per-row instance's order reads the instance's own transcripts to decide `/compact` (#2688), and the default root
  * is the host's real `~/.claude/projects` (3.5 GB on this one): seconds of reading per delivery, and a verdict that depends on who has been working on the host. */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
-  settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
-const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, agents, roster, deps) =>
-  settlingDeliverHandoffs(handoffs, agents, roster, { ...deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+type DeliverCall = {
+  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1];
+  roster: Parameters<typeof settlingDeliver>[2]; deps: Parameters<typeof settlingDeliver>[3];
+};
+type DeliverHandoffsCall = {
+  handoffs: Parameters<typeof settlingDeliverHandoffs>[0]; agents: Parameters<typeof settlingDeliverHandoffs>[1];
+  roster: Parameters<typeof settlingDeliverHandoffs>[2]; deps: Parameters<typeof settlingDeliverHandoffs>[3];
+};
+const deliver = (call: DeliverCall) =>
+  settlingDeliver(call.orders, call.agents, call.roster, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+const deliverHandoffs = (call: DeliverHandoffsCall) =>
+  settlingDeliverHandoffs(call.handoffs, call.agents, call.roster, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 
 
 const HOUR = 3_600_000;
 const SESSION = "5f0c8e3a-1b2d-4c6e-9a7f-0123456789ab";
 const OTHER = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d";
 
-const say = (role: "assistant" | "user", text: string, at: number, extra: object = {}) => JSON.stringify(
+const say = ({ role, text, at, extra = {} }: { role: "assistant" | "user"; text: string; at: number; extra?: object }) => JSON.stringify(
   { type: role, timestamp: new Date(at).toISOString(), message: { role, content: role === "user" ? text : [{ type: "text", text }] }, ...extra });
 
 /**
@@ -101,7 +109,7 @@ function scratch<T>(body: (dir: string) => T): T {
 }
 
 test("a session whose LAST word is the limit message is limited, until the reset", () => {
-  const lines = [say("user", "do the row", WRITTEN - 1000), say("assistant", SHORT, WRITTEN)];
+  const lines = [say({ role: "user", text: "do the row", at: WRITTEN - 1000 }), say({ role: "assistant", text: SHORT, at: WRITTEN })];
   const during = allowance(lines, WRITTEN + 3 * HOUR);
   assert.deepEqual(during, { state: "limited", until: RESETS, text: SHORT }, "POSITIVE CONTROL for every `clear` below");
   assert.equal(allowance(lines, RESETS).state, "clear", "AT the reset it is no longer limited: the message on screen is stale");
@@ -109,40 +117,40 @@ test("a session whose LAST word is the limit message is limited, until the reset
 });
 
 test("anything said AFTER the message means the session answered, with no clock needed", () => {
-  const limited = [say("assistant", SHORT, WRITTEN)];
-  assert.equal(allowance([...limited, say("assistant", "Row #2253 claimed.", WRITTEN + 1000)], WRITTEN + 2000).state, "clear");
-  assert.equal(allowance([...limited, say("user", "hello?", WRITTEN + 1000)], WRITTEN + 2000).state, "clear",
+  const limited = [say({ role: "assistant", text: SHORT, at: WRITTEN })];
+  assert.equal(allowance([...limited, say({ role: "assistant", text: "Row #2253 claimed.", at: WRITTEN + 1000 })], WRITTEN + 2000).state, "clear");
+  assert.equal(allowance([...limited, say({ role: "user", text: "hello?", at: WRITTEN + 1000 })], WRITTEN + 2000).state, "clear",
     "a prompt in flight is a working session, which the status check already refuses");
   assert.equal(allowance([...limited, JSON.stringify({ type: "file-history-snapshot" }),
-    say("assistant", "sub-agent chatter", WRITTEN + 5, { isSidechain: true })], WRITTEN + 2000).state, "limited",
+    say({ role: "assistant", text: "sub-agent chatter", at: WRITTEN + 5, extra: { isSidechain: true } })], WRITTEN + 2000).state, "limited",
     "bookkeeping and sub-agent lines are not the conversation");
 });
 
 test("a session QUOTING the sentence is not limited", () => {
-  const quoted = say("assistant", `The overnight line was "${SHORT}" and I have fixed it.`, WRITTEN);
+  const quoted = say({ role: "assistant", text: `The overnight line was "${SHORT}" and I have fixed it.`, at: WRITTEN });
   assert.equal(allowance([quoted], WRITTEN + HOUR).state, "clear");
-  const continued = say("assistant", `${SHORT} -- I will note that on the row and carry on.`, WRITTEN);
+  const continued = say({ role: "assistant", text: `${SHORT} -- I will note that on the row and carry on.`, at: WRITTEN });
   assert.equal(allowance([continued], WRITTEN + HOUR).state, "clear", "the sentence with MORE after it is a paragraph, not the message");
-  const led = say("assistant", `Note: ${SHORT}`, WRITTEN);
+  const led = say({ role: "assistant", text: `Note: ${SHORT}`, at: WRITTEN });
   assert.equal(allowance([led], WRITTEN + HOUR).state, "clear", "and with words BEFORE it");
-  assert.equal(allowance([say("assistant", SHORT, WRITTEN)], WRITTEN + HOUR).state, "limited", "POSITIVE CONTROL: the bare sentence is");
+  assert.equal(allowance([say({ role: "assistant", text: SHORT, at: WRITTEN })], WRITTEN + HOUR).state, "limited", "POSITIVE CONTROL: the bare sentence is");
 });
 
 test("the last entry is found in a transcript far longer than the tail that is read", () => {
-  const filler = Array.from({ length: 400 }, (_, i) => say("assistant", `${"x".repeat(400)} ${i}`, WRITTEN - 10_000 + i));
+  const filler = Array.from({ length: 400 }, (_, i) => say({ role: "assistant", text: `${"x".repeat(400)} ${i}`, at: WRITTEN - 10_000 + i }));
   assert.ok(filler.join("\n").length > 128 * 1024, "THE CONTROL: the file is bigger than the 64 KiB tail");
-  assert.equal(allowance([...filler, say("assistant", SHORT, WRITTEN)], WRITTEN + HOUR).state, "limited");
+  assert.equal(allowance([...filler, say({ role: "assistant", text: SHORT, at: WRITTEN })], WRITTEN + HOUR).state, "limited");
 });
 
 test("a matched message with a reset that cannot be read holds the session for an hour, not for ever", () => {
   const odd = "You've hit your weekly limit · resets 8am (Mars/Olympus)";
-  const lines = [say("assistant", odd, WRITTEN)];
+  const lines = [say({ role: "assistant", text: odd, at: WRITTEN })];
   assert.equal(allowance(lines, WRITTEN + LIMIT_UNREADABLE_HOLD_MS - 1).state, "limited");
   assert.equal(allowance(lines, WRITTEN + LIMIT_UNREADABLE_HOLD_MS).state, "clear");
 });
 
 test("CANNOT TELL is never CLEAR: herdr, the id and the JSON that fail are `unknown`, a codex seat and a quiet one are clear", () => {
-  const lines = [say("assistant", SHORT, WRITTEN)];
+  const lines = [say({ role: "assistant", text: SHORT, at: WRITTEN })];
   const now = WRITTEN + HOUR;
   assert.equal(allowance(lines, now, { get: new Error("herdr: no such agent") }).state, "unknown");
   assert.equal(allowance(lines, now, { get: "not json" }).state, "unknown");
@@ -162,23 +170,33 @@ const orderTo = (session: string, causeKey = CAUSE) => ({ session, causeKey, pro
  * Six ticks of the outage: the same cause offered, its counts re-read from the ledger each time. A standing seat is
  * `/clear`ed and then waits five real seconds for it to settle, so the deliveries that SUCCEED go to a per-row
  * instance (`worker-2500`), which is not cleared; the refused ones are refused before any of that.
- * @param dir the scratch directory that holds the ledger
- * @param home the home directory the transcripts are read from
- * @param now the clock, in epoch milliseconds
- * @param seat the session label the order is offered to
+ * @param call the fields of one outage
+ * @param call.dir the scratch directory that holds the ledger
+ * @param call.home the home directory the transcripts are read from
+ * @param call.now the clock, in epoch milliseconds
+ * @param call.seat the session label the order is offered to, "worker-capture" when none is given
  */
-function outage(dir: string, home: string, now: number, seat = "worker-capture") {
-  const ledger = join(dir, "wake-ledger");
+function outage(call: { dir: string; home: string; now: number; seat?: string }) {
+  const ledger = join(call.dir, "wake-ledger");
   const herdr = herdrRun({});
   const seen = { sent: [] as string[], refused: [] as string[], stuck: [] as string[] };
   for (let tick = 0; tick < MAX_DELIVERIES + 1; tick++) {
-    const unavailable = (label: string) => unavailableReason(label, { run: herdr.run, home, now });
-    const out = deliver([orderTo(seat, `${seat}/verdict-not-convinced/pr-2253/a308b8b6`)], [{ label: seat, status: "idle" }], [], {
-      run: herdr.run, unavailable, counts: deliveryCounts(ledger),
-      record: (key) => appendFileSync(ledger, `${now}\t${key}\n`) });
-    seen.sent.push(...out.sent); seen.refused.push(...out.refused); seen.stuck.push(...out.stuck);
+    addOutcome(seen, offerOnce({ seat: call.seat ?? "worker-capture", home: call.home, now: call.now, ledger, run: herdr.run }));
   }
   return { ...seen, herdr, ledger: existsSync(ledger) ? readFileSync(ledger, "utf8") : "" };
+}
+
+function offerOnce({ seat, home, now, ledger, run }: { seat: string; home: string; now: number; ledger: string; run: (args: string[]) => string }) {
+  const unavailable = (label: string) => unavailableReason(label, { run, home, now });
+  return deliver({ orders: [orderTo(seat, `${seat}/verdict-not-convinced/pr-2253/a308b8b6`)], agents: [{ label: seat, status: "idle" }], roster: [], deps: {
+    run, unavailable, counts: deliveryCounts(ledger),
+    record: (key) => appendFileSync(ledger, `${now}\t${key}\n`) } });
+}
+
+function addOutcome(seen: { sent: string[]; refused: string[]; stuck: string[] }, out: { sent: string[]; refused: string[]; stuck: string[] }) {
+  seen.sent.push(...out.sent);
+  seen.refused.push(...out.refused);
+  seen.stuck.push(...out.stuck);
 }
 
 /** A `run` that records every herdr call and answers `agent get` from `states`. */
@@ -208,34 +226,46 @@ function overThresholdHome(dir: string, label: string): string {
   return dir;
 }
 
-test("#3549 THE WRAPPERS DO NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS when the root is the default", () => scratch((dir) => {
+function withHome(home: string, body: () => void) {
   const realHome = process.env.HOME;
-  process.env.HOME = overThresholdHome(dir, "worker-2500");
+  process.env.HOME = home;
+  restoreHomeAfter(realHome, body);
+}
+
+function restoreHomeAfter(realHome: string | undefined, body: () => void) {
   try {
-    const sendTo = (send: typeof settlingDeliver, extra: object) => {
-      const herdr = herdrRun({});
-      send([orderTo("worker-2500")], [{ label: "worker-2500", status: "idle" }], [], { run: herdr.run, record: () => {}, ...extra });
-      return herdr.calls.some((call) => call.includes("/compact"));
-    };
-    assert.equal(sendTo(deliver, {}), false, "the wrapper's empty root: nothing to compact");
-    assert.equal(sendTo(settlingDeliver, { sleep: noSettle }), true,
-      "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
+    body();
   } finally {
     process.env.HOME = realHome;
   }
-}));
+}
+
+function assertWrappersReadNoHostTranscript() {
+  assert.equal(compactSentTo(deliver, {}), false, "the wrapper's empty root: nothing to compact");
+  assert.equal(compactSentTo((call) => settlingDeliver(call.orders, call.agents, call.roster, call.deps), { sleep: noSettle }), true,
+    "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
+}
+
+function compactSentTo(send: (call: DeliverCall) => unknown, deps: DeliverCall["deps"]) {
+  const herdr = herdrRun({});
+  send({ orders: [orderTo("worker-2500")], agents: [{ label: "worker-2500", status: "idle" }], roster: [], deps: { run: herdr.run, record: () => {}, ...deps } });
+  return herdr.calls.some((call) => call.includes("/compact"));
+}
+
+test("#3549 THE WRAPPERS DO NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS when the root is the default", () => scratch((dir) =>
+  withHome(overThresholdHome(dir, "worker-2500"), () => assertWrappersReadNoHostTranscript())));
 
 test("SIX DELIVERIES to a HEALTHY session reach the cap -- the control the outage run is read against", () => scratch((dir) => {
-  const home = homeWith(dir, [say("assistant", "Row claimed.", WRITTEN)]);
-  const ran = outage(dir, home, WRITTEN + HOUR, "worker-2500");
+  const home = homeWith(dir, [say({ role: "assistant", text: "Row claimed.", at: WRITTEN })]);
+  const ran = outage({ dir, home, now: WRITTEN + HOUR, seat: "worker-2500" });
   assert.equal(ran.sent.length, MAX_DELIVERIES, "six went");
   assert.equal(ran.ledger.trim().split("\n").length, MAX_DELIVERIES, "six were counted");
   assert.equal(ran.stuck.length, 1, "and the seventh tripped the breaker");
 }));
 
 test("SIX DELIVERIES to a LIMITED session write no ledger line, trip nothing and send nothing, and each says why", () => scratch((dir) => {
-  const home = homeWith(dir, [say("assistant", SHORT, WRITTEN)]);
-  const ran = outage(dir, home, WRITTEN + HOUR);
+  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
+  const ran = outage({ dir, home, now: WRITTEN + HOUR });
   assert.equal(ran.ledger, "", "zero ledger entries");
   assert.deepEqual(ran.stuck, [], "so the breaker cannot trip");
   assert.deepEqual(ran.sent, []);
@@ -246,24 +276,24 @@ test("SIX DELIVERIES to a LIMITED session write no ledger line, trip nothing and
 }));
 
 test("the limited session is offered work again once its allowance is back", () => scratch((dir) => {
-  const home = homeWith(dir, [say("assistant", SHORT, WRITTEN)]);
-  const ran = outage(dir, home, RESETS + 60_000, "worker-2500");
+  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
+  const ran = outage({ dir, home, now: RESETS + 60_000, seat: "worker-2500" });
   assert.equal(ran.sent.length, MAX_DELIVERIES, "a stale message does not hold the seat");
 }));
 
 test("a POOL order goes past a limited engineer to the next, and is refused only when all are", () => {
   const states = { "worker-4": agentGet("worker-4", { agent_session: { value: SESSION } }), "worker-6": agentGet("worker-6", { agent_session: { value: OTHER } }) };
   scratch((dir) => {
-    homeWith(dir, [say("assistant", SHORT, WRITTEN)], SESSION);
-    homeWith(dir, [say("assistant", "working", WRITTEN)], OTHER);
+    homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })], SESSION);
+    homeWith(dir, [say({ role: "assistant", text: "working", at: WRITTEN })], OTHER);
     const herdr = herdrRun(states);
     const unavailable = (label: string) => unavailableReason(label, { run: herdr.run, home: dir, now: WRITTEN + HOUR });
     const idle = [{ label: "worker-4", status: "idle" }, { label: "worker-6", status: "idle" }];
     const order = { session: "engineers", causeKey: "engineers/ready-row-unclaimed/2500", prompt: "claim #2500" };
     const ineligibleReason = poolEngineerReason(() => null, unavailable);
-    const out = deliver([order], idle, ["worker-4", "worker-6"], { run: herdr.run, ineligibleReason, unavailable, record: () => {} });
+    const out = deliver({ orders: [order], agents: idle, roster: ["worker-4", "worker-6"], deps: { run: herdr.run, ineligibleReason, unavailable, record: () => {} } });
     assert.match(out.sent[0], /^worker-6 <- engineers\/ready-row-unclaimed\/2500/, "the limited seat is skipped, the next takes it");
-    const none = deliver([order], idle.slice(0, 1), ["worker-4"], { run: herdr.run, ineligibleReason, unavailable, record: () => {} });
+    const none = deliver({ orders: [order], agents: idle.slice(0, 1), roster: ["worker-4"], deps: { run: herdr.run, ineligibleReason, unavailable, record: () => {} } });
     assert.deepEqual(none.sent, [], "POSITIVE CONTROL: with only the limited seat, nothing goes");
     assert.match(none.refused[0], /worker-4=out of usage allowance|"worker-4" is out of usage allowance/);
   });
@@ -272,13 +302,13 @@ test("a POOL order goes past a limited engineer to the next, and is refused only
 });
 
 test("an AUTHORED order to a limited session stays queued, and lands once the session answers", () => scratch((dir) => {
-  const home = homeWith(dir, [say("assistant", SHORT, WRITTEN)]);
+  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
   const herdr = herdrRun({});
   const handoff = { id: "handoff/worker-2500/ab12cd34", session: "worker-2500", prompt: "Please fix the Region line", queuedAt: WRITTEN, decision: false };
   const dropped: string[][] = [];
-  const attempt = (now: number) => deliverHandoffs([handoff], [{ label: "worker-2500", status: "idle" }], [], {
+  const attempt = (now: number) => deliverHandoffs({ handoffs: [handoff], agents: [{ label: "worker-2500", status: "idle" }], roster: [], deps: {
     run: herdr.run, queuePath: "queue", drop: (_p: string, ids: readonly string[]) => { dropped.push([...ids]); },
-    now, unavailable: (label: string) => unavailableReason(label, { run: herdr.run, home, now }) });
+    now, unavailable: (label: string) => unavailableReason(label, { run: herdr.run, home, now }) } });
   const held = attempt(WRITTEN + HOUR);
   assert.deepEqual(held.ids, [], "nothing was carried, so nothing is retired from the queue");
   assert.equal(held.refused.length, 1);
@@ -380,7 +410,7 @@ const AHEAD_LINE = `You've hit your weekly limit · resets ${AHEAD.toLocaleStrin
 const RECENT = Date.now() - 60_000;
 
 test("THE TICK wakes a healthy session and writes its ledger line -- the control for the two below", () => {
-  const ran = tick([say("assistant", "Row claimed.", RECENT)]);
+  const ran = tick([say({ role: "assistant", text: "Row claimed.", at: RECENT })]);
   assert.match(ran.stdout, /WOKE worker-capture <- worker-capture\/verdict-not-convinced\/pr-2253\/a308b8b6/);
   assert.equal(ran.ledger.trim().split("\n").length, 1, "one delivery recorded");
   assert.match(ran.prompts, /agent prompt worker-capture/);
@@ -388,7 +418,7 @@ test("THE TICK wakes a healthy session and writes its ledger line -- the control
 });
 
 test("THE TICK sends nothing to a limited session, records nothing, and says why in one line", () => {
-  const ran = tick([say("assistant", AHEAD_LINE, RECENT)]);
+  const ran = tick([say({ role: "assistant", text: AHEAD_LINE, at: RECENT })]);
   assert.equal(ran.ledger, "", "no ledger entry");
   assert.equal(ran.prompts, "", "no prompt, no /clear");
   assert.equal(ran.stdout, "", "nothing woken");
@@ -400,12 +430,12 @@ test("THE TICK sends nothing to a limited session, records nothing, and says why
 test("THE TICK does not escalate a cause that was offered six times when its session is out of allowance now", () => {
   const key = CAUSE;
   const seed: Array<[number, string]> = [85, 70, 55, 40, 30, 25].map((m) => [Date.now() - m * 60_000, key]);
-  const limited = tick([say("assistant", AHEAD_LINE, RECENT)], seed);
+  const limited = tick([say({ role: "assistant", text: AHEAD_LINE, at: RECENT })], seed);
   assert.match(limited.stderr, /STUCK worker-capture\/verdict-not-convinced\/pr-2253\/a308b8b6: delivered 6 times/, "THE CAP WAS REACHED");
   assert.match(limited.stderr, /NOT ESCALATED #2253 .* is out of usage allowance/);
   assert.doesNotMatch(limited.stderr, /ESCALATED #2253 ->|COULD NOT ESCALATE/, "and nothing tried to label the row");
 
-  const healthy = tick([say("assistant", "Row claimed.", RECENT)], seed);
+  const healthy = tick([say({ role: "assistant", text: "Row claimed.", at: RECENT })], seed);
   assert.match(healthy.stderr, /COULD NOT ESCALATE #2253/, "POSITIVE CONTROL: for a healthy session the tick does try (there is no gh on this PATH)");
   assert.doesNotMatch(healthy.stderr, /NOT ESCALATED/);
 });

@@ -21,6 +21,15 @@ import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const REPO = HOME_CHECKOUT;
 
+const withTempRoot = (prefix: string, run: (root: string) => void) => {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  try {
+    run(root);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+};
+
 /**
  * A workers/leads-style PARENT directory: `declaredGhAccount` appends `/gh` itself when routing by
  * `HERDR_WORKSPACE_ID` (matching `host.json`'s `gh.workers`/`gh.leads`, which name the PARENT, and the
@@ -80,8 +89,7 @@ const FAKE_HOST = (root: string) => ({
 });
 
 test("#1984: declaredGhAccount reads an explicit GH_CONFIG_DIR off its OWN hosts.yml, and it wins outright", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const dir = configDir(join(root, "explicit"), "a-declared-login");
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: dir, HERDR_WORKSPACE_ID: "w6" }, host: FAKE_HOST(root) });
     assert.equal(account.login, "a-declared-login");
@@ -90,38 +98,29 @@ test("#1984: declaredGhAccount reads an explicit GH_CONFIG_DIR off its OWN hosts
 
     assert.ok(!JSON.stringify(account).includes("FAKE_TOKEN_FOR_TEST_DO_NOT_USE"),
       "the credential beside `user:` in hosts.yml must never reach a diagnostic value");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: an empty GH_CONFIG_DIR is unset to the wrapper, and so it is here", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const leads = routedConfigParent(root, "leads", "a11ign-ai-leads");
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: "", HERDR_WORKSPACE_ID: "w6" },
       host: { ...FAKE_HOST(root), gh: { ...FAKE_HOST(root).gh, leads } } });
     assert.equal(account.login, "a11ign-ai-leads");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: GH_CONFIG_DIR naming a directory with no readable hosts.yml is UNKNOWN, not the human account", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: join(root, "nothing-here") }, host: FAKE_HOST(root) });
     assert.equal(account.login, null);
     assert.match(account.source, /UNKNOWN/);
     assert.match(account.source, /nothing-here/, "the directory it tried is named, so the reader can go look");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: a hosts.yml naming ANOTHER host before github.com never reports that host's login (reviewer-2692)", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const dir = join(root, "explicit");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "hosts.yml"), [
@@ -145,14 +144,11 @@ test("#1984: a hosts.yml naming ANOTHER host before github.com never reports tha
     assert.equal(account.login, "a11ign-ai-workers",
       "the OTHER host's block sits first in the file and must never win");
     assert.notEqual(account.login, "wrong-account");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: a hosts.yml with NO github.com block is UNKNOWN, even when another host names a login", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const dir = join(root, "explicit");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "hosts.yml"), [
@@ -164,14 +160,11 @@ test("#1984: a hosts.yml with NO github.com block is UNKNOWN, even when another 
     const account = declaredGhAccount({ env: { GH_CONFIG_DIR: dir } });
     assert.equal(account.login, null, "a login for a different host is not a login for github.com");
     assert.match(account.source, /UNKNOWN/);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: HERDR_WORKSPACE_ID on the leads list routes to the leads config, every other id to workers", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const leads = routedConfigParent(root, "leads-gh", "a11ign-ai-leads");
     const workers = routedConfigParent(root, "workers-gh", "a11ign-ai-workers");
     const host = { ...FAKE_HOST(root), gh: { ...FAKE_HOST(root).gh, leads, workers } };
@@ -184,14 +177,11 @@ test("#1984: HERDR_WORKSPACE_ID on the leads list routes to the leads config, ev
     assert.equal(offLeads.login, "a11ign-ai-workers",
       "chairman's ruling (#1950, #2333): every workspace NOT on the leads list gets the workers account -- "
       + "there is no allow-list to fall through past any more");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: a workspace routed to a config that is not installed is UNKNOWN -- the wrapper REFUSES, it never falls back to the human account", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const host = FAKE_HOST(root);
     const account = declaredGhAccount({ env: { HERDR_WORKSPACE_ID: "an-agent-workspace" }, host });
     assert.equal(account.login, null);
@@ -199,35 +189,27 @@ test("#1984: a workspace routed to a config that is not installed is UNKNOWN -- 
     assert.match(account.source, /REFUSES/i);
     assert.ok(!account.source.includes(".config/gh"),
       "this must never resolve to the human's own config dir -- that IS the fallback #1950 forbids");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#3665: with neither variable set, the wrapper REFUSES (#3642), so the account is UNKNOWN even when a human config exists", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     configDir(join(root, ".config/gh"), "a-human-login");
     const account = declaredGhAccount({ env: {}, host: FAKE_HOST(root) });
     assert.equal(account.login, null, "naming the human here would name an account for a call the wrapper will not make");
     assert.match(account.source, /UNKNOWN/);
     assert.match(account.source, /REFUSES/);
     assert.doesNotMatch(account.source, /declared as the human account|a-human-login/);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: with neither variable set and no human config either, declaredGhAccount is UNKNOWN, never a guess", () => {
-  const root = mkdtempSync(join(tmpdir(), "gh-identity-"));
-  try {
+  withTempRoot("gh-identity-", (root) => {
     const account = declaredGhAccount({ env: {}, host: FAKE_HOST(root) });
     assert.equal(account.login, null);
     assert.match(account.source, /UNKNOWN/);
     assert.match(account.source, /GH_TOKEN/, "names WHY this is the honest answer here, not silence");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#1984: an unreadable host declaration degrades to UNKNOWN rather than crashing the caller", () => {
@@ -237,8 +219,7 @@ test("#1984: an unreadable host declaration degrades to UNKNOWN rather than cras
       process.stdout.write(JSON.stringify(account));
     });
   `;
-  const dir = mkdtempSync(join(tmpdir(), "gh-identity-bad-host-"));
-  try {
+  withTempRoot("gh-identity-bad-host-", (dir) => {
     const hostFile = join(dir, "host.json");
     writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "a11ign", projects: [{ id: "a11ign", checkout: REPO }] }));
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
@@ -249,9 +230,7 @@ test("#1984: an unreadable host declaration degrades to UNKNOWN rather than cras
     assert.equal(account.login, null);
     assert.match(account.source, /UNKNOWN/);
     assert.match(account.source, /host declaration could not be read/);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  });
 });
 
 const SPAWN = 'import { execFileSync } from "node:child_process";\nexecFileSync("gh", ["api", "user"]);\n';
@@ -396,6 +375,24 @@ const WRAPPER_FILE = (() => {
 /** A status nothing else here returns, so it can only have come from the stub. */
 const STUB_STATUS = 7;
 
+
+const assertRouteNamesConfig = (run: ReturnType<typeof wrapperSandbox>["run"], { what, env, config }: { what: string; env: Record<string, string>; config: string }) => {
+  const result = run(env);
+  assert.equal(result.reached, true, `${what}: the stub ran`);
+  assert.equal(result.status, STUB_STATUS, `${what}: gh-real's own status is the wrapper's`);
+  assert.equal(result.stdout.trim(), `CONFIG=<${config}>`, what);
+  assert.doesNotMatch(result.stderr, /no workspace id and no GH_CONFIG_DIR/, what);
+};
+
+const withWrapperSandbox = (run: (sandbox: ReturnType<typeof wrapperSandbox>) => void) => {
+  const sandbox = wrapperSandbox();
+  try {
+    run(sandbox);
+  } finally {
+    rmSync(sandbox.root, { recursive: true, force: true });
+  }
+};
+
 /** The wrapper runs with an environment built from nothing, never from process.env, because the test runner may itself run in a workspace or under a config dir. */
 function wrapperSandbox() {
   const root = mkdtempSync(join(tmpdir(), "gh-refuse-"));
@@ -416,8 +413,7 @@ function wrapperSandbox() {
 }
 
 test("#3642: with no HERDR_WORKSPACE_ID and no GH_CONFIG_DIR the wrapper REFUSES, runs nothing, names both bot dirs and writes no ledger line", () => {
-  const { root, workersDir, leadsDir, run } = wrapperSandbox();
-  try {
+  withWrapperSandbox(({ workersDir, leadsDir, run }) => {
     const result = run({});
     assert.notEqual(result.status, 0, "a refusal is a non-zero exit");
     assert.notEqual(result.status, STUB_STATUS, "and it is the wrapper's own, not the stub's");
@@ -429,34 +425,26 @@ test("#3642: with no HERDR_WORKSPACE_ID and no GH_CONFIG_DIR the wrapper REFUSES
     assert.match(result.stderr, /export GH_CONFIG_DIR=/, "and says what to do about it");
     assert.equal(result.stderr.trimEnd().split("\n").length, 1, "ONE line: `git push` shows its credential helper's stderr and a caller reads it there");
     assert.equal(result.ledgerWritten, false, "a refusal that ran no call writes no ledger line");
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#3642: an EMPTY HERDR_WORKSPACE_ID and an EMPTY GH_CONFIG_DIR are unset to the wrapper, so they refuse too", () => {
-  const { root, run } = wrapperSandbox();
-  try {
+  withWrapperSandbox(({ run }) => {
     const result = run({ HERDR_WORKSPACE_ID: "", GH_CONFIG_DIR: "" });
     assert.notEqual(result.status, 0);
     assert.equal(result.reached, false);
     assert.match(result.stderr, /no workspace id and no GH_CONFIG_DIR/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
 
 test("#3642: the routes that name an account are UNCHANGED -- an explicit GH_CONFIG_DIR, a workspace id, a leads id (the refusal's positive control)", () => {
-  const { root, workersDir, leadsDir, run } = wrapperSandbox();
-  try {
+  withWrapperSandbox(({ workersDir, leadsDir, run }) => {
     const cases: [string, Record<string, string>, string][] = [
       ["an explicit GH_CONFIG_DIR, no workspace", { GH_CONFIG_DIR: "/somewhere/else" }, "/somewhere/else"],
       ["an explicit GH_CONFIG_DIR beats a workspace id", { GH_CONFIG_DIR: "/somewhere/else", HERDR_WORKSPACE_ID: "w9" }, "/somewhere/else"],
       ["an agent workspace", { HERDR_WORKSPACE_ID: "w9" }, `${workersDir}/gh`],
       ["a workspace on the leads list", { HERDR_WORKSPACE_ID: "w6" }, `${leadsDir}/gh`],
     ];
-    for (const [what, env, config] of cases) {
-      const result = run(env);
-      assert.equal(result.reached, true, `${what}: the stub ran`);
-      assert.equal(result.status, STUB_STATUS, `${what}: gh-real's own status is the wrapper's`);
-      assert.equal(result.stdout.trim(), `CONFIG=<${config}>`, what);
-      assert.doesNotMatch(result.stderr, /no workspace id and no GH_CONFIG_DIR/, what);
-    }
-  } finally { rmSync(root, { recursive: true, force: true }); }
+    for (const [what, env, config] of cases) assertRouteNamesConfig(run, { what, env, config });
+  });
 });

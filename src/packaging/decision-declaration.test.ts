@@ -51,16 +51,25 @@ function sendDeclined(path: string, stance: "decision" | "fyi") {
 
 /** Run `body` with stderr captured -- `queueOrLose` reports there by design. */
 function withStderr<T>(body: () => T): { value: T; err: string } {
-  const original = process.stderr.write.bind(process.stderr);
   let err = "";
-  (process.stderr as unknown as { write: (s: string) => boolean }).write = (s: string) => {
+  const original = redirectStderrWrite((s: string) => {
     err += s; return true;
-  };
+  });
   try {
     return { value: body(), err };
   } finally {
-    (process.stderr as unknown as { write: typeof original }).write = original;
+    restoreStderrWrite(original);
   }
+}
+
+function redirectStderrWrite(write: (s: string) => boolean): (s: string) => boolean {
+  const original: (s: string) => boolean = process.stderr.write.bind(process.stderr);
+  (process.stderr as unknown as { write: (s: string) => boolean }).write = write;
+  return original;
+}
+
+function restoreStderrWrite(original: (s: string) => boolean): void {
+  (process.stderr as unknown as { write: (s: string) => boolean }).write = original;
 }
 
 test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an FYI as false", () => {
@@ -168,7 +177,7 @@ test("END TO END: the real command records --decision on the queue and strips it
  * @param now the time the orders are aged against
  */
 function declared(count: number, decisions: readonly number[], now: number) {
-  return backlogOf("product-manager", count, now).map((handoff, index) => ({
+  return backlogOf({ session: "product-manager", count, now }).map((handoff, index) => ({
     ...handoff,
     prompt: `Completion report from worker-judge on row #${2000 + index}. Your call: 64 KiB, or nearer the ceiling?`,
     decision: decisions.includes(index + 1),
@@ -177,12 +186,15 @@ function declared(count: number, decisions: readonly number[], now: number) {
 
 /**
  * Builds `count` queued orders for one session, oldest first.
- * @param session the session every order is queued for
- * @param count how many orders to build
- * @param now the time the orders are aged against
- * @param gap minutes between consecutive orders
+ * @param options the orders to build
+ * @param options.session the session every order is queued for
+ * @param options.count how many orders to build
+ * @param options.now the time the orders are aged against
+ * @param options.gap minutes between consecutive orders
  */
-function backlogOf(session: string, count: number, now: number, gap = 10): {
+function backlogOf({ session, count, now, gap = 10 }: {
+  session: string; count: number; now: number; gap?: number;
+}): {
   id: string; session: string; prompt: string; queuedAt: number;
 }[] {
   return Array.from({ length: count }, (_, index) => ({
@@ -264,7 +276,7 @@ test("THE LIST IS CAPPED, so a batch of all-decisions cannot spend the wrapper r
 
 test("A BATCH OF ALL DECISIONS STILL RENDERS UNDER THE BUDGET, the tag and the header charged", () => {
   const now = 10 * 60 * 60 * 1000;
-  const many = backlogOf("product-manager", 3_000, now, 0).map((h) => ({ ...h, prompt: "x", decision: true }));
+  const many = backlogOf({ session: "product-manager", count: 3_000, now, gap: 0 }).map((h) => ({ ...h, prompt: "x", decision: true }));
   const [batch] = handoffBatches(many, { now });
   const argv = Buffer.byteLength(addressed(batch, "product-manager"), "utf8");
   assert.ok(batch.ids.length > 500, "the positive control: a large batch really was built");
@@ -285,7 +297,7 @@ test("THE BACKLOG COUNTS DECLARED DECISIONS PER TARGET, so the queue reads for w
   assert.equal(row.waiting, 12);
   assert.equal(row.decisions, 3, "a floor on what is owed: undeclared orders are FYI");
   assert.match(backlogReport([row]).join(""), /12 authored order\(s\) waiting[^\n]*, 3 declared as asking for a decision/);
-  const [none] = handoffBacklog(backlogOf("product-manager", 4, now), now);
+  const [none] = handoffBacklog(backlogOf({ session: "product-manager", count: 4, now }), now);
   assert.equal(none.decisions, 0);
   assert.doesNotMatch(backlogReport([none]).join(""), /declared as asking/);
 });

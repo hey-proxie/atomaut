@@ -117,18 +117,27 @@ function trimmed(sandbox: ReturnType<typeof host>, fixture: string[]) {
   return { status, fixtureText, keptFixture, dropped };
 }
 
+/**
+ * One `api graphql` call and one `pr list` call, each answered with status 0.
+ * @param sandbox the host the calls go through
+ * @param hour the UTC hour the calls are made in, as `YYYY-MM-DDTHH`
+ * @param minute the minute within the hour, 0 to 5
+ */
+function assertCallPairSucceeds(sandbox: ReturnType<typeof host>, hour: string, minute: number) {
+  const result = sandbox.call(`${hour}:0${minute}:00Z`, "api", "graphql", "-f", "query=query{viewer{login}}");
+  assert.equal(result.status, 0);
+  const r2 = sandbox.call(`${hour}:1${minute}:00Z`, "pr", "list");
+  assert.equal(r2.status, 0);
+}
+
 test("#4148: a rollup written as the trim drops lines keeps every hour: the ledger plus the rollup count every call made", () => {
   const sandbox = host();
   const hours = ["2026-10-08T13", "2026-10-08T14", "2026-10-08T15"];
   let written = 0;
   for (const hour of hours) {
     for (let minute = 0; minute < 6; minute += 1) {
-      const result = sandbox.call(`${hour}:0${minute}:00Z`, "api", "graphql", "-f", "query=query{viewer{login}}");
-      assert.equal(result.status, 0);
-      written += 1;
-      const r2 = sandbox.call(`${hour}:1${minute}:00Z`, "pr", "list");
-      assert.equal(r2.status, 0);
-      written += 1;
+      assertCallPairSucceeds(sandbox, hour, minute);
+      written += 2;
     }
   }
   const kept = parseLedger(readFileSync(sandbox.ledger, "utf8"));
@@ -150,19 +159,21 @@ test("#1482: the rollup a trim writes holds what `settle` makes of the dropped l
   const R1 = 1791925000;
   const R2 = 1791928600;
   const pool: Record<number, number> = { [R1]: 100, [R2]: 500 };
-  const counted = (time: string, used: number, reset: number, cost = "") =>
+  const counted = ({ time, used, reset, cost }: { time: string; used: number; reset: number; cost: string }) =>
     [time, WORKERS, "graphql", cost, "0", "api graphql", "-", "/usr/bin/node /x/src/work-gate.ts", "-", "-", String(used), String(reset)].join("\t");
   const fixture: string[] = [];
+  const appendPrList = (time: string) => {
+    pool[R1] += 1;
+    fixture.push(line(time, { resource: "graphql?", command: "pr list" }));
+  };
+  const appendCounted = (time: string, reset: number, cost: string) => {
+    pool[reset] += 2;
+    fixture.push(counted({ time, used: pool[reset], reset, cost }));
+  };
   for (let minute = 0; minute < 40; minute += 1) {
     const time = `2026-10-13T20:${String(minute).padStart(2, "0")}:00Z`;
-    if (minute % 3 === 2) {
-      pool[R1] += 1;
-      fixture.push(line(time, { resource: "graphql?", command: "pr list" }));
-      continue;
-    }
-    const reset = minute % 4 === 0 ? R2 : R1;
-    pool[reset] += 2;
-    fixture.push(counted(time, pool[reset], reset, minute % 7 === 0 ? String(COST) : ""));
+    if (minute % 3 === 2) appendPrList(time);
+    else appendCounted(time, minute % 4 === 0 ? R2 : R1, minute % 7 === 0 ? String(COST) : "");
   }
   const { status, fixtureText, keptFixture, dropped } = trimmed(sandbox, fixture);
   assert.equal(status, 0);
@@ -309,16 +320,18 @@ test("#1482: the trim's rollup settles the reviewer's ordering too: a `pr list` 
     [time, WORKERS, "graphql", "", "0", "api graphql", "-", "/usr/bin/node /x/src/work-gate.ts", "-", "-", String(used), String(reset)].join("\t");
   const prList = (time: string) => line(time, { resource: "graphql?", command: "pr list" });
   const fixture: string[] = [counted(at(0), 100, R1), prList(at(30)), counted(at(45), 500, R2), counted(at(60), 104, R1)];
-  for (let step = 1; step <= 25; step += 1) {
-    const time = at(60 + 5 * step);
-    if (step % 3 === 0) {
-      pool[R1] += 1;
-      fixture.push(prList(time));
-      continue;
-    }
-    const reset = step % 4 === 0 ? R2 : R1;
+  const appendPrList = (time: string) => {
+    pool[R1] += 1;
+    fixture.push(prList(time));
+  };
+  const appendCounted = (time: string, reset: number) => {
     pool[reset] += 2;
     fixture.push(counted(time, pool[reset], reset));
+  };
+  for (let step = 1; step <= 25; step += 1) {
+    const time = at(60 + 5 * step);
+    if (step % 3 === 0) appendPrList(time);
+    else appendCounted(time, step % 4 === 0 ? R2 : R1);
   }
   const { status, fixtureText, keptFixture, dropped } = trimmed(sandbox, fixture);
   assert.equal(status, 0);

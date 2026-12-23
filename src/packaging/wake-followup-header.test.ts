@@ -30,16 +30,69 @@ const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2538-no-transcripts");
  * `~/reviews` and the primary's refs. A test that is not about the checkout injects this instead: every git call answers one head. */
 const FAKE_HEAD = "d".repeat(40);
 const FAKE_CHECKOUT = { git: () => `${FAKE_HEAD}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
-  settlingDeliver(orders, agents, roster, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps, sleep: noSettle });
-const clearThenPrompt: typeof settlingClearThenPrompt = (run, label, text, options) =>
-  settlingClearThenPrompt(run, label, text, { contextRoot: NO_TRANSCRIPTS, ...options, sleep: noSettle });
+type DeliverCall = {
+  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1];
+  roster: Parameters<typeof settlingDeliver>[2]; deps: Parameters<typeof settlingDeliver>[3];
+};
+type ClearThenPromptCall = {
+  run: Parameters<typeof settlingClearThenPrompt>[0]; label: Parameters<typeof settlingClearThenPrompt>[1];
+  text: Parameters<typeof settlingClearThenPrompt>[2]; options: Parameters<typeof settlingClearThenPrompt>[3];
+};
+const deliver = (call: DeliverCall) =>
+  settlingDeliver(call.orders, call.agents, call.roster, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...call.deps, sleep: noSettle });
+const clearThenPrompt = (call: ClearThenPromptCall) =>
+  settlingClearThenPrompt(call.run, call.label, call.text, { contextRoot: NO_TRANSCRIPTS, ...call.options, sleep: noSettle });
 
 const PREAMBLE_PHRASES = ["Before you start", "Work autonomously", "ENDING YOUR TURN"];
 const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
 const agents = (labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
 const count = (text: string, phrase: string) => text.split(phrase).length - 1;
 const counts = (text: string) => PREAMBLE_PHRASES.map((p) => count(text, p));
+
+const ORDER_TEXT = "#2537 at `b778b0cb` has FAILING checks and is blocked.";
+/** #4068: the instant `deliver` mints the order id at, injected so the header can be pinned whole. */
+const DELIVERED_AT = 1_791_000_000_000;
+const order = (session: string, extra: object = {}) => ({ session, cause: "pr-checks-failing",
+  causeKey: `${session}/pr-checks-failing/pr-2537/b778b0cb`, prompt: ORDER_TEXT, ...extra });
+
+test("#2538 a STARTED target gets the FULL preamble, once", () => {
+  const recording = recorder();
+  const got = deliver({ orders: [{ session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
+    prompt: "Ready row #2131 is unclaimed." }], agents: agents([]), roster: ROSTER, deps: { run: recording.run } });
+  assert.deepEqual(got.refused, []);
+  const [typed] = recording.ordered("worker-capture");
+  assert.ok(typed, "the started process was given its order, so the counts below are not an empty run");
+  assert.deepEqual(counts(typed).slice(1), [1, 1], "a process that started knowing nothing is told everything, once");
+  assert.ok(typed.startsWith("You are `worker-capture`"));
+});
+
+test("#2538 a CLEARED standing singleton gets the FULL preamble -- the positive control", () => {
+  const recording = recorder();
+  const got = deliver({ orders: [order("worker-tooling")], agents: agents(["worker-tooling"]), roster: ROSTER, deps: { run: recording.run } });
+  assert.deepEqual(got.refused, []);
+  assert.deepEqual(recording.cleared(), ["worker-tooling"], "it was cleared first, so its window holds nothing");
+  const [typed] = recording.ordered("worker-tooling");
+  assert.deepEqual(counts(typed).slice(1), [1, 1], "and it gets the autonomy paragraphs it just lost");
+  assert.ok(typed.includes(ORDER_TEXT));
+});
+
+const repointNoteFor = (label: string) => label.startsWith("reviewer-")
+  ? `\n\nYour checkout of #2537, \`/fake-reviews/${label}\`, has just been re-pointed to the pull request's current head \`${FAKE_HEAD.slice(0, 8)}\`.` : "";
+
+function assertUnclearedInstanceGetsHeaderOnly(label: string) {
+  const recording = recorder();
+  const got = deliver({ orders: [order(label)], agents: agents([label]), roster: ROSTER, deps: { run: recording.run, now: () => DELIVERED_AT } });
+  assert.deepEqual(got.refused, [], label);
+  assert.deepEqual(recording.cleared(), [], `${label}: not cleared (#2483)`);
+  const [typed] = recording.ordered(label);
+  assert.ok(typed, `${label}: the order WAS typed`);
+  assert.deepEqual(counts(typed), [0, 0, 0], `${label}: the preamble is already in its window`);
+  const repointed = repointNoteFor(label);
+  assert.equal(typed, `[order:wake:${label}:${DELIVERED_AT} session:${label} cause:pr-checks-failing]\n\n${ORDER_TEXT}${repointed}`,
+    `${label}: exactly the header, a blank line and the order, pinned whole`);
+  assert.ok(!typed.includes("still stand"), `${label}: the header no longer says what the window already holds (#3444)`);
+  assert.ok(typed.length < ORDER_TEXT.length + repointed.length + 150, `${label}: nothing else rode along (${typed.length} chars)`);
+}
 
 /** A `run` that records every herdr call and answers a `workspace create` the way herdr does. */
 function recorder() {
@@ -59,54 +112,15 @@ function recorder() {
     ordered: (label: string) => prompts().filter((c) => c[4] === label && c[5] !== "/clear").map((c) => c[5]) };
 }
 
-const ORDER_TEXT = "#2537 at `b778b0cb` has FAILING checks and is blocked.";
-/** #4068: the instant `deliver` mints the order id at, injected so the header can be pinned whole. */
-const DELIVERED_AT = 1_791_000_000_000;
-const order = (session: string, extra: object = {}) => ({ session, cause: "pr-checks-failing",
-  causeKey: `${session}/pr-checks-failing/pr-2537/b778b0cb`, prompt: ORDER_TEXT, ...extra });
-
-test("#2538 a STARTED target gets the FULL preamble, once", () => {
-  const recording = recorder();
-  const got = deliver([{ session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
-    prompt: "Ready row #2131 is unclaimed." }], agents([]), ROSTER, { run: recording.run });
-  assert.deepEqual(got.refused, []);
-  const [typed] = recording.ordered("worker-capture");
-  assert.ok(typed, "the started process was given its order, so the counts below are not an empty run");
-  assert.deepEqual(counts(typed).slice(1), [1, 1], "a process that started knowing nothing is told everything, once");
-  assert.ok(typed.startsWith("You are `worker-capture`"));
-});
-
-test("#2538 a CLEARED standing singleton gets the FULL preamble -- the positive control", () => {
-  const recording = recorder();
-  const got = deliver([order("worker-tooling")], agents(["worker-tooling"]), ROSTER, { run: recording.run });
-  assert.deepEqual(got.refused, []);
-  assert.deepEqual(recording.cleared(), ["worker-tooling"], "it was cleared first, so its window holds nothing");
-  const [typed] = recording.ordered("worker-tooling");
-  assert.deepEqual(counts(typed).slice(1), [1, 1], "and it gets the autonomy paragraphs it just lost");
-  assert.ok(typed.includes(ORDER_TEXT));
-});
-
 test("#2538 an UNCLEARED instance's order is one header line and the order, and carries none of the three phrases", () => {
   for (const label of ["worker-2443", "worker-4", "reviewer-2537"]) {
-    const recording = recorder();
-    const got = deliver([order(label)], agents([label]), ROSTER, { run: recording.run, now: () => DELIVERED_AT });
-    assert.deepEqual(got.refused, [], label);
-    assert.deepEqual(recording.cleared(), [], `${label}: not cleared (#2483)`);
-    const [typed] = recording.ordered(label);
-    assert.ok(typed, `${label}: the order WAS typed`);
-    assert.deepEqual(counts(typed), [0, 0, 0], `${label}: the preamble is already in its window`);
-    const repointed = label.startsWith("reviewer-")
-      ? `\n\nYour checkout of #2537, \`/fake-reviews/${label}\`, has just been re-pointed to the pull request's current head \`${FAKE_HEAD.slice(0, 8)}\`.` : "";
-    assert.equal(typed, `[order:wake:${label}:${DELIVERED_AT} session:${label} cause:pr-checks-failing]\n\n${ORDER_TEXT}${repointed}`,
-      `${label}: exactly the header, a blank line and the order, pinned whole`);
-    assert.ok(!typed.includes("still stand"), `${label}: the header no longer says what the window already holds (#3444)`);
-    assert.ok(typed.length < ORDER_TEXT.length + repointed.length + 150, `${label}: nothing else rode along (${typed.length} chars)`);
+    assertUnclearedInstanceGetsHeaderOnly(label);
   }
 });
 
 test("#2538 a RESUMED standing seat keeps its context (#2470), so it gets the header form and no clear", () => {
   const recording = recorder();
-  const got = deliver([order("worker-tooling", { resume: true })], agents(["worker-tooling"]), ROSTER, { run: recording.run });
+  const got = deliver({ orders: [order("worker-tooling", { resume: true })], agents: agents(["worker-tooling"]), roster: ROSTER, deps: { run: recording.run } });
   assert.deepEqual(got.refused, []);
   assert.deepEqual(recording.cleared(), [], "a resume is never preceded by a clear");
   const [typed] = recording.ordered("worker-tooling");
@@ -117,8 +131,8 @@ test("#2538 a RESUMED standing seat keeps its context (#2470), so it gets the he
 
 test("#2538 a process this tick STARTED for a resume is NEW, and is briefed in full", () => {
   const recording = recorder();
-  deliver([{ session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
-    prompt: "Ready row #2131 is unclaimed.", resume: true }], agents([]), ROSTER, { run: recording.run });
+  deliver({ orders: [{ session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2131",
+    prompt: "Ready row #2131 is unclaimed.", resume: true }], agents: agents([]), roster: ROSTER, deps: { run: recording.run } });
   const [typed] = recording.ordered("worker-capture");
   assert.deepEqual(counts(typed).slice(1), [1, 1], "`resume` says nothing about a process that has no context to keep");
 });
@@ -133,14 +147,14 @@ test("#2538 token-audit still attributes a transcript that opens on a follow-up 
 
 test("#2538 clearThenPrompt: an instance gets the header; a standing seat, cleared, gets the whole preamble", () => {
   const instance = recorder();
-  assert.equal(clearThenPrompt(instance.run, "worker-2443", "Rebase on main.", { sender: "ceo" }), null);
+  assert.equal(clearThenPrompt({ run: instance.run, label: "worker-2443", text: "Rebase on main.", options: { sender: "ceo" } }), null);
   const [typedToInstance] = instance.ordered("worker-2443");
   assert.deepEqual(counts(typedToInstance), [0, 0, 0]);
   assert.ok(typedToInstance.startsWith("[session:worker-2443 cause:none]"), "a `prompt:session` order has no ledger line, so it names no order id");
   assert.ok(typedToInstance.includes("Sent to you by `ceo`"), "the asker still travels");
 
   const standing = recorder();
-  assert.equal(clearThenPrompt(standing.run, "worker-tooling", "Rebase on main.", { sender: "ceo" }), null);
+  assert.equal(clearThenPrompt({ run: standing.run, label: "worker-tooling", text: "Rebase on main.", options: { sender: "ceo" } }), null);
   assert.deepEqual(standing.cleared(), ["worker-tooling"]);
   const [typedToSeat] = standing.ordered("worker-tooling");
   assert.deepEqual(counts(typedToSeat).slice(1), [1, 1], "POSITIVE CONTROL: the cleared seat is told everything");

@@ -192,24 +192,26 @@ function binOfCommand(command: string, deps: ShellDeps): { bin: string | null; l
  * @param deps what to read and the home folder the start-up files are in
  */
 export function findDefinition(shell: string, kind: "alias" | "function", deps: ShellDeps): Definition | null {
-  return startupFiles(shell, deps).flatMap((file) => definitionsIn(file, kind, deps)).at(-1) ?? null;
+  return startupFiles(shell, deps).flatMap((file) => definitionsIn({ file, kind, deps })).at(-1) ?? null;
 }
 
 /**
  * Every definition of `atomaut` of this kind in `file` and the files it sources (one level deep), in reading order.
- * @param file the start-up file to read
- * @param kind whether the definition is an alias or a function
- * @param deps what to read and the home folder that sourced paths expand in
- * @param depth how many files deep the reading already is
+ * @param options the file to read and how deep the reading already is
+ * @param options.file the start-up file to read
+ * @param options.kind whether the definition is an alias or a function
+ * @param options.deps what to read and the home folder that sourced paths expand in
+ * @param options.depth how many files deep the reading already is
  */
-function definitionsIn(file: string, kind: "alias" | "function", deps: ShellDeps, depth = 0): Definition[] {
+function definitionsIn(options: { file: string; kind: "alias" | "function"; deps: ShellDeps; depth?: number }): Definition[] {
+  const { file, kind, deps, depth = 0 } = options;
   const lines = (deps.read(file) ?? "").split("\n");
   const found: Definition[] = [];
   lines.forEach((line, index) => {
     if (/^\s*#/.test(line)) return;
     if ((kind === "alias" ? ALIAS_LINE : FUNCTION_LINE).test(line)) found.push({ file, line: index + 1 });
     const sourced = SOURCE_LINE.exec(line);
-    if (sourced !== null && depth < 1) found.push(...definitionsIn(expandHome(sourced[2], deps), kind, deps, depth + 1));
+    if (sourced !== null && depth < 1) found.push(...definitionsIn({ file: expandHome(sourced[2], deps), kind, deps, depth: depth + 1 }));
   });
   return found;
 }
@@ -274,38 +276,52 @@ const samePath = (a: string, b: string): boolean => resolve(a) === resolve(b);
  * @param context the tool's location, the shim's folder, host.json's development checkout and the home folder
  */
 export function judgeShellCommand(reading: ShellReading, context: ShellContext): CommandCheck {
-  const { tool, binDir, home, devTool } = context;
+  const { tool, binDir, home } = context;
   const current = currentLink(tool);
   if (reading.kind === "unreadable") return { name: COMMAND_CHECK_NAME, ok: true, warning: true, detail: reading.reason, fix: TYPE_FIX };
   if (reading.kind === "absent") {
     return { name: COMMAND_CHECK_NAME, ok: true, warning: true, detail: "your login shell finds no `atomaut`", fix: `add ${tilde(binDir, home)} to PATH: export PATH="${tilde(binDir, home)}:$PATH" in your shell's rc file` };
   }
   if (reading.noInstall) return { name: COMMAND_CHECK_NAME, ok: true, detail: `this machine has no installed tool yet (${tilde(current, home)}), so there is nothing to compare \`atomaut\` with`, fix: null };
+  return copyCheckOf(reading, context) ?? failureOf(reading, context);
+}
+
+function copyCheckOf(reading: Extract<ShellReading, { copyRoot: string | null }>, context: ShellContext): CommandCheck | null {
+  const { tool, home, devTool } = context;
+  const current = currentLink(tool);
   const where = reading.defined === null || reading.defined.line === null ? "" : ` (${tilde(reading.defined.file, home)}:${reading.defined.line})`;
   if (reading.copyRoot !== null && samePath(reading.copyRoot, current)) {
     return { name: COMMAND_CHECK_NAME, ok: true, detail: `${ARTICLE[reading.kind]}${where} runs the installed tool through ${tilde(current, home)}`, fix: null };
   }
   const development = reading.copyRoot !== null && devTool !== null && samePath(reading.copyRoot, devTool) && reading.comparison?.kind === "newer-or-same";
   if (development) return { name: COMMAND_CHECK_NAME, ok: true, detail: `${ARTICLE[reading.kind]}${where} runs ${tilde(devTool, home)}, the development checkout host.json names, and it is at least as new as the installed tool`, fix: null };
-  return failureOf(reading, context);
+  return null;
 }
 
 function failureOf(reading: Extract<ShellReading, { copyRoot: string | null }>, context: ShellContext): CommandCheck {
-  const { tool, binDir, home, devTool } = context;
+  const { tool, binDir, home } = context;
   const current = currentLink(tool);
+  const runs = reading.copyRoot === null ? `something that is not a copy of the tool I could match (${reading.said})` : `${tilde(reading.copyRoot, home)}${versionsOf(reading.comparison)}`;
+  const owned = context.orgHost && reading.kind === "file" && reading.launcher === join(binDir, "atomaut");
+  if (owned) return launcherFailure({ binDir, home, current, runs });
+  return shimFailure({ reading, context, current, runs });
+}
+
+function launcherFailure({ binDir, home, current, runs }: { binDir: string; home: string; current: string; runs: string }): CommandCheck {
+  return { name: COMMAND_CHECK_NAME, ok: false, detail: `\`atomaut\` in your shell is the launcher ${tilde(binDir, home)}/atomaut, which runs ${runs}, not the installed tool (${tilde(current, home)}).`,
+    fix: `run \`node ${tilde(current, home)}/src/bin.ts host:install\`, which writes the launcher this host's \`host:install\` owns, so that it runs ${tilde(current, home)}` };
+}
+
+function shimFailure({ reading, context, current, runs }: { reading: Extract<ShellReading, { copyRoot: string | null }>; context: ShellContext; current: string; runs: string }): CommandCheck {
+  const { binDir, home, devTool } = context;
   const where = reading.defined === null ? "defined somewhere I could not find in your start-up files" : reading.kind === "file" ? `the file is ${tilde(reading.defined.file, home)}`
     : `defined at ${tilde(reading.defined.file, home)}:${reading.defined.line}`;
-  const runs = reading.copyRoot === null ? `something that is not a copy of the tool I could match (${reading.said})` : `${tilde(reading.copyRoot, home)}${versionsOf(reading.comparison)}`;
   const newer = reading.comparison?.kind === "newer-or-same" && devTool === null ? " A checkout used on purpose for development is allowed when host.json names it as `devTool`." : "";
-  const owned = context.orgHost && reading.kind === "file" && reading.launcher === join(binDir, "atomaut");
-  if (owned) return { name: COMMAND_CHECK_NAME, ok: false, detail: `\`atomaut\` in your shell is the launcher ${tilde(binDir, home)}/atomaut, which runs ${runs}, not the installed tool (${tilde(current, home)}).`,
-    fix: `run \`node ${tilde(current, home)}/src/bin.ts host:install\`, which writes the launcher this host's \`host:install\` owns, so that it runs ${tilde(current, home)}` };
-  const command = `node ${tilde(current, home)}/src/bin.ts command:check --fix`;
   const edit = reading.kind === "file" ? `replaces ${tilde(reading.defined?.file ?? binDir, home)} with the shim` : `comments out that definition`;
   return {
     name: COMMAND_CHECK_NAME, ok: false,
     detail: `\`atomaut\` in your shell is ${ARTICLE[reading.kind]}, ${where}; it runs ${runs}, not the installed tool (${tilde(current, home)}).${newer}`,
-    fix: `run \`${command}\`, which ${edit} (a backup of the file is kept) and installs ${tilde(binDir, home)}/atomaut, the shim that always runs ${tilde(current, home)}`,
+    fix: `run \`node ${tilde(current, home)}/src/bin.ts command:check --fix\`, which ${edit} (a backup of the file is kept) and installs ${tilde(binDir, home)}/atomaut, the shim that always runs ${tilde(current, home)}`,
   };
 }
 

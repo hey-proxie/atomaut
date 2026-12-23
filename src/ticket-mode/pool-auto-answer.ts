@@ -5,12 +5,19 @@ import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSourc
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
+import { type RunPlace } from "./pool-paths.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
 import { log, messageOf as errorOf, runPlace, sameRun, update } from "./pool-state.ts";
 import { type Entry, type Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { recordAutoAnswer } from "./queue/queue-answer.ts";
 import type { Ticket } from "./source.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
+
+type HeldRun = Readonly<{ ctx: PoolContext; entry: Entry; outcome: Extract<Outcome, { kind: "needs-human" }>; park: (entry: Entry) => void; place: RunPlace }>;
+
+type Answered = Extract<Decided, { answered: unknown }>;
+
+type ModelAsk = Readonly<{ ctx: PoolContext; question: string; sources: readonly Source[]; threshold: number; model: string }>;
 
 /**
  * The run as the queue holds it now, or `entry` when it is gone.
@@ -30,28 +37,61 @@ const latest = (ctx: PoolContext, entry: Entry): Entry => ctx.store.get().entrie
  * @param park ends the run for a person, as the board always has
  */
 export async function answerBeforeParking(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "needs-human" }>, park: (entry: Entry) => void): Promise<void> {
-  const { attaching, herdrCall, now, settings } = ctx;
   const place = runPlace(ctx, entry);
-  if (attaching.has(place.name)) return;
-  attaching.add(place.name);
+  return claimRun(ctx.attaching, place.name) ? answerClaimedRun({ ctx, entry, outcome, park, place }) : undefined;
+}
+
+/** Holds `name` in `attaching`; false when it was held already. */
+function claimRun(attaching: Set<string>, name: string): boolean {
+  if (attaching.has(name)) return false;
+  attaching.add(name);
+  return true;
+}
+
+async function answerClaimedRun(held: HeldRun): Promise<void> {
   try {
-    const question = outcome.reason.trim();
-    const decided = await ask(ctx, entry, question);
-    if (!sameRun(ctx, entry)) return;
-    if ("parked" in decided) {
-      log(`${entry.ticket.key}: not answered automatically, so it waits on a person: ${decided.parked}`);
-      return park(latest(ctx, entry));
-    }
-    try {
-      await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, place), messageOf(question, decided.answered)], HERDR_CALL_MS);
-    } catch (err) {
-      log(`${entry.ticket.key}: its automatic answer could not be sent (${herdrRefusal(err)}), so it waits on a person`);
-      return park(latest(ctx, entry));
-    }
-    markOutcomeStale(place.dir, writtenAt(place.dir, now()));
-    update(ctx, (queue) => recordAutoAnswer(queue, entry.ticket.key, { question, ...decided.answered, at: now() }));
+    await answerTheQuestion(held);
   } finally {
-    attaching.delete(place.name);
+    held.ctx.attaching.delete(held.place.name);
+  }
+}
+
+async function answerTheQuestion(held: HeldRun): Promise<void> {
+  const { ctx, entry, outcome } = held;
+  const question = outcome.reason.trim();
+  const decided = await ask(ctx, entry, question);
+  if (!sameRun(ctx, entry)) return;
+  if ("parked" in decided) return waitOnPerson(held, `${entry.ticket.key}: not answered automatically, so it waits on a person: ${decided.parked}`);
+  return sendAndRecord(held, question, decided);
+}
+
+function waitOnPerson({ ctx, entry, park }: HeldRun, message: string): void {
+  log(message);
+  park(latest(ctx, entry));
+}
+
+async function sendAndRecord(held: HeldRun, question: string, decided: Answered): Promise<void> {
+  const { ctx, entry, place } = held;
+  const { now } = ctx;
+  const refusal = await sendAnswer(held, question, decided);
+  if (refusal !== null) return waitOnPerson(held, `${entry.ticket.key}: its automatic answer could not be sent (${refusal}), so it waits on a person`);
+  markOutcomeStale(place.dir, writtenAt(place.dir, now()));
+  update(ctx, (queue) => recordAutoAnswer(queue, entry.ticket.key, { question, ...decided.answered, at: now() }));
+}
+
+/**
+ * The refusal herdr gave when it did not take the answer, or null when it took it.
+ * @param held the run being answered
+ * @param question the question the run asked
+ * @param decided the answer to send
+ */
+async function sendAnswer(held: HeldRun, question: string, decided: Answered): Promise<string | null> {
+  const { herdrCall, settings } = held.ctx;
+  try {
+    await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(held.ctx, held.place), messageOf(question, decided.answered)], HERDR_CALL_MS);
+    return null;
+  } catch (err) {
+    return herdrRefusal(err);
   }
 }
 
@@ -75,7 +115,10 @@ async function ask(ctx: PoolContext, entry: Entry, question: string): Promise<De
   const { threshold = 1, model = "haiku" } = ctx.settings.autoAnswer ?? {};
   const read = await sourcesOf(ctx, entry);
   if ("parked" in read) return read;
-  const { sources } = read;
+  return askModel({ ctx, question, sources: read.sources, threshold, model });
+}
+
+async function askModel({ ctx, question, sources, threshold, model }: ModelAsk): Promise<Decided> {
   try {
     return decide(await (ctx.deps.answerer ?? askClaude)(answerPrompt(question, sources), model), sources, threshold);
   } catch (err) {
@@ -119,12 +162,16 @@ async function ticketsOf(ctx: PoolContext, entry: Entry): Promise<Readonly<{ run
  * @param what which ticket it is, for the words that say why it cannot be read
  */
 async function readFresh(ctx: PoolContext, key: string, what: string): Promise<Ticket> {
-  let read: Ticket | null;
+  const read = await fetchTicket(ctx, key, what);
+  if (read === null) throw new UnreadableSource(`the tracker has no ${what} ${key}`);
+  return read;
+}
+
+async function fetchTicket(ctx: PoolContext, key: string, what: string): Promise<Ticket | null> {
   try {
-    read = await ctx.source.read(key);
+    const read = await ctx.source.read(key);
+    return read;
   } catch (err) {
     throw new UnreadableSource(`${what} ${key} could not be read fresh (${errorOf(err).split("\n")[0]})`);
   }
-  if (read === null) throw new UnreadableSource(`the tracker has no ${what} ${key}`);
-  return read;
 }

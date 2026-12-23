@@ -41,19 +41,19 @@ const NOW = Date.parse("2026-10-07T15:30:00Z");
 const SHA = "bcc3429b6fd11128ed5b16c7b342239265ef4417";
 
 type Run = { id: number; event: string; status: string; conclusion: string | null; sha: string; createdAt: string; updatedAt: string; url: string };
-const run = (id: number, event: string, conclusion: string | null, at: string, status = "completed"): Run =>
+const run = ({ id, event, conclusion, at, status = "completed" }: { id: number; event: string; conclusion: string | null; at: string; status?: string }): Run =>
   ({ id, event, status, conclusion, sha: SHA, createdAt: at, updatedAt: at.replace(/:(\d\d)Z$/, ":59Z"), url: `https://github.com/${REPO}/actions/runs/${id}` });
 
 /** 2026-10-07's list, NEWEST FIRST as the API returns it. */
 const THAT_DAY: Run[] = [
-  run(37643562214, "workflow_dispatch", "failure", "2026-10-07T15:23:52Z"),
-  run(37641239003, "status", "skipped", "2026-10-07T14:59:02Z"),
-  run(37639207735, "status", "skipped", "2026-10-07T14:44:13Z"),
-  run(37638827189, "status", "skipped", "2026-10-07T14:41:30Z"),
-  run(37636701947, "status", "skipped", "2026-10-07T14:26:28Z"),
-  run(37635175628, "workflow_dispatch", "failure", "2026-10-07T14:15:26Z"),
-  run(37633100583, "status", "success", "2026-10-07T14:00:30Z"),
-  run(37625737650, "status", "cancelled", "2026-10-07T13:04:58Z"),
+  run({ id: 37643562214, event: "workflow_dispatch", conclusion: "failure", at: "2026-10-07T15:23:52Z" }),
+  run({ id: 37641239003, event: "status", conclusion: "skipped", at: "2026-10-07T14:59:02Z" }),
+  run({ id: 37639207735, event: "status", conclusion: "skipped", at: "2026-10-07T14:44:13Z" }),
+  run({ id: 37638827189, event: "status", conclusion: "skipped", at: "2026-10-07T14:41:30Z" }),
+  run({ id: 37636701947, event: "status", conclusion: "skipped", at: "2026-10-07T14:26:28Z" }),
+  run({ id: 37635175628, event: "workflow_dispatch", conclusion: "failure", at: "2026-10-07T14:15:26Z" }),
+  run({ id: 37633100583, event: "status", conclusion: "success", at: "2026-10-07T14:00:30Z" }),
+  run({ id: 37625737650, event: "status", conclusion: "cancelled", at: "2026-10-07T13:04:58Z" }),
 ];
 const GUARDS = [{ name: "guards", steps: ["Coverage — the whole-repo threshold"] }];
 const PENDING = ["the-release-guards-3991.md", "consumer-gate-yml-3992.md"];
@@ -74,21 +74,23 @@ test("POSITIVE CONTROL: the day's list, whose newest verdict is a failed dispatc
 });
 
 test("the same list with a LATER SUCCESS clears; a success older than the failure does not", () => {
-  assert.equal(reading({ runs: [run(37650000000, "push", "success", "2026-10-07T15:40:00Z"), ...THAT_DAY] }).status, "clear");
+  assert.equal(reading({ runs: [run({ id: 37650000000, event: "push", conclusion: "success", at: "2026-10-07T15:40:00Z" }), ...THAT_DAY] }).status, "clear");
   assert.equal(reading(failedWith()).status, "tripped", "the 14:00Z success is older than both failures");
 });
 
 test("a status run's SUCCESS newer than the failure does not clear it (a11ign/agent-org#1273)", () => {
-  assert.equal(reading(failedWith([run(37650000000, "status", "success", "2026-10-07T15:40:00Z"), ...THAT_DAY])).status, "tripped");
+  assert.equal(reading(failedWith([run({ id: 37650000000, event: "status", conclusion: "success", at: "2026-10-07T15:40:00Z" }), ...THAT_DAY])).status, "tripped");
 });
 
+function assertInertRunNeitherTripsNorClears(conclusion: string | null, status: string): void {
+  const later = run({ id: 37650000000, event: "status", conclusion, at: "2026-10-07T15:40:00Z", status });
+  assert.equal(reading(failedWith([later, ...THAT_DAY])).status, "tripped", `a later ${conclusion ?? status} run does not clear a failure`);
+  const afterSuccess = [later, run({ id: 37649999999, event: "push", conclusion: "success", at: "2026-10-07T15:35:00Z" }), ...THAT_DAY];
+  assert.equal(reading({ runs: afterSuccess }).status, "clear", `a later ${conclusion ?? status} run does not trip after a success`);
+}
+
 test("a cancelled, skipped or still-running run NEITHER trips NOR clears", () => {
-  for (const [conclusion, status] of [["cancelled", "completed"], ["skipped", "completed"], [null, "in_progress"], ["neutral", "completed"]] as const) {
-    const later = run(37650000000, "status", conclusion, "2026-10-07T15:40:00Z", status);
-    assert.equal(reading(failedWith([later, ...THAT_DAY])).status, "tripped", `a later ${conclusion ?? status} run does not clear a failure`);
-    const afterSuccess = [later, run(37649999999, "push", "success", "2026-10-07T15:35:00Z"), ...THAT_DAY];
-    assert.equal(reading({ runs: afterSuccess }).status, "clear", `a later ${conclusion ?? status} run does not trip after a success`);
-  }
+  for (const [conclusion, status] of [["cancelled", "completed"], ["skipped", "completed"], [null, "in_progress"], ["neutral", "completed"]] as const) assertInertRunNeitherTripsNorClears(conclusion, status);
 });
 
 test("the newest verdict is chosen by creation time, not by the order the list arrived in", () => {
@@ -113,7 +115,7 @@ test("a failure whose jobs or pending changesets could not be read is STILL TRIP
 });
 
 test("a second failure is a NEW order: the discriminator is the run", () => {
-  const second = reading(failedWith([run(37660000000, "push", "failure", "2026-10-07T16:00:00Z"), ...THAT_DAY]));
+  const second = reading(failedWith([run({ id: 37660000000, event: "push", conclusion: "failure", at: "2026-10-07T16:00:00Z" }), ...THAT_DAY]));
   assert.equal(second.discriminator, `${SIGNAL}@37660000000`);
 });
 
@@ -140,7 +142,7 @@ test("the tick says an unread release on stderr and offers nothing; a cleared on
   assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: null } as never, { log: (line) => said.push(line), readAutoOff: () => undefined as never }), []);
   assert.match(said.join(""), /org-health: release-run-failed UNKNOWN -- the runs of release\.yml on main could not be read/);
   const silent: string[] = [];
-  const clearRuns = { runs: [run(37650000000, "push", "success", "2026-10-07T15:40:00Z")] };
+  const clearRuns = { runs: [run({ id: 37650000000, event: "push", conclusion: "success", at: "2026-10-07T15:40:00Z" })] };
   assert.deepEqual(orgHealthTick({ ...QUIET, releaseRuns: clearRuns } as never, { log: (line) => silent.push(line), readAutoOff: () => undefined as never }), []);
   assert.deepEqual(silent, []);
 });
@@ -167,8 +169,8 @@ const FAILED_GUARDS = [{ name: "guards", conclusion: "failure", failedSteps: GUA
 const failedJobsOf = [{ id: 1, name: "guards", steps: GUARDS[0].steps }];
 
 test("the reader makes ONE call while the newest verdict is a success, and three while it is a failure", () => {
-  const ok = world({ runs: [run(1, "push", "success", "2026-10-07T15:40:00Z")] });
-  assert.deepEqual(ok.read(), { runs: [run(1, "push", "success", "2026-10-07T15:40:00Z")] });
+  const ok = world({ runs: [run({ id: 1, event: "push", conclusion: "success", at: "2026-10-07T15:40:00Z" })] });
+  assert.deepEqual(ok.read(), { runs: [run({ id: 1, event: "push", conclusion: "success", at: "2026-10-07T15:40:00Z" })] });
   assert.deepEqual(ok.asked(), ["releaseRunsOf"]);
 
   const bad = world({ runs: THAT_DAY, jobs: { 37643562214: FAILED_GUARDS }, changesets: ["README.md", "config.json", ...PENDING] });
@@ -201,14 +203,14 @@ const PROMOTE_ONLY_JOBS = [
 ];
 
 test("a dispatch's success clears when its `release / publish` job succeeded, on the REAL job names of run 38332090768", () => {
-  const dispatch = run(DISPATCH, "workflow_dispatch", "success", "2026-10-13T01:25:50Z");
+  const dispatch = run({ id: DISPATCH, event: "workflow_dispatch", conclusion: "success", at: "2026-10-13T01:25:50Z" });
   const published = world({ runs: [dispatch, ...THAT_DAY], jobs: { [DISPATCH]: PUBLISHED_JOBS } });
   assert.equal(reading(published.read()).status, "clear");
   assert.deepEqual(published.asked(), ["releaseRunsOf", "releaseJobsOf"], "one call for the runs and one for the dispatch's jobs");
 });
 
 test("a promote-only dispatch (its `release / publish` job skipped) is no verdict: the failure before it still trips", () => {
-  const dispatch = run(DISPATCH, "workflow_dispatch", "success", "2026-10-13T01:25:50Z");
+  const dispatch = run({ id: DISPATCH, event: "workflow_dispatch", conclusion: "success", at: "2026-10-13T01:25:50Z" });
   const promoteOnly = world({ runs: [dispatch, ...THAT_DAY], jobs: { [DISPATCH]: PROMOTE_ONLY_JOBS, 37643562214: FAILED_GUARDS }, changesets: PENDING });
   const fact = promoteOnly.read();
   assert.equal(reading(fact).status, "tripped", "the dispatch that did not publish does not clear the failure before it");
@@ -216,7 +218,7 @@ test("a promote-only dispatch (its `release / publish` job skipped) is no verdic
 });
 
 test("a job named just `release` does not publish: no run's jobs carry that name, so it was the wrong name to look for", () => {
-  const dispatch = run(DISPATCH, "workflow_dispatch", "success", "2026-10-13T01:25:50Z");
+  const dispatch = run({ id: DISPATCH, event: "workflow_dispatch", conclusion: "success", at: "2026-10-13T01:25:50Z" });
   const oldName = world({ runs: [dispatch, ...THAT_DAY], jobs: { [DISPATCH]: [{ name: "release", conclusion: "success" }], 37643562214: FAILED_GUARDS }, changesets: PENDING });
   assert.equal(reading(oldName.read()).status, "tripped");
 });
@@ -256,7 +258,7 @@ test("orgHealthNow offers the order from the reader it is given, and nothing whe
   assert.ok(order, "a failed release is offered by the tick");
   assert.match(order.prompt, /job `guards`/);
   assert.deepEqual(ofSignal(tick()), [], "a caller that does not ask is silent");
-  assert.deepEqual(ofSignal(tick(() => ({ runs: [run(1, "push", "success", "2026-10-07T15:40:00Z")] }))), []);
+  assert.deepEqual(ofSignal(tick(() => ({ runs: [run({ id: 1, event: "push", conclusion: "success", at: "2026-10-07T15:40:00Z" })] }))), []);
 });
 
 test("the gate's call site passes the real reader and the read is counted, so the signal is not dead for want of a fact (#2980's lesson)", () => {

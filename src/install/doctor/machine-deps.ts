@@ -4,7 +4,7 @@
  */
 
 import type { DoctorDeps } from "./doctor-deps.ts";
-import { defaultServiceDeps, serviceState, unitProblem, areUpdatesOff } from "../service.ts";
+import { defaultServiceDeps, serviceState, unitProblem, areUpdatesOff, type ServiceDeps } from "../service.ts";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync, existsSync, existsSync as pathExists } from "node:fs";
@@ -56,74 +56,117 @@ const ANSWER_TIMEOUT_MS = 2000;
 export function defaultDoctorDeps(): DoctorDeps {
   const services = defaultServiceDeps();
   return {
-    env: process.env, home: homedir(),
-    nodeVersion: () => {
-      const result = spawnSync("node", ["--version"], { encoding: "utf8" });
-      return result.status === 0 ? result.stdout.trim() : null;
-    },
-    which: (name) => which(name), readFile: (path) => readFileSync(path, "utf8"), exec: realExec, execAsync: realExecAsync,
-    mode: (path) => { try { return statSync(path).mode & 0o777; } catch { return null; } },
-    ownedByUser: (path) => { try { return statSync(path).uid === process.getuid?.(); } catch { return null; } },
-    serviceState: (name) => serviceState(name, services), answers: (port) => answers(port),
-    healthy: (port) => answers(port, "/api/health", { healthy: true }),
-    unitProblem: (name) => unitProblem(name, services),
-    pnpmVersion: pinnedPnpmReading,
-    probe: realProbe, fetch: (input, init) => fetch(input, init),
-    hostPlace: realPlace,
-    platform: process.platform,
-    arch: process.arch,
-    herdrPlace: (session) => hostHerdrPlace(services, session),
-    updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())), updatesOff: () => areUpdatesOff(services),
-    herdrIntegrations: () => runHerdr(["integration", "status"]),
-    shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
-    herdrVersion: () => {
-      const result = runHerdr(["--version"]);
-      return result.status === 0 ? result.stdout.trim() : null;
-    },
-    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")),
-    herdrPluginCopies: () => {
-      const configDir = herdrConfigDir(process.env, homedir());
-      return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
-    },
-    exists: existsSync,
+    ...machineReadings(), ...serviceReadings(services), ...terminalReadings(), ...installReadings(),
+    ...boardReadings(), ...repositoryReadings(), ...pluginReadings(), ...agentOrgPluginReadings(),
+    repairs: realRepairSeams({ env: process.env, home: homedir(), platform: process.platform, arch: process.arch }),
+  };
+}
+
+function machineReadings(): Pick<DoctorDeps, "env" | "home" | "platform" | "arch" | "now" | "nodeVersion" | "which" | "readFile" | "exists" | "exec" | "execAsync" | "probe" | "fetch" | "hostPlace" | "pnpmVersion" | "mode" | "ownedByUser"> {
+  return {
+    env: process.env, home: homedir(), platform: process.platform, arch: process.arch, now: () => Date.now(),
+    nodeVersion: nodeVersionReading, which: (name) => which(name), readFile: (path) => readFileSync(path, "utf8"), exists: existsSync,
+    exec: realExec, execAsync: realExecAsync, probe: realProbe, fetch: (input, init) => fetch(input, init), hostPlace: realPlace,
+    pnpmVersion: pinnedPnpmReading, mode: fileModeOf, ownedByUser: fileOwnedByUser,
+  };
+}
+
+function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState" | "answers" | "healthy" | "unitProblem" | "updatesOff" | "herdrPlace"> {
+  return {
+    serviceState: (name) => serviceState(name, services), answers: (port) => answers(port), healthy: (port) => answers(port, "/api/health", { healthy: true }),
+    unitProblem: (name) => unitProblem(name, services), updatesOff: () => areUpdatesOff(services), herdrPlace: (session) => hostHerdrPlace(services, session),
+  };
+}
+
+function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
+  return {
+    herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
+    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
-    drain: () => readDrain(drainPath(process.env, homedir())),
-    runs: () => {
-      const queue = readQueue();
-      return queue === null ? null : runVersions(queue);
-    },
-    longWaits: () => {
-      const queue = readQueue();
-      return queue === null ? null : longWaits(queue.entries, Date.now());
-    },
-    waitDays: () => readWaitDays(),
-    spans: () => readSpans(),
+    shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
+  };
+}
+
+function installReadings(): Pick<DoctorDeps, "updateStatus" | "drain" | "uiBuild" | "instanceVersion" | "releaseTags"> {
+  return {
+    updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())), drain: () => readDrain(drainPath(process.env, homedir())),
     uiBuild: () => ({ found: findBuild(buildCandidates()), declared: declaresUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
-    instanceVersion: () => runningToolVersion(),
-    pluginCopies: (wanted) => pluginCopiesOf(wanted, homedir()),
-    releaseTags: localReleaseTags,
-    plugins: (input) => pluginProblems(input),
-    reviewing: gateHelpers(),
-    unclonedRepositories: (clones) => {
-      const codeHost = loadedCodeHost();
-      const organisation = readOrganisation(clones, codeHost);
-      return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
-    },
-    currentRepositoryName: (repository) => currentNameOf(repository),
+    instanceVersion: () => runningToolVersion(), releaseTags: localReleaseTags,
+  };
+}
+
+function boardReadings(): Pick<DoctorDeps, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog"> {
+  return {
+    runs: runsReading, longWaits: longWaitsReading, waitDays: () => readWaitDays(), spans: () => readSpans(),
+    flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
+    reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
+    eventTunnel: readEventTunnel, chromium: () => chromiumReport(), reliabilityWatches: reliabilityWatchesOf,
+    ...boardHealthReaders(),
+  };
+}
+
+function repositoryReadings(): Pick<DoctorDeps, "unclonedRepositories" | "currentRepositoryName" | "declaredRepositories" | "cloneRemotes" | "declaredProject"> {
+  return {
+    unclonedRepositories: unclonedRepositoriesOf, currentRepositoryName: (repository) => currentNameOf(repository),
     declaredRepositories: async () => (await import("../../project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones),
     declaredProject: readDeclarationNow,
-    reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
-    flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
-    eventTunnel: readEventTunnel, chromium: () => chromiumReport(), ...boardHealthReaders(), reliabilityWatches: reliabilityWatchesOf,
+  };
+}
+
+function pluginReadings(): Pick<DoctorDeps, "pluginCopies" | "plugins" | "reviewing"> {
+  return {
+    pluginCopies: (wanted) => pluginCopiesOf(wanted, homedir()), plugins: (input) => pluginProblems(input), reviewing: gateHelpers(),
+  };
+}
+
+function agentOrgPluginReadings(): Pick<DoctorDeps, "agentOrgPlugins"> {
+  return {
     agentOrgPlugins: {
       catalog: defaultCatalog,
       load: (providers, catalog, pluginDeps, blocks) => loadEnabled(providers, catalog, pluginDeps, undefined, blocks),
       messaging: () => messagingStateOfFile(hostFilePath(process.env, homedir(), readOrNull)),
       messagingChecks: () => messagingChecksOfFile(hostFilePath(process.env, homedir(), readOrNull), { env: process.env, home: homedir() }),
     },
-    now: () => Date.now(),
-    repairs: realRepairSeams({ env: process.env, home: homedir(), platform: process.platform, arch: process.arch }),
   };
+}
+
+function nodeVersionReading() {
+  const result = spawnSync("node", ["--version"], { encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function fileModeOf(path: string) {
+  try { return statSync(path).mode & 0o777; } catch { return null; }
+}
+
+function fileOwnedByUser(path: string) {
+  try { return statSync(path).uid === process.getuid?.(); } catch { return null; }
+}
+
+function herdrVersionReading() {
+  const result = runHerdr(["--version"]);
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function herdrPluginCopiesReading() {
+  const configDir = herdrConfigDir(process.env, homedir());
+  return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
+}
+
+function runsReading() {
+  const queue = readQueue();
+  return queue === null ? null : runVersions(queue);
+}
+
+function longWaitsReading() {
+  const queue = readQueue();
+  return queue === null ? null : longWaits(queue.entries, Date.now());
+}
+
+function unclonedRepositoriesOf(clones: Readonly<Record<string, string>>) {
+  const codeHost = loadedCodeHost();
+  const organisation = readOrganisation(clones, codeHost);
+  return "unreadable" in organisation ? organisation : { uncloned: unclonedOf(organisation.repositories, clones, codeHost).map(({ fullName }) => fullName) };
 }
 
 /** What the live code host calls `repository` now, or `undefined` when it cannot be asked (contract 4.9 or older). */

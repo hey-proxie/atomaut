@@ -58,31 +58,43 @@ export type FlagOutcome = { ok: true; state: CanaryState; line: string } | { ok:
  */
 export function main(argv: readonly string[] = process.argv.slice(2), { dir = REVIEWER_STATE_DIR, now = Date.now(), out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text) }: { dir?: string; now?: number; out?: (text: string) => void; err?: (text: string) => void; } = {}): number {
   const [verb, ...rest] = argv;
-  const flagValue = (name: string) => rest.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
   const unknown = rest.filter((arg) => arg.startsWith("--") && !/^--(signals|session)=/.test(arg));
   if (unknown.length > 0) return refuse(`REFUSED unknown-flag: ${unknown.join(" ")}\n${USAGE}\n`, err);
   const path = join(dir, CANARY_STATE_FILE);
-  let state: CanaryState;
+  const read = readStateOrRefusal(path);
+  if ("refusal" in read) return refuse(read.refusal, err);
+  if (verb === "list") return printFlagList(read.state, out);
+  return switchFromArgs({ verb, rest, path, state: read.state, now, out, err });
+}
+
+function readStateOrRefusal(path: string): { state: CanaryState } | { refusal: string } {
   try {
-    state = readCanaryStateFile(path);
+    return { state: readCanaryStateFile(path) };
   } catch (error) {
-    return refuse(`REFUSED: ${path} is unreadable (${String((error as Error).message).split("\n")[0]}); nothing was written\n`, err);
+    return { refusal: `REFUSED: ${path} is unreadable (${String((error as Error).message).split("\n")[0]}); nothing was written\n` };
   }
-  if (verb === "list") {
-    out(`${listFlags(state).join("\n")}\n`);
-    return 0;
-  }
-  const on = verb === "on";
+}
+
+function printFlagList(state: CanaryState, out: (text: string) => void): number {
+  out(`${listFlags(state).join("\n")}\n`);
+  return 0;
+}
+
+function switchFromArgs({ verb, rest, path, state, now, out, err }: { verb: string | undefined; rest: readonly string[]; path: string; state: CanaryState; now: number; out: (text: string) => void; err: (text: string) => void }): number {
   const [name] = rest.filter((arg) => !arg.startsWith("--"));
-  const session = flagValue("session") ?? "";
+  const session = flagValueOf(rest, "session") ?? "";
   if (isUsageError(verb, name, session)) return refuse(`${USAGE}\n`, err);
-  const signals = namedSignals(flagValue("signals"));
+  const signals = namedSignals(flagValueOf(rest, "signals"));
   if (namesNoSignal(signals)) return refuse(`REFUSED: --signals names no signal; a flag that watches nothing passes its hour by default\n`, err);
-  const outcome = switchFlag(state, { on, name, signals, session, now });
+  const outcome = switchFlag(state, { on: verb === "on", name, signals, session, now });
   if (!outcome.ok) return refuse(`REFUSED: ${outcome.refusal}\n`, err);
   writeJsonObject(path, outcome.state);
-  out(`${outcome.line}\n${on ? "the canary's hour starts at the gate's next tick" : "a reverted verdict is cleared, so the canary may watch it again"}\n`);
+  out(`${outcome.line}\n${verb === "on" ? "the canary's hour starts at the gate's next tick" : "a reverted verdict is cleared, so the canary may watch it again"}\n`);
   return 0;
+}
+
+function flagValueOf(args: readonly string[], name: string): string | undefined {
+  return args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
 }
 
 /**

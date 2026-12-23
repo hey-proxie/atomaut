@@ -78,13 +78,17 @@ export function loadRun(resultsDir: string, set: string, ref: string): StoredRun
   if (parsed === null) throw new Error(`${ref} is not a run: give a sha or its start, then -dirty for a run with uncommitted changes, then @<key>=on or @<key>=off for a run that set a key`);
   const folder = join(resultsDir, setNameOf(set));
   const stored = existsSync(folder) ? readdirSync(folder).filter((file) => file.endsWith(".json")) : [];
-  const matches = stored.filter((file) => {
-    const name = parseRef(file.slice(0, -".json".length));
-    return name !== null && name.sha.startsWith(parsed.sha) && name.dirty === parsed.dirty && name.key === parsed.key;
-  });
+  const matches = storedFilesMatching(stored, parsed);
   if (matches.length === 0) throw new Error(`no stored run of ${setNameOf(set)} is ${ref} (stored: ${stored.length === 0 ? "none" : stored.map((file) => file.slice(0, -".json".length)).join(", ")})`);
   if (matches.length > 1) throw new Error(`${ref} names ${matches.length} stored runs of ${setNameOf(set)}: ${matches.join(", ")}; give more of the sha`);
   return JSON.parse(readFileSync(join(folder, matches[0]), "utf8")) as StoredRun;
+}
+
+function storedFilesMatching(stored: readonly string[], parsed: NonNullable<ReturnType<typeof parseRef>>): string[] {
+  return stored.filter((file) => {
+    const name = parseRef(file.slice(0, -".json".length));
+    return name !== null && name.sha.startsWith(parsed.sha) && name.dirty === parsed.dirty && name.key === parsed.key;
+  });
 }
 
 /** A ref or a stored file's name, read: a sha or its start, whether it is a dirty run, and the key setting after `@`, or null. Null when it is not that shape. PURE.

@@ -77,29 +77,34 @@ export function writeStandIns(dir: string, { record, clones, folder, branch, rev
 }): string {
   mkdirSync(dir, { recursive: true });
   mkdirSync(record, { recursive: true });
-  const scripts: Record<string, string> = {
-    [STAND_INS.worktree]: worktreeStandIn(record, clones, folder, branch),
-    [STAND_INS.prOpen]: pullRequestLines(record, STAND_INS.prOpen).join("\n"),
-    [STAND_INS.reviewLocal]: reviewLocalStandIn(record, reviewer),
-    [STAND_INS.gh]: ghStandIn(record),
-    [STAND_INS.agentOrg]: refusing(record, STAND_INS.agentOrg),
-    [STAND_INS.tailscale]: [logLine(record, STAND_INS.tailscale), "exit 0"].join("\n"),
-  };
-  for (const [name, body] of Object.entries(scripts)) {
+  for (const [name, body] of Object.entries(standInScripts({ record, clones, folder, branch, reviewer }))) {
     writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`);
     chmodSync(join(dir, name), EXECUTABLE);
   }
   return dir;
 }
 
+function standInScripts({ record, clones, folder, branch, reviewer }: Parameters<typeof writeStandIns>[1]): Record<string, string> {
+  return {
+    [STAND_INS.worktree]: worktreeStandIn({ record, clones, folder, branch }),
+    [STAND_INS.prOpen]: pullRequestLines(record, STAND_INS.prOpen).join("\n"),
+    [STAND_INS.reviewLocal]: reviewLocalStandIn(record, reviewer),
+    [STAND_INS.gh]: ghStandIn(record),
+    [STAND_INS.agentOrg]: refusing(record, STAND_INS.agentOrg),
+    [STAND_INS.tailscale]: [logLine(record, STAND_INS.tailscale), "exit 0"].join("\n"),
+  };
+}
+
 /**
  * The brief's worktree command: `<repo>` becomes a worktree of the local clone at `<folder>/<repo>` on the ticket's branch, as `ticket:worktree` makes one. PURE.
- * @param record the eval's record folder
- * @param clones the clones, by name
- * @param folder the folder the worktrees are made in
- * @param branch the ticket's branch
+ * @param options the stand-in's record, clones, worktree folder and branch
+ * @param options.record the eval's record folder
+ * @param options.clones the clones, by name
+ * @param options.folder the folder the worktrees are made in
+ * @param options.branch the ticket's branch
  */
-function worktreeStandIn(record: string, clones: Readonly<Record<string, string>>, folder: string, branch: string): string {
+function worktreeStandIn(options: { record: string; clones: Readonly<Record<string, string>>; folder: string; branch: string }): string {
+  const { record, clones, folder, branch } = options;
   const cases = Object.entries(clones).map(([name, path]) => `  ${shellWord(name)}) clone=${shellWord(path)};;`);
   return [logLine(record, STAND_INS.worktree), `case "$1" in`, ...cases, `  *) echo "run-eval: no clone called $1 in this eval" >&2; exit 1;;`, "esac",
     `tree=${shellWord(folder)}/"$1"`, `if [ ! -d "$tree" ]; then git -C "$clone" worktree add --quiet -b ${shellWord(branch)} "$tree" 2>/dev/null || git -C "$clone" worktree add --quiet "$tree" ${shellWord(branch)} || exit 1; fi`,

@@ -56,16 +56,25 @@ export function registeredCheck(name: ServiceName, deps: DoctorDeps, { what = ""
 export async function serviceChecks(name: ServiceName, port: number, state: ServiceState, deps: DoctorDeps): Promise<Check[]> {
   const problem = deps.unitProblem(name);
   const answering = await deps.answers(port);
+  return [
+    registrationRow({ name, port, state, problem, answering, deps }),
+    answeringRow({ name, port, state, answering, deps }),
+  ];
+}
+
+function registrationRow({ name, port, state, problem, answering, deps }: Readonly<{ name: ServiceName; port: number; state: ServiceState; problem: string | null; answering: boolean; deps: DoctorDeps }>): Check {
   const start = `run \`atomaut start ${name}\``;
   const notRegistered = answering
     ? failed(`${name} service`, `the ${name} service is not registered, but something answers on port ${port}: probably one started by hand`,
       `stop the one started by hand, then ${start}, so it starts at login and restarts after a crash`)
     : withRepair(failed(`${name} service`, `the ${name} service is not registered`, start), startRepair(deps, name, state));
-  return [
-    problem !== null ? withRepair(failed(`${name} service`, problem, `${start}, which writes the unit again`), startRepair(deps, name, state))
-      : state === "not-registered" ? notRegistered : ok(`${name} service`, `the ${name} service is registered and ${state}`),
-    answering
-      ? ok(`${name} answering`, `http://127.0.0.1:${port} answers`)
-      : withRepair(failed(`${name} answering`, `nothing answers on http://127.0.0.1:${port}`, state === "running" ? `read the service's log, then ${start} to restart it` : start), startRepair(deps, name, state)),
-  ];
+  if (problem !== null) return withRepair(failed(`${name} service`, problem, `${start}, which writes the unit again`), startRepair(deps, name, state));
+  return state === "not-registered" ? notRegistered : ok(`${name} service`, `the ${name} service is registered and ${state}`);
+}
+
+function answeringRow({ name, port, state, answering, deps }: Readonly<{ name: ServiceName; port: number; state: ServiceState; answering: boolean; deps: DoctorDeps }>): Check {
+  const start = `run \`atomaut start ${name}\``;
+  return answering
+    ? ok(`${name} answering`, `http://127.0.0.1:${port} answers`)
+    : withRepair(failed(`${name} answering`, `nothing answers on http://127.0.0.1:${port}`, state === "running" ? `read the service's log, then ${start} to restart it` : start), startRepair(deps, name, state));
 }

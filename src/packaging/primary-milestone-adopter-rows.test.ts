@@ -59,6 +59,30 @@ const UNREADABLE_ROWS = [4344, 4357, 4369] as const;
 
 const bodyOf = (region: string) => `## Region\n\n${region}\n## Acceptance\n\n\`\`\`\nnpx tsx --test x\n\`\`\`\n\n## Open-check\n\n\`\`\`\ngh issue view 735 --json state\n\`\`\`\n`;
 
+const argvFor = (region: string, ...extra: string[]) => ["--title", `row for ${region.length}`, "--body", bodyOf(region), `--session=${SESSION}`, ...extra];
+const intoPrimary = (region: string, ...extra: string[]) => argvFor(region, "--milestone", PRIMARY, ...extra);
+
+function assertOrgRowRefused(number: number, region: string): void {
+  const result = filing(intoPrimary(region), TOOLING_FALSE);
+  assert.equal(result.code, 1, `#${number} is refused: ${result.stderr}`);
+  assert.equal(result.creates, 0, `#${number}: nothing was sent to GitHub`);
+  assert.match(result.stderr, /REFUSING to file an org row into the primary milestone "v3 — Ready for a first outside adopter"/);
+  assert.match(result.stderr, /--milestone "Out of release" --label out-of-release/);
+}
+
+function assertUnreadableRegionRefused(number: number, region: string): void {
+  assert.deepEqual(declaredRegionFiles(bodyOf(region), { rootFiles: ROOT_FILES }), [], `#${number}'s Region reads as no path`);
+  const result = filing(intoPrimary(region), TOOLING_FALSE);
+  assert.equal(result.code, 1);
+  assert.match(result.stderr, /its Region names no path, so it cannot be read as adopter-facing/);
+}
+
+function assertIntoPrimaryAccepted(region: string): void {
+  const result = filing(intoPrimary(region), TOOLING_FALSE);
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(result.creates, 1);
+}
+
 /**
  * The fake code host that records creates; the primary milestones come through `primaryMilestones`.
  * @param argv the arguments the filing is given
@@ -72,7 +96,6 @@ function filing(argv: string[], declaration: never, { titles = [PRIMARY] as stri
   world.repo = "a11ign/a11ign";
   substituteCodeHost(host);
   let creates = 0;
-  let stderr = "";
   const filed = { body: "", milestone: "" };
   const deps = {
     spawnGh: (sent: string[]) => {
@@ -88,26 +111,36 @@ function filing(argv: string[], declaration: never, { titles = [PRIMARY] as stri
     loadLanesConfig: () => ({ lanes: [] }), ensureLabels: () => {}, fetchBoardStatus: () => "Backlog",
     fetchLabels: () => ({ number: 0, title: "", labels: ["backlog", "lane:any", ...(filed.milestone === "Out of release" ? ["out-of-release"] : [])] }), moveStatus: () => ({ moved: true as const }),
   };
-  const original = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write;
+  const captured = captureStderr(() => createIssue(argv, deps as never));
+  return { code: captured.result, stderr: captured.stderr, creates };
+}
+
+/**
+ * Runs `body` with what it writes to standard error captured, and returns its result beside that text.
+ * @param body the work whose standard error is captured
+ */
+function captureStderr<T>(body: () => T): { result: T; stderr: string } {
+  let stderr = "";
+  const original = swapStderrWrite(((chunk: string) => { stderr += chunk; return true; }) as typeof process.stderr.write);
   try {
-    const code = createIssue(argv, deps as never);
-    return { code, stderr, creates };
+    return { result: body(), stderr };
   } finally {
     process.stderr.write = original;
   }
 }
-const argvFor = (region: string, ...extra: string[]) => ["--title", `row for ${region.length}`, "--body", bodyOf(region), `--session=${SESSION}`, ...extra];
-const intoPrimary = (region: string, ...extra: string[]) => argvFor(region, "--milestone", PRIMARY, ...extra);
+
+/**
+ * Replaces the write of standard error, and returns the write it replaced.
+ * @param write the replacement
+ */
+function swapStderrWrite(write: typeof process.stderr.write): typeof process.stderr.write {
+  const original = process.stderr.write;
+  process.stderr.write = write;
+  return original;
+}
 
 test("(negative control, the incident) each of the six org rows is REFUSED for the primary milestone, with zero creates, naming the remedy", () => {
-  for (const number of ORG_ROWS) {
-    const result = filing(intoPrimary(REGION[number]), TOOLING_FALSE);
-    assert.equal(result.code, 1, `#${number} is refused: ${result.stderr}`);
-    assert.equal(result.creates, 0, `#${number}: nothing was sent to GitHub`);
-    assert.match(result.stderr, /REFUSING to file an org row into the primary milestone "v3 — Ready for a first outside adopter"/);
-    assert.match(result.stderr, /--milestone "Out of release" --label out-of-release/);
-  }
+  for (const number of ORG_ROWS) assertOrgRowRefused(number, REGION[number]);
 });
 
 test("(negative control) #4348 is refused BECAUSE toolchain is declared adopterFacing: false, and accepted when the key is absent -- the rule refuses it, not the rest", () => {
@@ -121,21 +154,12 @@ test("(negative control) #4348 is refused BECAUSE toolchain is declared adopterF
 });
 
 test("(unreadable) a Region that names no path is refused at filing, SAYING it could not be read; the three real ones parse as no path", () => {
-  for (const number of UNREADABLE_ROWS) {
-    assert.deepEqual(declaredRegionFiles(bodyOf(REGION[number]), { rootFiles: ROOT_FILES }), [], `#${number}'s Region reads as no path`);
-    const result = filing(intoPrimary(REGION[number]), TOOLING_FALSE);
-    assert.equal(result.code, 1);
-    assert.match(result.stderr, /its Region names no path, so it cannot be read as adopter-facing/);
-  }
+  for (const number of UNREADABLE_ROWS) assertUnreadableRegionRefused(number, REGION[number]);
   assert.equal(adopterRowKind(null, TOOLING_FALSE).unreadable, true, "no Region section at all is unreadable too");
 });
 
 test("(positive control) a packages/cli/ row and #4356 are accepted into the primary milestone", () => {
-  for (const region of [REGION.cli, REGION[4356]]) {
-    const result = filing(intoPrimary(region), TOOLING_FALSE);
-    assert.equal(result.code, 0, result.stderr);
-    assert.equal(result.creates, 1);
-  }
+  for (const region of [REGION.cli, REGION[4356]]) assertIntoPrimaryAccepted(region);
 });
 
 test("(positive controls) the same org rows file into a milestone that is NOT primary, or out of the release", () => {
@@ -174,10 +198,10 @@ test("the primary milestone is read from the DESCRIPTION line, and an unreadable
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-09T09:00:00Z");
 const MILESTONE = { number: 8, title: PRIMARY, description: "Primary: yes" };
-const openRow = (number: number, region: string, labels: string[] = [], createdAt = "2026-10-09T02:00:00Z") =>
+const openRow = ({ number, region, labels = [], createdAt = "2026-10-09T02:00:00Z" }: { number: number; region: string; labels?: string[]; createdAt?: string }) =>
   ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: bodyOf(region), milestone: MILESTONE, createdAt, updatedAt: createdAt });
-const EPIC = openRow(4084, CONTAINER, ["epic", "lane:ceo"], "2026-10-08T00:00:00Z");
-const EIGHT = [EPIC, ...ORG_ROWS.map((number) => openRow(number, REGION[number], ["ready"])), openRow(4356, REGION[4356], ["ready"], "2026-10-09T03:08:33Z")];
+const EPIC = openRow({ number: 4084, region: CONTAINER, labels: ["epic", "lane:ceo"], createdAt: "2026-10-08T00:00:00Z" });
+const EIGHT = [EPIC, ...ORG_ROWS.map((number) => openRow({ number, region: REGION[number], labels: ["ready"] })), openRow({ number: 4356, region: REGION[4356], labels: ["ready"], createdAt: "2026-10-09T03:08:33Z" })];
 const read = (openRowsRead: unknown[], declaration?: never) => milestoneClockFact({ openRowsRead, prsRead: [], now: NOW, declaration });
 const reading = (fact: ReturnType<typeof read>) => milestoneClockReading({ now: NOW, fact: fact === null ? null : { ...fact, endedAt: NOW - 5 * HOUR } });
 
@@ -194,7 +218,7 @@ test("(clock) with all eight rows in the milestone and none claimed, the reading
 });
 
 test("(clock) with only the six org rows in it the clock reads 'no open row', not 'idle with open rows'", () => {
-  const orgOnly = ORG_ROWS.filter((number) => !UNREADABLE_ROWS.includes(number as never)).map((number) => openRow(number, REGION[number], ["ready"]));
+  const orgOnly = ORG_ROWS.filter((number) => !UNREADABLE_ROWS.includes(number as never)).map((number) => openRow({ number, region: REGION[number], labels: ["ready"] }));
   const before = reading(read(orgOnly));
   assert.equal(before.status, "tripped", "BEFORE: three org rows read as an idle milestone");
   const after = reading(read(orgOnly, TOOLING_FALSE));
@@ -203,19 +227,19 @@ test("(clock) with only the six org rows in it the clock reads 'no open row', no
 });
 
 test("(clock) a CLAIMED org row neither holds the alarm quiet nor makes it fire", () => {
-  const claimed = openRow(4360, REGION[4360], ["in-progress", "session:worker-4360"]);
-  assert.equal(reading(read([claimed, openRow(4356, REGION[4356], ["ready"])])).status, "clear", "BEFORE: the misfiled claim kept the alarm quiet");
-  const after = reading(read([claimed, openRow(4356, REGION[4356], ["ready"])], TOOLING_FALSE));
+  const claimed = openRow({ number: 4360, region: REGION[4360], labels: ["in-progress", "session:worker-4360"] });
+  assert.equal(reading(read([claimed, openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })])).status, "clear", "BEFORE: the misfiled claim kept the alarm quiet");
+  const after = reading(read([claimed, openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })], TOOLING_FALSE));
   assert.equal(after.status, "tripped", "AFTER: only the adopter row is read, and nobody holds it");
   assert.match(String((after as { detail: string }).detail), /#4356/);
 });
 
 test("(clock) an unreadable Region is UNKNOWN, never product, and the epic is not judged", () => {
   for (const number of UNREADABLE_ROWS) {
-    const alone = reading(read([openRow(number, REGION[number], ["ready"])], TOOLING_FALSE));
+    const alone = reading(read([openRow({ number, region: REGION[number], labels: ["ready"] })], TOOLING_FALSE));
     assert.equal(alone.status, "unknown", `#${number} alone`);
   }
-  const beside = reading(read([openRow(4356, REGION[4356], ["ready"]), openRow(4344, REGION[4344], ["ready"])], TOOLING_FALSE));
+  const beside = reading(read([openRow({ number: 4356, region: REGION[4356], labels: ["ready"] }), openRow({ number: 4344, region: REGION[4344], labels: ["ready"] })], TOOLING_FALSE));
   assert.equal(beside.status, "unknown", "an adopter row beside an unreadable one does not make the reading certain");
   assert.equal(read([EPIC], TOOLING_FALSE)?.rows.length, 1, "the epic counts as it always did");
 });
@@ -235,7 +259,7 @@ test("(F, ceo's ruling) #4356 counts because the findings doc is releasable, NOT
   assert.deepEqual(DORA_AS_LIVE.find((entry) => entry.repo === "a11ign/lab")?.releasablePaths, ["src/"], "the lab is NOT widened in any fixture here");
   assert.equal(adopterRowKind(entries, LAB_FALSE).kind, "adopter", "the findings doc counts it with the lab, control and toolchain all declared false");
   assert.equal(filing(intoPrimary(REGION[4356]), LAB_FALSE).code, 0, "...and row-file accepts it");
-  assert.equal(read([openRow(4356, REGION[4356], ["ready"])], LAB_FALSE)?.rows.length, 1, "...and the clock counts it");
+  assert.equal(read([openRow({ number: 4356, region: REGION[4356], labels: ["ready"] })], LAB_FALSE)?.rows.length, 1, "...and the clock counts it");
   for (const number of ORG_ROWS) assert.equal(adopterRowKind(declaredRegionFiles(bodyOf(REGION[number]), { rootFiles: ROOT_FILES }), LAB_FALSE).kind, "org", `#${number} stays org`);
 });
 

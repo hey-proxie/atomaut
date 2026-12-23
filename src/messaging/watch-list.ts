@@ -135,7 +135,7 @@ async function runVerb(argv: string[], { root, env, home, now, readers, out, err
   if (!accountIsDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to read as whoever `gh` last logged in as (#1967)");
   const watches = createWatchList({ ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: readers ?? createWatchReaders(site.ticketOnly ? undefined : trackerRepo(site.root), now), now });
   const [verb = "", ...rest] = positionals;
-  const { lines, code } = await perform(watches, verb, rest, values.message);
+  const { lines, code } = await perform({ watches, verb, positionals: rest, ref: values.message });
   for (const line of lines) (code === EXIT.ok ? out : err)(code === EXIT.ok ? line : `chairman:watch: ${line}`);
   return code;
 }
@@ -156,23 +156,29 @@ function reportError(error: unknown, err: (line: string) => void): number {
  */
 export function createWatchList({ ledger, readers, now }: Ports) {
   return {
-    async add({ kind, id, ref }: { kind: string; id: string; ref: string; }): Promise<Outcome> {
-      const early = outcomeBeforeRead(ledger, { kind, id, ref });
-      return early ?? watchFromNow({ kind, id, ref }, { ledger, readers, now });
-    },
-    list(): { thing: string; label: string; since: string; messageRef: string; }[] {
-      return activeWatches(ledger.read()).map((watch) => ({ thing: watch.thing, label: WATCHABLE[watch.kind].label(watch.id), since: watch.addedAt, messageRef: watch.messageRef }));
-    },
-    remove({ kind, id }: { kind: string; id: string; }): Outcome {
-      const bad = whyNotWatchable(kind, id);
-      if (bad !== null) return { outcome: "refused", say: bad };
-      const thing = `${kind}:${id}`;
-      const label = WATCHABLE[kind].label(id);
-      if (!activeWatches(ledger.read()).some((watch) => watch.thing === thing)) return { outcome: "refused", say: `${label} is not being watched` };
-      ledger.append({ direction: WATCH_DIRECTION, op: "remove", thing });
-      return { outcome: "done", say: `no longer watching ${label}. Nothing was sent.` };
-    },
+    add: ({ kind, id, ref }: { kind: string; id: string; ref: string; }) => addWatch({ kind, id, ref }, { ledger, readers, now }),
+    list: () => listWatches(ledger),
+    remove: ({ kind, id }: { kind: string; id: string; }) => removeWatch({ kind, id }, ledger),
   };
+}
+
+async function addWatch({ kind, id, ref }: { kind: string; id: string; ref: string; }, { ledger, readers, now }: Ports): Promise<Outcome> {
+  const early = outcomeBeforeRead(ledger, { kind, id, ref });
+  return early ?? watchFromNow({ kind, id, ref }, { ledger, readers, now });
+}
+
+function listWatches(ledger: Ports["ledger"]): { thing: string; label: string; since: string; messageRef: string; }[] {
+  return activeWatches(ledger.read()).map((watch) => ({ thing: watch.thing, label: WATCHABLE[watch.kind].label(watch.id), since: watch.addedAt, messageRef: watch.messageRef }));
+}
+
+function removeWatch({ kind, id }: { kind: string; id: string; }, ledger: Ports["ledger"]): Outcome {
+  const bad = whyNotWatchable(kind, id);
+  if (bad !== null) return { outcome: "refused", say: bad };
+  const thing = `${kind}:${id}`;
+  const label = WATCHABLE[kind].label(id);
+  if (!activeWatches(ledger.read()).some((watch) => watch.thing === thing)) return { outcome: "refused", say: `${label} is not being watched` };
+  ledger.append({ direction: WATCH_DIRECTION, op: "remove", thing });
+  return { outcome: "done", say: `no longer watching ${label}. Nothing was sent.` };
 }
 
 function outcomeBeforeRead(ledger: Ports["ledger"], { kind, id, ref }: { kind: string; id: string; ref: string; }): Outcome | null {
@@ -303,7 +309,7 @@ export function isTerminal(kind: string, state: string): boolean {
   return WATCHABLE[kind].terminal.includes(state);
 }
 
-async function perform(watches: ReturnType<typeof createWatchList>, verb: string, positionals: string[], ref: string | undefined): Promise<{ lines: string[]; code: number; }> {
+async function perform({ watches, verb, positionals, ref }: { watches: ReturnType<typeof createWatchList>; verb: string; positionals: string[]; ref: string | undefined; }): Promise<{ lines: string[]; code: number; }> {
   if (verb === "list") {
     const rows = watches.list();
     return { lines: rows.length === 0 ? ["nothing is being watched"] : rows.map((row) => `${row.thing}\t${row.label}\tsince ${row.since}\tmessage ${row.messageRef}`), code: EXIT.ok };
