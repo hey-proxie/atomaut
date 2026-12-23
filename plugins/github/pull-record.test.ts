@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the snapshots are a table (`pull-snapshot-fixture.ts`); nothing spawns `gh` or reaches GitHub
-// A11-477: one pull request read in full, from the snapshot the other readers share
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";

@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the operations are handed a stub `run`, and the budget cases run the plugin's runner over an injected `exec` (one of them over a `gh` script written into a temp directory, so a real child is cut); nothing reaches the real `gh`
-/**
- * A11-160 (step 8): WHAT THE DORA READER ASKS GITHUB AND HOW GITHUB'S ANSWER IS READ, AND THE BUDGET THAT BOUNDS EVERY ONE OF THOSE CALLS. Core's tests of the reader (`src/dora-*.test.ts`) run on the fake code host's world;
- * the argument lists of the five operations, their `--paginate --slurp` shapes and how a refusal or a non-JSON answer is thrown are held here, and so are the cases that need the PLUGIN'S runner:
- * a call that ran past its limit is recorded as the one the budget (or its own limit) ended, `ETIMEDOUT` through the code host's runner, and said so in the reading's reason (moved from
- * `src/dora-budget-spent-is-not-a-timeout.test.ts` and `src/org-retro-dora-resumes.test.ts`, which stubbed a `gh` on PATH).
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
@@ -20,8 +15,6 @@ import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, 
 import { recording } from "./recording-run.test.support.ts";
 
 type Any = any;
-
-// THE FIVE OPERATIONS: the argument list each builds and how the answer is read
 
 test("the commit a tag names is ONE read that carries the parents: the tag is encoded in the path, and the text is handed back as printed", () => {
   const { run, asked } = recording("0123 9876,5555\n");
@@ -67,9 +60,9 @@ test("the merge of a pull request is `pr view <n> -R <repo> --json mergeCommit,m
   assert.throws(() => pullMergeOf({ repo: "o/r", number: 1, run: recording("nope").run }), SyntaxError);
 });
 
-// THE BUDGET: which limit ended a call. Through the real `readRepository` and `githubReaders`, over the plugin's runner with an injected `exec`.
-// Each `commits/<tag>` call costs `COMMIT_MS` of a FAKE clock (`Date.now` counts the calls made), so a budget is about the count of tags and not about how fast this machine spawns.
-
+/**
+ * What one `commits/<tag>` call costs of a fake clock (`Date.now` counts the calls made), so a budget is about the count of tags and not about how fast this machine spawns.
+ */
 const COMMIT_MS = 1_000;
 const TAGS = 120;
 const MS_PER_MINUTE = 60_000;
@@ -88,6 +81,11 @@ afterEach(() => { Date.now = realNow; forgetActivation(); });
 /**
  * The GitHub plugin in place over an `exec` that stands for `gh`: it lists `tags` releases of `REPOSITORY`, answers a `commits/<tag>` at once, and takes `prSleepMs` over the merged list (`api graphql`), which is cut at the
  * limit it was given, as the real child would be. Every call is recorded with the bound it was given.
+ * @param options the releases to list and the bounds the read is given
+ * @param options.tags the number of releases the repository lists
+ * @param options.budgetMs the repository's whole read budget, in milliseconds
+ * @param options.timeoutMs the limit on each call, in milliseconds
+ * @param options.prSleepMs how long the merged-list call takes, in milliseconds; 0 when it is not given
  */
 function readWith({ tags, budgetMs, timeoutMs, prSleepMs = 0 }: { tags: number; budgetMs: number; timeoutMs: number; prSleepMs?: number }) {
   const calls: { line: string; timeoutMs: number | undefined }[] = [];
@@ -149,14 +147,14 @@ test("the three are three different strings, and none says only `hit its time li
   for (const reason of [spent, own, left]) assert.doesNotMatch(reason, /hit its time limit/);
 });
 
-// THE CHILD: a `gh` that never returns is ended by the bound on the child (a11ign/a11ign#3736). The plugin's runner is built over `realExec` and a script written into a temp directory, so what ends it is
-// the real timeout and not a stub that answers "timed out".
-
 const FIRST = "a11ign/first";
 const HUNG = "a11ign/hung";
 const TIGHT = { timeoutMs: 400, repositoryMs: 2_000 };
 
-/** The GitHub plugin in place over a `gh` script that answers every read with an empty world and never returns for `HUNG` (`exec`, so the sleep IS the child and killing it ends it). `started` counts the calls made. */
+/**
+ * The GitHub plugin in place over a `gh` script that answers every read with an empty world and never returns for `HUNG` (`exec`, so the sleep IS the child and killing it ends it). `started` counts the calls made.
+ * The runner is the real one over a script in a temp directory, so the real timeout ends the child and not a stub that answers "timed out".
+ */
 function installHangingGh() {
   const bin = tmpDirForFile("fake-gh-");
   const script = join(bin, "gh");

@@ -1,8 +1,3 @@
-// module: the stack merge of a stacked pull request, as the board reads it and asks for it (contract 1.16, A11-238)
-//
-// GITHUB REFUSES AUTO-MERGE AND A PLAIN MERGE FOR A PULL REQUEST IN A STACK, and the arm bot merges one with the stack merge instead (`auto-arm.yml`, job `arm-approved`), with its own minted token: the one identity the repository grants a merge. THE BOARD NEVER MERGES. It reads
-// here whether a pull request is in a stack and what the arm bot left on it, and it asks the arm bot to look at it again, which is a dispatch of the arm bot's own job: that job re-reads the pull request and trusts nothing the dispatch says.
-// Every call goes through the `gh` it is handed, which is the instance's, with the workers' account.
 import type { StackMergeFacts, StackMergeRequest } from "../../src/plugins/contracts/code-host.ts";
 import { GhFailure, type AsyncGh, type Gh } from "./gh.ts";
 import { pullOf } from "./pull-feedback.ts";
@@ -34,7 +29,10 @@ type PullAnswer = { stack?: { number?: unknown } | null; base?: { ref?: unknown;
 /** What the pull request's own answer settles: `facts` is the answer when nothing more is asked of it (merged, or not in a stack) and null otherwise; `open` is what a stacked, open pull request leaves to read (its queue seat and comments), and null otherwise. Both are null for an answer that names no base, default branch or head. */
 type Opening = Readonly<{ facts: StackMergeFacts | null; open: Omit<StackMergeFacts, "settled" | "refusal"> | null }>;
 
-/** What the queue's node says of a stacked, open pull request: merged, queued, or neither. */
+/**
+ * What the queue's node says of a stacked, open pull request: merged, queued, or neither.
+ * @param queued the queue's node of the pull request, as the armed query reads it
+ */
 const settledBy = (queued: NonNullable<ArmedNode>): StackMergeFacts["settled"] => {
   if (queued.merged === true) return "merged";
   const waiting = [queued.mergeQueueEntry, queued.autoMergeRequest].some((entry) => entry !== null && entry !== undefined);
@@ -44,6 +42,8 @@ const settledBy = (queued: NonNullable<ArmedNode>): StackMergeFacts["settled"] =
 /**
  * What the pull request at `url` is, as the stack merge sees it, or `null` for "could not ask": an address that is not a GitHub pull request, a refused read, and an answer that names no base, default branch or head. Null is never "not in a stack".
  * A pull request that is not in a stack, or that is merged already, is answered with the facts that decide that, and nothing more is read of it: its queue seat and comments are only asked of a stacked pull request that is still open.
+ * @param url the address of the pull request
+ * @param gh the instance's `gh`, run as the workers' account
  */
 export function stackMergeFactsOf(url: string, gh: Gh): StackMergeFacts | null {
   const pull = pullOf(url);
@@ -88,14 +88,19 @@ function openingOf(text: string): Opening {
   return { facts: null, open: facts };
 }
 
-/** The newest refusal in the comments `printed` lists, or null when the arm bot left none. */
+/**
+ * The newest refusal in the comments `printed` lists, or null when the arm bot left none. The comments come oldest first, and the arm bot edits its own in place, so the last marker is the one that stands; one that does not parse is no refusal.
+ * @param printed the comments as `gh` printed them, one JSON line each
+ */
 function newestRefusalIn(printed: string): { head: string; reason: string } | null {
   const lines = printed.split("\n").filter((line) => line.trim() !== "");
-  // The comments come oldest first, and the arm bot edits its own in place, so the last marker is the one that stands; one that does not parse is no refusal.
   return lines.length === 0 ? null : refusalOf(JSON.parse(lines[lines.length - 1]));
 }
 
-/** The head and the reason of one refusal comment, as `auto-arm.yml` writes it: the marker line with the head, then the sentence with GitHub's reason. Null for a comment that carries no head. PURE. */
+/**
+ * The head and the reason of one refusal comment, as `auto-arm.yml` writes it: the marker line with the head, then the sentence with GitHub's reason. Null for a comment that carries no head. PURE.
+ * @param body the comment's text: its marker line, then the sentence with GitHub's reason
+ */
 export function refusalOf(body: string): { head: string; reason: string } | null {
   const [marker, ...rest] = body.split("\n");
   const head = /^<!-- agent-org:stack-merge head=([0-9a-f]+) -->\s*$/.exec(marker)?.[1];
@@ -104,7 +109,11 @@ export function refusalOf(body: string): { head: string; reason: string } | null
   return { head, reason: reason === "" ? "no reason given" : reason };
 }
 
-/** {@link stackMergeFactsOf} without holding the process still (A11-395): the same reads in the same order. */
+/**
+ * {@link stackMergeFactsOf} without holding the process still: the same reads in the same order.
+ * @param url the address of the pull request
+ * @param gh the instance's async `gh`, run as the workers' account
+ */
 export async function stackMergeFactsOfAsync(url: string, gh: AsyncGh): Promise<StackMergeFacts | null> {
   const pull = pullOf(url);
   return pull === null ? null : orCouldNotAskAsync(() => stackMergeFactsOfPullAsync(pull, gh));
@@ -131,10 +140,14 @@ async function orCouldNotAskAsync<T>(read: () => Promise<T | null>): Promise<T |
   }
 }
 
-/** The `gh` arguments that dispatch the arm bot's job for pull request `number` of `repo`. */
+/** The `gh` arguments that dispatch the arm bot's job for pull request `number` of `repo`. That job re-reads the pull request and trusts nothing the dispatch says. */
 const dispatchArgs = ({ repo, number }: StackMergeRequest): string[] => ["workflow", "run", ARM_WORKFLOW, "--repo", repo, "--ref", ARM_REF, "-f", `pr=${number}`];
 
-/** Asks the arm bot to merge the pull request: a dispatch of `arm-approved`, which merges nothing itself. THROWS, with GitHub's first line, when the dispatch is refused. */
+/**
+ * Asks the arm bot to merge the pull request: a dispatch of `arm-approved`, which merges nothing itself. THROWS, with GitHub's first line, when the dispatch is refused. GitHub refuses auto-merge and a plain merge for a pull request in a stack, so the arm bot merges it instead, with its own minted token: the board never merges.
+ * @param request the pull request's repository and number
+ * @param gh the instance's `gh`, run as the workers' account
+ */
 export function requestStackMerge(request: StackMergeRequest, gh: Gh): void {
   try {
     gh(dispatchArgs(request));
@@ -143,13 +156,20 @@ export function requestStackMerge(request: StackMergeRequest, gh: Gh): void {
   }
 }
 
-/** The first line `gh` printed on stderr, which is GitHub's reason, or the error's own message when it printed none. */
+/**
+ * The first line `gh` printed on stderr, which is GitHub's reason, or the error's own message when it printed none.
+ * @param err the error a failed `gh` threw, or any other error
+ */
 function reasonOf(err: unknown): string {
   const printed = err instanceof GhFailure ? err.stderr : String((err as Error)?.message ?? err);
   return printed.split("\n").map((line) => line.trim()).find((line) => line !== "") ?? "GitHub gave no reason";
 }
 
-/** {@link requestStackMerge} without holding the process still (A11-395). */
+/**
+ * {@link requestStackMerge} without holding the process still.
+ * @param request the pull request's repository and number
+ * @param gh the instance's async `gh`, run as the workers' account
+ */
 export async function requestStackMergeAsync(request: StackMergeRequest, gh: AsyncGh): Promise<void> {
   try {
     await gh(dispatchArgs(request));

@@ -1,7 +1,3 @@
-// module: the real `deps.execAsync` a command run from a checkout gives the plugin's runner (`stack-live-check-command.ts`, `merge-flow-command.ts`)
-//
-// A COMMAND IS NOT GIVEN CORE'S DEPS: it runs `gh` through the plugin's own async runner, with this `spawn` for `deps.execAsync`, since a plugin imports core's types only (ADR 0001).
-// It answers what the `spawnSync` it replaced answered (A11-433), without holding the process still while the program runs.
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
 import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
@@ -14,11 +10,15 @@ type Child = ChildProcessByStdio<null, Readable, Readable>;
 /**
  * Runs a program for real, without holding the event loop: its status (null when it could not start, ran past `timeoutMs` or printed more than {@link MAX_OUTPUT_BYTES}, with the reason in stderr) and what
  * it printed. A program that a signal ended answers a null status and what it printed. Never rejects.
+ * A plugin imports core's types only (ADR 0001), so a command runs its own runner with this spawn, not core's deps.
+ * A cut program is answered at once: its pipes are let go, so a grandchild still holding them cannot keep the answer waiting for `close`.
+ * @param file the program to run, such as `gh`
+ * @param args the arguments the program gets, one per entry
+ * @param options the extra environment and the optional `timeoutMs`
  */
 export function commandExecAsync(file: string, args: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
   return new Promise((done) => {
     const child = spawn(file, [...args], { env: { ...process.env, ...options.env }, stdio: ["ignore", "pipe", "pipe"] });
-    // A cut program is answered at once, as `spawnSync` returned: its pipes are let go, so a grandchild still holding them cannot keep the answer waiting for `close`.
     const stop = (code: string) => {
       clearTimeout(timer);
       child.kill("SIGTERM");
@@ -39,7 +39,11 @@ export function commandExecAsync(file: string, args: readonly string[], options:
   });
 }
 
-/** What `child` prints on stdout and stderr, kept until together it passes {@link MAX_OUTPUT_BYTES}, as `spawnSync` bounded it; `overflowed` is called on a chunk past that, and the chunk is dropped. */
+/**
+ * What `child` prints on stdout and stderr, kept until together it passes {@link MAX_OUTPUT_BYTES}; `overflowed` is called on a chunk that passes that, and the chunk is dropped.
+ * @param child the running program whose output is read
+ * @param overflowed called once the output passes the limit
+ */
 function collectOutput(child: Child, overflowed: () => void): () => { stdout: string; stderr: string } {
   let bytes = 0;
   const keep = (stream: Readable) => {

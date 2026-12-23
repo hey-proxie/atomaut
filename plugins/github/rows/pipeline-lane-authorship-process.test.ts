@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
 /**
  * #3254, #816, #1501, AS A REAL PROCESS: THE SWEEP OVER ONE OPEN PULL REQUEST, with a stub `gh` first on PATH that records its calls and answers from a script.
@@ -21,21 +22,26 @@ const WORKFLOW = ".github/workflows/ci.yml";
 const CARVED_OUT = ".github/workflows/consumer-gate.yml";
 const BOT = "a11ign-workers[bot]";
 const MANAGERS_BOT = "a11ign-managers[bot]";
-const MANAGERS_BARE = "a11ign-managers"; // a GraphQL `Bot` author without the suffix
+/** How GraphQL spells the managers App's author: its `Bot` login without the `[bot]` suffix. */
+const MANAGERS_BARE = "a11ign-managers";
 
 const PIPELINE = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"], paths: [".github/workflows/"],
   why: "trunk health", except: [CARVED_OUT], reviewOnly: true };
 const LANES = { lanes: [PIPELINE] };
 
-// --- the sweep: the same predicate, or arm-pr's refusal is undone one job later ---
-
-const SWEEP = fileURLToPath(new URL("../../../src/auto-arm-sweep.ts", import.meta.url));
+/**
+ * The sweep program the test runs as a process. It asks the same predicate as `arm-pr`, or arm-pr's refusal is undone one job later.
+ */
+const SWEEP =fileURLToPath(new URL("../../../src/auto-arm-sweep.ts", import.meta.url));
 const FIXTURE_PROJECT = fileURLToPath(new URL("../../../src/packaging/fixtures/host-project-paths/project", import.meta.url));
 
 /**
  * Runs the real sweep as a process over ONE open PR (#7), with a fake `gh` that answers from its arguments and records
  * them. The project is the fixture one, copied, with `PIPELINE` as its only lane -- the sweep reads its lanes the way
  * production does, through `HOME_CHECKOUT`, and nothing here imports a project's own file.
+ * @param author the login that opened the pull request
+ * @param files the paths the pull request changes
+ * @param tip the commit the pull request's branch is at
  */
 function driveSweep(author: string, files: string[], tip = "abc123") {
   const dir = mkdtempSync(join(tmpdir(), "pipeline-lane-sweep-"));

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every operation is handed a recorded `run` (or a stub that pages); nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 8): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE ORG-HEALTH SWEEP, THE RELEASE ALARM AND THE RETRO ASK, which core's tests of those callers used to assert over a stubbed `gh` and which are the plugin's now (core's
@@ -13,8 +14,6 @@ import { createRows } from "./index.ts";
 import { recording } from "./recording-run.test.support.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
-
-// --- the org-health sweep
 
 test("a team's repositories are ONE paginated REST call for the declared org, projected to the repository and its six permission flags, and the text is handed back as it was printed", () => {
   const listing = "a11ign/a11ign\tfalse\ttrue\ttrue\ttrue\ttrue\n";
@@ -36,8 +35,6 @@ test("the last merge is read from the newest-UPDATED closed pull requests of ONE
   assert.equal(lastMergeTextOf({ repo: "a/b", window: 30, run: () => "null\n" }), "null\n", "`--jq` prints the word `null` for an empty list, and that is what the caller reads as no merge");
   assert.throws(() => lastMergeTextOf({ repo: "a/b", window: 30, run: () => { throw new Error("HTTP 403"); } }), /HTTP 403/);
 });
-
-// --- the release alarm
 
 test("the release runs are the newest `window` runs of release.yml on main, projected to the run's id, event, status, conclusion, sha, times and url; an answer that is not JSON throws", () => {
   const runs = [{ id: 1, event: "push", status: "completed", conclusion: "success", sha: "abc", createdAt: "t", updatedAt: "u", url: "x" }];
@@ -109,8 +106,6 @@ test("an incident is filed in the tracker it names, labelled `incident`; closing
   assert.throws(() => rows().createIncident("r/r", { title: "t", body: "b" }, () => { throw new Error("HTTP 403"); }), /HTTP 403/);
   assert.throws(() => rows().closeIncident("r/r", 1, "c", () => { throw new Error("HTTP 403"); }), /HTTP 403/);
 });
-
-// --- the retro
 
 test("a tracker's open rows are the newest `limit` open issues of the repository named, with their number and labels, and an answer that is not JSON throws", () => {
   const { asked, run } = recording([{ number: 4001, labels: [{ name: "in-progress" }] }]);

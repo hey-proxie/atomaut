@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a fake `exec`: no GitHub CLI runs, and no extension is installed
-//
-// THE PLUGIN'S ONBOARD STEP, AND WHAT `atomaut update` KEEPS (A11-160), moved from `install/onboard.test.ts` and `install/update.test.ts` with their words unchanged.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
@@ -10,7 +9,12 @@ import { keep, ONBOARD_STEPS } from "./onboard.ts";
 const LISTED = "gh stack  github/gh-stack  v0.2.1\n";
 const WORKERS: PluginSettings = { gh: { workers: "/home/agent/workers" } };
 
-/** A `gh` whose extension is listed once `install` has run (when it succeeds), recording each call's environment and command. */
+/**
+ * A `gh` whose extension is listed once `install` has run (when it succeeds), recording each call's environment and command.
+ * @param install the answer to the install command
+ * @param options the machine's options
+ * @param options.listedAtFirst whether the extension is listed before any install runs
+ */
 function machine(install: ExecResult, { listedAtFirst = false }: { listedAtFirst?: boolean } = {}) {
   let listed = listedAtFirst;
   const calls: { command: string; env: ExecOptions["env"] }[] = [];
@@ -79,13 +83,16 @@ test("A11-106: update keeps the extension whatever the stack setting says, as it
   assert.deepEqual(calls.map(({ command }) => command), ["extension list"]);
 });
 
-// ---- the Apps' keys (A11-145, moved here from `install/onboard.ts`'s `reviewerIdentity` by A11-160)
-
 const KEY_TEXT = "-----BEGIN RSA PRIVATE KEY-----\nSECRET-KEY-BYTES\n-----END RSA PRIVATE KEY-----\n";
 const REVIEWER_APP = { slug: "acme-reviewer", appId: 4242, installationId: 77 };
 const runKeys = (settings: PluginSettings, deps: OnboardStepDeps) => ONBOARD_STEPS[1].run(settings, deps);
 
-/** A person at a terminal who answers `answer` for the key's path, with `files` on disk, recording what was written and what was asked. */
+/**
+ * A person at a terminal who answers `answer` for the key's path, with `files` on disk, recording what was written and what was asked.
+ * @param answer what the person answers each question with
+ * @param files the files on disk, by path, with their text
+ * @param over the step dependencies to replace the defaults of
+ */
 function person(answer: string, files: Record<string, string> = { "/home/me/Downloads/key.pem": KEY_TEXT }, over: Partial<OnboardStepDeps> = {}) {
   const written: Record<string, string> = {};
   const asked: string[] = [];

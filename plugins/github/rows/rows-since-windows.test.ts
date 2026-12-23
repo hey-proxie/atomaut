@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
-/**
- * #5076 (A11-160, step 9, moved from `src/packaging/no-search-reads.test.ts`, whose `run` stubs fed GitHub's GraphQL connection pages to core's window readers): THE READER THAT SERVES A WINDOW OF ROWS, AND THE SEARCH
- * ALLOWANCE IT NEVER SPENDS. A merged or closed list is `repository.pullRequests(states:)` or `repository.issues(states:)`, a connection ordered newest first and paged 100 at a time; where it stops, what it refuses and
- * what a refusal for a limit does to the next read are the plugin's, so the pages are fed to the real operations here. What a caller makes of the rows (the sweep's window, the retro's merged list, the Haiku report's
- * closed rows) is core's, and its tests run over the fake code host's rows.
- */
 import { beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers, SinceRead } from "../../../src/plugins/contracts/code-host-rows.ts";
@@ -35,7 +30,14 @@ function searchSpentGitHub(held: Record<string, unknown>[]) {
 const SINCE_ISO = "2026-10-11T10:00:00.000Z";
 const SINCE_MS = Date.parse(SINCE_ISO);
 const ago = (minutes: number): string => new Date(SINCE_MS + minutes * 60_000).toISOString();
-/** A pull request as a fake writes it: updated at `updated`, merged at `merged` (null for one that was not), into `base`. */
+/**
+ * A pull request as a fake writes it: updated at `updated`, merged at `merged` (null for one that was not), into `base`.
+ * @param number the pull request's number
+ * @param fields the pull request's times and base
+ * @param fields.merged when it merged, or null for one that did not
+ * @param fields.updated when it was last updated
+ * @param fields.base the branch it merged into, `main` by default
+ */
 const pull = (number: number, { merged, updated, base = "main" }: { merged: string | null; updated: string; base?: string; }) =>
   ({ number, mergedAt: merged, updatedAt: updated, baseRefName: base, labels: [], files: [] });
 const MERGED_PULLS: SinceRead = { kind: "pullRequests", states: ["MERGED"], orderBy: "UPDATED_AT", repo: TRACKER, select: "number mergedAt", since: SINCE_ISO };
@@ -45,11 +47,9 @@ test("POSITIVE CONTROL: the window readers answer while every search argv is ref
   const { run, calls } = searchSpentGitHub(held);
   assert.throws(() => run(["pr", "list", "--search", "merged:>=2026-10-11"]), /rate limit already exceeded/, "the control: a pass below is not a fake that accepts anything");
   calls.length = 0;
-  // The sweep's window read (`mergedPrsInWindow` asks for exactly this request).
   const merged = rows().readMergedPullRequests({ repo: TRACKER, select: "number", run, base: "main", window: { since: new Date(Date.now() - 45 * 60_000).toISOString() } });
   assert.ok(Array.isArray(merged), "the sweep's window read answered");
   assert.ok(calls.length >= 1 && calls.every((args) => !args.includes("--search") && !args.includes("--label")), "and none of its calls was a search");
-  // The Haiku report's closed rows are a window of CLOSED rows by `updatedAt`; the retro's merged list is `readMergedPullRequests` with a `maxPages`.
   assert.ok(Array.isArray(rows().readRowsSince({ ask: { kind: "issues", states: ["CLOSED"], orderBy: "UPDATED_AT", repo: TRACKER, select: "number closedAt", since: SINCE_ISO }, run })), "the haiku report's closed rows answered");
   assert.equal(rows().readMergedPullRequests({ repo: TRACKER, select: "number createdAt", run, window: { since: SINCE_ISO, maxPages: 10 } }).length, 1, "the retrospective's merged list answered: only the row MERGED in the window");
   assert.deepEqual(rows().readRowsByLabel({ label: "ready", state: "OPEN", select: "number", repo: TRACKER, run }).map((row) => row.number), [3, 2, 1], "the board snapshot's ready list answered, from the by-label connection");

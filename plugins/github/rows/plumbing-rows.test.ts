@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): THE ARGUMENTS AND READINGS OF THE OPERATIONS THE TOOL-VERSION AGREEMENT, THE HOST CHECK AND THE REVIEW EVAL ASK, which core's tests of those callers used to assert over a stubbed `gh` and which are
@@ -25,13 +26,20 @@ const STRANDED: Run[] = [
   run(37380000002, "pull_request", "2026-10-05T23:30:00Z", "agent/some-branch-3732"),
 ];
 
-/** A `run` over a fixture of runs, recording the arguments it was given. */
+/**
+ * A `run` over a fixture of runs, recording the arguments it was given.
+ * @param runs the runs the fixture holds
+ */
 function runsOver(runs: Run[]) {
   const seen: string[][] = [];
   return { seen, run: (args: string[]): string => { seen.push(args); return answer(runs, args[1].replace(/^repos\/[^/]+\/[^/]+\//, "")); } };
 }
 
-/** GitHub's own filtering of `actions/workflows/ci.yml/runs`, newest first: the reader's question is answered by the fixture exactly as the real endpoint would answer it. */
+/**
+ * GitHub's own filtering of `actions/workflows/ci.yml/runs`, newest first: the reader's question is answered by the fixture exactly as the real endpoint would answer it.
+ * @param runs the runs the fixture holds
+ * @param path the endpoint's path, with the query the reader asks
+ */
 function answer(runs: Run[], path: string): string {
   const query = new URL(`https://x/${path}`).searchParams;
   const matching = runs

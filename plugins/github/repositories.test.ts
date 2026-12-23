@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` is a recorder that answers each `gh` call from a table: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,10 @@ import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 type Call = { file: string; args: readonly string[]; options: unknown };
 const ok = (stdout: string): ExecResult => ({ status: 0, stdout, stderr: "" });
 
-/** An `exec` that records what it was asked to run and answers `answer(args)`. */
+/**
+ * An `exec` that records what it was asked to run and answers `answer(args)`.
+ * @param answer the result given for each argument list it is asked to run
+ */
 function recording(answer: (args: readonly string[]) => ExecResult) {
   const calls: Call[] = [];
   const exec = (file: string, args: readonly string[], options?: unknown): ExecResult => {

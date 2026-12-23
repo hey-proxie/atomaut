@@ -1,7 +1,3 @@
-// module: the GraphQL pool's probe (A11-160, step 9; moved from `src/api-pool.ts`, where `GRAPHQL_POOL_PROBE` was core's copy of a `gh` command line)
-//
-// This file is import-free and names no spawn: the caller runs it through its own runner (`api-pool.ts` reads the answer's headers, `plugins/github/wrapper/gh` sends the same call as `pool_probe`).
-
 /**
  * The GRAPHQL pool's own probe, and the cheapest one there is: one point, and the body names the account.
  *
@@ -17,5 +13,6 @@
  * `pr list`: no headers at all; `api rate_limit`: forbidden as a gauge, #1275, #1967). So **the reset wins the single
  * call**, and the account is reported UNREADABLE beside the user ID the dead response did name (`refusalPoolLine`,
  * `api-pool.ts`), the login being bought at zero calls from `gh-identity.ts` (#1984).
+ * The caller runs this probe through its own runner, so this file imports nothing and spawns nothing.
  */
 export const GRAPHQL_POOL_PROBE: readonly string[] = Object.freeze(["api", "graphql", "-f", "query=query { viewer { login } }", "-i"]);

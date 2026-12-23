@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
-/**
- * A11-160 (step 5): THE GITHUB READS BEHIND THE AUTO-ARM SWEEP. What the sweep DECIDES (which candidates, whether a hold or a refusal stands, the exit codes) is core's and its tests run on the fake
- * code host; what it ASKS OF GITHUB is here. Moved from `auto-arm-sweep-parity.test.ts`, `outside-arm.test.ts` and `outside-arm-refusals.test.ts`, whose `run` stubs answered these reads.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArgs, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";

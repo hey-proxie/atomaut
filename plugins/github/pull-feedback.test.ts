@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `readPullFeedback` and `readOwnLogin` are handed a stub `run`; nothing here spawns `gh` or needs a token.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,14 +7,23 @@ import { MAX_FILE_PAGES, pullOf, readOwnLogin, readPullFeedback as read } from "
 import type { PullSnapshots } from "./pull-snapshot.ts";
 import { snapshotsHolding, snapshotsOf } from "./pull-snapshot-fixture.ts";
 
-/** The read, with core's own policy for which checks are red: what the plugin is given in a host. */
+/**
+ * The read, with core's own policy for which checks are red: what the plugin is given in a host.
+ * @param url the address of the pull request
+ * @param self the workers' own login, whose comments and reviews are not feedback
+ * @param snapshots the snapshots the read is answered from, which hold the pull request
+ * @param alsoIgnore the other logins whose reviews approve nothing at the head
+ */
 const readPullFeedback = (url: string, self: string, snapshots: PullSnapshots, alsoIgnore: readonly string[] = []) => read(url, self, snapshots, corePolicy(), alsoIgnore);
 
 const URL = "https://github.com/netboxlabs/nbl-ui-netbox/pull/806";
 const at = (minute: number) => `2026-10-16T12:${String(minute).padStart(2, "0")}:00Z`;
 const ms = (minute: number) => Date.parse(at(minute));
 
-/** Snapshots that hold `pull` as the pull request (`null`: the repository has none), as `run`, which the read is handed. */
+/**
+ * Snapshots that hold `pull` as the pull request (`null`: the repository has none), as `run`, which the read is handed.
+ * @param pull the pull request's fields, or null when the repository has none
+ */
 function answering(pull: Record<string, unknown> | null) {
   return { run: pull === null ? snapshotsOf({ "netboxlabs/nbl-ui-netbox": [] }) : snapshotsHolding(pull) };
 }
@@ -255,7 +265,16 @@ test("A11-342: a rollup cut at 100 entries says nothing is only cancelled, since
   assert.deepEqual((await readPullFeedback(URL, "me", answering(cut({ hasNextPage: true })).run))?.cancelledRequired, []);
 });
 
-/** The feedback read of a pull request in a repository that is `private` and holds the merge bot on its default branch (`bot`) or on the pull request's head (`headBot`) or not; the snapshots it is read from are returned beside it. */
+/**
+ * The feedback read of a pull request in a repository that is `private` and holds the merge bot on its default branch (`bot`) or on the pull request's head (`headBot`) or not; the snapshots it is read from are returned beside it.
+ * @param repository the repository's flags, and where its merge bot is
+ * @param repository.isPrivate whether the repository is private
+ * @param repository.bot the merge bot's file on the default branch, or none
+ * @param repository.headBot the merge bot's file on the pull request's head, or none
+ * @param checks the check runs and statuses the head's rollup holds
+ * @param options the read's options
+ * @param options.hasNextPage whether the rollup has more pages than the one read
+ */
 const readInRepository = async (repository: { isPrivate?: boolean; bot?: unknown; headBot?: unknown }, checks: unknown[], { hasNextPage = false }: { hasNextPage?: boolean } = {}) => {
   const pull = pullWith({ checks, head: "b".repeat(40) });
   pull.commits.nodes[0].commit.statusCheckRollup.contexts = { pageInfo: { hasNextPage }, nodes: checks } as never;

@@ -1,9 +1,3 @@
-// module: the open pull requests the dependency bot opened, as the code host reads them (contract 1.19, A11-255)
-//
-// Read from the repository's snapshot of its open pull requests (`pull-snapshot.ts`, A11-365) and filtered by each pull request's AUTHOR here, never by its title: that is the trust boundary of the board's dependency tickets, because the title and body of a pull request are
-// outside input that a privileged ticket-writing run is later briefed from. It passes no author to GitHub: a `gh` flag for it is sent as a GitHub SEARCH, whose allowance is separate from and far smaller than the GraphQL points, and a
-// scheduler installation has spent it before (`src/packaging/no-search-reads.test.ts`). Null is "could not ask": a repository that cannot be read, a pull request this cannot read and a list read in part are all
-// null, never "there are none".
 import type { DependencyPull } from "../../src/plugins/contracts/code-host.ts";
 import type { PullNode, PullSnapshots } from "./pull-snapshot.ts";
 
@@ -15,14 +9,25 @@ const BOT_LOGINS: readonly string[] = ["app/dependabot", "dependabot", DEPENDENC
 
 type Listed = { number?: unknown; title?: unknown; headRefName?: unknown; headRefOid?: unknown; url?: unknown; body?: unknown; author?: { login?: unknown; __typename?: unknown } | null };
 
-/** Whether a listed pull request's author is the dependency bot: a login for it, and an account GitHub types as a bot, never a person who holds the same name. */
+/**
+ * Whether a listed pull request's author is the dependency bot: a login for it, and an account GitHub types as a bot, never a person who holds the same name.
+ * The author is the trust boundary, not the title: a title and a body are outside input that a privileged ticket-writing run is later briefed from.
+ * @param listed the pull request as the snapshot lists it
+ * @param listed.author the account that opened it, with its login and its type
+ */
 const byTheBot = ({ author }: Listed): boolean => typeof author?.login === "string" && BOT_LOGINS.includes(author.login) && author.__typename === "Bot";
 
-/** The text of a field, or null when it is not text. */
+/**
+ * The text of a field, or null when it is not text.
+ * @param value the field as the listing gave it
+ */
 const textOf = (value: unknown): string | null => (typeof value === "string" ? value : null);
 
 /**
- * THE OPEN PULL REQUESTS OF `repo` THE DEPENDENCY BOT OPENED, or `null` for "could not ask". A pull request by anyone else is left out, and one the bot opened that this cannot read fails the whole read: it is no reading of what is there.
+ * THE OPEN PULL REQUESTS OF `repo` THE DEPENDENCY BOT OPENED, or `null` for "could not ask", never "there are none". A pull request by anyone else is left out, and one the bot opened that this cannot read fails the whole read: it is no reading of what is there.
+ * It passes no author to GitHub: an author flag is sent as a GitHub search, whose allowance is separate from and far smaller than the GraphQL points, and a scheduler installation has spent it before.
+ * @param repo the repository whose open pull requests are read
+ * @param snapshots the reader of each repository's open pull request snapshot
  */
 export async function openDependencyPulls(repo: string, snapshots: PullSnapshots): Promise<readonly DependencyPull[] | null> {
   const snapshot = await snapshots.snapshot(repo);
@@ -31,7 +36,10 @@ export async function openDependencyPulls(repo: string, snapshots: PullSnapshots
   return pulls.includes(null) ? null : (pulls as DependencyPull[]);
 }
 
-/** One listed pull request as the contract has it, or null for one this cannot read. */
+/**
+ * One listed pull request as the contract has it, or null for one this cannot read.
+ * @param listed the pull request as the snapshot lists it
+ */
 function dependencyPullOf(listed: Listed): DependencyPull | null {
   const fields = { url: textOf(listed.url), title: textOf(listed.title), headRefName: textOf(listed.headRefName), headSha: textOf(listed.headRefOid) };
   if (typeof listed.number !== "number" || Object.values(fields).includes(null)) return null;

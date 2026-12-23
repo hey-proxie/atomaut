@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
-/**
- * A11-160 (step 9): THE ARGUMENTS AND READINGS OF THE ROW READS `worker:state` AND THE WORKTREE REMOVERS ASK, which core's tests of those callers used to assert over a stubbed `gh` (`worker-state.test.ts`'s
- * `ghRowLook` case, `prune-worktrees.test.ts`'s and `worktree-removal.test.ts`'s answers to `issue view`) and which are the plugin's now (core's tests of them run on the fake code host's rows).
- * The argument lists are copied from the callers they were moved from (`src/worker-state.ts` and `src/worktree-removal.ts` at the commit before the move).
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowNumberStateAndLabelsOf, rowStateAndLabelsOf, rowWithCommentsOf } from "./closing-rows.ts";

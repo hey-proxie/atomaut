@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every operation is handed a stub `run`; nothing here spawns `gh` or needs a token
 /**
  * A11-160 (step 9): THE QUERY AND THE READING OF THE CLOSED-ROW PAGE `settle-closed-rows.ts` WALKS, which core's test of the pass used to assert (`src/packaging/settle-closed-status.test.ts`) and which are the plugin's now
@@ -13,7 +14,14 @@ import { CLOSED_ROWS_QUERY, closedRowPageOf, closedRowsPageFromRead, closedRowsP
 /** The Project the pass narrows to, as the caller names it. */
 const PROJECT = 1;
 
-/** One page of `closedRowsPageQuery`'s response, in the shape `gh api graphql` returns it. */
+/**
+ * One page of `closedRowsPageQuery`'s response, in the shape `gh api graphql` returns it.
+ * A membership whose total is larger than the nodes fetched may name the Project in one that was not fetched, so the floor refuses it rather than guessing either way.
+ * @param entries the rows of the page, each with its number and the numbers of its Projects
+ * @param options the page's cursor state
+ * @param options.hasNextPage whether a further page exists
+ * @param options.endCursor the cursor of the next page, or null
+ */
 const closedRowsPage = (
   entries: { number: number; projectNumbers?: number[]; totalCount?: number }[],
   { hasNextPage = false, endCursor = null as string | null } = {},
@@ -67,8 +75,6 @@ test("#2081/#2719 the walk's own cursor contract: `hasNextPage`/`endCursor` pass
 });
 
 test("#2081/#2719 an issue whose Project membership could not be read completely REFUSES rather than guesses", () => {
-  // `projectItems(first: 10)` came back with fewer nodes than `totalCount`, and none of the ones it did fetch name this Project -- the eleventh could, and guessing either way is the defect the floor exists
-  // to catch, arriving through its own per-issue read.
   const page = closedRowsPage([{ number: 200, projectNumbers: [99], totalCount: 11 }]);
   assert.throws(() => closedRowsPageFromRead(page, PROJECT), /#200's Project membership could not be read completely/,
     "NAMED by row number: a silent guess here is the same defect the old sample-vs-population bug was, arriving through the per-issue read instead of the per-page one");
@@ -77,8 +83,6 @@ test("#2081/#2719 an issue whose Project membership could not be read completely
 });
 
 test("#2727 an issue node with no `projectItems` at all REFUSES rather than defaulting to an empty, complete list", () => {
-  // reviewer-2727's blocker: `closedRowsPageFromRead` used to default a missing `projectItems` to an empty `nodes` array and a `totalCount` of 0, which reads as `complete` with zero matches -- silently reporting
-  // "not on this board" for a row whose membership was never actually fetched, undercounting the floor.
   const page = JSON.stringify({ data: { repository: { issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ number: 300 }] } } } });
   assert.throws(() => closedRowsPageFromRead(page, PROJECT),
     /#300's Project membership came back in an unexpected shape -- refusing to default it to an empty, complete list/,

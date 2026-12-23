@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a stub that answers from a table and records each call: no network
-// A11-249: what a pull request closed without merging still held, as the code host reads it
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMPARE_FILE_CAP, readClosedWork, readClosedWorkAsync, readOpenWorkAsync } from "./closed-work.ts";
@@ -64,10 +64,20 @@ test("A11-249: a read that cannot be made is null, never an empty list: a refuse
   assert.equal(readClosedWork(URL, github(pull(), "")), null, "no total at all");
 });
 
-/** The same `gh` as {@link github}, answering a promise, as the code host's runner does. */
+/**
+ * The same `gh` as {@link github}, answering a promise, as the code host's runner does.
+ * @param view the answer to the pull request read
+ * @param compare the answer to the compare read
+ * @param calls the list each call is recorded in
+ */
 const githubAsync = (view: string, compare: string, calls: string[][] = []) => async (args: string[]) => github(view, compare, calls)(args);
 
-/** A `gh` that answers the pull request read with `view` and the compare with `compare`, and records each call. */
+/**
+ * A `gh` that answers the pull request read with `view` and the compare with `compare`, and records each call.
+ * @param view the answer to the pull request read
+ * @param compare the answer to the compare read
+ * @param calls the list each call is recorded in
+ */
 function github(view: string, compare: string, calls: string[][] = []): Gh {
   return (args) => {
     calls.push(args);

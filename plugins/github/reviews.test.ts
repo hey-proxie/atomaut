@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a scripted stand-in that answers the snapshot's GraphQL: no GitHub CLI runs
-//
-// THE REVIEW READS ARE SHARED (A11-356, A11-365): the open pull requests of a repository are read with ONE query, shared by every pull request of it and every caller, with the checks its base requires and its merge flow in the same answer,
-// where each caller read each pull request with a `gh pr view` of its own (35 a minute, each holding the loop for a second).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
@@ -14,12 +12,21 @@ const urlOf = (number: number, repo = REPO) => `https://github.com/${repo}/pull/
 const head = (number: number) => String(number).padStart(40, "0");
 const policy = corePolicy(() => ({ fields: "headRefOid,reviews", trustOf: () => "inside", settledOf: () => true, unrequiredRedOf: () => [] }));
 
-/** A pull request as the snapshot's query answers it: green, with one review. */
+/**
+ * A pull request as the snapshot's query answers it: green, with one review.
+ * @param number the pull request's number
+ * @param state its state, `OPEN` unless another is named
+ */
 const pull = (number: number, state = "OPEN") => ({ number, state, headRefOid: head(number), author: { login: "worker", __typename: "User" }, isCrossRepository: false,
   reviews: { nodes: [{ author: { login: "reviewer" }, state: "APPROVED", commit: { oid: head(number) }, submittedAt: "2026-10-28T10:00:00Z" }] }, baseRef: null,
   commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: [{ __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }] } } } }] } });
 
-/** A `gh` that answers the list of open pull requests per repository and a query by number for any pull request it holds, and records every call. */
+/**
+ * A `gh` that answers the list of open pull requests per repository and a query by number for any pull request it holds, and records every call.
+ * @param held the pull requests each repository holds, by repository name
+ * @param options the settings of the reader
+ * @param options.listFails makes the list query fail
+ */
 function github(held: Record<string, ReturnType<typeof pull>[]>, options: { listFails?: boolean } = {}) {
   const calls: string[][] = [];
   const gh: AsyncGh = async (args) => {
@@ -37,6 +44,11 @@ function github(held: Record<string, ReturnType<typeof pull>[]>, options: { list
   return { calls, gh };
 }
 
+/**
+ * The open pull requests of a repository are read with one query, shared by every pull request of it and every caller, with the checks its base requires and its merge flow in the same answer: a `gh pr view` of its own for each caller would run 35 a minute, each holding the loop for a second.
+ * @param gh the reader that answers GitHub's queries
+ * @param clock the time the reads see, which a test moves
+ */
 const readsOver = (gh: AsyncGh, clock = { now: 0 }) => createReviewReads({ snapshots: createPullSnapshots({ gh, now: () => clock.now }), now: () => clock.now });
 const listsOf = (calls: readonly string[][]) => calls.filter((call) => call.some((arg) => arg.includes("pullRequests(states: OPEN")));
 const byNumber = (calls: readonly string[][]) => calls.filter((call) => call.some((arg) => arg.startsWith("number=")));
@@ -60,7 +72,6 @@ test("A11-356: the review state of every open pull request of a repository, aske
   const { calls, gh } = github({ [REPO]: [pull(1), pull(2), pull(3), pull(4), pull(5)] });
   const reads = readsOver(gh);
   const urls = [1, 2, 3, 4, 5].map((n) => urlOf(n));
-  // Two callers of the same pass (a sweep and the early start of a green head) each ask for every pull request, and the state of one is asked for a third time.
   const [sweep, early] = await Promise.all([Promise.all(urls.map((url) => reads.state(url, policy))), Promise.all(urls.map((url) => reads.state(url, policy)))]);
   const again = await reads.state(urls[2], policy);
   assert.deepEqual(sweep.map((state) => state?.head), [1, 2, 3, 4, 5].map(head));

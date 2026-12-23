@@ -1,8 +1,3 @@
-// module: the GitHub reads of CLOSED rows that the work gate asks (A11-160, step 6; moved from `src/work-gate/causes/`)
-//
-// Two questions of closed rows: which of a listed worker's own rows closed while still carrying the claim (read by number over REST, with the comments the claim record is read from and the pull requests that
-// cross-reference each), and which closed rows or pull requests still carry an `answer:` label (one aliased GraphQL read). What the gate DECIDES of them is core's; the commands and the reading of the answers
-// are here. Each takes the `run` the gate hands it (the contract's head says why).
 import type { AimedRun, ClosedLabelledRow, CodeHostRows, RowsReadHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 
 /** A closed row that still carries the claim, with the comments the claim record is read from and the pull requests that cross-reference it. */
@@ -12,6 +7,12 @@ import { readUnlessRefused } from "./rows-by-label.ts";
 /**
  * The rows among `numbers` that are CLOSED and still carry `claimLabel`, over REST (the GraphQL pool can run dry while REST's does not): each with its labels, the comments the claim record is read from and the pull
  * requests that cross-reference it. `aim` is the repository the calls are aimed at when it is not the executor's own. THROWS when a read is refused or an answer is not JSON; a row `gh` answers 404 for is absent.
+ * @param query the rows to read and the runner that reads them
+ * @param query.repo the repository the rows are in
+ * @param query.aim the repository the calls are aimed at, when it is not the executor's own
+ * @param query.numbers the numbers of the rows to read
+ * @param query.claimLabel the label that marks a row as claimed
+ * @param query.run the runner the reads are made through
  */
 export function closedClaimedRowsOf({ repo, aim, numbers, claimLabel, run }: { repo: string; aim?: string; numbers: number[]; claimLabel: string; run: AimedRun }): ClosedClaimedRead[] {
   const api = (path: string, flags: string[] = []) => json(run(["api", ...flags, `repos/${repo}/${path}`], aim));
@@ -33,9 +34,11 @@ function closedClaimedRowOf(number: number, claimLabel: string, api: (path: stri
 /**
  * The pull requests the row's timeline cross-references, each with the branch its head is (the claim's own check reads `headRefName`), at most five as the GraphQL `closedByPullRequestsReferences(first: 5)` was. A
  * cross-reference names a pull request that mentions the row, which is the population a closing keyword makes too.
+ * The timeline is read with `--slurp`, because `--paginate` alone prints one JSON array per page back to back, which is not JSON once the timeline has a second page.
+ * @param api the reader that answers a REST path of the repository
+ * @param number the row's number
  */
 function closingPullRequestsOf(api: (path: string, flags?: string[]) => any, number: number) {
-  // `--paginate` alone prints one JSON array per page back to back, which is not JSON once the timeline has a second page; `--slurp` makes it one array of pages
   const events: any[] = (api(`issues/${number}/timeline`, ["--paginate", "--slurp"]) as any[][]).flat();
   const pulls = new Map<number, { number: number; title: string }>();
   for (const event of events) {
@@ -44,7 +47,12 @@ function closingPullRequestsOf(api: (path: string, flags?: string[]) => any, num
   return [...pulls.values()].slice(0, 5).map((pr) => ({ number: pr.number, headRefName: api(`pulls/${pr.number}`).head.ref, title: pr.title }));
 }
 
-/** The last 100 comments, as `comments(last: 100)` gave them. REST pages oldest first, so the last two pages (from the issue's own count) hold them. */
+/**
+ * The last 100 comments, as `comments(last: 100)` gave them. REST pages oldest first, so the last two pages (from the issue's own count) hold them.
+ * @param api the reader that answers a REST path of the repository
+ * @param number the row's number
+ * @param count how many comments the row has
+ */
 function commentsOf(api: (path: string) => any, number: number, count: number) {
   const last = Math.max(1, Math.ceil(count / 100));
   const comments: any[] = [];
@@ -52,7 +60,10 @@ function commentsOf(api: (path: string) => any, number: number, count: number) {
   return comments.slice(-100).map((c) => ({ body: c.body, createdAt: c.created_at, author: { login: c.user?.login } }));
 }
 
-/** A row `gh` answers HTTP 404 for is an absent row, which is no claim (as GraphQL's `issue: null` was). Any other refusal is the whole read's. */
+/**
+ * A row `gh` answers HTTP 404 for is an absent row, which is no claim (as GraphQL's `issue: null` was). Any other refusal is the whole read's.
+ * @param get the read of one row
+ */
 function absentIsNull<T>(get: () => T): T | null {
   try {
     return get();
@@ -62,7 +73,10 @@ function absentIsNull<T>(get: () => T): T | null {
   }
 }
 
-/** A REST answer as JSON. An answer that is not JSON is a refusal, named as one (#948). */
+/**
+ * A REST answer as JSON. An answer that is not JSON is a refusal, named as one (#948).
+ * @param text the answer as `gh` printed it
+ */
 function json(text: string): any {
   try {
     return JSON.parse(text);
@@ -83,6 +97,11 @@ const ANSWER_ROW_LABELS = "labels(first:30){nodes{name}}";
  *
  * Under the tick's refusal memory: a limit another read met is not answered by asking again. Answers the rows in the shape `gh` gave (`labels` an array); `null` when the answer is not whole (`errors` beside `data` is
  * refused too); a throw is the caller's `catch`, which names the refused call.
+ * @param query the labels to find, the kind of row and the runner
+ * @param query.names the answer labels to find
+ * @param query.kind whether issues or pull requests are read
+ * @param query.run the runner the read is made through
+ * @param pool the pool the read's refusals are remembered in
  */
 export function closedRowsCarryingLabels({ names, kind, run }: { names: string[]; kind: "issues" | "pullRequests"; run: RowsRun }, pool: RowsReadHelpers["pool"]): ClosedLabelledRow[] | null {
   const states = kind === "issues" ? "CLOSED" : "[CLOSED, MERGED]";

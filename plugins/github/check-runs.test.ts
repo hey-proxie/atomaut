@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a recorded `exec`; nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -73,7 +74,10 @@ test("A11-342: rerunRuns reruns the whole run each address names, once, with no 
   assert.equal(rerunRuns([JOB], () => { throw new Error("run 38391781529 cannot be rerun\nmore"); }), "run 38391781529 cannot be rerun");
 });
 
-/** The list GitHub gives of the runs at a head, as the `--jq` of `runsInProgressAsync` shapes it. */
+/**
+ * The list GitHub gives of the runs at a head, as the `--jq` of `runsInProgressAsync` shapes it.
+ * @param runs the runs at the head, each with its id, workflow and status
+ */
 const listOf = (...runs: { id: number; workflow_id: number; status: string }[]): string => JSON.stringify(runs);
 
 test("A11-403: runsInProgress lists the runs at the head, and a run of the cancelled run's workflow that has not completed makes it busy, a queued one with no job yet included", async () => {

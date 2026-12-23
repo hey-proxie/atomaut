@@ -1,9 +1,4 @@
-// module: the live check of the stacked-pull-request retarget, run on GitHub before merge (A11-106). It proves the whole chain on a real repository without touching
-// its default branch: a scratch branch stands in for the default branch, base pull request A is opened on it, stacked pull request B on A's branch, A is merged
-// (a merge commit, its branch kept, as the stale-base case needs), and the retarget sweep the board runs (`sweepRetargetsAsync`) runs with the scratch branch as the default. B's base must
-// read back as the scratch branch, and B's head must not move. Every branch and pull request it makes is removed afterwards, even when a step fails.
-// PURE over the `gh` it is handed: this file names no GitHub CLI command and spawns nothing (the port's rule). The command that runs it hands in the instance's
-// runner, and the workers' account is what it acts as.
+/** Names no GitHub CLI command and spawns nothing: the `gh` it runs is handed in. */
 import type { AsyncGh } from "./gh.ts";
 import { sweepRetargetsAsync } from "./stack-retarget.ts";
 
@@ -14,6 +9,12 @@ const firstLine = (err: unknown): string => String((err as Error)?.message ?? er
 /**
  * Runs the live check in `repo` as `runId`'s branches. Returns true only when the chain held and every branch and pull request was removed. Says each step, and
  * says the first thing that failed.
+ *
+ * @param input the arguments of the check
+ * @param input.repo the repository the check runs in
+ * @param input.runId the run's id, which names its branches
+ * @param input.gh the async gh the check runs through
+ * @param input.log where each step is said
  */
 export async function runLiveCheck({ repo, runId, gh, log }: { repo: string; runId: string; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
   const names = liveCheckNames(runId);
@@ -45,6 +46,13 @@ async function chainVerdict(step: Parameters<typeof chain>[0]): Promise<boolean>
 /**
  * Removes what the run opened: closes any pull request still open, and deletes each branch (a branch GitHub already deleted is not an error). Returns whether
  * every removal worked; one that did not is said, and makes the check fail, so nothing is left behind unseen.
+ *
+ * @param input the arguments of the cleanup
+ * @param input.repo the repository the branches are in
+ * @param input.branches the branches the run opened
+ * @param input.pulls the addresses of the pull requests the run opened
+ * @param input.gh the async gh the cleanup runs through
+ * @param input.log where each failed removal is said
  */
 async function cleanUp({ repo, branches, pulls, gh, log }: { repo: string; branches: string[]; pulls: string[]; gh: AsyncGh; log: (line: string) => void }): Promise<boolean> {
   let clean = true;
@@ -80,7 +88,12 @@ async function deleteBranch({ repo, branch, gh, log }: { repo: string; branch: s
   }
 }
 
-/** A pull request's state and branches as GitHub gives them. */
+/**
+ * A pull request's state and branches as GitHub gives them.
+ *
+ * @param url the address of the pull request
+ * @param gh the async gh the read runs through
+ */
 async function viewOf(url: string, gh: AsyncGh): Promise<{ state: string; base: string; head: string; headOid: string }> {
   const answer = JSON.parse(await gh(["pr", "view", url, "--json", "state,baseRefName,headRefName,headRefOid"]));
   return { state: String(answer.state), base: String(answer.baseRefName), head: String(answer.headRefName), headOid: String(answer.headRefOid) };
@@ -88,7 +101,15 @@ async function viewOf(url: string, gh: AsyncGh): Promise<{ state: string; base: 
 
 /**
  * The chain itself: the scratch branch, A on it, B stacked on A, A merged, the sweep, and B's base and head read back. Returns whether every fact held. The
- * branches and pull requests it opens are recorded in `branches` and `pulls` as it opens them, for the caller's cleanup.
+ * branches and pull requests it opens are recorded in `branches` and `pulls` as it opens them, for the caller's cleanup. A scratch branch stands in for the default branch, which is never touched.
+ *
+ * @param input the arguments of the chain
+ * @param input.repo the repository the chain runs in
+ * @param input.names the names of the scratch, base and stacked branches
+ * @param input.gh the async gh the chain runs through
+ * @param input.log where each step is said
+ * @param input.branches the branches opened so far
+ * @param input.pulls the pull requests opened so far
  */
 async function chain({ repo, names, gh, log, branches, pulls }: { repo: string; names: LiveCheckNames; gh: AsyncGh; log: (line: string) => void; branches: string[]; pulls: string[] }): Promise<boolean> {
   const defaultBranch = (await gh(["api", `repos/${repo}`, "--jq", ".default_branch"])).trim();
@@ -131,28 +152,58 @@ async function requireBranchKept({ repo, branch, mergedUrl, gh }: { repo: string
   }
 }
 
-/** The commit a branch of `repo` points at. Throws when GitHub has no such branch, which is how a deleted branch shows. */
+/**
+ * The commit a branch of `repo` points at. Throws when GitHub has no such branch, which is how a deleted branch shows.
+ *
+ * @param repo the repository the branch is in
+ * @param branch the branch to read
+ * @param gh the async gh the read runs through
+ */
 async function shaOf(repo: string, branch: string, gh: AsyncGh): Promise<string> {
   return (await gh(["api", `repos/${repo}/git/ref/heads/${branch}`, "--jq", ".object.sha"])).trim();
 }
 
-/** Opens a branch of `repo` at `sha`. The name is recorded by the caller first, so a create that half-succeeds is still cleaned up. */
+/**
+ * Opens a branch of `repo` at `sha`. The name is recorded by the caller first, so a create that half-succeeds is still cleaned up.
+ *
+ * @param repo the repository the branch is opened in
+ * @param branch the name of the branch to open
+ * @param sha the commit the branch starts at
+ * @param gh the async gh the create runs through
+ */
 async function createBranch(repo: string, branch: string, sha: string, gh: AsyncGh): Promise<void> {
   await gh(["api", "-X", "POST", `repos/${repo}/git/refs`, "-f", `ref=refs/heads/${branch}`, "-f", `sha=${sha}`]);
 }
 
-/** Adds one file to `branch`, as one commit on it. */
+/**
+ * Adds one file to `branch`, as one commit on it.
+ *
+ * @param repo the repository the commit is made in
+ * @param branch the branch the commit is made on
+ * @param gh the async gh the commit runs through
+ */
 async function commitTo(repo: string, branch: string, gh: AsyncGh): Promise<void> {
   const content = Buffer.from(`live check of the stacked retarget: ${branch}\n`).toString("base64");
   await gh(["api", "-X", "PUT", `repos/${repo}/contents/${branch}.txt`, "-f", `message=live check commit on ${branch}`, "-f", `content=${content}`, "-f", `branch=${branch}`]);
 }
 
-/** Opens a pull request of `head` into `base` in `repo`, and returns its address. */
+/**
+ * Opens a pull request of `head` into `base` in `repo`, and returns its address.
+ *
+ * @param repo the repository the pull request is opened in
+ * @param base the branch the pull request merges into
+ * @param head the branch the pull request comes from
+ * @param gh the async gh the create runs through
+ */
 async function openPull(repo: string, base: string, head: string, gh: AsyncGh): Promise<string> {
   return (await gh(["pr", "create", "--repo", repo, "--base", base, "--head", head, "--title", `live check: ${head}`, "--body", "Live check of the stacked retarget. Closed by the check; not for merge."])).trim().split("\n").pop() ?? "";
 }
 
-/** The three branches a run makes, under one prefix, so nothing else is left behind by a run that stops halfway. PURE. */
+/**
+ * The three branches a run makes, under one prefix, so nothing else is left behind by a run that stops halfway. PURE.
+ *
+ * @param runId the run's id, which the branch names are built from
+ */
 export function liveCheckNames(runId: string): LiveCheckNames {
   const root = `agent-org-live-check/${runId}`;
   return { scratch: `${root}/scratch`, base: `${root}/base`, stacked: `${root}/stacked` };

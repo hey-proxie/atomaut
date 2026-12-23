@@ -1,12 +1,11 @@
-// agent-org#887: THE GITHUB CALLS BEHIND A FAILED RELEASE'S INCIDENT, read and written through an injected `run` (`gh`, as the caller hands it in). This file spawns nothing: the spawn stays
-// with whoever owns the runner, as `open-incidents.ts` leaves it. They sit here and not in `src/org-health.ts` because `gh-call-ratchet.test.ts` allows that file no further call site, and says new
-// tracker calls go through the plugin. The reading, the key an incident is found by and the decision to file or close it stay in `src/org-health.ts`: nothing here knows what a release is.
-
 import type { ClosedIncidentRead, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE LOG OF ONE JOB of `repo`'s Actions, as text. THROWS when the read is refused: the caller says why no line is quoted.
- * `--allow-escape-sequences`: a job's log carries the runner's colour codes and `gh api` refuses to print a response with any (measured against a real atomaut release log, 2026-10-12).
+ * `--allow-escape-sequences`: a job's log carries the runner's colour codes and `gh api` refuses to print a response with any.
+ * @param repo the tracker the job belongs to
+ * @param jobId the job's id
+ * @param run the runner the command goes through
  */
 export function jobLogOf(repo: string, jobId: number, run: RowsRun): string {
   return run(["api", "--allow-escape-sequences", `repos/${repo}/actions/jobs/${jobId}/logs`]);
@@ -14,7 +13,7 @@ export function jobLogOf(repo: string, jobId: number, run: RowsRun): string {
 
 /**
  * THE CLOSED INCIDENT ISSUES OF `repo` (the newest 100), pull requests dropped, or `null` for "could not ask": a refused `run` and an answer that does not parse.
- * `null` is never "none": a caller that read it as an empty list would file again what a person closed.
+ * `null` is never "none": a caller that read it as an empty list would file again what a person closed. A null is "cannot say", which the caller says and files nothing for.
  */
 export function closedIncidentsOf(repo: string, run: RowsRun): ClosedIncidentRead[] | null {
   try {
@@ -22,19 +21,30 @@ export function closedIncidentsOf(repo: string, run: RowsRun): ClosedIncidentRea
       "--jq", "[.[] | select(.pull_request | not) | {number, body}]"]));
     return Array.isArray(issues) ? issues : null;
   } catch (error) {
-    void error; // no list is "cannot say", which the caller says and files nothing for
+    void error;
     return null;
   }
 }
 
-/** FILE an incident item in `tracker`, labelled `incident`. THROWS when the write is refused. */
+/**
+ * FILE an incident item in `tracker`, labelled `incident`. THROWS when the write is refused.
+ * @param tracker the tracker the item is filed in
+ * @param item the item to file
+ * @param item.title the item's title
+ * @param item.body the item's body
+ * @param run the runner the command goes through
+ */
 export function createIncident(tracker: string, { title, body }: { title: string; body: string; }, run: RowsRun): void {
   run(["issue", "create", "--repo", tracker, "--title", title, "--label", "incident", "--body", body]);
 }
 
 /**
  * COMMENT ON, then CLOSE, an incident item of `tracker`. THROWS when a write is refused.
- * The close is the REST one, not the CLI's: this closes the gate's own incident item and no row from a merge, and `close-rows-sweep.test.ts` reads every CLI close in a source file as the latter.
+ * The close is the REST one, not the CLI's, since the close-rows sweep reads every CLI close in a source file as a close of a merge row.
+ * @param tracker the tracker the incident item is in
+ * @param number the incident item's number
+ * @param comment the comment left before the close
+ * @param run the runner the commands go through
  */
 export function closeIncident(tracker: string, number: number, comment: string, run: RowsRun): void {
   run(["issue", "comment", String(number), "--repo", tracker, "--body", comment]);

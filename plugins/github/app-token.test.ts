@@ -1,15 +1,5 @@
-// no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter (`A11Y_APP_NODE`/`A11Y_APP_TOKEN_SCRIPT`);
-// the GitHub API is a recorder handed to `mintInstallationToken`, so no `gh` starts and nothing reaches the network or any account's config.
-//
-// #4900: A GITHUB APP PER ROLE, moved from `src/app-token.test.ts` with the minter and the wrapper (A11-160). Four things are pinned, each by running the thing and not by reading it:
-//   1. MINTING: the JWT verifies against the app's public key, the installation is the declared one or the app's only one, and every
-//      refusal names the stage that failed;
-//   2. REFRESH: a token with more than the margin left is served from the file, one with less is replaced, a torn file is a miss;
-//   3. FALLBACK: a mint that fails sends the call through as today's account and leaves ONE `incident` ledger line, then is not asked
-//      again inside the window;
-//   4. ROUTING BY ROLE: the wrapper rendered for hosts that declare Apps, run.
-// The positive control for every "the app was NOT used" assertion is the stub's own marker, so a wrapper that never reached the stub
-// cannot pass them.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter (`A11Y_APP_NODE`/`A11Y_APP_TOKEN_SCRIPT`); the GitHub API is a recorder handed to `mintInstallationToken`, so no `gh` starts and nothing reaches the network or any account's config.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createVerify, generateKeyPairSync } from "node:crypto";
@@ -36,7 +26,15 @@ const HOUR = 3600;
 const expiresAtOf = (secondsFromNow: number) => new Date((NOW + secondsFromNow) * 1000).toISOString();
 
 type Call = { url: string, method: string, authorization: string };
-/** A GitHub that answers the two calls a mint makes and records them. `installations` is what `GET /app/installations` lists. */
+/**
+ * A GitHub that answers the two calls a mint makes and records them.
+ * @param opts what the fake answers
+ * @param opts.installations what `GET /app/installations` lists
+ * @param opts.tokenStatus the status of the token call
+ * @param opts.token the token the call returns
+ * @param opts.lifetime how many seconds the token lives
+ * @param opts.reject whether the call fails with a network error
+ */
 function fakeGithub(opts: { installations?: number[], tokenStatus?: number, token?: string, lifetime?: number, reject?: boolean } = {}) {
   const calls: Call[] = [];
   const fetch: Fetch = async (url, init) => {
@@ -48,8 +46,6 @@ function fakeGithub(opts: { installations?: number[], tokenStatus?: number, toke
   };
   return { fetch, calls };
 }
-
-// ---- 1. minting
 
 test("#4900: the app's JWT is RS256, issued by the app id, lives under ten minutes and verifies against its public key", () => {
   const jwt = appJwt({ appId: APP.appId, privateKey, now: NOW });
@@ -91,8 +87,6 @@ test("#4900: every failure names its stage and none puts a token or key byte in 
   assert.ok(!refused.includes("SECRET"), "the key's bytes are not in what a failure says");
 });
 
-// ---- 2. refresh before expiry
-
 test("#4900: a cached token with more than the margin left is served without a mint; with less it is replaced; both are the file's bytes", async () => {
   const dir = tmpDir("app-token-4900-");
   const api = fakeGithub({ token: "ghs_fresh" });
@@ -132,8 +126,6 @@ test("#4900: an unreadable key is a failure at the `key` stage, and nothing is w
   assert.equal(existsSync(tokenPath(dir, "scheduler")), false);
 });
 
-// ---- 3. the wrapper's rendering
-
 /** The roles, in the order the wrapper lists them. */
 const ROLES = ["scheduler", "workers", "managers", "reviewer"];
 /** A host whose tool is not installed (`tool` undefined), so the programs are found under the primary project's `packages/agent-org`, and whose state directory is undeclared. */
@@ -143,7 +135,11 @@ const inputsFor = (identity: Record<string, unknown>, place: WrapperInputs["plac
   identity: Object.fromEntries(ROLES.map((role) => [role, identity[role] ?? { mode: "user-accounts" }])) as WrapperInputs["identity"],
 });
 const wrapper = createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
-/** The wrapper as the plugin renders it for a host that declares `identity`. */
+/**
+ * The wrapper as the plugin renders it for a host that declares `identity`.
+ * @param identity the identity each role declares, keyed by role
+ * @param place where the host keeps its programs and state, when it is not the default
+ */
 const textFor = (identity: Record<string, unknown>, place?: WrapperInputs["place"]): string => wrapper.file(inputsFor(identity, place)).expected as string;
 const SCHEDULER_APP = { mode: "github-apps", appId: "123456", keyPath: "/home/h/.config/agent-org/apps/a11ign-scheduler.pem" };
 
@@ -160,11 +156,9 @@ test("#4900: the shipped wrapper renders with the host's values, and `APP_ROLES`
   assert.match(installed, /app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-\/home\/h\/agent-org\/plugins\/github\/app-token\.ts\}/);
 });
 
-// ---- 4. the wrapper, run
-
 /**
- * The wrapper RENDERED by the plugin from a host that declares an app for every role, so the table the minter is handed is the one
- * the installed wrapper would carry. Every directory the wrapper takes from the host is overridden by an environment variable in every call.
+ * The wrapper is rendered by the plugin, so the table the minter is handed is the one the installed wrapper would carry.
+ * @param identity the app each role declares, keyed by role
  */
 const wrapperFor = (identity: Record<string, unknown>) => {
   const rendered = join(tmpDirForFile("app-token-4900-wrapper-"), "gh");
@@ -178,14 +172,20 @@ const WRAPPER = wrapperFor(THREE_APPS);
 const LEDGER_NOW = "2026-10-10T22:00:00Z";
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-/** A host with the given app tokens seeded, as `[role, token]` pairs. */
+/**
+ * A host with the given app tokens seeded, as `[role, token]` pairs.
+ * @param seeds the `[role, token]` pairs to seed
+ */
 function seededHost(...seeds: [string, string][]) {
   const ghHost = host();
   for (const [role, token] of seeds) ghHost.seed(role, token);
   return ghHost;
 }
 
-/** A host: two account directories (workers, leads) with a `hosts.yml` each, a stub `gh-real`, and a stub minter that counts its runs. */
+/**
+ * A host: two account directories (workers, leads) with a `hosts.yml` each, a stub `gh-real`, and a stub minter that counts its runs.
+ * @param wrapper the wrapper script the host runs, by default the rendered one
+ */
 function host(wrapper = WRAPPER) {
   const root = tmpDir("app-token-4900-host-");
   for (const [dir, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
@@ -232,14 +232,17 @@ test("#4900: ROUTING BY ROLE: no workspace is the scheduler, a workspace is a wo
   ghHost.seed("scheduler", "ghs_scheduler"); ghHost.seed("workers", "ghs_workers"); ghHost.seed("managers", "ghs_managers");
   const gate = ghHost.run({ GH_CONFIG_DIR: WORKERS_CFG(ghHost) }, "pr", "list");
   const worker = ghHost.run({ HERDR_WORKSPACE_ID: "w3" }, "pr", "list");
-  // a manager's list is the gate's snapshot unless it names a --limit of 50 or less and a light --json (#1517): the managers' calls are that form
   const manager = ghHost.run({ HERDR_WORKSPACE_ID: "w6" }, "pr", "list", "--json", "number", "--limit", "30");
   const spawned = ghHost.run({ HERDR_WORKSPACE_ID: "w9", GH_CONFIG_DIR: LEADS_CFG(ghHost) }, "pr", "list", "--json", "number", "--limit", "30");
   assert.deepEqual([gate, worker, manager, spawned].map((r) => tokenOf(r.stdout)), ["ghs_scheduler", "ghs_workers", "ghs_managers", "ghs_managers"]);
   assert.equal(ghHost.mints(), 0, "every token was served from the file: no process was started");
 });
 
-/** A third config directory standing for the reviewer's own (`/home/agent/reviewer/gh`): its account is `a11ign-bot`, its ledger is its own. */
+/**
+ * A third config directory standing for the reviewer's own (`/home/agent/reviewer/gh`): its account is `a11ign-bot`, its ledger is its own.
+ * @param ghHost the test host
+ * @param ghHost.root the directory that holds the reviewer's directory
+ */
 function reviewerConfig(ghHost: { root: string }) {
   const dir = join(ghHost.root, "reviewer", "gh");
   mkdirSync(dir, { recursive: true });
@@ -328,9 +331,6 @@ test("#4900: FALLBACK: a mint that fails sends the call through as the account, 
   assert.deepEqual([ghHost.mints(), ghHost.lines().filter((line) => line.includes("\tincident\t")).length], [2, 2], "after the window the role is asked again");
 });
 
-// #1347: THE REVIEWER IS REFUSED, NOT FALLEN BACK. A reviewer's call sent as the account counts as the account's approval on `main` (agent-org#1242),
-// so when its App's token cannot be minted the call is refused: non-zero, nothing sent, the reason on stderr. Every other role keeps the fallback.
-// #1399: the refusal is behind `ATOMAUT_REVIEWER_REFUSAL=1`, OFF by default; this test runs with it ON.
 test("#1347 (switch on by #1399): a reviewer whose App token cannot be minted is REFUSED: nothing is sent, the reason is on stderr; another role still falls back", () => {
   const reviewerApp = { mode: "github-apps", appId: "id-reviewer", keyPath: "/nonexistent-4900/reviewer.pem" };
   const ghHost = host(wrapperFor({ ...THREE_APPS, reviewer: reviewerApp }));
@@ -387,9 +387,13 @@ test("#4900: the REAL minter, run by the wrapper from a directory in no project:
   assert.match(incident?.caller ?? "", /app token: key: \/nonexistent-4900\/workers\.pem cannot be read/, "the minter ran, read the app the wrapper handed it and named the stage");
 });
 
-// ---- A11-172: the App's installation permissions, read with its JWT and nothing minted ----
-
-/** A GitHub that answers `GET /app/installations` (the list) and `GET /app/installations/{id}` (the installation), and records every call, so a test can see that no token was asked for. */
+/**
+ * A GitHub that answers `GET /app/installations` (the list) and `GET /app/installations/{id}` (the installation), and records every call, so a test can see that no token was asked for.
+ * @param opts what the fake answers
+ * @param opts.installations the ids `GET /app/installations` lists
+ * @param opts.permissions the installation's grant
+ * @param opts.status the reply status of the installation read
+ */
 function githubWithInstallation(opts: { installations?: number[], permissions?: Record<string, string>, status?: number } = {}) {
   const calls: Call[] = [];
   const fetch: Fetch = async (url, init) => {

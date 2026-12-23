@@ -1,8 +1,3 @@
-// module: the GitHub plugin's reads and writes for a red check's failure class and the incident row of a failure shared by pull requests (A11-160, step 9; moved from `src/ci-failure-class.ts`)
-//
-// Each operation builds the argument list the caller built and reads GitHub's answer as the caller did, on the `run` the caller hands it. A refused call THROWS: what a caller makes of it ("could not determine",
-// "not touched", "the next tick retries") stays in core. A job's log is read WITH `--allow-escape-sequences`: an Actions log carries colour codes, and `gh api` exits 1 on any terminal escape sequence unless told to
-// allow it, so without the flag the read never returned and no class was ever asked (#767).
 import type { LabelledRead, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { RecentRunRead, RecentRunsKind, RedCheckRead, SharedFailureRowRead } from "../../../src/plugins/contracts/code-host-rows-classes.ts";
 import { ensureLabel, fileLabelledRow } from "./gate-row-writes.ts";
@@ -16,6 +11,11 @@ const NEW_ROW_NUMBER = /\/issues\/(\d+)/;
 
 type CheckRun = { name?: string; conclusion?: string | null; details_url?: string | null };
 
+/**
+ * A refused call throws, and what a caller makes of that ("not touched", "the next tick retries") stays in core.
+ * @param run the code host's runner
+ * @param path the REST path to read
+ */
 const json = (run: RowsRun, path: string): any => JSON.parse(run(["api", path]));
 
 export function redCheckOf({ repo, number, head8, run }: { repo: string; number: number; head8: string; run: RowsRun }): RedCheckRead | null {
@@ -44,19 +44,33 @@ function redCheckRead(read: { pull: any; workflowRun: any; ids: RegExpExecArray;
   return { branch: String(read.pull?.head?.ref ?? ""), workflow: String(read.workflowRun.name ?? ""), runAttempt: Number(read.workflowRun.run_attempt ?? 1), log: jobLogTextOf({ repo: read.repo, jobId: read.ids[2], run: read.run }) };
 }
 
-/** The red check of a head that is classified: the first failing check that is not the roll-up, else the first failing one. */
+/**
+ * The red check of a head that is classified: the first failing check that is not the roll-up, else the first failing one.
+ * @param checks the check runs of the head, as GitHub lists them
+ */
 function redCheckOfHead(checks: readonly CheckRun[]): CheckRun | undefined {
   const reds = checks.filter((check) => RED_CONCLUSIONS.has(String(check.conclusion)));
   const causes = reds.filter((check) => !ROLL_UP_CHECK.test(String(check.name ?? "")));
   return causes[0] ?? reds[0];
 }
 
-/** The log of job `jobId`, colour codes among it. */
+/**
+ * The log of job `jobId`, read with its colour codes. An Actions log carries colour codes, and `gh api` exits 1 on any terminal escape sequence unless told to allow it, so without the flag the read never returned.
+ * @param args the job and the runner it is read with
+ * @param args.repo the repository the job is in
+ * @param args.jobId the job's id
+ * @param args.run the code host's runner
+ */
 export function jobLogTextOf({ repo, jobId, run }: { repo: string; jobId: string | number; run: RowsRun }): string {
   return run(["api", `repos/${repo}/actions/jobs/${jobId}/logs`, "--allow-escape-sequences"]);
 }
 
-/** The path of the workflow runs a kind lists: the newest on `main`, or the newest that failed for a pull request. */
+/**
+ * The path of the workflow runs a kind lists: the newest on `main`, or the newest that failed for a pull request.
+ * @param repo the repository whose runs are listed
+ * @param kind which runs: the newest on `main`, or the newest failed for a pull request
+ * @param limit how many runs the page holds
+ */
 const runsPathOf = (repo: string, kind: RecentRunsKind, limit: number): string => (kind === "on-main"
   ? `repos/${repo}/actions/runs?branch=main&per_page=${limit}`
   : `repos/${repo}/actions/runs?status=failure&event=pull_request&per_page=${limit}`);
@@ -102,14 +116,30 @@ export function updatePullBranch({ repo, number, run }: { repo: string; number: 
 /** The fields the refresh of a merged fix reads of an incident row, asked of the connection. */
 const SHARED_FAILURE_ROW_SELECT = "number body createdAt closedAt labels(first:20){nodes{name}} closedByPullRequestsReferences(first:10){nodes{number repository{nameWithOwner}}}";
 
-/** Files the incident row: its label first (created, or its description updated), then the row. The number is read off the address `gh` prints, `null` when it names none. */
+/**
+ * Files the incident row: its label first (created, or its description updated), then the row. The number is read off the address `gh` prints, `null` when it names none.
+ * @param args the incident row and its label
+ * @param args.label the label the row carries
+ * @param args.description the label's description
+ * @param args.title the row's title
+ * @param args.body the row's body
+ * @param args.run the code host's runner
+ */
 export function fileSharedFailureRow({ label, description, title, body, run }: { label: string; description: string; title: string; body: string; run: RowsRun }): number | null {
   ensureLabel({ name: label, description, run });
   const printed = fileLabelledRow({ title, label, body, run });
   return Number(NEW_ROW_NUMBER.exec(printed)?.[1] ?? NaN) || null;
 }
 
-/** The incident rows in the shape the refresh reads: `readRowsByLabel` is the plugin's, so a read that is not a list THROWS here as it does there. */
+/**
+ * The incident rows in the shape the refresh reads: `readRowsByLabel` is the plugin's, so a read that is not a list THROWS here as it does there.
+ * @param read the reader of a label's rows, `readRowsByLabel`
+ * @param args the rows asked for
+ * @param args.label the label the rows carry
+ * @param args.state whether open or closed rows are read
+ * @param args.newest how many of the newest rows are read
+ * @param args.run the code host's runner
+ */
 export function sharedFailureRowsOf(read: (ask: LabelledRead) => any[], { label, state, newest, run }: { label: string; state: "open" | "closed"; newest: number; run: RowsRun }): SharedFailureRowRead[] {
   return read({ label, state: state === "open" ? "OPEN" : "CLOSED", newest, run, select: SHARED_FAILURE_ROW_SELECT })
     .map((row) => ({

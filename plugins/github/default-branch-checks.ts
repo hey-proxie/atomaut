@@ -1,13 +1,12 @@
-// The checks failing on the head of a repository's default branch (contract 1.13), and the ones passing there (contract 1.15): what the board compares a pull request's red check with, to tell a check main fails too, which no diff of the run's can mend,
-// from one the run caused. Read through an injected `run` (the plugin's `gh`), so this file spawns nothing. Which checks are red is core's to decide, so it asks the `policy` it is given, as `pull-feedback.ts`
-// does, and a commit status is read as a check run there.
 import type { DefaultBranchRed } from "../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy } from "../../src/plugins/manifest.ts";
 import type { AsyncGh } from "./gh.ts";
 import { failingChecks, settledChecks, type Check } from "./pull-feedback.ts";
 import { laterPageArgs, laterPageQuery, readRestOfRollup, wholeRollup, type Contexts } from "./rollup-pages.ts";
 
-/** What is asked of each check, on the first page of the head's rollup and on every later one. */
+/**
+ * What is asked of each check, on the first page of the head's rollup and on every later one. A commit status is read as a check run, as `pull-feedback.ts` reads it.
+ */
 const CHECK_FIELDS = `
     __typename
     ... on CheckRun { name conclusion startedAt completedAt detailsUrl }
@@ -26,7 +25,11 @@ const argsOf = (named: { owner: string; name: string }): string[] => ["api", "gr
 
 /**
  * THE CHECKS FAILING ON THE HEAD OF `repository`'S DEFAULT BRANCH, and those whose newest run passed there (`passing`, which is positive evidence: a check still running or never run is in neither, and `pending`, those still to conclude), or null for "could not ask": a repository that is not `owner/name`, a refused `run`, a repository with no default branch or a branch whose
- * head is not a commit, an answer of another shape, and a check list that cannot be read whole (the newest run of a check may be on the page not read, HEY-329). A head with no check run on it is a branch with nothing failing, not null.
+ * head is not a commit, an answer of another shape, and a check list that cannot be read whole (the newest run of a check may be on the page not read). A head with no check run on it is a branch with nothing failing, not null.
+ * A check that main fails too, which no diff of the run's can mend, is told from one the run caused. Which checks are red is core's to decide, so the policy judges them, as `pull-feedback.ts` does.
+ * @param repository the repository, as `owner/name`
+ * @param run the executor each `gh` call goes through
+ * @param policy the policy that judges which checks are red
  */
 export function readDefaultBranchRed(repository: string, run: (args: string[]) => string, policy: CodeHostPolicy): DefaultBranchRed | null {
   const named = repositoryOf(repository);
@@ -71,13 +74,21 @@ function redOf({ branch, head, contexts }: BranchHead, policy: CodeHostPolicy): 
   return { branch, head, failing, passing: [...new Set(passing)], pending: [...new Set(pending)] };
 }
 
-/** The owner and name of a repository written `owner/name`, or null for any other text. */
+/**
+ * The owner and name of a repository written `owner/name`, or null for any other text.
+ * @param repository the text to read, as `owner/name`
+ */
 function repositoryOf(repository: string): { owner: string; name: string } | null {
   const match = /^([^/\s]+)\/([^/\s]+)$/.exec(repository);
   return match === null ? null : { owner: match[1], name: match[2] };
 }
 
-/** {@link readDefaultBranchRed} without holding the process still (A11-395). */
+/**
+ * {@link readDefaultBranchRed} without holding the process still.
+ * @param repository the repository, as `owner/name`
+ * @param run the asynchronous executor each `gh` call goes through
+ * @param policy the policy that judges which checks are red
+ */
 export async function readDefaultBranchRedAsync(repository: string, run: AsyncGh, policy: CodeHostPolicy): Promise<DefaultBranchRed | null> {
   const named = repositoryOf(repository);
   if (named === null) return null;

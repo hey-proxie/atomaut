@@ -1,11 +1,11 @@
-// agent-org#943: a repository's open incident issues, read through an injected `run` (`gh`, as the caller hands it in). This file spawns nothing:
-// the spawn stays with whoever owns the runner, as `open-pulls.ts` leaves it.
-
 import type { OpenIncidentRead, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 
 /**
  * THE OPEN INCIDENT ISSUES OF `repo`, pull requests dropped, or `null` for "could not ask": a refused `run`, and an answer that does not parse.
  * `null` is never "no incident": a caller that reads a failed read as an empty list would call a stopped fleet clear.
+ * This function spawns nothing: the spawn stays with whoever owns the runner.
+ * @param repo the repository, as `owner/name`
+ * @param run the executor that runs `gh`, as the caller hands it in
  */
 export function openIncidentsOf(repo: string, run: RowsRun): OpenIncidentRead[] | null {
   try {
@@ -13,7 +13,7 @@ export function openIncidentsOf(repo: string, run: RowsRun): OpenIncidentRead[] 
       "--jq", "[.[] | select(.pull_request | not) | {number, title, createdAt: .created_at, body}]"]));
     return Array.isArray(issues) ? issues : null;
   } catch (error) {
-    void error; // no list is "cannot say", which the reading calls unknown
+    void error;
     return null;
   }
 }

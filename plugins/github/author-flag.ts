@@ -1,23 +1,22 @@
 #!/usr/bin/env node
-// module: the GitHub plugin's authoring switch -- whether a failed App-token mint may still AUTHOR as the shared account (agent-org#1666, moved here by A11-160)
-//
-// THE RULE. A worker, manager or reviewer call that writes a pull request (`pr create`, `pr merge`, `pr review`, which is the review and the approval) is never sent as
-// the account `a11ign-ai-workers` (or the others) because its App's token could not be minted: the author of the pull request is the account, and the account
-// is shared by every session. The wrapper mints it again, a bounded number of times (`A11Y_APP_AUTHOR_MINTS`), and REFUSES the call, non-zero and nothing sent, when
-// every mint fails. READS still fall back to the account, as before: a read authors nothing.
-//
-// THE SWITCH IS `gh.refuseFallbackAuthor`, in the canary state (`machinery-canary.json`), OFF when absent. The wrapper reads it by running this file as a
-// script, once per authoring call under an app role, and a state it cannot read is OFF: the fallback is today's behaviour and not a refusal of every merge.
-//
-// A LEAF, run as a program (`node author-flag.ts <canary state file>`): `node:` modules only, so the wrapper's one `node` start for the switch is cheap and imports nothing of core. The
-// switch's name is core's too (`src/gh-author-fallback.ts` holds the signal the health reading counts; `machinery-flag.ts` registers the flag), so `wrapper.test.ts` holds the two names to one.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-/** The switch: the key of the canary state's flags. */
+/**
+ * The switch: the key of the canary state's flags. While it is on, a write whose App token cannot be minted is refused, not authored as the shared account that every session uses; reads still fall back to the account.
+ * Core's `src/gh-author-fallback.ts` uses the same name, and `wrapper.test.ts` holds the two to one.
+ */
 export const REFUSE_AUTHOR_FALLBACK_FLAG = "gh.refuseFallbackAuthor";
 
-/** The script: `node author-flag.ts <canary state file>` prints `on` or `off`, and exits 0 either way. An unreadable file is `off`, said on stderr. */
+/**
+ * The script: `node author-flag.ts <canary state file>` prints `on` or `off`, and exits 0 either way. An unreadable file is `off`, said on stderr.
+ * It imports only `node:` modules, so the wrapper's one `node` start for the switch stays cheap.
+ * @param argv the arguments after the script's own path, the canary state file first
+ * @param options the readers and writers the script uses, each defaulting to the process's own
+ * @param options.read reads the canary state file's text
+ * @param options.out writes the switch's answer
+ * @param options.err writes what is said about a file that cannot be read, or a missing argument
+ */
 export function main(argv: readonly string[] = process.argv.slice(2), { read = (path: string) => readFileSync(path, "utf8"), out = (text: string) => process.stdout.write(text), err = (text: string) => process.stderr.write(text) } = {}): number {
   const [path] = argv;
   if (path === undefined) {
@@ -41,7 +40,7 @@ function readCanary(path: string, read: (path: string) => string, err: (text: st
 
 /**
  * Whether the switch is ON in a canary state's text. ABSENT, malformed or not an object is OFF, and so is a flag whose record says anything but `on: true`:
- * `machineryFlagOn`'s rule, read here without importing the module that holds it.
+ * `machineryFlagOn`'s rule, read here without importing the module that holds it. An unreadable state is OFF, so the fallback stays today's behaviour instead of refusing every merge.
  * @param text the file's text, or `null` when it does not exist
  * @returns the state the wrapper acts on
  */

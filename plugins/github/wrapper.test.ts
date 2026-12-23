@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the wrapper is rendered and asked about, never run: the template is read from this folder, the minter is a recorded `exec`, and nothing reaches `gh` or the network
-//
-// THE GITHUB PLUGIN'S ROUTING WRAPPER, as core asks about it (A11-160, contract 1.3's `wrapper`): where it is installed and the text it must hold, why a write of it must be refused (A11-84's rules,
-// each with its control), what is wrong with an installed copy, whether the identity block is stale, and whether a role's App mints. Running the wrapper itself is `app-token.test.ts`, and core's writer
-// over these rules is `src/packaging/gh-wrapper-guard.test.ts`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -14,7 +11,11 @@ import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIde
 const PLACE: WrapperInputs["place"] = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };
 const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...(role === "workers" ? { installationId: "777", slug: "acme-workers" } : {}) });
 const users = { mode: "user-accounts" as const };
-/** Inputs whose declared Apps are `roles`, every other role on the person's account. */
+/**
+ * Inputs whose declared Apps are `roles`, every other role on the person's account.
+ * @param roles the roles that get an App
+ * @param place where the wrapper is installed and what it runs
+ */
 const inputsOf = (roles: readonly string[], place = PLACE): WrapperInputs => ({
   place, accounts: { workers: "/opt/workers", leads: "/opt/leads" },
   identity: Object.fromEntries(["scheduler", "workers", "managers", "reviewer"].map((role) => [role, roles.includes(role) ? app(role) : users])) as WrapperInputs["identity"],
@@ -22,7 +23,12 @@ const inputsOf = (roles: readonly string[], place = PLACE): WrapperInputs => ({
 
 type Exec = (file: string, args: readonly string[], options?: ExecOptions) => ExecResult;
 const NO_PROGRAM: Exec = () => ({ status: null, stdout: "", stderr: "no program" });
-/** A wrapper reading the template from disk, with `exec` as the minter's run. */
+/**
+ * A wrapper reading the template from disk, with `exec` as the minter's run.
+ * @param exec the runner for the minter's program
+ * @param readFile reads the template's text from a path
+ * @param env the environment the wrapper reads its settings from
+ */
 const wrapperWith = (exec: Exec = NO_PROGRAM, readFile: (path: string) => string = (path) => readFileSync(path, "utf8"), env: Record<string, string | undefined> = {}) => createWrapper({ exec, readFile, env });
 
 test("the wrapper is an owned file: installed as <binDir>/gh, executable, holding the template filled from the inputs, no placeholder left", () => {
@@ -79,9 +85,17 @@ test("the identity block is the roles line and the app_declared() body, and it m
   assert.equal(wrapper.identityStale(inputsOf([]), textFor([], { ...PLACE, tool: "/opt/older-tool" })), false, "but a host with no App runs none of them, so a moved tool is nothing to mend");
 });
 
-// ---- the writing rules, each with its control
-
-/** A write of `text` the wrapper is asked about, outside a test run's rules unless `under` says so. */
+/**
+ * A write of `text` the wrapper is asked about, outside a test run's rules unless `under` says so.
+ * @param inputs the declaration the wrapper is rendered from
+ * @param text the wrapper's text as it would be written
+ * @param extra the installed copy and the switches for the write
+ * @param extra.installed the copy on disk now, or null when there is none
+ * @param extra.allowNoApps true when the host said it really dropped its Apps
+ * @param extra.under true when the write is under a test run
+ * @param extra.realBin the real home's bin directory, which a test run may not write
+ * @param extra.target the path the wrapper would be written to
+ */
 const refusal = (inputs: WrapperInputs, text: string, extra: { installed?: string | null; allowNoApps?: boolean; under?: boolean; realBin?: string; target?: string } = {}) =>
   wrapperWith().refusal({ inputs, target: extra.target ?? "/opt/host/bin/gh", text, installed: extra.installed ?? null, allowNoApps: extra.allowNoApps ?? false, under: extra.under ?? false, realBin: extra.realBin ?? "/nonexistent/real-bin" });
 const textFor = (roles: readonly string[], place = PLACE) => wrapperWith().file(inputsOf(roles, place)).expected!;
@@ -123,8 +137,6 @@ test("a text with no role table at all is refused: it is no rendering of this te
   assert.equal(refusal(inputsOf([]), "#!/bin/sh\nexec /usr/bin/gh \"$@\"\n"), "the rendered text has no App role table to check");
 });
 
-// ---- the installed copy
-
 test("A11-84: the detector says what is wrong with the installed wrapper, and nothing when it is the one the inputs declare", () => {
   const wrapper = wrapperWith();
   const inputs = inputsOf(["workers"]);
@@ -138,8 +150,6 @@ test("A11-84: the detector says what is wrong with the installed wrapper, and no
   assert.equal(wrapper.divergence(inputsOf([]), { target, installed: textFor(["managers"]) }), `${target} names managers, and host.json declares no App`);
   assert.equal(wrapperWith(NO_PROGRAM, () => { throw new Error("ENOENT"); }).divergence(inputs, { target, installed: expected }), "the repository's gh wrapper could not be read, so this host cannot be compared to it");
 });
-
-// ---- the mint probe
 
 test("A11-84: the mint probe runs the minter the wrapper names with the declared App and a token directory of its own, and names the first line the minter printed", () => {
   const calls: { file: string; args: readonly string[]; env: Readonly<Record<string, string>> | undefined }[] = [];
@@ -157,8 +167,6 @@ test("A11-84: the mint probe runs the minter the wrapper names with the declared
   assert.equal(wrapperWith(ok, undefined, { A11Y_APP_NODE: "sh" }).mintFailure(inputs, "workers"), null);
   assert.equal(calls.at(-1)?.file, "sh", "the interpreter is the one the wrapper's own `A11Y_APP_NODE` names");
 });
-
-// ---- the plugin's settings as the inputs
 
 test("the settings are read into inputs leniently: the host file's reader has refused what is malformed, so an entry that is no App is the person's account", () => {
   const settings = { gh: { workers: "/w", leads: "/l" }, identity: { workers: { mode: "github-apps", appId: 99, keyPath: "/k.pem", installationId: 5, slug: "s" }, reviewer: { mode: "github-apps", appId: "1" }, managers: "nonsense", extra: { mode: "github-apps", appId: "1", keyPath: "/k" } } };

@@ -1,9 +1,3 @@
-// module: the GitHub plugin's `rows` -- row mode's GitHub operations, behind the code host contract's optional group (A11-160, step 4)
-//
-// Each operation is a function of one of the files beside this one, which are the files `src/ticket-port/` held before row mode's GitHub calls moved here. THEY ARE MOVED, NOT REWRITTEN: an operation
-// takes the `run` its caller hands it (the contract's head says why), reads GitHub's answer as it always did, and throws or answers `null` as it always did. What core owns that they read (the project's
-// labels and board, how a row's waits and GitHub's rate-limit answers are read, the error a window throws) is `helpers`, asked when an operation needs it: a host with no project declaration builds a
-// code host that has never been asked for a row.
 import type { BatchAnswer, BatchCall, CodeHostRows, GateRunOptions, AimedRun, RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
 import { githubTicketAdapter, OPEN_ITEMS_QUERY, TRACKER } from "./adapter.ts";
@@ -103,12 +97,18 @@ const gateRows = {
   readRequiredContexts, mainTipOf, pullsOfBranch, newestMergedPulls, openPullListArgs, pullFileNamesOf, commitShasOf, compareDiffOf, failingCheckNamesAt, checkRunSummariesAt, mergeGroupRunsOf, jobsOfMergeGroupRun, actionsJobOf, openRowsOf, labelNamesWithPrefix, closedClaimedRowsOf,
 };
 
-/** The GitHub code host's `rows`. `helpers` is what core owns of row mode, asked when an operation needs it; `runners` are the plugin's own, for the operations whose caller hands none. */
+/**
+ * The GitHub code host's `rows`. `helpers` is what core owns of row mode, asked when an operation needs it; `runners` are the plugin's own, for the operations whose caller hands none.
+ * `helpers` is asked only when an operation needs it, since a host with no project declaration builds a code host that has never been asked for a row.
+ */
 export function createRows(helpers: () => RowsHelpers, runners: RowsRunners = NO_RUNNERS): CodeHostRows {
   return { ...projectRows(helpers), ...pullRequestRows, ...listRows(helpers), ...movedCallers(helpers, runners), ...gateRows, ...gateRowsOf(helpers, runners), ...wakeRows, ...wakeRunnersOf(runners), ...claimRows, ...filingRows, ...rulesRows, ...miscRowsOf(runners.own), ...policyRunners(runners), ...messagingRows, ...traceRows, ...healthRows, ...doraRows, ...boardRows, ...pullworkRowsOf(runners, helpers), ...auditRowsOf(runners, helpers), ...closingRowsOf(runners, helpers), ...classesRowsOf(runners, helpers), ...queueRowsOf(runners, helpers), ...readoutsRowsOf(runners, helpers), ...plumbingRowsOf(runners, helpers) };
 }
 
-/** The runners for a caller that keeps its own policy, and the operations that start a program of their own (contract 1.11). Absent, a runner is refused as the others are. */
+/**
+ * The runners for a caller that keeps its own policy, and the operations that start a program of their own (contract 1.11). Absent, a runner is refused as the others are.
+ * @param runners the plugin's runners, with the policy runners among them when they are given
+ */
 function policyRunners(runners: RowsRunners): Pick<CodeHostRows, "command" | "runnerWith" | "asyncRunnerWith" | "commentOnRowByInput" | "conditionalGetOf"> {
   const refuse = (): never => { throw new Error("this code host's rows were built with no runner of their own, so a runner with a policy cannot be made"); };
   const answering = (request?: RunnerRequest): AnsweringRun => (runners.withAnswer ?? refuse)(request ?? {});
@@ -121,7 +121,13 @@ function policyRunners(runners: RowsRunners): Pick<CodeHostRows, "command" | "ru
   };
 }
 
-/** The gate's operations that read the tick's refusal memory (which reads GitHub's rate-limit answers, core's) and the gate's executor's process. */
+/**
+ * The gate's operations that read the tick's refusal memory (which reads GitHub's rate-limit answers, core's) and the gate's executor's process.
+ * @param helpers what core owns of row mode, asked when an operation needs it
+ * @param runners the plugin's runners
+ * @param runners.gate the gate's executor's process, when the plugin gives one
+ * @param runners.together the batch runner, when the plugin gives one
+ */
 function gateRowsOf(helpers: () => RowsHelpers, { gate, together }: RowsRunners): Pick<CodeHostRows, "gateRun" | "runTogether" | "recentlyClosedRowsOf" | "closedRowsCarryingLabels"> {
   return {
     gateRun: gate ?? (() => NO_RUNNER),
@@ -147,7 +153,10 @@ function projectRows(helpers: () => RowsHelpers): Pick<CodeHostRows, "acts" | "t
   };
 }
 
-/** The reads of rows by label and of windows of rows, which read GitHub's rate-limit answers and the claim label, and throw core's error for a window too long. */
+/**
+ * The reads of rows by label and of windows of rows, which read GitHub's rate-limit answers and the claim label, and throw core's error for a window too long.
+ * @param helpers what core owns of row mode, asked when an operation needs it
+ */
 function listRows(helpers: () => RowsHelpers): Pick<CodeHostRows, "readUnlessRefused" | "readRowsByLabel" | "readClaimedRows" | "foldPage" | "readRowsSince" | "readRowsSinceAsync" | "readMergedPullRequests"> {
   const sincing = () => ({ pool: helpers().pool, WindowCutShort: helpers().WindowCutShort });
   return {
@@ -161,7 +170,13 @@ function listRows(helpers: () => RowsHelpers): Pick<CodeHostRows, "readUnlessRef
   };
 }
 
-/** The operations a moved caller reaches without a `run` of its own, and the 1.7 ones among them that took one. */
+/**
+ * The operations a moved caller reaches without a `run` of its own, and the 1.7 ones among them that took one.
+ * @param helpers what core owns of row mode, asked when an operation needs it
+ * @param runners the plugin's runners
+ * @param runners.own `gh` as the process's own account
+ * @param runners.queue `gh` run with the git environment variables taken off
+ */
 function movedCallers(helpers: () => RowsHelpers, { own, queue }: RowsRunners): Omit<CodeHostRows, keyof ReturnType<typeof projectRows> | keyof typeof pullRequestRows | keyof ReturnType<typeof listRows> | keyof typeof gateRows | keyof typeof wakeRows | keyof typeof claimRows | keyof typeof filingRows | keyof typeof rulesRows | keyof ReturnType<typeof miscRowsOf> | keyof ReturnType<typeof policyRunners> | keyof typeof messagingRows | keyof typeof traceRows | keyof typeof healthRows | keyof typeof doraRows | keyof typeof boardRows | keyof ReturnType<typeof pullworkRowsOf> | keyof ReturnType<typeof auditRowsOf> | keyof ReturnType<typeof closingRowsOf> | keyof ReturnType<typeof classesRowsOf> | keyof ReturnType<typeof queueRowsOf> | keyof ReturnType<typeof readoutsRowsOf> | keyof ReturnType<typeof plumbingRowsOf> | "gateRun" | "runTogether" | "ownRunWithin" | "recentlyClosedRowsOf" | "closedRowsCarryingLabels"> {
   return {
     ownRun: own,

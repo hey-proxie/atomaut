@@ -1,8 +1,3 @@
-// module: the workflow runs on a branch and the billable facts of their jobs, as the board reads them to add up what a ticket's pushes cost in CI (contract 1.22, A11-261)
-//
-// Read with `gh api repos/<repository>/actions/runs?branch=<branch>` and, for each run the caller does not hold as settled, `gh api repos/<repository>/actions/runs/<id>/jobs?filter=all` through the plugin's own `gh`, so this stays
-// the one place a call to GitHub is made on ticket mode's behalf. `filter=all` is the point of the jobs read: the default, `latest`, leaves out the attempts a re-run replaced, and those ran (and were billed) too.
-// Null is "could not ask", as `readCiRun` has it: a refused `gh`, an answer that does not parse, and a list cut short at the page cap are all null, never "no runs".
 import type { BranchCiRun } from "../../src/plugins/contracts/code-host.ts";
 import type { AsyncGh } from "./gh.ts";
 
@@ -18,7 +13,10 @@ const NOT_STARTED: readonly string[] = ["queued", "requested", "waiting", "pendi
 /** What the jobs of a run are asked of: the `repository`, the `settled` runs (id to the attempt held) whose jobs are not asked for, and the `gh` that asks. */
 type JobSource = { repository: string; settled: ReadonlyMap<number, number>; gh: AsyncGh };
 
-/** A job's time as the board reads it: null for one not yet set, undefined for one that is no time. */
+/**
+ * A job's time as the board reads it: null for one not yet set, undefined for one that is no time.
+ * @param value the time as the job's answer gives it
+ */
 const timeOrNull = (value: unknown): string | null | undefined => (value === null || value === undefined ? null : isTime(value) ? value : undefined);
 
 /** Whether `labels` is a list of runner labels. */
@@ -30,13 +28,19 @@ const isTime = (value: unknown): value is string => typeof value === "string" &&
 /**
  * The workflow runs of `repository` (`owner/name`) on `branch`, newest first, each with its jobs, or null for "could not ask". Only runs whose `head_branch` is `branch` are kept: the query's filter also matches a fork's branch of that name.
  * A run in `settled` whose attempt is not newer than the one held is answered with no jobs, and its jobs are not asked for.
+ * A refused call, an answer that does not parse and a list cut short at the page cap are all null, never "no runs"; so is a branch the host will not say anything of, which the board asks again on its next sweep.
+ * This file is the one place that calls GitHub on ticket mode's behalf.
+ * @param repository the repository as `owner/name`
+ * @param branch the branch whose runs are listed
+ * @param settled the runs whose jobs are not asked for, each with the attempt held
+ * @param gh the async `gh` runner the calls go through
  */
 export async function readBranchCi(repository: string, branch: string, settled: ReadonlyMap<number, number>, gh: AsyncGh): Promise<readonly BranchCiRun[] | null> {
   try {
     const listed = await readBranchRuns(repository, branch, gh);
     return listed === null ? null : await attachJobs(listed, { repository, settled, gh });
   } catch (error) {
-    void error; // a branch the host will not say anything of is "could not ask", and the board asks again on its next sweep
+    void error;
     return null;
   }
 }
@@ -65,7 +69,10 @@ async function addRunWithJobs(runs: BranchCiRun[], each: any, { repository, sett
   return true;
 }
 
-/** One run of the list, without its jobs (its `run_attempt` as `attempt`, 1 when the list gives none), or null for a run whose shape this does not know, a `run_attempt` that is no positive integer included. */
+/**
+ * One run of the list, without its jobs (its `run_attempt` as `attempt`, 1 when the list gives none), or null for a run whose shape this does not know, a `run_attempt` that is no positive integer included.
+ * @param run the run as the list gives it
+ */
 function runOf(run: any): (Omit<BranchCiRun, "jobs" | "attempt"> & { attempt: number }) | null {
   const status = NOT_STARTED.includes(run?.status) ? "queued" : run?.status;
   const known = typeof run?.id === "number" && typeof run?.head_sha === "string" && isTime(run?.created_at);
@@ -74,7 +81,12 @@ function runOf(run: any): (Omit<BranchCiRun, "jobs" | "attempt"> & { attempt: nu
   return known && attemptKnown && ["queued", "in_progress", "completed"].includes(status) ? { id: run.id, headSha: run.head_sha, createdAt: run.created_at, status, attempt } : null;
 }
 
-/** Every item of a paged answer, or null when a page is refused or unreadable or the list goes on past {@link MAX_PAGES} pages. `itemsOf` picks the page's items and the total the host says exist from the parsed answer. */
+/**
+ * Every item of a paged answer, or null when a page is refused or unreadable or the list goes on past {@link MAX_PAGES} pages. `itemsOf` picks the page's items and the total the host says exist from the parsed answer.
+ * @param gh the async `gh` runner the pages are read through
+ * @param path the API path of the list, with any query it already has
+ * @param itemsOf picks a page's items and its total from the parsed answer
+ */
 async function readPages(gh: AsyncGh, path: string, itemsOf: (page: any) => { items: unknown; total: unknown }): Promise<any[] | null> {
   const found: any[] = [];
   for (let page = 1; page <= MAX_PAGES; page++) {
@@ -93,14 +105,22 @@ function takePage(found: any[], { items, total }: { items: unknown; total: unkno
   return undefined;
 }
 
-/** The jobs of run `id`, every attempt included, or null when they could not be read. */
+/**
+ * The jobs of run `id`, every attempt included, or null when they could not be read. The query asks `filter=all`, since the default, `latest`, leaves out the attempts a re-run replaced, and those ran and were billed too.
+ * @param repository the repository as `owner/name`
+ * @param id the run's id
+ * @param gh the async `gh` runner the pages are read through
+ */
 async function jobsOfRun(repository: string, id: number, gh: AsyncGh): Promise<BranchCiRun["jobs"] | null> {
   const read = await readPages(gh, `repos/${repository}/actions/runs/${id}/jobs?filter=all`, (page) => ({ items: page?.jobs, total: page?.total_count }));
   const jobs = read?.map(jobOf);
   return jobs === undefined || jobs.some((job) => job === null) ? null : (jobs as BranchCiRun["jobs"]);
 }
 
-/** One job as the board bills it: its runner's labels and its times, or null for a job whose shape this does not know. */
+/**
+ * One job as the board bills it: its runner's labels and its times, or null for a job whose shape this does not know.
+ * @param job the job as the jobs read gives it
+ */
 function jobOf(job: any): BranchCiRun["jobs"][number] | null {
   const startedAt = timeOrNull(job?.started_at);
   const completedAt = timeOrNull(job?.completed_at);

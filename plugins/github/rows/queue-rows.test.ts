@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `run` answers from a recorded table or a stub: no GitHub CLI runs
-/**
- * A11-160, step 9: THE QUEUE SECTION'S READS AND ITS ONE WRITE, in GitHub's own words. The trunk sweep, the stalled-queue report, the org watch, the red-trunk reading and the queue table DECIDE what a count, a run list, a
- * pool or a queue seat means and what to do when a read is refused; their tests run on the fake code host (`src/packaging/trunk-sweep.test.ts`, `src/outside-nightly.test.ts`, `src/trunk-red.test.ts`,
- * `src/packaging/trunk-revert.test.ts`, `src/packaging/queue-table.test.ts`, ...). What the argument lists say, which `--jq` filter selects what, how a raw answer is parsed and which refusals throw are the operations', and are
- * held here with a `run` that records the call and answers a table. The argument lists are copied from the callers as they were BEFORE the move (`execFileSync("gh", ...)` in each), so a changed command fails.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
@@ -18,8 +13,6 @@ const rows = (own?: RowsRun) => createRows(() => rowsReadHelpers() as unknown as
 const REPO = "a11ign/a11ign";
 const SHA = "a".repeat(40);
 const refusal = (stderr: string) => Object.assign(new Error(`Command failed: gh\n${stderr}`), { status: 1, stderr });
-
-// --- the trunk sweep and the table's trunk line
 
 test("mainShaOf: the tip of `main` through `--jq .sha`, trimmed; a refusal throws", () => {
   const { run, asked } = recording("abc1234\n");
@@ -54,8 +47,6 @@ test("checkoutWorkflowRunsOf: the newest runs of a workflow in the repository of
   assert.throws(() => rows().checkoutWorkflowRunsOf({ workflow: "trunk.yml", limit: 20, run: recording(refusal("HTTP 502")).run }), /HTTP 502/);
 });
 
-// --- the stalled-queue report and the org watch
-
 test("openMainPullRollupsOf: the open pull requests against main, the newest hundred, with the fields the report reads, parsed as the listing answers them", () => {
   const listing = [{ number: 5, headRefOid: SHA, autoMergeRequest: { enabledAt: "2026-10-01T00:00:00Z" }, statusCheckRollup: [], isDraft: false }];
   const { run, asked } = recording(`${JSON.stringify(listing)}\n`);
@@ -74,8 +65,6 @@ test("workflowRunsOnMain: the page of runs on main of the workflow FILE, as `wor
   assert.throws(() => rows().workflowRunsOnMain({ repo: REPO, workflow: "trunk.yml", perPage: 20, run: recording("<html>").run }), SyntaxError);
   assert.throws(() => rows().workflowRunsOnMain({ repo: REPO, workflow: "trunk.yml", perPage: 20, run: recording(refusal("HTTP 502")).run }), /HTTP 502/);
 });
-
-// --- the red-trunk reading
 
 test("trunkRunsOf: a GET of the workflow's runs on main with ONE `-f` per filter and ten to a page; the primary's asks no event at all", () => {
   const runs = [{ id: 1, head_sha: SHA, status: "completed", conclusion: "success" }];
@@ -116,8 +105,6 @@ test("originPullOfCommit: the first pull request GitHub associates with the comm
   assert.equal(rows().originPullOfCommit({ repo: REPO, sha: SHA, run: recording({ message: "Not Found" }).run }), null);
   assert.throws(() => rows().originPullOfCommit({ repo: REPO, sha: SHA, run: recording(refusal("HTTP 502")).run }), /HTTP 502/);
 });
-
-// --- the queue table
 
 const restPull = (over: Record<string, unknown> = {}) => ({ number: 2239, head: { ref: "agent/x-2239", sha: "b".repeat(40) }, updated_at: "2026-09-23T21:03:00Z", auto_merge: null, draft: false, labels: [], ...over });
 
@@ -165,9 +152,11 @@ test("checkRunBriefsOf: every page of the commit's check runs, cut to a line eac
   assert.throws(() => rows().checkRunBriefsOf({ repo: REPO, sha: SHA, run: recording(refusal("check-runs refused")).run }), /check-runs refused/);
 });
 
-// --- the API budget (moved from `src/packaging/queue-table.test.ts`, #1405)
-
-/** A `gh api ... -i` response: the rate-limit headers, a blank line, then the body. */
+/**
+ * A `gh api ... -i` response: the rate-limit headers, a blank line, then the body.
+ * @param remaining the calls the pool has left
+ * @param limit the calls the pool allows in its window
+ */
 const headers = (remaining: number, limit = 5000) => `HTTP/2.0 200 OK\nX-Ratelimit-Limit: ${limit}\nX-Ratelimit-Remaining: ${remaining}\n\n{}`;
 
 test("#1405 apiBudgetOf reads both pools through the given run, with the argv the live call used", () => {
@@ -178,8 +167,6 @@ test("#1405 apiBudgetOf reads both pools through the given run, with the argv th
     ["api", "graphql", "-f", "query=query { viewer { login } }", "-i"],
   ], "one call per pool, each of its own kind -- core through REST, graphql through GraphQL");
   assert.deepEqual(asked[1], [...GRAPHQL_POOL_PROBE], "the graphql pool is read with the one probe the plugin names (`graphql-pool-probe.ts`), not a copy of its text");
-  // `resource` and `resetAt` joined the shape in #2003, when `poolFromHeaders` moved to `api-pool.ts` so `work-gate.ts`'s refusal could name WHICH pool refused and WHEN it comes back in absolute terms. This fixture
-  // sends neither header, so both read `null` -- which is the honest answer and not a zero.
   assert.deepEqual(budget, {
     core: { remaining: 4000, limit: 5000, used: 1000, resetInMinutes: null, resource: null, resetAt: null },
     graphql: { remaining: 4990, limit: 5000, used: 10, resetInMinutes: null, resource: null, resetAt: null },
@@ -203,8 +190,6 @@ test("#1405 a call that fails with no headers is UNREADABLE, and both failing is
   assert.equal(oneOnly?.graphql, null);
   assert.equal(oneOnly?.core?.remaining, 4000, "the positive control: the readable pool beside it is still read");
 });
-
-// --- the runner a caller that hands none gets
 
 test("an operation whose caller hands no run asks the plugin's own `gh`, with the same argument list; one that hands a run never touches it", () => {
   const own = recording("abc1234\n");

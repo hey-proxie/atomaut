@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the installer is run into a temporary directory, and the door is read, never run
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +10,6 @@ import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { create } from "./index.ts";
 
-/** The door as it stood before #3030, 7,227 bytes: the very file the reviewers were running on 2026-10-03 (#3316). */
 const PRE_3030 = readFileSync(fileURLToPath(new URL("../../src/packaging/fixtures/reviewer-door/pr-review-verdict.pre-3030.sh", import.meta.url)), "utf8");
 const door = () => {
   const shipped = create({}, fakePluginDeps()).verdictDoor;
