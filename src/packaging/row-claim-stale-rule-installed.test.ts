@@ -1,0 +1,108 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every command here is `git`, in a throwaway repository this test creates and deletes.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import ts from "typescript";
+import { installedLayoutOf } from "../row-claim/stale-rule-guard.ts";
+import { importFresh, removingAfter, setRef, syntheticRepo, TOOL_ROOT } from "./row-claim-stale-rule-fixture.ts";
+
+/**
+ * THE INSTALLED LAYOUT (#3188), in the shape that broke: a consumer repository that tracks NOTHING under `node_modules/`, holding the tool at
+ * pnpm's real path, which is where `import.meta.url` points. The guard files are written, never committed -- a committed copy would make the
+ * pathspec match a tracked file and hide the defect this test exists for.
+ */
+const SHA = "fdb27f9190678ff9ab77806a839915c15011717c";
+const PNPM_DIR = (sha: string) => `node_modules/.pnpm/agent-org@https+++codeload.github.com+a11ign+agent-org+tar.gz+${sha}_typescript@6.0.3/node_modules/agent-org`;
+
+/**
+ * Writes the guard and its modules under `dir` and imports the guard from there. The imported modules are transpiled to JavaScript, because Node 24 will not strip types under node_modules.
+ * The guard reads row-claim.ts and the rule file as text, so those two stay TypeScript. The guard is a leaf and spawns no `gh`, so the question for GitHub is handed to it by its caller.
+ * @param dir the install directory the tool is written under
+ */
+async function guardInstalled(dir: string = PNPM_DIR(SHA)) {
+  const { root, commit } = syntheticRepo();
+  setRef(root, "refs/remotes/origin/main", commit("package.json", "{}\n"));
+  const source = (rel: string) => readFileSync(join(TOOL_ROOT, rel), "utf8");
+  const built = (rel: string) => ts.transpileModule(source(rel), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022, rewriteRelativeImportExtensions: true } }).outputText;
+  const files = { "package.json": '{"type":"module"}\n',
+    "src/row-claim/stale-rule-guard.js": built("src/row-claim/stale-rule-guard.ts"),
+    "src/lib/local-import-closure.js": built("src/lib/local-import-closure.ts"), "src/lib/git-env.js": built("src/lib/git-env.ts"),
+    "src/lib/blank-comments.js": built("src/lib/blank-comments.ts"),
+    "src/lib/release-tag.js": built("src/lib/release-tag.ts"),
+    "src/row-claim/own-pr-health-rule.ts": "export const inBuildReason = () => null;\n",
+    "src/row-claim.ts": 'import { inBuildReason } from "./row-claim/own-pr-health-rule.ts";\nexport { inBuildReason };\n' };
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, dir, rel)), { recursive: true });
+    writeFileSync(join(root, dir, rel), text);
+  }
+  const guard = await importFresh(join(root, dir, "src/row-claim/stale-rule-guard.js"), `installed=${encodeURIComponent(root)}`);
+  return { root, guard };
+}
+
+const RULE = "src/row-claim/own-pr-health-rule.ts";
+
+test("#3188: the installed layout names the install and never answers 'matches no tracked file'", async () => {
+  const { root, guard } = await guardInstalled();
+  removingAfter(root, () => {
+    const asked: string[] = [];
+    const level = guard.staleRuleReason({ compare: (sha: string) => { asked.push(sha); return { status: "identical", files: [] }; } });
+    assert.equal(level, null, "POSITIVE CONTROL: an install level with main is the PASS, and it is reachable from a layout git does not track");
+    assert.deepEqual(asked, [SHA], "the question put to GitHub is about the commit the install directory names");
+
+    const unreadable = guard.staleRuleReason({ compare: () => null });
+    assert.match(unreadable, /CANNOT ASK/);
+    assert.match(unreadable, /INSTALLED copy/);
+    assert.doesNotMatch(unreadable, /matches no tracked file/, "the refusal this row exists to remove");
+
+    const unasked = guard.staleRuleReason();
+    assert.match(unasked, /CANNOT ASK.*INSTALLED copy[\s\S]*nothing was given to ask GitHub with/, "named, so a caller that forgot the question is not read as a network outage");
+    assert.equal(guard.REPOSITORY, "a11ign/agent-org", "the repository the caller aims the code host's compare at");
+  });
+});
+
+test("#3188: POSITIVE CONTROL -- an installed pin BEHIND main on a rule file is REFUSED as stale, naming the file and the commit", async () => {
+  const { root, guard } = await guardInstalled();
+  removingAfter(root, () => {
+    const reason = guard.staleRuleReason({ compare: () => ({ status: "ahead", files: [RULE, "src/dora.ts"] }) });
+    assert.ok(reason, "a pin behind main on a rule module must not produce a verdict");
+    assert.match(reason, /INSTALLED COPY OF THE RULE/);
+    assert.match(reason, new RegExp(SHA.slice(0, 12)));
+    assert.match(reason, /src\/row-claim\/own-pr-health-rule\.ts/, "naming what moved");
+    assert.doesNotMatch(reason, /dora\.ts/, "and only the rule files, not everything main changed");
+  });
+});
+
+test("#3188: an installed pin behind main on UNRELATED files is current -- not a blanket refusal", async () => {
+  const { root, guard } = await guardInstalled();
+  removingAfter(root, () => {
+    assert.equal(guard.staleRuleReason({ compare: () => ({ status: "ahead", files: ["src/dora.ts", "README.md"] }) }), null);
+    assert.equal(guard.staleRuleReason({ compare: () => ({ status: "behind", files: [] }) }), null, "an install AHEAD of main is not stale");
+    assert.ok(guard.staleRuleReason({ compare: () => ({ status: "ahead", files: ["src/row-claim.ts"] }) }), "the entry file itself is a rule file");
+  });
+});
+
+test("#3188: a compare list at GitHub's cap may have been cut, so it cannot clear the pin", async () => {
+  const { root, guard } = await guardInstalled();
+  removingAfter(root, () => {
+    const files = Array.from({ length: 300 }, (_, i) => `src/other-${i}.ts`);
+    assert.match(guard.staleRuleReason({ compare: () => ({ status: "ahead", files }) }), /BEHIND/);
+  });
+});
+
+test("#3188: an install directory that names no commit is CANNOT ASK by name, not a pathspec refusal", async () => {
+  const { root, guard } = await guardInstalled("node_modules/agent-org");
+  removingAfter(root, () => {
+    const reason = guard.staleRuleReason({ compare: () => ({ status: "identical", files: [] }) });
+    assert.match(reason, /CANNOT ASK/);
+    assert.match(reason, /names no commit/);
+  });
+});
+
+test("#3188: installedLayoutOf reads the sha off pnpm's directory and says 'not installed' for a checkout", () => {
+  assert.deepEqual(installedLayoutOf(`/c/${PNPM_DIR(SHA)}/src/row-claim.ts`),
+    { installed: true, sha: SHA, packageRoot: `/c/${PNPM_DIR(SHA)}` });
+  assert.equal(installedLayoutOf("/r/src/row-claim.ts").installed, false);
+  assert.equal(installedLayoutOf("/r/packages/agent-org/src/row-claim.ts").installed, false);
+});
