@@ -178,6 +178,10 @@ export function accountLimitFlag(dir: string = REVIEWER_STATE_DIR, state?: Canar
   let unreadable = false;
   const canary = state ?? readReenqueueState(dir, () => { unreadable = true; });
   if (unreadable) return "unknown";
+  return flagReadingOf(canary);
+}
+
+function flagReadingOf(canary: CanaryState): FlagReading {
   try {
     return machineryFlagOn(canary, ACCOUNT_LIMIT_FLAG) ? "on" : "off";
   } catch {

@@ -186,14 +186,21 @@ export function isPersistentRole(label: string, path: string | URL = sessionsFil
  */
 export function newestTranscriptRead<T>(label: string, root: string, reader: { readText: (file: string) => string; readHead: (file: string) => string; }, pick: (text: string) => T | null): T | null {
   for (const { file } of newestFirst(transcriptFiles(root))) {
-    if (namesAnotherSession(file, label, reader)) continue;
-    let text;
-    try { text = reader.readText(file); } catch { continue; }
-    if ((sessionOf(text) ?? UNATTRIBUTED) !== label) continue;
-    const found = pick(text);
+    const found = pickFromTranscript({ file, label, reader, pick });
     if (found !== null) return found;
   }
   return null;
+}
+
+function pickFromTranscript<T>({ file, label, reader, pick }: Readonly<{ file: string; label: string; reader: { readText: (file: string) => string; readHead: (file: string) => string; }; pick: (text: string) => T | null }>): T | null {
+  if (namesAnotherSession(file, label, reader)) return null;
+  const read = readWholeTranscript(file, reader);
+  if (read === null || (sessionOf(read.text) ?? UNATTRIBUTED) !== label) return null;
+  return pick(read.text);
+}
+
+function readWholeTranscript(file: string, reader: { readText: (file: string) => string; }): { text: string; } | null {
+  try { return { text: reader.readText(file) }; } catch { return null; }
 }
 
 /**
@@ -207,10 +214,14 @@ export function newestTranscriptRead<T>(label: string, root: string, reader: { r
  * @param reader.readHead reads the start of a file
  */
 export function namesAnotherSession(file: string, label: string, reader: { readHead: (file: string) => string; }) {
-  let head;
-  try { head = reader.readHead(file); } catch { return false; }
-  const named = sessionOf(head);
+  const read = readHeadOf(file, reader);
+  if (read === null) return false;
+  const named = sessionOf(read.head);
   return named !== null && named !== label;
+}
+
+function readHeadOf(file: string, reader: { readHead: (file: string) => string; }): { head: string; } | null {
+  try { return { head: reader.readHead(file) }; } catch { return null; }
 }
 
 /**
@@ -255,12 +266,16 @@ export function stateFileVerdict(label: string, clock: OrderClock): { usable: tr
  */
 export function regularFileSize(file: string): { bytes: number; } | { refusal: string | null; } {
   try {
-    const stat = statSync(file);
-    if (!stat.isFile()) return { refusal: `state file ${file} is not a regular file, so the window is compacted` };
-    closeSync(openSync(file, "r"));
-    return { bytes: stat.size };
+    return openableFileSize(file);
   } catch (err: any) {
     return err?.code === "ENOENT" ? { refusal: null }
       : { refusal: `state file ${file} could not be read (${String(err?.code ?? err).slice(0, 60)}), so the window is compacted` };
   }
+}
+
+function openableFileSize(file: string): { bytes: number; } | { refusal: string; } {
+  const stat = statSync(file);
+  if (!stat.isFile()) return { refusal: `state file ${file} is not a regular file, so the window is compacted` };
+  closeSync(openSync(file, "r"));
+  return { bytes: stat.size };
 }
