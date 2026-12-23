@@ -164,13 +164,26 @@ export function carryOverrun(answer: CheckHead | null, known: CheckHead | undefi
 }
 
 /**
- * The record the red-check rules go on from after the overrun of `held`, by what is `read`: the hold it came on, so a check red elsewhere is held and brought up to date from main as before, unless the rerun may still pass, which is recorded first. PURE.
+ * The record the red-check rules go on from after the overrun of `held`, by what is `read`: the hold it came on, or that `held` is, so a check red elsewhere is held and brought up to date from main as before; but the rerun once it has passed and that is still to be recorded. PURE.
  */
-export function resumedFrom(held: OverrunHead, read: Pick<PullFeedback, "failing" | "failures">): CheckHead {
-  const { hold } = held.rerun.overrun;
-  if (hold === undefined || held.step !== "rerun" || read.failing.length === 0) return held;
-  const mayStillPass = held.rerun.passed !== true && held.rerun.candidates.length > 0 && !isAmongFailures(held.rerun.overrun, read);
-  return mayStillPass ? held : { ...hold, rerun: held.rerun };
+export function resumedFrom(held: OverrunHead, read: Pick<PullFeedback, "failing" | "failures" | "pendingRequired">): CheckHead {
+  const { hold } = holdOf(held, held.head);
+  if (hold === undefined || held.step === "round" || read.failing.length === 0) return held;
+  const { rerun } = held;
+  const isPassUnrecorded = isUnsettled(held) && read.pendingRequired?.length === 0 && !isAmongFailures(rerun.overrun, read);
+  return isPassUnrecorded ? { head: held.head, step: "rerun", rerun: { ...rerun, overrun: { ...rerun.overrun, hold } } } : { ...hold, rerun };
+}
+
+/** Whether the rerun `held` records may still pass and be recorded as a flake. PURE. */
+export const isUnsettled = (held: OverrunHead): boolean => held.rerun.passed !== true && held.rerun.candidates.length > 0;
+
+/**
+ * The record of a hold, `known`, once nothing fails at its head any more: that the head has had its one rerun, as a record of a rerun says it, and no hold, which would keep the branch from being brought up to date. PURE.
+ */
+export function withoutHold(known: CheckHead): CheckHead {
+  const { head, rerun } = known;
+  const saysMore = rerun !== undefined && (rerun.overrun !== undefined || rerun.candidates.length > 0);
+  return { head, step: "rerun", ...(saysMore ? { rerun } : {}) };
 }
 
 /** The record of the round that asks the worker about the check of `held`: it has no note, since the card shows the round. PURE. */

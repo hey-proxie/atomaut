@@ -21,7 +21,7 @@ import { MAX_LINES } from "./dependency-updates/ticket-request.ts";
 import type { FixOwner, FixReads } from "./main-red/fix-owners.ts";
 import { repositoryOfPull } from "./main-red/fix-request.ts";
 import { answerOverrun, type WatchedPull } from "./overrun/answer-overrun.ts";
-import { carryOverrun, overrunAt, withoutAnotherRerun } from "./overrun/overrun-step.ts";
+import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "./overrun/overrun-step.ts";
 import { NO_RERUN_ADVICE } from "./overrun/overrun-words.ts";
 import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "./pr-state-machine.ts";
 
@@ -157,12 +157,12 @@ export async function answerChecks(ctx: PoolContext, entry: Entry, open: readonl
 }
 
 /**
- * A record the board keeps for a head it has answered. A name for a person, and a hold, is dropped once nothing fails on that head any more: it was fixed, and the head stays answered. What says that the head has had its one rerun is kept (HEY-278). PURE.
+ * A record the board keeps for a head it has answered. A name for a person, and a hold ({@link withoutHold}), is dropped once nothing fails on that head any more: it was fixed, and the head stays answered. What says that the head has had its one rerun is kept (HEY-278). PURE.
  */
 function keptRecord(known: CheckHead, read: PullFeedback): CheckHead {
-  const isNote = known.step === "named" || known.step === "not-ours";
-  if (!isNote || read.failing.length > 0) return known;
-  return { head: known.head, step: known.step, ...(known.step === "not-ours" || known.rerun?.overrun !== undefined ? { rerun: known.rerun } : {}) };
+  if (read.failing.length > 0) return known;
+  if (known.step === "not-ours") return withoutHold(known);
+  return known.step === "named" ? { head: known.head, step: known.step, ...(known.rerun?.overrun === undefined ? {} : { rerun: known.rerun }) } : known;
 }
 
 /**

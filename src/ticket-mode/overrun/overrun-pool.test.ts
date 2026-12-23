@@ -405,3 +405,15 @@ test("HEY-278: a rerun that passes while a check red on main holds the head and 
   await board.watch(3, { ...GREEN, ...lintRed });
   assert.deepEqual([(board.flakes() as unknown[]).length, board.record()?.step, board.round()], [1, "not-ours", null]);
 });
+
+test("HEY-278: a held check main has mended brings the branch up to date after an overrun, though another check is still going, and no worker is asked", async () => {
+  const LINT = { name: "lint", detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/51093527407/job/5` };
+  const lintRed = { failing: ["lint"], failures: [LINT] };
+  const board = world({ known: { head: HEAD, step: "not-ours", note: "lint is red on main", notOurs: { lint: null }, waitingOnMain: ["lint"] }, standing: { base: "main" } });
+  board.host.seedDefaultBranch(REPOSITORY, ["lint"], { passing: [], pending: [] });
+  await board.watch(14, { ...runningUi(1, START), ...lintRed });
+  await board.watch(3, { ...CANCELLED, ...lintRed });
+  board.host.seedDefaultBranch(REPOSITORY, [], { passing: ["lint"], pending: [] });
+  await board.watch(6, { ...GREEN, ...lintRed, pendingRequired: ["suite"] });
+  assert.deepEqual([board.host.branchUpdates.asked.map(({ url }) => url), board.round()], [[URL], null]);
+});

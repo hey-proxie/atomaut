@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import { carryOverrun, isOverlong, overrunAt, overrunFound, stopStep, usualOf } from "./overrun-step.ts";
+import { carryOverrun, isOverlong, overrunAt, overrunFound, stopStep, usualOf, withoutHold } from "./overrun-step.ts";
 import { logEnd, stoppedNote } from "./overrun-words.ts";
 
 const MINUTE = 60_000;
@@ -48,4 +48,11 @@ test("HEY-278: the end of a log is the job's own last 20 lines, also when no can
   const own = Array.from({ length: 25 }, (_, at) => `line ${at}`);
   assert.deepEqual(logEnd([...own, "", "##[error]The operation was canceled.", "Post job cleanup."].join("\n")), own.slice(-20));
   assert.deepEqual(logEnd([...own, "Cleaning up orphan processes", "Terminate orphan process: pid (1) (sh)"].join("\n")), own.slice(-20));
+});
+
+test("HEY-278: a hold whose checks are green again leaves only that the head was rerun, as the rerun before the hold was recorded", () => {
+  const lostRunner = { for: "code", at: 0, candidates: [] } as const;
+  assert.deepEqual(withoutHold({ head: HEAD, step: "not-ours", note: "lint is red on main", waitingOnMain: ["lint"], rerun: lostRunner }), { head: HEAD, step: "rerun" });
+  const { rerun } = found();
+  assert.deepEqual(withoutHold({ head: HEAD, step: "not-ours", rerun }), { head: HEAD, step: "rerun", rerun });
 });

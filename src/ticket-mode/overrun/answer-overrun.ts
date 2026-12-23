@@ -14,7 +14,7 @@ import { log, messageOf, update } from "../pool-state.ts";
 import { MAX_REFUSALS } from "../pr-state-machine.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";
-import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun, type OverrunHead, type StopStep } from "./overrun-step.ts";
+import { endedByItself, isAmongFailures, isLate, isOverlong, isRerunGoing, isUnsettled, overrunFound, overrunHead, resumedFrom, roundOn, STOP_WAIT_MS, stopStep, unpassedAddresses, wasCancelled, withOverrun, type OverrunHead, type StopStep } from "./overrun-step.ts";
 import { cancelledRerunRound, overrunRound, refusedNote, refusedRerunRound, reranNote, stoppedNote, unstoppableNote } from "./overrun-words.ts";
 import { usualDuration } from "./usual-duration.ts";
 
@@ -35,8 +35,11 @@ export async function answerOverrun(watched: WatchedPull, known: CheckHead | und
   if (held !== undefined && isStopping(held)) return stopping(watched, held);
   const found = await findOverrun(watched, known);
   if (found !== null) return cancel(watched, found);
-  return held?.step === "rerun" ? afterRerun(watched, held) : { known };
+  return held !== undefined && isAfterRerun(held) ? afterRerun(watched, held) : { known };
 }
+
+/** Whether the rerun of `held` is what the head waits on, or was: also under a hold, while the rerun may still pass. PURE. */
+const isAfterRerun = (held: OverrunHead): boolean => held.step === "rerun" || (held.step === "not-ours" && isUnsettled(held));
 
 /** One watch, `watched`, of a head whose overlong check was rerun, or ended by itself, as `held` records: the attempt before may still be what it shows, and a rerun that was cancelled goes to the worker; else the red-check rules go on. */
 async function afterRerun(watched: WatchedPull, held: OverrunHead): Promise<OverrunAnswer> {
