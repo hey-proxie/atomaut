@@ -16,6 +16,7 @@
  *
  * GUARD RAILS, for what this board's own tracker is given. At most `tickets.filing.dailyCap` tickets a UTC day, the board's and the workers' together, and the agents' ticket-writer requests (10 by default). A finding in the escalation list's areas, a candidate past the cap and every candidate past
  * the room left under the tracker's issue limit (`../tracker-upkeep/filing-room.ts`, HEY-293; A11-535) are not filed: each is a `filing-held` signal, which `needs_attention` lists, and an entry of `held-filings.json` (`held.ts`), which the filing routes and tools list. NOTHING FILED IS EVER QUEUED OR MOVED: the operator run (A11-555) or a person queues it.
+ * A finding's ticket keeps its line of descent, and from the second generation on one about its parent's subject is parked (HEY-324, `descent/`): the board never queues it by itself. A finding its finder's Decisions decline is dropped.
  *
  * A PERSON'S MARKS (HEY-160). The filing routes only write `filing-marks.json` (`marks.ts`); the pass is the one filer, and reads the marks once, when it starts. A dismissed filing is neither filed nor held. A released one, and one a
  * merge named as the target, is filed past the daily cap (not past the tracker's room), and counted. A merged one is filed as the other, or as the ticket it names, with a line for it in the description and the run's ticket related.
@@ -25,6 +26,7 @@ import { boardKeyPath } from "../board-key.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { owningBoardDeps, type OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";
 import { isFiled, withFiled } from "./ledger.ts";
@@ -83,6 +85,7 @@ async function drain(state: PassState): Promise<void> {
   const waiting = await fileInOrder(state, groupsOf(await gatherPending(state)));
   for (const held of await compareHeld(state, waiting)) holdGroup(state, held);
   await settleMerged(state);
+  await retireParked(state);
 }
 
 /**
@@ -105,6 +108,18 @@ async function settleMember(state: PassState, member: string, into: string): Pro
   const run = runOf(member);
   if (run === null) state.record((ledger) => withFiled(ledger, member, { key, now: state.at, counted: false }));
   else await relate(state, { id: member, runKey: run }, key);
+}
+
+/**
+ * Take out of its chain's line each parked ticket that has been on the board or has ended.
+ * @param state the pass
+ */
+async function retireParked(state: PassState): Promise<void> {
+  const { entries, runLog } = state.ctx.store.get();
+  const { source } = state.ctx;
+  const onBoard = new Set([...entries.map(({ ticket }) => ticket.key), ...Object.keys(runLog ?? {})]);
+  const next = await retired({ ledger: state.ledger, onBoard, now: state.at, ...(source.stateTypes === undefined ? {} : { stateTypes: (keys) => source.stateTypes!(keys) }) });
+  state.record(() => next);
 }
 
 /**

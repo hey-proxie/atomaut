@@ -8,6 +8,7 @@ import type { StartPlace } from "../board-view/view-types-and-filters.ts";
 import { walkStarts } from "../queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { type ShortRunTurn, shortRunTurns } from "../short-run-turn/turn.ts";
+import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { retryTime } from "../queue/start-reads.ts";
 import { LEVEL_UP_MS, leadersOf, levelOf, NOT_RECORDED, priorityRank, startKindOf, type StartKind, waitingSince } from "./order.ts";
@@ -34,7 +35,7 @@ function placesBehind(queue: Queue, now: number, due: readonly ShortRunTurn[]): 
   const runs = [...new Set(placeable.map(runOf))];
   return new Map(placeable.map((entry) => {
     const place = runs.indexOf(runOf(entry)) + 1 + (kept.has(entry) ? 0 : due.length);
-    const reason = placeReason({ entry, leader: leaders.get(runOf(entry)) ?? entry, now, isStackedOn: stacked.has(entry.ticket.key) });
+    const reason = placeReason({ entry, leader: leaders.get(runOf(entry)) ?? entry, now, isStackedOn: stacked.has(entry.ticket.key), isLastFinding: isSelfQueuedFinding(entry, queue) });
     return [entry.ticket.key, { place, reason, ...(kept.has(entry) ? { keepsSlot: true as const } : {}) }];
   }));
 }
@@ -57,21 +58,28 @@ function withoutDueRounds(walked: readonly Entry[], due: readonly ShortRunTurn[]
 const withoutUnkept = (walked: readonly Entry[], kept: ReadonlySet<Entry>, free: number): Entry[] =>
   walked.filter((entry, index) => !kept.has(entry) || new Set(walked.slice(0, index + 1).map(runOf)).size <= free);
 
-/** What a place's reason is worded from: the run, the member of its batch it stands by (itself when it has none), the clock, and whether a pull request is stacked on it. */
-type Placed = Readonly<{ entry: Entry; leader: Entry; now: number; isStackedOn: boolean }>;
+/** What a place's reason is worded from: the run, the member of its batch it stands by (itself when it has none), the clock, whether a pull request is stacked on it, and whether it is a finding the board queued. */
+type Placed = Readonly<{ entry: Entry; leader: Entry; now: number; isStackedOn: boolean; isLastFinding: boolean }>;
+
+/** What a finding the board queued says in place of its level, which does not move it up (HEY-324). */
+const FINDING_WORDS = "a finding the board queued, after every ticket with a priority";
 
 /** Why the run `placed` has its place, in the terms the order goes by: its level, how it came to it, its kind or when it was queued. PURE. */
 function placeReason(placed: Placed): string {
-  const { entry, leader, now, isStackedOn } = placed;
-  const level = levelOf(leader, now);
-  const daysUp = priorityRank(leader.ticket.priority) - level;
+  const { entry, leader, now, isStackedOn, isLastFinding } = placed;
   return [
-    levelName(level),
-    ...(daysUp === 0 ? [] : [`up from ${levelName(level + daysUp)} after ${(daysUp * LEVEL_UP_MS) / 3_600_000} h`]),
+    ...(isLastFinding ? [FINDING_WORDS] : levelWords(leader, now)),
     KIND_WORDS[startKindOf(leader)] ?? queuedWords(waitingSince(leader), now),
     ...(leader === entry ? [] : [`in one batch with ${leader.ticket.key}`]),
     ...(isStackedOn ? ["a run is stacked on it"] : []),
   ].join(", ");
+}
+
+/** The level the run of `leader` counts at at `now`, and what it moved up from. PURE. */
+function levelWords(leader: Entry, now: number): string[] {
+  const level = levelOf(leader, now);
+  const daysUp = priorityRank(leader.ticket.priority) - level;
+  return [levelName(level), ...(daysUp === 0 ? [] : [`up from ${levelName(level + daysUp)} after ${(daysUp * LEVEL_UP_MS) / 3_600_000} h`])];
 }
 
 /** When a run was queued, from its `queuedAt`, with the day once that is a day or more before `now`. PURE. */

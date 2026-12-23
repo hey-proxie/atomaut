@@ -117,7 +117,15 @@ Ticket mode is two services, both on `127.0.0.1`:
   first, then a run the board stopped at work and queued again (for an update or a restart, say), then the other rounds, talk sessions and next steps, then the run that has waited longest. A run with a pull request stacked on it goes ahead of the others of its priority and model. A run counts one level higher for each full 24
   hours it has waited, up to urgent, and stays behind the runs filed urgent. A run that cannot start is passed over, and no run at work is stopped for another. An urgent run that has just been planned keeps its planner's slot while its
   plan and blockers are read, so it goes on to its first step before every other queued run; a publish run or a new-ticket request waits for that too, whoever asked for it. The slot is let go when a read fails, or when something else holds the run. `board_status` says each run's place and
-  why: "2nd for a free slot: high, a feedback round".
+  why: "2nd for a free slot: high, a feedback round". A finding the board queued by itself is the one exception to
+  that order, as the next item says.
+- **A finding's line of descent (HEY-324).** A ticket the board files for a worker's finding carries `Line of descent: HEY-307, HEY-269, HEY-257`: the ticket whose run found it, and that one's, back to a ticket no run found.
+  From the second generation on, a finding about the same file or the same symptom as its parent is filed into the backlog and never queued by the board (not by the operator run, the unblocked pass or the idle fill).
+  `needs_attention` lists one line for each such chain, and `queue` starts what you choose. A finding the board did queue starts, for its first run and while its ticket has no priority, after every queued ticket that has one, however long it has waited.
+  A finding held for the escalation list and then released, or one that speaks of security or data loss, is filed, queued and ordered as any other ticket.
+- **A decision that no more of a kind is wanted (HEY-324).** Before filing a run's findings the board reads that ticket's Decisions. A sentence such as "No further ticket is wanted for contrived inputs of `blankComments`" drops the findings
+  that name `blankComments` (a name in backticks, a path, or a word such as `blankComments`); with no name, the findings that hold half the words after "for", "about", "on" or "of"; and a sentence that names no kind drops them all.
+  A dropped finding is listed by `filings` under dismissed with the sentence, and `filing_release` files it.
 - **Queued together, planned together.** When `tickets.planner.run` names `{keys}`, the tickets one press of Queue plans first are one
   batch, and one planning run plans them, at most 8 to a run: a larger batch splits into runs of 8, in queue order. Tickets queued at
   different times are never batched. Every ticket of the batch shows as Planning, all linking to the run's one terminal, and the batch holds

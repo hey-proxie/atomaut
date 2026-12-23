@@ -3,6 +3,7 @@
 import { loadSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { OwningBoardDeps } from "../repo-holds/owning-board.ts";
+import type { Ticket } from "../source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";
 import { agentFilingHold, type HoldReason } from "./agent-hold.ts";
@@ -40,6 +41,8 @@ export class PassState {
   private readonly owning: OwningBoardDeps;
   private readonly loaded: FilingLedger;
   private kept: FilingLedger;
+  /** The tickets this pass has read, by key: each is read once. */
+  private readonly tickets = new Map<string, Promise<Ticket | null>>();
   /** Whether the tracker refused a ticket of this pass for its plan's limit. */
   private refused = false;
   /** What the guard rails hold, in the order it is filed next. */
@@ -65,6 +68,16 @@ export class PassState {
     this.loaded = loadLedger(ctx.settings.stateDir);
     this.kept = observed(this.loaded, this.candidates.map(({ id }) => id), this.at);
     this.marked = readMarked(ctx.settings.stateDir);
+  }
+
+  /**
+   * The ticket `key` as the tracker has it in this pass, or null when it has none. THROWS when the tracker cannot be asked.
+   * @param key the ticket's key
+   */
+  readTicket(key: string): Promise<Ticket | null> {
+    const read = this.tickets.get(key) ?? this.ctx.source.read(key);
+    this.tickets.set(key, read);
+    return read;
   }
 
   /** The ledger as the pass has it now. */

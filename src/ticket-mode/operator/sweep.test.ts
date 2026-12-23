@@ -176,7 +176,7 @@ test("a filed, unqueued ticket is queued on the saved choice", async () => {
   void sweep;
   await own();
   assert.match(asked[0], /\[filed-unqueued\] A11-9/);
-  assert.deepEqual(sent, [{ keys: ["A11-9"], model: "sonnet", effort: "medium", plan: true, keepExisting: true }]);
+  assert.deepEqual(sent, [{ keys: ["A11-9"], model: "sonnet", effort: "medium", plan: true, keepExisting: true, by: "operator" }]);
 });
 
 test("a filed ticket already on the board, or one the search does not find open, is not offered", async () => {

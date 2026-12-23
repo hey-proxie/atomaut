@@ -29,7 +29,7 @@ const ready = (key: string, over: Partial<Ticket> = {}, region = `src/${key.toLo
 const running = (queue: Queue, key: string, paths: string[]): Queue => markRunning(markStarting(recordPaths(queue, new Map([[key, paths]])), key, T0), key, "w1", "w1:p1");
 
 /** What a test sets of its board: the queue, the tracker's tickets, the setting, the ticket label and the host's load. */
-type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled?: boolean; perDay?: number; label?: string | null; load?: number };
+type WorldOptions = { queue?: Queue; tickets?: readonly Ticket[]; enabled?: boolean; perDay?: number; label?: string | null; load?: number; parked?: readonly string[] };
 
 /**
  * A board whose queue starts as `options.queue`, with a fake tracker holding `options.tickets`, a clock the test moves, and an in-memory ledger and signals file.
@@ -41,7 +41,7 @@ function world(options: WorldOptions = {}) {
   const logs: string[] = [];
   const queued: string[][] = [];
   const deps: IdleFillDeps = {
-    source: tracker, store: { get: () => state.queue },
+    source: tracker, parked: () => new Set(options.parked ?? []), store: { get: () => state.queue },
     queueTickets: (tickets, choice, { plan, origin }) => {
       queued.push(tickets.map(({ key }) => key));
       assert.equal(plan, true, "the page's Queue plans first, and so does the fill");
@@ -312,4 +312,11 @@ test("A11-559: while the pool holds every run back on purpose, no slot is idle, 
   assert.deepEqual(scene.queued, []);
   await scene.at(47);
   assert.deepEqual(scene.queued, [["A11-1"]]);
+});
+
+test("HEY-324: a parked finding is left in the backlog", async () => {
+  const scene = world({ tickets: [ready("A11-1"), ready("A11-2")], parked: ["A11-1"] });
+  await scene.at(0);
+  await scene.at(16);
+  assert.deepEqual(scene.queued, [["A11-2"]]);
 });

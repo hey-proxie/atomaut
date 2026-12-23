@@ -66,9 +66,16 @@ const CALLS_OF: Readonly<Record<Action, (entry: Entry, offered: Offered) => Call
   comment: (entry, offered) => withKey(offered, (key) => commentCall(entry, key)),
 };
 
+/** `board`, with each queue request saying the operator sends it (HEY-324): the board queued the run, not a person. */
+const asOperator = (board: BoardClient): BoardClient => ({
+  read: (path, options) => board.read(path, options),
+  send: (path, body, options) => board.send(path, path === "/api/queue" ? { ...body, by: OPERATOR } : body, options),
+});
+
 /** The chairman's tools the operator calls, by name, over `board`. */
 export function toolsOver(board: BoardClient): ReadonlyMap<string, Tool> {
-  return new Map([...actionTools({ board }), ...trackerTools({ board }), ...pullRerunTools({ board })].map((tool) => [tool.name, tool]));
+  const own = { board: asOperator(board) };
+  return new Map([...actionTools(own), ...trackerTools(own), ...pullRerunTools(own)].map((tool) => [tool.name, tool]));
 }
 
 /**
