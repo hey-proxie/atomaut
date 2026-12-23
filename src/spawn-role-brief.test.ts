@@ -63,15 +63,19 @@ test("a role outside the list, a path and the empty string each throw, naming th
 test("a listed role whose brief file is absent throws, naming the path; the present one does not", () => {
   const root = fixtureRoot(["engineer.md"]);
   try {
-    const wanted = join(root, ".agent-org/roles/orchestrator.md");
-    assert.throws(() => briefRoleSentence("orchestrator", root), (error: Error) => error.message.includes(wanted));
-    assert.equal(briefRoleSentence("engineer", root), mainSentenceAt(root), "the positive control: the engineer's file is there, so it answers");
-    writeFileSync(wanted, "# orchestrator\n");
-    assert.match(briefRoleSentence("orchestrator", root), /\.agent-org\/roles\/orchestrator\.md/, "and once the file exists the same call answers");
+    assertBriefAnswersOnceWritten(root);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+function assertBriefAnswersOnceWritten(root: string) {
+  const wanted = join(root, ".agent-org/roles/orchestrator.md");
+  assert.throws(() => briefRoleSentence("orchestrator", root), (error: Error) => error.message.includes(wanted));
+  assert.equal(briefRoleSentence("engineer", root), mainSentenceAt(root), "the positive control: the engineer's file is there, so it answers");
+  writeFileSync(wanted, "# orchestrator\n");
+  assert.match(briefRoleSentence("orchestrator", root), /\.agent-org\/roles\/orchestrator\.md/, "and once the file exists the same call answers");
+}
 
 test("the standing-seat branch is byte-identical with and without the option", () => {
   const without = addressed(ORDER, "worker-6", { engineers: ["worker-6"] });

@@ -219,6 +219,21 @@ test("#2508 (reviewer): a NEW `reviewer-<n>` is held below the floor BEFORE its 
   assert.equal(live.sent.length, 1);
 });
 
+function assertHeldBelowFloor(dir: string) {
+  const low = tick(dir, meminfo(RUNAWAY_KB));
+  assert.match(low.ran.stderr, /UNDELIVERED engineers\/ready-row-unclaimed\/2131: .*no spawn: held for memory: the host's MemAvailable is 351 MB/, low.ran.stderr);
+  assert.doesNotMatch(low.calls, /workspace create/, "no pane was opened");
+  assert.equal(existsSync(join(dir, "wake-ledger")) ? /ready-row-unclaimed/.test(readFileSync(join(dir, "wake-ledger"), "utf8")) : false, false,
+    "and the ledger holds nothing of the order, so the next tick offers it again");
+}
+
+function assertWarnsWhenReadingBlind(dir: string) {
+  const none = tick(dir, null);
+  assert.match(none.ran.stderr, /memory reading unavailable/, none.ran.stderr);
+  assert.doesNotMatch(none.ran.stderr, /held for memory/, "unreadable is not a hold");
+  assert.match(none.ran.stderr, /no spawn: git fetch origin failed/, "the spawner went on to the claim, as before");
+}
+
 /**
  * Run `wake.ts` with one order on stdin and `herdr`/`gh` as stubs; returns what the tick said and what herdr saw.
  * `A11Y_HOST_LOAD=0` switches off the load refusal, so the spawn is not refused for the load of the machine this runs on.
@@ -252,16 +267,8 @@ test("#2508 THE WAKE ENTRY: below the floor the tick log says `UNDELIVERED ... h
   const held = mkdtempSync(join(tmpdir(), "wake-mem-held-"));
   const blind = mkdtempSync(join(tmpdir(), "wake-mem-blind-"));
   try {
-    const low = tick(held, meminfo(RUNAWAY_KB));
-    assert.match(low.ran.stderr, /UNDELIVERED engineers\/ready-row-unclaimed\/2131: .*no spawn: held for memory: the host's MemAvailable is 351 MB/, low.ran.stderr);
-    assert.doesNotMatch(low.calls, /workspace create/, "no pane was opened");
-    assert.equal(existsSync(join(held, "wake-ledger")) ? /ready-row-unclaimed/.test(readFileSync(join(held, "wake-ledger"), "utf8")) : false, false,
-      "and the ledger holds nothing of the order, so the next tick offers it again");
-
-    const none = tick(blind, null);
-    assert.match(none.ran.stderr, /memory reading unavailable/, none.ran.stderr);
-    assert.doesNotMatch(none.ran.stderr, /held for memory/, "unreadable is not a hold");
-    assert.match(none.ran.stderr, /no spawn: git fetch origin failed/, "the spawner went on to the claim, as before");
+    assertHeldBelowFloor(held);
+    assertWarnsWhenReadingBlind(blind);
   } finally {
     rmSync(held, { recursive: true, force: true });
     rmSync(blind, { recursive: true, force: true });

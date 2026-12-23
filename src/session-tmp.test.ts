@@ -31,6 +31,14 @@ const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 const createdWith = (calls: readonly string[][]): Record<string, string>[] => calls.filter((args) => args.includes("workspace") && args.includes("create"))
   .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
 
+function assertReviewerOpensInOwnDirectory({ session, trust, base }: { session: string; trust: typeof INSIDE | typeof OUTSIDE; base: string }) {
+  const herdr = recordingHerdr();
+  const started = spawnReviewer({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
+  assert.ok("workspace" in started, JSON.stringify(started));
+  assert.equal(createdWith(herdr.calls)[0]!.TMPDIR, runTmpDir(base, session), `${session} is opened with its own directory`);
+  assert.equal(createdWith(herdr.calls)[0]!.A11Y_REVIEWER_SESSION ?? session, session, "beside the variables it always had");
+}
+
 /** A herdr that records its calls and opens `w1:p1` for a `workspace create`. */
 function recordingHerdr() {
   const calls: string[][] = [];
@@ -82,13 +90,7 @@ test("A11-303: a pane whose directory cannot be made is still opened, without a 
 test("A11-303: a reviewer the gate starts has a TMPDIR under the board's base, in its own directory, inside or outside the org", async () => {
   await loadReviewerGate();
   const base = tmpDir("session-tmp-");
-  for (const [session, trust] of [["reviewer-2398", INSIDE], ["reviewer-2399", OUTSIDE]] as const) {
-    const herdr = recordingHerdr();
-    const started = spawnReviewer({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
-    assert.ok("workspace" in started, JSON.stringify(started));
-    assert.equal(createdWith(herdr.calls)[0]!.TMPDIR, runTmpDir(base, session), `${session} is opened with its own directory`);
-    assert.equal(createdWith(herdr.calls)[0]!.A11Y_REVIEWER_SESSION ?? session, session, "beside the variables it always had");
-  }
+  for (const [session, trust] of [["reviewer-2398", INSIDE], ["reviewer-2399", OUTSIDE]] as const) assertReviewerOpensInOwnDirectory({ session, trust, base });
   const bare = recordingHerdr();
   spawnReviewer({ session: "reviewer-2400", cause: "draft-awaiting-verdict", causeKey: "reviewer-2400/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [], { run: bare.run, cwd: tmpDir("session-tmp-tree-") });
   assert.equal("TMPDIR" in createdWith(bare.calls)[0]!, false, "a caller that gives no base starts it as it was");
