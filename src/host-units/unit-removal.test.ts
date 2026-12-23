@@ -4,6 +4,8 @@
  * HEY-296: A HOST GETS ONLY THE UNITS ITS MODE USES, AND THE INSTALL REMOVES THE REST. On ai-server, which serves tickets only, the org's units were installed and failed at every run, and the
  * update's install never removed one.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// requires: history
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
