@@ -79,12 +79,13 @@ class Heard {
     this.listener = listener;
   }
 
-  /** Tells the listener what `child` prints, and that it failed when it ends without being stopped. */
+  /** Tells the listener what `child` prints, and that it failed when it ends without being stopped. A spawn that found no file descriptor free has no pipes, and says why by `error` on the next tick. */
   hear(child: ListenedChild): void {
-    createInterface({ input: child.stdout }).on("line", (line) => this.printed(line));
-    createInterface({ input: child.stderr }).on("line", (line) => this.said(line));
     child.once("error", (error) => this.fail(error.message));
     child.once("close", (status) => this.fail(this.error || `gh event listen ended with status ${status}`));
+    if (!child.stdout || !child.stderr) return;
+    createInterface({ input: child.stdout }).on("line", (line) => this.printed(line));
+    createInterface({ input: child.stderr }).on("line", (line) => this.said(line));
   }
 
   /** Takes a `line` of stdout, an event. */

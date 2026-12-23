@@ -3,10 +3,11 @@
 /** HEY-287: the listener over a fake `gh event listen`: what it is run with, attach, events, its end, a refusal and stop. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { listenToPull } from "./event-listen.ts";
+import { listenToPull, type ListenedChild } from "./event-listen.ts";
 
 const URL = "https://github.com/hey-proxie/atomaut/pull/7";
 const ATTACHED = 'echo "Listening for events." >&2\necho "Changes made before this point are not reported; read the current state now." >&2';
@@ -62,4 +63,13 @@ test("HEY-287: stop ends the process, and nothing more is told", async () => {
   await until(() => existsSync(join(heard.folder, "stopped")));
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.deepEqual(heard.told, ["attached"]);
+});
+
+test("HEY-287: a gh that could not be given pipes is told as failed, and nothing is thrown", async () => {
+  const child = new EventEmitter();
+  const told: string[] = [];
+  listenToPull(URL, { attached: () => undefined, changed: () => undefined, failed: (reason) => void told.push(reason) },
+    { env: {}, stateDir: "/nowhere", count: () => undefined, spawn: () => Object.assign(child, { kill: () => undefined }) as unknown as ListenedChild });
+  child.emit("error", new Error("spawn EMFILE"));
+  assert.deepEqual(told, ["spawn EMFILE"]);
 });

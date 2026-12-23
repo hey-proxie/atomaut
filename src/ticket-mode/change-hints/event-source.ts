@@ -73,9 +73,10 @@ function listenedRow(polled: EventSourceRow, listening: Listening | undefined): 
  */
 function forcedListenRow({ repository, listening }: SourceFacts): EventSourceRow {
   const set = "set to gh-listen in tickets.eventSources";
-  if (listening !== undefined && listening.attached > 0) return { repository, source: "gh-listen", reason: `${set}; ${listeningWords(listening)}` };
-  if (listening?.failure) return { repository, source: "poll", reason: `${set}, but gh event listen failed: ${listening.failure}; polled meanwhile`, failing: true };
-  return { repository, source: "poll", reason: `${set}; ${listening !== undefined && listening.open > 0 ? "not listening yet" : "no open pull request to listen to"}` };
+  if (listening === undefined) return { repository, source: "poll", reason: `${set}, but the code host cannot listen; polled meanwhile`, failing: true };
+  if (listening.attached > 0) return { repository, source: "gh-listen", reason: `${set}; ${listeningWords(listening)}` };
+  if (listening.failure) return { repository, source: "poll", reason: `${set}, but gh event listen failed: ${listening.failure}; polled meanwhile`, failing: true };
+  return { repository, source: "poll", reason: `${set}; ${listening.open > 0 ? "not listening yet (at most 10 pull requests are listened to at once)" : "no open pull request to listen to"}` };
 }
 
 /**

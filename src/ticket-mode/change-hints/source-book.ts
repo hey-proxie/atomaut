@@ -47,14 +47,14 @@ export type SourceBookDeps = Readonly<{
 }>;
 
 /** What one book remembers: what the receiver is, the origin reader, and the last delivery of each repository by its lower-cased `owner/name`, once the kept ones are loaded. */
-type Memory = Readonly<{ now: { receiver: ReceiverState | null; origin: OriginReader; isLoaded: boolean; listening: () => ReadonlyMap<string, Listening> }; delivered: Map<string, number> }>;
+type Memory = Readonly<{ now: { receiver: ReceiverState | null; origin: OriginReader; isLoaded: boolean; listening: (() => ReadonlyMap<string, Listening>) | null }; delivered: Map<string, number> }>;
 
 /**
  * A book over the clones and settings `deps` name.
  * @param deps the clones, their setting, the state directory, the origin reads, the log and the clock
  */
 export function sourceBook(deps: SourceBookDeps): SourceBook {
-  const memory: Memory = { now: { receiver: null, origin: () => undefined, isLoaded: false, listening: () => new Map() }, delivered: new Map() };
+  const memory: Memory = { now: { receiver: null, origin: () => undefined, isLoaded: false, listening: null }, delivered: new Map() };
   const path = join(deps.stateDir, DELIVERED_ENTRY);
   return {
     rows: () => rowsOf(deps, memory),
@@ -86,10 +86,11 @@ function choicesOf(deps: SourceBookDeps, memory: Memory): Pick<SourceBook, "pass
 function rowsOf(deps: SourceBookDeps, memory: Memory): readonly EventSourceRow[] | null {
   const { receiver } = memory.now;
   if (receiver === null) return null;
-  const listening = [...memory.now.listening()];
+  const read = memory.now.listening;
+  const listening = [...(read?.() ?? [])];
   return identitiesOf(deps, memory).map(({ name, identity }) => eventSourceRow({
     ...factsOf(deps, memory, identity), repository: name, receiver,
-    listening: combined(listening.filter(([repository]) => isRepository(identity, repository)).map(([, each]) => each)),
+    listening: read === null ? undefined : combined(listening.filter(([repository]) => isRepository(identity, repository)).map(([, each]) => each)),
   }));
 }
 
@@ -105,12 +106,11 @@ function factsOf(deps: SourceBookDeps, memory: Memory, identity: string): Pick<S
 }
 
 /**
- * The listening of the repositories one clone stands for, as one, or undefined for none.
+ * The listening of the repositories one clone stands for, as one.
  * @param all each repository's
  */
-function combined(all: readonly Listening[]): Listening | undefined {
-  if (all.length === 0) return undefined;
-  return all.reduce((sum, each) => ({ open: sum.open + each.open, attached: sum.attached + each.attached, failure: sum.failure ?? each.failure }));
+function combined(all: readonly Listening[]): Listening {
+  return all.reduce((sum, each) => ({ open: sum.open + each.open, attached: sum.attached + each.attached, failure: sum.failure ?? each.failure }), { open: 0, attached: 0, failure: null });
 }
 
 /**

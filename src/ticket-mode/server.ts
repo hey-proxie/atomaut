@@ -335,6 +335,7 @@ async function serve(): Promise<void> {
     process.on(signal, () => {
       if (stopping) return void endNow(signal);
       stopping = true;
+      stopHints();
       board.pool.endStarts?.();
       void untilNoneStarting({ starting: () => startingRunCount(board.store.get()) })
         .then((left) => { if (left > 0) process.stderr.write(`ticket:serve: ${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway\n`); })

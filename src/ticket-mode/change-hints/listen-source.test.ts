@@ -10,12 +10,20 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { EventSourceSetting, ReceiverState } from "./event-source.ts";
 import { hintedBoard, settled } from "./fixture.ts";
 import type { ChangeHint } from "./hint.ts";
-import { GIVE_UP_MS, listenSource, MAX_LISTENERS } from "./listen-source.ts";
+import { GIVE_UP_MS, listenSource, MAX_LISTENERS, STAYED_MS } from "./listen-source.ts";
 import { sourceBook } from "./source-book.ts";
 import { startChangeHints } from "./start.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const pull = (number: number, repo = "hey-proxie/atomaut"): string => `https://github.com/${repo}/pull/${number}`;
+
+/** Looks, attaches the listener `run` has on `url`, and ends it after `ms`. */
+function attachAndEnd(run: ReturnType<typeof sourced>, url: string, ms: number): void {
+  run.look();
+  run.listeners.get(url)!.attached();
+  run.wait(ms);
+  run.fail(url);
+}
 
 /** A source over a fake listener of the pull requests `urls`, of the repositories `wants` names: who is listened to, what was reported, and the clock. */
 function sourced(urls: string[], wants: (repository: string) => boolean = () => true) {
@@ -44,7 +52,8 @@ function sourced(urls: string[], wants: (repository: string) => boolean = () => 
     listeners.delete(url);
     listener.failed(reason);
   };
-  return { source, look, fail, listeners, started, stopped, reported, logged, clock, open };
+  const wait = (ms: number): void => { clock.now += ms; };
+  return { source, look, fail, wait, listeners, started, stopped, reported, logged, clock, open };
 }
 
 test("HEY-287: an attach reads the pull request's state once, and an event hints at it", () => {
@@ -86,7 +95,7 @@ test("HEY-287: a listener that exits is started again, and three failures in a r
   run.fail(pull(1), "not enabled for this account");
   assert.equal(run.started.filter((url) => url === pull(1)).length, 3, "each exit was followed by a new start");
   assert.deepEqual(run.source.listening().get("hey-proxie/atomaut"), { open: 1, attached: 0, failure: "not enabled for this account" });
-  assert.match(run.logged.join(), /failed 3 times for hey-proxie\/atomaut.*not enabled for this account/);
+  assert.match(run.logged.join(), /failed 3 times in a row, so hey-proxie\/atomaut is polled.*not enabled for this account/);
   run.clock.now += GIVE_UP_MS - 1;
   run.look();
   assert.equal(run.started.filter((url) => url === pull(1)).length, 3, "nothing is started while it is given up");
@@ -96,17 +105,38 @@ test("HEY-287: a listener that exits is started again, and three failures in a r
   assert.equal(run.started.filter((url) => url === pull(1)).length, 4);
 });
 
-test("HEY-287: an attach ends the count of failures in a row", () => {
+test("HEY-287: a listener that attaches and ends at once is not restarted for ever", () => {
+  const run = sourced([pull(1)]);
+  for (let turn = 0; turn < 3; turn += 1) attachAndEnd(run, pull(1), 1_000);
+  run.look();
+  assert.equal(run.started.length, 3);
+});
+
+test("HEY-287: a listener that stayed attached ends the count of failures in a row", () => {
   const run = sourced([pull(1)]);
   run.fail(pull(1));
   run.fail(pull(1));
-  run.look();
-  run.listeners.get(pull(1))!.attached();
-  assert.deepEqual(run.source.listening().get("hey-proxie/atomaut"), { open: 1, attached: 1, failure: null });
-  run.fail(pull(1));
+  attachAndEnd(run, pull(1), STAYED_MS);
   run.fail(pull(1));
   run.look();
   assert.equal(run.listeners.has(pull(1)), true);
+});
+
+test("HEY-287: a pull request that cannot be listened to stops no attached listener of its repository", () => {
+  const run = sourced([pull(1), pull(2)]);
+  run.look();
+  run.listeners.get(pull(1))!.attached();
+  for (let turn = 0; turn < 3; turn += 1) run.fail(pull(2));
+  run.look();
+  assert.deepEqual([...run.listeners.keys()], [pull(1)]);
+  assert.deepEqual(run.source.listening().get("hey-proxie/atomaut"), { open: 2, attached: 1, failure: "HTTP 403" });
+});
+
+test("HEY-287: one failure each of three pull requests is not three in a row", () => {
+  const run = sourced([pull(1), pull(2), pull(3)]);
+  for (const url of [pull(1), pull(2), pull(3)]) run.fail(url);
+  run.look();
+  assert.equal(run.listeners.size, 3);
 });
 
 /** A book over one clone with `setting`, told of listening and then that the receiver is `receiver`. */
@@ -148,7 +178,7 @@ test("HEY-287: forced gh-listen listens beside a working webhook, passes its del
   const { book, listening, row } = await booked("gh-listen", "up");
   assert.equal(book.listens("hey-proxie/atomaut"), true);
   assert.equal(book.passesOver("hey-proxie/atomaut"), true);
-  assert.deepEqual(row(), { source: "poll", reason: "set to gh-listen in tickets.eventSources; not listening yet" });
+  assert.deepEqual(row(), { source: "poll", reason: "set to gh-listen in tickets.eventSources; not listening yet (at most 10 pull requests are listened to at once)" });
   listening.attached = 2;
   assert.deepEqual(row(), { source: "gh-listen", reason: "set to gh-listen in tickets.eventSources; listening to 2 of 2 open pull requests" });
   listening.attached = 0;
@@ -165,6 +195,13 @@ for (const setting of ["webhook", "poll"] as const) {
     assert.equal(book.listens("hey-proxie/atomaut"), false);
   });
 }
+
+test("HEY-287: forced gh-listen on a code host that cannot listen says so", async () => {
+  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: "gh-listen" }, stateDir: tmpDir("change-hints-listen-"), origins: async () => () => undefined, log: () => undefined });
+  await book.refresh();
+  book.receiverIs("none");
+  assert.deepEqual(book.rows(), [{ repository: "atomaut", source: "poll", reason: "set to gh-listen in tickets.eventSources, but the code host cannot listen; polled meanwhile", failing: true }]);
+});
 
 test("HEY-287: on a board, an attach reads a merge the listener missed, and records it", async () => {
   const board = await hintedBoard();
