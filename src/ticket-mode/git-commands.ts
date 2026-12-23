@@ -93,10 +93,18 @@ function callsIn(script: ShellScript, outer: Scope): Call[] {
 /** The words that end a compound command, whose whole output a pipe after it carries. */
 const CLOSERS: ReadonlySet<string> = new Set(["}", "done", "fi", "esac"]);
 
+/** The words that open a compound command: one that is piped to is fed all through, past any `;` in it. */
+const GROUP_OPENERS: ReadonlySet<string> = new Set(["{", "if", "for", "while", "until", "case"]);
+
 /** The commands whose output reaches the one at `at` of `script` through pipes: all before it, once one of them is a compound command. */
 function upstreamOf(script: ShellScript, at: number): readonly ShellCommand[] {
-  return (script[at] as ShellCommand).piped === true ? writersBefore(script, at) : [];
+  if ((script[at] as ShellCommand).piped === true) return writersBefore(script, at);
+  return followsPipedGroup(script, at) ? commandsIn(script.slice(0, at)) : [];
 }
+
+/** Whether a compound command before the step at `at` of `script` is piped to, so the step may stand in it. */
+const followsPipedGroup = (script: ShellScript, at: number): boolean =>
+  script.slice(0, at).some((step, index) => typeof step !== "string" && step.piped === true && (GROUP_OPENERS.has(step.words[0]) || script[index - 1] === "("));
 
 /** The commands of `script` whose output is piped to the step at `at`, gathered in one pass back from it: a long pipeline is gathered for each of its commands. */
 function writersBefore(script: ShellScript, at: number): readonly ShellCommand[] {

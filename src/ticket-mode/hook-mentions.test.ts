@@ -137,6 +137,8 @@ const UNREAD_FORMS: readonly ((call: string) => string)[] = [
   (c) => `python3 <<< 'os.system("${c}")'`,
   (c) => `echo 'os.system("${c}")' | python3`,
   (c) => `{ echo '${c}'; } | python3`,
+  (c) => `echo 'os.system("${c}")' | { true; python3; }`,
+  (c) => `echo 'os.system("${c}")' | (true; python3)`,
   (c) => `docker run img '${c}'`,
   (c) => `awk 'BEGIN { system("${c}") }'`,
   (c) => `git config alias.p '!${c}' && git p`,
