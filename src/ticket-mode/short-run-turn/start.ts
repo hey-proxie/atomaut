@@ -4,7 +4,7 @@
  * {@link Starters}.
  */
 import { startsAfterLoginCheck } from "../claude-login-hold.ts";
-import { fitGate, forgetBoardWaits, type Wait, waitKept } from "../host-pressure/pool-fit.ts";
+import { fitGate, type Wait, waitKept } from "../host-pressure/pool-fit.ts";
 import { PUBLISH_KEYS, roleRunKeys, writerRole } from "../host-pressure/run-keys.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
@@ -31,9 +31,8 @@ type Offering = Readonly<{ ctx: PoolContext; at: number; starters: Starters; pre
  * What the ticket pass of `ctx` is left when no due short run can be offered a slot at `at`, or null when one can. The pass then goes on to choose with no wait, so no read made beside it changes what it was decided on.
  */
 export function nothingToOffer(ctx: PoolContext, at: number): DueShortRuns | null {
-  if (hasFreeSlot(ctx.store.get(), at) && dueTurns(ctx, at).length > 0) return null;
-  forgetBoardWaits(ctx);
-  return { opening: [], deciders: [], unfit: new Map(), preflight: undefined };
+  const isOffering = hasFreeSlot(ctx.store.get(), at) && dueTurns(ctx, at).length > 0;
+  return isOffering ? null : { opening: [], deciders: [], unfit: new Map(), preflight: undefined };
 }
 
 /**
@@ -43,7 +42,6 @@ export function nothingToOffer(ctx: PoolContext, at: number): DueShortRuns | nul
  */
 export async function startDueShortRuns(ctx: PoolContext, at: number, starters: Starters): Promise<DueShortRuns> {
   const preflight = await askedForDue(ctx, at, starters);
-  forgetBoardWaits(ctx);
   const offering: Offering = { ctx, at, starters, preflight, gate: fitGate(ctx), opening: [], deciders: [] };
   offerSlots(offering);
   return { opening: offering.opening, deciders: offering.deciders, unfit: offering.gate.waiting, preflight };

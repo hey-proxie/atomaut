@@ -62,7 +62,7 @@ import { checkRunBrief } from "./pool-check-runs.ts";
 import { isCheckRun, VERIFIER_EFFORT, VERIFIER_MODEL } from "./after-merge/verify.ts";
 import { settleSessions } from "./pool-sessions.ts";
 import { capPane } from "./run-scope/cap-pane.ts";
-import { fitGate, recordFitWaits, type Wait } from "./host-pressure/pool-fit.ts";
+import { fitGate, forgetBoardWaits, recordFitWaits, type Wait } from "./host-pressure/pool-fit.ts";
 import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
@@ -347,6 +347,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
     noteFillEarly(ctx, DRAINING);
     return saidWhyIdle(ctx, "an update is draining, so nothing starts until it has applied");
   }
+  forgetBoardWaits(ctx);
   const short = nothingToOffer(ctx, at) ?? await startDueShortRuns(ctx, at, STARTERS);
   await allStarted([...short.opening, startChosenRuns({ ctx, load, cores, at, short })]);
   await startWaitingRuns(ctx, at, STARTERS);
