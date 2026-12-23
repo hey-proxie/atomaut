@@ -3,7 +3,7 @@
  * workflow's runs on that branch, and, only when the workflow stands failed, the jobs of the newest failed run.
  *
  * Null is "could not ask": a repository `gh` cannot read (its 404 included, so a lost access is never read as "no such workflow"), a refused read and an answer of another shape. `none` is GitHub's 404 for the workflow of a repository it does read,
- * and a page with no run that says how the workflow stands. A run a pull request started never says: a fork's branch can have the default branch's name, which the `branch` filter matches.
+ * and a page with no run that says how the workflow stands. Null too while a re-run newer than the run that says is unsettled, unless that run failed. A run a pull request started never says: a fork's branch can have the default branch's name, which the `branch` filter matches.
  */
 import type { WorkflowStanding } from "../../src/plugins/contracts/code-host.ts";
 import { type AsyncGh, GhFailure } from "./gh.ts";
@@ -17,7 +17,7 @@ const NOT_FOUND = /\(HTTP 404\)/;
 const RELEASING: ReadonlySet<string> = new Set(["push", "workflow_dispatch"]);
 
 /** One run of the workflow as far as its standing is read from it. */
-type Run = Readonly<{ id: number; html_url: string; event: string; conclusion: unknown; created_at: string }>;
+type Run = Readonly<{ id: number; html_url: string; event: string; conclusion: unknown; created_at: string; run_attempt?: unknown }>;
 
 /** How `workflow` (a file name) of `repository` (`owner/name`) stands on its default branch, read through `gh`, or null for "could not ask". */
 export async function readWorkflowStanding(repository: string, workflow: string, gh: AsyncGh): Promise<WorkflowStanding | null> {
@@ -38,7 +38,7 @@ async function standingOn(on: WorkflowOnBranch, gh: AsyncGh): Promise<WorkflowSt
   if (text === null) return { kind: "none" };
   const listed: unknown = JSON.parse(text).workflow_runs;
   if (!Array.isArray(listed) || !listed.every(isRun)) return null;
-  return standingOf(listed.filter(isDeciding), async (run) => failedJobsIn(on.repository, run, await gh(jobsArgs(on.repository, run.id))));
+  return standingOf(listed, async (run) => failedJobsIn(on.repository, run, await gh(jobsArgs(on.repository, run.id))));
 }
 
 /** One page of the runs of `workflow` of `repository` on `branch`, as `gh` printed it, or null for GitHub's 404: the repository has no such workflow. THROWS any other failure of `gh`. */
@@ -51,15 +51,30 @@ async function runsTextOf({ repository, workflow, branch }: WorkflowOnBranch, gh
   }
 }
 
-/** The standing `deciding`, the runs that say, newest first, make, with the failed jobs of the newest read by `jobsOf` when it failed. */
-async function standingOf(deciding: readonly Run[], jobsOf: (run: Run) => Promise<Extract<WorkflowStanding, { kind: "failed" }>["jobs"]>): Promise<WorkflowStanding> {
+/**
+ * The standing the `listed` runs make, newest first, with the failed jobs of the newest that says read by `jobsOf` when it failed. Null when it did not fail and a newer run's re-run has not concluded: a re-run takes its run's conclusion
+ * away, so an older green run would clear a failure that no release has yet put right.
+ */
+async function standingOf(listed: readonly Run[], jobsOf: (run: Run) => Promise<Extract<WorkflowStanding, { kind: "failed" }>["jobs"]>): Promise<WorkflowStanding | null> {
+  const deciding = listed.filter(isDeciding);
   const [newest] = deciding;
-  if (newest === undefined) return { kind: "none" };
-  if (!FAILED.has(newest.conclusion)) return { kind: "green", runId: newest.id };
+  if (newest !== undefined && FAILED.has(newest.conclusion)) return failedStanding(deciding, await jobsOf(newest));
+  const newer = newest === undefined ? listed : listed.slice(0, listed.indexOf(newest));
+  if (newer.some(isUnsettledRerun)) return null;
+  return newest === undefined ? { kind: "none" } : { kind: "green", runId: newest.id };
+}
+
+/** The standing of the `deciding` runs, newest first and the newest a failure, whose newest failed `jobs` are these. PURE. */
+function failedStanding(deciding: readonly Run[], jobs: Extract<WorkflowStanding, { kind: "failed" }>["jobs"]): WorkflowStanding {
+  const [newest] = deciding;
   const green = deciding.findIndex((run) => !FAILED.has(run.conclusion));
   const failures = green === -1 ? deciding : deciding.slice(0, green);
-  return { kind: "failed", runId: newest.id, runUrl: newest.html_url, since: Date.parse(failures[failures.length - 1].created_at), streak: failures.length, jobs: await jobsOf(newest) };
+  return { kind: "failed", runId: newest.id, runUrl: newest.html_url, since: Date.parse(failures[failures.length - 1].created_at), streak: failures.length, jobs };
 }
+
+/** Whether a run is a re-run, by its `run_attempt`, that is still going or was cancelled, of a run no pull request started (its `event`), by its `conclusion`. PURE. */
+const isUnsettledRerun = ({ event, conclusion, run_attempt: attempt }: Run): boolean =>
+  Number(attempt) > 1 && !event.startsWith("pull_request") && (conclusion === null || conclusion === "cancelled");
 
 /** Whether a run says how its workflow stands, by its `event` and `conclusion`: a failure of a run no pull request started, or a success that released. PURE. */
 const isDeciding = ({ event, conclusion }: Run): boolean => (FAILED.has(conclusion) ? !event.startsWith("pull_request") : conclusion === "success" && RELEASING.has(event));

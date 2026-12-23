@@ -4,7 +4,7 @@
  *
  * On 2026-12-22 one changeset stopped every release for an hour and a half, and only a person reading the runs found out. Every {@link READ_EVERY_MS}, at a tracker refresh, the board reads how {@link RELEASE_WORKFLOW} stands on the default
  * branch of each repository it serves (`readWorkflowStanding`, contract 4.16), and writes one `release-failed` signal for each that failed, which `needs_attention` lists until a later release run succeeds. A repository whose standing
- * could not be read keeps the signal it had. A code host without the read is left alone.
+ * could not be told keeps the signal it had. A code host without the read is left alone.
  */
 import { firstErrorLine } from "../../lib/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.ts";
@@ -61,7 +61,7 @@ async function signalsOf({ codeHost, say, before }: RepositoryRead, repository: 
   const target = `${repository}:${RELEASE_WORKFLOW}`;
   const standing = await standingOf(codeHost, repository);
   if (standing === null) {
-    say(`release runs: the release runs of ${repository} could not be read, so what was found of it stands until the next read`);
+    say(`release runs: the release runs of ${repository} could not be read, or one is being re-run, so what was found of it stands until the next read`);
     return before.filter((signal) => signal.target === target);
   }
   return standing.kind === "failed" ? [await signalOf(codeHost, { repository, target }, standing)] : [];

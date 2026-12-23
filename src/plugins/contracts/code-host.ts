@@ -121,6 +121,7 @@ export type QueueFailure = Readonly<{ runId: number; runUrl: string; jobs: reado
  * How one workflow stands on a repository's default branch (contract 4.16), by the newest run that says: a failure or a timeout of a run no pull request started, or a success of a push or a manual dispatch. A cancelled, skipped, neutral or
  * unfinished run says nothing, and a `startup_failure` is `recentWorkflowRuns`' to report. `none` is a repository with no such workflow, or no run that says. `failed` names the newest failed run and its failed `jobs`, `since` (ms) when the first
  * failed run after the last green one was created, and `streak` how many failed runs there are from it; with no green run among those read, both count from the oldest failure read.
+ * A run being re-run has no conclusion, so while a re-run newer than the run that says has not concluded, and that run did not fail, the host cannot say: null.
  */
 export type WorkflowStanding =
   | Readonly<{ kind: "none" }>

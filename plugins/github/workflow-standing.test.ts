@@ -57,6 +57,17 @@ test("HEY-303: a failed run rerun to green counts as green, and no jobs are read
   assert.deepEqual(await read([run(2, "success", "workflow_dispatch")]), { kind: "green", runId: 2 });
 });
 
+test("HEY-303: a failed run that is being re-run, or whose re-run was cancelled, is not read as the green run before it", async () => {
+  for (const conclusion of [null, "cancelled"]) {
+    const rerun = { ...run(2, conclusion), run_attempt: 2 };
+    assert.equal(await read([rerun, run(1, "success")]), null, String(conclusion));
+    assert.equal(await read([rerun]), null, String(conclusion));
+    assert.equal((await read([rerun, run(1, "failure")]))?.kind, "failed", String(conclusion));
+    assert.deepEqual(await read([run(3, "success"), rerun]), { kind: "green", runId: 3 }, String(conclusion));
+  }
+  assert.deepEqual(await read([{ ...run(2, null, "pull_request"), run_attempt: 2 }, run(1, "success")]), { kind: "green", runId: 1 });
+});
+
 test("HEY-303: a pull request's run never says, and another event's success does not release", async () => {
   const standing = await read([run(5, "success", "pull_request"), run(4, "success", "schedule"), run(3, "failure", "schedule"), run(2, "failure", "pull_request_target"), run(1, "success")]);
   assert.deepEqual([standing?.kind, standing?.kind === "failed" && standing.runId, standing?.kind === "failed" && standing.streak], ["failed", 3, 1]);
