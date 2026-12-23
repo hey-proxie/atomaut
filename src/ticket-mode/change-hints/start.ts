@@ -9,6 +9,7 @@ import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { hostFilePath } from "../jobserver/ticket-state-dir.ts";
 import { POLL_SOURCE, type ChangeHintSource } from "./hint.ts";
 import { readRequests, type HintedReads } from "./read-requests.ts";
+import type { SourceBook } from "./source-book.ts";
 import { webhookSource } from "./webhook-source.ts";
 
 /** What ticket mode's cursor in the receiver's queue is called, under the board's state directory. */
@@ -21,6 +22,8 @@ export type SourceDeps = Readonly<{
   log: (line: string) => void;
   home?: string;
   now?: () => number;
+  /** Where each repository's source is kept, for the board to show. */
+  book?: SourceBook;
 }>;
 
 /**
@@ -38,11 +41,22 @@ export async function startChangeHints({ reads, ...deps }: SourceDeps & Readonly
  * @param deps the environment that names the host file, the state directory, the log, the home directory and the clock
  */
 export async function changeHintSourceOf(deps: SourceDeps): Promise<ChangeHintSource> {
-  const { env, stateDir, log, home = homedir(), now = Date.now } = deps;
+  const { env, stateDir, log, home = homedir(), now = Date.now, book } = deps;
   const read = await attemptAsync(() => queuePathOf(env, home));
   if (!read.ok) log(`change hints: the host file's events could not be read, so the board learns of GitHub changes by its timers: ${messageOf(read.error)}`);
-  if (!read.ok || read.value === null) return POLL_SOURCE;
-  return webhookSource({ queuePath: read.value, cursorPath: join(stateDir, CURSOR_ENTRY), now, log, every: everyMs });
+  if (!read.ok || read.value === null) return pollSource(book, read.ok ? "none" : "unreadable");
+  return webhookSource({ queuePath: read.value, cursorPath: join(stateDir, CURSOR_ENTRY), now, log, every: everyMs, book });
+}
+
+/**
+ * The timers as the source of a host no delivery reaches, which the `book` is told of.
+ * @param book where each repository's source is kept
+ * @param receiver why no delivery arrives
+ */
+async function pollSource(book: SourceBook | undefined, receiver: "none" | "unreadable"): Promise<ChangeHintSource> {
+  await book?.refresh();
+  book?.receiverIs(receiver);
+  return POLL_SOURCE;
 }
 
 /**

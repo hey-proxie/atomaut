@@ -57,7 +57,10 @@ export async function leaseTrace(name: TraceLease, deps: TraceShareDeps = liveTr
   const share = await shareOf(deps.seams, { pid: deps.pid, name, memoryBytes, single: true, wait: false });
   if ("refused" in share) return { putOff: share.refused };
   const short = await unfitLocally(share, memoryBytes, deps);
-  if (short !== null) return { putOff: short };
+  if (short !== null) {
+    share.close();
+    return { putOff: short };
+  }
   return { close: share.close, killed: (job) => recordPeak(job, memoryBytes * KILLED_MARGIN, { file: deps.file, now: deps.now() }) };
 }
 

@@ -105,7 +105,7 @@ test("HEY-143: an op or a lease that is no text is refused, and the jobserver go
 
 test("HEY-143: an error of the listening socket is told, not thrown", async () => {
   const told: string[] = [];
-  const server = await serveJobserver(socketPath(), madeUpDesk().desk, (err) => told.push(err.message));
+  const server = await serveJobserver(socketPath(), madeUpDesk().desk, { onError: (err) => told.push(err.message) });
   closedAfter(() => server.close());
   server.listener.emit("error", new Error("accept EMFILE"));
   assert.deepEqual(told, ["accept EMFILE"]);
@@ -135,4 +135,37 @@ test("HEY-143: a client of no jobserver, or of one that stopped, is told it cann
   await server.close();
   await assert.rejects(client.budget(1), JobserverUnreachable);
   await assert.rejects(connectJobserver(path), JobserverUnreachable);
+});
+
+test("HEY-339: a hold with a field not of its kind is refused, and one that is takes a lease that ends with its connection", async () => {
+  const { desk, path } = await served();
+  const client = await connectJobserver(path);
+  const hold = { pid: 1, name: "replay", jobs: 2, memoryBytes: 10, at: 0 };
+  assert.deepEqual(await client.hold({ ...hold, jobs: 0 }), { ok: false, reason: "jobs is not of its kind" });
+  assert.deepEqual(await client.hold({ ...hold, elastic: { startedJobs: 1, perJobBytes: 0 } }), { ok: false, reason: "elastic is not of its kind" });
+  assert.equal(desk.leases().length, 0);
+  assert.equal((await client.hold(hold)).ok, true);
+  assert.equal(desk.leases().length, 1);
+  client.close();
+  await until(() => desk.leases().length === 0);
+});
+
+test("HEY-339: an ask without --wait in the settling time is answered once it passes, and a hold is answered at once", async () => {
+  const path = socketPath();
+  const { desk } = madeUpDesk();
+  const server = await serveJobserver(path, desk, { settleMs: 200 });
+  closedAfter(() => server.close());
+  const holder = await connectJobserver(path);
+  const client = await connectJobserver(path);
+  closedAfter(() => holder.close());
+  closedAfter(() => client.close());
+  const answered: string[] = [];
+  const pending = client.acquire({ pid: 1, name: "suite", jobs: 2 }, () => assert.fail("no --wait")).then((answer) => {
+    answered.push("acquire");
+    return answer;
+  });
+  await holder.hold({ pid: 2, name: "live", jobs: 12, memoryBytes: 10, at: 0 });
+  answered.push("hold");
+  assert.equal((await pending).ok, false, "the held cores are not given out");
+  assert.deepEqual(answered, ["hold", "acquire"]);
 });

@@ -14,6 +14,7 @@
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { budgetCard } from "./budget-waits/card.ts";
+import type { EventSourceRow } from "./change-hints/event-source.ts";
 import type { WaitingAsk } from "./jobserver/waiting.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { createBoard } from "./server.ts";
@@ -56,6 +57,8 @@ export type BoardThreadDeps = Readonly<{
   startedAt?: number;
   /** The asks that wait for a lease, which the cards of their runs say (HEY-306). Absent on a board with no jobserver. */
   budgetWaits?: () => readonly WaitingAsk[];
+  /** Each repository's source of change hints (HEY-287), or null before it is known. Absent on a board that starts no source. */
+  eventSources?: () => readonly EventSourceRow[] | null;
   /** Said once, when the request thread first listens. */
   listening?: (port: number) => void;
   err?: (line: string) => void;
@@ -80,7 +83,7 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
     const view = health();
     if (figures === null || at - figures.at >= SNAPSHOT_MS) figures = { at, value: figuresOf(board, view, at, startedAt) };
     const made = snapshotOf(board, terminal, view, at, figures.value);
-    return { ...made, queue: card(made.queue) };
+    return { ...made, queue: card(made.queue), eventSources: deps.eventSources?.() ?? null };
   };
 
   /** Starts a request thread, and answers how to tell it something. */

@@ -10,6 +10,7 @@ import { parseEvent } from "../../event-queue.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { hintOf, type ChangeHint, type ChangeHintSource } from "./hint.ts";
 import { readTail } from "./queue-tail.ts";
+import type { SourceBook } from "./source-book.ts";
 
 /** How often the queue is looked at, in ms. */
 export const LOOK_MS = 2_000;
@@ -24,6 +25,8 @@ export type WebhookSourceDeps = Readonly<{
   log: (line: string) => void;
   /** Runs `run` every `ms`, and returns what stops it. */
   every: (run: () => void, ms: number) => () => void;
+  /** Where each repository's source is kept: it is told of the receiver and the deliveries, and says which repository's deliveries are passed over. */
+  book?: SourceBook;
 }>;
 
 type Report = (hints: readonly ChangeHint[]) => void;
@@ -62,10 +65,12 @@ async function oneLook(deps: WebhookSourceDeps, memory: Memory, report: Report):
  * @param report who takes the hints
  */
 async function takeNew(deps: WebhookSourceDeps, memory: Memory, report: Report): Promise<void> {
+  await deps.book?.refresh();
   await noteHeartbeat(deps, memory);
   const tail = await readTail(deps);
   const fresh = unseenOf(deps, memory, tail.lines);
-  const hints = [...fresh.values()].flatMap((delivery) => hintOf(delivery) ?? []);
+  await deps.book?.noteDeliveries([...fresh.values()]);
+  const hints = [...fresh.values()].flatMap((delivery) => hintOf(delivery) ?? []).filter(({ repo }) => deps.book?.passesOver(repo) !== true);
   if (hints.length > 0) report(hints);
   for (const id of fresh.keys()) remember(memory.seen, id);
   await tail.commit();
@@ -95,13 +100,14 @@ function remember(seen: Set<string>, id: string): void {
 }
 
 /**
- * Says when the receiver's heartbeat goes old, and when it comes back.
- * @param deps the queue, whose heartbeat is beside it, the clock and the log
+ * Tells the book whether the receiver is up, and says when its heartbeat goes old, and when it comes back.
+ * @param deps the queue, whose heartbeat is beside it, the clock, the log and the book
  * @param memory whether the receiver was last seen down
  */
 async function noteHeartbeat(deps: WebhookSourceDeps, memory: Memory): Promise<void> {
   const age = await readHeartbeatAgeSeconds(`${deps.queuePath}.alive`, deps.now());
   const down = age === null || age >= HEARTBEAT_MAX_AGE_SECONDS;
+  deps.book?.receiverIs(down ? "down" : "up");
   if (down === memory.state.has("down")) return;
   if (down) memory.state.add("down");
   else memory.state.delete("down");
