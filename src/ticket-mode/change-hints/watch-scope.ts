@@ -17,11 +17,17 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 export const isPullIn = (url: string, repository: string): boolean => repositorySlugOf(url)?.toLowerCase() === repository;
 
 /**
- * The runs of `finished` with an open pull request in `repository`.
- * @param finished the finished runs with a pull request open
+ * The repositories the open pull requests of `entry` are in, lower-cased.
+ * @param entry a finished run
+ */
+const repositoriesOf = (entry: Entry): readonly string[] => openPulls(entry).flatMap(({ url }) => repositorySlugOf(url)?.toLowerCase() ?? []);
+
+/**
+ * Whether the run `entry` has an open pull request in `repository`.
+ * @param entry a finished run
  * @param repository the repository, lower-cased
  */
-export const runsIn = (finished: readonly Entry[], repository: string): readonly Entry[] => finished.filter((entry) => openPulls(entry).some(({ url }) => isPullIn(url, repository)));
+export const isRunIn = (entry: Entry, repository: string): boolean => repositoriesOf(entry).includes(repository);
 
 /**
  * The runs of `finished` whose checks are compared with those of the `asked` runs: every run with an open pull request in a repository one of them has one in. It is the `asked` runs alone unless one of them spans repositories.
@@ -29,8 +35,8 @@ export const runsIn = (finished: readonly Entry[], repository: string): readonly
  * @param asked the runs the watch answers
  */
 export function runsComparedWith(finished: readonly Entry[], asked: readonly Entry[]): readonly Entry[] {
-  const repositories = new Set(asked.flatMap((entry) => openPulls(entry).flatMap(({ url }) => repositorySlugOf(url)?.toLowerCase() ?? [])));
-  return finished.filter((entry) => openPulls(entry).some(({ url }) => repositorySlugOf(url) !== null && repositories.has(repositorySlugOf(url)!.toLowerCase())));
+  const repositories = new Set(asked.flatMap(repositoriesOf));
+  return finished.filter((entry) => repositoriesOf(entry).some((repository) => repositories.has(repository)));
 }
 
 /**

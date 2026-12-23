@@ -67,7 +67,7 @@ import { noteSpans } from "./span-record/note.ts";
 import { ageHolds } from "./ci-spend/hold.ts";
 import { watchCiSpend } from "./ci-spend/watch.ts";
 import { readEach } from "./pool-reads.ts";
-import { isPullIn, runsComparedWith, runsIn, unstackedOf } from "./change-hints/watch-scope.ts";
+import { isPullIn, isRunIn, runsComparedWith, unstackedOf } from "./change-hints/watch-scope.ts";
 import { takeTurn } from "./change-hints/watch-turns.ts";
 import { readoptCrashed } from "./pool-readopt.ts";
 import { answerChecks, type CheckAnswer } from "./pool-checks.ts";
@@ -201,14 +201,14 @@ type FeedbackReads = Readonly<{ reads: { entry: Entry; reads: { url: string; rea
 async function beginFeedbackWatch(ctx: PoolContext, scope: string | null): Promise<FeedbackReads | null> {
   if (scope === null) await tendBoard(ctx);
   const finished = ctx.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0);
-  const asked = scope === null ? finished : runsIn(finished, scope);
+  const asked = scope === null ? finished : finished.filter((entry) => isRunIn(entry, scope));
   await noteFinishedPulls(ctx, asked, scope);
   if (asked.length === 0) return null;
   const self = await selfLoginOf(ctx);
   if (self === null) return null;
   const reads = await readFeedback(ctx, scope === null ? finished : runsComparedWith(finished, asked), self);
   const foreign = foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") })));
-  return { reads: scope === null ? reads : await unstackedOf(ctx, reads.filter(({ entry }) => runsIn([entry], scope).length > 0)), foreign };
+  return { reads: scope === null ? reads : await unstackedOf(ctx, reads.filter(({ entry }) => isRunIn(entry, scope))), foreign };
 }
 
 /** What the full watch does for the whole board before it reads: the CI spend watch beside it, which never throws and is not waited for (A11-261), the stale blocks cleared, and the queued rounds settled — a queued round holds the files of the pull requests it names until one is read merged or closed (A11-298) — before the finished runs, which may return early. `ctx` is the pool. */

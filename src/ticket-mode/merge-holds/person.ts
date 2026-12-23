@@ -25,7 +25,7 @@ type Seen = Watched & Readonly<{ now: number }>;
 export async function watchPersonHolds(ctx: PoolContext, finished: readonly Entry[], isAsked: (url: string) => boolean = () => true): Promise<void> {
   const held = recordedHolds(ctx.settings.stateDir);
   if (held === null) return;
-  const watched = watchedPulls(finished, held).filter(({ url }) => isAsked(url) || finished.some((entry) => openPulls(entry).some((pull) => pull.url === url)));
+  const watched = watchedPulls(finished, held, isAsked);
   if (watched.length === 0) return;
   const reads = await readEach(watched, ({ url }) => readPersonHold(ctx, url));
   const before = recordedHolds(ctx.settings.stateDir);
@@ -66,10 +66,10 @@ export async function updateRefusal(ctx: PoolContext, url: string): Promise<stri
 /** Whether a person holds the pull request at `url`, by the record in `stateDir`. */
 export const isPersonHeld = (stateDir: string, url: string): boolean => recordedHolds(stateDir)?.[url]?.person !== undefined;
 
-/** The open pull requests of the `finished` runs, and those `held` for a person whose runs may be gone. */
-function watchedPulls(finished: readonly Entry[], held: Holds): Watched[] {
+/** The open pull requests of the `finished` runs, and those `held` for a person that `isAsked` names, whose runs may be gone. */
+function watchedPulls(finished: readonly Entry[], held: Holds, isAsked: (url: string) => boolean): Watched[] {
   const ofRuns = finished.flatMap((entry) => openPulls(entry).map(({ url }) => [url, entry.ticket.key] as const));
-  const ofPeople = Object.entries(held).filter(([, hold]) => hold.person !== undefined).map(([url, { key }]) => [url, key] as const);
+  const ofPeople = Object.entries(held).filter(([url, hold]) => hold.person !== undefined && isAsked(url)).map(([url, { key }]) => [url, key] as const);
   return [...new Map([...ofPeople, ...ofRuns])].map(([url, key]) => ({ url, key }));
 }
 

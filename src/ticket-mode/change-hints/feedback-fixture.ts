@@ -13,6 +13,7 @@ import { settled, T0 } from "./fixture.ts";
 export { T0 };
 export const REPO = "a11ign/nbl-ui-netbox";
 export const OTHER = "a11ign/other-repo";
+const SELF = "worker-bot";
 
 /** What a finished run holds: its pull request's repository, the run's plan paths, a second repository it has a pull request in, and the branch it is stacked on. */
 export type RunGiven = Readonly<{ repo: string; paths?: readonly string[]; alsoIn?: string; stackedOn?: string }>;
@@ -44,7 +45,7 @@ export type Board = Awaited<ReturnType<typeof finishedRuns>>;
 export async function finishedRuns(given: readonly RunGiven[]) {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: given.map((_run, at) => `NBF-${at + 1}`), tickets: { reviewer: "atomic", drafts: false }, now: () => T0 });
-  const host = createFakeCodeHost("worker-bot");
+  const host = createFakeCodeHost(SELF);
   const urls = finishAll(fixture, host, given);
   const reviewer = createFakeReviewer();
   await reviewer.load();
@@ -125,20 +126,30 @@ function answerReadsWith(host: Host, read: NonNullable<Host["readPullFeedback"]>
 }
 
 /**
- * Holds the answer of the next feedback read, which is taken at once: `reached` settles when it is, and `release` lets it go.
+ * Holds the answer of the watch's next feedback read, which is taken at once: `reached` settles when it is, and `release` lets it go. The restack's reads, made as no account of the board's, pass by.
  * @param host the code host
  */
 function holdNextRead(host: Host) {
   const read = host.readPullFeedback!.bind(host);
   const [gate, reached] = [latch(), latch()];
   answerReadsWith(host, async (...asking) => {
+    if (asking[1] !== SELF) return read(...asking);
     answerReadsWith(host, read);
-    const answer = await read(...asking);
-    reached.open();
-    await gate.opened;
-    return answer;
+    return heldUntil(gate, reached, await read(...asking));
   });
   return { reached: reached.opened, release: gate.open };
+}
+
+/**
+ * `answer`, once `gate` is open, having opened `reached`.
+ * @param gate what lets the answer go
+ * @param reached what says it was taken
+ * @param answer the answer
+ */
+async function heldUntil<Answer>(gate: ReturnType<typeof latch>, reached: ReturnType<typeof latch>, answer: Answer): Promise<Answer> {
+  reached.open();
+  await gate.opened;
+  return answer;
 }
 
 /** A promise, and what resolves it. */
