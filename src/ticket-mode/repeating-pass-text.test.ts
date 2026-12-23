@@ -12,7 +12,7 @@ const TICKET = { key: "HEY-1", closing: "Closes" };
 /** The brief's section for PASS after `merged`. */
 const textAfter = (merged: readonly string[] = MERGED): string => repeatingPassText(PASS, merged, TICKET);
 
-/** The bullet of `text` that begins `- <start>`, or nothing. */
+/** The bullet of `text` that begins with a dash and `start`, or nothing. */
 const ending = (text: string, start: string): string => text.split("\n").find((line) => line.startsWith(`- ${start}`)) ?? "";
 
 /** Asserts that the ending of the brief that begins `start` says each of `said`. */
