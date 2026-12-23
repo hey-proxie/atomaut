@@ -20,7 +20,7 @@ const ROUTES: Routes = {
   "GET /api/config": CONFIG,
   "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK, { ...A11_256_ASK, key: "A11-300", ask: "first" }, { ...A11_256_ASK, key: "A11-300", ask: "second" }] },
   "POST /api/session-asks/A11-256/answer": (body) => (body.ask === A11_256_ASK.ask ? [200, { key: "A11-256", ask: body.ask, result: body.result }]
-    : [409, { error: "A11-256 is not waiting on that ask: send it exactly as GET /api/session-asks listed it" }]),
+    : [409, { error: "A11-256 is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it" }]),
   "POST /api/queue": { ...queueOf([{ ...A11_232, ticket: { ...A11_232.ticket, key: "A11-800" } }]), choices: [{ key: "A11-800", outcome: "queued", model: "sonnet", effort: "high" }] },
   "POST /api/queue/A11-231/retry": QUEUED_AGAIN,
   "POST /api/queue/A11-390/respond": queueOf([{ ...PR_2017_RUN, phase: "queued" }]),
@@ -61,7 +61,7 @@ test("answer_session_ask posts the one ask the board lists for the key, with the
 
 testEach("answer_session_ask refuses what does not match an ask, in the board's words or its own", [
   { name: "an ask the run is not waiting on: the board's 409, passed through", args: { key: "A11-256", result: "ok", ask: "something else" },
-    text: "A11-256 is not waiting on that ask: send it exactly as GET /api/session-asks listed it", posted: 1 },
+    text: "A11-256 is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it", posted: 1 },
   { name: "a key with no listed ask", args: { key: "A11-999", result: "ok" }, text: "refused: the board lists no session ask for A11-999: needs_attention lists the open ones", posted: 0 },
   { name: "a key with several asks and none named", args: { key: "A11-300", result: "ok" }, text: "refused: A11-300 has 2 session asks, so name the one you answer as ask: \"first\" or \"second\"", posted: 0 },
   { name: "no result", args: { key: "A11-256" }, text: "result must be a non-empty string", posted: 0 },

@@ -18,7 +18,7 @@ const quiet = healthOf();
 
 test("A11-256: a session ask the run has waited 14 hours on is listed first, with the tool that answers it", () => {
   const items = attentionItems({ asks: [A11_256_ASK], queue: queueOf([A11_256]), health: quiet }, NOW);
-  assert.deepEqual(items, [{ kind: "session-ask", key: "A11-256", reason: `waits on your session: ${A11_256_ASK.ask}`, since: NOW - 14 * HOUR,
+  assert.deepEqual(items, [{ kind: "session-ask", key: "A11-256", ask: A11_256_ASK.ask, reason: `waits on your session: ${A11_256_ASK.ask}`, since: NOW - 14 * HOUR,
     act: "answer_session_ask(key: \"A11-256\", result: \"<what you saw>\") once you have run it", lane: "needs-you" }]);
 });
 
