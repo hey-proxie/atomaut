@@ -14,11 +14,14 @@ import { attemptAsync } from "../lib/attempt.ts";
 import type { PoolContext } from "./pool-context.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
 import type { PullFeedback, UpdateBranchResult } from "../plugins/contracts/code-host.ts";
-import { find, replace, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "./queue/queue-entries-and-outcomes.ts";
+import { find, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
-import { isRoundBelow, onStepBelow } from "./queue/queue-stacked-step.ts";
+import { onStepBelow } from "./queue/queue-stacked-step.ts";
+import { restoreStep } from "./queue/queue-round-restore.ts";
 import { type BaseMergeStep, logEvent, shortReason } from "./queue/run-log.ts";
 import { conflictLine } from "./worker-files.ts";
+
+export { restoreAfterRound } from "./queue/queue-round-restore.ts";
 
 /** One open pull request and what the board read of it. */
 type OpenPull = Readonly<{ url: string; read: PullFeedback }>;
@@ -32,9 +35,6 @@ const LOGGED: ReadonlySet<BaseMerge["step"]> = new Set<BaseMerge["step"]>(["merg
 /** How long the host's merge of a base may leave a pull request at the head it was read at, before the board takes the conflict as real: GitHub answers 202 when it starts the merge, and a merge it then fails leaves the head where it was. */
 export const MERGE_GRACE_MS = 10 * 60_000;
 
-/** The outcomes of a finished run that are a pull request the round pushed to: the next step is queued again after them. */
-const PUSHED: ReadonlySet<string> = new Set(["ready-pr", "reviewed"]);
-
 /**
  * The commit `origin/<base>` is at in `clone`, which the listing fetched, or null when it cannot be read. It tells a conflict at a base that moved from one at a base that did not. Never rejects.
  * @param ctx the pool's context, with its git
@@ -46,6 +46,9 @@ const baseShaOf = (ctx: PoolContext, clone: string, base: string): Promise<strin
 
 /** What the listing of a conflict found: the files it touches (null when they could not be listed) and the commit its base was at (null when not read). */
 type Listing = Readonly<{ files: readonly string[] | null; baseSha: string | null }>;
+
+/** Where the files of a conflict are listed: the clone of the pull request's repository, its number and the branch it merges into. */
+type ListingPlace = Readonly<{ clone: string; repo: string; number: string; base: string }>;
 
 /** The listing of a real conflict's files that {@link mergeBaseInto} hands back, in a box: a promise returned from an async function would be waited for there, and the watch must not wait for the listing. */
 export type ConflictListing = Readonly<{ settled: Promise<void> }>;
@@ -68,12 +71,6 @@ const ownsPull = (entry: Entry, url: string): boolean => entry.phase === "finish
  * @param entry the run's board entry
  */
 const isConcluded = (entry: Entry): boolean => CONCLUDED.has(entry.outcome?.kind ?? "") || entry.outcome?.kind === "stopped";
-
-/**
- * Whether a round ended on a pull request, with its workspace closed, and its ticket is not settled by the tracker: it pushed, and the step it held back is still wanted. PURE.
- * @param entry the run's board entry
- */
-const hasPushed = (entry: Entry): boolean => entry.phase === "finished" && !isParked(entry) && !SETTLED.has(entry.trackerState ?? "") && PUSHED.has(entry.outcome?.kind ?? "");
 
 /**
  * Whether `entry` is still a run whose kept pull requests are looked at: it is on the queue, the tracker has not settled its ticket, and it holds a workspace or may take a round.
@@ -123,31 +120,50 @@ export async function watchKeptPulls(ctx: PoolContext): Promise<boolean> {
  */
 async function sweepTicket(ctx: PoolContext, key: string): Promise<boolean> {
   restoreStep(ctx, key);
-  const entry = find(ctx.store.get(), key);
-  if (entry === undefined || SETTLED.has(entry.trackerState ?? "")) return false;
-  const pulls = unwatchedPullsOf(ctx.store.get(), entry, ctx.settledPulls);
-  if (pulls.length === 0 || !looksAtKept(entry)) return false;
-  const self = ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(ctx.codeHost);
-  if (self === null) {
-    log("the GitHub account the workers use could not be read, so no kept pull request's feedback was read");
-    return false;
-  }
-  const open = await readOpenKept(ctx, entry, pulls, self);
+  const open = await readKeptOpen(ctx, key);
+  if (open === null) return false;
   const latest = find(ctx.store.get(), key);
   if (!isStillKept(latest)) return false;
+  const decided = await mergeKeptOpen({ ctx, key, latest, open });
+  return startRound(ctx, key, decided);
+}
+
+async function readKeptOpen(ctx: PoolContext, key: string): Promise<readonly OpenPull[] | null> {
+  const entry = find(ctx.store.get(), key);
+  if (entry === undefined || SETTLED.has(entry.trackerState ?? "")) return null;
+  const pulls = unwatchedPullsOf(ctx.store.get(), entry, ctx.settledPulls);
+  if (pulls.length === 0 || !looksAtKept(entry)) return null;
+  const self = await readSelfLogin(ctx);
+  return self === null ? null : readOpenKept({ ctx, entry, pulls, self });
+}
+
+async function readSelfLogin(ctx: PoolContext): Promise<string | null> {
+  const self = ctx.ownLogin.value ?? await ctx.ownLogin.readOnce(ctx.codeHost);
+  if (self === null) log("the GitHub account the workers use could not be read, so no kept pull request's feedback was read");
+  return self;
+}
+
+async function mergeKeptOpen({ ctx, key, latest, open }: Readonly<{ ctx: PoolContext; key: string; latest: Entry; open: readonly OpenPull[] }>): Promise<readonly OpenPull[]> {
   const before = new Map(open.map(({ url }) => [url, ctx.baseMerges.get(url)]));
   const listings: Promise<void>[] = [];
   for (const pull of open) {
     if (!isStillKept(find(ctx.store.get(), key))) break;
-    const listing = await mergeBaseInto(ctx, latest, pull);
-    if (listing !== null) listings.push(listing.settled);
+    await mergeBaseKeepingListing({ ctx, entry: latest, pull, listings });
   }
   await Promise.all(listings);
-  const decided = open.filter(({ url, read }) => {
+  return decidedRounds(ctx, open, before);
+}
+
+async function mergeBaseKeepingListing({ ctx, entry, pull, listings }: Readonly<{ ctx: PoolContext; entry: Entry; pull: OpenPull; listings: Promise<void>[] }>): Promise<void> {
+  const listing = await mergeBaseInto(ctx, entry, pull);
+  if (listing !== null) listings.push(listing.settled);
+}
+
+function decidedRounds(ctx: PoolContext, open: readonly OpenPull[], before: ReadonlyMap<string, BaseMerge | undefined>): OpenPull[] {
+  return open.filter(({ url, read }) => {
     const now = ctx.baseMerges.get(url);
     return now !== before.get(url) && now?.step === "round" && now.head === read.head;
   });
-  return startRound(ctx, key, decided);
 }
 
 /**
@@ -222,15 +238,16 @@ export async function mergeBaseInto(ctx: PoolContext, entry: Entry, pull: OpenPu
   const known = ctx.baseMerges.get(url);
   const unmoved = acceptedButUnmoved(ctx, known, head);
   if (unmoved && kind === "merging") return listingOf(ctx, entry, { url, read: { ...read, head } });
-  if (!unmoved && triedAt(known, head, entry, { url, now: ctx.now() })) return null;
-  const held = entry.checkHeads?.[url];
-  if (behindOnRed(kind, held, head)) return null;
-  if (holdsWorkspace(entry)) {
-    if (!ownsPull(entry, url)) remember(ctx, entry, url, read.base, { head, step: "waiting" });
-    return null;
-  }
-  const result = await askUpdate(ctx, url, head);
-  return settleUpdate({ ctx, entry, pull, head, known, kind, result });
+  if (stopsBeforeAsk({ ctx, entry, pull, kind, head, known, unmoved })) return null;
+  return settleUpdate({ ctx, entry, pull, head, known, kind, result: await askUpdate(ctx, url, head) });
+}
+
+function stopsBeforeAsk({ ctx, entry, pull, kind, head, known, unmoved }: Readonly<{ ctx: PoolContext; entry: Entry; pull: OpenPull; kind: "merging" | "behind"; head: string; known: BaseMerge | undefined; unmoved: boolean }>): boolean {
+  if (!unmoved && triedAt({ known, head, entry, url: pull.url, now: ctx.now() })) return true;
+  if (behindOnRed(kind, entry.checkHeads?.[pull.url], head)) return true;
+  if (!holdsWorkspace(entry)) return false;
+  if (!ownsPull(entry, pull.url)) remember({ ctx, entry, url: pull.url, base: pull.read.base, next: { head, step: "waiting" } });
+  return true;
 }
 
 /**
@@ -273,7 +290,7 @@ type BaseMergeSettle = Readonly<{ ctx: PoolContext; entry: Entry; pull: OpenPull
 function settleUpdate({ ctx, entry, pull, head, known, kind, result }: BaseMergeSettle): ConflictListing | null {
   const { url, read } = pull;
   switch (result.kind) {
-    case "updated": remember(ctx, entry, url, read.base, { head, step: kind }); return null;
+    case "updated": remember({ ctx, entry, url, base: read.base, next: { head, step: kind } }); return null;
     case "up-to-date": return null;
     case "refused":
       if (!(known?.step === "refused" && known.head === head && known.reason === result.reason)) log(`${entry.ticket.key}: ${url} could not be brought up to date with ${read.base ?? "its base"} (${result.reason}); the next watch asks again`);
@@ -306,13 +323,14 @@ function acceptedButUnmoved(ctx: PoolContext, known: BaseMerge | undefined, head
 
 /**
  * Remember `next` for the pull request, and say it on the run's card and in the log when it is a step the board takes and it is new for the head (the card reads each step once for a head).
- * @param ctx the pool's context
- * @param entry the run
- * @param url the pull request's address
- * @param base the branch the pull request merges into, or null
- * @param next the base merge to record
+ * @param given the pool, the run, the pull request, the branch it merges into and the base merge to record
+ * @param given.ctx the pool's context
+ * @param given.entry the run
+ * @param given.url the pull request's address
+ * @param given.base the branch the pull request merges into, or null
+ * @param given.next the base merge to record
  */
-function remember(ctx: PoolContext, entry: Entry, url: string, base: string | null, next: BaseMerge): void {
+function remember({ ctx, entry, url, base, next }: Readonly<{ ctx: PoolContext; entry: Entry; url: string; base: string | null; next: BaseMerge }>): void {
   const before = ctx.baseMerges.get(url);
   ctx.baseMerges.set(url, { ...next, at: next.at ?? ctx.now() });
   const { step } = next;
@@ -345,28 +363,27 @@ function listThenDecide(ctx: PoolContext, entry: Entry, pull: HeadedPull): Promi
   const { url, read } = pull;
   const place = listingPlace(ctx, url, read.base);
   if (place === null) {
-    decideRound(ctx, entry, pull, { files: null, baseSha: null });
+    decideRound({ ctx, entry, pull, listing: { files: null, baseSha: null } });
     return null;
   }
   ctx.baseMerges.set(url, { head: read.head, step: "listing" });
-  return listedWithin(ctx.listingMs, conflictFilesOf(ctx, place, read.head)).then((files) => decideRound(ctx, entry, pull, files));
+  return listedWithin(ctx.listingMs, conflictFilesOf(ctx, place, read.head)).then((files) => decideRound({ ctx, entry, pull, listing: files }));
 }
 
 /**
  * A real conflict's decision, once its files are known (or known to be unlistable): a round when the run has one left, and the cap otherwise. A finished run's own pull request that the board starts no round for, since the run is a person's (a run handed
  * back is not woken for a conflict, {@link resumesOnConflict}), is `held`: its card says the conflict, and its Respond carries it.
- * @param ctx the pool's context
- * @param entry the run
- * @param pull the conflicting pull request, at its head
- * @param pull.url its address
- * @param pull.read what the board read of it
- * @param listing the listing of the conflict's files
- * @param listing.files the files it touches, or null when they could not be listed
- * @param listing.baseSha the commit its base was at, or null when not read
+ * @param given the run, the conflicting pull request at its head, and the listing of its conflict's files
+ * @param given.ctx the pool's context
+ * @param given.entry the run
+ * @param given.pull the conflicting pull request, at its head
+ * @param given.listing the files the conflict touches, or null when they could not be listed, and the commit its base was at, or null when not read
  */
-function decideRound(ctx: PoolContext, entry: Entry, { url, read }: HeadedPull, { files, baseSha }: Listing): void {
+function decideRound({ ctx, entry, pull, listing }: Readonly<{ ctx: PoolContext; entry: Entry; pull: HeadedPull; listing: Listing }>): void {
+  const { url, read } = pull;
+  const { files, baseSha } = listing;
   const latest = find(ctx.store.get(), entry.ticket.key) ?? entry;
-  remember(ctx, latest, url, read.base, { head: read.head, step: conflictStep(latest, url, baseSha), files, baseSha });
+  remember({ ctx, entry: latest, url, base: read.base, next: { head: read.head, step: conflictStep(latest, url, baseSha), files, baseSha } });
 }
 
 /**
@@ -397,7 +414,7 @@ function listedWithin(ms: number, listing: Promise<Listing>): Promise<Listing> {
  * @param url the pull request's address
  * @param base the branch the host says the pull request merges into, or null
  */
-function listingPlace(ctx: PoolContext, url: string, base: string | null): Readonly<{ clone: string; repo: string; number: string; base: string }> | null {
+function listingPlace(ctx: PoolContext, url: string, base: string | null): ListingPlace | null {
   const pull = parsePull(url);
   const clone = pull === null ? undefined : ctx.settings.clones[pull.repo];
   return pull === null || clone === undefined || base === null ? null : { clone, repo: pull.repo, number: pull.number, base };
@@ -410,35 +427,45 @@ function listingPlace(ctx: PoolContext, url: string, base: string | null): Reado
  * @param place where the conflict's files are listed
  * @param head the head of the pull request
  */
-async function conflictFilesOf(ctx: PoolContext, place: NonNullable<ReturnType<typeof listingPlace>>, head: string): Promise<Listing> {
-  const { clone, number, repo, base } = place;
+async function conflictFilesOf(ctx: PoolContext, place: ListingPlace, head: string): Promise<Listing> {
+  const { clone, base } = place;
   try {
-    await ctx.git(clone, ["fetch", "--quiet", "origin", base, `pull/${number}/head`]);
-    await ctx.git(clone, ["merge-tree", "--write-tree", "--name-only", "--no-messages", `origin/${base}`, head]);
+    await dryMergeOf(ctx, place, head);
     return { files: null, baseSha: await baseShaOf(ctx, clone, base) };
   } catch (err) {
-    const { code, stdout } = err as { code?: unknown; stdout?: unknown };
-    if (code !== 1 || typeof stdout !== "string") {
-      log(`${repo} #${number}: the files its conflict touches could not be listed (${messageOf(err).split("\n")[0]})`);
-      return { files: null, baseSha: null };
-    }
-    const files = stdout.split("\n").slice(1).map((line) => line.trim()).filter((line) => line !== "");
-    return { files: files.length === 0 ? null : files, baseSha: await baseShaOf(ctx, clone, base) };
+    return unlistedConflict(ctx, place, err);
   }
+}
+
+async function dryMergeOf(ctx: PoolContext, place: ListingPlace, head: string): Promise<void> {
+  const { clone, number, base } = place;
+  await ctx.git(clone, ["fetch", "--quiet", "origin", base, `pull/${number}/head`]);
+  await ctx.git(clone, ["merge-tree", "--write-tree", "--name-only", "--no-messages", `origin/${base}`, head]);
+}
+
+async function unlistedConflict(ctx: PoolContext, place: ListingPlace, err: unknown): Promise<Listing> {
+  const { clone, repo, number, base } = place;
+  const { code, stdout } = err as { code?: unknown; stdout?: unknown };
+  if (code !== 1 || typeof stdout !== "string") {
+    log(`${repo} #${number}: the files its conflict touches could not be listed (${messageOf(err).split("\n")[0]})`);
+    return { files: null, baseSha: null };
+  }
+  const files = stdout.split("\n").slice(1).map((line) => line.trim()).filter((line) => line !== "");
+  return { files: files.length === 0 ? null : files, baseSha: await baseShaOf(ctx, clone, base) };
 }
 
 /**
  * Whether the board has done what it does for `head` already: a try that made a decision (an update, a real conflict), a wait for a worker that still holds the branch is not one, nor is a refusal, the cap is while no round is left, and a conflict held for a person is while the run stays one no worker is woken for.
  * A conflict held for a person is decided again once the run is one the board answers (a Respond, an approval): the round then names the files and the merge command.
  * A conflict held for the cap is read again once it is old enough for the base to have moved, as a merge the host accepted is: a base that moved earns a round.
- * @param known what is recorded of the base merge
- * @param head the head the pull request is read at
- * @param entry the run
- * @param options the pull request's address and the time now
- * @param options.url the pull request's address
- * @param options.now the time now
+ * @param given the base merge's record and the pull request's head, run, address and the time now
+ * @param given.known what is recorded of the base merge
+ * @param given.head the head the pull request is read at
+ * @param given.entry the run
+ * @param given.url the pull request's address
+ * @param given.now the time now
  */
-function triedAt(known: BaseMerge | undefined, head: string, entry: Entry, { url, now }: { url: string; now: number }): boolean {
+function triedAt({ known, head, entry, url, now }: Readonly<{ known: BaseMerge | undefined; head: string; entry: Entry; url: string; now: number }>): boolean {
   if (known === undefined || known.head !== head) return false;
   if (known.step === "waiting" || known.step === "refused") return false;
   if (known.step === "held") return !resumesOnConflict(entry);
@@ -447,45 +474,17 @@ function triedAt(known: BaseMerge | undefined, head: string, entry: Entry, { url
 
 /**
  * What a sweep of one ticket's kept pull requests reads: the open ones, and whether any could not be read. A pull request found merged or closed is remembered as settled.
- * @param ctx the pool's context
- * @param entry the run
- * @param pulls the ticket's kept pull requests
- * @param self the login the workers use on GitHub
+ * @param given the pool, the run, its kept pull requests and the login the workers use
+ * @param given.ctx the pool's context
+ * @param given.entry the run
+ * @param given.pulls the ticket's kept pull requests
+ * @param given.self the login the workers use on GitHub
  */
-async function readOpenKept(ctx: PoolContext, entry: Entry, pulls: readonly PullRequest[], self: string): Promise<readonly OpenPull[]> {
+async function readOpenKept({ ctx, entry, pulls, self }: Readonly<{ ctx: PoolContext; entry: Entry; pulls: readonly PullRequest[]; self: string }>): Promise<readonly OpenPull[]> {
   const reads = await readEach(pulls, async ({ url }) => ({ url, read: await readFeedbackOf(ctx, url, self) }));
   const unread = reads.filter(({ read }) => read === null).map(({ url }) => url);
   if (unread.length > 0) log(`${entry.ticket.key}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`);
   const readable = reads.filter((pull): pull is OpenPull => pull.read !== null);
   for (const { url, read } of readable) if (read.state !== "open") ctx.settledPulls.add(url);
   return readable.filter(({ read }) => read.state === "open");
-}
-
-/**
- * Queue the step a finished round held back again, when the round has pushed. Written only when it changes the queue.
- * @param ctx the pool's context
- * @param key the ticket's key
- */
-function restoreStep(ctx: PoolContext, key: string): void {
-  const held = ctx.store.get();
-  const restored = restoreAfterRound(held, key, ctx.now());
-  if (restored !== held) ctx.store.set(restored);
-}
-
-/**
- * Queue the step a conflict round held back again, once the round has pushed: the entry that holds `afterRound`, is finished with no workspace, and ended on a pull request (`ready-pr` or `reviewed`) is replaced by the stashed
- * entry, queued at `now`, which keeps the rounds the board has started since a person approved so the cap still bounds them. A round that ended asking a person keeps the step waiting.
- * What the conflict round counted of the pull requests' conflicts is kept with it: the step it held back was queued before them. PURE.
- * @param queue the queue to change
- * @param key the ticket's key
- * @param now the time the step is queued again
- */
-export function restoreAfterRound(queue: Queue, key: string, now: number): Queue {
-  const entry = find(queue, key);
-  if (entry?.afterRound === undefined || !hasPushed(entry)) return queue;
-  const stashed = entry.afterRound;
-  const rounds = entry.rounds ?? stashed.rounds;
-  const conflicts = { ...(entry.conflictRounds === undefined ? {} : { conflictRounds: entry.conflictRounds }), ...(entry.conflictBase === undefined ? {} : { conflictBase: entry.conflictBase }) };
-  const restored = replace(queue, key, () => ({ ...stashed, ...(rounds === undefined ? {} : { rounds }), ...conflicts, queuedAt: now }));
-  return logEvent(restored, key, now, { kind: "requeued", why: isRoundBelow(entry, stashed) ? "step-round" : "conflict-round" });
 }
