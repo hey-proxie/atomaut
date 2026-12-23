@@ -263,12 +263,12 @@ class Reader {
     if (this.text.startsWith("$[", from) && this.bracketArithmetic(command)) return this.text.slice(from, this.at);
     if (this.text.startsWith("$(", from) && this.level < MAX_NESTING) command.substituted.push(this.dollarScript());
     else if (this.text[from] === "`") command.substituted.push(new Reader(this.backquoted(), this.level + 1).script());
-    else return this.tooDeep(command);
+    else return this.leaveUnread(command);
     return this.text.slice(from, this.at);
   }
 
   /** Null, marking `command` when a substitution starts here that is nested too deeply to be read. */
-  private tooDeep(command: ShellCommand): null {
+  private leaveUnread(command: ShellCommand): null {
     if (this.text.startsWith("$(", this.at)) command.unfollowed.push("a substitution nested too deeply");
     return null;
   }

@@ -32,11 +32,11 @@ const SUBSTITUTION = /\$\([^)]*\)|`[^`]*`/g;
 
 type Seen = Readonly<{ command: ShellCommand; upstream: () => readonly ShellCommand[] }>;
 
-/** What the reader came to: the commands, the texts it read as scripts, and each script it gave up on. */
-type Recorded = Readonly<{ seen: Seen[]; scripts: Set<string>; gaveUp: true[] }>;
+/** What the reader came to: the commands, the texts it read as scripts, and why it gave up on each script it did not read. */
+type Recorded = Readonly<{ seen: Seen[]; scripts: Set<string>; givenUp: string[] }>;
 
 /** What the commands judged so far leave behind: the texts read as scripts, the files written, and whether a variable was given a phrase. */
-type Judged = { readonly scripts: ReadonlySet<string>; readonly written: Set<string>; readonly assignedPhrases: true[] };
+type Judged = { readonly scripts: ReadonlySet<string>; readonly written: Set<string>; readonly assignedPhrases: string[] };
 
 /** What the guards read of one command: the calls it runs, and whether that is surely all of them. */
 export type Reading = Readonly<{ calls: readonly string[]; sure: boolean }>;
@@ -46,17 +46,17 @@ export type Held = Readonly<{ call: (call: string) => boolean; text: RegExp }>;
 
 /** Read `command` once, for every rule asked of it. PURE. */
 export function readCommand(command: string): Reading {
-  const record: Recorded = { seen: [], scripts: new Set(), gaveUp: [] };
+  const record: Recorded = { seen: [], scripts: new Set(), givenUp: [] };
   const calls = followCommands(command, recorderInto(record));
   const judged: Judged = { scripts: record.scripts, written: new Set(), assignedPhrases: [] };
-  return { calls, sure: record.gaveUp.length === 0 && record.seen.every((each) => judge(each, judged)) };
+  return { calls, sure: record.givenUp.length === 0 && record.seen.every((each) => judge(each, judged)) };
 }
 
 /** A follower that keeps in `record` what the reader tells it. */
 const recorderInto = (record: Recorded): Follower => ({
   command: (command, upstream) => record.seen.push({ command, upstream }),
   script: (text) => record.scripts.add(text),
-  gaveUp: () => record.gaveUp.push(true),
+  gaveUp: () => record.givenUp.push("too many handed-on scripts"),
 });
 
 /** Whether `command`, as `reading` has it, runs the `held` call, or may run it: the reader is not sure, and the text names it. PURE. */
@@ -67,7 +67,7 @@ function judge(seen: Seen, judged: Judged): boolean {
   const { command } = seen;
   const { words } = command;
   if (command.unfollowed.length > 0 || runsByName(words) || runsWrittenFile(command, judged)) return false;
-  judged.assignedPhrases.push(...assignedBy(words).filter((value) => PHRASE.test(value.replace(SUBSTITUTION, ""))).map(() => true as const));
+  judged.assignedPhrases.push(...assignedBy(words).filter((value) => PHRASE.test(value.replace(SUBSTITUTION, ""))));
   if (!isOnlyAssignments(words) && words.length > 0 && !takesOnlyText(seen, judged)) return false;
   writtenBy(command).forEach((file) => judged.written.add(file));
   return true;
