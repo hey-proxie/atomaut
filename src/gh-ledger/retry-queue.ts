@@ -12,7 +12,6 @@ import { poolFromHeaders } from "../api-pool.ts";
 import { graphqlPoolProbe } from "../ticket-port/graphql-pool-probe.ts";
 import { corePoolProbe } from "../ticket-port/core-pool-probe.ts";
 
-
 // --- #4898: A RATE LIMIT NEVER STOPS A SESSION -- THE REFUSED-CALL QUEUE
 //
 // 2026-10-10: `pr:open` was refused with `GraphQL: API rate limit already exceeded` after every check had passed, and the worker

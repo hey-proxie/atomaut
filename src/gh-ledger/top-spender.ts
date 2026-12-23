@@ -9,7 +9,6 @@ import { type LedgerEntry, parseLedger, HOUR_MS } from "./parse-ledger.ts";
 import { settle, points } from "./settle-points.ts";
 import { topCallers } from "./top-callers.ts";
 
-
 const APP_LOGIN = /^(.+)\[bot\]$/;
 
 /** @param login @returns {boolean} an App installation's login (`<slug>[bot]`), which no ledger line is written under */
