@@ -2,7 +2,7 @@ import type { SourceName, EventSourceRow } from "../../../src/ticket-mode/change
 import { usePoll, type PollView } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 
-const SOURCE_WORDS: Readonly<Record<SourceName, string>> = { webhook: "Webhook", poll: "Polling" };
+const SOURCE_WORDS: Readonly<Record<SourceName, string>> = { webhook: "Webhook", "gh-listen": "gh listen", poll: "Polling" };
 
 type Read = Readonly<{ eventSources?: readonly EventSourceRow[] | null }>;
 

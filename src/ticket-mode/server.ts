@@ -336,11 +336,14 @@ async function serve(): Promise<void> {
   served.pointAt(board, health.view, Date.now() - process.uptime() * 1000);
   await jobserver.start();
   let stopping = false;
+  let stopHints = (): void => undefined;
+  process.on("exit", () => stopHints());
   const endNow = (signal: "SIGINT" | "SIGTERM" | "SIGHUP"): Promise<void> => Promise.all([thread?.stop(), jobserver.close()]).then(() => {}).finally(() => process.exit(128 + constants.signals[signal]));
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
     process.on(signal, () => {
       if (stopping) return void endNow(signal);
       stopping = true;
+      stopHints();
       board.pool.endStarts?.();
       void untilNoneStarting({ starting: () => startingRunCount(board.store.get()) })
         .then((left) => { if (left > 0) process.stderr.write(`ticket:serve: ${left} run${left === 1 ? " was" : "s were"} still starting after ${STARTS_WAIT_MS / 1000} s, so the instance stops anyway\n`); })
@@ -368,7 +371,7 @@ async function serve(): Promise<void> {
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: boardDeps.now ?? Date.now }),
     history: historySweep({ store: board.store, ledgerPath: ciDaysPath(settings.stateDir), now: boardDeps.now ?? Date.now }),
     cloneInstall: cloneInstallSweep({ clones: () => settings.clones }) });
-  startHintsBesideTimers(board.pool, settings.stateDir, sources);
+  stopHints = await startHintsBesideTimers(board.pool, settings.stateDir, sources);
 }
 
 /**
@@ -384,15 +387,16 @@ function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): Sourc
 }
 
 /**
- * Beside the timers, never instead of them: a delivery the host's receiver stored has its pull request read at once (HEY-287).
+ * Beside the timers, never instead of them: a delivery the host's receiver stored, or an event `gh event listen` prints, has its pull request read at once (HEY-287). Answers what stops the sources, whose listeners are processes of the board's own and end with it.
  *
  * @param pool the board's pool
  * @param stateDir the board's state directory
  * @param book where each repository's source is kept
  */
-function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool"], stateDir: string, book: SourceBook): void {
+async function startHintsBesideTimers(pool: ReturnType<typeof createBoard>["pool"], stateDir: string, book: SourceBook): Promise<() => void> {
   const reads = pool.hintedReads?.();
-  if (reads !== undefined) void startChangeHints({ env: process.env, stateDir, reads, book, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+  if (reads === undefined) return () => undefined;
+  return startChangeHints({ env: process.env, stateDir, reads, book, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**

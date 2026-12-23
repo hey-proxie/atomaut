@@ -21,6 +21,11 @@ describe("HEY-287: GitHub changes on the Machine page", () => {
     expect(shown.querySelectorAll("button, input, select")).toHaveLength(0);
   });
 
+  it("calls the listener's source gh listen", async () => {
+    const shown = await sectionOn({ eventSources: [{ repository: "toolchain", source: "gh-listen", reason: "listening to 1 of 1 open pull request" }] });
+    expect(shown.textContent).toContain("toolchaingh listen: listening to 1 of 1 open pull request");
+  });
+
   it("says that no repositories are set up", async () => {
     expect((await sectionOn({ eventSources: [] })).textContent).toContain("No repositories are set up on this machine.");
   });

@@ -2329,9 +2329,9 @@ test("#1465: EVERY header line is verified -- a wrong SECOND declaration is name
     "CONTROL: two declarations that both hold exempt, as enumeration-completeness and queue-table rely on");
 });
 
-test("#1465: the one real header with a reason, row-claim-stale-rule.test.ts:1, derives no requirement and is not refused", () => {
+test("#1465: the one real header with a reason, row-claim-stale-rule.test.ts, derives no requirement and is not refused", () => {
   const file = join(TOOL_SRC, "packaging", "row-claim-stale-rule.test.ts");
-  assert.match(readFileSync(file, "utf8").split("\n")[0], /^\/\/ no-token: gh -- /, "the fixture's premise: its header carries a reason");
+  assert.match(readFileSync(file, "utf8").split("\nimport ")[0], /^\/\/ no-token: gh -- /m, "the fixture's premise: its header carries a reason");
   assert.deepEqual(deriveClosureRequirements(file), []);
 });
 

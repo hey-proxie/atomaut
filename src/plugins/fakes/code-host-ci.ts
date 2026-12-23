@@ -110,17 +110,17 @@ export function branchCiOf(state: FakeBranchCi, calls: string[]): Pick<CodeHost,
 
 /**
  * What the fake holds of a repository's newest workflow runs (contract 4.7), and what a test sets: the runs of a repository by `owner/name`, newest first. A repository the fake was given none for cannot be asked about, and is null. `asked` lists each read, with
- * the number of runs asked for, in order.
+ * the number of runs asked for and the event when one was named, in order.
  */
-export type FakeWorkflowRuns = { runs: Map<string, readonly WorkflowRunBrief[]>; asked: { repository: string; limit: number }[] };
+export type FakeWorkflowRuns = { runs: Map<string, readonly WorkflowRunBrief[]>; asked: { repository: string; limit: number; event?: string }[] };
 
-/** The read of a repository's newest workflow runs over what a test seeded in `state`, each read recorded in `calls`: at most `limit` of them, newest first. */
+/** The read of a repository's newest workflow runs over what a test seeded in `state`, each read recorded in `calls`: at most `limit` of them, newest first, only those of `event` when one is named. */
 export function workflowRunsOf(state: FakeWorkflowRuns, calls: string[]): Pick<CodeHost, "recentWorkflowRuns"> {
   return {
-    async recentWorkflowRuns(repository, limit) {
+    async recentWorkflowRuns(repository, limit, event) {
       calls.push(`recentWorkflowRuns ${repository}`);
-      state.asked.push({ repository, limit });
-      return state.runs.get(repository)?.slice(0, limit) ?? null;
+      state.asked.push({ repository, limit, ...(event === undefined ? {} : { event }) });
+      return state.runs.get(repository)?.filter((run) => event === undefined || run.event === event).slice(0, limit) ?? null;
     },
   };
 }
