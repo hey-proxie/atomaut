@@ -390,7 +390,7 @@ Ticket mode is two services, both on `127.0.0.1`:
   and worktrees. A ticket with no run is moved too, and no run of the ticket starts while it is moved. It is refused, and changes nothing, for a starting or running run (stop it first), a queued talk
   session, a run whose pull requests are being published, a run with an open pull request or merged plan steps (cancelling it would drop the run that answers for that work), a ticket that is already
   closed, a tracker that cannot comment and set a state, and a repository no connection's `repos` names. A move that filed the ticket and then failed here says which step failed; calling `move_ticket`
-  again finishes it and files nothing twice (the board keeps the record in `moved-tickets.json` in its state directory), except when the run started while the ticket was being filed: its answer then says
+  again finishes it and files nothing twice (the board keeps the record in `moved-tickets.json` in its state directory, and `needs_attention` lists the unfinished move), except when the run started while the ticket was being filed: its answer then says
   to stop the run, cancel the ticket and remove the run by hand. Only the person moves a ticket: the hook
   refuses the tool, and its route, to every run. The other way out is to point the clone's origin at the repository's current name: a transfer hold clears then, and `release_repo` is
   refused for it before.

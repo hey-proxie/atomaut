@@ -31,6 +31,13 @@ export function moveRecordOf(stateDir: string, key: string): Refiled | undefined
 }
 
 /**
+ * Every move under way in `stateDir`, with the ticket's key here.
+ *
+ * @param stateDir the board's state directory
+ */
+export const moveRecords = (stateDir: string): readonly (readonly [string, Refiled])[] => Object.entries(loadRecords(stateDir));
+
+/**
  * Write the move of `key` under way.
  *
  * @param stateDir the board's state directory
