@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `org-retro.ts` calls `gh`, `journalctl` and reads transcripts only inside `readAll`, which every test here replaces with a fixture seam, except the idle-claimed-hours reads, which run on the fake code host's rows and pull requests (A11-160, step 8); nothing imported reaches the real one
+// no-token: gh -- `org-retro.ts` calls `gh`, `journalctl` and reads transcripts only inside `readAll`, which every test here replaces with a fixture seam, except the idle-claimed-hours reads (in org-retro-idle-claims.test.ts), which run on the fake code host's rows and pull requests (A11-160, step 8); nothing imported reaches the real one
 /**
  * `packages/agent-org/src/org-retro.ts` and its wiring in `work-gate.ts`: the daily retrospective. Once per UTC date the gate hands `ceo` the last 24 hours' numbers, already computed, and `ceo` is ordered to find the class behind each number that worsened.
  *
@@ -12,33 +12,23 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildReport, ledgerEntries, ledgerStats, idleStats, journalLines, releaseStats, redPrStats, tokenStats, NUMBERS, READINGS_FILE, previousReading, parseReadings, readReadings, undeclaredDirections, verdictFor } from "../org-retro/journal-stats-and-verdicts.ts";
 import { renderReport, retrospectiveDue, retrospectiveOrder, retrospectiveKey, retrospectiveTick, CLASS_FIX_INSTRUCTION, PAUSED_NUMBER_INSTRUCTION, RETRO_DESTINATION, compareReadings, recordReading } from "../org-retro.ts";
-import { mergedStats, RETRO_CAUSE, UNKNOWN, utcDate, readIdleClaimedHours } from "../org-retro/retro-window-and-journal-patterns.ts";
+import { mergedStats, RETRO_CAUSE, UNKNOWN, utcDate } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../red-pr.ts";
 import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../hand-fix-ledger.ts";
-import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../cause-declaration.ts";
 import { HOLD_RED_JOBS } from "../work-gate/pr-orders/pr-gate-readings.ts";
-import { PROFILES } from "../worker-profile.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
-import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-health.ts";
-import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { trackedTopLevelDirs } from "../region-paths.ts";
+import { forgetActivation } from "../plugins/active.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { HAND_FIXES_ONE, HOUR_MS, NOW, SKIP_FIXTURE } from "./org-retro-fixture.ts";
 
 afterEach(() => forgetActivation());
 
-const HOUR_MS = 3_600_000;
-const NOW = Date.parse("2026-10-02T00:00:00Z");
 const SINCE = NOW - 24 * HOUR_MS;
 const WINDOW = { since: SINCE, until: NOW };
 const at = (iso: string) => Date.parse(iso);
 
-/** One merged change a human account authored, inside the ledger's 14-day window ending at NOW: the ledger's own reading of it is a count of 1. */
-const HUMAN_CHANGE = { key: "pr:2883", number: 2883, title: "a hand fix", at: "2026-09-30T12:00:00Z", author: "DanBeckDev", actors: ["DanBeckDev"], body: "" };
-const HAND_FIXES_ONE = readHandFixLedger({ read: () => [HUMAN_CHANGE], now: new Date(NOW) });
 const HAND_FIXES_REFUSED = readHandFixLedger({ read: () => { throw new Error("gh: HTTP 403"); }, now: new Date(NOW) });
 
 const row = (when: string, unit: string, message: string) => `${when} agents ${unit}[1]: ${message}`;
@@ -55,10 +45,6 @@ const JOURNAL = [
   tick("2026-10-01T10:06:00+00:00", ["SHELVED row #2937: blocked by #2936 -- declared on the row"]),
   tick("2026-10-01T10:08:00+00:00", [IDLE_OFFER(2824), "RELEASED #3 (worker-3, blocked): nothing kept", "RELEASED #4 (worker-4, gone): worktree KEPT at /y"]),
 ].join("\n");
-
-/** These subtests read a11ign's own ci.yml and ceo.md. The fixture's ci.yml has no `deliberateRefusals` job and its ceo.md has no "The daily retrospective" section, so the section and the bounds are absent there. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
-  : "the fixture's ci.yml has no deliberateRefusals job and its ceo.md has no \"The daily retrospective\" section: these subtests read a11ign's own text, which only the a11ign checkout carries";
 
 test("idle minutes: a tick that offered a Ready row nobody could take counts TWO minutes, once however many offers it held", () => {
   const idle = idleStats(journalLines(JOURNAL, WINDOW));
@@ -334,54 +320,18 @@ test("the prompt names the paused line after the class-fix instruction: a paused
   assert.match(PAUSED_NUMBER_INSTRUCTION, /^A number marked `paused` is not a class to file a row for/);
 });
 
-/**
- * A section of a markdown file: its heading line to the next `## ` heading, or null when absent. The extraction must not be satisfiable by a copy elsewhere: another section holding the phrase must not make this one pass.
- * @param markdown the whole text of a markdown file
- * @param heading the text after `## ` on the section's heading line
- */
-function section(markdown: string, heading: string): string | null {
-  const lines = markdown.split("\n");
-  const start = lines.findIndex((line) => line.startsWith(`## ${heading}`));
-  if (start < 0) return null;
-  const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
-  return lines.slice(start, end < 0 ? undefined : end).join("\n");
-}
-
-const CEO_ROLE = readFileSync(join(HOME_CHECKOUT, ".agent-org/roles/ceo.md"), "utf8");
-
-test("ceo.md names the duty IN ITS OWN SECTION, not merely somewhere in the file", { skip: SKIP_FIXTURE }, () => {
-  const own = section(CEO_ROLE, "The daily retrospective");
-  assert.notEqual(own, null, "the section exists -- the positive control for the extraction itself");
-  assert.ok(own!.includes(CLASS_FIX_INSTRUCTION), "the class-fix instruction, verbatim, in the section");
-  assert.match(own!, /#928/);
-  assert.match(own!, /nothing tripped/);
-  assert.match(own!, /org-retro\.(mjs|ts)/);
-  const elsewhere = CEO_ROLE.replace(own!, "");
-  assert.equal(section(elsewhere, "The daily retrospective"), null, "removing the section removes the heading it is found by");
-  assert.equal(section("## Other\nfind the CLASS and file a `ready` row for the class fix\n", "The daily retrospective"), null);
-});
-
-test("ceo.md states a bound for EVERY number the report trends, citing the 2026-10-02 baseline on #928", { skip: SKIP_FIXTURE }, () => {
-  const own = section(CEO_ROLE, "The daily retrospective");
-  assert.notEqual(own, null);
-  const missing = NUMBERS.filter((n) => !own!.includes(`\`${n.id}\``)).map((n) => n.id);
-  assert.deepEqual(missing, [], "a number added to NUMBERS without a bound in the role text goes red here");
-  assert.ok(NUMBERS.some((n) => n.id === "idleMinutes"), "POSITIVE CONTROL: the loop above ran over a real population, the idle-minutes number among it");
-  assert.match(own!, /2026-10-02 reading on #928/);
-  assert.match(own!, /org-retro-readings\.jsonl/);
-});
-
-test("`org-retrospective` is a declared JUDGMENT cause with a profile, and not a start", () => {
-  assert.ok(CAUSES.includes(RETRO_CAUSE));
-  assert.ok(JUDGMENT_CAUSES.includes(RETRO_CAUSE), "a drain must not withhold the org looking at itself");
-  assert.ok(!START_CAUSES.includes(RETRO_CAUSE));
-  assert.equal(PROFILES[RETRO_CAUSE]?.kind, "claude");
-});
-
 /** The hand-checked yesterday: `ceo`'s 2026-10-02 retrospective numbers, every one a literal. */
 const YESTERDAY = { date: "2026-10-01", numbers: { prsMerged: 46, medianOpenToMergeMinutes: 37, idleMinutes: 470, orgStalledWakes: 1, claimStalledWakes: 4, claimStallVoidings: 4,
   orgHealthOffers: 0, redPrs: 1, tokensPerMergedPr: 10_393_972, handFixes: 0 } };
 const readingsText = (...entries: object[]) => entries.map((e) => JSON.stringify(e)).join("\n") + "\n";
+
+function assertUnreadableVerdicts(why: string, readings: ReturnType<typeof parseReadings> | undefined, verdict: string) {
+  const text = renderReport(reportWith({ idleTicks: 5, merged: 3, readings }));
+  const verdicts = text.split("\nAgainst ")[1].split("\n").filter((line) => line.startsWith("- "));
+  assert.equal(verdicts.length, NUMBERS.length, why);
+  for (const verdictLine of verdicts) assert.match(verdictLine, new RegExp(`: (${verdict}|unknown) \\(now`), `${why}: ${verdictLine}`);
+  assert.doesNotMatch(text.split("\nAgainst ")[1], /: same|delta/, `${why}: never same, never a delta`);
+}
 
 /**
  * `idleTicks` ticks that each offered a Ready row nobody could take, so idle minutes are `2 * idleTicks` (the literal tick length), and `merged` PRs merged inside the window.
@@ -443,13 +393,7 @@ test("no previous line, or a readings file that cannot be read, prints `no basel
     ["no read made at all", undefined, "unknown"],
     ["only TODAY's own line (the offer repeating): today is not its own baseline", parseReadings(readingsText({ date: "2026-10-02", numbers: YESTERDAY.numbers })), "no baseline"],
   ] as const;
-  for (const [why, readings, verdict] of unreadable) {
-    const text = renderReport(reportWith({ idleTicks: 5, merged: 3, readings }));
-    const verdicts = text.split("\nAgainst ")[1].split("\n").filter((line) => line.startsWith("- "));
-    assert.equal(verdicts.length, NUMBERS.length, why);
-    for (const verdictLine of verdicts) assert.match(verdictLine, new RegExp(`: (${verdict}|unknown) \\(now`), `${why}: ${verdictLine}`);
-    assert.doesNotMatch(text.split("\nAgainst ")[1], /: same|delta/, `${why}: never same, never a delta`);
-  }
+  for (const [why, readings, verdict] of unreadable) assertUnreadableVerdicts(why, readings, verdict);
   const partial = previousReading(parseReadings(readingsText({ date: "2026-10-01", numbers: { prsMerged: null } })), "2026-10-02");
   assert.equal(compareReadings({ prsMerged: 3 }, partial)[0].verdict, "no baseline", "a previous number that was itself unknown is no baseline");
   assert.equal(compareReadings({ prsMerged: null }, previousReading(parseReadings(readingsText(YESTERDAY)), "2026-10-02"))[0].verdict, "unknown", "a number unknown now is unknown, not 0");
@@ -525,90 +469,3 @@ test("a manual run of the CLI reads the previous line and writes nothing", () =>
   assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");
 });
 
-/** A project with TWO trackers and one code repository, and the fake code host over it: six of the holders sit on the second tracker, so a read of the home tracker alone reads 60. */
-const TWO_TRACKERS = { tracker: [{ key: "a11ign", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }], code: [{ key: "a11ign", repo: "a11ign/a11ign" }] } as never;
-const claimedRow = (number: number, session: string, claimedAt: number) => ({ number, labels: [{ name: "claimed" }, { name: `session:${session}` }],
-  comments: Number.isNaN(claimedAt) ? [] : [{ body: "<!-- row-claim: claim record -->\nClaim record -- claimed by", createdAt: new Date(claimedAt).toISOString() }] });
-
-function idleReading({ holders, prs = [], declare = {}, ledger = "" }: { holders: { tracker: number; row: number; session: string; claimedAt: number }[];
-  prs?: { session: string }[]; declare?: Record<string, number>; ledger?: string; }) {
-  const stateDir = tmpDir("org-retro-idle-");
-  mkdirSync(join(stateDir, "worker-state"));
-  for (const [session, declaredAt] of Object.entries(declare)) {
-    writeFileSync(join(stateDir, "worker-state", `${session}.json`), JSON.stringify({ session, state: "waiting-ci", at: declaredAt, pr: { number: 1 } }));
-  }
-  writeFileSync(join(stateDir, "wake-ledger"), ledger);
-  codeHostOf({ holders, prs });
-  return readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS });
-}
-
-/**
- * The fake code host over the two trackers: each holder is an open row of its tracker carrying the claim label and its `session:` label, with the claim record among its comments (an undated claim has none);
- * the project's code repository (the first tracker's) holds the open pull requests, each labelled with its holder's session, and no merged one.
- * @param given the claimed rows and the open pull requests to fake
- * @param given.holders the claimed rows, each with its tracker index, row number, session and claim time
- * @param given.prs the open pull requests, each with its holder's session
- */
-function codeHostOf({ holders, prs }: { holders: { tracker: number; row: number; session: string; claimedAt: number }[]; prs: { session: string }[] }) {
-  const host = withRepositoryReads(createFakeCodeHost());
-  const repos = ["a11ign/a11ign", "a11ign/agent-org"];
-  repos.forEach((repo, tracker) => holdRepository(host.rowsWorld, repo, {
-    rows: holders.filter((h) => h.tracker === tracker).map((h) => fakeRow(host.rowsWorld, h.row, { labels: ["in-progress", `session:${h.session}`],
-      comments: claimedRow(h.row, h.session, h.claimedAt).comments.map((c, id) => ({ id: id + 1, ...c })) })),
-    pulls: tracker === 0 ? prs.map((p, i) => ({ number: i + 1, body: "", headRefName: `b${i}`, labels: [`session:${p.session}`], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [] })) : [],
-  }));
-  substituteCodeHost(host);
-  return host;
-}
-
-test("POSITIVE CONTROL: twelve keyed holders idle ten hours across two trackers read 120, and a holder with a fresh declaration reads 0", () => {
-  const idleFor10h = Array.from({ length: 12 }, (_, i) => ({ tracker: i % 2, row: 100 + i, session: `worker-${i}`, claimedAt: NOW - 10 * HOUR_MS }));
-  const all = idleReading({ holders: idleFor10h });
-  assert.equal(all?.hours, 120, "12 holders x 10 h, each tracker's rows counted");
-  assert.equal(all?.idleClaims, 12);
-  assert.equal(idleReading({ holders: idleFor10h.filter((h) => h.tracker === 0) })?.hours, 60, "the home tracker alone would read half: the second tracker is part of the number");
-  const declared = idleReading({ holders: [idleFor10h[0]], declare: { "worker-0": NOW - 9 * HOUR_MS } });
-  assert.equal(declared?.hours, 0, "a declaration made after the claim excuses the holder");
-  assert.equal(declared?.claims, 1, "and the row is still counted as a claimed row");
-  const withPr = idleReading({ holders: [idleFor10h[0]], prs: [{ session: "worker-0" }] });
-  assert.equal(withPr?.hours, 0, "an open pull request of the holder (by session label) is not idle either");
-});
-
-test("a declaration older than the claim, or than the holder's last turn start, is stale: idle from the later of them", () => {
-  const holder = { tracker: 0, row: 7, session: "worker-7", claimedAt: NOW - 10 * HOUR_MS };
-  assert.equal(idleReading({ holders: [holder], declare: { "worker-7": NOW - 12 * HOUR_MS } })?.hours, 10, "declared before the claim");
-  const turnStart = NOW - 4 * HOUR_MS;
-  const ledger = `${turnStart}\tworker-7/ready-row-unclaimed/7\n`;
-  assert.equal(idleReading({ holders: [holder], declare: { "worker-7": NOW - 6 * HOUR_MS }, ledger })?.hours, 4, "declared, then a new turn began: the floor runs from that turn's start");
-});
-
-test("a claim older than the window counts only the window, and an undated claim is named and not counted", () => {
-  assert.equal(idleReading({ holders: [{ tracker: 0, row: 8, session: "worker-8", claimedAt: NOW - 30 * HOUR_MS }] })?.hours, 24);
-  const undated = idleReading({ holders: [{ tracker: 0, row: 9, session: "worker-9", claimedAt: Number.NaN }] });
-  assert.deepEqual(undated?.undated, ["a11ign/a11ign#9"]);
-  assert.equal(undated?.hours, 0);
-});
-
-test("a refused list is unknown, never 0, and the number is in the report and the readings line", () => {
-  const stateDir = tmpDir("org-retro-idle-");
-  substituteCodeHost(createFakeCodeHost());
-  assert.equal(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "no tracker list: the code host holds neither tracker");
-  const noPullRequests = codeHostOf({ holders: [], prs: [] });
-  assert.notEqual(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "CONTROL: held, empty trackers and no pull requests read as 0");
-  noPullRequests.rowsWorld.failures.set("openPullsNamingRowsOf", new Error("HTTP 502"));
-  assert.equal(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "no open pull-request list");
-  noPullRequests.rowsWorld.failures.clear();
-  noPullRequests.rowsWorld.failures.set("readRowsSince", new Error("HTTP 502"));
-  assert.equal(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "no merged-pull-request list");
-  const reading = { hours: 120, claims: 12, idleClaims: 12, undated: [] };
-  const base = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: HAND_FIXES_ONE, readings: parseReadings("") };
-  const report = buildReport({ ...base, idleClaimedHours: reading }, NOW);
-  assert.equal(report.numbers.idleClaimedHours, 120);
-  assert.match(renderReport(report), /^- Worker-hours idle on a claimed row with no declaration: 120 \(12 of 12 claimed rows across every declared tracker; a floor/m, "printed in the report");
-  assert.match(renderReport(report), /^- Worker-hours idle on a claimed row with no declaration: (better|worse|same|no baseline|unknown) \(now 120/m, "and trended");
-  assert.equal(buildReport(base, NOW).numbers.idleClaimedHours, null, "a read nobody made is null, not 0");
-  assert.match(renderReport(buildReport({ ...base, idleClaimedHours: null }, NOW)), /^- Worker-hours idle on a claimed row with no declaration: unknown \(/m);
-  const dir = tmpDir("org-retro-");
-  assert.equal(recordReading({ stateDir: dir, date: report.date, numbers: report.numbers }), "recorded");
-  assert.equal(JSON.parse(readFileSync(join(dir, READINGS_FILE), "utf8").trim()).numbers.idleClaimedHours, 120, "the readings file carries it");
-});
