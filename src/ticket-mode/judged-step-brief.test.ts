@@ -14,14 +14,19 @@ import { ticketDir } from "./ticket-paths.ts";
 
 const PIN = "https://github.com/a11ign/control/pull/224";
 const PARTS = ["https://github.com/a11ign/screenreader-worker/pull/203", "https://github.com/a11ign/nvda-speech-stream/pull/15"];
-/** The line both pull requests of A11-903 carry. */
-const BODY = "Refs A11-903\n\nPartial: step 3 of 4 is the last step finished (a11ign/control#224, merged: the build pin). This pull request is not step 3\n";
+/** The opening of the `Partial:` line both pull requests of A11-903 carry, and how each one's ends. */
+const LAST_FINISHED = "Partial: step 3 of 4 is the last step finished (a11ign/control#224, merged: the build pin). This pull request is not step 3: it is part of step 4, whose box comparison and report still run. The other pull request of this run is";
+const BODIES = [
+  `Refs A11-903\n${LAST_FINISHED} the comparison script in a11ign/nvda-speech-stream#15.\n`,
+  `Refs A11-903\n${LAST_FINISHED} the worker fix in a11ign/screenreader-worker#203, which must merge and release first.\n`,
+];
 const PLAN = [1, 2, 3, 4].map((step) => `### Step ${step} of 4: title ${step}\n\nThe work of step ${step}.\n`).join("\n");
 
 test("HEY-323: each of A11-903's two bodies is judged as a part of step 4, with step 3 told as merged", async () => {
   const [worker, speech] = PARTS;
-  await assertJudgedAsPartOfStep4(worker);
-  await assertJudgedAsPartOfStep4(speech);
+  const [workerBody, speechBody] = BODIES;
+  await assertJudgedAsPartOfStep4(worker, workerBody);
+  await assertJudgedAsPartOfStep4(speech, speechBody);
 });
 
 test("HEY-323: an ordinary step's pull request is still held to its own step", async () => {
@@ -35,8 +40,8 @@ test("HEY-323: an ordinary step's pull request is still held to its own step", a
   assert.ok(!words.includes("- step 3 of 4:"), "step 3 is not listed as merged");
 });
 
-async function assertJudgedAsPartOfStep4(url: string): Promise<void> {
-  const brief = await briefOf(holding(url, [1, 2, 3]), url, bodied(BODY));
+async function assertJudgedAsPartOfStep4(url: string, body: string): Promise<void> {
+  const brief = await briefOf(holding(url, [1, 2, 3]), url, bodied(body));
   assert.equal(brief.step?.step, 4);
   assert.equal(brief.step?.part, true);
   assert.match(brief.step?.section ?? "", /The work of step 4\./);
