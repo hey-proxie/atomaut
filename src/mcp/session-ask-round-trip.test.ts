@@ -1,3 +1,4 @@
+/** no-token: declaredGhAccount -- the board is a fake in memory, so no `gh` account is read */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../lib/tmp-fixture.ts";
