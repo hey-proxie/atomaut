@@ -2,8 +2,8 @@
 // no-token: none -- a pure rule over timelines written here
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { personHoldOf, personHoldWords } from "./person-hold.ts";
-import { AT_2328, BOARD, BOARD_QUEUED, BOARD_READIED, DEQUEUED, DRAFTED, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, QUEUED, push, review } from "./person-hold.fixtures.ts";
+import { personHoldLine, personHoldOf, personHoldWords } from "./person-hold.ts";
+import { AT_2328, BOARD, BOARD_QUEUED, BOARD_READIED, DEQUEUED, DRAFTED, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, QUEUED, push, review, HOLD_CASES } from "./person-hold.fixtures.ts";
 import type { HoldEvent } from "./plugins/contracts/code-host-rows.ts";
 
 const holdOf = (events: readonly HoldEvent[], head = HEAD) => personHoldOf({ events, head, own: BOARD });
@@ -43,4 +43,16 @@ test("HEY-305: the queue's own removals and the board's own draft or dequeue are
 test("HEY-305: an actor GitHub does not name is a person: an unknown must not merge", () => {
   assert.deepEqual(holdOf([{ ...DRAFTED, actor: null }]), { by: null, how: "draft", at: DRAFTED.createdAt });
   assert.equal(holdOf([DRAFTED, { ...BOARD_READIED, actor: null }]), null, "and their ready is a person's");
+});
+
+test("HEY-305: the table of cases the arm job's mirror is run against too", () => {
+  for (const { name, events, head, by } of HOLD_CASES) {
+    const hold = holdOf(events, head ?? HEAD);
+    assert.equal(hold === null ? null : hold.by ?? "a person the code host does not name", by, name);
+  }
+});
+
+test("HEY-305: the card's line says who, what, when and what ends it", () => {
+  assert.equal(personHoldLine(holdOf([DRAFTED])!), "Held by DanBeckDev (made a draft at 23:27 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
+  assert.equal(personHoldLine(holdOf([DEQUEUED])!), "Held by DanBeckDev (taken out of the merge queue at 23:28 UTC): the board leaves it until a person marks it ready or a new commit is reviewed");
 });

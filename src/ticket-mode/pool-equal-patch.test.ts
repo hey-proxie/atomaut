@@ -7,6 +7,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import { isPullReadyToMerge } from "./board-view/pull-readiness.ts";
 import { poolFixture } from "./pool-fixture.ts";
+import { writeHolds } from "./merge-holds/store.ts";
 import type { Outcome } from "./queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "./reviewer-port.ts";
 
@@ -147,4 +148,12 @@ test("A11-482: an arm bot that refuses the ask is asked again once the wait is o
   run.clock.ms += 16 * MINUTE;
   await captured(() => run.pool.reviewNewHeads());
   assert.deepEqual(run.host.stackMerges.requests, [{ repo: REPO, number: 1 }]);
+});
+
+test("HEY-305: a carried approval asks the arm bot nothing while a person holds the pull request", async () => {
+  const run = await rebasedRun();
+  writeHolds(run.fixture.settings.stateDir, { [run.url]: { key: "NBF-1", since: 1, person: { by: "DanBeckDev", how: "draft", at: "2026-12-22T23:27:56Z" } } });
+  const said = await captured(() => run.pool.reviewNewHeads());
+  assert.equal(run.armAsks(), 0);
+  assert.match(said, /the arm bot is not asked to arm it: held by DanBeckDev/);
 });

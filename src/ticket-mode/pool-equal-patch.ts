@@ -7,6 +7,7 @@
 // (`reviewerMemory.carried`, on disk), the head is treated as reviewed (no reviewer starts, no verdict is called unposted), and the arm bot is asked once to arm the pull request (`requestStackMerge`, `auto-arm.yml`'s `arm-approved`, which
 // re-reads the pull request and trusts nothing the ask says). The board never merges. Only an approval is carried, never a block: a block at an equal patch keeps the re-review and stand-off paths (A11-156, A11-290).
 import { log, messageOf } from "./pool-state.ts";
+import { askRefusal } from "./merge-holds/person.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, reviewPostedAt } from "./reviewer-port.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "./stack-merge.ts";
@@ -74,7 +75,7 @@ async function armCarriedHead(ctx: PoolContext, url: string, head: string, carri
   const { refusedAt } = askedOf(ctx);
   const refused = refusedAt.get(key);
   const askedOrRefusedRecently = carried.asked !== undefined || (refused !== undefined && ctx.now() - refused < STACK_MERGE_ASK_AGAIN_MS);
-  if (askedOrRefusedRecently) return false;
+  if (askedOrRefusedRecently || isNotToBeAsked(ctx, url, key)) return false;
   const carry = `${url}: approved at equal patch: the approval at ${carried.from.slice(0, 8)} stands for ${head.slice(0, 8)}, so no reviewer was started`;
   try {
     const request = stackMergeRequestOf(url);
@@ -90,6 +91,15 @@ async function armCarriedHead(ctx: PoolContext, url: string, head: string, carri
   ctx.reviewerMemory.carried.set(key, { ...carried, asked: ctx.now() });
   ctx.stackMergeAsked.set(url, { head, at: ctx.now() });
   log(`${carry} and the arm bot was asked to arm it`);
+  return true;
+}
+
+/** Whether a person holds the pull request at `url`, by `ctx`'s record, which is then said and waited on for `key` as a refused ask is. */
+function isNotToBeAsked(ctx: PoolContext, url: string, key: string): boolean {
+  const held = askRefusal(ctx.settings.stateDir, url);
+  if (held === null) return false;
+  askedOf(ctx).refusedAt.set(key, ctx.now());
+  log(`${url}: the arm bot is not asked to arm it: ${held}`);
   return true;
 }
 

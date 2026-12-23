@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { PullFeedback, QueueRemoval } from "../plugins/contracts/code-host.ts";
 import type { QueueHead } from "./board-view/queue-head.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
 import { answerQueue } from "./pool-merge-queue.ts";
 import type { PoolContext } from "./pool-context.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
@@ -34,7 +35,7 @@ async function answeredFrom(known: QueueHead, removals: QueueRemoval[]) {
 function contextOf(): PoolContext {
   const host = createFakeCodeHost();
   host.seedPull("a11ign/agent-org", 7, { head: HEAD });
-  return { codeHost: host, now: () => Date.parse("2026-11-15T11:00:00Z"), flakes: { record: () => undefined } } as unknown as PoolContext;
+  return { codeHost: host, settings: { stateDir: tmpDir("named-again-") }, now: () => Date.parse("2026-11-15T11:00:00Z"), flakes: { record: () => undefined } } as unknown as PoolContext;
 }
 
 test("A11-437: a re-armed pull request a person then removes from the queue says so on the card, and keeps its re-arms", async () => {

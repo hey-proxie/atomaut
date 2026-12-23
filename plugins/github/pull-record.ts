@@ -1,4 +1,4 @@
-// module: one pull request read in full (code host contract 4.4, A11-477; its labels since 4.6, A11-506) -- what `atomaut mcp`'s `pr` answers a person with
+// module: one pull request read in full (code host contract 4.4, A11-477; its labels since 4.6, A11-506, its hold events since 4.15, HEY-305) -- what `atomaut mcp`'s `pr` answers a person with
 //
 // FROM THE SNAPSHOT, LIKE EVERY OTHER READER (`pull-snapshot.ts`). An open pull request costs no call of its own: it is in its repository's open list, which already holds its body, reviews, inline comments, checks and merge state. A pull
 // request that is not open costs the one read by number the snapshot already makes for it. Pages of changed files past the first are read as `readPullFeedback` reads them. The overlap with the other open pull requests comes from the
@@ -66,11 +66,11 @@ async function recordFromSnapshot(read: PullRead): Promise<PullRecord | null> {
   const files = await changedFiles(pull, node.files, snapshots);
   const open = await snapshots.snapshot(repository);
   return { ...fieldsOf(read, node), files: files.paths, filesComplete: files.complete,
-    overlapping: open === null ? [] : overlappingOf(open, pull.number, files.paths), overlapComplete: open?.complete === true, ...labelsOf(node) };
+    overlapping: open === null ? [] : overlappingOf(open, pull.number, files.paths), overlapComplete: open?.complete === true, ...labelsOf(node), ...holdEventsOf(node) };
 }
 
 /** The fields of the record of the pull request `read` names that `node` gives field by field: all but its files, its overlap and its labels. PURE apart from asking the policy. */
-function fieldsOf(read: PullRead, node: PullNode): Omit<PullRecord, "files" | "filesComplete" | "overlapping" | "overlapComplete" | "labels"> {
+function fieldsOf(read: PullRead, node: PullNode): Omit<PullRecord, "files" | "filesComplete" | "overlapping" | "overlapComplete" | "labels" | "holdEvents"> {
   const { url, pull, policy } = read;
   return {
     url, repository: `${pull.owner}/${pull.repo}`, number: pull.number, title: text(node.title), body: text(node.body), author: loginOf(node.author),
@@ -145,6 +145,11 @@ function inlineCommentsOf(node: PullNode): PullRecordComment[] {
 function labelsOf(node: PullNode): Readonly<{ labels?: string[] }> {
   if ((node.labels as { pageInfo?: { hasNextPage?: unknown } } | null | undefined)?.pageInfo?.hasNextPage === true) return {};
   return { labels: nodesOf(node.labels).map((label) => text(label.name)).filter((name) => name !== "") };
+}
+
+/** The events of `node` a person's hold is read from (contract 4.15), as the host gave them, or none at all when it gave no list: an absent list is not "nobody holds it". PURE. */
+function holdEventsOf(node: PullNode): Pick<PullRecord, "holdEvents"> {
+  return Array.isArray((node.holdEvents as { nodes?: unknown } | null | undefined)?.nodes) ? { holdEvents: nodesOf(node.holdEvents) as unknown as PullRecord["holdEvents"] } : {};
 }
 
 /** The reviews of the node, oldest first. PURE. */

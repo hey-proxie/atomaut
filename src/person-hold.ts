@@ -28,9 +28,16 @@ export function personHoldOf({ events, head, own }: { events: readonly HoldEvent
   return { by: start.actor?.login ?? null, how: holdingWay(start)!, at: start.createdAt ?? "" };
 }
 
+const HOW_WORDS: Readonly<Record<PersonHold["how"], string>> = { draft: "made a draft", dequeue: "taken out of the merge queue" };
+
+/** PURE. The line a run's card shows while a person holds its pull request: who (`by`), what they did (`how`) and when (`at`, the time of day in UTC), and what ends it. */
+export function personHoldLine({ by, how, at }: PersonHold): string {
+  return `Held by ${by ?? "a person GitHub does not name"} (${HOW_WORDS[how]} at ${at.slice(11, 16)} UTC): the board leaves it until a person marks it ready or a new commit is reviewed`;
+}
+
 /** PURE. The `hold` in words, for a log line or a refusal: who, how and since when. */
 export function personHoldWords(hold: PersonHold): string {
-  return `held by ${hold.by ?? "a person the code host does not name"} (${hold.how === "draft" ? "made a draft" : "taken out of the merge queue"} at ${hold.at})`;
+  return `held by ${hold.by ?? "a person the code host does not name"} (${HOW_WORDS[hold.how]} at ${hold.at})`;
 }
 
 /** Whether one of `own`, the board's own accounts, made `event`. An actor the code host does not name is a person: an unknown must not merge. */
