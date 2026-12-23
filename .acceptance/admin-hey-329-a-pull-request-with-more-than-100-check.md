@@ -2,7 +2,8 @@ The board reads every page of a head's check list, says so when it still cannot,
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-long-rollup.test.ts plugins/github/pull-snapshot.test.ts plugins/github/default-branch-checks.test.ts src/ticket-mode/pool-approval-coverage.test.ts src/ticket-mode/unreviewed-greens/sweep.test.ts src/ticket-mode/check-verdict.test.ts src/ticket-mode/pull-route.test.ts src/ticket-mode/pull-review-route.test.ts src/mcp/pull-tools.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-long-rollup.test.ts plugins/github/pull-snapshot.test.ts plugins/github/default-branch-checks.test.ts src/ticket-mode/unreviewed-greens/sweep.test.ts src/ticket-mode/check-verdict.test.ts src/ticket-mode/pull-route.test.ts src/ticket-mode/pull-review-route.test.ts src/mcp/pull-tools.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/pool-approval-coverage.test.ts
 npm run typecheck
 ```
 
