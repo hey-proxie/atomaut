@@ -19,7 +19,7 @@ import {
 } from "../prune-tmp.ts";
 import { REMOVAL_LOG_ENV } from "../worktree-removal.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTmp, rootWithDeadScratchpad, scratchpad } from "./prune-tmp/prune-tmp-fixture.ts";
+import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTmp, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
