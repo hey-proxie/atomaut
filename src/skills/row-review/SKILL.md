@@ -16,6 +16,18 @@ Adapted from the `code-review` skill in mattpocock/skills (MIT; see LICENSE). Th
 
 Review the three axes separately and report them separately. One axis passing never excuses another failing.
 
+## First: declared gaps
+
+Do this before the three axes, and before you read the diff. A pull request that says what it does not do, and gives a good reason, is the easiest one to approve by mistake.
+
+1. **Search the body.** Run `grep -n -i -E "not |n't|except|only|without|left |unread|no longer"` on the pull request body, and read each hit with the list or table under it, in every section, "Decisions made without a person" included.
+2. **Compare.** For each limit, exception or "does not" found, quote the body's words beside each line of the row's Done-when and Acceptance that speaks of the same behaviour, word for word. A line that says "every", "all" or "any" is contradicted by a single exception.
+3. **Show it.** `## Spec` opens with one line per limit, `the body's words | the row's line, quoted | contradicts / does not`, or "Declared gaps: none" when the search found no limit.
+
+One that contradicts a line is a finding and the verdict is `not convinced`, however well it is explained. Only the row's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot. That the diff does what the body says is not an answer, and neither are passing tests. The item that line belongs to is `partial` in the item table.
+
+Not findings under this step: a limit that contradicts no line of the row; what a `Partial:` line leaves for a later step; and an After-merge line, which is one that starts "After merge" or stands under such a heading, and so is one no branch can meet before merge, because it needs a published release, a person's own machine, or something else the author cannot reach. An After-merge line is not missing or deferred in the item table: check that the pull request says how and by whom it will be run.
+
 ## Axis 1: Spec. The row is the contract.
 
 1. **Item table.** Make one line per Done-when item, one per Change item and one per Acceptance criterion written in words (an Acceptance command is run, as above): `quoted item | where in the diff | met / partial / missing / deferred`. Quote the line itself, word for word, not a paraphrase. Every item gets a line.
@@ -25,8 +37,7 @@ Review the three axes separately and report them separately. One axis passing ne
 2. **Region check.** List every path in the changed-file set (see Inputs) that is not in the row's Region, and no other: a path that is not in the set is not this pull request's, whatever a two-dot or working-tree comparison shows. `.changeset/` and `.acceptance/` are exempt by repo rule: leave them out of the list and never raise them as a finding.
    - Each one needs a reason in the PR body (`Outside-Region: <path> — <reason>`). A path with no reason is a defect.
    - So is any out-of-Region change that is security-relevant: permissions, token or STS policy, a workflow `permissions:` block, or secrets handling.
-3. **Declared gaps.** Do this first, before the item table, and show it: `## Spec` opens with one line per limit, `the body's words | the row's line, quoted | contradicts / does not`, or "Declared gaps: none" when the body states none. An item whose line a declared gap contradicts is `partial` in the item table. Read the pull request body for every limit, exception, "does not", "not covered" or "left as it is", in any section, "Decisions made without a person" included. Compare each, word for word, with each line of the row's Done-when and Acceptance. One that contradicts a line is a finding and the verdict is `not convinced`, however well it is explained. Quote both the body's words and the row's line. Only the row's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot. A limit that contradicts no line of the row is not a finding under this item, and nor is what a `Partial:` line leaves for a later step, or an After-merge line. An After-merge line is one that starts "After merge" or stands under such a heading, and so is one no branch can meet before merge, because it needs a published release, a person's own machine, or something else the author cannot reach. It is not missing or deferred in the item table: check that the pull request says how and by whom it will be run.
-4. **Scope creep.** Behaviour the row did not ask for is a nit, unless it adds risk; then it is a defect. A row that says "decision rows stay where they are" is broken by a change that moves them, whatever else it does well.
+3. **Scope creep.** Behaviour the row did not ask for is a nit, unless it adds risk; then it is a defect. A row that says "decision rows stay where they are" is broken by a change that moves them, whatever else it does well.
 
 ## Axis 2: Tests and correctness
 

@@ -183,7 +183,7 @@ function newestDecisions(decisions: string): string {
   return dropped === 0 ? kept : `[left out: ${dropped} older section${dropped === 1 ? "" : "s"} of decisions, which ${dropped === 1 ? "is" : "are"} on the ticket]\n\n${kept}`;
 }
 
-/** The plan's decisions as the plan words them, cut at the Done-when's limit, with the order of authority and the escalation list they cannot override. Nothing when the plan records none. */
+/** The plan's decisions as the plan words them, cut at a plan section's limit, with the order of authority and the escalation list they cannot override. Nothing when the plan records none. */
 export const planDecisionWords = (planDecisions: string | undefined, escalation: string | undefined): string =>
   (planDecisions === undefined ? "" : [`The plan's decisions, as the board read them:\n\n${cut(planDecisions, PLAN_LIMIT)}`, PLAN_DECISION_RULE, ...(escalation === undefined ? [] : [escalation]), PLAN_DEVIATION_RULE].join("\n\n"));
 

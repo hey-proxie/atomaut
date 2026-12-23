@@ -21,6 +21,7 @@ test("HEY-302: the rule compares each stated limit with the ticket's lines, and 
   assert.match(DECLARED_GAP_RULE, /Only the ticket's own Decisions can allow it: a plan's decision, the body's explanation or a reply cannot\./);
   assert.match(DECLARED_GAP_RULE, /A limit that contradicts no line of the ticket is not a finding/);
   assert.match(DECLARED_GAP_RULE, /quote each acceptance line itself, not a paraphrase/);
+  assert.match(DECLARED_GAP_RULE, /A line that says "every", "all" or "any" is contradicted by a single exception\./);
   assert.match(DECLARED_GAP_RULE, /Show the comparison in your review, one line per limit/);
   assert.match(DECLARED_GAP_RULE, /So is a line of either section that no branch can meet before merge/);
   assert.match(PLAN_DECISION_RULE, /Nor does a plan decision bind where it contradicts a line of the ticket's Done-when or Acceptance, unless the ticket's Decisions allow it/);
