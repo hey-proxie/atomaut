@@ -16,7 +16,13 @@ const PATH = /(?:[\w@.-]+\/)+[\w@.-]*\w\.[A-Za-z][A-Za-z0-9]{0,5}(?![\w/])/g;
  * The paths `text` names, without their line numbers and a leading `./`. PURE.
  * @param text any words
  */
-export const pathsIn = (text: string): string[] => (text.replace(ADDRESS, " ").match(PATH) ?? []).map((path) => path.replace(/^(?:\.\/)+/, ""));
+export const pathsIn = (text: string): string[] => (text.replace(ADDRESS, " ").match(PATH) ?? []).filter(isFolderPath).map((path) => path.replace(/^(?:\.\/)+/, ""));
+
+/** A folder that reads as a file or ends in a full stop, so the words are a list (`Node.js/Next.js`, `i.e./e.g.`) and no path. */
+const LISTED = /^.*[\w-](?:\.(?:js|ts)|\.)$/;
+
+/** Whether no folder of `path` reads as a listed word. PURE. */
+const isFolderPath = (path: string): boolean => !path.split("/").slice(0, -1).some((folder) => LISTED.test(folder));
 
 const endsAtFolder = (longer: string, shorter: string): boolean => longer === shorter || longer.endsWith(`/${shorter}`);
 

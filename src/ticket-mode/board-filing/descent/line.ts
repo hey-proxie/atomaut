@@ -55,4 +55,9 @@ async function climbed(reads: LineReads, line: string[]): Promise<boolean> {
  * @param description the finding's ticket text
  * @param line the line, nearest first
  */
-export const withLine = (description: string, line: readonly string[]): string => description.replace(foundByLine(line[0]), (found) => `${found}\n\nLine of descent: ${line.join(", ")}`);
+export function withLine(description: string, line: readonly string[]): string {
+  const found = [...description.matchAll(FOUND_BY)].at(-1);
+  if (found === undefined) return description;
+  const end = found.index + found[0].length;
+  return `${description.slice(0, end)}\n\nLine of descent: ${line.join(", ")}${description.slice(end)}`;
+}

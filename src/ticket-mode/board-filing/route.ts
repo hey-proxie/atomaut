@@ -149,7 +149,7 @@ function entryOf(entries: readonly HeldEntry[], id: string): HeldEntry {
  * @param body the request's JSON: `id`, or `ids`
  */
 function release(board: FilingsBoard, body: Body): Answer {
-  const { marks, held } = readAll(board.stateDir);
+  const { marks, held } = releasableIn(board.stateDir);
   const named = namedGroups(held, body);
   if ("refusal" in named) return named.refusal;
   const moved = named.groups.find(({ group }) => group.why === "moved");
@@ -159,6 +159,16 @@ function release(board: FilingsBoard, body: Body): Answer {
   saveMarks(board.stateDir, named.groups.reduce((next, each) => withMerged(withReleased(next, each.id, at), othersOf(each), each.id), marks));
   const limitOf = limitHoldOf(board, upkeep);
   return answerFor(named.groups.map((each) => ({ sentence: releasedWords(each, limitOf(each.id)), group: { ...each.group, id: each.id, state: "released", at } })));
+}
+
+/**
+ * What a release can name in `stateDir`, and the person's marks: the filings that wait, and those the board dropped that are not released yet (HEY-324).
+ * @param stateDir the board's state directory
+ */
+function releasableIn(stateDir: string): Readonly<{ marks: FilingMarks; held: readonly HeldEntry[] }> {
+  const { marks, held, dropped } = readAll(stateDir);
+  const unreleased = Object.entries(dropped).filter(([id]) => !(id in marks.released));
+  return { marks, held: [...held, ...unreleased.map(([id, { title, runKey }]): HeldEntry => ({ id, title, runKey, why: "cap", escalation: null, since: null }))] };
 }
 
 /**

@@ -2,7 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { filingsRoute, type FilingsView } from "../route.ts";
-import { loadMarks, saveMarks, withReleased } from "../marks.ts";
 import { chainBoard, NO_MORE_DECISION, LAST_TWO } from "./chain.test.support.ts";
 import { decliningSentence } from "./declined.ts";
 
@@ -24,13 +23,6 @@ test("HEY-324: HEY-309's Decisions, word for word, drop both of its finds with t
   assert.deepEqual(dismissed(made).map(({ reason }) => reason), LAST_TWO.map(() => `HEY-257's Decisions want no more of this kind: "${SENTENCE}"`));
 });
 
-test("HEY-324: a released finding is filed all the same", async () => {
-  const made = decided(NO_MORE_DECISION);
-  await made.run("HEY-257", [LAST_TWO[0]]);
-  saveMarks(made.stateDir, withReleased(loadMarks(made.stateDir), dismissed(made)[0].id, made.now()));
-  assert.equal((await made.run("HEY-999", [])).length, 1);
-});
-
 test("HEY-324: a sentence that names no kind declines every finding, one with no name declines what holds half its words, and no sentence declines nothing", () => {
   const of = (sentence: string) => decliningSentence(`## Decisions\n\n* **Decision:** ${sentence}`, OTHER);
   assert.equal(of("No further tickets."), "* **Decision:** No further tickets.");
@@ -40,4 +32,22 @@ test("HEY-324: a sentence that names no kind declines every finding, one with no
   assert.equal(of("No follow-up ticket about `src/other.ts`."), null);
   assert.equal(of("File the ticket."), null);
   assert.equal(decliningSentence("No further tickets.", OTHER), null, "outside Decisions");
+});
+
+test("HEY-324: a sentence that describes behaviour, or one item of the work, declines nothing", () => {
+  for (const sentence of ["Fix it in this pull request, no follow-up ticket.", "The sweep files no other ticket while one is open.", "There are no new findings in the report when the run is clean.", "No new tickets are filed while one is open."]) {
+    assert.equal(decliningSentence(`## Decisions\n\n* **Decision:** ${sentence}`, OTHER), null, sentence);
+  }
+  assert.equal(decliningSentence("## Behaviour\n\nNo further ticket is wanted.", OTHER), null, "a Behaviour section");
+  assert.notEqual(decliningSentence("## Decisions\n\nWe want no further ticket for a full disk.", OTHER), null);
+});
+
+test("HEY-324: a declined finding is released through the route and filed, even once its run has left the board", async () => {
+  const made = decided(NO_MORE_DECISION);
+  await made.run("HEY-257", [LAST_TWO[0]]);
+  made.entries.splice(0);
+  const board = { stateDir: made.stateDir, now: made.now };
+  const [status] = filingsRoute(board, { method: "POST", path: "/api/filings/release", body: { id: dismissed(made)[0].id } })!;
+  assert.equal(status, 200);
+  assert.equal((await made.run("HEY-999", [])).length, 1);
 });

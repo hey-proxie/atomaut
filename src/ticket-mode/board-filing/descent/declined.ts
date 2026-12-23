@@ -1,14 +1,22 @@
 // @ts-check
 /**
- * A ticket's decision that no more of a kind is wanted (HEY-324), read by fixed rules and not by a model. A sentence of its Decisions that says `no further` (or `more`, `new`, `other`, `follow-up`) `ticket` or `finding` declines a kind,
- * which is what follows `for`, `about`, `on` or `of`. A kind that holds a name (in backticks, a path, or a word with an inner capital or underscore) is told by the name; one that holds none by half of its words; and a sentence that
+ * A ticket's decision that no more of a kind is wanted (HEY-324), read by fixed rules and not by a model. A sentence of its `Decisions` sections declines a kind when it says that no `further` (or `more`, `new`, `other`, `follow-up`)
+ * `ticket` or `finding` is wanted or needed, or opens with `No further ticket` followed by nothing or by the kind. A `Behaviour` section describes the product and declines nothing. The kind is what follows `for`, `about`, `on` or `of`. A kind that holds a name (in backticks, a path, or a word with an inner capital or underscore) is told by the name; one that holds none by half of its words; and a sentence that
  * names no kind, or only "this kind", declines every finding of the ticket. A declined finding is listed as dropped, and a release files it. PURE.
  */
-import { decisionsOf } from "../../ticket-decisions.ts";
+import { linesOf, sectionEnd } from "../../ticket-decisions.ts";
 import { tokensOf } from "../held.ts";
 import { pathsIn, type Text } from "./subject.ts";
 
-const DECLINES = /\bno\s+(?:further|more|new|other|follow-?up)\s+(?:tickets?|findings?)\b/i;
+const NONE_OF = String.raw`\bno\s+(?:further|more|new|other|follow-?up)\s+(?:tickets?|findings?)\b`;
+/** The ways a sentence declines: none is wanted or needed, the writer wants none, or the sentence opens with it and goes on to name the kind, or ends there. */
+const DECLINING: readonly RegExp[] = [
+  new RegExp(`${NONE_OF}.*?\\b(?:is|are|will be)\\s+(?:wanted|needed)\\b`, "i"),
+  new RegExp(String.raw`\bwants?\s+${NONE_OF}`, "i"),
+  new RegExp(String.raw`^(?:[*+-]\s+)?(?:\*\*Decision:\*\*\s*)?${NONE_OF}(?=\s+(?:for|about|on|of)\b|\s*[.!]?$)`, "i"),
+];
+const DECLINES = new RegExp(NONE_OF, "i");
+const DECISIONS_HEADING = /^(#{2,4})\s+decisions\b/i;
 const KIND_FOLLOWS = /\b(?:for|about|on|of)\s+(.+)$/i;
 /** Where the words of a kind end: at the verb that says it is not wanted, or at the next clause. */
 const KIND_ENDS = /\s+(?:is|are|will be)\b|[:;,]\s|\.$/;
@@ -30,13 +38,16 @@ const sentencesOf = (text: string): string[] => text.split(/\n+|(?<=[.!?])\s+/).
  */
 const namesIn = (kind: string): string[] => [...[...kind.matchAll(QUOTED_NAME)].map(([, name]) => name), ...pathsIn(kind), ...(kind.replace(QUOTED_NAME, " ").match(INNER_NAME) ?? [])];
 
+/** Whether `sentence` says no more tickets are wanted. PURE. */
+const isDeclining = (sentence: string): boolean => DECLINING.some((way) => way.test(sentence));
+
 /**
  * The sentence of the Decisions in `description` that declines `finding`, or null when none does.
  * @param description the description of the ticket whose run found it
  * @param finding the finding's words
  */
 export const decliningSentence = (description: string, finding: Text): string | null =>
-  sentencesOf(decisionsOf(description) ?? "").find((sentence) => DECLINES.test(sentence) && isOfKind(sentence, finding)) ?? null;
+  sentencesOf(decisionsIn(description)).find((sentence) => isDeclining(sentence) && isOfKind(sentence, finding)) ?? null;
 
 /**
  * Whether `finding` is of the kind the declining `sentence` names. PURE.
@@ -52,4 +63,17 @@ function isOfKind(sentence: string, finding: Text): boolean {
   const wanted = [...tokensOf(kind)].filter((word) => !GENERIC.has(word));
   const held = tokensOf(words);
   return wanted.filter((word) => held.has(word)).length * 2 >= wanted.length;
+}
+
+/**
+ * The lines under the `Decisions` headings of `description`, outside code fences. PURE.
+ * @param description a ticket's description
+ */
+function decisionsIn(description: string): string {
+  const lines = linesOf(description);
+  const sections = lines.flatMap(({ text, fenced }, at) => {
+    const heading = fenced ? null : DECISIONS_HEADING.exec(text);
+    return heading === null ? [] : lines.slice(at + 1, sectionEnd(lines, at, heading[1].length));
+  });
+  return sections.filter(({ fenced }) => !fenced).map(({ text }) => text).join("\n");
 }

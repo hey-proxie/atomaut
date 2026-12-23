@@ -90,18 +90,23 @@ function sendIfMoved(state: PassState, item: PendingDetector): Promise<boolean> 
 function runsOf(state: PassState): Run[] {
   const { entries } = state.ctx.store.get();
   const queued = new Set(entries.map(({ ticket }) => ticket.key));
-  const left = state.marked.lastHeld.flatMap(({ id, runKey }) => (runKey === null || queued.has(runKey) || state.isDone(id) ? [] : [runKey]));
+  const waiting = [...state.marked.lastHeld, ...releasedDrops(state)];
+  const left = waiting.flatMap(({ id, runKey }) => (runKey === null || queued.has(runKey) || state.isDone(id) ? [] : [runKey]));
   const runOf = (key: string, entry?: Entry): Run => ({ key, entry, dir: ticketDir(state.ctx.settings, key) });
   return [...entries.map((entry) => runOf(entry.ticket.key, entry)), ...[...new Set(left)].map((key) => runOf(key))];
 }
 
+/** The findings the board dropped that a person has released since, as `state` has them (HEY-324): their runs' files are read again, whether or not the run is on the queue. */
+const releasedDrops = (state: PassState): readonly Readonly<{ id: string; runKey: string }>[] =>
+  Object.entries(state.ledger.dropped ?? {}).filter(([id]) => state.marked.released.has(id)).map(([id, { runKey }]) => ({ id, runKey }));
+
 /**
- * Whether the filing `id` of `run` is still to be settled: of a run that left the queue, only what the last pass held is.
+ * Whether the filing `id` of `run` is still to be settled: of a run that left the queue, only what the last pass held or a person released from the dropped is.
  * @param state the pass
  * @param run a run on the queue, or one that left it with something held
  * @param id the filing's id
  */
-const isOpen = (state: PassState, run: Run, id: string): boolean => !state.isDone(id) && (run.entry !== undefined || lastHeldAs(state, id) !== undefined);
+const isOpen = (state: PassState, run: Run, id: string): boolean => !state.isDone(id) && (run.entry !== undefined || lastHeldAs(state, id) !== undefined || releasedDrops(state).some((each) => each.id === id));
 
 /**
  * The entry of `id` in the last pass's held filings, if it was held.

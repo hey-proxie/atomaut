@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { loadLedger } from "../ledger.ts";
 import { chainBoard, IN_HEAD } from "./chain.test.support.ts";
-import { foundByLine, lineOf, parentIn } from "./line.ts";
+import { foundByLine, lineOf, parentIn, withLine } from "./line.ts";
 
 const reader = (tickets: Readonly<Record<string, string>>) => async (key: string) => (key in tickets ? { description: tickets[key] } : null);
 
@@ -37,4 +37,8 @@ test("HEY-324: a finding joined to an existing ticket gets no line", async () =>
   made.tracker.seed(fakeTicket("HEY-300", { title: IN_HEAD.title }));
   await made.run("HEY-257", [IN_HEAD]);
   assert.deepEqual(loadLedger(made.stateDir).descent ?? {}, {});
+});
+
+test("HEY-324: the line is written though it is another member's than the run the description names", () => {
+  assert.equal(withLine(`Text.\n\n${foundByLine("A-5")}\n`, ["B-1"]), `Text.\n\n${foundByLine("A-5")}\n\nLine of descent: B-1\n`);
 });

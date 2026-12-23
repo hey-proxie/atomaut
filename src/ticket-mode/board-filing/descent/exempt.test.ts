@@ -7,6 +7,7 @@ import { loadSignals } from "../../board-signals/store.ts";
 import { loadMarks, saveMarks, withReleased } from "../marks.ts";
 import { loadHeld } from "../held.ts";
 import { findingKeys, parkedKeys } from "./chains.ts";
+import { isExempt } from "./exempt.ts";
 import { chainBoard, IN_HEAD, WRONG_NAME, NO_MORE_DECISION } from "./chain.test.support.ts";
 
 const SECURITY = { title: "blankComments lets an injection through a comment", description: "In `src/lib/blank-comments.ts`." };
@@ -26,4 +27,10 @@ test("HEY-324: a third-generation security finding and a data-loss one are filed
   saveMarks(made.stateDir, withReleased(loadMarks(made.stateDir), loadHeld(made.stateDir)[0].id, made.now()));
   const [released] = await made.run("HEY-999", []);
   assert.deepEqual([made.descentOf(released)?.parked, made.descentOf(released)?.exempt], [false, true]);
+});
+
+test("HEY-324: the plain ways of saying security or data loss are read, and an ordinary defect is not", () => {
+  const titles = ["The board deletes a worker's uncommitted changes", "A retry overwrites the person's file", "The log leaks the API key", "Data is lost on restart", "The hook lets a run read the token"];
+  assert.deepEqual(titles.filter((title) => !isExempt({ title, description: "", escalation: null })), []);
+  assert.equal(isExempt({ title: "blankComments is quadratic on deep nesting", description: "", escalation: null }), false);
 });
