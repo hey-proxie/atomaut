@@ -120,7 +120,7 @@ test("HEY-287: a merge recorded while a reopened pull request is being read is n
   board.host.pullAt(board.url)!.state = "closed";
   await board.deliver({ action: "closed" });
   board.host.pullAt(board.url)!.state = "open";
-  const read = board.host.readPullMerge.bind(board.host);
+  const read = board.host.readPullMerge!.bind(board.host);
   board.host.readPullMerge = async (url: string) => {
     const stale = await read(url);
     const queue = board.fixture.store.get();
