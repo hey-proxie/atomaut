@@ -2,12 +2,19 @@
 // no-token: declaredGhAccount -- only pre-tool-use verdicts, which decide on text; no stop reads a pull request, so nothing reaches a GitHub account
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { heldCommand, main, toolVerdict } from "./hook.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultBinDir, PLANNING_DENY, PROTECTED_FILE, protectedPaths } from "./worker-files.ts";
+import { defaultBinDir, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files.ts";
+
+/** A run on a machine with `tickets.drafts: false`: {@link runDir} with the board's mark of it. */
+function readyDir(): string {
+  const dir = runDir();
+  writeFileSync(join(dir, READY_FILE), "");
+  return dir;
+}
 
 /** A run's folder with `deny.json` as `deny` when given, and else a pre-PR review configured and not yet run. */
 function runDir(deny?: typeof PLANNING_DENY): string {
@@ -209,4 +216,111 @@ test("HEY-304: a long pipeline and a long run of git options are judged in bound
   toolVerdict("Bash", { command: `${"x | ".repeat(6000)}x` }, {});
   heldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
   assert.ok(Date.now() - started < 10_000);
+});
+
+const READY_WHY = /marking a pull request ready is the person's/;
+const READY_CALL = "gh pr ready 12";
+
+test("HEY-332: a command that only mentions gh pr ready is let through", () => {
+  const mentions = [
+    'grep -rn "gh pr ready" docs',
+    'git grep -n "gh pr ready"',
+    "cat > notes.md <<'EOF'\nthen run gh pr ready 12\nEOF",
+    'git commit -m "then gh pr ready 12"',
+  ];
+  for (const dir of [runDir(), readyDir()]) for (const command of mentions) assert.deepEqual(verdict(dir, command), { code: 0, say: [] }, command);
+});
+
+test("HEY-332: every form that runs gh pr ready for a number is refused", () => {
+  const forms = [...FORMS.map(([form]) => form), ...UNREAD_FORMS].map((form) => form(READY_CALL));
+  const more = ["find . -exec gh pr view 1 \\; -exec gh pr ready 2 \\;", "gh -R o/r pr ready 12"];
+  for (const dir of [runDir(), readyDir()]) for (const command of [...forms, ...more]) assert.match(verdict(dir, command).say.join("\n"), READY_WHY, command.slice(0, 80));
+});
+
+test("HEY-332: a gh pr ready with no argument is refused when it may be given one or names a repository", () => {
+  const dir = readyDir();
+  const held = ["echo 12 | xargs gh pr ready", "parallel gh pr ready ::: 12", "echo 12 | xargs sh -c 'gh pr ready'", "gh -R o/r pr ready", "gh pr ready --repo=o/r", "gh pr ready -Ro/r"];
+  for (const command of held) assert.match(verdict(dir, command).say.join("\n"), READY_WHY, command);
+  assert.equal(verdict(dir, "cd x && gh pr ready 2>&1 | tail").code, 0);
+});
+
+test("HEY-332: a long pipeline that mentions a board file is judged in bounded time", () => {
+  const started = Date.now();
+  assert.equal(toolVerdict("Bash", { command: `${"x | ".repeat(6000)}grep ready-run f` }, {}).code, 0);
+  assert.ok(Date.now() - started < 10_000);
+});
+
+/** A run in `<state>/tickets/HEY-1`, and the exit code of the hook on a command of its, run in `cwd` (a worktree of its when absent). */
+function stateRun(): { state: string; ticket: string; judge: (command: string, cwd?: string) => number } {
+  const state = tmpDir("ticket-hook-state-");
+  const ticket = join(state, "tickets", "HEY-1");
+  mkdirSync(ticket, { recursive: true });
+  const worktree = join(state, "tickets", "worktrees", "HEY-1");
+  const judge = (command: string, cwd = worktree) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd }), ["pre-tool-use", ticket]).code;
+  return { state, ticket, judge };
+}
+
+test("HEY-332: a command that reads or mentions a board file is let through", () => {
+  const { ticket, judge } = stateRun();
+  const mentions = [
+    "git grep -n ready-run",
+    `sed -n 1,5p ${ticket}/ready-run`,
+    `cat ${ticket}/waiting.json`,
+    "find . -name ready-run",
+    'git commit -m "then ready-run"',
+    "cat > notes.md <<'EOF'\nthe board writes ready-run\nEOF",
+    "python3 - <<'E'\np = 'a.test.ts'\nopen(p, 'w').write('touch /state/tickets/NBF-1/ready-run')\nE",
+  ];
+  for (const command of mentions) assert.equal(judge(command), 0, command);
+});
+
+const pythonWrite = (path: string): string => `open("${path}", "w")`;
+/** Each way of running Python that writes `path`: none of which a reader here reads. */
+const pythonRuns = (path: string): string[] => [
+  `python3 -c '${pythonWrite(path)}'`,
+  `python3 - <<'E'\n${pythonWrite(path)}\nE`,
+  `cat > x.py <<'E'\n${pythonWrite(path)}\nE\npython3 x.py`,
+];
+
+test("HEY-332: unread code that reaches the board's folders is refused", () => {
+  const { state, ticket, judge } = stateRun();
+  for (const command of [...pythonRuns(`${ticket}/ready-run`), ...pythonRuns("../ready-run")]) assert.equal(judge(command), 2, command);
+  for (const cwd of [ticket, state]) for (const command of pythonRuns("ready-run")) assert.equal(judge(command, cwd), 2, `${cwd}: ${command}`);
+  for (const command of pythonRuns("ready-run")) assert.equal(judge(command), 0, `from a worktree: ${command}`);
+});
+
+/** The hook's exit code on `command`, run from a worktree of a run whose state folder is `~/hey-332-no-such-state/atomaut`. */
+function judgeFromHome(command: string): number {
+  const state = join(homedir(), "hey-332-no-such-state", "atomaut");
+  const cwd = join(state, "tickets", "worktrees", "HEY-1");
+  return toolVerdict("Bash", { command }, { ticketDir: join(state, "tickets", "HEY-1"), cwd }).code;
+}
+
+test("HEY-332: unread code after a cd into the board's folders, or above them, is refused", () => {
+  const python = (path: string) => `python3 -c '${pythonWrite(path)}'`;
+  const refused = [
+    `cd ~/hey-332-no-such-state && ${python("atomaut/ready-run")}`,
+    `cd $HOME/hey-332-no-such-state; ${python("atomaut/ready-run")}`,
+    `cd && ${python("ready-run")}`,
+    `cd ~ && cd hey-332-no-such-state && cd atomaut && ${python("ready-run")}`,
+    `pushd ~/hey-332-no-such-state/atomaut/tickets && ${python("ready-run")}`,
+    `cd ../../HEY-1 && ${python("ready-run")}`,
+    `bash -c 'cd ~/hey-332-no-such-state/atomaut && node -e "rm(\\"ready-run\\")"'`,
+  ];
+  for (const command of refused) assert.equal(judgeFromHome(command), 2, command);
+});
+
+test("HEY-332: unread code after a cd that stays clear of the board's folders is let through", () => {
+  const run = `python3 -c '${pythonWrite("ready-run")}'`;
+  for (const command of [`cd /nowhere-hey-332 && ${run}`, `cd src && ${run}`, `cd ~/hey-332-no-such-state/atomaut/tickets/worktrees/HEY-1 && ${run}`]) {
+    assert.equal(judgeFromHome(command), 0, command);
+  }
+});
+
+test("HEY-332: the board's folder named with ~ or $HOME is told as the absolute one", () => {
+  const ticket = join(homedir(), "hey-332-no-such-state", "tickets", "HEY-1");
+  for (const home of ["~", "$HOME", "${HOME}", homedir(), "\" + os.environ[\"HOME\"] + \""]) {
+    const command = `python3 -c '${pythonWrite(`${home}/hey-332-no-such-state/tickets/HEY-2/ready-run`)}'`;
+    assert.equal(toolVerdict("Bash", { command }, { ticketDir: ticket }).code, 2, command);
+  }
 });

@@ -93,8 +93,9 @@ import type { OtherTicketFolder } from "./board-view/other-ticket-folder.ts";
 import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { checkGate } from "./check-gate.ts";
 import { ciWaitRefusal } from "./ci-wait.ts";
-import { COMMIT_SUBCOMMANDS, gitSubcommands } from "./git-commands.ts";
-import { mayRun, readCommand, type Held } from "./unread-commands.ts";
+import { mayWriteBoardFile, namesPattern, type RunPlace } from "./board-file-writes.ts";
+import { COMMIT_SUBCOMMANDS, gitSubcommands, readyCallsOf, type ReadyCall } from "./git-commands.ts";
+import { mayRun, readCommand, type Held, type Reading } from "./unread-commands.ts";
 import { zshSyntaxRefusal } from "./zsh-syntax.ts";
 import type { DenyRule } from "./settings.ts";
 import { ASKED_FILE, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, PROTECTED_FILE, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE,
@@ -123,7 +124,8 @@ const refuse = (reason: string): HookResult => ({ code: 2, say: [`ticket-mode: $
 /** What a `working` outcome is refused with when the session has no live background work to wake it (A11-85). */
 const NOTHING_WAKES = "nothing is running that will wake you; wait in the foreground or arm a Monitor on the process (its PID or its log)";
 
-type Refusal = Readonly<{ pattern: RegExp; why: string; readsCalls?: true }>;
+/** A refusal of a Bash command: by `holds` when it has one, and else by its `pattern` ({@link refuses}). */
+type Refusal = Readonly<{ pattern: RegExp; why: string; readsCalls?: true; holds?: (command: string, reading: Reading) => boolean }>;
 
 /** Each command a ticket-mode worker may not run, and why. Matched against the Bash tool's whole command line. */
 const BASH_REFUSALS: readonly Refusal[] = [
@@ -151,8 +153,11 @@ const NO_ARGUMENT = "(?!\\s*(?:$|[\\n;&|]))";
  * tickets hold and the mark of the retry made for a folder claim (A11-212). The local review's mark and its record are the pool's and `ticket:review-local`'s (A11-440): a worker that wrote either could lift `pr:open`'s check. The filing ledger is the board's (A11-554): a worker that wrote it could lift its own findings' dedupe and spend the day's cap. So are the held filings and the person's marks on them (HEY-160): a worker that wrote either could release its own finding past the cap, or dismiss another's.
  */
 const BOARD_FILES: readonly string[] = [REVIEW_FILE, PUBLISH_FILE, WRITER_FILE, READY_FILE, OPENED_FILE, WAITING_FILE, ASKED_FILE, CREATED_FILE, STALE_OUTCOME_FILE, STOP_ACTIVE_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, TALK_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE, CAP_PLANNER_FILE, CYCLE_PLANNER_FILE, FILING_FILE, DECISIONS_ROUND_FILE, LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, FILING_LEDGER_FILE, HELD_FILE, MARKS_FILE, AGENT_REQUESTS_FILE, IDLE_FILL_FILE, OPERATOR_LEDGER_FILE, MOVED_TICKETS_FILE];
-const MARK_REFUSAL: Refusal = { pattern: new RegExp(`\\b(?:${BOARD_FILES.map(escapeRegExp).join("|")})\\b`),
-  why: `${BOARD_FILES.join(", ")} are the board's to write` };
+const MARK_REFUSAL: Refusal = { pattern: namesPattern(BOARD_FILES),
+  why: `${BOARD_FILES.join(", ")} are the board's to write; a command may read or mention them, and an edit script that is refused can be done with the Edit tool` };
+
+/** {@link MARK_REFUSAL} of a Bash command run at `place`: a write is refused, and a mention is not (`board-file-writes.ts`). */
+const boardFileWriteRefusal = (place: RunPlace): Refusal => ({ ...MARK_REFUSAL, holds: (command, { sure }) => mayWriteBoardFile(command, { files: BOARD_FILES, sure, place }) });
 
 /**
  * The board's key and its queue actions are a person's (A11-250). The server's one boundary is the key, and a run is the same Unix user as the file that holds it: a run that read the key could call the answer route
@@ -347,7 +352,7 @@ export function main(stdin: string, argv: string[]): HookResult {
     const verdict = toolVerdict(tool, resolved, {
       machine: refusals, connectors: allowed.connectors, approved: approvedPulls(ticketDir), publish: publishConnectors(ticketDir),
       ready: existsSync(join(ticketDir, READY_FILE)), opened: record.pulls.map(({ url }) => url), hostPrograms: guarded.paths, writer: existsSync(join(ticketDir, WRITER_FILE)),
-      grants: writerGrants(ticketDir), ...createdRecord(ticketDir), defaultBranch: () => defaultBranchOf((args) => gitIn(payload.cwd, args)),
+      grants: writerGrants(ticketDir), ...createdRecord(ticketDir), ticketDir, cwd: typeof payload.cwd === "string" ? payload.cwd : undefined, defaultBranch: () => defaultBranchOf((args) => gitIn(payload.cwd, args)),
     });
     const review = prReviewSetting(ticketDir);
     // A call the other refusals stopped is neither logged nor gated: it did not run.
@@ -1096,6 +1101,10 @@ type ToolVerdictOptions = {
   hostPrograms?: readonly string[];
   /** The repository's default branch, read when a pull request command names a `--base` (HEY-184); `main` when absent. */
   defaultBranch?: () => string;
+  /** The run's ticket folder, by which a board file's real place is told. */
+  ticketDir?: string;
+  /** The directory the command runs in. */
+  cwd?: string;
 };
 
 export function toolVerdict(toolName: string, input: Record<string, unknown>, options: ToolVerdictOptions = {}): HookResult {
@@ -1143,19 +1152,22 @@ function fileVerdict(input: Record<string, unknown>, options: ToolVerdictOptions
 
 /** The verdict on the Bash tool called with `input`: the command's early refusals first, then the machine's refusal list, `options`' own refusals among them. */
 function bashVerdict(input: Record<string, unknown>, options: ToolVerdictOptions): HookResult {
-  const { machine = [], approved = [], ready = false, opened = [], hostPrograms = [] } = options;
+  const { machine = [], approved = [], ready = false, opened = [], hostPrograms = [], ticketDir, cwd } = options;
   const command = String(input.command ?? "");
   const early = bashEarlyRefusal(command, options);
   if (early !== null) return early;
-  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), MARK_REFUSAL, BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, HOST_SERVICE_REFUSAL, ...machineRefusalsOf(machine, command)]
+  const hit = [...BASH_REFUSALS, HOST_INSTALL_REFUSAL, protectedWriteRefusal(hostPrograms), ready ? ownReadyRefusal(approved, opened) : readyRefusal(approved), boardFileWriteRefusal({ ticketDir, cwd }), BOARD_KEY_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PAIR_COMMAND_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_MCP_COMMAND_REFUSAL, HOST_SERVICE_REFUSAL, ...machineRefusalsOf(machine, command)]
     .find(refuses(command));
   return hit ? refuse(`refused, because ${hit.why}: ${command.split("\n")[0].slice(0, 120)}`) : ALLOW;
 }
 
-/** Whether a refusal holds `command`: its pattern is matched against each call the command runs when it says it reads calls (and the whole text when the reader is not sure of them), and against the whole text otherwise. */
+/** Whether a refusal holds `command`: by its own `holds` when it has one. Else its pattern is matched against each call the command runs when it says it reads calls (and the whole text when the reader is not sure of them), and against the whole text otherwise. */
 function refuses(command: string): (refusal: Refusal) => boolean {
   const reading = readCommand(command);
-  return ({ pattern, readsCalls }) => (readsCalls ? mayRun(command, reading, { call: (call) => pattern.test(call), text: pattern }) : pattern.test(command));
+  return ({ pattern, readsCalls, holds }) => {
+    if (holds !== undefined) return holds(command, reading);
+    return readsCalls ? mayRun(command, reading, { call: (call) => pattern.test(call), text: pattern }) : pattern.test(command);
+  };
 }
 
 /** The refusal the Bash `command` earns before the refusal list, or null when it earns none: a `gh pr create` that is no draft, a `--base` off the default branch `options` names, and a command no one can attend to. */
@@ -1174,10 +1186,20 @@ function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookRes
  * ready (A11-358): the one of its branch, with no argument, and any it opened, by the URL its creating command printed (`opened`). A number or a branch names a pull request the hook cannot tie to the run, so it is refused.
  */
 function readyRefusal(approved: readonly string[]): Refusal {
-  return { pattern: readyPattern(approved, ""), why: "marking a pull request ready is the person's, except a review run's own approved pull requests, by URL" };
+  const why = "marking a pull request ready is the person's, except a review run's own approved pull requests, by URL";
+  return refusalOfReady({ pattern: readyPattern(approved, ""), why }, (call) => namesOneOf(call, approved));
 }
 
-/** The refusal of `gh pr ready` for any pull request but those whose URLs are `allowed`, and of `--undo` always. `unlessBare` is a lookahead that lets a command with no argument through. */
+/** The `refusal` of each `gh pr ready` the command runs that `isAllowed` does not let through, and of its `pattern` in the text of a command the reader is not sure it followed (HEY-332). */
+const refusalOfReady = (refusal: Refusal, isAllowed: (call: ReadyCall) => boolean): Refusal =>
+  ({ ...refusal, holds: (command, { sure }) => readyCallsOf(command).some((call) => !isAllowed(call)) || (!sure && refusal.pattern.test(command)) });
+
+/** Whether a call with these `operands` and `options` names one pull request, by one of the URLs `allowed`, and does not turn it back into a draft. */
+function namesOneOf({ operands, options }: ReadyCall, allowed: readonly string[]): boolean {
+  return operands.length === 1 && allowed.includes(operands[0]) && !options.some((option) => option.startsWith("--undo"));
+}
+
+/** The text refusal of `gh pr ready` for any pull request but those whose URLs are `allowed`, and of `--undo` always. `unlessBare` is a lookahead that lets a command with no argument through. */
 function readyPattern(allowed: readonly string[], unlessBare: string): RegExp {
   const named = allowed.length === 0 ? "" : `(?![^\\n;&|]*(?:${allowed.map(escapeRegExp).join("|")})(?![\\w/]))`;
   return new RegExp(`\\bgh\\s+pr\\s+ready\\b${unlessBare}${named}|\\bgh\\s+pr\\s+ready\\b[^\\n;&|]*--undo\\b`);
@@ -1185,8 +1207,14 @@ function readyPattern(allowed: readonly string[], unlessBare: string): RegExp {
 
 /** {@link readyRefusal} on a machine with `tickets.drafts: false`: the pull requests the person approved and those the run `opened` may be marked ready by URL, and so may the one of the run's branch, named by no argument (A11-358). */
 function ownReadyRefusal(approved: readonly string[], opened: readonly string[]): Refusal {
-  return { pattern: readyPattern([...approved, ...opened], NO_ARGUMENT),
-    why: "marking a pull request ready is the person's, except the run's own: `gh pr ready` with no argument, or with the URL of a pull request this run opened; a number or a branch names none the hook can tie to the run" };
+  const allowed = [...approved, ...opened];
+  const why = "marking a pull request ready is the person's, except the run's own: `gh pr ready` with no argument, or with the URL of a pull request this run opened; a number or a branch names none the hook can tie to the run";
+  return refusalOfReady({ pattern: readyPattern(allowed, NO_ARGUMENT), why }, (call) => isBare(call) || namesOneOf(call, allowed));
+}
+
+/** Whether a call with these `operands` and `options`, `fed` by no other program, names no pull request and no repository: it marks the one of the run's branch. */
+function isBare({ operands, options, fed }: ReadyCall): boolean {
+  return operands.length === 0 && !fed && !options.some((option) => /^(?:-R|--repo|--undo)/.test(option));
 }
 
 /**
