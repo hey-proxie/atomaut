@@ -37,7 +37,7 @@ const RETRY_TIMEOUT_MS = 60_000;
 
 type RefusalKind = "primary" | "secondary";
 
-/** `plugins/github/wrapper/gh` greps the same two phrases lists (`rate_limit_kind`); `gh-ledger.test.ts` feeds both the same fixtures so they cannot drift apart unseen. */
+/** `plugins/github/wrapper/gh` greps the same two phrases lists (`rate_limit_kind`); `wrapper-queues-refused-writes.test.ts` feeds both the same fixtures so they cannot drift apart unseen. */
 const SECONDARY_REFUSAL = /secondary rate limit|abuse detection|submitted too quickly/i;
 const PRIMARY_REFUSAL = /api rate limit (?:already )?exceeded|rate limit exceeded|HTTP 429/i;
 

@@ -175,7 +175,7 @@ export function sessionPrOutsideReading({ now, prs }: { now: number; prs: Sessio
  * the discriminator is unchanged, so one spent window is still one signal. A ledger that cannot be read leaves the detail as it was and says so, never a guess.
  *
  * (agent-org#1420) THE SENTENCE STATES THE POOL'S OWN USED POINTS (`limit - remaining`) beside the ledger's total and the share of them the ledger accounts for, and says so when
- * that is under 90%. `poolLowReading` hands `spenderOf` the used points; the sentence is built where the ledger's total is (`gh-ledger.ts` `spenderPhraseFor`).
+ * that is under 90%. `poolLowReading` hands `spenderOf` the used points; the sentence is built where the ledger's total is (`gh-ledger/top-spender.ts` `spenderPhraseFor`).
  */
 export function poolLowReading({ pools, spenderOf = (account, used) => ledgerSpender(account, undefined, used) }: { pools: PoolReading[] | null; spenderOf?: (account: string, used?: number) => string | null; }): Reading {
   if (pools === null) return unknown(SIGNALS.POOL_LOW, "no API pool was read this tick");
