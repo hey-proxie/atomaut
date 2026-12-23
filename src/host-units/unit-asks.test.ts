@@ -22,18 +22,35 @@ const TUNNEL_UNIT = "a11ign-event-tunnel.service";
 const FUNNEL = { source: "poll", tunnel: "tailscale-funnel", publicUrl: "https://agents.example.ts.net/webhook", receiver: { port: 8787, secretPath: "/home/h/secret", tunnel: "tailscale" } };
 const exposureNamed = (provider: string) => ({ clones: { a: "/src/a" }, tickets: { providers: { exposure: { provider } } } });
 
-/** Which of the receiver and the tunnel a funnel host is shipped, when the project's host file holds `project` and the instance's holds `instance` (none when null). */
-function funnelUnits(project: unknown, instance: unknown): string[] {
+/**
+ * Which of the receiver and the tunnel a funnel host is shipped, when the project's host file (where the unit is told to look) holds `project` and the instance's holds `instance` (none when null).
+ * `named` is whose file `ATOMAUT_HOST` names: an update names the instance's.
+ */
+function funnelUnits(project: unknown, instance: unknown, named: "project" | "instance" = "project"): string[] {
   const home = tmpDir("unit-asks-");
-  const projectFile = join(home, "project-host.json");
+  const checkout = join(home, "project");
+  const projectFile = join(checkout, ".agent-org", "host.json");
+  const instanceFile = join(home, ".atomaut", "host.json");
+  mkdirSync(join(checkout, ".agent-org"), { recursive: true });
   writeFileSync(projectFile, typeof project === "string" ? project : JSON.stringify(project));
   mkdirSync(join(home, ".atomaut"));
-  if (instance !== null) writeFileSync(join(home, ".atomaut", "host.json"), JSON.stringify(instance));
-  const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
-  const host = parseHostConfig(JSON.stringify({ ...declared, home, events: FUNNEL }), "unit-asks test host.json");
-  const units = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set(), host, env: { ATOMAUT_HOST: projectFile, HOME: home } });
+  if (instance !== null) writeFileSync(instanceFile, JSON.stringify(instance));
+  const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown> & { primary: string; projects: { id: string }[] };
+  const projects = declared.projects.map((each) => (each.id === declared.primary ? { id: each.id, checkout } : each));
+  const host = parseHostConfig(JSON.stringify({ ...declared, projects, home, events: FUNNEL }), "unit-asks test host.json");
+  const env = { ATOMAUT_HOST: named === "instance" ? instanceFile : projectFile, HOME: home };
+  const units = shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: "a11ign-", declaredKeys: new Set(), host, env });
   return units.filter((unit) => unit === RECEIVER_UNIT || unit === TUNNEL_UNIT);
 }
+
+test("HEY-330: an update, which names the instance's host file, asks the file the tunnel's unit is told", () => {
+  assert.deepEqual(funnelUnits(exposureNamed("local"), exposureNamed("tailscale"), "instance"), [RECEIVER_UNIT]);
+});
+
+test("HEY-330: an exposure that is switched off counts as local", () => {
+  const off = { clones: { a: "/src/a" }, tickets: { providers: { exposure: { provider: "tailscale", enabled: false } } } };
+  assert.deepEqual(funnelUnits(off, null), [RECEIVER_UNIT]);
+});
 
 test("HEY-296: a host whose exposure is `local` gets no tunnel, and keeps the receiver", () => {
   assert.deepEqual(funnelUnits(exposureNamed("local"), null), [RECEIVER_UNIT]);

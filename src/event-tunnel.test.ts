@@ -23,7 +23,7 @@ const LIVE = process.env.ATOMAUT_HOST;
 const { PROJECT_ROOT } = await import("./packaging/host-units-project.ts");
 const { HOST_OPTIONAL_UNITS, SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText, shippedUnits } = await import("./host-units/shipped-unit-texts-and-declarations.ts");
 const { LONG_RUNNING_TEMPLATES } = await import("./host-config.ts");
-const { hostUnitsInstall, unclassifiedEntries } = await import("./host-units.ts");
+const { hostUnitsInstall, hostUnitsUpkeep, unclassifiedEntries } = await import("./host-units.ts");
 const { HostConfigRefusal, parseHostConfig, readHostConfig, renderTemplate, templateValues } = await import("./host-config.ts");
 const { tmpDir } = await import("./lib/tmp-fixture.ts");
 const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, pathIsServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
@@ -209,7 +209,7 @@ test("#5197: `declaredTunnel` reads the scheduler App, the URL and the secret pa
 });
 
 /** A shipped directory holding the two templates, an installed directory, and a `systemctl` that remembers what it was told. */
-function withHome(body: (home: { install: (events?: unknown) => string[], installedDir: string, calls: string[][], out: string[] }) => void) {
+function withHome(body: (home: { install: (events?: unknown) => string[], upkeep: (events: unknown, provider: () => string) => void, installedDir: string, calls: string[][], out: string[] }) => void) {
   const root = tmpDir("event-tunnel-5197-");
   const shippedDir = join(root, "host");
   const installedDir = join(root, ".config/systemd/user");
@@ -220,7 +220,11 @@ function withHome(body: (home: { install: (events?: unknown) => string[], instal
   const systemctl = (args: string[]) => { calls.push(args); return ""; };
   const install = (events?: unknown) => hostUnitsInstall({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider, systemctl: systemctl as never,
     git: (() => "") as never, out: (line: string) => { out.push(line); } } as never) as unknown as string[];
-  body({ install, installedDir, calls, out });
+  const upkeep = (events: unknown, provider: () => string) => {
+    hostUnitsUpkeep({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider: provider, systemctl: systemctl as never,
+      git: (() => "") as never, out: (line: string) => { out.push(line); } } as never);
+  };
+  body({ install, upkeep, installedDir, calls, out });
 }
 
 test("#5197: `host:install` writes and enables both services for the funnel, and `tunnel: none` removes both, stopping the tunnel first", () => {
@@ -236,6 +240,16 @@ test("#5197: `host:install` writes and enables both services for the funnel, and
     assert.deepEqual(readdirSync(installedDir), [], "both units are gone");
     assert.ok(out.slice(outBefore).some((line) => line.startsWith(`REMOVED ${UNIT}`)));
     assert.deepEqual(calls.slice(callsBefore).filter((call) => call.includes(UNIT)).slice(0, 1), [["disable", "--now", UNIT]], "stopped before the file was deleted");
+  });
+});
+
+test("HEY-330: an update over an enabled tunnel on a host whose exposure is `local` disables it and removes it", () => {
+  withHome(({ install, upkeep, installedDir, calls }) => {
+    install(FUNNEL);
+    const before = calls.length;
+    upkeep(FUNNEL, () => "local");
+    assert.deepEqual(readdirSync(installedDir).filter((name) => !name.includes(".bak-")), [RECEIVER_UNIT]);
+    assert.ok(calls.slice(before).some((call) => call.join(" ") === `disable --now ${UNIT}`));
   });
 });
 

@@ -1,0 +1,39 @@
+/**
+ * This machine's reads for the items of failed units (HEY-330).
+ * @module
+ */
+import { readFileSync } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { join } from "node:path";
+import { procPortHost } from "../../install/terminal-holder/proc-host.ts";
+import { realExecAsync } from "../../plugins/real-seams.ts";
+import { liveHostAlertReads } from "../host-alerts.ts";
+import { stateCall } from "../host-route.ts";
+import { log } from "../pool-state.ts";
+import type { UnitsDownSeams } from "./own-host.ts";
+
+const JOURNAL_MS = 10_000;
+
+/** The seams of this machine. The project's unit prefix is read from the two files, since the board must not import what resolves a project. */
+export function liveUnitsDownSeams(): UnitsDownSeams {
+  return {
+    host: hostname(), platform: process.platform, uid: process.getuid?.() ?? -1, installedDir: join(homedir(), ".config", "systemd", "user"),
+    prefix: liveHostAlertReads().unitPrefix ?? "", systemctl: (args) => stateCall("systemctl", args), journal, read, portHost: procPortHost(), say: log,
+  };
+}
+
+/** The newest entry the process of `unit` wrote; `_SYSTEMD_USER_UNIT` leaves out what systemd says about it. */
+async function journal(unit: string): Promise<string> {
+  const args = ["--user", `_SYSTEMD_USER_UNIT=${unit}`, "-n", "1", "-o", "cat", "--quiet", "--no-pager"];
+  const { status, stdout, stderr } = await realExecAsync("journalctl", args, { timeoutMs: JOURNAL_MS });
+  if (status !== 0) throw new Error(stderr.trim());
+  return stdout;
+}
+
+function read(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}

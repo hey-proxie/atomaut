@@ -1,6 +1,7 @@
 // @ts-check
 // module: the pool's context -- its deps and seams, and the state its parts share, built once for each pool
 
+import type { UnitsDownSeams } from "./units-down/sync.ts";
 import { createGate, shellPreflight, type PreflightExec } from "./preflight.ts";
 import type { Answerer } from "./auto-answer.ts";
 import { homedir } from "node:os";
@@ -176,6 +177,8 @@ export type PoolDeps = Readonly<{
   boardLoad?: () => BoardLoadView;
   /** Reads how the auto-update stands, and starts it where a rename was cut short (HEY-280, `auto-update-watch/`); the instance passes the machine's. Absent, as in every test that names none: it is not watched. */
   autoUpdate?: AutoUpdateSeams;
+  /** Reads the host's failed units for their items (HEY-330, `units-down/`); the instance passes the machine's. Absent, as in every test that names none: none is listed. */
+  unitsDown?: UnitsDownSeams;
 }>;
 
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */

@@ -9,7 +9,7 @@ import { roleBriefPath } from "../project-roles.ts";
 import { hostModeOf, type HostModeReading } from "./host-mode.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
-import { resolveProviders } from "../ticket-mode/providers.ts";
+import { isActive, resolveProviders } from "../ticket-mode/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDir } from "../install/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host-config.ts";
@@ -341,13 +341,14 @@ export function templateRefusals(dir: string, { declaredKeys, host, env = proces
 }
 
 /**
- * The exposure provider `event-tunnel.ts` would resolve on `host`, whose unit is told the project's host file, as `env` names it. `undefined` when a host file cannot be read: the unit is then shipped, and
- * refuses by name.
+ * The exposure provider `event-tunnel.ts` would resolve on `host`, from the host file its unit is told ({@link hostFileTold}, by way of `env`), not the installer's own. One switched off is `local`, as when the plugin is loaded.
+ * `undefined` when a host file cannot be read: the unit is then shipped, and refuses by name.
  */
 function exposureProviderOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
   const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveProviders(JSON.parse(readFileSync(hostFilePath(named, host.home), "utf8"))) });
   try {
-    return exposureSettings(read, { ...env, ATOMAUT_HOST: hostConfigPath({ env }) }, host.home).providers.blocks.exposure.provider;
+    const { exposure } = exposureSettings(read, { ...env, ATOMAUT_HOST: hostFileTold(host, hostConfigPath({ env })) }, host.home).providers.blocks;
+    return isActive(exposure) ? exposure.provider : "local";
   } catch {
     return undefined;
   }
@@ -429,7 +430,16 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
   const settings = primarySettingsOf(host()) ?? checkout;
   const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepo(settings, read), agentHome: agentOrgHome(env, host().home) });
   const runnable = shipped === WORK_TICK_TEMPLATE && runsInstalledRelease(host(), env, tool) ? withoutWorkTickUpdate(installed) : installed;
-  return settings === checkout ? runnable : namingHostFile(runnable, checkout, hostFile());
+  return namingHostFile(runnable, checkout, hostFileTold(host(), hostFile()));
+}
+
+/**
+ * THE HOST FILE A UNIT IS TOLD (`ATOMAUT_HOST`), the one answer the units' text and the tunnel's refusal give (HEY-330): the primary project's `<checkout>/.agent-org/host.json`, or `installers`, the file
+ * the installer read, where the project keeps its settings apart from its checkout (HEY-2), or `host` names no primary project.
+ */
+function hostFileTold(host: HostConfig, installers: string): string {
+  const primary = host.projects.find((project) => project.id === host.primary);
+  return primary === undefined || settingsOf(primary) !== primary.checkout ? installers : `${primary.checkout}/.agent-org/host.json`;
 }
 
 /**
@@ -448,7 +458,7 @@ function runsInstalledRelease(host: HostConfig, env: NodeJS.ProcessEnv, tool: st
 }
 
 /**
- * The installed `text` with every line that tells a service the host file is in `checkout` naming `hostFile` instead, the file the installer read
+ * The installed `text` with every line that tells a service the host file is in `checkout` naming `hostFile` instead ({@link hostFileTold}'s)
  * (HEY-2): a project whose settings are kept apart from its checkout has no host file in the repository, so a unit pointed there would refuse.
  */
 function namingHostFile(text: string, checkout: string, hostFile: string): string {

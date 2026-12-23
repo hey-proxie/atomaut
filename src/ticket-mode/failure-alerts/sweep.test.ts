@@ -36,7 +36,7 @@ function board(monitoring: MonitoringSettings | null) {
   const stateDir = tmpDir("failure-alerts-");
   const clock = { at: Date.parse("2026-12-23T03:00:00Z") };
   const calls = createCallLedger(() => clock.at);
-  return { stateDir, clock, ctx: { settings: { stateDir, monitoring }, now: () => clock.at, calls } as never, calls };
+  return { stateDir, clock, ctx: { settings: { stateDir, monitoring }, now: () => clock.at, calls, deps: {} } as never, calls };
 }
 
 function reading(url: string): MonitoringSettings {
@@ -130,4 +130,18 @@ test("the board's calls and failed calls are sent to the metrics address by remo
   const body = store.state.requests[0]?.body.toString("latin1") ?? "";
   assert.match(body, /atomaut_call_failures_last_hour/);
   assert.match(body, /linear/);
+});
+
+test("HEY-330: a `unit-failed` alert for a unit that is listed as failed adds no second item", async () => {
+  const grafana = await standIn();
+  const unit = "atomaut-terminal.service";
+  grafana.state.alerts = [alert(unit), alert("a11ign-event-tunnel.service")];
+  const { ctx, stateDir } = board(reading(grafana.url));
+  const shown = `Id=${unit}\nActiveState=failed\nUnitFileState=enabled\nFragmentPath=/u/${unit}\nInactiveEnterTimestamp=@1`;
+  const systemctl = async (args: readonly string[]) => ({ status: 0, stdout: args[1] === "show" ? shown : `${unit} loaded failed failed`, stderr: "" });
+  Object.assign((ctx as { deps: object }).deps, {
+    unitsDown: { host: "agents", platform: "linux", uid: 1, installedDir: "/u", prefix: "", systemctl, journal: async () => "", read: () => null, portHost: { listeners: () => [], process: () => null }, say: () => undefined },
+  });
+  await syncFailureAlerts(ctx);
+  assert.deepEqual(loadSignals(stateDir).map(({ target }) => target), ["agents a11ign-event-tunnel.service unit-failed", `unit-down agents ${unit}`]);
 });

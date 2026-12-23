@@ -1,7 +1,7 @@
 // @ts-check
 /**
- * The board's side of the monitoring stack (HEY-289), once for each tracker refresh: the alerts firing in Grafana replace the `failure-alerts` list of the board's signals, and the board's counts of its calls to
- * other services are sent to the store. With no `tickets.monitoring` it makes no request and writes no signal.
+ * The board's side of the monitoring stack (HEY-289), once for each tracker refresh: the alerts firing in Grafana and the failed units (HEY-330, `units-down/`) replace the `failure-alerts` list of the board's
+ * signals, and the board's counts of its calls to other services are sent to the store. With no `tickets.monitoring` it makes no request, and lists only its own host's failed units.
  * @module
  */
 import { hostname } from "node:os";
@@ -10,21 +10,23 @@ import { CALL_SERVICES } from "../call-outcomes.ts";
 import type { MonitoringSettings } from "../monitoring-settings.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf } from "../pool-state.ts";
-import { type Alert, alertSignals, firingAlerts } from "./grafana.ts";
+import { downTarget } from "../units-down/items.ts";
+import { unitItems } from "../units-down/sync.ts";
+import { alertSignals, firingAlerts } from "./grafana.ts";
 import { sendSamples, type Sample } from "./remote-write.ts";
 
 /** How long the last items stand while Grafana cannot be read, before one item says so. */
 export const UNREAD_AFTER_MS = 3_600_000;
 const SOURCE = "failure-alerts";
 
-type Board = Pick<PoolContext, "settings" | "now" | "calls">;
+type Board = Pick<PoolContext, "settings" | "now" | "calls" | "deps">;
 
 /** Since when each part of a board's stack has failed, so that a failure is logged once and its hour is counted. A restart forgets it, and starts the hour again. */
 const unreadSince = new WeakMap<Board, number>();
 const unsent = new WeakSet<Board>();
 
 /**
- * Write the board's alert items and send its counts.
+ * Write the board's alert items and failed units, and send its counts.
  * @param ctx the board
  */
 export async function syncFailureAlerts(ctx: Board): Promise<void> {
@@ -32,38 +34,49 @@ export async function syncFailureAlerts(ctx: Board): Promise<void> {
   await Promise.all([syncItems(ctx, monitoring), sendCounts(ctx, monitoring)]);
 }
 
+/** Write the items of `ctx`'s board, with the stack `monitoring` names. One failure is one item: an alert that says a unit listed as failed has failed is left out. */
 async function syncItems(ctx: Board, monitoring: MonitoringSettings | null): Promise<void> {
-  const { grafana = null, tokenFile = null } = monitoring ?? {};
-  if (grafana === null || tokenFile === null) return write(ctx.settings.stateDir, []);
-  return readItems(ctx, { grafana, tokenFile });
+  const [alerts, units] = await Promise.all([alertItems(ctx, monitoring), unitItems(ctx, monitoring?.logs ?? null)]);
+  const listedDown = new Set(units.map(({ target }) => `${target?.slice(downTarget().length)} unit-failed`));
+  write(ctx.settings.stateDir, [...alerts.filter(({ target }) => !listedDown.has(target ?? "")), ...units]);
 }
 
-/** Replace the items with what `stack`'s Grafana says fires now, or note on `ctx` that it could not be read. */
-async function readItems(ctx: Board, stack: Readonly<{ grafana: string; tokenFile: string }>): Promise<void> {
+/** The items of what `monitoring`'s Grafana says fires now, or, with a note on `ctx`, what stands while it cannot be read. */
+async function alertItems(ctx: Board, monitoring: MonitoringSettings | null): Promise<BoardSignal[]> {
+  const { grafana = null, tokenFile = null } = monitoring ?? {};
+  return grafana === null || tokenFile === null ? [] : readAlerts(ctx, { grafana, tokenFile });
+}
+
+/** The items of what `stack`'s Grafana says fires now, or, with a note on `ctx`, what stands while it cannot be read. */
+async function readAlerts(ctx: Board, stack: Readonly<{ grafana: string; tokenFile: string }>): Promise<BoardSignal[]> {
   try {
-    listAlerts(ctx, stack.grafana, await firingAlerts(stack));
+    return await firingItems(ctx, stack);
   } catch (error) {
-    noteUnread(ctx, stack.grafana, error);
+    return noteUnread(ctx, stack.grafana, error);
   }
 }
 
-/** Write the items of `alerts`, read from `grafana`, on the board of `ctx`. */
-function listAlerts(ctx: Board, grafana: string, alerts: readonly Alert[]): void {
+async function firingItems(ctx: Board, stack: Readonly<{ grafana: string; tokenFile: string }>): Promise<BoardSignal[]> {
+  const alerts = await firingAlerts(stack);
   unreadSince.delete(ctx);
-  write(ctx.settings.stateDir, alertSignals(alerts, actWords(grafana)));
+  return alertSignals(alerts, actWords(stack.grafana));
 }
 
 const actWords = (grafana: string): string =>
   `open ${grafana}/d/hosts-and-failures (or run \`atomaut errors\`) to read its lines; then find the ticket that fixes it (search_tickets), or file one (file_ticket)`;
 
 /**
- * Keep the last items of `ctx`'s board while `grafana` has not been read for under {@link UNREAD_AFTER_MS}, logging the first `error`; after that, one item says so in their place.
+ * The last alert items of `ctx`'s board while `grafana` has not been read for under {@link UNREAD_AFTER_MS}, logging the first `error`; after that, one item says so in their place.
  */
-function noteUnread(ctx: Board, grafana: string, error: unknown): void {
+function noteUnread(ctx: Board, grafana: string, error: unknown): BoardSignal[] {
   const since = unreadSince.get(ctx);
-  if (since === undefined) return startUnread(ctx, `monitoring: the alerts could not be read from ${grafana}: ${messageOf(error)}`);
-  if (ctx.now() - since >= UNREAD_AFTER_MS) write(ctx.settings.stateDir, [unreadItem(grafana, since, error)]);
+  if (since === undefined) startUnread(ctx, `monitoring: the alerts could not be read from ${grafana}: ${messageOf(error)}`);
+  else if (ctx.now() - since >= UNREAD_AFTER_MS) return [unreadItem(grafana, since, error)];
+  return lastAlertItems(ctx.settings.stateDir);
 }
+
+/** The items of alerts listed in `stateDir`: the failed units' are read again at every refresh, so they are not kept here. */
+const lastAlertItems = (stateDir: string): BoardSignal[] => loadSignals(stateDir).filter(({ kind, target }) => kind === "failure-repeats" && !target?.startsWith(downTarget()));
 
 /** Count the hour of `ctx`'s unread Grafana from now, and say `line` once. */
 function startUnread(ctx: Board, line: string): void {

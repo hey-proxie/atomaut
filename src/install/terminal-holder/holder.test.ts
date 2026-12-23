@@ -1,7 +1,7 @@
 /** no-token: none -- the processes, their signals and `systemctl` are stand-ins */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { freeTerminalPort, type ProcessFacts } from "./holder.ts";
+import { freeTerminalPort, portHolder, serviceOf, type ProcessFacts } from "./holder.ts";
 import { fakePortHost, launcherAndServer, LAUNCHER, oldCopy, SERVER, UID, UNIT_ENV } from "./port-host-fixture.ts";
 
 const UNIT_CGROUP = "/user.slice/app.slice/atomaut-terminal.service";
@@ -98,4 +98,29 @@ test("HEY-296: a listening child that is not ours is not signalled, and nor is t
   const { ended, signals, said } = free({ processes: [[LAUNCHER, oldCopy()], [SERVER, oldCopy({ ppid: LAUNCHER, environment: null })]] });
   assert.deepEqual([ended, signals], [false, []]);
   assert.match(said[0] ?? "", /^port 7318 is held by pid 101 .* which was not ended: its environment cannot be read$/);
+});
+
+test("HEY-330: the line about a holder that is left names its service, and none for a process of a scope", () => {
+  const inService = both({ environment: {}, cgroup: "/user.slice/user-501.slice/user@501.service/app.slice/ovis-tickets.service" });
+  assert.match(free({ processes: inService }).said[0] ?? "", /^port 7318 is held by pid 101 of ovis-tickets\.service \(program folder \/old\/release\), which was not ended: /);
+  const inScope = both({ environment: {}, cgroup: "/user.slice/user-501.slice/user@501.service/app.slice/run.scope" });
+  assert.match(free({ processes: inScope }).said[0] ?? "", /^port 7318 is held by pid 101 \(program folder /);
+});
+
+([
+  ["a user's service", "/user.slice/user-501.slice/user@501.service/app.slice/a.service", { unit: "a.service", isUserUnit: true }],
+  ["a user's scope, which is not the manager", "/user.slice/user-501.slice/user@501.service/app.slice/a.scope", { unit: null, isUserUnit: false }],
+  ["a system service", "/system.slice/web.service", { unit: "web.service", isUserUnit: false }],
+  ["an unread control group", null, { unit: null, isUserUnit: false }],
+] as const).forEach(([what, cgroup, service]) => {
+  test(`HEY-330: the service of ${what}`, () => {
+    assert.deepEqual(serviceOf(cgroup), service);
+  });
+});
+
+test("HEY-330: who holds a port is asked without a signal, and the unit's own server is passed over", () => {
+  const made = fakePortHost({ processes: both({ cgroup: UNIT_CGROUP }) });
+  assert.equal(portHolder(7318, "atomaut-terminal.service", made.host), null);
+  assert.deepEqual(portHolder(7318, "other.service", made.host), { uid: UID, pid: SERVER, unit: "atomaut-terminal.service", isUserUnit: false });
+  assert.deepEqual(made.signals, []);
 });
