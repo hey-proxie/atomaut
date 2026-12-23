@@ -57,6 +57,7 @@ import { rows } from "./plugins/rows.ts";
 import { HOST_DATA_ENTRIES, HOST_ENV, INSTALLED_DIR, PROJECT_UNITS_DIR, REPO_ROOT, SHIPPED_DIR, TOOL_ENTRIES, execCommands, isUnit, namesIn, packageScripts, programCandidates, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, startedByEnable, textOf, TOOL_FOLDERS, type ShippedDeps, type UnitsDeclaration, unitPrefix } from "./host-units/shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./host-units/keep-previous.ts";
 import { restartStaleLongRunning, type RestartDeps } from "./host-units/long-running-restart.ts";
+import { removeUnaskedUnits } from "./host-units/unit-removal.ts";
 import { installUnitNode, runnable, unitNodePaths } from "./host-units/unit-node.ts";
 import { unitNodeBinaries } from "./node-strips-types.ts";
 import { repairFlagsRefusal, repairHostFindings, withoutRepair } from "./host-units/host-finding-repairs.ts";
@@ -277,7 +278,7 @@ export function rowReviewSkillState(deps: ShippedDeps & { read?: typeof readFile
  * after every update, and this is what that runs: everything the release ships to the host, written only where it differs, each replaced file kept beside the new one, and nothing a person
  * decides. A step that fails is said and does not stop the next, so a `gh` wrapper that is refused does not keep a unit from being installed; the failures are the return.
  *
- * WHAT IT LEAVES ALONE, because the finding stays the person's: a timer installed and `disabled` (somebody stopped it), an orphan (deleting is a person's), the kdump and pstore settings (root),
+ * WHAT IT LEAVES ALONE, because the finding stays the person's: a timer installed and `disabled` (somebody stopped it), an orphan the tool does not ship (deleting is a person's), the kdump and pstore settings (root),
  * and the Codex trust table (a person's dotfile). None of them is written, and none is reported installed.
  * @param [deps] @returns {string[]} one line for each step that failed
  * @param deps.steps the readonly list of UpkeepStep
@@ -319,7 +320,7 @@ export function upkeepSteps(deps: UnitsInstallDeps = {}): UpkeepStep[] {
 /**
  * THE ORG RUNNING THE UNITS' INSTALL ITSELF AFTER AN UPDATE (A11-354), which does less than a person's `host:install`: it writes only the units that differ, starts only a unit that was not
  * installed before (a unit that is installed and `disabled` was stopped by somebody, and stays so: `NOT ENABLED` is still its finding), restarts a changed timer that is running so that it
- * runs the new schedule, and removes nothing (an orphan is still its finding). A pass that finds every unit current runs no `systemctl` that changes anything (it only reads where a long-running service runs, `restartStaleLongRunning`), and one whose manager fails puts the files back.
+ * runs the new schedule, and removes only a unit of the tool's own that this host is no longer shipped (`removeUnaskedUnits`, HEY-296); a unit the tool does not know is still its finding. A pass that finds every unit current runs no `systemctl` that changes anything (it only reads where a long-running service runs, `restartStaleLongRunning`), and one whose manager fails puts the files back.
  * @param [deps]
  * @returns the units the release ships
  */
@@ -328,6 +329,7 @@ export function hostUnitsUpkeep(deps: UnitsInstallDeps = {}): string[] {
   const { units, writes } = writeAllShippedUnits(deps, { onlyChanged: true });
   const upkept = reloadAndStart(writes, units, { ...deps, installedDir, systemctl, write: deps.write ?? writeFileSync, rm });
   restartStaleLongRunning(upkept, restartDepsOf({ ...deps, installedDir, systemctl }));
+  removeUnaskedUnits({ ...deps, installedDir, systemctl });
   return upkept;
 }
 
