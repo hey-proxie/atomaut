@@ -18,9 +18,8 @@ import type { Publisher } from "../plugins/contracts/publisher.ts";
 import type { Reviewer } from "../plugins/contracts/reviewer.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait, type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
 import { log, type Miss } from "./pool-state.ts";
-import { Looks } from "./herdr-events/looks.ts";
-import { herdrEvents, type HerdrEvents } from "./herdr-events/subscription.ts";
-import { herdrSocket } from "../install/terminal.ts";
+import { type Looks, looksOf } from "./herdr-events/looks.ts";
+import type { HerdrEvents } from "./herdr-events/subscription.ts";
 import type { AutoUpdateSeams } from "./auto-update-watch/reads.ts";
 import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { HostView } from "./host-pressure/admission.ts";
@@ -210,9 +209,7 @@ export type PoolContext = Readonly<{
   herdrCall: HerdrAsync;
   /** The listing that says whether the session's server is up (`ensureSession`): asked directly, outside the board's client and its breaker (A11-436). */
   herdrProbe: HerdrAsync;
-  /** The session's events, or undefined when the pool hears none. */
-  events: HerdrEvents | undefined;
-  /** The quick looks an event causes (HEY-281). */
+  /** The quick looks herdr's events cause, and what they remember (HEY-281). */
   looks: Looks;
   wait: (ms: number) => Promise<void>;
   now: () => number;
@@ -230,8 +227,6 @@ export type PoolContext = Readonly<{
   stallMs: number;
   session: { session: string };
   misses: Map<string, Miss>;
-  /** When a quick look last declined a safety prompt, by herdr name (HEY-281): the same dialog, still on screen a moment later, is not declined and counted again. */
-  lookDeclined: Map<string, number>;
   answered: Map<string, number>;
   startedHere: Set<string>;
   attaching: Set<string>;
@@ -409,8 +404,7 @@ export function newPoolContext(store: QueueStore, deps: PoolDeps): PoolContext {
   /** The new-ticket runs whose drafts are being read, by id, so a tick that sees the same outcome meanwhile reads them once. */
   const finishing = new Set<string>();
   return {
-    events: herdrEventsOf(deps), looks: new Looks(), lookDeclined: new Map<string, number>(),
-    store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
+    looks: looksOf(deps, log), store, settings, source, codeHost, hook, deps, herdr, herdrAsync, herdrCall, herdrProbe, wait, now, calls: deps.calls ?? callOutcomes, gate, transcripts, codexSessions, git, feedbackIgnores, hostFile, stallMs, session, misses, answered, rebasing: new Set<string>(),
     startedHere, attaching, cloning: new Map<string, Promise<string>>(), cloneSweep: new SweepGate(), attachRetries, writeRetries, telling: new Set<string>(), answering: new Set<string>(), pendingMoves, removing, batches, reviewerOn, reviewerFile, reviewerMemory, reviewer, reviewerState, offPulls: new Set<string>(), publisher: deps.publisher, reviewerStarted, reviewerResumed,
     reviewerReposts, reviewerRereviewed, closing, pullReads, refusedHeads, reviewerDialogRestarts: new Set<string>(), greenSeen, reviewerDropped, claudeSessions, finishing, tickState: { busy: false, again: false }, fillState: new FillLog(), ownLogin: new OwnLogin(), flakes: flakeLog(settings.stateDir, now), repliesRead: new Set<string>(), baseMerges: new Map<string, BaseMerge>(), mergeFlows: new Map(), settledPulls: new Set<string>(), listingMs: deps.listingMs ?? 60_000, readMs: deps.readMs ?? READ_TIMEOUT_MS, idleSaid: new IdleReason(), keptSweep: new SweepGate(), stackMergeAsked: new Map<string, StackMergeAsk>(), restacked: new Map<string, RestackDone>(), restackSaid: new Set<string>(), waitPolls: new Map(), pullReadAt: new Map<string, number>(), namingReads: new Map<string, number>(), recordSaid: new Set<string>(), capSaid: new Set<string>(), capping: new Map<string, Promise<void>>(), fit: newFitState(), waitReading: new Set<string>(), restart: new FirstPass(),
     reseating: new Map<string, Reseat>(), envLost: new Map<string, readonly string[]>(), paneEnv: deps.paneEnv ?? livePaneEnv(herdrCall, settings.herdrSession),
@@ -451,17 +445,6 @@ function herdrSeamsOf(deps: PoolDeps) {
   const herdrCall: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrCall);
   const herdrProbe: HerdrAsync = deps.herdrAsync ?? (injected ? async (args, timeoutMs) => injected(args, timeoutMs) : defaultHerdrProbe);
   return { herdr, herdrAsync, herdrCall, herdrProbe };
-}
-
-/**
- * The events the pool hears: the caller's, or those of the board's own herdr session on its socket (HEY-281). `HERDR_SOCKET_PATH` is not used, because it can name another session.
- * A pool given a herdr of its own hears none unless it is given events too.
- * @param deps the pool's injected dependencies
- * @returns the events, or undefined
- */
-function herdrEventsOf(deps: PoolDeps): HerdrEvents | undefined {
-  if (deps.herdrEvents !== undefined || deps.herdr !== undefined || deps.herdrAsync !== undefined) return deps.herdrEvents;
-  return herdrEvents({ path: herdrSocket(process.env, homedir(), deps.settings.herdrSession), log });
 }
 
 /**

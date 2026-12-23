@@ -1,12 +1,13 @@
 // @ts-check
-// module: when the board takes a quick look at its runs, after herdr said something changed (HEY-281)
 /**
- * A look follows the first event by {@link GATHER_MS}, so a burst makes one, and starts at most once in {@link BETWEEN_MS}. Two looks never overlap: an event during one causes one more after it.
+ * When the board takes a quick look at its runs, after herdr said something changed (HEY-281). A look follows the first event by {@link GATHER_MS}, so a burst makes one, and starts at most once in {@link BETWEEN_MS}. Two looks never overlap: an event during one causes one more after it.
  *
  * A LOOK RUNS IN TWO PLACES ONLY. Between passes it holds the pass's `busy`, as a pass does, and a pass asked for meanwhile runs when it ends. While a pass waits for runs to open it runs beside the starts, and the pass does not end
  * before it does. At any other point of a pass it waits for the next of these two moments, because the rest of a pass stops, moves and restarts runs.
  */
-import { type HerdrEvents } from "./subscription.ts";
+import { homedir } from "node:os";
+import { herdrSocket } from "../../install/terminal.ts";
+import { herdrEvents, type HerdrEvents } from "./subscription.ts";
 
 const GATHER_MS = 300;
 const BETWEEN_MS = 1_000;
@@ -30,15 +31,22 @@ export class Looks {
   private passed = false;
   private lastAt = -BETWEEN_MS;
   private unsubscribe: (() => void) | undefined;
+  private readonly events: HerdrEvents | undefined;
+  /** When a look last declined a safety prompt, by herdr name: the same dialog, still on screen a moment later, is not declined and counted again. */
+  readonly declined = new Map<string, number>();
+
+  constructor(events: HerdrEvents | undefined) {
+    this.events = events;
+  }
 
   fit(seams: LookSeams): void {
     this.seams = seams;
   }
 
-  /** Looks on each change `events` tells of, and asks `reconnected` for a pass when it is back after a drop. Does nothing when it listens already. */
-  listen(events: HerdrEvents, reconnected: () => void): void {
-    this.unsubscribe ??= events({
-      changed: () => this.ask(),
+  /** Looks on each change herdr's events tell of, and asks `reconnected` for a pass when they are back after a drop. Does nothing with no events, or when it listens already. */
+  listen(reconnected: () => void): void {
+    this.unsubscribe ??= this.events?.({
+      changed: () => this.changed(),
       reconnected: () => {
         if (this.passed) reconnected();
       },
@@ -52,7 +60,7 @@ export class Looks {
   }
 
   /** Something changed. Before the first pass has ended it is dropped, because that pass reads everything. */
-  ask(): void {
+  changed(): void {
     if (!this.passed) return;
     if (this.running !== undefined) this.again = true;
     else this.schedule();
@@ -65,15 +73,15 @@ export class Looks {
   }
 
   /** Waits for `starts`, runs a pass is opening, while looks run beside them. */
-  async beside<T>(starts: Promise<T>): Promise<T> {
+  beside<T>(starts: Promise<T>): Promise<T> {
     this.starting += 1;
     this.resume();
-    try {
-      return await starts;
-    } finally {
-      this.starting -= 1;
-      if (this.starting === 0) await this.running;
-    }
+    return starts.finally(() => this.startsEnded());
+  }
+
+  private async startsEnded(): Promise<void> {
+    this.starting -= 1;
+    if (this.starting === 0) await this.running;
   }
 
   private resume(): void {
@@ -93,30 +101,37 @@ export class Looks {
     this.timer = undefined;
     const { seams } = this;
     if (seams === undefined) return;
-    if (seams.pass.busy && this.starting === 0) {
-      this.waiting = true;
-      return;
-    }
+    if (seams.pass.busy && this.starting === 0) return void (this.waiting = true);
     this.lastAt = performance.now();
-    this.running = this.run(seams).finally(() => {
-      this.running = undefined;
-      if (!this.again) return;
-      this.again = false;
-      this.schedule();
-    });
+    this.running = this.run(seams).finally(() => this.ran());
+  }
+
+  private ran(): void {
+    this.running = undefined;
+    if (!this.again) return;
+    this.again = false;
+    this.schedule();
   }
 
   private async run(seams: LookSeams): Promise<void> {
     const { pass, look, runPass, log } = seams;
-    const between = !pass.busy;
-    if (between) pass.busy = true;
-    try {
-      await look();
-    } catch (err) {
-      log(`the quick look after a herdr event failed: ${String((err as Error)?.message ?? err).split("\n")[0]}`);
-    } finally {
-      if (between) pass.busy = false;
-    }
-    if (between && pass.again) runPass();
+    const isBetweenPasses = !pass.busy;
+    pass.busy = true;
+    await look().catch((err: unknown) => log(`the quick look after a herdr event failed: ${String((err as Error)?.message ?? err).split("\n")[0]}`));
+    if (!isBetweenPasses) return;
+    pass.busy = false;
+    if (pass.again) runPass();
   }
+}
+
+/** What of a pool's dependencies says which events it hears. */
+type Heard = Readonly<{ herdrEvents?: HerdrEvents; herdr?: unknown; herdrAsync?: unknown; settings: Readonly<{ herdrSession: string }> }>;
+
+/**
+ * The quick looks of the pool given `deps`, saying a lost subscription to `log`. The events are the caller's, or those of the board's own herdr session on its socket. `HERDR_SOCKET_PATH` is not used, because it can name
+ * another session. A pool given a herdr of its own hears none unless it is given events too.
+ */
+export function looksOf(deps: Heard, log: (line: string) => void): Looks {
+  const isGiven = deps.herdrEvents !== undefined || deps.herdr !== undefined || deps.herdrAsync !== undefined;
+  return new Looks(isGiven ? deps.herdrEvents : herdrEvents({ path: herdrSocket(process.env, homedir(), deps.settings.herdrSession), log }));
 }

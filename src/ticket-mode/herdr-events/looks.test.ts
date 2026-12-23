@@ -1,8 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git, the tracker and the clock are injected; herdr's events come from a fake on a Unix socket in a temporary folder
 /** HEY-281: a run herdr says changed is looked at at once, and a quick look never ends a run for what is missing. */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName, type PoolDeps } from "../pool.ts";
@@ -20,14 +21,24 @@ const PARKED = { kind: "needs-human", reason: "which design?", escalation: "rese
 
 type Over = (fixture: ReturnType<typeof poolFixture>) => Partial<PoolDeps>;
 
-/** A pool that hears a fake herdr's events, its first pass done with no run started. */
-async function listening(t: TestContext, keys: readonly string[] = [KEY], over: Over = () => ({})) {
+/** {@link listening} for the test `context`, with {@link KEY} started, its dependencies changed by `over`, and seen working by a pass. */
+async function working(context: TestContext, over?: Over) {
+  const made = await listening(context, [KEY], over);
+  made.status.set(NAME, "working");
+  await made.pool.tick();
+  await made.pool.tick();
+  assert.equal(made.run().phase, "running");
+  return made;
+}
+
+/** A pool of the tickets `keys` that hears a fake herdr's events, its dependencies changed by `over`, its first pass done with no run started. `context` is the test's. */
+async function listening(context: TestContext, keys: readonly string[] = [KEY], over: Over = () => ({})) {
   const socket = await fakeSocket([PANE]);
   const clock = { at: 100 };
   const fixture = poolFixture({ keys, max: keys.length, now: () => clock.at });
   const events = herdrEvents({ path: socket.path, log: () => {}, timing: { retryMs: 200, maxRetryMs: 200, settledMs: 60_000 } });
   const pool = fixture.restart({ herdrEvents: events, ...over(fixture) });
-  t.after(async () => {
+  context.after(async () => {
     pool.endStarts();
     await socket.down();
   });
@@ -39,7 +50,6 @@ async function listening(t: TestContext, keys: readonly string[] = [KEY], over: 
   const listings = (): number => fixture.herdr.calls.filter((args) => args.includes("workspace") && args.includes("list")).length;
   const prompts = (): number => fixture.herdr.calls.filter((args) => args.includes("prompt")).length;
   const outcome = (written: object): void => writeFileSync(join(ticketDir(fixture.settings, KEY), OUTCOME_FILE), JSON.stringify(written));
-  /** Sends `line` and waits for the look it causes to have listed herdr and finished. */
   const looked = async (line: object): Promise<void> => {
     const before = listings();
     socket.emit(line);
@@ -49,18 +59,8 @@ async function listening(t: TestContext, keys: readonly string[] = [KEY], over: 
   return { ...fixture, pool, socket, clock, listings, prompts, outcome, looked, run: () => fixture.entry(KEY) };
 }
 
-/** {@link listening}, with {@link KEY} started and seen working by a pass. */
-async function working(t: TestContext, over?: Over) {
-  const made = await listening(t, [KEY], over);
-  made.status.set(NAME, "working");
-  await made.pool.tick();
-  await made.pool.tick();
-  assert.equal(made.run().phase, "running");
-  return made;
-}
-
-test("HEY-281: a run that goes idle with an outcome is settled within 2 s", async (t) => {
-  const made = await working(t);
+test("HEY-281: a run that goes idle with an outcome is settled within 2 s", async (context) => {
+  const made = await working(context);
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
   made.socket.emit(statusLine(PANE, "idle"));
@@ -68,16 +68,16 @@ test("HEY-281: a run that goes idle with an outcome is settled within 2 s", asyn
   assert.equal(made.run().outcome?.kind, "needs-human");
 });
 
-test("HEY-281: a run that blocks at a dialog is read within 2 s", async (t) => {
-  const made = await working(t);
+test("HEY-281: a run that blocks at a dialog is read within 2 s", async (context) => {
+  const made = await working(context);
   made.status.set(NAME, "blocked");
   made.socket.emit(statusLine(PANE, "blocked"));
   await within(2_000, "the look", () => made.run().waiting === true);
   assert.equal(made.run().phase, "running");
 });
 
-test("HEY-281: a run that exits is read within 2 s, and a pass ends it only once it is 10 s gone", async (t) => {
-  const made = await working(t);
+test("HEY-281: a run that exits is read within 2 s, and a pass ends it only once it is 10 s gone", async (context) => {
+  const made = await working(context);
   made.status.delete(NAME);
   await made.looked(exitedLine(PANE));
   await made.looked(closedLine(PANE));
@@ -89,8 +89,8 @@ test("HEY-281: a run that exits is read within 2 s, and a pass ends it only once
   assert.equal(made.run().outcome?.kind, "crashed");
 });
 
-test("HEY-281: a parked run missing from two quick looks keeps its workspace", async (t) => {
-  const made = await working(t);
+test("HEY-281: a parked run missing from two quick looks keeps its workspace", async (context) => {
+  const made = await working(context);
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
   await made.pool.tick();
@@ -101,11 +101,12 @@ test("HEY-281: a parked run missing from two quick looks keeps its workspace", a
   assert.equal(made.run().workspace, "w1");
 });
 
-test("HEY-281: a run is settled within 2 s while another is starting", async (t) => {
+test("HEY-281: a run is settled within 2 s while another is starting", async (context) => {
   const held: { release?: () => void; hold: boolean } = { hold: false };
-  const made = await listening(t, [KEY, "NBF-2"], (fixture) => ({
+  const made = await listening(context, [KEY, "NBF-2"], (fixture) => ({
     herdrAsync: async (args) => {
-      if (held.hold && args.includes("agent") && args.includes("start") && args.includes(herdrName("NBF-2"))) await new Promise<void>((done) => { held.release = done; });
+      const isSecondStart = ["agent", "start", herdrName("NBF-2")].every((word) => args.includes(word));
+      if (held.hold && isSecondStart) await new Promise<void>((done) => { held.release = done; });
       return fixture.herdr.run(args);
     },
   }));
@@ -122,8 +123,8 @@ test("HEY-281: a run is settled within 2 s while another is starting", async (t)
   await pass;
 });
 
-test("HEY-281: a run that stops with no outcome is not ended by a quick look, and the next pass ends it as before", async (t) => {
-  const made = await working(t);
+test("HEY-281: a run that stops with no outcome is not ended by a quick look, and the next pass ends it as before", async (context) => {
+  const made = await working(context);
   made.status.set(NAME, "done");
   await made.looked(statusLine(PANE, "done"));
   assert.deepEqual([made.run().phase, made.run().fallbacks], ["running", undefined]);
@@ -131,17 +132,17 @@ test("HEY-281: a run that stops with no outcome is not ended by a quick look, an
   assert.deepEqual(made.run().fallbacks, ["no-outcome"]);
 });
 
-test("HEY-281: a repeated or reordered event changes nothing", async (t) => {
-  const made = await working(t);
+test("HEY-281: a repeated or reordered event changes nothing", async (context) => {
+  const made = await working(context);
   const before = JSON.stringify(made.store.get());
   for (const status of ["idle", "idle", "blocked", "done"]) await made.looked(statusLine(PANE, status));
   assert.equal(JSON.stringify(made.store.get()), before, "the status comes from the listing, which says working");
   assert.equal(made.prompts(), 0);
 });
 
-test("HEY-281: quick looks send no prompt for a wait, so a refused one uses up no wake try", async (t) => {
+test("HEY-281: quick looks send no prompt for a wait, so a refused one uses up no wake try", async (context) => {
   const refusing = { on: false };
-  const made = await working(t, (fixture) => ({
+  const made = await working(context, (fixture) => ({
     herdrAsync: async (args) => {
       if (refusing.on && args.includes("prompt")) throw new Error("agent_busy");
       return fixture.herdr.run(args);
@@ -158,8 +159,8 @@ test("HEY-281: quick looks send no prompt for a wait, so a refused one uses up n
   assert.equal(made.run().working?.wakeTries, 1, "a pass's refused prompt is counted, as before");
 });
 
-test("HEY-281: a safety prompt still on screen a moment after a quick look declined it is not declined again", async (t) => {
-  const made = await working(t);
+test("HEY-281: a safety prompt still on screen a moment after a quick look declined it is not declined again", async (context) => {
+  const made = await working(context);
   made.status.set(NAME, "blocked");
   made.herdr.screens.set(PANE, DANGEROUS_RM);
   await made.looked(statusLine(PANE, "blocked"));
@@ -169,8 +170,8 @@ test("HEY-281: a safety prompt still on screen a moment after a quick look decli
   assert.equal(made.herdr.calls.filter((args) => args.includes("send-keys")).length, 1);
 });
 
-test("HEY-281: a quick look does not decline again what a pass just declined, and does decline another command", async (t) => {
-  const made = await working(t);
+test("HEY-281: a quick look does not decline again what a pass just declined, and does decline another command", async (context) => {
+  const made = await working(context);
   made.status.set(NAME, "blocked");
   made.herdr.screens.set(PANE, DANGEROUS_RM);
   await made.pool.tick();
@@ -181,9 +182,9 @@ test("HEY-281: a quick look does not decline again what a pass just declined, an
   assert.equal(made.run().declined?.count, 2);
 });
 
-test("HEY-281: a quick look does not tell a run of a declined prompt: the next pass does", async (t) => {
+test("HEY-281: a quick look does not tell a run of a declined prompt: the next pass does", async (context) => {
   const refusing = { on: true };
-  const made = await working(t, (fixture) => ({
+  const made = await working(context, (fixture) => ({
     herdrAsync: async (args) => {
       if (refusing.on && args.includes("prompt")) throw new Error("agent_blocked");
       return fixture.herdr.run(args);
@@ -200,8 +201,8 @@ test("HEY-281: a quick look does not tell a run of a declined prompt: the next p
   assert.equal(made.run().declined?.told, true);
 });
 
-test("HEY-281: quick looks count no sighting of a dialog the board cannot classify, so a fresh agent still takes two passes", async (t) => {
-  const made = await working(t);
+test("HEY-281: quick looks count no sighting of a dialog the board cannot classify, so a fresh agent still takes two passes", async (context) => {
+  const made = await working(context);
   made.status.set(NAME, "blocked");
   made.herdr.screens.set(PANE, ASK_USER);
   await made.looked(statusLine(PANE, "blocked"));
@@ -212,8 +213,8 @@ test("HEY-281: quick looks count no sighting of a dialog the board cannot classi
   assert.deepEqual(made.run().fallbacks, ["unknown-dialog"]);
 });
 
-test("HEY-281: a quick look leaves a run not yet seen up to its start and the pass", async (t) => {
-  const made = await listening(t);
+test("HEY-281: a quick look leaves a run not yet seen up to its start and the pass", async (context) => {
+  const made = await listening(context);
   await made.pool.tick();
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
@@ -221,8 +222,8 @@ test("HEY-281: a quick look leaves a run not yet seen up to its start and the pa
   assert.equal(made.run().phase, "running");
 });
 
-test("HEY-281: with the subscription dropped the timer's pass still finds the change, and a new connection asks for a pass", async (t) => {
-  const made = await working(t);
+test("HEY-281: with the subscription dropped the timer's pass still finds the change, and a new connection asks for a pass", async (context) => {
+  const made = await working(context);
   await made.socket.down();
   made.status.set(NAME, "idle");
   made.outcome(PARKED);
@@ -231,5 +232,4 @@ test("HEY-281: with the subscription dropped the timer's pass still finds the ch
   const before = made.listings();
   await made.socket.listen();
   await within(2_000, "the pass the new connection asks for", () => made.listings() > before);
-  assert.ok(existsSync(made.socket.path));
 });

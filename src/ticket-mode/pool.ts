@@ -110,7 +110,7 @@ import { readPaneTail } from "./pool-pane-read.ts";
 import { type PaneInput, typeIntoPane } from "./pool-pane-input.ts";
 import { close } from "./pool-settle.ts";
 import { reviewByHand } from "./pool-review-by-hand.ts";
-import { tick, watchFeedback, quickWatch } from "./pool-watch.ts";
+import { tick, quickWatch, watchFeedback } from "./pool-watch.ts";
 import { watchKeptPulls } from "./pool-base-merge.ts";
 import { keepRunsCapped, reconcile } from "./pool-readopt.ts";
 import { rebaseStacked, refreshTracker, retargetStacked } from "./pool-tracker.ts";
@@ -215,7 +215,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
 /** The session's server answers ({@link ensureSession}), and from then its events are heard (HEY-281). `ctx` is the pool. */
 async function ensureSessionAndListen(ctx: PoolContext): Promise<void> {
   await ensureSession(ctx);
-  if (ctx.events !== undefined) ctx.looks.listen(ctx.events, () => ctx.wake.run());
+  ctx.looks.listen(() => ctx.wake.run());
 }
 
 /**

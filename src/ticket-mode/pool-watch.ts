@@ -3,7 +3,7 @@
 
 import { readAgentsAsync } from "../herdr-agents.ts";
 import { herdrRefusal } from "./pool-herdr.ts";
-import { justLooked, log, messageOf, missedAgain, publishPlace, runMembers, runPlace, sameRun, update, updateEach, writerPlace } from "./pool-state.ts";
+import { justLooked, log, messageOf, missedAgain, missedByLook, publishPlace, runMembers, runPlace, sameRun, update, updateEach, writerPlace } from "./pool-state.ts";
 import { close, end, headCommitsOf, pullFilesOf, pullHeadsOf, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "./pool-settle.ts";
 import { worktreesIn, type RunPlace } from "./pool-paths.ts";
 import { checkRound, conflictRound, feedbackRound, markResumed, keepCheckHeads, observe, observePublish, recordCheckHeads, recordPullFiles, recordRepos, recordStackBase, roundsLeft, unpark, watchWorking } from "./queue/queue-transitions.ts";
@@ -15,7 +15,7 @@ import { refreshStartReads } from "./pool-start-reads.ts";
 import { logUnreadBlock } from "./pool-blocked-read.ts";
 import { declineSafetyPrompt, readPane, retellDeclined, untoldDecline, type PaneRead } from "./pool-decline.ts";
 import { trustDefectLine } from "./trust-defect.ts";
-import { dialogGone, restartOnDialog } from "./pool-dialog-restart.ts";
+import { dialogGone, heldForPass, restartOnDialog } from "./pool-dialog-restart.ts";
 import type { PanePrompt } from "./safety-prompt.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE, STOP_COUNT_FILE, WAITING_FILE } from "./worker-files.ts";
@@ -496,28 +496,17 @@ function noteWaits(ctx: PoolContext): void {
   noteSpans(ctx, { queue: next, at });
 }
 
-/** herdr's two listings of the board's session: its agents, and each run's status by label. The Claude session ids are kept as read. Null when herdr could not be asked. */
-async function readListings(ctx: PoolContext) {
-  const { claudeSessions, session } = ctx;
-  // The two listings are asked of herdr without holding the loop (A11-282): a synchronous call held every write and every card for as long as herdr took, on every pass.
-  const agents = await readAgentsAsync(listingRun(ctx), session);
-  if (agents === null) return null;
-  const status = new Map(agents.map((agent) => [agent.label, agent.status]));
-  for (const [workspace, id] of await readSessionIds(ctx)) claudeSessions.set(workspace, id);
-  return { agents, status };
-}
-
 /**
  * The look an event of herdr's asks for (HEY-281): the same listings as a pass, then what a pass does with a run that stopped with an outcome, or that stopped at a dialog. It acts on what is there and never ends a run
- * for what is missing, sends no prompt for a wait, and leaves a run this board started and has not seen up to its start and the pass. When it ends a run, a pass is asked for, which fills the slot.
+ * for what is missing, sends no prompt for a wait, and leaves a run this board started and has not seen up to its start and the pass. When it ends a run of the pool `ctx`, a pass is asked for, which fills the slot.
  */
 export async function quickWatch(ctx: PoolContext): Promise<void> {
   const listed = await readListings(ctx);
   if (listed === null) return;
   const before = runsUnderWay(ctx.store.get());
   await watchRunning(ctx, listed.status, { resumed: new Set(), quick: true });
-  watchParked(ctx, listed.status, true);
-  await watchBoardRuns(ctx, listed.status, true);
+  watchParked(ctx, { status: listed.status, quick: true });
+  await watchBoardRuns(ctx, { status: listed.status, quick: true });
   const after = new Set(runsUnderWay(ctx.store.get()));
   if (before.some((run) => !after.has(run))) ctx.wake.run();
 }
@@ -529,10 +518,13 @@ const runsUnderWay = (queue: Queue): string[] => [
   ...(queue.publish?.phase === "running" ? ["publish"] : []),
 ];
 
-/** The publish run and the new-ticket runs of `ctx`, watched on the listing's `status`. */
-async function watchBoardRuns(ctx: PoolContext, status: ReadonlyMap<string, string>, quick: boolean): Promise<void> {
-  if (ctx.store.get().publish?.phase === "running") await watchPublish(ctx, status, quick);
-  if ((ctx.store.get().writers ?? []).some((run) => run.phase === "running")) await watchWriters(ctx, status, quick);
+/** The listing's status by label, and whether a quick look took it (HEY-281). */
+type Listed = Pick<RunPass, "status" | "quick">;
+
+/** The publish run and the new-ticket runs of `ctx`, watched on `listed`. */
+async function watchBoardRuns(ctx: PoolContext, listed: Listed): Promise<void> {
+  if (ctx.store.get().publish?.phase === "running") await watchPublish(ctx, listed);
+  if ((ctx.store.get().writers ?? []).some((run) => run.phase === "running")) await watchWriters(ctx, listed);
 }
 
 /** Read each live and parked run's status once: record any live run that has ended, and resume any parked one a person has answered. */
@@ -546,12 +538,23 @@ async function watch(ctx: PoolContext): Promise<void> {
   // Each step that may ask herdr is awaited only when it has something to ask, so a quiet pass takes no turn of the event loop that no test waits for (A11-282).
   const resumed = resumeAfterRestart(ctx, status);
   await watchRunning(ctx, status, { resumed: resumed instanceof Promise ? await resumed : resumed, quick: false });
-  watchParked(ctx, status, false);
+  watchParked(ctx, { status, quick: false });
   rereadUnreadable(ctx);
   // A card parked on a plan refusal is checked again with this release's checks, before the unrouted-human-wait signal counts it (A11-487); awaited only when one is due.
   const resettling = resettleRefusedPlans(ctx);
   if (resettling !== null) await resettling;
-  await watchBoardRuns(ctx, status, false);
+  await watchBoardRuns(ctx, { status, quick: false });
+}
+
+/** herdr's two listings of the board's session: its agents, and each run's status by label. The Claude session ids are kept as read. Null when herdr could not be asked; `ctx` is the pool. */
+async function readListings(ctx: PoolContext) {
+  const { claudeSessions, session } = ctx;
+  // The two listings are asked of herdr without holding the loop (A11-282): a synchronous call held every write and every card for as long as herdr took, on every pass.
+  const agents = await readAgentsAsync(listingRun(ctx), session);
+  if (agents === null) return null;
+  const status = new Map(agents.map((agent) => [agent.label, agent.status]));
+  for (const [workspace, id] of await readSessionIds(ctx)) claudeSessions.set(workspace, id);
+  return { agents, status };
 }
 
 /**
@@ -573,6 +576,7 @@ async function readSessionIds(ctx: PoolContext): Promise<Map<string, string>> {
  * Each running run's status, from one listing (label -> status): record its repositories, answer a start dialog, or end it. A batch's run is
  * watched once, through its first ticket: the others have no agent of their own. A run `resumed` this pass is not ended for having no outcome, nor woken for its wait or told of a decline: the status read
  * before its resume prompt is not its answer to it, and the resume already says to re-check its waits. Every run still running is watched for sitting idle at a prompt ({@link watchIdle}, A11-279), by a pass: a quick look (`how.quick`, {@link quickWatch}) leaves that to it.
+ * `how` says which runs were resumed and whether this is a quick look; `status` is the listing's, and `ctx` the pool.
  */
 async function watchRunning(ctx: PoolContext, status: ReadonlyMap<string, string>, how: Pick<RunPass, "resumed" | "quick">): Promise<void> {
   const watched = new Set<string>();
@@ -642,7 +646,7 @@ async function watchOneRun(ctx: PoolContext, run: RunWatch): Promise<void> {
  * @param seen the listing's status, or undefined when the listing lacks it
  */
 function endMissingRun(ctx: PoolContext, run: RunWatch, seen: string | undefined): void {
-  if (missedAgain(ctx, run.name, run.quick)) end(ctx, run.entry, { kind: "crashed", reason: seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace" });
+  if ((run.quick ? missedByLook : missedAgain)(ctx, run.name)) end(ctx, run.entry, { kind: "crashed", reason: seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace" });
 }
 
 /**
@@ -692,31 +696,33 @@ async function answerRunDialogs(ctx: PoolContext, run: RunWatch, seen: string): 
   const read = sitting ? await readPane(ctx, runPlace(ctx, run.entry)) : null;
   const prompt = read?.read === "shown" ? read.prompt : null;
   if (prompt !== null && await declineOnce(ctx, run, prompt)) { dialogGone(ctx, run.entry); return null; }
-  if (!stillRunning(ctx, run.entry.ticket.key) || restartOnDialog(ctx, run.entry, prompt, run.quick)) return null;
+  const onDialog = run.quick ? heldForPass : restartOnDialog;
+  if (!stillRunning(ctx, run.entry.ticket.key) || onDialog(ctx, run.entry, prompt)) return null;
   return { read, prompt };
 }
 
 /**
- * Declines the safety prompt `prompt` of `run` ({@link declineSafetyPrompt}). The same command declined a moment ago, still on screen when a quick look reads it or after a quick look declined it, is left alone: it is not pressed
+ * Declines the safety prompt `prompt` of `run` in the pool `ctx` ({@link declineSafetyPrompt}). The same command declined a moment ago, still on screen when a quick look reads it or after a quick look declined it, is left alone: it is not pressed
  * or counted again (HEY-281). True when the watch ends here.
  */
 async function declineOnce(ctx: PoolContext, run: RunWatch, prompt: PanePrompt): Promise<boolean> {
   if (prompt.kind === "safety" && justDeclined(ctx, run, prompt.command)) return true;
   const declined = await declineSafetyPrompt(ctx, run.entry, runPlace(ctx, run.entry), prompt);
-  if (declined && run.quick) ctx.lookDeclined.set(run.name, ctx.now());
+  if (declined && run.quick) ctx.looks.declined.set(run.name, ctx.now());
   return declined;
 }
 
-/** Whether the prompt on `command` was declined so lately that reading it again is the same dialog: by any watch when a quick look reads it, else by a quick look (HEY-281). */
+/** Whether the prompt on `command`, on the pane of `run` in the pool `ctx`, was declined so lately that reading it again is the same dialog: by any watch when a quick look reads it, else by a quick look (HEY-281). */
 function justDeclined(ctx: PoolContext, run: RunWatch, command: string): boolean {
   const declined = ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key)?.declined;
   if (declined?.command !== command) return false;
-  return justLooked(run.quick ? declined.at : ctx.lookDeclined.get(run.name), ctx.now());
+  return justLooked(run.quick ? declined.at : ctx.looks.declined.get(run.name), ctx.now());
 }
 
 /**
  * How a running run's watch ends once its dialogs are answered: its work is observed, and it is settled on its outcome file, or ended and woken as its
- * status says. An idle run out of allowance has not stopped without an outcome, and is not resumed: the allowance is what it waits for (A11-434).
+ * status says. An idle run out of allowance has not stopped without an outcome, and is not resumed: the allowance is what it waits for (A11-434). A quick look settles an
+ * outcome and no more: prompting the run, and ending it for what it has not written, are a pass's to do (HEY-281).
  * @param ctx the pool
  * @param finish the run's watch and what its dialogs read
  * @param finish.run the run as the queue holds it
@@ -729,7 +735,6 @@ async function finishRunWatch(ctx: PoolContext, finish: RunFinish): Promise<void
   const latest = () => ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key) ?? run.entry;
   const current = observeRunWork(ctx, { run, seen, dialogs });
   if (stoppedWorking(seen) && outcomeWritten(run.dir)) return settleRunOutcome(ctx, { run, seen, current, outOfAllowance });
-  // The rest prompts the run, or ends it for what it has not written: a pass's to do (HEY-281).
   if (outOfAllowance || run.quick) return;
   const justTold = await retellDeclined(ctx, current, runPlace(ctx, run.entry), seen);
   if (!stillRunning(ctx, run.entry.ticket.key)) return;
@@ -1001,9 +1006,11 @@ async function promptBackgroundGone(ctx: PoolContext, entry: Entry): Promise<voi
 
 /**
  * Each parked run's status, from the same listing: one whose agent works again resumes, one that wrote a new outcome has ended again, and one
- * whose workspace is gone is unparked.
+ * whose workspace is gone is unparked. `listing` is
+ * that listing, and `ctx` the pool.
  */
-function watchParked(ctx: PoolContext, status: ReadonlyMap<string, string>, quick: boolean): void {
+function watchParked(ctx: PoolContext, listing: Listed): void {
+  const { status, quick } = listing;
   const watched = new Set<string>();
   for (const entry of ctx.store.get().entries.filter(isParked)) {
     watchOneParked({ ctx, entry, status, watched, quick });
@@ -1019,7 +1026,7 @@ function watchOneParked({ ctx, entry, status, watched, quick }: WatchOneParkedPr
   watched.add(name);
   const seen = status.get(name);
   if (seen === undefined) {
-    if (missedAgain(ctx, name, quick)) {
+    if ((quick ? missedByLook : missedAgain)(ctx, name)) {
       misses.delete(name);
       closeLeftWorkspace(ctx, entry);
       updateEach(ctx, runMembers(ctx, entry), unpark);
@@ -1099,10 +1106,11 @@ function rereadUnreadable(ctx: PoolContext): void {
  * Each new-ticket run's status, from the same listing as the ticket runs'. A running one ends once its outcome file is there and its agent is idle or
  * done, when its outcome is read and the tickets it filed are checked (`finishWriter`). A quick run ends failed when its agent stops without one. A grill run is
  * different: when its agent ends its turn with no outcome, the run is Waiting for the person, who answers in its terminal. It keeps its workspace, its
- * pane and its slot, and resumes when its agent works again. It fails only when its agent exits, or when nobody answers for too long (A11-129).
+ * pane and its slot, and resumes when its agent works again. It fails only when its agent exits, or when nobody answers for too long (A11-129). `listing` is the
+ * listing of this pass or look, and `ctx` the pool.
  */
-async function watchWriters(ctx: PoolContext, status: ReadonlyMap<string, string>, quick: boolean): Promise<void> {
-  for (const listed of ctx.store.get().writers ?? []) await watchOneWriter(ctx, listed, { status, quick });
+async function watchWriters(ctx: PoolContext, listing: Listed): Promise<void> {
+  for (const listed of ctx.store.get().writers ?? []) await watchOneWriter(ctx, listed, listing);
 }
 
 /**
@@ -1110,9 +1118,11 @@ async function watchWriters(ctx: PoolContext, status: ReadonlyMap<string, string
  * ends, and a working run is observed as resumed while the others end on their outcome, wait for the person, or end with no outcome. A run whose outcome is being acted on is left alone: the board is filing its tickets (HEY-285).
  * @param ctx the pool
  * @param listed the run as the listing held it
- * @param read the listing's status by label, and whether this is a quick look, which leaves a run not seen up alone and ends none for something missing (HEY-281)
+ * @param read the pass's or the quick look's reading
+ * @param read.status the listing's status by label
+ * @param read.quick whether this is a quick look, which leaves a run not seen up alone and ends none for something missing (HEY-281)
  */
-async function watchOneWriter(ctx: PoolContext, listed: WriterRun, { status, quick }: Pick<RunPass, "status" | "quick">): Promise<void> {
+async function watchOneWriter(ctx: PoolContext, listed: WriterRun, { status, quick }: Listed): Promise<void> {
   const run = ctx.store.get().writers?.find((w) => w.id === listed.id);
   if (run?.phase !== "running" || ctx.finishing.has(run.id)) return;
   const place = writerPlace(ctx, run);
@@ -1129,11 +1139,13 @@ async function watchOneWriter(ctx: PoolContext, listed: WriterRun, { status, qui
  * A new-ticket run whose status the listing lacks: its agent exited, and a run missed again is ended.
  * @param ctx the pool
  * @param run the run as the queue holds it
- * @param read the listing's status, or undefined when the listing lacks it, and whether a quick look read it
+ * @param read the listing's reading of the run
+ * @param read.seen its status, or undefined when the listing lacks it
+ * @param read.quick whether a quick look read it
  */
 function endIfWriterMissed(ctx: PoolContext, run: WriterRun, { seen, quick }: Readonly<{ seen: string | undefined; quick: boolean }>): void {
   const { name } = writerPlace(ctx, run);
-  if (missedAgain(ctx, name, quick)) endWriter(ctx, run, `its agent exited: ${seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace"}`);
+  if ((quick ? missedByLook : missedAgain)(ctx, name)) endWriter(ctx, run, `its agent exited: ${seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace"}`);
 }
 
 /**
@@ -1154,7 +1166,9 @@ async function dialogAnswered(ctx: PoolContext, place: RunPlace, seen: string): 
  * a grill run waits for the person, and a run that stopped with no outcome ends.
  * @param ctx the pool
  * @param run the run as the queue holds it
- * @param read the pane's status as it was read, and whether a quick look read it, which ends no run for a missing outcome
+ * @param read the reading of the run's pane
+ * @param read.seen its status
+ * @param read.quick whether a quick look read it, which ends no run for a missing outcome
  */
 async function settleWriterEnd(ctx: PoolContext, run: WriterRun, { seen, quick }: Readonly<{ seen: string; quick: boolean }>): Promise<void> {
   const place = writerPlace(ctx, run);
@@ -1220,8 +1234,10 @@ function stoppedWithoutOutcome(run: WriterRun, seen: string): boolean {
   return seen === "done" || (seen === "idle" && run.seenWorking === true);
 }
 
-/** The publish run's status, from the same listing as the ticket runs': it ends once its outcome file is there and its agent is idle or done. */
-async function watchPublish(ctx: PoolContext, status: ReadonlyMap<string, string>, quick: boolean): Promise<void> {
+/**
+ * The publish run's status, from the same listing as the ticket runs': it ends once its outcome file is there and its agent is idle or done. `status` and `quick` are that listing's, and `ctx` the pool.
+ */
+async function watchPublish(ctx: PoolContext, { status, quick }: Listed): Promise<void> {
   const { now, store } = ctx;
   const publish = store.get().publish;
   if (publish?.phase !== "running") return;
@@ -1242,11 +1258,13 @@ type PublishEnd = { publish: PublishRun; place: RunPlace; seen: string; quick: b
  * The publish run whose status the listing lacks: herdr finds no agent in its workspace, and a run missed again is ended.
  * @param ctx the pool
  * @param publish the publish run as the queue holds it
- * @param read the listing's status, or undefined when the listing lacks it, and whether a quick look read it
+ * @param read the listing's reading of the run
+ * @param read.seen its status, or undefined when the listing lacks it
+ * @param read.quick whether a quick look read it
  */
 function endIfPublishMissed(ctx: PoolContext, publish: PublishRun, { seen, quick }: Readonly<{ seen: string | undefined; quick: boolean }>): void {
   const { name } = publishPlace(ctx, publish);
-  if (missedAgain(ctx, name, quick)) endPublish(ctx, publish, { failure: seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace" });
+  if ((quick ? missedByLook : missedAgain)(ctx, name)) endPublish(ctx, publish, { failure: seen === undefined ? "its herdr workspace is gone" : "herdr finds no agent in its workspace" });
 }
 
 /**

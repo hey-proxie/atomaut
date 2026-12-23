@@ -36,18 +36,25 @@ const seenBy = new WeakMap<PoolContext, Seen>();
  * Restart the agent of the running `entry` in a fresh pane, once per ticket, when its pane shows `prompt`, a dialog the board cannot classify, on this pass and the one before. The dialog's text is logged once per run
  * and dialog first, whether or not the agent is replaced. `ctx` is the pool's. True when the agent was replaced, or when this is the first pass that saw the dialog and the next one would replace it: the caller then
  * does not observe the run, so no person is asked meanwhile. False otherwise, and the caller observes it as it did: Needs you, with the dialog's first line.
- *
- * A `quick` look (HEY-281) counts no sighting and replaces no agent: it answers only whether a pass still may, so the two sightings are two passes.
  */
-export function restartOnDialog(ctx: PoolContext, entry: Entry, prompt: PanePrompt | null, quick = false): boolean {
+export function restartOnDialog(ctx: PoolContext, entry: Entry, prompt: PanePrompt | null): boolean {
   if (prompt?.kind !== "unrecognised") {
-    if (!quick) dialogGone(ctx, entry);
+    dialogGone(ctx, entry);
     return false;
   }
   logDialog(ctx, entry, prompt);
-  if (quick) return mayRestart(ctx, entry);
   if (!seenAgain(ctx, entry)) return mayRestart(ctx, entry);
   return freshAgentOnce(ctx, entry, { site: SITE, why: `its pane stopped on a dialog the board cannot classify ("${prompt.firstLine}")` });
+}
+
+/**
+ * What a quick look (HEY-281) does with the `prompt` on the pane of `entry`'s run: a dialog the board cannot classify is logged, and the answer is whether a pass of the pool `ctx` may still replace the agent. It counts no
+ * sighting and replaces no agent, so the two sightings {@link restartOnDialog} wants are two passes.
+ */
+export function heldForPass(ctx: PoolContext, entry: Entry, prompt: PanePrompt | null): boolean {
+  if (prompt?.kind !== "unrecognised") return false;
+  logDialog(ctx, entry, prompt);
+  return mayRestart(ctx, entry);
 }
 
 /** Records that the pane of `entry`'s run shows a dialog the board cannot classify on this pass of the pool `ctx`, and answers whether it showed one in the same workspace on the pass before. */
