@@ -1,7 +1,9 @@
 /** HEY-289: `atomaut errors` and the MCP's `errors` list failed units and repeated errors through the board's route, which reads the store */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { CODE_KIND } from "../ticket-mode/failure-alerts/errors.ts";
 import { errorsRoute } from "../ticket-mode/errors-route.ts";
 import { BoardRefusal, type BoardClient } from "./board-client.ts";
 import { errorsAnswer } from "./errors-command.ts";
@@ -67,4 +69,10 @@ test("a board with no store says which board to ask, and a name that could add t
 test("30 days back, the limit, is answered although the board reads its clock a moment after the caller", async () => {
   const logs = await store();
   assert.match(await errorsAnswer(["--since=30d"], boardOver(logs.url), NOW - 2_000), /atomaut-terminal/);
+});
+
+test("the three alert rules over error lines and the dashboard count a coded line as this list does", () => {
+  const read = (path: string) => readFileSync(new URL(`../../host/monitoring/grafana/${path}`, import.meta.url), "utf8");
+  assert.equal(read("provisioning/alerting/rules.yaml").split(CODE_KIND).length - 1, 3);
+  assert.ok(read("dashboards/hosts-and-failures.json").includes(JSON.stringify(CODE_KIND).slice(1, -1)));
 });
