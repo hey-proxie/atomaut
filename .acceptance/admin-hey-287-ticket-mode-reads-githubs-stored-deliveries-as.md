@@ -2,7 +2,7 @@ On a host whose file declares `events.source: "webhook"`, a delivery about a pul
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/change-hints/
+npx rstest run --config scripts/rstest/rstest.config.ts src/ticket-mode/change-hints/ src/ticket-mode/pool-cancelled-gate.test.ts src/ticket-mode/overrun/overrun-pool.test.ts
 ```
 
 Mutation: in `pool-watch.ts`, replace `takeTurn(ctx, scope, ...)` with a `joinRunning` over one map and "a hint during a full watch is not lost" in `feedback.test.ts` fails; make `runsComparedWith` return `asked` and the two-repository case fails.
