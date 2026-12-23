@@ -1,4 +1,3 @@
-// A11-437, step 2 of 3: random event sequences fed to the merge queue's transition -- the merge group's jobs are rerun within the bound at one head, the arm bot is asked within its bound, at most one round starts at a head, every pull request the queue removed shows why it waits, and merged, closed and needs-a-person are reachable
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CiRun, QueueRemoval } from "../plugins/contracts/code-host.ts";
@@ -21,12 +20,19 @@ type Cause = "code" | "infrastructure";
 
 const headOf = (pushes: number): string => `q${pushes}`.padEnd(40, "0");
 
-/** A failed_checks removal, with the merge group it was in. */
+/**
+ * A failed_checks removal, with the merge group it was in.
+ * @param n the number of the merge group, which names its commit
+ * @param at the time the removal happened
+ */
 const failedRemoval = (n: number, at: number): QueueRemoval => ({ at, reason: "failed_checks", actor: "github-merge-queue", groupCommit: `g${n}`.padEnd(40, "0") });
 
 const count = (counts: Map<string, number>, head: string): void => void counts.set(head, (counts.get(head) ?? 0) + 1);
 
-/** The log of the merge group's failed job, as the board reads it. */
+/**
+ * The log of the merge group's failed job, as the board reads it.
+ * @param cause why the merge group failed, or undefined when it is not known
+ */
 const jobCheck = (cause: Cause | undefined): ReadCheck =>
   ({ name: "suite", lines: ["FAIL  src/a.test.ts > a test"], refusals: [], infrastructure: cause === "infrastructure" ? "a runner was lost" : null, readable: true, detailsUrl: JOB });
 
@@ -221,7 +227,10 @@ function assertSequenceWithinBounds(seed: number, record?: QueueHead): Set<strin
   return world.ends;
 }
 
-/** A seeded generator (mulberry32), as `pr-state-machine.test.ts` uses: a failing sequence is found again from its seed. */
+/**
+ * A seeded generator (mulberry32), as `pr-state-machine.test.ts` uses: a failing sequence is found again from its seed.
+ * @param seed the number that fixes the sequence of values the generator gives
+ */
 function generator(seed: number): () => number {
   let state = seed >>> 0;
   return () => {

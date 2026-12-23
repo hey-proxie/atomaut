@@ -1,11 +1,4 @@
 // @ts-check
-// module: the pool's use of the organisation's repositories -- a clone made on demand, a `wrong-repo` that names one, and the sweep that clones what the machine lacks (A11-355)
-//
-// A REPOSITORY OF THE ORGANISATION IS NEVER A PERSON'S CARD. A plan or a worker that names one the host has not cloned used to end on a person (`wrong-repo`, or the plan refused for a repository that is no clone). Now the board clones it
-// (`org-repos.ts`), records it in the host file's `clones`, and goes on: the plan keeps its repository, and a run that ended `wrong-repo` naming one is moved there and queued again. A name outside the organisation, an archived repository, and a
-// list the code host could not give are not the organisation's: the run still reads Needs you, with the worker's own words.
-//
-// A MOVE IS BOUNDED. A worker that names a repository, and is then sent back by the next worker, would go round for ever, one run each time, so the board moves a run at most {@link REROUTE_LIMIT} times; the next `wrong-repo` is a person's, and the log says so.
 import type { HostRepository } from "../plugins/contracts/code-host.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { logOf } from "./queue/run-log.ts";
@@ -20,15 +13,23 @@ import { cloneKeyOf, ensureCloned, namedIn, readOrganisationAsync, unclonedOf, t
 /** How much of a worker's `where` the log quotes. */
 const LOGGED_WHERE_CHARS = 80;
 
-/** The most times the board moves one run to the repository its worker named. */
+/**
+ * The most times the board moves one run to the repository its worker named. A worker sent back by the next worker would otherwise go round for ever, one run each time.
+ */
 export const REROUTE_LIMIT = 2;
 
-/** How many times the board has moved the run of `entry` already: the `rerouted` events of its ticket's log. */
+/**
+ * How many times the board has moved the run of `entry` already: the `rerouted` events of its ticket's log.
+ * @param ctx the pool's context, whose store holds the log
+ * @param entry the run whose ticket's log is counted
+ */
 const movesOf = (ctx: PoolContext, entry: Entry): number => logOf(ctx.store.get(), entry.ticket.key).filter((event) => event.kind === "requeued" && event.why === "rerouted").length;
 
 /**
  * Whether the board may move a run that ended `wrong-repo`: a worker's own work run that is still running (a finished run whose unreadable outcome was corrected has no worker to end), not a review round, a talk session or a
  * planner's.
+ * @param ctx the pool's context, which says what each run is
+ * @param entry the run the board may move
  */
 export const movable = (ctx: PoolContext, entry: Entry): boolean =>
   entry.phase === "running" && entry.review === undefined && entry.talk !== true && !isPlanning(ctx, entry) && !isCapPlanner(entry) && entry.standoff?.stage !== "planner";
@@ -36,6 +37,9 @@ export const movable = (ctx: PoolContext, entry: Entry): boolean =>
 /**
  * The repository the board moves `entry` to for its `wrong-repo`, or null when the run stays a person's: the run is not one {@link movable} allows, `where` names no repository of the organisation, or it names the one the run is placed in
  * already (a worker sent back where it started would go round for ever). A run that is not {@link movable} is answered without asking the code host, so it ends in the same pass as any other outcome.
+ * @param ctx the pool's context, with its settings and code host
+ * @param entry the run that ended `wrong-repo`
+ * @param where the worker's sentence naming the repository
  */
 export async function wrongRepoTarget(ctx: PoolContext, entry: Entry, where: string): Promise<HostRepository | null> {
   if (!movable(ctx, entry)) return null;
@@ -53,6 +57,8 @@ export async function wrongRepoTarget(ctx: PoolContext, entry: Entry, where: str
 /**
  * The live repository of the organisation a `wrong-repo` outcome's `where` names, or null: it names none, the repository is archived or outside the organisation, or the organisation cannot be listed (said in the log). `where` is a worker's
  * sentence (`acme/corpus: the code lives there`), read by its first word. Nothing is cloned.
+ * @param ctx the pool's context, with its settings and code host
+ * @param where the worker's sentence naming the repository
  */
 export async function organisationRepoNamed(ctx: PoolContext, where: string): Promise<HostRepository | null> {
   const organisation = await organisationOf(ctx);
@@ -63,7 +69,10 @@ export async function organisationRepoNamed(ctx: PoolContext, where: string): Pr
   return namedIn(where, organisation.repositories, ctx.settings.clones, ctx.codeHost);
 }
 
-/** The organisation's live repositories as the code host lists them now, or why it could not, without holding the board thread's loop while the code host lists (A11-282). Never rejects. */
+/**
+ * The organisation's live repositories as the code host lists them now, or why it could not, without holding the board thread's loop while the code host lists. Never rejects.
+ * @param ctx the pool's context, with its settings and code host
+ */
 export async function organisationOf(ctx: PoolContext): Promise<OrgReading> {
   try {
     return await readOrganisationAsync(ctx.settings.clones, ctx.codeHost);
@@ -72,7 +81,11 @@ export async function organisationOf(ctx: PoolContext): Promise<OrgReading> {
   }
 }
 
-/** The key of the clone of `repository`, cloned first when there is none; null, with the reason in the log, when it cannot be cloned. */
+/**
+ * The key of the clone of `repository`, cloned first when there is none; null, with the reason in the log, when it cannot be cloned.
+ * @param ctx the pool's context, with its settings and code host
+ * @param repository the repository to have a clone of
+ */
 export async function cloneOrNull(ctx: PoolContext, repository: HostRepository): Promise<string | null> {
   try {
     return await cloneOnDemand(ctx, repository);
@@ -85,6 +98,9 @@ export async function cloneOrNull(ctx: PoolContext, repository: HostRepository):
 /**
  * The key the host file holds `repository` under, cloned first when it holds none: one clone at a time for each repository, so a plan and a worker that name it together wait on the same clone. THROWS with the reason when it cannot be cloned. The
  * clones record is the settings' own (`settings.clones`), which this is the one writer of: every reader of the settings sees the new clone at once.
+ * A repository of the organisation is cloned here rather than handed to a person, so a plan or a worker that names it goes on.
+ * @param ctx the pool's context, with its settings, cloning set and git
+ * @param repository the repository to have a clone of
  */
 export function cloneOnDemand(ctx: PoolContext, repository: HostRepository): Promise<string> {
   const { cloning, codeHost, git, settings } = ctx;
@@ -92,7 +108,6 @@ export function cloneOnDemand(ctx: PoolContext, repository: HostRepository): Pro
   if (under !== null) return Promise.resolve(under);
   const running = cloning.get(repository.fullName);
   if (running !== undefined) return running;
-  // The host file the settings were read from: the one the pool was told, else the environment's, else the default place (`hostFilePath`).
   const made = ensureCloned(repository, { clones: settings.clones, recordClone: (key, path) => { (settings.clones as Record<string, string>)[key] = path; }, hostFile: ctx.hostFile ?? hostFilePath(), codeHost, git })
     .then((key) => { log(`cloned ${repository.fullName} to ${settings.clones[key]}, and recorded it in the host file's clones as ${key}`); return key; })
     .finally(() => { cloning.delete(repository.fullName); });
@@ -108,7 +123,10 @@ export const ORGANISATION_SWEEP_MS = 15 * 60_000;
 
 const swept = new WeakMap<PoolContext, Readonly<{ at: number; repositories: readonly HostRepository[] }>>();
 
-/** Clones every live repository of the organisation this machine has no clone of, one at a time, and not while another sweep is cloning. A failure is said and the rest are still tried. Resolves with how many were cloned; never rejects. */
+/**
+ * Clones every live repository of the organisation this machine has no clone of, one at a time, and not while another sweep is cloning. A failure is said and the rest are still tried. Resolves with how many were cloned; never rejects.
+ * @param ctx the pool's context, with its settings, code host and clone sweep
+ */
 export async function cloneMissing(ctx: PoolContext): Promise<number> {
   return ctx.cloneSweep.runAlone(0, () => cloneUncloned(ctx));
 }
@@ -132,7 +150,10 @@ async function cloneSaying(ctx: PoolContext, repository: HostRepository): Promis
   return clone.ok;
 }
 
-/** The organisation's list for the clone sweep: the one read within {@link ORGANISATION_SWEEP_MS}, else read now. A list that could not be read is not kept, so the next sweep asks again. */
+/**
+ * The organisation's list for the clone sweep: the one read within {@link ORGANISATION_SWEEP_MS}, else read now. A list that could not be read is not kept, so the next sweep asks again.
+ * @param ctx the pool's context, whose sweep keeps the list it last read
+ */
 async function sweptOrganisation(ctx: PoolContext): Promise<OrgReading> {
   const held = swept.get(ctx);
   if (held !== undefined && ctx.now() - held.at < ORGANISATION_SWEEP_MS) return { repositories: held.repositories };
@@ -143,7 +164,8 @@ async function sweptOrganisation(ctx: PoolContext): Promise<OrgReading> {
 
 /**
  * The names of the organisation's live repositories this machine holds no clone of, for a planner's brief; none when the organisation cannot be listed (the brief then offers the clones alone). The list is the clone sweep's, read
- * within {@link ORGANISATION_SWEEP_MS}: a brief is written at every plan's start, and a `gh repo list` for each owner held the board's loop for a second each time (A11-282). A repository made since is offered at the next sweep.
+ * within {@link ORGANISATION_SWEEP_MS}: a brief is written at every plan's start, and a `gh repo list` for each owner held the board's loop for a second each time. A repository made since is offered at the next sweep.
+ * @param ctx the pool's context, with its settings and code host
  */
 export async function unclonedNames(ctx: PoolContext): Promise<readonly string[]> {
   const organisation = await sweptOrganisation(ctx);

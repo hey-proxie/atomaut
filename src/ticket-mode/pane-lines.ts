@@ -1,7 +1,7 @@
 // @ts-check
-// module: how many of a pane's last lines a read may ask for (A11-479) -- DATA, with no import
-//
-// `atomaut mcp`'s `pane` and the board's `GET /api/pane` both read these. The MCP server imports this and not `pane-route.ts`, which reads the project's leak patterns: the server must start without a project.
+/**
+ * This file imports nothing: the MCP server imports it and must start without a project, so it cannot import `pane-route.ts`, which reads the project's leak patterns.
+ */
 
 /** The lines a read answers when none are asked for. */
 export const DEFAULT_PANE_LINES = 40;

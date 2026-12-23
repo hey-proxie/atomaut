@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a pull request is looked at by one sweep at a time (A11-356) -- the code host's reads answer a promise, so the sweeps that start reviewers are no longer atomic
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { joinRunning } from "./pool-reads.ts";

@@ -1,5 +1,4 @@
-// A leaf of ticket mode, run by no command: the shape check of what a `working` outcome declares it waits on and by when (A11-245). PURE. The outcome file's check calls it, and a refusal is text that names the field and what the file wrote,
-// as every refusal of that check does. Items are checked for SHAPE only: whether the job, run, pull request or ticket exists is the board's reading, later.
+/** Items are checked for shape only: whether a job, run, pull request or ticket exists is the board's reading, later. */
 import { type CiRunWait, type SessionWait, type Wait, waitKey } from "./wait-types.ts";
 
 /** The most items one wait may declare. */
@@ -20,7 +19,10 @@ export const MAX_CI_NAME_CHARS = 300;
 /** A fleet job ID: it starts with a letter or digit, so it can never be read as an option of the program it is handed to. */
 const FLEET_JOB = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-/** Whether a string is a fleet job ID: the one place that decides it, for the parse and again before the ID is handed to the `fleet` program. */
+/**
+ * Whether a string is a fleet job ID: the one place that decides it, for the parse and again before the ID is handed to the `fleet` program.
+ * @param id the text to check
+ */
 export const isFleetJobId = (id: string): boolean => FLEET_JOB.test(id);
 const CI_RUN = /^([\w.-]+\/[\w.-]+)#([1-9][0-9]{0,14})$/;
 /** A GitHub pull request's address. */
@@ -35,6 +37,7 @@ const QUOTED_CHARS = 80;
 /**
  * The items a `working` outcome's `waitingOn` declares, in the order written with a repeat dropped, or why the value is not a declared wait: it must be a list of 1 to {@link MAX_WAITS} items, each with exactly one of `fleetJob`,
  * `ciRun`, `pullRequest`, `ticket`, `session`, `fleetLease` and `fleet`, and `until` on `pullRequest` and `ticket` only. A string `waitingOn` is not a declared wait (it names background work the worker's own shell holds), so the caller never hands one here. PURE.
+ * @param value the `waitingOn` value the outcome wrote
  */
 export function parseWaits(value: unknown): readonly Wait[] | string {
   if (!Array.isArray(value)) return `waitingOn needs a list of events to wait on, you wrote ${wrote(value)}`;
@@ -49,7 +52,10 @@ export function parseWaits(value: unknown): readonly Wait[] | string {
   return [...waits.values()];
 }
 
-/** What a value is, as a refusal names it. */
+/**
+ * What a value is, as a refusal names it.
+ * @param value the value to name
+ */
 function wrote(value: unknown): string {
   if (value === undefined) return "nothing";
   if (value === null) return "null";
@@ -58,7 +64,11 @@ function wrote(value: unknown): string {
   return typeof value === "object" ? "an object" : `a ${typeof value}`;
 }
 
-/** One declared item as a {@link Wait}, or why it is not one. */
+/**
+ * One declared item as a {@link Wait}, or why it is not one.
+ * @param item the declared item, as the outcome wrote it
+ * @param at where the item sits in the declaration, such as `waitingOn[0]`, for a refusal
+ */
 function itemOf(item: unknown, at: string): Wait | string {
   if (!isObject(item)) return `${at} needs an object with one of ${SUBJECTS.join(", ")}, you wrote ${wrote(item)}`;
   const subject = subjectKeyOf(item, at);
@@ -93,7 +103,12 @@ function withExtraKeys(wait: Wait, item: Record<string, unknown>, at: string): W
   return wait.kind !== "session" || item.escalation === undefined ? wait : sessionEscalation(wait, item.escalation, at);
 }
 
-/** A `session` wait with the escalation id it names (A11-460), as written: a string. Whether it is on the list is the Stop hook's to say, as it is for a `needs-human`. */
+/**
+ * A `session` wait with the escalation id it names, as written: a string. Whether it is on the list is the Stop hook's to say, as it is for a `needs-human`.
+ * @param wait the session wait the escalation belongs to
+ * @param escalation the escalation the item wrote
+ * @param at where the item sits in the declaration, for a refusal
+ */
 function sessionEscalation(wait: SessionWait, escalation: unknown, at: string): Wait | string {
   return typeof escalation === "string" && escalation.trim() !== "" ? { ...wait, escalation: escalation.trim() } : `${at} session escalation needs the id of an item of the escalation list, a string, you wrote ${wrote(escalation)}`;
 }
@@ -117,7 +132,11 @@ function narrowedRun(wait: CiRunWait, item: Record<string, unknown>, at: string)
 /** The keys a subject takes besides itself. */
 const EXTRA_KEYS: Readonly<Record<string, readonly string[]>> = { pullRequest: ["until"], ticket: ["until"], session: ["escalation"], ciRun: ["job", "artifact"] };
 
-/** The subject key an item names (exactly one of {@link SUBJECTS}, and no key it does not take), or why it names none. */
+/**
+ * The subject key an item names (exactly one of {@link SUBJECTS}, and no key it does not take), or why it names none.
+ * @param item the declared item
+ * @param at where the item sits in the declaration, for a refusal
+ */
 function subjectKeyOf(item: Record<string, unknown>, at: string): string {
   const subjects = SUBJECTS.filter((name) => name in item);
   if (subjects.length !== 1) return `${at} needs exactly one of ${SUBJECTS.join(", ")}, you wrote ${subjects.length === 0 ? `${Object.keys(item).join(", ") || "no keys"}` : subjects.join(" and ")}`;
@@ -127,7 +146,13 @@ function subjectKeyOf(item: Record<string, unknown>, at: string): string {
   return extra.length === 0 ? subject : `${at} (${subject}) has ${extra.join(", ")}, which it does not take${subject in UNTIL_VALUES ? "" : "; until goes only with pullRequest and ticket"}`;
 }
 
-/** The event a subject's value names, once its `until` (if it takes one) has been checked, or why the value is not one. */
+/**
+ * The event a subject's value names, once its `until` (if it takes one) has been checked, or why the value is not one.
+ * @param subject the subject key the item names
+ * @param value the string the subject holds
+ * @param until the `until` the item wrote, if any
+ * @param at where the item sits in the declaration, for a refusal
+ */
 function waitOf(subject: string, value: string, until: unknown, at: string): Wait | string {
   switch (subject) {
     case "fleetJob":
@@ -168,14 +193,19 @@ function leaseWaitOf(subject: string, value: string, at: string): Wait | string 
 /** An ISO time written the way a worker writes one: a date, a `T`, a time and a zone or none. */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 
-/** The deadline a `working` outcome's `until` names, in epoch milliseconds, or why it is not a time the board can read. A time with no zone is UTC, as the board's own are. PURE. */
+/** The deadline a `working` outcome's `until` names, in epoch milliseconds, or why it is not a time the board can read. A time with no zone is UTC, as the board's own are. PURE.
+ * @param value the `until` the outcome wrote
+ */
 export function parseUntil(value: unknown): number | string {
   if (typeof value !== "string" || !ISO_TIME.test(value)) return `until needs an ISO time such as 2026-10-25T12:00:00Z, you wrote ${wrote(value)}`;
   const at = Date.parse(/(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`);
   return Number.isFinite(at) && namesRealDay(value) ? at : `until needs an ISO time such as 2026-10-25T12:00:00Z, you wrote ${wrote(value)}`;
 }
 
-/** Whether the date a time starts with is a day that exists: the date parser rolls 31 February over to 3 March, and a typo would then move the deadline by days. */
+/**
+ * Whether the date a time starts with is a day that exists: the date parser rolls 31 February over to 3 March, and a typo would then move the deadline by days.
+ * @param time an ISO time, whose date comes first
+ */
 function namesRealDay(time: string): boolean {
   const [year, month, day] = time.slice(0, "YYYY-MM-DD".length).split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day));

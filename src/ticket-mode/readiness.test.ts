@@ -10,7 +10,11 @@ import type { Ticket } from "./source.ts";
 
 const NOW = Date.UTC(2026, 10, 14, 6);
 
-/** A ticket as the page lists it, with `description`. */
+/**
+ * A ticket as the page lists it, with `description`.
+ * @param key the ticket's key, such as A11-1
+ * @param description the ticket's description text
+ */
 const ticketOf = (key: string, description: string): Ticket => ({ key, title: `Title of ${key}`, description, url: "", branch: "", status: "Backlog", statusOrder: 1, team: "A11", project: null, priority: 0, parent: null });
 
 /** A vague ticket: no acceptance criteria and no repository named. */
@@ -113,7 +117,11 @@ function keptFile(contents: string): string {
   return dir;
 }
 
-/** Asks the scorer over `dir` for a ticket with a description and one without, twice, and checks it fails closed: each failed with why, no model call, the file unchanged, said once. */
+/**
+ * Asks the scorer over `dir` for a ticket with a description and one without, twice, and checks it fails closed: each failed with why, no model call, the file unchanged, said once.
+ * @param dir the state directory whose kept scores file is read
+ * @param why the reason the failure must give
+ */
 async function assertFailsClosed(dir: string, why: RegExp): Promise<void> {
   const before = readFileSync(readinessPath(dir));
   const { readiness, prompts, said } = scorer({ dir });
@@ -141,7 +149,14 @@ function scorer({ reply = (): ExecResult => answered(LOW), dir = tmpDir("readine
   return { readiness, prompts, said, dir };
 }
 
-/** `POST /api/readiness` for `keys` over `readiness`, with the page's copies `tickets`. */
+/**
+ * `POST /api/readiness` for `keys` over `readiness`, with the page's copies `tickets`.
+ * @param readiness the scorer the route asks
+ * @param tickets the tickets the page has copies of
+ * @param options the request's keys and on flag
+ * @param options.keys the ticket keys the page asks for
+ * @param options.on whether tickets.readiness is on
+ */
 function post(readiness: ReturnType<typeof scorer>["readiness"], tickets: readonly Ticket[], { keys = tickets.map(({ key }) => key), on = true }: { keys?: readonly string[]; on?: boolean } = {}): [number, ReadinessAnswer] {
   const answer = readinessRoute({ on, readiness, known: new Map(tickets.map((ticket) => [ticket.key, ticket])) }, "POST", "/api/readiness", { keys });
   assert.ok(answer !== undefined, "the route answers POST /api/readiness");
@@ -166,7 +181,7 @@ test("A11-443: a kept scores file with no scores, or null scores, fails closed: 
 const SCORED = { hash: "h1", at: NOW, score: 80, reasons: ["Fine."] };
 const FAILED = { hash: "h1", at: NOW, failed: "the model was down" };
 
-/** One malformed record at every depth of a kept file, by what is wrong with it. Each makes the whole file unreadable. */
+/** One malformed record at every depth of a kept file, by what is wrong with it. Each makes the whole file unreadable, and a good record beside it is not served from such a file. */
 const BAD_RECORDS: ReadonlyArray<readonly [string, unknown, RegExp]> = [
   ["a null record", null, /not an object/],
   ["a number record", 5, /not an object/],
@@ -192,7 +207,6 @@ const BAD_RECORDS: ReadonlyArray<readonly [string, unknown, RegExp]> = [
 
 test("A11-443: a kept scores file holding one malformed record, at any depth, fails closed: no model call, the file unchanged, the key and the field named", async () => {
   for (const [what, record, why] of BAD_RECORDS) {
-    // A good record beside the bad one: the bad one still makes the whole file unreadable, so the good one is not served from a file the board did not write.
     const dir = keptFile(JSON.stringify({ scores: { "A11-9": SCORED, "A11-1": record } }));
     await assertFailsClosed(dir, why).catch((error: unknown) => {
       throw new Error(`${what}: ${(error as Error).message}`);

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over records in memory
-// A11-277: After-merge checks are records of their own, with a runner, closed with evidence
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ageOf, claimPost, CLOSED_KEPT_MS, closeCheck, closeComment, decideFollowUp, emptyChecks, EVIDENCE_CHARS, followUpText, isOrgCheck, isUnmigrated, listedIds, markUnpostable, orgCounts, ORG_STALE_MS, pruneChecks, recordsOfListed, releasePost, seedChecks, staleOrgChecks, ticketsToSeed, UNPLANNED_RUNNER, type CheckRecord, type ChecksFile } from "./checks.ts";
@@ -9,7 +9,13 @@ const run = (key: string, lines: readonly string[], finishedAt?: number) => ({
   ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, ...(finishedAt === undefined ? {} : { finishedAt }), afterMerge: lines.map((line) => ({ line, owner: null })),
 });
 
-/** The file once `id` is closed, which must succeed. */
+/**
+ * The file once `id` is closed, which must succeed.
+ * @param file the checks file the check is in
+ * @param id the check's id
+ * @param result how the check closed, passed by default
+ * @param at when it closed, in milliseconds
+ */
 function closed(file: ChecksFile, id: string, result: "passed" | "failed" | "superseded" = "passed", at = 5_000): ChecksFile {
   const answer = closeCheck(file, id, { result, evidence: "the board showed it", by: "person" }, at);
   assert.ok(answer.ok, `${id} closes`);

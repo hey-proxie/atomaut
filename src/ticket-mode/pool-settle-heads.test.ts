@@ -1,12 +1,15 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: a read of a pull request in, the head the board records out
-//
-// A11-340: what the board records of a head's review is what the reviews AT THAT HEAD say. GitHub's review decision follows the pull request, not the commit, and stays `changes-requested` after a push to a head nobody has reviewed.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";
 import { pullHeadsOf } from "./pool-settle.ts";
 
 const URL = "https://github.com/a11ign/announcement-emulator/pull/32";
+/**
+ * The review the board records for a head, given a read of its pull request. GitHub's review decision follows the pull request, not the commit, so only the verdict at the head counts.
+ * @param over the read fields the test sets, over a default open pull request
+ */
 const reviewOf = (over: Partial<PullFeedback>): unknown =>
   pullHeadsOf([{ url: URL, read: { head: "8b3d0ba9", approvedAtHead: false, failing: [], mergeable: true, state: "open", conflicting: false, base: "main", ...over } as PullFeedback }])[URL]?.review;
 

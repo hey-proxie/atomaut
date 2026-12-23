@@ -1,13 +1,8 @@
 // @ts-check
-// module: `pr:open`'s checks for a ticket-mode run's pull request, read from the tracker instead of a GitHub row (A11-74)
-//
-// A ticket-mode run has a Linear ticket and no row, no claim and no session, so `pr:open` refused every pull request a ticket worker opened (A11-31's
-// worker, 2026-10-17). The checks a row's pull request gets are made here for the ticket by the same rules: the Region through `pr-open-region.ts`,
-// which a row's is read through too, and the body through `CI_BODY_REPORTS`, with its `closes` report swapped for `ticketClosesReport`. The owner is
-// the run itself, so no `session:*` label is made, and nothing is armed: arming is a merge, and a ticket worker never merges.
-//
-// THE TICKET IS READ THROUGH TICKET MODE'S TRACKER (`source.ts`), NOT ADR 0046'S PORT, which is the gate's and synchronous. An unreadable ticket
-// refuses the create: absence is not proof that the diff is inside its Region. Nothing here imports `pr-open.ts`, which imports this file.
+/**
+ * A ticket-mode check never arms a pull request: arming is a merge, and a ticket worker never merges. Nothing here imports `pr-open.ts`, which imports this file.
+ * `ticketClosesReport` is re-exported from here for the callers that took it from this file; it lives in the leaf `ticket-references.ts`, which CI's own `closes` report reads too.
+ */
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -79,8 +74,14 @@ export type TicketReadDeps = Readonly<{
 /**
  * THE TICKET, READ: the run's key and branch from the environment, the ticket and its files from the tracker, and the tree from `git`. Throws when
  * the ticket cannot be read or the run's branch is unset, and the caller refuses the create with the reason, as it does for an unreadable row.
- * The tracker's key is read only to make the two reads; nothing is written to the tracker and the key is never printed.
- * @returns
+ * The tracker's key is read only to make the two reads; nothing is written to the tracker and the key is never printed. Absence is not proof that the diff is inside its Region, so an unreadable ticket refuses the create.
+ * @param env the environment the run was started with
+ * @param deps the seams the reads go through, each replaced by a test
+ * @param deps.settings the host settings
+ * @param deps.source the tracker, built from the settings
+ * @param deps.git runs `git` in the tree `pr:open` runs in
+ * @param deps.exists whether a file exists
+ * @param deps.read reads the local review's record
  */
 export async function readTicketContext(env: TicketEnv, { settings = () => hostSettingsOf(env), source = trackerOf, git, exists = existsSync, read }: TicketReadDeps): Promise<TicketContext> {
   const key = env[TICKET_ENV.key] ?? "";
@@ -122,18 +123,24 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
   };
 }
 
-/** The tracker the host file names: the enabled tracker plugin's source, built with the key its block names. It alone is built: a command that reads one ticket needs no publisher or reviewer, whose plugin a broken package must not refuse it for. */
+/**
+ * The tracker the host file names: the enabled tracker plugin's source, built with the key its block names. It alone is built: a command that reads one ticket needs no publisher or reviewer, whose plugin a broken package must not refuse it for. The ticket is read through ticket mode's tracker, not the port of ADR 0046, which belongs to the gate and is synchronous.
+ * @param host the host settings the run reads
+ */
 const trackerOf = async (host: TicketSettings): Promise<TicketSource> =>
   (await activatePlugins(host.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), undefined, ["tracker"])).tracker();
 
-/** A downloaded file's name without the `attachment-<n>-` the download puts before the title the file was uploaded under. */
+/**
+ * A downloaded file's name without the `attachment-<n>-` the download puts before the title the file was uploaded under.
+ * @param file the downloaded file's path
+ */
 const titleOf = (file: string): string => basename(file).replace(/^attachment-\d+-/, "");
 
 /**
  * The clone name a tree is, when it is a repository's worktree directly under the ticket's folder (`<folder>/<repo>`), or null. The tree is
  * `git rev-parse --show-toplevel`, so a checkout's subfolder is not a tree of its own and reads as null, as does a tree elsewhere.
- * @param folder @param {string} tree
- * @returns
+ * @param folder the ticket's folder, which holds the trees
+ * @param tree the tree's path, as git names it
  */
 export function treeKeyUnder(folder: string, tree: string): string | null {
   const rel = relative(realpathOf(folder), realpathOf(tree));
@@ -149,7 +156,11 @@ const realpathOf = (path: string): string => {
   }
 };
 
-/** `git`'s answer, or null when git cannot give one: an unreadable answer is "cannot say", never a value. */
+/**
+ * `git`'s answer, or null when git cannot give one: an unreadable answer is "cannot say", never a value.
+ * @param git runs `git` with the given args and returns its output
+ * @param args the arguments to `git`
+ */
 const gitOrNull = (git: (args: string[]) => string, args: string[]): string | null => {
   try {
     return git(args).trim() || null;
@@ -158,7 +169,10 @@ const gitOrNull = (git: (args: string[]) => string, args: string[]): string | nu
   }
 };
 
-/** The first line of an error, as the refusals print it. */
+/**
+ * The first line of an error, as the refusals print it.
+ * @param error the thrown value
+ */
 const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split("\n")[0];
 
 /** One check's verdict: the refusal that stops the create, or the line a passing check prints. */
@@ -175,7 +189,11 @@ export type TicketChecks = { refusal: string | null; notes: string[] };
  * @param rest the args handed to `gh pr <mode>`
  * @param body the ticket run's body, the checks read
  * @param ticket the ticket run's context: its key, tree and Region text
- * @returns
+ * @param deps the git reads and the diff the checks use
+ * @param deps.git runs `git` in the tree `pr:open` runs in
+ * @param deps.base the `origin/<base>` the diff is read against
+ * @param deps.diff the local tree's changed files, read the way the body's checks read them
+ * @param deps.rootFiles the files at the root of the tree, when the caller has listed them
  */
 export function ticketChecks(mode: string, rest: string[], body: string, ticket: TicketContext,
   { git, base, diff, rootFiles }: { git: (args: string[]) => string; base: string; diff: DiffReading; rootFiles?: Set<string>; }): TicketChecks {
@@ -199,9 +217,9 @@ export function ticketChecks(mode: string, rest: string[], body: string, ticket:
 
 /**
  * THE OWNER: the run's own tree, on the run's own branch. A tree outside the ticket's folder, or one on another branch, is not the run's, and a
- * pull request sent from it would name the wrong owner. `null` is "go on".
- * @param ticket @param {(args: string[]) => string} git
- * @returns
+ * pull request sent from it would name the wrong owner. `null` is "go on". The owner is the run itself, so no `session:*` label is made.
+ * @param ticket the ticket run's context: its key, folder and branch
+ * @param git runs `git` in the tree `pr:open` runs in
  */
 function ownerRefusal(ticket: TicketContext, git: (args: string[]) => string): string | null {
   if (ticket.treeKey === null) {
@@ -228,8 +246,12 @@ export function ticketBaseRefusal(mode: string, rest: string[], git: (args: stri
 /**
  * THE REVIEW OF THE LOCAL DIFF (A11-440), on a run the pool marked with `tickets.localReview` on: a create needs a review of this tree at its current commit (`localReviewCheck`). Only
  * `create` is asked: an `edit` opens nothing, and the board's own review reads each new head.
- * @param mode @param {string} body @param {TicketContext} ticket @param {{ git: (args: string[]) => string, base: string }} deps `base` is the `origin/<base>` the create's diff is read against
- * @returns
+ * @param mode the `gh pr` subcommand the create runs
+ * @param body the ticket run's body
+ * @param ticket the ticket run's context
+ * @param deps the git reads the review uses
+ * @param deps.git runs `git` in the tree
+ * @param deps.base `base` is the `origin/<base>` the create's diff is read against
  */
 function localReviewStep(mode: string, body: string, ticket: TicketContext, { git, base }: { git: (args: string[]) => string; base: string }): StepVerdict {
   if (mode !== "create" || ticket.localReview === undefined) return { refusal: null, note: null };
@@ -240,8 +262,9 @@ function localReviewStep(mode: string, body: string, ticket: TicketContext, { gi
  * THE DRAFT POLICY, from the machine's `tickets.drafts`, which the pool marks beside the run's outcome file: `ready-run` is present when the machine
  * opens pull requests ready, and then `--draft` is refused; otherwise `--draft` is required, as the worker's hook requires it of `gh pr create`.
  * Neither adds the flag. `null` is "go on". Only `create` is asked: `edit` has no draft.
- * @param mode @param {string[]} rest @param {TicketContext} ticket
- * @returns
+ * @param mode the `gh pr` subcommand the create runs
+ * @param rest the args handed to `gh pr <mode>`
+ * @param ticket the ticket run's context
  */
 export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketContext): string | null {
   if (mode !== "create") return null;
@@ -258,14 +281,17 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
  * THE REGION (#2417's rule, for a ticket): the Region the ticket's description and plan files declare, read through `declaredRegionFiles`, then each
  * changed path checked against it. A bare entry is this tree's, and a `<repo>:` entry is that repository's; an `Outside-Region:` line clears a path
  * for this tree only in the same way. A ticket with no Region section is not checked, and says so.
+ * The owner check refused a tree with no key before this runs, so the empty key is never read as a repository.
  * @param body the ticket run's body, whose `Outside-Region:` lines clear paths
  * @param ticket the ticket run whose description and plan files declare the Region
- * @returns
+ * @param deps the git reads the check uses
+ * @param deps.git runs `git` in the tree
+ * @param deps.base the `origin/<base>` the diff is read against
+ * @param deps.rootFiles the files at the root of the tree, when the caller has listed them
  */
 function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: { git: (args: string[]) => string; base: string; rootFiles?: Set<string>; }): StepVerdict {
   const declared = declaredRegionFiles(ticket.regionText, rootFiles ? { rootFiles } : undefined);
   if (declared === null) return { refusal: null, note: "REGION: not checked -- the ticket has no Region section" };
-  // The owner check refused a tree with no key before this runs, so the empty key is never read as a repository.
   const tree = ticket.treeKey ?? "";
   const region = declared.map((entry) => (splitRegionEntry(entry).key === "" ? `${tree}:${entry}` : entry));
   const escapes = outsideRegionDeclarations(body);
@@ -294,8 +320,10 @@ const NO_RELEASE_LINE = /^\s*no-release:[ \t]*(\S.*)$/m;
 /**
  * THE CHANGESET (the worker rules require one): where the tree releases with changesets, the diff adds one (`.changeset/<name>.md`, not the README),
  * or the body says why none is due. A tree with no `.changeset/config.json` is not checked, and says so.
- * @param body @param {DiffReading} diff @param {boolean} hasChangesets
- * @returns
+ * @param body the ticket run's body
+ * @param diff the changed files of the local tree, as read
+ * @param options the repository's changeset facts
+ * @param options.hasChangesets whether the tree has a `.changeset/config.json`
  */
 function changesetCheck(body: string, diff: DiffReading, { hasChangesets }: { hasChangesets: boolean; }): StepVerdict {
   if (!hasChangesets) return { refusal: null, note: "CHANGESET: not checked -- this repository has no .changeset/config.json" };
@@ -310,7 +338,6 @@ function changesetCheck(body: string, diff: DiffReading, { hasChangesets }: { ha
     + "say why none is due with a `no-release: <reason>` line in the body. Nothing was sent to GitHub (A11-74).", note: null };
 }
 
-// `ticketClosesReport` lives in the leaf `ticket-references.ts`, which CI's own `closes` report reads too; it is named here for the callers that took it from this file.
 export { ticketClosesReport };
 
 /** A `Pre-PR review:` line, at the start of a line or after a list marker, as a worker writes it: the skill's name and what it changed. */
@@ -321,7 +348,11 @@ const PRE_REVIEW_LINE = /^\s*(?:[-*]\s+)?(?:\*\*|__)?Pre-PR review:(?:\*\*|__)?\
  * one first, is CI's unchanged; `class` prints NOT CHECKED, since a ticket has no labels a row would. When the machine names a pre-PR review skill, the body
  * must record that it ran, last; with none, the list is exactly the one without it. `acceptance: false` leaves the acceptance report out: a host that
  * declares no project has no CI that reads an acceptance file, so a body is not refused for lacking one.
- * @param key @param {string | null} prReview @param {Keywords} keywords the tracker's two words @param {{ acceptance?: boolean }} [only] @returns {BodyReport[]}
+ * @param key the ticket's key
+ * @param prReview the pre-PR review skill the machine names, or null
+ * @param keywords the tracker's two words
+ * @param options the report options
+ * @param options.acceptance whether the acceptance report is listed, true by default
  */
 export function ticketBodyReports(key: string, prReview: string | null, keywords: Keywords, { acceptance = true }: { acceptance?: boolean } = {}): BodyReport[] {
   const reports: BodyReport[] = CI_BODY_REPORTS.filter((report) => acceptance || report.name !== "acceptance").map((report) => (report.name === "closes" ? { name: report.name, report: ({ body }) => ticketClosesReport(body, key, keywords) } : report));
@@ -330,12 +361,11 @@ export function ticketBodyReports(key: string, prReview: string | null, keywords
 
 /**
  * THE PRE-PR REVIEW, recorded: the body says the machine's pre-PR review skill ran on the whole diff, in a `Pre-PR review:` line that names it (A11-86).
- * A line that names another skill, or none, is no record of this one, so the create is refused and nothing is sent.
- * @param body @param {string} skill the skill the machine names
- * @returns
+ * A line that names another skill, or none, is no record of this one, so the create is refused and nothing is sent. A word, not a substring: `a11ign:clean-code-review-v2` is another skill, as the hook's exact match reads it. Backticks and bold marks around it are markdown.
+ * @param body the ticket run's body
+ * @param skill the skill the machine names
  */
 export function preReviewReport(body: string, skill: string): { ok: boolean; lines: string[]; } {
-  // A word, not a substring: `a11ign:clean-code-review-v2` is another skill, as the hook's exact match reads it. Backticks and bold marks around it are markdown.
   const named = [...body.matchAll(PRE_REVIEW_LINE)].some(([, rest]) => rest.replace(/[`*]/g, "").split(/[\s;,()]+/).some((word) => word.replace(/\.$/, "") === skill));
   if (named) return { ok: true, lines: [`PR-REVIEW: ${skill} -- the body records that it ran`] };
   return refuse(`PR-REVIEW: MISSING -- the body needs a \`Pre-PR review: ${skill} ran on the whole diff; it changed: <what, or nothing>\` line, since this machine `

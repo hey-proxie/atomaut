@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker, the code host and the clock are all injected; nothing is spawned
-//
-// A11-239: a `Partial:` line that says nothing remains is the last step, which closes the ticket. On agent-org#1877 (A11-219) the body said `Partial: none; this is the last step.` and the board read a partial step:
-// the card said "Partial merged: none; ..." and the ticket stayed In Progress. `pr:open`'s and CI's `closes` report refuse such a line, and the board reads one that reaches it as `Closes`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KEYWORDS } from "./source.ts";
@@ -18,7 +16,10 @@ const REAL_REMAINDERS = ["Partial: step 2 of 3: the board view; step 3 remains",
   "Partial: none, the board view remains", "Partial: None, except the docs", "Partial: nothing (the docs remain)", "Partial: nothing - but the docs remain", "Partial: Nothing. Remaining: the docs",
   "Partial: nothing; step 3 of 3 remains", "Partial: the last step; step 3 remains", "Partial: the last step, then docs", "Partial: n/a (see #12)", "Partial: none, a11ign/lab#150 finishes it", "Partial: none remains: the docs"];
 
-/** The words after `Partial:` on a test line, markdown around the label dropped. */
+/**
+ * The words after `Partial:` on a test line, markdown around the label dropped.
+ * @param line a test line that carries a `Partial:` label
+ */
 const wordsOf = (line: string): string => line.replace(/^.*?Partial:\**\s*/, "");
 
 test("A11-239: each wording that says nothing remains is refused by `pr:open`'s report and by CI's, with the last step's own fix, beside `Refs` or `Closes`", () => {

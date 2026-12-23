@@ -1,9 +1,4 @@
 // @ts-check
-// module: when a verifier run may begin (A11-361) -- an `agent` check about a delay after release ("7 days after release", "over 7 days") is scheduled for release + window and shown as due, never run, and so never failed, before its window ends. PURE
-//
-// A CHECK ABOUT A WEEK CANNOT BE ANSWERED IN MINUTES. On 2026-10-27 the board gave such checks to a verifier run minutes after their ticket closed. The run could only say "re-run on or after <date>", which closed the check failed and filed
-// a chore each time. The delay is read from the plan's `Window:` (the planner names it) or, failing that, from the words of the line. The window begins when the change reads as installed, as a `board` check's does (`installed.ts`), and
-// the check is due `window` later: until then it is not given to a run.
 import { WINDOW_MAX_MS } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 
@@ -25,11 +20,15 @@ const OVER = new RegExp(`\\b(?:over|for|across)\\s+(?:the\\s+next\\s+|a\\s+full\
 /**
  * How long after its release a check must wait: the plan's `Window:` when it gave one, else what the line says; null when the check has no delay. A check the board watched (`observe`) or handed to an agent after its own window
  * closed has none: its window is over, and its line must not delay it a second time. PURE.
+ * @param check the check, with the fields that say when it may be checked
  */
 export const delayOf = (check: Pick<CheckRecord, "line" | "windowMs" | "observe" | "handedOff">): number | null =>
   check.observe !== undefined || check.handedOff !== undefined ? null : check.windowMs ?? delayInLine(check.line);
 
-/** The time a line says has to pass before it can be checked ("7 days after release", "over 7 days", "for a week"), in milliseconds, or null when it says none. A delay longer than a window may be is ignored. PURE. */
+/**
+ * The time a line says has to pass before it can be checked ("7 days after release", "over 7 days", "for a week"), in milliseconds, or null when it says none. A delay longer than a window may be is ignored. PURE.
+ * @param line the check's line from the plan
+ */
 export function delayInLine(line: string): number | null {
   const [, count, unit] = AFTER.exec(line) ?? OVER.exec(line) ?? [];
   if (count === undefined) return null;
@@ -37,13 +36,25 @@ export function delayInLine(line: string): number | null {
   return ms > 0 && ms <= WINDOW_MAX_MS ? ms : null;
 }
 
-/** Whether an open check is held back at `now`: its `dueAt` has not come (a window, or a verifier run's read-again, HEY-220), or it has a delay and no `dueAt` yet (the change is not installed). PURE. */
+/**
+ * Whether an open check is held back at `now`: its `dueAt` has not come (a window, or a verifier run's read-again), or it has a delay and no `dueAt` yet (the change is not installed). PURE.
+ * A check about a week cannot be answered in minutes, so it waits for its window before a verifier run is given it.
+ * @param check the open check whose delay and due time are read
+ * @param now the time now, in milliseconds
+ */
 export const awaitsWindow = (check: CheckRecord, now: number): boolean => check.dueAt === undefined ? delayOf(check) !== null : now < check.dueAt;
 
-/** Whether an open `agent` check is one the board schedules: it has a delay and no due time yet. */
+/**
+ * Whether an open `agent` check is one the board schedules: it has a delay and no due time yet.
+ * @param check the open check to test
+ */
 const toSchedule = (check: CheckRecord): boolean => check.state === "open" && check.runner === "agent" && check.dueAt === undefined && delayOf(check) !== null;
 
-/** The file with every open `agent` check that has a delay, no due time yet and a change that reads as installed given `dueAt`: `now` plus its delay. Returns `file` itself when none is scheduled. PURE. */
+/** The file with every open `agent` check that has a delay, no due time yet and a change that reads as installed given `dueAt`: `now` plus its delay. Returns `file` itself when none is scheduled. PURE.
+ * @param file the checks file
+ * @param installed whether the check's change reads as installed
+ * @param now the time now, in milliseconds
+ */
 export function scheduleWindows(file: ChecksFile, installed: (check: CheckRecord) => boolean, now: number): ChecksFile {
   const scheduled = Object.values(file.checks).filter((check) => toSchedule(check) && installed(check));
   if (scheduled.length === 0) return file;
@@ -54,8 +65,9 @@ export function scheduleWindows(file: ChecksFile, installed: (check: CheckRecord
 const NOT_YET = /re-?run on or after|(?:window|week|days?)[^.]{0,40}\b(?:has|have|had) not (?:yet )?(?:elapsed|ended|passed|closed)|not (?:yet )?(?:elapsed|ended)\b|cannot be observed yet|too early/i;
 
 /**
- * Whether a check was closed failed by the board or a verifier run before its delay could have passed: it is an `agent` check (one the board watched has no delay of its own, `delayOf`), its evidence says its window had not ended, it was never read again (the board closed one that was, HEY-220, on purpose), and it closed less than its delay after
- * its run merged, and a release is never earlier than the merge.
+ * Whether a check was closed failed by the board or a verifier run before its delay could have passed: it is an `agent` check (one the board watched has no delay of its own, `delayOf`), its evidence says its window had not ended, it was never read again, and it closed less than its delay after
+ * its run merged, and a release is never earlier than the merge. A check that was read again was closed on purpose, so it is not early.
+ * @param check the check, as the board holds it
  */
 const closedTooSoon = (check: CheckRecord): boolean => {
   const delay = delayOf(check);
@@ -63,8 +75,9 @@ const closedTooSoon = (check: CheckRecord): boolean => {
 };
 
 /**
- * The file with each check that was closed failed before its window could end opened again and scheduled (A11-361): the one-off move of the checks that filed a "re-run on or after" chore into the mechanism. It is due its delay after the
+ * The file with each check that was closed failed before its window could end opened again and scheduled. It is due its delay after the
  * close, which is after its release, so it is never early. What its close recorded (result, closer, post, follow-up and verifier) is dropped; the ticket keeps the comment that was posted. Returns `file` itself when none is. PURE.
+ * @param file the checks file
  */
 export function reopenClosedTooSoon(file: ChecksFile): ChecksFile {
   const early = Object.values(file.checks).filter(closedTooSoon);
@@ -73,5 +86,8 @@ export function reopenClosedTooSoon(file: ChecksFile): ChecksFile {
   return { checks: { ...file.checks, ...Object.fromEntries(reopened.map((check) => [check.id, check])) } };
 }
 
-/** When a check is due, as the board shows it: "due 2026-11-03", or null for a check with no due time. PURE. */
+/**
+ * When a check is due, as the board shows it: "due 2026-11-03", or null for a check with no due time. PURE.
+ * @param check the check whose due time is shown
+ */
 export const dueWords = (check: Pick<CheckRecord, "dueAt">): string | null => (check.dueAt === undefined ? null : `due ${new Date(check.dueAt).toISOString().slice(0, 10)}`);

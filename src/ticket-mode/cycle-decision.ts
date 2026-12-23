@@ -1,17 +1,28 @@
 // @ts-check
-// module: what the planner's round for a wait cycle decided (A11-497), read from the files the round was given and wrote -- PURE apart from the read the caller makes
+/**
+ * Nothing here reads a file: the caller reads the files and passes their text in.
+ */
 import { isTicketKey } from "./queue/queue-cap.ts";
 import { breaksAnEdgeOf, type CycleDecision, type CycleEdge } from "./queue/queue-cycle.ts";
 
-/** The words that list a cycle's blocker relations, as the planner may name one: `NBF-2 blocks NBF-1; NBF-1 blocks NBF-2`. PURE. */
+/**
+ * The words that list a cycle's blocker relations, as the planner may name one: `NBF-2 blocks NBF-1; NBF-1 blocks NBF-2`. PURE.
+ * @param edges the cycle's blocker relations
+ */
 export const relationsWords = (edges: readonly CycleEdge[]): string => edges.map(({ from, to }) => `${to} blocks ${from}`).join("; ");
 
-/** Whether a value is a ticket key, as text with nothing around it. */
+/**
+ * Whether a value is a ticket key, as text with nothing around it.
+ * @param value the value to check
+ */
 const isKey = (value: unknown): value is string => typeof value === "string" && isTicketKey(value.trim());
 
 /**
  * The decision in `text`, the content of `cycle-decision.json`, or the words that say why it is none: `from` and `blocker` must be ticket keys, the reason must be words, and the two keys must be one of the cycle's blocker
  * relations `edges` (`from` blocked by `blocker`). PURE.
+ * @param text the content of the decision file
+ * @param file the decision file's path, named in the words that refuse it
+ * @param edges the cycle's blocker relations
  */
 export function parseCycleDecision(text: string, file: string, edges: readonly CycleEdge[]): CycleDecision | string {
   let parsed: { from?: unknown; blocker?: unknown; reason?: unknown };
@@ -28,7 +39,11 @@ export function parseCycleDecision(text: string, file: string, edges: readonly C
   return decision;
 }
 
-/** The cycle's blocker relations as the mark `cycle-planner-run` holds them, or the words that say why they cannot be read. PURE. */
+/**
+ * The cycle's blocker relations as the mark `cycle-planner-run` holds them, or the words that say why they cannot be read. PURE.
+ * @param text the content of the mark file
+ * @param file the mark file's path, named in the words that refuse it
+ */
 export function parseCycleMark(text: string, file: string): readonly CycleEdge[] | string {
   let parsed: { edges?: unknown };
   try {

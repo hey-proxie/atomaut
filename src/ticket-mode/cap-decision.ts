@@ -1,8 +1,12 @@
 // @ts-check
-// module: what the planner's round at the round cap decided (A11-343), read from the file it wrote -- PURE apart from the read the caller makes
+/** Pure apart from the read the caller makes. */
 import { isTicketKey, type CapDecision } from "./queue/queue-cap.ts";
 
-/** The decision in `text`, the content of `cap-decision.json`, or the words that say why it is none. PURE. */
+/**
+ * The decision in `text`, the content of `cap-decision.json`, or the words that say why it is none. PURE.
+ * @param text the content of the file the planner wrote
+ * @param file the file's path, named in the words that say why there is no decision
+ */
 export function parseCapDecision(text: string, file: string): CapDecision | string {
   let parsed: { decision?: unknown; reason?: unknown; ticket?: unknown };
   try {

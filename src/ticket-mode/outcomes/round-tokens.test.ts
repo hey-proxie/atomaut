@@ -22,7 +22,7 @@ test("a message written once per content block is one turn, read from its last b
     JSON.stringify({ type: "user", message: { content: "a tool result with \"usage\" in its text" } }),
     record("m1", 20, { input_tokens: 5, cache_read_input_tokens: 100, output_tokens: 9 }),
     record("m2", 30, { input_tokens: 1, output_tokens: 2 }, "claude-sonnet-5-5"),
-    "{\"type\":\"assistant\",\"message\":{\"usage\":", // a live transcript's half-written last line
+    "{\"type\":\"assistant\",\"message\":{\"usage\":",
   ]);
   const read = readTurns(file);
   assert.ok("turns" in read);

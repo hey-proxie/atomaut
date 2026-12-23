@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are injected fakes; nothing is spawned
-// A11-482: a stacked pull request rebased onto main after the one below it merged has a new head and the same patch. The verdict door refuses a second review there, so the board records the reviewer's approval for the new head,
-// starts no reviewer, says no verdict is unposted, and asks the arm bot once, so the pull request reaches the merge queue with no person. Built on `pool-fixture.ts`, against the fake code host (the fake GitHub) and the fake reviewer.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -30,8 +29,12 @@ async function captured(act: () => Promise<unknown>): Promise<string> {
 }
 
 /**
- * NBF-1, finished `ready-pr`, holding pull request 1, which the reviewer approved at `h1` and which was then rebased to `h2` with its checks green. `patchIds` is what the fake reads of the two commits' patches (null: it cannot read them),
- * and `review` the reviewer's review at `h1`.
+ * NBF-1, finished `ready-pr`, holding pull request 1, which the reviewer approved at `h1` and which was then rebased to `h2` with its checks green.
+ *
+ * @param given the patch reads and the reviewer's review the fake holds
+ * @param given.patchIds what the fake reads of the two commits' patches, by commit; null when it cannot read them
+ * @param given.review the reviewer's review state at `h1`
+ * @param given.dismissed whether that review was dismissed afterwards
  */
 async function rebasedRun({ patchIds = { [APPROVED_AT]: "p1", [REBASED]: "p1" } as Record<string, string> | null, review = "APPROVED", dismissed = false } = {}) {
   await loadReviewerGate();
@@ -83,7 +86,6 @@ test("A11-482: the refusal after a start: a reviewer started while the patch cou
   const run = await rebasedRun({ patchIds: null });
   await captured(() => run.pool.reviewNewHeads());
   assert.equal(run.reviewer.started.length, 1, "a patch that could not be read is never equal: the reviewer starts, as today");
-  // The door refused it at the equal patch: it ended, with no review and no verdict file the board can read.
   run.reviewer.wrote({ pr: run.url, head: REBASED }, null);
   run.pull.patchIds = { [APPROVED_AT]: "p1", [REBASED]: "p1" };
   run.clock.ms += 10 * MINUTE;

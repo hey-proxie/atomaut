@@ -1,4 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure builders
+/** The README's example instruction is the one a host file starts from, so it is held to the same rule as the built-in one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { END_AT_PUSH } from "./ci-wait.ts";
@@ -391,7 +393,6 @@ test("a round a person asked for with Respond to review says so, answers the cur
   assert.equal(brief.includes("the board started this round"), false);
 });
 
-// A11-125: the planner writes its paths once, in `## Paths`, which both the overlap wait and `pr:open` read, so no Region section is asked for.
 test("A11-125: both planner briefs ask for the ## Paths section alone, and name the repositories its prefix may be", () => {
   const plan = planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones: { a: "/a", b: "/b" }, run: "plan {key} into {dir}" });
   const batch = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones: { a: "/a", b: "/b" }, run: "plan {keys} into {dir}" });
@@ -536,7 +537,6 @@ test("A11-85: the brief says how to wait on a process started detached: a Monito
   assert.match(brief, /A `working` with no declared events and no shell, Monitor or background agent running is refused: nothing will wake you\./);
 });
 
-// A11-82: a pull request that conflicts with its base is merged first, and a planner says where its work lands and what paths it touches.
 const conflicted = `New feedback reached your pull requests after your last round, so the board started this round to answer it.`;
 const conflictFeedback = `${conflictLine("https://github.com/x/nbl-ui-netbox/pull/806", "main")}`;
 
@@ -554,8 +554,6 @@ test("A11-82: a round whose feedback names a conflict merges the base in first, 
 });
 
 test("A11-82: a conflict-free feedback round has no merge step, and a Respond to review round keeps the brief it had", () => {
-  // A11-89: every round says how to merge a CONFLICTING base in, in its "When no check has started" section; what this test pins is the numbered
-  // merge step the feedback names, which only a conflict in the feedback adds.
   const plain = review("New review feedback on https://github.com/x/nbl-ui-netbox/pull/806, the newest from alice.");
   assert.equal(/^1\. The text above says a pull request conflicts/m.test(plain), false, "nothing conflicts, so no merge step leads the feedback steps");
   assert.match(plain, /^1\. Read that feedback/m);
@@ -564,7 +562,6 @@ test("A11-82: a conflict-free feedback round has no merge step, and a Respond to
   assert.match(asked, /^1\. Read that feedback/m);
 });
 
-// A11-125: a Respond to review round on a run the board handed back at its cap for a conflict merges the base in first, as a feedback round does.
 const MERGE_STEP = "1. The text above says a pull request conflicts with its base branch. Merge the base branch into your branch before anything else: `git fetch`, then `git merge origin/<base>` in the worktree of each such pull request. Never rebase, and never force-push. Resolve each conflict keeping both changes' intent, run the repository's own tests, typecheck and lint, and push. Say in your reply on that pull request which files conflicted and how each was resolved.";
 test("A11-125: a Respond to review round on a run handed back for a conflict names the conflict it answers, and merges the base in first", () => {
   const handedBack = `The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped. Respond to review starts another. The latest: ${conflictFeedback}`;
@@ -615,7 +612,7 @@ test("A11-89: every review round tells the worker, when no check has started, to
   }
 });
 
-// A11-306: a worker ends its round at the push; the board wakes the run on a red required check and on review feedback.
+/** The patterns of a wait on CI that a brief must not contain: the board watches the checks and wakes the run on a red required check, so the round ends at the push. */
 const WAITS_ON_CI = [/Wait at most/, /--interval/, /gh pr checks <url> --watch/, /If one fails, fix it, push, and wait again/, /Wait for each one's checks/, /sleep \d+; gh (run|pr)/];
 
 test("A11-306: the first-run brief says: push, write the outcome, end, and do not wait on CI", () => {
@@ -730,21 +727,23 @@ test("A11-82: both planner briefs tell the planner the ## Paths section, and a b
   assert.equal(plan.includes("order.json"), false, "a ticket planned alone writes no order");
 });
 
-/*
- * A new-ticket run's brief (A11-94, A11-135): the instruction, the request quoted, the choices as requirements and where each lands, the team, the
- * read-only tracker and the two tools a run files with, and what the run writes last. Both modes run the create-ticket skill in full (A11-135).
- */
-
 const WRITER = { run: "Run the a11ign:create-ticket skill for this request: {request}.", clones: { "nbl-ui-netbox": "/r/netbox" } };
-/** The brief a run of `mode` is given, for the request "x" with nothing else chosen and the team `A11` on the Pick view. */
+/**
+ * The brief a run of `mode` is given, for the request "x" with nothing else chosen.
+ * @param mode quick or grill, the mode the board gives the run
+ * @param pickTeam the team the Pick view lists, `A11` unless the test says otherwise
+ */
 const briefIn = (mode: TicketWriterMode, pickTeam: string | null = "A11") => writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode, placement: "auto", form: {}, dir: "/d", pickTeam });
-/** Each pattern is in the text: a brief is checked as one list of what it must say. */
+/**
+ * Each pattern is in the text: a brief is checked as one list of what it must say.
+ * @param text the brief to check
+ * @param patterns the patterns the text must each match
+ */
 const assertSaysEach = (text: string, patterns: readonly RegExp[]): void => {
   for (const pattern of patterns) assert.match(text, pattern);
 };
 
 test("A11-135: the brief tells a run to run the create-ticket skill in full, in both modes, and forbids no step of it", () => {
-  // The README's example instruction is the one a host file starts from, so it is held to the same rule as the built-in one.
   const readme = "Run the a11ign:create-ticket skill, {mode}, for this request: {request}. Make the ticket and attach its plan.";
   for (const mode of ["quick", "grill"] as const) {
     for (const run of [WRITER.run, readme]) {
@@ -818,7 +817,10 @@ test("A11-199: a manual brief with none of the five set says so, and leaves each
 /** The brief of a request filed with the run's `team` on a machine whose Pick view lists `pickTeam`, for the request "x". */
 const teamBrief = (team: string | null, pickTeam: string | null) =>
   writerBriefText({ writing: FAKE_TRACKER_WRITING, ...WRITER, request: "x", mode: "quick", placement: "auto", form: {}, dir: "/d", team, pickTeam });
-/** The Team bullet of a brief: the line `- **Team:**` and the four numbered steps under it. */
+/**
+ * The Team bullet of a brief: the line `- **Team:**` and the four numbered steps under it.
+ * @param brief the brief text the writer builds
+ */
 const teamRuleOf = (brief: string): string => /- \*\*Team:\*\*[^\n]*\n(?: {2}\d\. [^\n]*\n?)+/.exec(brief)![0];
 
 const STEP_1_NONE = /1\. \*\*The request's own team:\*\* the request sets no team of its own, so the team of the parent ticket the form names, if it names one\. A parent you choose yourself under Auto placement takes its team in the same way\./;
@@ -1014,7 +1016,6 @@ test("A11-168: every brief tells the worker to begin a numbered plan's Partial l
   assert.ok(brief.includes("When the plan has numbered steps, `partial` begins `step <N> of <M>`: the board queues step N + 1 when that pull request merges."));
 });
 
-// A11-167: every brief carries the ticket text as read at start, with its updatedAt.
 const READ = ticketReadOf({ description: ticket.description, updatedAt: "2026-10-21T09:30:00.000Z" }, Date.UTC(2026, 9, 21, 12, 0, 0));
 const READ_LINE = "Read from the tracker at 2026-10-21T12:00:00.000Z; the ticket was last updated 2026-10-21T09:30:00.000Z.";
 const REVIEWED_PR = [{ repo: "nbl-ui-netbox", url: "https://github.com/netboxlabs/nbl-ui-netbox/pull/806" }];
@@ -1158,7 +1159,6 @@ test("A11-173: a counted step's brief says the board counted it and asks for ste
   assert.equal(named.includes("counted"), false, "a step the declaration named says nothing of counting");
 });
 
-// A11-175: a plan delivered in steps gives each step its own section and paths, which the board holds for a run on that step and quotes to a reviewer.
 test("A11-175: both planner briefs tell the planner to give each step of a numbered plan a `### Step <N> of <M>` section that ends with that step's own paths, and keep ## Paths complete", () => {
   const plan = planBriefText({ ticket, ticketDir: "/d", planDir: "/d/plan", attachments: [], clones, run: "plan {key} into {dir}" });
   const batch = batchPlanBriefText({ tickets: [{ ticket, attachments: [], parent: null }], runDir: "/d", planDir: "/d/plan", clones, run: "plan {keys} into {dir}" });

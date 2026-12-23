@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a body fix is re-reviewed whatever state the run is in (A11-274) -- a stopped, parked or waiting run whose blocked head's description changed is looked at again within one sweep
-//
-// Built on `pool-fixture.ts` as `pool-rereview.test.ts` is: a pool over the in-memory code host and reviewer, with the one run NBF-1 holding the pull request as the round it answered. The reviewer reviews the head once and
-// blocks it after the run has stopped, as a11ign.github.io#3 was: its run had stopped without an outcome, so no round followed the block, and the chairman's session fixed the body. Nothing here pushes a commit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -22,7 +19,10 @@ const CHANGED = [{ kind: "removed", text: "Refs NBF-1" }, { kind: "removed", tex
 /** The clock of a test, in milliseconds. */
 const clock = { ms: 0 };
 
-/** The state of NBF-1 as the reviewer blocks: `state` is set on the run, which holds pull request 1 of `REPO` as its round's (`review`) and last finished, or was started, before the block. */
+/**
+ * The state of NBF-1 as the reviewer blocks: `state` is set on the run, which holds pull request 1 of `REPO` as its round's (`review`) and last finished, or was started, before the block. A block that comes after the run has stopped starts no round, so the chairman's body fix would otherwise never be looked at.
+ * @param state the fields of the run to set, such as its phase or outcome
+ */
 async function blockedWhile(state: Partial<Entry>) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the terminal is a fake `fetch` that answers as herdr web ui's pair start does, and the token a file in a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +21,11 @@ function machine(terminal: string | null = TERMINAL): TicketSettings {
   return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-terminal-pair-"), tickets: terminal === null ? {} : { terminal } });
 }
 
-/** Deps for `mintTerminalCode`: a temporary HOME whose plugin config directory holds the files given, and the fake terminal. */
+/**
+ * Deps for `mintTerminalCode`: a temporary HOME whose plugin config directory holds the files given, and the fake terminal.
+ * @param files the files the plugin config directory holds, by name and text
+ * @param over the fields that replace the defaults, such as the terminal's request
+ */
 function deps(files: Record<string, string> = {}, over: Partial<MintDeps> & { request?: typeof fetch } = {}) {
   const home = tmpDir("ticket-terminal-home-");
   const config = join(home, ".config", "herdr-web-ui-tickets");
@@ -109,10 +114,17 @@ test("A11-129: a link terminalLink built gives back the workspace, pane and key 
   assert.equal(runOfTerminalLink(TERMINAL, "http://127.0.0.1:7318/?ws=%E0%A4%A&pane=w1&view=terminal"), null, "a value that cannot be decoded is none");
 });
 
-/** A ticket as the queue holds it, for a run the terminal lookup is asked about. */
+/**
+ * A ticket as the queue holds it, for a run the terminal lookup is asked about.
+ * @param key the ticket's key
+ */
 const ticketOf = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };
-/** The address a run's terminal is at, as the board links it. */
+/**
+ * The address a run's terminal is at, as the board links it.
+ * @param workspace the run's herdr workspace
+ * @param pane the run's herdr pane
+ */
 const linkTo = (workspace: string, pane: string) => terminalLink(TERMINAL, { ticket: { key: "x" }, phase: "running", workspace, pane } as unknown as Parameters<typeof terminalLink>[1])!;
 
 test("A11-129: a terminal a run holds is live; a run that has ended says how and why, for a ticket, a new-ticket request or a publish; and a link no run holds is unknown", () => {

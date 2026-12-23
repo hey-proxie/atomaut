@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the call ledger and the clock are all injected; nothing is spawned
-// A11-399: a run that crashed on transient network errors past its retries is started again once the board's own network calls succeed; on 2026-10-28 A11-231 crashed three times in an outage and stayed crashed for two days.
+/**
+ * A run that crashed on transient network errors past its retries is started again once the board's own network calls succeed.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { RECOVERY_RESTARTS, RECOVERY_WINDOW_MS } from "./crash-retry.ts";
@@ -34,7 +37,10 @@ async function crashedThrice() {
   return run;
 }
 
-/** NBF-1 queued over a tracker whose read of the ticket throws what `failures()` gives while `failing.on` is set. `tick(after)` moves the pool's clock and runs a pass; `reads` counts the starts that got as far as the read. */
+/**
+ * NBF-1 queued over a tracker whose read of the ticket throws what `failures()` gives while `failing.on` is set. `tick(after)` moves the pool's clock and runs a pass; `reads` counts the starts that got as far as the read.
+ * @param failures makes the error the tracker's read throws while the network is failing
+ */
 async function crashing(failures: () => unknown = reset) {
   const tracker = createFakeTracker([fakeTicket(KEY)]);
   const failing = { on: true };
@@ -50,7 +56,6 @@ async function crashing(failures: () => unknown = reset) {
   const made = poolFixture({ keys: [KEY], max: 1, source, now: () => clock.now, tickets: { workingState: "In Progress" } });
   const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); };
   const requeues = (why: string) => logOf(made.store.get(), KEY).filter((event) => event.kind === "requeued" && event.why === why).length;
-  /** `after` milliseconds on, the board's Linear and GitHub calls both answer, and a pass runs. */
   const networkBack = async (after: number) => {
     clock.now += after;
     made.calls.record("linear", false);
@@ -128,7 +133,6 @@ test("a crash for another reason, with the ticket's one automatic retry used (A1
 
 test("a run that used its retries and then ended for another reason carries no recovery and is not started again", async () => {
   const run = await crashedThrice();
-  // `end` records a crash such as "its herdr workspace is gone" without `finishCrashed`: the count survives, the recovery mark does not.
   run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, crashRetry: { count: 2 }, outcome: { kind: "crashed", reason: "its herdr workspace is gone" } })));
   await run.networkBack(RECOVERY_WINDOW_MS);
   assert.equal(run.requeues("network-recovered"), 0);

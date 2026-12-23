@@ -1,12 +1,4 @@
 // @ts-check
-// module: the tokens of one round of a run (A11-430) -- the turns a Claude transcript holds, the ones a round made, and a batch's share of them
-//
-// ONE API MESSAGE IS WRITTEN ONCE PER CONTENT BLOCK, each record repeating the message's usage (`src/trace/store.ts` measured 23 records for 8 messages), so a turn is one
-// `message.id`, read from its LAST record, whose `output_tokens` is the final figure. The usage is read with the trace store's own `tokensOf` (`tokens.ts`, here), so the cost the trace prices
-// and the cost an outcome record is priced at come from the same split of input, output, cache reads and cache writes.
-//
-// A ROUND OWNS THE TURNS MADE AFTER THE ROUND BEFORE IT ENDED. A review round resumes the same Claude session, so its transcript holds every earlier round's turns too, and a
-// resume that copies them keeps their message ids and times. Counting only the turns stamped after the previous round's end gives each turn to the round that made it, once.
 
 import { existsSync, readFileSync } from "node:fs";
 import { type Tokens, tokensOf } from "./tokens.ts";
@@ -32,6 +24,9 @@ type UsageRecord = { type?: string; timestamp?: string; message?: { id?: string;
 /**
  * The turns of the transcript at `file`, one per API message. A transcript that is missing, cannot be read, or has a line that is not JSON anywhere but at its end (a live transcript's
  * last line is often half written) is unreadable, with the reason: its tokens are unknown, never 0.
+ * ONE API MESSAGE IS WRITTEN ONCE PER CONTENT BLOCK, each record repeating the message's usage (`src/trace/store.ts` measured 23 records for 8 messages), so a turn is one `message.id`, read from its LAST record, whose `output_tokens` is the final figure.
+ * Every line is parsed, not only those naming a usage; a broken line anywhere means the transcript cannot be trusted, whatever it held.
+ * @param file the transcript's path, or null when none was found for the run's Claude session
  */
 export function readTurns(file: string | null): TranscriptRead {
   if (file === null) return { unreadable: "no transcript was found for the run's Claude session" };
@@ -45,7 +40,6 @@ export function readTurns(file: string | null): TranscriptRead {
   const lines = text.split("\n");
   const byMessage = new Map<string, Turn>();
   for (const [index, line] of lines.entries()) {
-    // Every line is parsed, not only those naming a usage: a broken line anywhere says the transcript cannot be trusted, whatever it held.
     if (line.trim() === "") continue;
     const turn = turnOf(line);
     if (turn === "not-json" && index !== lines.length - 1) return { unreadable: `line ${index + 1} of its transcript ${file} is not JSON` };
@@ -54,7 +48,11 @@ export function readTurns(file: string | null): TranscriptRead {
   return { turns: [...byMessage.values()] };
 }
 
-/** The turn one transcript line records, null for a line that records none (a user's message, a tool result, a summary), or `not-json`. PURE. */
+/**
+ * The turn one transcript line records, null for a line that records none (a user's message, a tool result, a summary), or `not-json`. PURE.
+ * The usage is read with the trace store's own `tokensOf`, so the cost the trace prices and the cost an outcome record is priced at come from the same split of input, output, cache reads and cache writes.
+ * @param line one line of the transcript
+ */
 function turnOf(line: string): Turn | null | "not-json" {
   let record: UsageRecord;
   try {
@@ -73,6 +71,9 @@ export const addTokens = (a: Tokens, b: Tokens): Tokens => Object.fromEntries(TO
 /**
  * The tokens of the turns a round made: those stamped after `after`, the time the run's previous round ended, or every turn for a run's first round (`after` undefined). A turn with no
  * readable time belongs to the first round only, so a later round never takes one an earlier round counted. PURE.
+ * A review round resumes the same Claude session, so its transcript holds the earlier rounds' turns too, and a resume that copies them keeps their message ids and times; counting only the turns stamped after the previous round's end gives each turn to the round that made it, once.
+ * @param turns the turns of the run's transcript
+ * @param after the time the previous round ended, or undefined for the run's first round
  */
 export function roundTokens(turns: readonly Turn[], after: number | undefined): ModelTokens {
   const own = turns.filter(({ at }) => (after === undefined ? true : at > after));
@@ -87,7 +88,7 @@ export function addModelTokens(parts: readonly ModelTokens[]): ModelTokens {
 }
 
 /**
- * The share of `tokens` the `index`th of `count` tickets of a batch carries (A11-430). THE SPLIT RULE: every count is divided evenly, and the tokens left over by the division go one each
+ * The share of `tokens` the `index`th of `count` tickets of a batch carries. THE SPLIT RULE: every count is divided evenly, and the tokens left over by the division go one each
  * to the first tickets in the batch's order, so the shares are whole tokens and add up to the run's total exactly. A planning run plans its tickets together, and its transcript does not say
  * which turn was for which ticket, so an even split is the only one the transcript supports. PURE.
  */

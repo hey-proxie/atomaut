@@ -1,9 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
-//
-// A RUN CHANGED WHILE HERDR ANSWERED IS NOT ACTED ON (A11-282). The board thread's herdr calls hold no loop now, so the queue moves between a call and the code that follows it: a person stops a run, or another
-// settle ends it. Each test here makes that happen on purpose: the store is changed INSIDE the pending asynchronous herdr (or environment) answer, and the test asserts the continuation does nothing to the run: no prompt,
-// no observation, no end, no close. Each has a CONTROL that leaves the run alone and sees the action happen, so the test could fail. The checks they hold are `stillResumable` (pool-resume.ts), `stillRunning`
-// (pool-watch.ts), the parked set read again for each run (pool-sessions.ts) and `sameRun` (pool-settle.ts, in pool-org-repos.test.ts).
+/**
+ * The board thread's herdr calls hold no loop, so the queue moves between a call and the code that follows it: a person stops a run, or another settle ends it.
+ * The checks that make that code recheck the run are stillResumable (pool-resume.ts), stillRunning (pool-watch.ts), the parked set read again for each run (pool-sessions.ts) and sameRun (pool-settle.ts).
+ * A Talk session must not start beside the agent that holds its name, so that idle agent's workspace is a leftover that is closed.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { memoryDrain, poolFixture } from "./pool-fixture.ts";
@@ -11,7 +12,11 @@ import { herdrName } from "./pool.ts";
 import { logOf } from "./queue/run-log.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 
-/** 2026-10-21 at `hour:minute` in the viewer's zone. */
+/**
+ * 2026-10-21 at `hour:minute` in the viewer's zone.
+ * @param hour the hour of the day, from 0 to 23
+ * @param minute the minute of the hour
+ */
 const at = (hour: number, minute: number): number => new Date(2026, 9, 21, hour, minute).getTime();
 const KEY = "NBF-1";
 const OTHER = "NBF-2";
@@ -21,7 +26,10 @@ const endedRuns = (queue: Queue, keys: readonly string[]): Queue => ({ ...queue,
 
 const isWorkspaceList = (args: string[]): boolean => args.includes("workspace") && args.includes("list");
 
-/** A run of NBF-1 started and seen working by one instance, and a second instance over the same queue whose herdr answers through `hook`: `hook(args)` runs INSIDE the answer, before it is given. */
+/** A run of NBF-1 started and seen working by one instance, and a second instance over the same queue whose herdr answers through `hook`: `hook(args)` runs INSIDE the answer, before it is given.
+ * @param hook what runs inside each herdr answer, before it is given: the call's arguments and the fixture
+ * @param over the options the restarted pool is given besides its herdr answer
+ */
 async function restartedRun(hook: (args: string[], made: ReturnType<typeof poolFixture>) => void, over: Parameters<ReturnType<typeof poolFixture>["restart"]>[0] = {}) {
   const made = await startedFixture(poolFixture({ keys: [KEY], max: 1 }));
   made.herdr.calls.length = 0;
@@ -70,7 +78,6 @@ test("after a restart, a run stopped while its environment is read is not sent t
 test("a run that ends while its pane's dialog is read is not observed as waiting for a person (CONTROL: left alone, it is)", async () => {
   const waiting = async ({ stopsIt }: { stopsIt: boolean }) => {
     const run = await restartedRun((args, made) => { if (stopsIt && args.includes("agent") && args.includes("read")) made.store.set(endedRuns(made.store.get(), [KEY])); });
-    // `blocked` is neither working nor at a prompt: the pane is read for a dialog.
     run.made.status.set(herdrName(KEY), "blocked");
     await run.pool.tick();
     return { entry: run.made.entry(KEY), needsYou: logOf(run.made.store.get(), KEY).filter((event) => event.kind === "needs-you").length };
@@ -83,13 +90,11 @@ test("a run that ends while its pane's dialog is read is not observed as waiting
 
 test("a run that ends while its worker is told of a declined prompt is not called over for having no outcome afterwards (CONTROL: left alone, it is)", async () => {
   const outcomeKindAfter = async ({ stopsIt }: { stopsIt: boolean }) => {
-    // herdr refuses the message as the agent reads blocked; `stopsIt` has the run end while that refusal is pending.
     const run = await restartedRun((args, made) => {
       if (!args.includes("prompt")) return;
       if (stopsIt) made.store.set(endedRuns(made.store.get(), [KEY]));
       throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { code: "agent_blocked", message: "agent_blocked" } }) });
     });
-    // The worker declined a safety prompt and has not been told yet.
     run.made.store.set({ ...run.made.store.get(), entries: run.made.store.get().entries.map((entry) => ({ ...entry, declined: { count: 1, at: 100, told: false, command: "rm -f $X/*", warning: "" } })) });
     run.made.status.set(herdrName(KEY), "done");
     await run.pool.tick();
@@ -102,12 +107,10 @@ test("a run that ends while its worker is told of a declined prompt is not calle
 test("a leftover agent's workspace is not closed when its run was parked while herdr listed (CONTROL: left alone, it is closed)", async () => {
   const closesOf = async ({ parksIt }: { parksIt: boolean }) => {
     const made = poolFixture({ keys: [KEY, OTHER], max: 2 });
-    // NBF-1 is a queued Talk session, which must not start beside what holds its name; an idle agent of that name holds it, in workspace w1.
     made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => (entry.ticket.key === KEY ? { ...entry, talk: true } : entry)) });
     made.status.set(herdrName(KEY), "idle");
     let listings = 0;
     const pool = made.restart({ herdrAsync: async (args) => {
-      // The pass lists once to watch its runs, and again to settle the Talk session: while herdr lists for the settling, NBF-2's run ends on a question and is parked in that same workspace.
       if (isWorkspaceList(args)) listings += 1;
       if (parksIt && listings === 2 && isWorkspaceList(args)) {
         made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => (entry.ticket.key === OTHER ? { ...entry, phase: "finished" as const, workspace: "w1", outcome: { kind: "needs-human" as const, reason: "r" } } : entry)) });

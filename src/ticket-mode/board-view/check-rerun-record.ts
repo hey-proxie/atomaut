@@ -1,5 +1,4 @@
 // @ts-check
-// module: what the board records of a rerun of the code's own red checks (A11-300), and of a check it stopped because it ran too long (HEY-278), kept on the check head of the pull request the checks are red on
 
 import type { CheckHead } from "./view-types-and-filters.ts";
 

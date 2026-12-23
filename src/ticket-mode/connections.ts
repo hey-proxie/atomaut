@@ -1,21 +1,4 @@
 // @ts-check
-// module: the instances the board's page can show, from `~/.config/agent-org/connections.json`, and how each is reached
-//
-// EACH MACHINE RUNS ONE INSTANCE, BOUND TO 127.0.0.1. A connection names one: `{ "local": true }` is this machine's, read with the key in
-// its state directory. `{ "ssh": "<target>" }` is the one on the machine `ssh <target>` reaches, exactly as `herdr --remote <target>` takes
-// it, through the tunnel `remote.ts` opens. `{ "https": "<address>", "keyFile": "<path>" }` is one a person has exposed on purpose behind
-// TLS, read with the key they copied into a mode-600 file here.
-//
-// NO FILE IS THIS MACHINE'S INSTANCE ALONE, as `{ "local": { "local": true } }`. A file that breaks a rule below is refused by name, and the
-// page then shows that implicit connection only, rather than guess which of the file's connections were meant. A `profiles.json`, the file
-// this one replaced, is read as connections when there is no `connections.json`, and the log says so. It is read until the next major version.
-//
-// THE KEY NEVER CROSSES A NETWORK IN THE CLEAR. Plain http to a host other than this machine's loopback is refused when the file is read,
-// before any key is sent. A key file another user owns or can read is refused when it is read, as the instance's own key file is.
-//
-// THE TARGET REACHES `ssh`'S ARGUMENTS, so it is held to a shape: a name, `user@host`, `host:port` or `ssh://...`, never one that starts with `-`
-// (which `ssh` would read as an option) or holds a space or a shell character. `agentOrg`, the remote's command, is run by the remote's shell, so it
-// is held to a plain path.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -51,6 +34,10 @@ const KEY_FILE_REMEDIES = { missing: "copy that instance's board.key there, with
 /**
  * The connections in `dir`'s `connections.json`, or in its `profiles.json` when there is no `connections.json`. No file reads as this
  * machine's instance alone. A file that cannot be parsed or breaks a rule is refused naming why, and leaves this machine's instance alone.
+ * `profiles.json` is read in its place until the next major version, and the log says so.
+ * @param dir the directory agent-org's config files are in
+ * @param read reads a file's text, given its path
+ * @param home the home directory `~/` is read against
  */
 export function readConnections(dir: string = configDir(), read: (path: string) => string = (file) => readFileSync(file, "utf8"), home: string = homedir()): ConnectionsRead {
   for (const file of ["connections.json", "profiles.json"]) {
@@ -78,7 +65,11 @@ function readOneFile(path: string, read: (path: string) => string): string | Con
   }
 }
 
-/** The connections `value` names, in its order. THROWS naming the rule the first bad entry breaks. */
+/**
+ * The connections `value` names, in its order. THROWS naming the rule the first bad entry breaks.
+ * @param value the parsed JSON of the connections file
+ * @param home the home directory `~/` is read against
+ */
 export function parseConnections(value: unknown, home: string = homedir()): Connection[] {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("it must be a JSON object of connection name to connection");
   const connections = Object.entries(value).map(([name, entry]) => parseConnection(name, entry, home));
@@ -136,7 +127,7 @@ function takesOnly(refusal: { name: string; fields: Record<string, unknown>; all
 }
 
 /**
- * The ssh connection `fields` name: its target, the command the remote runs for it, and the repositories its board owns. THROWS for a target or command that is not of its shape.
+ * The ssh connection `fields` name: its target, the command the remote runs for it, and the repositories its board owns. THROWS for a target or command that is not of its shape. The target reaches ssh's arguments, so it may not start with `-`, which ssh would read as an option. `agentOrg` is run by the remote's shell, so it is held to a plain path.
  * @param name the connection's name
  * @param fields the entry's fields as read
  * @returns the ssh connection
@@ -186,7 +177,11 @@ function keyFilePath(name: string, value: unknown, home: string): string {
   return path;
 }
 
-/** The instance's address as an origin. THROWS for one that is not an address alone, and for plain http to a host other than this machine. */
+/**
+ * The instance's address as an origin. THROWS for one that is not an address alone, and for plain http to a host other than this machine.
+ * @param name the connection's name
+ * @param value the `https` field as read
+ */
 function instanceOrigin(name: string, value: unknown): string {
   let url: URL | null = null;
   try {
@@ -216,13 +211,20 @@ function httpsUrl(url: URL | null): url is URL {
   return url !== null && (url.protocol === "https:" || url.protocol === "http:");
 }
 
-/** The directory agent-org's config files are in: under `$XDG_CONFIG_HOME` when it is an absolute path, as the XDG rule says, and `~/.config` otherwise. */
+/**
+ * The directory agent-org's config files are in: under `$XDG_CONFIG_HOME` when it is an absolute path, as the XDG rule says, and `~/.config` otherwise.
+ * @param env the environment variables, `process.env` by default
+ * @param home the home directory, which `~/.config` is under
+ */
 export function configDir(env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir()): string {
   const base = env.XDG_CONFIG_HOME;
   return join(base !== undefined && isAbsolute(base) ? base : join(home, ".config"), "agent-org");
 }
 
-/** How the page names the way a connection is reached, in its messages. */
+/**
+ * How the page names the way a connection is reached, in its messages.
+ * @param connection the connection to name
+ */
 export function via(connection: Connection): string {
   if (connection.kind === "local") return "on this machine";
   return connection.kind === "ssh" ? "over SSH" : `at ${connection.origin}`;
@@ -235,12 +237,15 @@ type Options = Readonly<{
   readKey?: typeof readBoardKey;
 }>;
 
-/** What reaches each of `connections`. An ssh connection's tunnel is opened the first time it is reached, and held open until `close`. */
+/**
+ * What reaches each of `connections`. An ssh connection's tunnel is opened the first time it is reached, and held open until `close`. A key file's key is read on each reach, so a key that changed is used at once, and a file another user owns or can read is refused, as the instance's own key file is.
+ * @param connections the connections the page can reach
+ * @param options this machine's instance, and the seams a test replaces
+ */
 export function createConnections(connections: readonly Connection[], options: Options) {
   const byName = new Map(connections.map((connection) => [connection.name, connection]));
   const remotes = options.remotes ?? createRemotes(connections.filter((connection): connection is SshConnection => connection.kind === "ssh"));
   const readKey = options.readKey ?? readBoardKey;
-  /** A key file's key, read on each reach so a key that changed is used at once. A file that cannot be used makes its connection unreachable. */
   const keyIn = (path: string, remedies?: Parameters<typeof readBoardKey>[2]): string => {
     try {
       return readKey(path, process.getuid?.(), remedies);
@@ -249,7 +254,6 @@ export function createConnections(connections: readonly Connection[], options: O
     }
   };
 
-  /** How to reach `name` now. THROWS `Unreachable` with the reason when it cannot be reached. */
   async function reach(name: string): Promise<Target> {
     const connection = byName.get(name);
     if (connection === undefined) throw new Unreachable(`no connection ${name}`);
@@ -265,26 +269,18 @@ export function createConnections(connections: readonly Connection[], options: O
   }
 
   return {
-    /** The connection named `name`, or undefined. */
     get: (name: string): Connection | undefined => byName.get(name),
     reach,
-    /**
-     * Open `name`'s tunnel again now, because a request sent to `failed` found it dead, and how to reach it then. Only an ssh connection has a
-     * tunnel: any other is reached as it is. THROWS `Unreachable` with the reason when it cannot be reached.
-     */
     async restart(name: string, failed: Target): Promise<Target> {
       if (byName.get(name)?.kind !== "ssh" || !("socket" in failed.address)) return reach(name);
       return throughTunnel(await remotes.restart(name, failed.address.socket));
     },
-    /** A request sent to `target` was answered, so the tunnel under it works. Only an ssh connection has a tunnel. */
     answered(name: string, target: Target): void {
       if (byName.get(name)?.kind === "ssh" && "socket" in target.address) remotes.answered(name, target.address.socket);
     },
-    /** Read `name`'s key again on its next reach: its instance refused the one held. Only an ssh connection holds one. */
     forget(name: string): void {
       if (byName.get(name)?.kind === "ssh") remotes.forget(name);
     },
-    /** Close every tunnel, and open none again. */
     close: (): void => remotes.close(),
   };
 }

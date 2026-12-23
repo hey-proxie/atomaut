@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the instance is a real `createBoard` on 127.0.0.1 with Linear and the pool injected; ssh is a fake runner
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -144,7 +145,6 @@ test("another host, a write from another origin, and an encoded path out of the 
   const served = await ui([WORK]);
   try {
     const cookie = await pairedCookie(served.base, served.local.key);
-    // fetch sets Host itself, so a DNS-rebound name is sent with node:http.
     const rebound = await new Promise<{ status: number; body: string }>((done, fail) => {
       const req = httpRequest(`${served.base}/c/work/api/queue`, { headers: { cookie, host: "evil.example" } }, (res) => {
         let body = "";
@@ -289,7 +289,17 @@ async function listen(handle: (port: number) => (req: IncomingMessage, res: Serv
   return { base: `http://127.0.0.1:${port}`, port, close: () => new Promise<void>((done) => server.close(() => done())) };
 }
 
-/** A request to the page with `host` as its Host header: node:http, since fetch sets its own. */
+/**
+ * A request to the page with `host` as its Host header: node:http, since fetch sets its own.
+ *
+ * @param base the page's base address
+ * @param host the Host header the request is sent with, which may be a name the page does not answer to
+ * @param path the path requested, as written
+ * @param given the request's method, headers and body
+ * @param given.method the HTTP method, GET by default
+ * @param given.headers extra headers, sent besides the Host header
+ * @param given.body the request body, when there is one
+ */
 function sendAs(base: string, host: string, path: string, { method = "GET", headers = {}, body }: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
   return new Promise<{ status: number; body: string; setCookie: string }>((resolve, reject) => {
     const req = httpRequest(`${base}${path}`, { method, headers: { host, ...headers } }, (res) => {
@@ -500,10 +510,19 @@ test("A11-162: a page whose exposure serves nothing (local) answers its loopback
   }
 });
 
-/** What a served file's headers say of its type and how long it is kept. */
+/**
+ * What a served file's headers say of its type and how long it is kept.
+ *
+ * @param response the answer whose headers are read
+ */
 const typeAndCache = (response: Response) => ({ type: response.headers.get("content-type"), cache: response.headers.get("cache-control"), sniff: response.headers.get("x-content-type-options") });
 
-/** The page's service over a built UI, and the cookie of a browser paired with it. */
+/**
+ * The page's service over a built UI, and the cookie of a browser paired with it.
+ *
+ * @param build the built UI, as `builtUi` makes it, whose root folder the page serves
+ * @param list the connections the page is given
+ */
 async function pairedOverBuild(build = builtUi(), list: readonly Connection[] = [WORK]) {
   const served = await ui(list, { uiBuilds: [build.root] });
   return { ...build, served, cookie: await pairedCookie(served.base, served.local.key) };
@@ -530,7 +549,26 @@ async function pairedCookie(base: string, key: string): Promise<string> {
   return String((await pairWith(base, code)).headers.get("set-cookie")).split(";")[0];
 }
 
-/** The page's service for `list`, in front of this machine's real instance, with ssh connections answered by `forward` or failing. */
+/**
+ * The page's service for `list`, in front of this machine's real instance, with ssh connections answered by `forward` or failing.
+ * A lookup the instance cannot answer for is a failed one, which a worker link still redirects past.
+ *
+ * @param list the connections the page serves
+ * @param given the page's settings, all optional
+ * @param given.refusal the refusal the host file gives, or none
+ * @param given.sshFails whether every ssh call fails
+ * @param given.mintTerminal the terminal the instance mints, when a test gives one
+ * @param given.queue the queue the instance starts with
+ * @param given.terminal the terminal address the instance is given
+ * @param given.lookupFails whether the instance cannot answer the terminal-run lookup
+ * @param given.uiBuilds the built UI folders the page serves
+ * @param given.noBuild why no build is served, "updating" or "missing"
+ * @param given.remembering the state folder of the last-known reads, and whether the instance is down
+ * @param given.remembering.stateDir the state folder the last-known reads are kept in
+ * @param given.remembering.down whether the instance is down
+ * @param given.remembering.down.value true while the instance is down
+ * @param given.healBuild what runs to heal the build, when a test gives one
+ */
 async function ui(list: readonly Connection[], { refusal = null, sshFails = false, mintTerminal, queue, terminal, lookupFails = false, uiBuilds, noBuild, remembering, healBuild }: { refusal?: string | null; sshFails?: boolean;
   mintTerminal?: () => Promise<TerminalMint>; queue?: object; terminal?: string; lookupFails?: boolean; uiBuilds?: readonly string[]; noBuild?: "updating" | "missing"; remembering?: { stateDir: string; down: { value: boolean } };
   healBuild?: () => void } = {}) {
@@ -541,7 +579,6 @@ async function ui(list: readonly Connection[], { refusal = null, sshFails = fals
   const remotes = createRemotes(list.filter((c) => c.kind === "ssh") as never, { runner: ssh.runner, log: () => {}, schedule: () => () => {} });
   const connections = createConnections(list, { local: { port: local.port, keyPath: boardKeyPath(local.stateDir) }, remotes });
   const forward: Forward = async (target, request) => {
-    // A lookup the instance cannot answer for is a failed one, which a worker link still redirects past (A11-129).
     if (lookupFails && request.path === "/api/terminal-run") return { status: 500, body: "{}" };
     if ("origin" in target.address) return httpForward(target, request);
     if (remembering?.down.value) throw new Error("socket hang up");
@@ -553,7 +590,14 @@ async function ui(list: readonly Connection[], { refusal = null, sshFails = fals
   return { ...served, local, ssh, forwarded, close: async () => { await served.close(); await local.close(); } };
 }
 
-/** This machine's instance, a real one, on its own port with its own key, and the state directory both services share. */
+/**
+ * This machine's instance, a real one, on its own port with its own key, and the state directory both services share.
+ *
+ * @param mintTerminal the terminal the instance mints, when a test gives one
+ * @param given the instance's queue and terminal address
+ * @param given.queue the queue the instance starts with, written to its state folder first
+ * @param given.terminal the terminal address template the instance is given
+ */
 async function instance(mintTerminal?: () => Promise<TerminalMint>, { queue, terminal = "http://127.0.0.1:7318/?ws={workspace}" }: { queue?: object; terminal?: string } = {}) {
   const stateDir = tmpDir("ticket-ui-state-");
   if (queue !== undefined) writeFileSync(join(stateDir, "queue.json"), JSON.stringify(queue));
@@ -569,7 +613,12 @@ async function instance(mintTerminal?: () => Promise<TerminalMint>, { queue, ter
   return { ...served, stateDir, key, seen };
 }
 
-/** An ssh runner that reaches "the remote" with `REMOTE_KEY`, or one whose ssh always fails, recording what it is asked to run. */
+/**
+ * An ssh runner that reaches "the remote" with `REMOTE_KEY`, or one whose ssh always fails, recording what it is asked to run.
+ *
+ * @param given whether the ssh runner fails
+ * @param given.fails true when every ssh call fails
+ */
 function sshRunner({ fails = false }: { fails?: boolean } = {}) {
   const ran: (readonly string[])[] = [];
   const runner: Runner = {
@@ -585,7 +634,15 @@ function sshRunner({ fails = false }: { fails?: boolean } = {}) {
   return { ran, runner };
 }
 
-/** A GET or HEAD over node:http, which keeps the path as written (fetch normalises `..`) and takes a Host of its own. */
+/**
+ * A GET or HEAD over node:http, which keeps the path as written (fetch normalises `..`) and takes a Host of its own.
+ *
+ * @param base the page's base address
+ * @param path the path requested, as written
+ * @param given the request's method and headers
+ * @param given.method the HTTP method, GET by default
+ * @param given.headers the headers sent with the request
+ */
 function rawRequest(base: string, path: string, { method = "GET", headers = {} }: { method?: string; headers?: Record<string, string> } = {}) {
   return new Promise<{ status: number; headers: IncomingMessage["headers"]; body: string }>((resolve, reject) => {
     const req = httpRequest(`${base}${path}`, { method, headers }, (res) => {
@@ -765,7 +822,12 @@ test("A11-202: with no build, every page answers a plain 503 page that says the 
   }
 });
 
-/** What a paired browser is answered with for each of `paths`: the response and its text. */
+/**
+ * What a paired browser is answered with for each of `paths`: the response and its text.
+ *
+ * @param served the page's service, as `ui` returns it
+ * @param paths the paths asked for, in order
+ */
 async function answersFor(served: Awaited<ReturnType<typeof ui>>, paths: readonly string[]) {
   const cookie = await pairedCookie(served.base, served.local.key);
   return Promise.all(paths.map(async (path) => {

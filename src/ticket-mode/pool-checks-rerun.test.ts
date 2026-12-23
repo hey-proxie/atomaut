@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-300: the board reruns a red job once before it asks a worker, records a pass on rerun as a flake, and reruns once more when a worker's reply says the failure is not its change's
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +22,12 @@ const stamped = (lines: string[]) => lines.map((line) => `2026-10-26T18:00:00.12
 /** The failure of the ticket: a test file the pull request does not touch, whose sandbox was not removed. */
 const SANDBOX = stamped(["FAIL  src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", "SandboxNotRemovedError: the sandbox was not removed"]);
 
-/** The pull request's feedback at `HEAD`: `suite (2)` failing or not, as the host reads it; `over` says what else it reads. */
+/**
+ * The pull request's feedback at `HEAD`: `suite (2)` failing or not, as the host reads it; `over` says what else it reads.
+ *
+ * @param failing the names of the failing required checks at the head
+ * @param over the other fields of the feedback, as the host reads them
+ */
 const feedback = (failing: readonly string[], over: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing, failures: failing.map((name) => ({ name, detailsUrl: SUITE_JOB })), failedAt: null, conflicting: false,
   mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files: ["src/ticket-mode/pool-checks.ts"], filesComplete: true, pendingRequired: [], ...over,
@@ -118,10 +124,14 @@ test("A11-300: the round's brief tells the worker how to say a failure is not it
   assert.match(twice.feedback ?? "", /not your change \(it fails without your change too\), push nothing for it, and reply on https:\/\/github.com\/a11ign\/agent-org\/pull\/1946 saying the failure is unrelated to your change/);
 });
 
-// The worker's reply (A11-300): the round ended with no push and the checks still red.
+/** The record of a round that ended with no push and the checks still red. */
 const ROUND: Readonly<Record<string, CheckHead>> = { [URL_1]: { head: HEAD, step: "round" } };
 
-/** A round that ended with no push, a reply that says the failure is unrelated, the rerun it asks for, and the check red again ten minutes later: the rerun's record and the answer to the second look. */
+/**
+ * A round that ended with no push, a reply that says the failure is unrelated, the rerun it asks for, and the check red again ten minutes later: the rerun's record and the answer to the second look.
+ *
+ * @param board the test world's watch, clock, advance and reply
+ */
 async function redAgainAfterReply(board: Pick<ReturnType<typeof world>, "watch" | "clock" | "advance" | "reply">) {
   board.reply("This failure is unrelated to my change.");
   const rerun = await board.watch(RED, ROUND);
@@ -142,7 +152,6 @@ function world(description = "") {
   const ctx = { codeHost: host, now: () => clock.at, flakes: { record: (found: readonly Flake[]) => void recorded.push(...found), view: () => flakesView(recorded, clock.at) }, repliesRead: new Set<string>(), ownLogin: { value: WORKERS } } as unknown as PoolContext;
   const entry = (checkHeads?: Readonly<Record<string, CheckHead>>): Entry =>
     ({ ticket: { key: "A11-294", description }, paths: [], phase: "finished", startedAt: NOW - 30 * MINUTE, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" }, ...(checkHeads === undefined ? {} : { checkHeads }) }) as unknown as Entry;
-  /** One watch of the pull request: the answer, and the record the next watch starts from. */
   const watch = async (read: PullFeedback, known?: Readonly<Record<string, CheckHead>>) => {
     const answer = await answerChecks(ctx, entry(known), [{ url: URL_1, read }]);
     return { ...answer, record: answer.heads };
@@ -212,7 +221,6 @@ test("A11-300: the test a failing check names is the first failing test of its l
   assert.equal(failedTestOf(read([`FAIL  ${"x".repeat(400)}`])).length, 160);
 });
 
-// A check red elsewhere (A11-179) beside the code's own: the rerun's record is not replaced by the hold.
 const FOREIGN_JOB = "https://github.com/a11ign/agent-org/actions/runs/40382975999/job/9";
 const onMain: ForeignReds = async () => ({ names: new Set(["ui"]), onMain: new Set(["ui"]), mainPassing: null, mainPending: null, mainBranch: "main" });
 
@@ -258,7 +266,6 @@ test("A11-300: an infrastructure failure after a rerun of the code's own check i
   assert.deepEqual([again.heads[URL_1]?.step, host.checksAndClaims.reruns.length], ["named", 2]);
 });
 
-// THE ROUND CAP (A11-343): a round that answers only checks which count toward no cap says so on its record.
 const UNRELATED_DECISION = "Do the work.\n\n## Decisions\n\n- `suite (2)` is red on main and unrelated to this change: this pull request does not fix it.\n";
 const OTHER_HEAD = "b".repeat(40);
 

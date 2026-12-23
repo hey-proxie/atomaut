@@ -1,8 +1,4 @@
 // @ts-check
-// module: telling a run that crashed on a transient network error, which the board starts again by itself after a back-off, from any other crash (A11-345) -- PURE
-//
-// WHY. On 2026-10-27 A11-343 and A11-344 each crashed with `fetch failed` a few minutes after they started, in a burst of them, and stayed crashed until the chairman's session retried them: each held up a fix a Needs-you card was waiting on.
-// A11-304 retries the tracker write a run's result makes; this is a run that crashes during its start.
 
 import { isTransient } from "./attach-retry.ts";
 
@@ -61,19 +57,35 @@ export function crashRetryAfter(err: unknown, prior: CrashRetry | undefined, now
  */
 export const fallbackRetry = (prior: CrashRetry | undefined, now: number): CrashRetry => ({ count: prior?.count ?? 0, retryAt: now + FIRST_WAIT_MS, fallback: true });
 
-/** The recovery a transient crash at `now` leaves: it may start again after the back-off the restarts of the window set. PURE. */
+/**
+ * The recovery a transient crash at `now` leaves: it may start again after the back-off the restarts of the window set. PURE.
+ * @param prior the recovery the run carried before this crash, if any
+ * @param now the time of the crash, on the pool's clock
+ */
 function recoveryAfter(prior: CrashRecovery | undefined, now: number): CrashRecovery {
   const restarts = recentRestarts(prior, now);
   return { notBefore: now + RECOVERY_WAITS_MS[Math.min(restarts.length, RECOVERY_WAITS_MS.length - 1)], restarts };
 }
 
-/** Whether a crashed run's scheduled retry is due at `now`. PURE. */
+/**
+ * Whether a crashed run's scheduled retry is due at `now`. PURE.
+ * @param retry where the run's automatic retries stand
+ * @param now the time now, on the pool's clock
+ */
 export const retryDue = (retry: CrashRetry, now: number): boolean => retry.retryAt !== undefined && retry.retryAt <= now;
 
-/** Whether a crashed run's recovery has passed its earliest start at `now`. PURE. */
+/**
+ * Whether a crashed run's recovery has passed its earliest start at `now`. PURE.
+ * @param retry where the run's automatic retries stand
+ * @param now the time now, on the pool's clock
+ */
 export const recoveryDue = (retry: CrashRetry, now: number): boolean => retry.recovery?.notBefore !== undefined && retry.recovery.notBefore <= now;
 
-/** The time the day's bound next leaves a restart free: undefined when one is free at `now`, else when the oldest restart in the window ages out. PURE. */
+/**
+ * The time the day's bound next leaves a restart free: undefined when one is free at `now`, else when the oldest restart in the window ages out. PURE.
+ * @param recovery the run's recovery, if it has one
+ * @param now the time now, on the pool's clock
+ */
 export function restartFreeAt(recovery: CrashRecovery | undefined, now: number): number | undefined {
   const restarts = recentRestarts(recovery, now);
   return restarts.length < RECOVERY_RESTARTS ? undefined : Math.min(...restarts) + RECOVERY_WINDOW_MS;

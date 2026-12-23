@@ -1,12 +1,4 @@
 // @ts-check
-// module: whether a ticket's change is in a release installed on this host (A11-302) -- when a window begins, and when the board starts the verifier run of an `agent` check
-//
-// A CHECK ABOUT A CHANGE CANNOT BE RUN BEFORE THE CHANGE IS THERE. The board lists a ticket's After-merge checks when its pull requests merge, but "for a week, no X happens" is about the release that carries the change, and a verifier run
-// sent at merge would look at the old build. So a change counts as installed when:
-//   - every pull request of the ticket that merged into THIS tool's repository is in the release this instance runs: the tool folder holds the `.acceptance/<branch>.md` file that pull request carried (every pull request of the tool
-//     carries one, named by its branch, and a release ships the files of everything merged into it); and
-//   - every pull request that merged into another repository has had {@link OTHER_REPOSITORY_GRACE_MS} to be released and installed by that repository's own release process, which this host cannot read.
-// A ticket whose merges the run log no longer holds reads as installed: the board cannot say the change is not there, and a check that waits for ever helps no one.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RunEvent } from "../queue/run-log.ts";
@@ -19,13 +11,22 @@ export type Merge = Readonly<{ url: string; at: number }>;
 
 const PULL = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/;
 
-/** The merges a ticket's run log records. PURE. */
+/**
+ * The merges a ticket's run log records. PURE.
+ * @param events the ticket's run-log events, when it has any
+ */
 export const mergesIn = (events: readonly RunEvent[] | undefined): Merge[] => (events ?? []).flatMap((event) => (event.kind === "merged" ? [{ url: event.url, at: event.at }] : []));
 
 /** What the reader knows: the tool folder this instance runs from (undefined when it has none), the clock, and the merges of a ticket. */
 export type InstalledReads = Readonly<{ toolRoot: string | undefined; now: () => number; merges: (key: string) => readonly Merge[] }>;
 
-/** Whether ticket `key`'s change is in a release installed on this host. */
+/**
+ * Whether ticket `key`'s change is in a release installed on this host. A verifier run sent at merge would look at the old build.
+ * A merge into another repository counts once {@link OTHER_REPOSITORY_GRACE_MS} has passed, since this host cannot read that repository's release process.
+ * A ticket whose merges the run log no longer holds reads as installed: the board cannot say the change is not there, and a check that waits for ever helps no one.
+ * @param reads what the check reads: the tool folder, the clock and the merges
+ * @param key the ticket's key
+ */
 export function isInstalled(reads: InstalledReads, key: string): boolean {
   const merges = reads.merges(key);
   if (merges.length === 0) return true;
@@ -40,6 +41,9 @@ export function isInstalled(reads: InstalledReads, key: string): boolean {
 /**
  * Whether the tool folder holds the acceptance file of a pull request of ticket `key`: a file of `.acceptance/` named `<key>-…`, `…~<key>-…` or `<word>-<key>-…` (a branch such as `admin/<key>-…` written with a dash for its `/`), in any case.
  * A key later in a name does not count: names mention other tickets.
+ * Every pull request of the tool carries one, and a release ships the files of everything merged into it, so the file shows the change is in the release.
+ * @param toolRoot the tool folder this instance runs from
+ * @param key the ticket's key
  */
 export function holdsChange(toolRoot: string, key: string): boolean {
   const dir = join(toolRoot, ".acceptance");
@@ -48,7 +52,10 @@ export function holdsChange(toolRoot: string, key: string): boolean {
   return readdirSync(dir).some((name) => named.test(name.toLowerCase()));
 }
 
-/** The repository (`owner/name`) the tool was installed from, read from the `repository` of its `package.json`, or null when it names none. */
+/**
+ * The repository (`owner/name`) the tool was installed from, read from the `repository` of its `package.json`, or null when it names none.
+ * @param toolRoot the tool folder this instance runs from
+ */
 export function ownRepositoryOf(toolRoot: string): string | null {
   try {
     const { repository } = JSON.parse(readFileSync(join(toolRoot, "package.json"), "utf8")) as { repository?: { url?: unknown } | string };

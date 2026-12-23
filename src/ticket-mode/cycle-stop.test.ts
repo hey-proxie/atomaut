@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on files; nothing is spawned
-// module: the Stop hook on the planner's round for a wait cycle (A11-497) -- it must name one of the cycle's blocker relations before it ends `planned`, and it may stop on an item of the escalation list instead
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -11,7 +11,11 @@ import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./cycle-files.ts";
 const EDGES = [{ from: "A11-1", to: "A11-2" }, { from: "A11-2", to: "A11-1" }];
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
 
-/** The planner's round for a wait cycle: the board left its mark, which holds the cycle's relations. */
+/**
+ * The planner's round for a wait cycle: the board left its mark, which holds the cycle's relations.
+ * @param outcome the outcome the round ends with
+ * @param mark the board's mark for the cycle, as JSON
+ */
 function cycleRound(outcome: object = { kind: "planned" }, mark = JSON.stringify({ id: "A11-1,A11-2", edges: EDGES })): string {
   const dir = tmpDir("ticket-hook-cycle-");
   write(dir, outcome);
@@ -19,7 +23,11 @@ function cycleRound(outcome: object = { kind: "planned" }, mark = JSON.stringify
   return dir;
 }
 
-/** The round writes `decision` and ends `planned` again after a refusal: what the hook then says. */
+/**
+ * The round writes `decision` and ends `planned` again after a refusal: what the hook then says.
+ * @param dir the round's folder
+ * @param decision the decision the round writes
+ */
 function saysOf(dir: string, decision: object): ReturnType<typeof stopVerdict> {
   writeFileSync(join(dir, CYCLE_DECISION_FILE), JSON.stringify(decision));
   rmSync(join(dir, "stop-refusals"), { force: true });

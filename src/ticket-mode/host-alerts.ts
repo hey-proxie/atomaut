@@ -1,13 +1,4 @@
 // @ts-check
-// module: what is wrong with the host itself, said on the board (A11-279, A11-303) -- /tmp over its limit and who is still writing to it, a soft lockup this boot, a serve the board could not put back, and the hang settings drifting
-//
-// THE 15:20Z CRASH WAS FOUR SLOW FAILURES NOBODY SAW. `/tmp` held 19,960 entries, a kernel thread spent 26 s listing it, and the host's `softlockup_panic = 1` turned the stall into a reboot that killed every run; the serves
-// then stayed gone until a person put them back. The chairman's ruling: a soft lockup is LOGGED and the board's alert raises it, the host is not rebooted for one. So the board names each condition on the Runs page, once, with
-// when it began, and the alert clears itself when the condition does: nothing here is dismissed, so nothing here goes stale.
-//
-// THE SLOW READS ARE MADE EVERY {@link HOST_ALERTS_EVERY_MS}, NOT ON EACH TICK. Listing `/tmp` and asking the kernel log are the reads that cost; the exposure's result is the one the tick already holds (`pool-exposure.ts`), so a
-// serve that comes back clears its alert in the same pass. A read that fails keeps the last answer, and says so once: "could not read" is not "all well", and not an alert either, since the board cannot name what it did not see. Every read of `/tmp`, failed ones too, is also kept in `tmp-entry-readings.ts`'s history (HEY-45).
-// A pool made without `deps.hostAlertReads` (every test; the instance passes the machine's) reads nothing of the host, and shows the exposure's alerts alone.
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
@@ -123,7 +114,8 @@ export function topPrefixes(names: readonly string[]): readonly TmpWriter[] {
 
 /**
  * The prefix a temporary name starts with, as its source leaves it: the leading words of the name, each ended by a `-`, `_` or `.`, up to three, and not the random tail `mkdtemp` adds. `ae-pw-Xk3j2L` is `ae-pw-*`,
- * `tmp.Xk3j2L` is `tmp.*`, and a name that starts with a number or a long token is `(other)`. A11-303: so a new leak points at the test or tool that makes it. PURE.
+ * `tmp.Xk3j2L` is `tmp.*`, and a name that starts with a number or a long token is `(other)`. A new leak then points at the test or tool that makes it. PURE.
+ * @param name the temporary name, as it is in `/tmp`
  */
 export function prefixOf(name: string): string {
   const words = name.split(/(?<=[-_.])/).filter((piece) => /[-_.]$/.test(piece));
@@ -138,6 +130,7 @@ export function prefixOf(name: string): string {
 /**
  * What the hang settings differ in, as the hang findings of hang-settings.ts word it (with the root command that fixes it); `undefined` when they match or cannot be read (a read that was refused is not a difference). A host
  * with no `90-a11ign-hang.conf` has not been set up for it (a laptop, a CI runner), so it is not drifted; `host:check` still says so on the agents host.
+ * @param reads the reads of the host's files, the machine's by default
  */
 export function hangDifference(reads: HostReads = realHostReads): string | undefined {
   try {
@@ -171,7 +164,10 @@ function cleanExit(error: unknown, code: unknown, stderr: string): boolean {
   return error === null || (code === 1 && stderr.trim() === "");
 }
 
-/** The first time in `journalctl -o short-unix` output (`1792941622.123456 host kernel: ...`), in ms, or `undefined` for output with no line. PURE. */
+/**
+ * The first time in `journalctl -o short-unix` output (`1792941622.123456 host kernel: ...`), in ms, or `undefined` for output with no line. PURE.
+ * @param output what `journalctl` printed
+ */
 export function firstLogTime(output: string): number | undefined {
   const seconds = /^(\d+(?:\.\d+)?)\s/m.exec(output)?.[1];
   return seconds === undefined ? undefined : Math.round(Number(seconds) * 1000);
@@ -186,6 +182,8 @@ const SERVICE_NAME: Readonly<Record<string, string>> = { ui: "board", terminal: 
  * Bring the host's alerts up to date, in the tick after the serves were checked: the exposure's alerts at once, and the slow reads when {@link HOST_ALERTS_EVERY_MS} has passed since the last, started and NOT waited for. The
  * tick holds the board thread's whole pass (`pass.busy`), and a listing of `/tmp` or a `journalctl` that is slow would hold every later step of it; the alerts are a banner, which can wait for a read, and the pass cannot. A read
  * is not started while the last is still out, and never throws. {@link hostAlertsSettled} waits for it.
+ * A pool made without `deps.hostAlertReads` (every test; the instance passes the machine's) reads nothing of the host, and shows the exposure's alerts alone.
+ * @param ctx the pool's context
  */
 export function refreshHostAlerts(ctx: PoolContext): void {
   const { hostAlertReads: reads } = ctx.deps;
@@ -195,7 +193,10 @@ export function refreshHostAlerts(ctx: PoolContext): void {
   state.pending = readHost(ctx, reads).finally(() => { state.pending = null; });
 }
 
-/** Recompute the alerts: a condition keeps the time it began at while it holds, and one that no longer holds is forgotten, so a later return begins again. */
+/**
+ * Recompute the alerts: a condition keeps the time it began at while it holds, and one that no longer holds is forgotten, so a later return begins again. Nothing is dismissed by hand, so no alert outlives its condition.
+ * @param ctx the pool's context
+ */
 function settle(ctx: PoolContext): void {
   const { hostAlerts: state } = ctx;
   const conditions = [...readingConditions(state.reading, ctx.deps.hostAlertReads?.unitPrefix), ...serveConditions(ctx), ...loginConditions(ctx)];
@@ -219,7 +220,9 @@ function readingConditions(reading: HostReading, unitPrefix: string | undefined)
   ];
 }
 
-/** What the alert says of who is writing to `/tmp`: the prefixes of the last hour's entries, or that there are none (then what is there is old, and the sweep is what clears it). Nothing when the writers were not read. PURE. */
+/** What the alert says of who is writing to `/tmp`: the prefixes of the last hour's entries, or that there are none (then what is there is old, and the sweep is what clears it). Nothing when the writers were not read. PURE.
+ * @param writers the prefixes of the last hour's entries, or null when they were not read
+ */
 function writersSentence(writers: readonly TmpWriter[] | null): string {
   if (writers === null) return "";
   if (writers.length === 0) return " Nothing in it was modified in the last hour: it is all old.";
@@ -232,7 +235,10 @@ function loginConditions(ctx: PoolContext): readonly Condition[] {
   return hold === undefined ? [] : [{ id: "claude-login", at: hold.since, sentence: loginSentence(hold.host) }];
 }
 
-/** The alerts the exposure's last check raises: a serve that is not in place and could not be put back, and a port another entry holds, which the board leaves alone. Each is the service's and clears when its serve is present. PURE. */
+/**
+ * The alerts the exposure's last check raises: a serve that is not in place and could not be put back, and a port another entry holds, which the board leaves alone. Each is the service's and clears when its serve is present. It reads the exposure the tick already holds, so a serve that comes back clears its alert in the same pass. PURE.
+ * @param ctx the pool's context
+ */
 function serveConditions(ctx: PoolContext): readonly Condition[] {
   return ctx.exposure.checks.flatMap((check) => {
     const where = `${SERVICE_NAME[check.service] ?? check.service} serve${check.port === null ? "" : ` on port ${check.port}`}`;
@@ -268,7 +274,6 @@ async function readTmp(ctx: PoolContext, reads: HostAlertReads, startedAt: numbe
   const listing = await ask(reads.tmpEntries, ms, "the host's /tmp listing");
   state.tmpHistory.keep(ctx.settings.stateDir, startedAt, "value" in listing ? { count: listing.value } : listing);
   reading.tmpEntries = heldOr(state, listing, reading.tmpEntries);
-  // Who is writing is asked only while there is a reason to: a directory under its limit is not listed again entry by entry.
   const over = reading.tmpEntries !== null && reading.tmpEntries > TMP_ENTRY_LIMIT;
   reading.tmpWriters = over && reads.tmpWriters !== undefined ? await attempt(state, "the host's /tmp entries of the last hour", () => reads.tmpWriters!(ctx.now() - TMP_WRITERS_WINDOW_MS), reading.tmpWriters, ms) : null;
 }
@@ -285,7 +290,12 @@ async function ask<T>(read: () => Promise<T> | T, ms: number, name: string): Pro
   }
 }
 
-/** The `answer`'s value, or `previous` when the read failed, saying so once per read in the board's `state`. */
+/**
+ * The `answer`'s value, or `previous` when the read failed, saying so once per read in the board's `state`. A failed read is not an alert either, since the board cannot name what it did not see.
+ * @param state the board's host alert state
+ * @param answer the read's answer
+ * @param previous the value kept when the read failed
+ */
 function heldOr<T>(state: HostAlertState, answer: Answer<T>, previous: T): T {
   if ("value" in answer) return answer.value;
   if (!state.said.has(answer.name)) {
@@ -295,22 +305,44 @@ function heldOr<T>(state: HostAlertState, answer: Answer<T>, previous: T): T {
   return previous;
 }
 
-/** Ask one read, and keep `previous` when it fails. */
+/**
+ * Ask one read, and keep `previous` when it fails.
+ * @param state the board's host alert state
+ * @param name what the read is called, for the log
+ * @param read the read to ask
+ * @param previous the value kept when the read fails
+ * @param ms how long the read is waited for
+ */
 async function attempt<T>(state: HostAlertState, name: string, read: () => Promise<T> | T, previous: T, ms: number): Promise<T> {
   return heldOr(state, await ask(read, ms, name), previous);
 }
 
-/** `read`'s answer, or a rejection when it has not answered in `ms`. The read itself is not cancelled; its answer is dropped. */
+/**
+ * `read`'s answer, or a rejection when it has not answered in `ms`. The read itself is not cancelled; its answer is dropped.
+ * @param read the read to wait for
+ * @param ms how long to wait, in milliseconds
+ * @param what what the read is called, for the rejection
+ */
 export function withinMs<T>(read: () => Promise<T> | T, ms: number, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} did not answer in ${ms} ms`)), ms); });
   return Promise.race([Promise.resolve().then(read), late]).finally(() => clearTimeout(timer));
 }
 
-/** Whether the slow reads are due: none is out, and {@link HOST_ALERTS_EVERY_MS} has passed since the last started (or none has). */
+/**
+ * Whether the slow reads are due: none is out, and {@link HOST_ALERTS_EVERY_MS} has passed since the last started (or none has). Listing `/tmp` and asking the kernel log are the costly reads, so they are not made on every tick.
+ * @param given the pool's context
+ * @param given.hostAlerts the host alert state
+ * @param given.hostAlerts.at when the last read started, or null
+ * @param given.hostAlerts.pending the read still out, or null
+ * @param given.now the clock
+ */
 function readDue({ hostAlerts: { at, pending }, now }: PoolContext): boolean {
   return pending === null && (at === null || now() - at >= HOST_ALERTS_EVERY_MS);
 }
 
-/** Settles once the host read that {@link refreshHostAlerts} last started has answered and the alerts are settled on it (at once when none is out). Never rejects. */
+/**
+ * Settles once the host read that {@link refreshHostAlerts} last started has answered and the alerts are settled on it (at once when none is out). Never rejects.
+ * @param ctx the pool's context
+ */
 export const hostAlertsSettled = (ctx: PoolContext): Promise<void> => ctx.hostAlerts.pending ?? Promise.resolve();

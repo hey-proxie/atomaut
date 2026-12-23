@@ -1,8 +1,7 @@
 // @ts-check
-// module: the recorded pane tails the `pane` tests run on (A11-479) -- each file's first line says whether it is a capture or a reconstruction, and is not part of the pane
-//
-// THIS REPOSITORY IS PUBLIC, AND `gate`'s LEAK SCAN (`.github/scripts/leak-scan.ts`) REFUSES A PRIVATE ADDRESS OR A NAMED SSH KEY FILE ANYWHERE IN THE TREE. The values the redaction tests need are built here from parts,
-// so no file carries the string the scan matches: a fixture names `@@PRIVATE_ADDRESS@@`, and {@link paneFixture} puts {@link PRIVATE_ADDRESS} in its place.
+/**
+ * This repository is public, and `gate`'s leak scan (`.github/scripts/leak-scan.ts`) refuses a private address or a named SSH key file anywhere in the tree, so the values the redaction tests need are built here from parts and no file carries the string the scan matches.
+ */
 import { readFileSync } from "node:fs";
 
 /** The recorded panes, by file name without `.txt`. */

@@ -1,10 +1,4 @@
 // @ts-check
-// module: the prices the outcome records are priced at (A11-430) -- `tickets.prices` in the host file, or the trace's published table when the file names none
-//
-// PRICES LIVE IN CONFIG, NOT CODE: a published price changes, and a figure priced at a stale one in code would look measured. The default is the trace's own table (`prices.ts`, here), the
-// published prices on the day it was read, so a machine that names no prices still has figures, and every one of them is labelled "at configured prices". A row the file names REPLACES the
-// table: the file's rows are the whole table, so a model the file leaves out is unpriced, never priced at a neighbour's rate.
-
 import { PRICES, type PriceRow } from "./prices.ts";
 import { TicketSettingsRefusal } from "../settings-refusal.ts";
 
@@ -18,22 +12,39 @@ const RATE_FIELDS = ["input", "output", "cacheRead"] as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Whether `value` is a whole number of tokens, 1 or more. */
+/**
+ * Whether `value` is a whole number of tokens, 1 or more.
+ *
+ * @param value the value to check
+ */
 const isWholeTokens = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1;
 
-/** The trace's published table, as rows of a price table. */
+/**
+ * The trace's published table, as rows of a price table.
+ * Prices live in config, not code: a published price changes, and a stale one in code would look measured. This default is the published prices on the day the trace was read, so a machine that names no prices still has figures.
+ */
 const DEFAULT_PRICES: readonly PriceRow[] = PRICES.map(({ prefix, model, input, output, cacheRead, maxPrompt }) => ({
   ...(prefix === undefined ? {} : { prefix }), ...(model === undefined ? {} : { model }), input, output, cacheRead, ...(maxPrompt === undefined ? {} : { maxPrompt }),
 }));
 
-/** The price table `tickets.prices` names, or the trace's published table when it is absent. REFUSES naming the field when it is not a list of rows. */
+/**
+ * The price table `tickets.prices` names, or the trace's published table when it is absent. REFUSES naming the field when it is not a list of rows.
+ * A row the file names replaces the table: the file's rows are the whole table, so a model the file leaves out is unpriced, never priced at a neighbour's rate.
+ *
+ * @param value the value of `tickets.prices` in the host file, or undefined when the file names none
+ */
 export function pricesOf(value: unknown): readonly PriceRow[] {
   if (value === undefined) return DEFAULT_PRICES;
   if (!Array.isArray(value)) throw new TicketSettingsRefusal(PRICES_KEY, `must be a list of { prefix or model, input, output, cacheRead, maxPrompt }, not ${JSON.stringify(value)}`);
   return value.map((row, index) => priceRowOf(row, `${PRICES_KEY}[${index}]`));
 }
 
-/** One row of `tickets.prices`, checked: one of `prefix` or `model`, and the three rates as dollars per million tokens. REFUSES naming the field. */
+/**
+ * One row of `tickets.prices`, checked: one of `prefix` or `model`, and the three rates as dollars per million tokens. REFUSES naming the field.
+ *
+ * @param value the row as the host file gives it
+ * @param at where the row sits in the file, named in a refusal
+ */
 function priceRowOf(value: unknown, at: string): PriceRow {
   if (!isObject(value)) throw new TicketSettingsRefusal(at, `must be an object of { prefix or model, input, output, cacheRead }, not ${JSON.stringify(value)}`);
   const { prefix, model, maxPrompt } = value;

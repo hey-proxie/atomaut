@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
-// module: a Decisions entry in the ticket answers a reviewer's block (A11-250) -- the sweep over a blocked head whose ticket's Decisions changed since its last look, and the claims of a decision that no entry supports
-//
-// Built on `pool-fixture.ts` as `pool-rereview.test.ts` is: a finished run NBF-1 that holds pull request 1, whose first review the reviewer blocked. What answers the block here is the ticket: the board wrote a person's
-// answer into it (`recordAnswer`, what the answer route does to the run's copy), or a person edited its Decisions in the tracker. Nothing here pushes a commit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -34,7 +31,14 @@ const ANSWERED = withAnswer(PLAIN, { question: QUESTION, answer: ANSWER, who: "t
 
 const clock = { ms: 0 };
 
-/** A finished run NBF-1 holding pull request 1, with the reviewer's first review of `HEAD` behind it: started with `described` as the ticket's description, ended, and blocked. */
+/**
+ * A finished run NBF-1 holding pull request 1, with the reviewer's first review of `HEAD` behind it: started with `described` as the ticket's description, ended, and blocked.
+ * @param options the run's options
+ * @param options.described the ticket's description when the run starts
+ * @param options.rounds the rounds the run has already had
+ * @param options.tracker the tracker the run reads, when it is not the fixture's
+ * @param options.held whether the run holds the outcome of pull request 1
+ */
 async function blockedRun({ described = PLAIN, rounds = 0, tracker, held = true }: { described?: string; rounds?: number; tracker?: TicketSource; held?: boolean } = {}) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;
@@ -58,9 +62,7 @@ async function blockedRun({ described = PLAIN, rounds = 0, tracker, held = true 
   assert.equal(reviewer.closed.length, 1, "and the reviewer closes once it has posted its block");
   clock.ms = 30 * MINUTE;
   const entry = () => fixture.store.get().entries[0];
-  // The run's round that answers the block has ended, as in the finished run the board holds.
   fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), finishedAt: clock.ms }] });
-  /** The board writes a person's answer into the ticket and the run's copy of it moves on, as `answer` does. */
   const answered = (description = ANSWERED) => fixture.store.set(recordAnswer(fixture.store.get(), "NBF-1", ticketReadOf({ description }, clock.ms)));
   const reply = (text: string, minute: number) => { pull.replies = [...pull.replies, { author: "worker-bot", at: minute * MINUTE, url: `${url}#c${minute}`, text }]; };
   const settleRereview = async () => { reviewer.wrote(ref, doorRefusedCopy()); await pool.reviewNewHeads(); };

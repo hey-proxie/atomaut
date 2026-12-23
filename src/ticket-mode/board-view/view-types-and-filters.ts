@@ -299,6 +299,8 @@ export const projectOf = (ticket: ViewTicket): string => ticket.project ?? NO_PR
 /**
  * A ticket has a plan when a file uploaded to it has a name `plan` matches: the host file's `tickets.plan`. A ticket whose uploads were not read
  * has none, so a source that does not read them leaves every ticket unplanned.
+ * @param ticket the ticket whose uploaded file names are read
+ * @param plan the pattern a plan's file name matches
  */
 export const hasPlan = (ticket: ViewTicket, plan: RegExp): boolean => (ticket.uploads ?? []).some((name) => plan.test(name));
 
@@ -308,13 +310,19 @@ export type PlanChoice = "with" | "without";
 /** The plan filter in force: the pattern a plan's name matches, and which tickets to keep. */
 export type PlanFilter = Readonly<{ pattern: RegExp; choice: PlanChoice }>;
 
-/** The plan filter remembered in the browser, or null, meaning every ticket, for anything else it holds. */
+/**
+ * The plan filter remembered in the browser, or null, meaning every ticket, for anything else it holds.
+ * @param remembered the choices the browser saved for the plan filter
+ */
 export function planChoiceOf(remembered: ReadonlySet<string>): PlanChoice | null {
   const [choice] = remembered;
   return choice === "with" || choice === "without" ? choice : null;
 }
 
-/** How many open sub-issues the tracker says the ticket has, whether or not any of them is in the list. */
+/**
+ * How many open sub-issues the tracker says the ticket has, whether or not any of them is in the list.
+ * @param ticket the ticket whose open sub-issues are counted
+ */
 export const openChildCount = (ticket: ViewTicket): number => ticket.children?.length ?? 0;
 
 /**
@@ -322,6 +330,7 @@ export const openChildCount = (ticket: ViewTicket): number => ticket.children?.l
  * its own, and the board offers {@link QUEUE_CHILDREN} instead. Its sub-issues need not be in the list: an epic assigned to the person whose
  * parts are someone else's, or another team's, is still an epic, and a worker given one ends in Needs you with nothing to do (A11-76). One whose
  * sub-issues are all done or canceled has none open, and is an ordinary ticket again.
+ * @param ticket the ticket to test
  */
 export const isParentTicket = (ticket: ViewTicket): boolean => openChildCount(ticket) > 0;
 
@@ -329,7 +338,10 @@ export const isParentTicket = (ticket: ViewTicket): boolean => openChildCount(ti
 export const QUEUE_CHILDREN = "Queue its children";
 export const QUEUE_CHILDREN_TITLE = "Queue this ticket's open sub-issues, in the order their blocking relations give, or by identifier where they give none";
 
-/** What a parent's row says of its open sub-issues. PURE. */
+/**
+ * What a parent's row says of its open sub-issues. PURE.
+ * @param ticket the parent ticket whose row is written
+ */
 export const childrenNote = (ticket: ViewTicket): string => {
   const openCount = openChildCount(ticket);
   return `Parent · ${openCount} open sub-issue${openCount === 1 ? "" : "s"}`;
@@ -341,6 +353,12 @@ export type PickFilter = Readonly<{ projects?: ReadonlySet<string>; search?: str
 /**
  * The tickets to show: in one of the chosen projects, matching every search word, and, for the plan and priority filters, the tickets that meet
  * both, with the epics above them. Both are judged on one ticket, so an epic is kept only for a ticket under it that meets both.
+ * @param tickets the tickets to filter
+ * @param filter the choices to show by: projects, search, plan and priorities
+ * @param filter.projects the projects to keep, or none for every project
+ * @param filter.search the words each ticket must contain, or none for every ticket
+ * @param filter.plan the plan filter in force, or null to keep every ticket
+ * @param filter.priorities the priorities to keep, or none to keep every priority
  */
 export function visibleTickets<T extends ViewTicket>(tickets: readonly T[], { projects = new Set(), search = "", plan = null, priorities = new Set() }: PickFilter = {}): T[] {
   const words = search.trim().toLowerCase();
@@ -354,6 +372,8 @@ export function visibleTickets<T extends ViewTicket>(tickets: readonly T[], { pr
 /**
  * The keys of each ticket a worker can be given that `keep` is true for, and of every ticket above it, so it still shows under its epic. An epic
  * is kept only for what it holds: what `keep` says of the epic itself does not decide it.
+ * @param tickets every ticket the board holds
+ * @param keep says whether a ticket is kept on its own merits
  */
 function keptWithAncestors(tickets: readonly ViewTicket[], keep: (ticket: ViewTicket) => boolean): Set<string> {
   const kept = new Set(workItems(tickets).filter(keep).map((t) => t.key));
@@ -364,7 +384,10 @@ function keptWithAncestors(tickets: readonly ViewTicket[], keep: (ticket: ViewTi
   return kept;
 }
 
-/** The tickets a worker can be given: every one that no other ticket sits under, and none the tracker says has open sub-issues. An epic is not work for a worker. */
+/**
+ * The tickets a worker can be given: every one that no other ticket sits under, and none the tracker says has open sub-issues. An epic is not work for a worker.
+ * @param tickets every ticket the board holds
+ */
 export function workItems<T extends ViewTicket>(tickets: readonly T[]): T[] {
   const parents = new Set(tickets.flatMap((t) => (t.parent ? [t.parent] : [])));
   return tickets.filter((t) => !parents.has(t.key) && !isParentTicket(t));
@@ -378,17 +401,26 @@ const PRIORITY_ORDER = PRIORITIES.map(([priority]) => priority);
 /**
  * Each priority that a ticket a worker can be given has, most urgent first and none last, with how many have it. A chosen priority is kept, at 0,
  * when none of these tickets has it, so a choice made in one project still reads on the next.
+ * @param tickets every ticket the board holds
+ * @param chosen the priorities the person chose, which stay listed at 0
  */
 export function priorityCounts(tickets: readonly ViewTicket[], chosen: ReadonlySet<number> = new Set()): [number, number][] {
   const work = workItems(tickets);
   return PRIORITY_ORDER.map((p): [number, number] => [p, work.filter((t) => t.priority === p).length]).filter(([p, n]) => n > 0 || chosen.has(p));
 }
 
-/** The priority filter remembered in the browser, as numbers, dropping anything that is not a priority. */
+/**
+ * The priority filter remembered in the browser, as numbers, dropping anything that is not a priority.
+ * @param remembered the values the browser saved for the priority filter
+ */
 export const prioritiesOf = (remembered: ReadonlySet<string>): Set<number> =>
   new Set([...remembered].filter((value) => /^\d$/.test(value)).map(Number).filter((p) => PRIORITY_ORDER.includes(p)));
 
-/** How many of the tickets a worker can be given have a plan of their own, and how many have none. */
+/**
+ * How many of the tickets a worker can be given have a plan of their own, and how many have none.
+ * @param tickets every ticket the board holds
+ * @param plan the pattern a plan's file name matches
+ */
 export function planCounts(tickets: readonly ViewTicket[], plan: RegExp): Readonly<{ with: number; without: number }> {
   const work = workItems(tickets);
   const planned = work.filter((t) => hasPlan(t, plan)).length;
@@ -398,6 +430,9 @@ export function planCounts(tickets: readonly ViewTicket[], plan: RegExp): Readon
 /**
  * What the board says about a ticket with no plan of its own, and whether its parent's plan covers it: a worker is briefed with its parent's
  * plan as well as its own. Null when the ticket has a plan. `tickets` is every ticket the board knows, parents included.
+ * @param ticket the ticket to check
+ * @param plan the pattern a plan's file name matches
+ * @param tickets every ticket the board knows, parents included
  */
 export function missingPlan(ticket: ViewTicket, plan: RegExp, tickets: readonly ViewTicket[]): Readonly<{ note: string; covered: boolean }> | null {
   if (hasPlan(ticket, plan)) return null;
@@ -406,7 +441,10 @@ export function missingPlan(ticket: ViewTicket, plan: RegExp, tickets: readonly 
   return { note: "No plan attached. Attach one before a worker starts this.", covered: false };
 }
 
-/** Each project and how many tickets it holds, most first, then by name. */
+/**
+ * Each project and how many tickets it holds, most first, then by name.
+ * @param tickets every ticket the board holds
+ */
 export function projectCounts(tickets: readonly ViewTicket[]): [string, number][] {
   const counts = new Map<string, number>();
   for (const t of tickets) counts.set(projectOf(t), (counts.get(projectOf(t)) ?? 0) + 1);
@@ -416,23 +454,37 @@ export function projectCounts(tickets: readonly ViewTicket[]): [string, number][
 /**
  * The project the Pick list shows: the remembered one while `counts` (the projects the list holds, as `projectCounts` gives them) names it, else the
  * first of them, or null when it holds none. The fallback is not a choice to remember: only a click on a project saves one.
+ * @param counts the projects the list holds, with their ticket counts
+ * @param remembered the project the browser saved, or null
  */
 export function chosenProject(counts: readonly (readonly [string, number])[], remembered: string | null): string | null {
   if (remembered !== null && counts.some(([name]) => name === remembered)) return remembered;
   return counts[0]?.[0] ?? null;
 }
 
-/** The tickets of one project, by {@link projectOf}: none when no project is chosen. */
+/**
+ * The tickets of one project, by {@link projectOf}: none when no project is chosen.
+ * @param tickets the tickets to filter
+ * @param project the project's name, or null when none is chosen
+ */
 export const inProject = <T extends ViewTicket>(tickets: readonly T[], project: string | null): T[] =>
   tickets.filter((t) => project !== null && projectOf(t) === project);
 
-/** The Pick list's order: the workflow's, then by priority (urgent first, none last). */
+/**
+ * The Pick list's order: the workflow's, then by priority (urgent first, none last).
+ * @param first one ticket to compare
+ * @param second the other ticket to compare
+ */
 const pickOrder = (first: ViewTicket, second: ViewTicket): number => {
   const rank = (p: number) => (p === 0 ? 5 : p);
   return first.statusOrder - second.statusOrder || rank(first.priority) - rank(second.priority);
 };
 
-/** The tree's heads grouped by their own status, in the Pick list's order. A ticket under a head shows in the head's group, whatever its status. */
+/**
+ * The tree's heads grouped by their own status, in the Pick list's order. A ticket under a head shows in the head's group, whatever its status.
+ * @param tickets the tickets to group
+ * @param parents the tickets that are not the person's, shown as context for the tickets under them
+ */
 export function groupByStatus<T extends ViewTicket>(tickets: readonly T[], parents: readonly T[] = []): [string, TicketNode<T>[]][] {
   const groups = new Map<string, TicketNode<T>[]>();
   for (const head of ticketTree(tickets, parents)) groups.set(head.ticket.status, [...(groups.get(head.ticket.status) ?? []), head]);
@@ -443,6 +495,8 @@ export function groupByStatus<T extends ViewTicket>(tickets: readonly T[], paren
  * The tickets as a tree, its heads in the Pick list's order. A ticket whose parent is shown sits under that parent, whatever its own status, so
  * an epic reads with its parts. `parents` are tickets that are not the person's, such as an epic someone else owns: one with a shown ticket
  * under it heads that ticket as a context node. Any other ticket is a head of its own.
+ * @param tickets the tickets to arrange
+ * @param parents the tickets that are not the person's, such as an epic someone else owns
  */
 export function ticketTree<T extends ViewTicket>(tickets: readonly T[], parents: readonly T[] = []): TicketNode<T>[] {
   const sorted = [...tickets].sort(pickOrder);
@@ -459,20 +513,29 @@ export function ticketTree<T extends ViewTicket>(tickets: readonly T[], parents:
 /**
  * The tickets a person can pick in a tree, in its order. Every parent is left out, the person's own and a context node alike, and the tickets
  * under it are in: an epic is not work for a worker, so picking a parent picks the tickets under it instead.
+ * @param nodes the tree's nodes to list
  */
 export const flatten = <T extends ViewTicket>(nodes: readonly TicketNode<T>[]): T[] =>
   nodes.flatMap((n) => (n.children.length > 0 ? flatten(n.children) : n.context ? [] : [n.ticket]));
 
-/** How many tickets a tree holds, at any depth. */
+/**
+ * How many tickets a tree holds, at any depth.
+ * @param nodes the tree's nodes to count
+ */
 export const ticketCount = (nodes: readonly TicketNode[]): number => nodes.reduce((n, node) => n + 1 + ticketCount(node.children), 0);
 
-/** The key of every parent in a tree, at any depth, each before the parents under it. */
+/**
+ * The key of every parent in a tree, at any depth, each before the parents under it.
+ * @param nodes the tree's nodes to search
+ */
 export const parentKeys = (nodes: readonly TicketNode[]): string[] =>
   nodes.flatMap((n) => (n.children.length > 0 ? [n.ticket.key, ...parentKeys(n.children)] : []));
 
 /**
  * A ticket can be selected when it is not on the queue already, is not a parent (the queue refuses one: `queue.ts`'s `refuseParents`), holds no open
  * decision (the queue refuses that too: `queue-entries-and-outcomes.ts`'s `refuseDecisions`), and is not taken by another instance (A11-144).
+ * @param ticket the ticket to test
+ * @param entries the queue entries it is checked against
  */
 export const selectable = (ticket: ViewTicket, entries: readonly ViewEntry[]): boolean =>
   !isParentTicket(ticket) && ticket.needsDecision === undefined && ticket.taken === undefined && !entries.some((e) => e.ticket.key === ticket.key);
@@ -480,6 +543,9 @@ export const selectable = (ticket: ViewTicket, entries: readonly ViewEntry[]): b
 /**
  * A parent's checkbox: the keys of the tickets under it, at any depth, that can still be picked, ticked when every one is selected and part
  * ticked when only some are. A parent with none left to pick has an empty `keys`, and its checkbox is disabled.
+ * @param node the parent's node in the tree
+ * @param selected the keys the person has picked
+ * @param entries the queue entries the tickets are checked against
  */
 export function parentTick(node: TicketNode, selected: ReadonlySet<string>, entries: readonly ViewEntry[]): Readonly<{ keys: string[]; checked: boolean; indeterminate: boolean }> {
   const keys = flatten(node.children).filter((t) => selectable(t, entries)).map((t) => t.key);
@@ -495,7 +561,11 @@ export function toggled<T>(values: ReadonlySet<T>, value: T): Set<T> {
   return next;
 }
 
-/** A remembered set, or an empty one when there is none or the browser refuses storage. */
+/**
+ * A remembered set, or an empty one when there is none or the browser refuses storage.
+ * @param storage the browser's storage, or null
+ * @param name the key the set is saved under
+ */
 export function recall(storage: Storage | null, name: string): Set<string> {
   try {
     const saved = JSON.parse(storage?.getItem(name) ?? "[]");
@@ -505,11 +575,17 @@ export function recall(storage: Storage | null, name: string): Set<string> {
   }
 }
 
-/** Remember a set; a browser that refuses storage just forgets it. */
+/**
+ * Remember a set; a browser that refuses storage just forgets it.
+ * @param storage the browser's storage, or null
+ * @param name the key the set is saved under
+ * @param values the set to save
+ */
 export function remember(storage: Storage | null, name: string, values: ReadonlySet<string>): void {
   try {
     storage?.setItem(name, JSON.stringify([...values]));
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // storage refused: the view works without it
   }
 }
@@ -556,7 +632,10 @@ export const CONCLUDED: ReadonlySet<string> = new Set(["checked", "done", "plann
 /** Outcomes that are a run's result, pull requests to show for it: a draft one, or one a review run saw through its review. */
 export const RESULT_KINDS: ReadonlySet<string> = new Set(["draft-pr", "ready-pr", "reviewed"]);
 
-/** The run's pull requests that are still open, as last read: neither merged nor closed. */
+/**
+ * The run's pull requests that are still open, as last read: neither merged nor closed.
+ * @param entry the queue entry whose pull requests are listed
+ */
 export function openPulls<T extends Readonly<{ url: string }>>(entry: Readonly<{ outcome?: Readonly<{ kind: string; prs?: readonly T[] }>; review?: readonly T[]; opened?: readonly T[];
   pullStates?: Readonly<Record<string, string>> }>): T[] {
   return pullsOf(entry).filter(({ url }) => entry.pullStates?.[url] !== "merged" && entry.pullStates?.[url] !== "closed");
@@ -565,6 +644,7 @@ export function openPulls<T extends Readonly<{ url: string }>>(entry: Readonly<{
 /**
  * The pull requests a run is about: its result's, or, for a review run that has none yet, the ones the person approved; and the ones the run opened while it ran that those do not name (A11-358), so a pull request it opened in another
  * repository is the run's even when its outcome leaves it out.
+ * @param entry the queue entry the pull requests belong to
  */
 export function pullsOf<T extends Readonly<{ url: string }>>(entry: Readonly<{ outcome?: Readonly<{ kind: string; prs?: readonly T[] }>; review?: readonly T[]; opened?: readonly T[] }>): readonly T[] {
   const { outcome } = entry;

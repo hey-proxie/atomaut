@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the child is a stub; no program is started
-// A11-377: the After-merge sweep reads this host's doctor from a child, so the doctor's synchronous spawns never hold the board's loop
+/**
+ * The After-merge sweep reads this host's doctor from a child, so the doctor's synchronous spawns never hold the board's loop.
+ */
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";

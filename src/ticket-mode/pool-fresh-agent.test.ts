@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git, the tracker and the clock are injected; the pool is driven over fakes and nothing is spawned
-/** A11-490: a stacked review round whose blocker branch the board could not merge starts anyway, once, with the merge left to its worker; the second time it parks for a person as before. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,10 @@ const KEY = "A11-510";
 const BASE = { key: "A11-509", repo: "agent-org", branch: "admin/a11-509", sha: "1".repeat(40) };
 const FEEDBACK = "New review feedback on https://github.com/a11ign/agent-org/pull/1, the newest from a-human.";
 
-/** A queued review round of `KEY` stacked on `BASE`, whose blocker branch moved on and whose fetch fails, so the board's merge of it is held (not a conflict); `fallbacks` are those the ticket has taken. */
+/**
+ * A queued review round of `KEY` stacked on `BASE`, whose blocker branch moved on and whose fetch fails, so the board's merge of it is held (not a conflict); `fallbacks` are those the ticket has taken.
+ * @param fallbacks the fallback sites the ticket has taken
+ */
 async function heldMergeRound(fallbacks?: readonly FallbackSite[]) {
   const fixture = poolFixture({ keys: [KEY], clones: { "agent-org": "/repos/agent-org" } });
   fixture.store.set({ ...fixture.store.get(), entries: fixture.store.get().entries.map((entry) => ({ ...entry, blockers: [], blockersReadAt: Date.now(), stackBase: BASE, feedback: FEEDBACK,

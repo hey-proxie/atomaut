@@ -1,8 +1,4 @@
 // @ts-check
-// module: the watch of a queued review round's pull requests (A11-298) -- one that merged or closed leaves the round, and a round left with none is dropped
-//
-// A queued round is not finished, so the tracker sweep that records a finished run's pull request states (`recordPullStates`) never reads it, and `holds()` went on counting a merged pull request's files for 30 hours.
-// The code host is asked about each pull request a queued round names, on the feedback cadence, and `settleRoundPulls` (`queue/queue-round-pulls.ts`) applies what it says.
 import { pullLabel } from "./board-view/pull-label.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -18,15 +14,15 @@ const STATES: Readonly<Record<string, PullState>> = { OPEN: "open", MERGED: "mer
 /**
  * Read the state of every pull request each queued review round names. A pull request that merged or closed is no longer open for the round and holds nothing; a round left with none is dropped, and its ticket goes back to the board as the
  * finished run it continued, which the tracker sweep completes or queues for its next step. Said in the log, once, when it happens.
+ * Nothing is settled while a pass is filling slots, before or after the reads: that pass chose its starts from the queue as it was, so a round that became a finished run under it would be started as one. The next watch settles it, as `startRound` in `pool-base-merge.ts` waits.
+ * @param ctx the pool's context
  */
 export async function settleQueuedRounds(ctx: PoolContext): Promise<void> {
   const { now, store, tickState } = ctx;
-  // Not while a pass is filling slots: it chose its starts from the queue as it was, and a round that became a finished run under it would be started as one. The next watch settles it (as `startRound` in `pool-base-merge.ts` waits).
   if (tickState.busy) return;
   for (const entry of queuedRounds(store.get())) {
     const key = entry.ticket.key;
     const states = await readStates(ctx, entry);
-    // The read took time: a pass that began filling slots meanwhile chose its starts from the queue as it was.
     if (tickState.busy) return;
     const settled = roundSettled(store.get(), key, states);
     if (settled === null) continue;
@@ -36,7 +32,11 @@ export async function settleQueuedRounds(ctx: PoolContext): Promise<void> {
   }
 }
 
-/** The state of each pull request the round names that the host could say, by URL. One it cannot say is left out, and the next watch asks again. */
+/**
+ * The state of each pull request the round names that the host could say, by URL. One it cannot say is left out, and the next watch asks again.
+ * @param ctx the pool's context
+ * @param entry the queued run whose round names the pull requests
+ */
 export async function readStates(ctx: PoolContext, entry: Entry): Promise<Record<string, PullState>> {
   const states: Record<string, PullState> = {};
   for (const { url } of openPulls(entry)) {
@@ -46,7 +46,12 @@ export async function readStates(ctx: PoolContext, entry: Entry): Promise<Record
   return states;
 }
 
-/** The state of `url`, a pull request the round of `entry` names, as the code host of `ctx` says it, or undefined when it could not say. A read that fails is said, and the next watch asks again. */
+/**
+ * The state of `url`, a pull request the round of `entry` names, as the code host of `ctx` says it, or undefined when it could not say. A read that fails is said, and the next watch asks again.
+ * @param ctx the pool's context
+ * @param entry the queued run whose round names the pull request
+ * @param url the pull request's address
+ */
 async function readState(ctx: PoolContext, entry: Entry, url: string): Promise<PullState | undefined> {
   const read = await attemptAsync(() => ctx.codeHost.readPullState(url));
   if (read.ok) return STATES[read.value ?? ""];

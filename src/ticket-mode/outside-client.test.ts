@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every attempt is a function the test gives; nothing reaches a network
-//
-// A11-436 (R3): one client for outside calls, with one rule for what is transient.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCallLedger, networkUpSince } from "./call-outcomes.ts";
@@ -54,7 +53,6 @@ test("Given a service fails 10 times in a row on a connection reset, its breaker
   const { client, advance, at } = world();
   let made = 0;
   const failing = async (): Promise<string> => { made += 1; throw reset(); };
-  // Four attempts per call: three calls make twelve failed attempts in a row, past the ten that open the breaker, and the third is refused part-way.
   await assert.rejects(client.call("github", failing), /fetch failed/);
   await assert.rejects(client.call("github", failing), /fetch failed/);
   await assert.rejects(client.call("github", failing), ServiceUnavailable);
@@ -151,7 +149,6 @@ test("A call the breaker refuses part-way, after its own attempts failed, is one
 test("A11-399: a call the breaker refuses part-way moves no last-call time, so a good call made while it waited still shows the network up", async () => {
   let clock = 1_000;
   const ledger = createCallLedger(() => clock);
-  // While the failing call waits to retry, another path counts a good call to Linear.
   const client = createOutsideClient({ ledger, now: () => clock, sleep: async () => { clock += 100; ledger.record("linear", false); clock += 100; }, breakerFailures: 2 });
   await assert.rejects(client.call("linear", async () => { clock += 10; throw reset(); }), ServiceUnavailable);
   assert.deepEqual(ledger.figures().linear, { calls: 3, failures: 1, failuresPer100: 33.3 }, "the refused call is counted once, as failed");
@@ -184,12 +181,16 @@ test("A11-399: a retry that got through is not a call of its own, but it shows t
   assert.equal(networkUpSince(ledger, 500), true, "the answered retry is the ledger's latest call");
 });
 
-/** A connect timeout as Node's `fetch` throws it when the host has no route: what the board logged at 00:12Z on 2026-11-15. */
+/** A connect timeout as Node's `fetch` throws it when the host has no route. */
 const noRoute = () => new TypeError("fetch failed", { cause: Object.assign(new Error("connect ETIMEDOUT"), { code: "ETIMEDOUT" }) });
 const unreachable = async (): Promise<string> => { throw noRoute(); };
 const answered = async (): Promise<string> => "answered";
 
-/** `count` answered calls to Linear. */
+/**
+ * `count` answered calls to Linear.
+ * @param client the client the calls go through
+ * @param count how many answered calls are made
+ */
 async function answer(client: ReturnType<typeof world>["client"], count: number): Promise<void> {
   for (let n = 0; n < count; n += 1) await client.call("linear", answered);
 }
@@ -204,8 +205,6 @@ function world() {
 }
 
 test("A11-345, fourth reopen: three Linear calls made one after another into one network drop count as one failed call", async () => {
-  // The 2026-11-15 00:12Z reading: 140 answered calls in the hour, then the host lost its route and three calls failed in a row (the third refused part-way by the breaker). Counted one per call, that read
-  // 3 of 143, 2.1%, and reopened the ticket.
   const { client, ledger, advance } = world();
   await answer(client, 140);
   for (let call = 0; call < 3; call += 1) {
@@ -216,8 +215,6 @@ test("A11-345, fourth reopen: three Linear calls made one after another into one
 });
 
 test("A11-345, fifth reopen: a call whose first attempt times out on a stale connection and is answered on a new one is no failed call", async () => {
-  // The 2026-11-16 02:47Z reading, six minutes after the board restarted: 44 answered calls, then one whose first attempt failed with ETIMEDOUT and whose retry, on a new connection, was answered. Counted by its
-  // first attempt, that read 1 of 45, 2.2%, and reopened the ticket, though no call to Linear failed.
   const { client, ledger } = world();
   await answer(client, 44);
   let made = 0;
@@ -255,7 +252,7 @@ test("A call only observed in one outage, that fails for good after an answer en
   let attempts = 0;
   const failsWhileAnotherIsAnswered = client.call("linear", async () => {
     attempts += 1;
-    if (attempts === 2) await client.call("linear", answered); // another call is answered while this one retries
+    if (attempts === 2) await client.call("linear", answered);
     throw noRoute();
   });
   await assert.rejects(failsWhileAnotherIsAnswered);
@@ -298,7 +295,11 @@ test("An outage is one service's: GitHub failing begins no outage of Linear", as
   assert.deepEqual([ledger.figures().github.failures, ledger.figures().linear.failures], [1, 1]);
 });
 
-/** A `gh` answer as `exec` gives it. */
+/**
+ * A `gh` answer as `exec` gives it.
+ * @param status the exit status, or null when the program could not be run or was cut
+ * @param stderr the program's error output
+ */
 const ghExit = (status: number | null, stderr = "") => ({ status, stdout: "", stderr });
 
 test("The one rule reads a program's exit: a gh that could not start or was cut, or printed that the network or GitHub failed, is transient; one that exited non-zero for an answer is refused", () => {

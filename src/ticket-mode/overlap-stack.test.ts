@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-374: the hold knows a run's files without a plan; HEY-184: overlap holds a run until the run it overlaps merges, and only a run recorded as stacked keeps its stack
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,17 +19,33 @@ const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;
 const pullOf = (number: number): string => fakePullUrl(SLUG, number);
 
-/** A finished run with one open pull request, which changes `files`. */
+/**
+ * A finished run with one open pull request, which changes `files`.
+ * @param key the ticket's key
+ * @param number the number of the pull request
+ * @param files the files the pull request changes
+ * @param over the entry's fields that replace the defaults
+ */
 const finishedWith = (key: string, number: number, files: readonly string[], over: Record<string, unknown> = {}): Entry =>
   run(key, { phase: "finished", finishedAt: 5, outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: pullOf(number) }] }, pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: files }, ...over });
 
-/** A run on the queue: queued, for the project's repository, unless `over` says more. */
+/**
+ * A run on the queue: queued, for the project's repository, unless `over` says more.
+ * @param key the ticket's key
+ * @param over the entry's fields that replace the defaults
+ */
 function run(key: string, over: Record<string, unknown> = {}): Entry {
   return ({ ticket: { key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: `admin/${key.toLowerCase()}` }, repos: [], model: "opus", effort: "high", phase: "queued", queuedAt: 1,
     projectRepo: REPO, ...over }) as unknown as Entry;
 }
 
-/** A queued run that has an open pull request of its own, which changes `files`: a later step of a plan, or a requeued run. */
+/**
+ * A queued run that has an open pull request of its own, which changes `files`: a later step of a plan, or a requeued run.
+ * @param key the ticket's key
+ * @param number the number of the pull request
+ * @param files the files the pull request changes
+ * @param over the entry's fields that replace the defaults
+ */
 const queuedWith = (key: string, number: number, files: readonly string[], over: Record<string, unknown> = {}): Entry =>
   run(key, { opened: [{ repo: REPO, url: pullOf(number) }], pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: files }, ...over });
 

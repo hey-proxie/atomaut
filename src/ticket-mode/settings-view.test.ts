@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the view is pure: its inputs are objects written in the test, and a secret's file is written to a temporary folder only to prove its text never shows
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { GROUPS } from "./config-schema.ts";
 import { defaultSchema } from "../plugins/schema.ts";
 
-/** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
+/** The schema the page and the readers use: core's entries and the bundled plugins' settings. */
 const SCHEMA = defaultSchema();
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { PAGE_ORDER, settingsPageOf, settingsView, type Row, type Section, type View, type ViewInput } from "./settings-view.ts";
@@ -17,8 +18,11 @@ const refused = (file: string, message: string): Section => ({ file, raw: null, 
 const absent = (file: string): Section => ({ file, raw: null, refusal: null });
 const NO_PLUGINS = { readable: true, plugins: [] as PluginState[] };
 
-/** The view of a host file and a project, with the defaults every test shares: no saved choice, and a queue of three from the built-in default. */
 type Overrides = Omit<Partial<ViewInput>, "host" | "tickets" | "project"> & { host?: Record<string, unknown> | null; tickets?: Record<string, unknown> | null; project?: Record<string, unknown> };
+/**
+ * The view of a host file and a project, with the defaults every test shares: no saved choice, and a queue of three from the built-in default.
+ * @param overrides the values a test sets; each one it leaves out keeps the shared default
+ */
 function viewOf(overrides: Overrides = {}): View {
   const hostRaw = overrides.host ?? {};
   const ticketsRaw = overrides.tickets ?? (hostRaw.tickets as Record<string, unknown> | undefined) ?? {};
@@ -257,7 +261,12 @@ test("the machine's plumbing is in Machine alone, and each provider's settings a
   assert.equal(groupOf("tickets.providers.reviewer.provider"), "Reviewer");
 });
 
-/** Asserts that each of `keys` is a row of `view` on `page`. */
+/**
+ * Asserts that each of `keys` is a row of `view` on `page`.
+ * @param view the view the rows are read from
+ * @param page the page each row must be on
+ * @param keys the keys of the rows to check
+ */
 function assertOn(view: View, page: string, keys: readonly string[]): void {
   for (const key of keys) assert.equal(row(view, key).page, page, key);
 }
@@ -266,16 +275,12 @@ test("every row is on one of the three pages: models and efforts on Models, the 
   const view = viewOf({ project: {} });
   const rows = rowsOf(view);
   assert.ok(rows.length > 100, "the view holds every schema entry's row");
-  // The keys the design boards place (A11-200): the writer's model among the host-file rows of Models, the drafts and capture switches on Workers, home and design tools on Machine.
   assertOn(view, "models", ["tickets.writer.model"]);
   assertOn(view, "workers", ["tickets.drafts", "tickets.capture"]);
   assertOn(view, "machine", ["tickets.designTools", "home"]);
-  // Every choice, and every host-file key whose last segment is a model or an effort, whatever its group.
   assertOn(view, "models", ["model", "effort", "planModel", "planEffort", "writerModel", "writerEffort", "tickets.writer.effort", "tickets.publish.model", "tickets.publish.effort", "tickets.providers.publish.model", "tickets.providers.publish.effort"]);
-  // The groups the boards place no key of go where their neighbours in PAGE_ORDER are: Machine.
   assertOn(view, "machine", ["tickets.providers.tracker.provider", "tickets.providers.exposure.port", "tickets.providers.codeHost.stack", "tickets.providers.publish.run", "tickets.providers.reviewer.required", "events.source", "units.prefix", "tickets.plan"]);
   assertOn(view, "workers", ["tickets.max", "tickets.stallMinutes", "tickets.preflight", "workers.haikuBrief", "emergencyPriority.enabled"]);
-  // Whatever the rule, each row is on exactly one page, and no page is empty.
   for (const candidate of rows) assert.ok(["models", "workers", "machine"].includes(candidate.page), `${candidate.key} is on a page`);
   for (const page of ["models", "workers", "machine"]) assert.ok(rows.some((candidate) => candidate.page === page), `${page} has rows`);
 });

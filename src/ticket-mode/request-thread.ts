@@ -1,16 +1,9 @@
 // @ts-check
-// module: the instance's request thread (A11-282) -- the HTTP server, answering every read from the latest board snapshot and forwarding everything else to the board thread
-//
-// A READ NEVER WAITS ON BACKGROUND WORK. The board thread runs the pool, the tick and the sweeps, whose `gh`, `git` and `herdr` calls are synchronous and held every request for as long
-// as each ran (60 s for a 940-byte `/api/config`). This thread is a `worker_threads` worker that `serve()` starts (`board-thread.ts`). It answers the GET routes of `read-routes.ts`,
-// `/api/health` and `POST /api/terminal-run` itself, from the snapshot the board thread posts and from the tracker, which it reaches over `fetch` with its own activation of the
-// tracker plugin. Every other request is forwarded whole, and may wait while the board thread is held: the 200 ms bound is on reads.
-//
-// SO IT SPAWNS NOTHING SYNCHRONOUSLY ON A READ. What a read would run a program for is read once on the board thread and handed over (the tool's version, the release the
-// plugins' contracts are checked against), and a command is looked for on the PATH by reading the disk. The one exception is the Settings read's first import of
-// `project-config.ts` on a host with a project, whose `git rev-parse` runs once: it is not made at start, since an instance that starts no reviewer loads none of the reviewer
-// gate's modules. `request-thread-guard.test.ts` walks what this module imports, and its ledger counts any synchronous spawn after `listen` in `/api/health`'s
-// `requestThreadSyncCalls`, each said as an ERROR.
+/**
+ * A read never waits on background work: this thread spawns nothing synchronously on a read. The 200 ms bound is on reads; every other request is forwarded whole and may wait while the board thread is held.
+ * The one exception is the Settings read's first import of `project-config.ts` on a host with a project, whose `git rev-parse` runs once: it is not made at start, since an instance that starts no reviewer loads none of the reviewer gate's modules.
+ * `request-thread-guard.test.ts` reports any synchronous spawn after `listen` as an error.
+ */
 import { accessSync, constants, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { delimiter, join } from "node:path";
@@ -36,7 +29,11 @@ import { gateHelpers } from "../plugins/reviewing-gate.ts";
 /** The board thread as this thread reaches it: `parentPort`, or a test's stand-in. */
 export type BoardPort = Readonly<{ postMessage: (message: ToBoard) => void; on: (event: "message", listener: (message: ToRequests) => void) => unknown }>;
 
-/** What a read is given for the Claude Code plugins' contracts in place of running a program: the release read on the board thread, and the PATH read from the disk. */
+/**
+ * What a read is given for the Claude Code plugins' contracts in place of running a program: the release read on the board thread, and the PATH read from the disk.
+ *
+ * @param data the thread's start data, with the release the board thread read
+ */
 const problemsOf = (data: RequestThreadData): ProblemOptions => ({ agentOrgVersion: () => data.agentOrgVersion, onPath: onPathOf(process.env.PATH) });
 
 /** Whether `command` is a program on `path`, as `command -v` finds one, read from the disk, so no program is run to ask. A command with a `/` is that file. */
@@ -55,8 +52,15 @@ export function onPathOf(path: string | undefined): (command: string) => boolean
 }
 
 /**
- * Answers the instance's requests on `data.settings.port` until the thread ends, telling the board thread over `port`, and keeps each minute of this thread's loop and page reads for the doctor (HEY-28): this loop's
+ * Answers the instance's requests on `data.settings.port` until the thread ends, telling the board thread over `port`, and keeps each minute of this thread's loop and page reads for the doctor: this loop's
  * delay is how long a page read waits. Returns its server. `every` drives the minutes, a real interval unless a test drives them itself.
+ * The Plugins section's checks run here, in child processes, as they ran on the instance's one thread: the board thread starts none.
+ * A port another process holds ends the instance, since two instances must never both run a pool.
+ *
+ * @param data the thread's start data: the settings, the paths and the snapshot to answer from
+ * @param port the board thread's port, which the requests this thread does not answer are sent over
+ * @param options what a test may drive in place of a real interval
+ * @param options.every the interval that drives the minutes of the loop's record
  */
 export async function serveRequests(data: RequestThreadData, port: BoardPort, { every }: Pick<RequestHealthDeps, "every"> = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
@@ -66,11 +70,9 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
     boardHourP99Ms: () => latest.snapshot.figures?.loop.lastHour.p99Ms ?? null,
   });
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
-  // The Plugins section's checks run here, in child processes, as they ran on the instance's one thread: the board thread starts none.
   const plugins = pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
   const board = readBoardOf(data, { source: await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
   const routes = routesOf(board, port, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
-  // One request's failure ends that request, never the thread.
   const server = createServer((request, response) => {
     answerTimed(request, response, { port: data.settings.port, key: data.key, routes, recorder }).catch((err: unknown) => {
       process.stderr.write(`ticket:serve: ${request.method} ${request.url?.split("?")[0]}: ${String((err as Error)?.message ?? err)}\n`);
@@ -78,7 +80,6 @@ export async function serveRequests(data: RequestThreadData, port: BoardPort, { 
       else sendJson(response, 500, { error: "the instance failed to answer" });
     });
   });
-  // A port another process holds ends the instance, as its own listen did: two instances must never both run a pool.
   onListenFailure(server, (err) => {
     process.stderr.write(`ticket:serve: the request thread cannot listen on 127.0.0.1:${data.settings.port}: ${err.message}\n`);
     process.exit(LISTEN_FAILED);
@@ -126,13 +127,16 @@ function notingPageRead(routes: Routes, noted: (read: PageRead) => void): Api {
   };
 }
 
-/** The routes of this thread over `board`, the forwarded ones sent over `port`. `onSnapshot` is told each snapshot the board thread posts, which has no queue when that did not change. */
+/**
+ * The routes of this thread over `board`, the forwarded ones sent over `port`. `onSnapshot` is told each snapshot the board thread posts, which has no queue when that did not change.
+ * Ending this thread runs its exit handler, which kills the checks it started (`check-child.ts`); the main thread ending the process would not.
+ * A plugin action the board thread took changes what the checks find, and the Plugins section is read here: its checks are asked for again, as the action asked on one thread.
+ */
 function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: SnapshotPost) => void): Routes {
   const waiting = new Map<number, (answer: [number, unknown]) => void>();
   let calls = 0;
   port.on("message", (message) => {
     if (message.kind === "snapshot") return onSnapshot(message.snapshot);
-    // Ending this thread runs its exit handler, which kills the checks it started (`check-child.ts`); the main thread ending the process would not.
     if (message.kind === "stop") process.exit(0);
     applyCopies(board.known, message.known);
     waiting.get(message.id)?.([message.status, message.value]);
@@ -148,14 +152,21 @@ function routesOf(board: ReadBoard, port: BoardPort, onSnapshot: (snapshot: Snap
     forward: async (...call) => {
       const [method, path] = call;
       const answer = await send(...call);
-      // A plugin action the board thread took changes what the checks find, and the Plugins section is read here: its checks are asked for again, as the action asked on one thread.
       if (method === "POST" && path === "/api/plugins/action" && answer[0] === 200) void board.plugins.read({ check: true }).catch(() => undefined);
       return answer;
     },
   };
 }
 
-/** The requests this thread answers itself: the GET routes of `read-routes.ts` and `POST /api/terminal-run`, which reads only the queue and the terminal address. `undefined` for the rest. */
+/**
+ * The requests this thread answers itself: the GET routes of `read-routes.ts` and `POST /api/terminal-run`, which reads only the queue and the terminal address. `undefined` for the rest.
+ *
+ * @param board the board the requests are answered from
+ * @param method the request's method
+ * @param path the request's path
+ * @param body the request's body, read for the terminal run
+ * @param query the request's query string
+ */
 export async function localRoute(board: ReadBoard, method: string, path: string, body: Json, query: URLSearchParams): Promise<[number, unknown] | undefined> {
   if (method === "POST" && path === "/api/terminal-run") return [200, await terminalRunFor(board, body)];
   const readiness = readinessAnswer(board, method, path, body);
@@ -166,9 +177,12 @@ export async function localRoute(board: ReadBoard, method: string, path: string,
 /**
  * The reads' board over the latest snapshot: the queue, the pool's readings, the update and the terminal address are the board thread's as it last posted them, and the tickets, the
  * tracker's other reads, the Plugins section and the health are this thread's own.
+ * The scores are made here, from this thread's copies of the page's tickets, and the model runs under `execFile`, so neither thread is held.
+ *
+ * @param data the thread's start data
+ * @param parts the tracker, the plugins, the latest snapshot and the health, and `terminalRead`, which asks the board thread to work the terminal address out again
  */
 export function readBoardOf(data: RequestThreadData, parts: Readonly<{ source: TicketSource; plugins: ReadBoard["plugins"]; latest: () => BoardSnapshot; health: () => unknown;
-  /** Asks the board thread to work the terminal address out again, as a read used it. */
   terminalRead: () => void; }>): ReadBoard {
   const { settings } = data;
   const { source, latest } = parts;
@@ -177,7 +191,6 @@ export function readBoardOf(data: RequestThreadData, parts: Readonly<{ source: T
     store: { get: () => latest().queue },
     pool: { held: () => latest().held, pullReviews: () => latest().pullReviews, claimWarning: () => latest().claimWarning, hostAlerts: () => latest().hostAlerts, reviewerState: () => latest().reviewerState ?? reviewerStateOf(settings, null) },
     known: { tickets: new Map(), claims: new Map() },
-    // The scores are made here, from this thread's copies of the page's tickets, and the model runs under `execFile`, so neither thread is held (A11-443).
     readiness: instanceReadiness(settings.stateDir),
     claimant: () => data.claimant,
     plans: plansOf(settings, source),
@@ -190,7 +203,11 @@ export function readBoardOf(data: RequestThreadData, parts: Readonly<{ source: T
   };
 }
 
-/** The enabled tracker plugin's source, activated in this thread alone: the other plugins stay the board thread's. */
+/**
+ * The enabled tracker plugin's source, activated in this thread alone: the other plugins stay the board thread's.
+ *
+ * @param settings the instance's ticket settings
+ */
 async function trackerOf(settings: TicketSettings): Promise<TicketSource> {
   const deps = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
   return (await loadActive(settings.providers, defaultCatalog(), deps, undefined, ["tracker"])).tracker();

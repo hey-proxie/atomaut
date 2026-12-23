@@ -1,11 +1,14 @@
 // @ts-check
-// module: what the board says of a pull request it brings up to date with its base (A11-286) -- PURE
-//
-// ONE WORDING FOR THE CARD AND THE LOG. The run's Timeline words a `base-merge` event with it, and the server's log says the same line when the board does it.
 import type { BaseMergeStep } from "../queue/run-log.ts";
 import { pullLabel } from "./pull-label.ts";
 
-/** What the board did about a pull request's base, in the card's words: "a11ign/agent-org #1921 conflicts with main: merging main in". `base` is the branch it merges into, or null when the host did not say. PURE. */
+/**
+ * What the board did about a pull request's base, in the card's words: "a11ign/agent-org #1921 conflicts with main: merging main in". PURE.
+ * The run's Timeline and the server's log use these same words.
+ * @param url the pull request's address
+ * @param base the branch it merges into, or null when the host did not say
+ * @param step what the board did: merging, behind, round, waiting, held or capped
+ */
 export function baseMergeWords(url: string, base: string | null, step: BaseMergeStep): string {
   const into = base ?? "its base";
   const pull = pullLabel(url);

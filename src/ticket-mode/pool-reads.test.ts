@@ -1,10 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the reads are stand-in promises; nothing here runs gh
-// module: how many of the code host's reads a sweep has in flight at once, and that it keeps the order of what it read (A11-356)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { READS_AT_ONCE, readEach } from "./pool-reads.ts";
 
-/** Reads that finish in the reverse of the order they were asked, and count how many are in flight at the most. */
+/**
+ * Reads that finish in the reverse of the order they were asked, and count how many are in flight at the most.
+ * @param total how many reads the test will finish
+ */
 function reversing(total: number) {
   const gates: (() => void)[] = [];
   let inFlight = 0;
@@ -16,7 +19,6 @@ function reversing(total: number) {
     inFlight -= 1;
     return `answer ${item}`;
   };
-  /** Lets every read that has started finish, newest first, until all `total` have. */
   const finishAll = async (): Promise<void> => {
     for (let finished = 0; finished < total; ) {
       await new Promise<void>((resolve) => { setImmediate(resolve); });

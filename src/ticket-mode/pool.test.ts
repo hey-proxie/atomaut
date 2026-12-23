@@ -1,3 +1,16 @@
+/**
+ * The host's own programs are named in protected-paths.json, where the hook refuses a worker's write to them.
+ * The transcript of a session is found by its session id, not by the project folder it is filed under.
+ * A worker mid-turn can wait on a prompt while its pane quotes the trust dialog for its own folder, which a restarted pool could misread.
+ * Herdr has a service, and a machine without one spawns the server directly, so the session's server is started with no systemd-run.
+ * The stop hook judges an outcome file stale by its time, so a file written before the run parked is refused at a stop.
+ * A test holding a blockers read must not wait with `settled()`, since that waits for this very read.
+ * The runs a tick starts are listed working, so the extra passes it takes to start them do not read them as gone.
+ * The tracker read is what re-reads a waiting run's blockers, so a branch's push is seen on the next read, as on the server's cadence.
+ * A pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting.
+ * The stop hook records the question a Grill turn ended with, beside the outcome file the agent did not write.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { loadUpkeep, saveUpkeep } from "./tracker-upkeep/state.ts";
 import { createSettledPool, readsSettled } from "./pool-settled-fixture.ts";
@@ -69,7 +82,12 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
 const fake = createFakeTracker();
 const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords };
 
-/** A pool over `queue` whose herdr takes the person's Stop for `key` while a start is in flight, so the Stop lands during the start. */
+/**
+ * A pool over `queue` whose herdr takes the person's Stop for `key` while a start is in flight, so the Stop lands during the start.
+ * @param queue the queue the pool starts its runs from
+ * @param key the ticket whose Stop is pressed
+ * @param deps the pool's dependencies, without the herdr functions this helper supplies
+ */
 function stopDuringStart(queue: Queue, key: string, deps: Omit<Parameters<typeof createPool>[1], "herdr" | "herdrAsync">) {
   let current = queue;
   const store = { get: () => current, set: (next: Queue) => { current = next; } };
@@ -80,15 +98,19 @@ function stopDuringStart(queue: Queue, key: string, deps: Omit<Parameters<typeof
   return { pool, store, fakeHerdr };
 }
 
-/** A herdr that opens workspaces and starts agents, and reports each label's status from `status`. A verb in `refused` fails as herdr does. */
+/**
+ * A herdr that opens workspaces and starts agents, and reports each label's status from `status`. A verb in `refused` fails as herdr does.
+ * The error codes in `refusals` are what herdr refuses the next agent starts with, in order, as it refuses a pane whose shell is not at its prompt yet; after them starts go through.
+ * Two runs can open side by side, so a run's herdr calls are found by its agent name, not by position.
+ * @param status the status each label's agent reports, keyed by its label
+ * @param screen the pane the herdr reads return from
+ * @param screen.text the text the pane shows
+ */
 function herdr(status: Map<string, string>, screen: { text: string } = { text: "" }) {
   const calls: string[][] = [];
   const refused = new Set<string>();
-  /** What herdr says when it refuses a verb in `refused`, where that is not the default, `workspace_not_found`. */
   const reasons = new Map<string, string>();
-  /** Workspaces herdr holds that no run of the queue does, such as the leftover of a talk session (A11-154): listed with their agent, and gone once closed by their id. */
   const extra: { workspace_id: string; label: string; name: string | null; session: string | null; status: string }[] = [];
-  /** The error codes herdr refuses the next agent starts with, in order, as it refuses a pane whose shell is not at its prompt yet; after them starts go through. */
   const refusals: string[] = [];
   let next = 0;
   const run = (args: string[]) => {
@@ -123,7 +145,6 @@ test("a tick starts as many as `max` allows, each in ticket mode's own herdr ses
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((k) => entry(k).phase), ["running", "running", "queued"]);
   assert.ok(fakeHerdr.calls.every((args) => args[0] === "--session" && args[1] === "tickets"), "never the org's session");
   assert.ok(fakeHerdr.calls.some((args) => args.includes("start") && args.includes("t-nbf-1")), "herdr's agent name is the key in lower case, which herdr requires");
-  // The two runs open side by side (A11-442), so NBF-1's calls are found by its name, not by coming first.
   const start = fakeHerdr.calls.find((args) => args.includes("start") && args.includes("t-nbf-1"))!;
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[0], `Read ${ticketDir(settings, "NBF-1")}/brief.md and follow it.`);
@@ -151,7 +172,6 @@ test("each run's brief carries the machine's notes, and its ticket dir a copy of
   assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /## On this machine\n\nStart apps with `npm run dev:atomic`\./);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "deny.json"), "utf8")), deny);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "connectors.json"), "utf8")), [], "a machine that names no connectors allows none");
-  // A11-84: the host's own programs are named beside the outcome file, where the hook refuses a worker's write to them.
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "protected-paths.json"), "utf8")), [join(settings.binDir, "gh"), join(settings.binDir, "atomaut")]);
 });
 
@@ -227,7 +247,6 @@ test("a run ends on its outcome file once the agent is idle; idle before it ever
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "idle with no outcome and never seen working: the prompt may not be taken yet");
   writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/pull/1" }] }));
-  // The session's transcript, filed under a project that is not the worktree's, found by the id herdr reports for the run's workspace.
   mkdirSync(join(root, "transcripts", "-Users-me-work"), { recursive: true });
   writeFileSync(join(root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), turnLine("m1", 50, { input_tokens: 3, output_tokens: 4 }));
   await pool.tick();
@@ -241,7 +260,12 @@ test("a run ends on its outcome file once the agent is idle; idle before it ever
 const turnLine = (id: string, at: number, usage: Record<string, number>): string =>
   JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { id, model: "claude-sonnet-5-5", usage } });
 
-/** The transcript of session `id`, under a project that is not the worktree's, with `lines`. */
+/**
+ * The transcript of session `id`, under a project that is not the worktree's, with `lines`.
+ * @param root the folder the transcripts are written under
+ * @param id the session id, which names the transcript file
+ * @param lines the records the transcript holds, one per line
+ */
 function writeTranscript(root: string, id: string, lines: readonly string[]): string {
   const file = join(root, "transcripts", "-Users-me-work", `${id}.jsonl`);
   mkdirSync(dirname(file), { recursive: true });
@@ -255,7 +279,6 @@ test("a run resumed for round 2 in the same session records each round's own tok
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
   const dir = ticketDir(settings, "NBF-1");
-  // Round 1's message is written twice, once per content block, as Claude Code writes it: it counts once.
   const file = writeTranscript(root, "session-t-nbf-1", [turnLine("m1", 150, { input_tokens: 10, output_tokens: 1 }), turnLine("m1", 160, { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 })]);
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/pull/1" }] }));
   clock.at = 1_000;
@@ -265,9 +288,7 @@ test("a run resumed for round 2 in the same session records each round's own tok
   clock.at = 1_200;
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "round 2 resumed the same session");
-  // herdr lists the resumed agent in the round's own workspace, with the session it resumed.
   fakeHerdr.extra.push({ workspace_id: entry("NBF-1").workspace ?? "", label: "round-2", name: null, session: "session-t-nbf-1", status: "idle" });
-  // The resumed session's transcript holds round 1's turn again, and round 2's own.
   writeFileSync(file, `${[turnLine("m1", 160, { input_tokens: 10, cache_read_input_tokens: 5, output_tokens: 7 }), turnLine("m2", 1_500, { input_tokens: 2, output_tokens: 3 })].join("\n")}\n`);
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   clock.at = 2_000;
@@ -497,7 +518,6 @@ test("a session whose herdr server does not answer is started once, and waited f
   assert.deepEqual(started, ["tickets"], "started in ticket mode's own session, and only when it did not answer");
 });
 
-// A11-169: the instance no longer spawns the server in a scope of its own: herdr has a service, and a machine without one spawns the server directly.
 test("the session's herdr server is spawned directly, with no systemd-run: the unit is how a machine that runs services starts it", () => {
   assert.deepEqual(herdrServerCommand("tickets"), { file: "herdr", args: ["--session", "tickets", "server"] });
   assert.deepEqual(herdrServerCommand("a b/c"), { file: "herdr", args: ["--session", "a b/c", "server"] });
@@ -508,7 +528,6 @@ test("an instance that starts up sends a live worker's pane nothing: no key, no 
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
-  // Mid-turn, the worker waits on a prompt, and its pane quotes the trust dialog for its own folder: the worst a restarted pool could misread.
   status.set(herdrName("NBF-1"), "blocked");
   screen.text = TRUST(ticketFolder(settings, "NBF-1"));
   fakeHerdr.calls.length = 0;
@@ -573,13 +592,40 @@ async function declinedButUntold() {
   return made;
 }
 
-/** The agent under `name` goes to `state`, and the pool's next tick reads it. */
+/**
+ * The agent under `name` goes to `state`, and the pool's next tick reads it.
+ * @param run the pool, and the status map its agents are read from
+ * @param name the herdr name of the agent
+ * @param state the state the agent goes to, such as `working` or `idle`
+ */
 async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "status">, name: string, state: string) {
   run.status.set(name, state);
   await run.pool.tick();
 }
 
-/** `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. `git` stands in for the pool's git. */
+/**
+ * `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. `git` stands in for the pool's git.
+ * The real `~/.claude.json` is never written, so each pre-trust of a run's folders is recorded in `trusted` instead.
+ * @param max the most runs the pool starts at once
+ * @param keys the ticket keys queued, one run each
+ * @param tickets the ticket settings written into the machine's settings file
+ * @param given the options of this setup, each one a field below
+ * @param given.source the tracker the pool reads tickets from, the shared fake by default
+ * @param given.parents each ticket key's parent key
+ * @param given.planFirst the keys queued to plan before they work
+ * @param given.batch whether the planned tickets form one batch
+ * @param given.pluginRecord the path of the publisher's plugin record
+ * @param given.gh the fake GitHub world the code host reads
+ * @param given.codeHost the code host the pool uses in place of the fake
+ * @param given.reviewerPort the reviewer the pool uses
+ * @param given.preflight the check the pool runs before it starts a run
+ * @param given.now the clock the pool reads
+ * @param given.clones the repositories the machine clones, by name
+ * @param given.wait the pause the pool takes between passes
+ * @param given.queueWritten the callback run once the queue is written
+ * @param given.trustDirs the function that pre-trusts a run's folders
+ * @param given.git the git the pool runs in place of the real one
+ */
 function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets: Record<string, unknown> = {},
   { source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs, git }:
     { source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>;
@@ -594,10 +640,8 @@ function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets: Record<stri
   const status = new Map<string, string>();
   const screen = { text: "" };
   const fakeHerdr = herdr(status, screen);
-  /** Each pre-trust of a run's folders (A11-468), with how many herdr calls had been made when it came: the real `~/.claude.json` is never written. */
   const trusted: { dirs: string[]; at: number }[] = [];
   const recordTrust = (dirs: readonly string[]) => { trusted.push({ dirs: [...dirs], at: fakeHerdr.calls.length }); };
-  // The publisher plugin, as the fake: what the host file names as its connectors, model and effort (A11-161).
   const extras = () => ({
     pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(),
     ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
@@ -607,12 +651,15 @@ function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets: Record<stri
   const deps = { trustDirs: trustDirs ?? recordTrust, settings, source: tracker, hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: fakeHerdr.run, hostFile: "/work/.agent-org/host.json", now, load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, ...extras() };
   const pool = createSettledPool(store, deps);
   const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
-  /** A pool started over the same queue and state directory, as the board's pool is after a restart. */
   const restart = () => createSettledPool(store, deps);
   return { settings, pool, restart, status, fakeHerdr, entry, store, root, screen, trusted };
 }
 
-/** `setup` on NBF-1 alone, then one tick: the run is started, and `dir` is its ticket folder. */
+/**
+ * `setup` on NBF-1 alone, then one tick: the run is started, and `dir` is its ticket folder.
+ * @param tickets the ticket settings, written into the machine's settings file
+ * @param options the options passed to `setup` as they are
+ */
 async function startedRun(tickets: Record<string, unknown> = {}, options: NonNullable<Parameters<typeof setup>[3]> = {}) {
   const made = setup(1, ["NBF-1"], tickets, options);
   await made.pool.tick();
@@ -691,7 +738,6 @@ test("A11-509: a run on Claude Code 2.1.337's parse-safety prompt is answered es
 test("A11-209: a subagent's prompt counts toward the run's bound together with the main agent's", async () => {
   const { pool, status, entry, fakeHerdr, screen } = await blockedOn(SUBAGENT_RM);
   await pool.tick();
-  /** The agent works on, then blocks on `pane`; one pass reads it. */
   const blockOn = async (pane: string) => {
     for (const [state, text] of [["working", ""], ["blocked", pane]] as const) {
       status.set(herdrName("NBF-1"), state);
@@ -802,7 +848,6 @@ test("a retry's earlier outcome does not end it before it starts", async () => {
 test("a run stopped while it was starting stays stopped, and the workspace its start raced is closed", async () => {
   const root = tmpDir("ticket-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root });
-  // The person presses Stop while Claude is starting.
   const racing = stopDuringStart(resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { model: "sonnet", effort: "high" }, 0)), "NBF-1", {
     settings, source, codeHost: createFakeCodeHost(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
   });
@@ -881,13 +926,23 @@ const OPEN_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/802";
 /**
  * A pool over one finished run of NBF-1 that ended with `outcome`, whose pull request is `pull` and whose ticket the tracker reads as `state`. `complete`
  * records each call (and throws when `refuse` says so), and `reads` each state read, so a test sees what the board asked the tracker.
+ * @param outcome the outcome the run ended with
+ * @param given the tracker and run settings, each one a field below
+ * @param given.state the state the tracker reads the ticket as, `started` by default
+ * @param given.pull the state of the run's pull request, `merged` by default
+ * @param given.refuse how many of the first calls to `complete` the tracker refuses
+ * @param given.keywords the words the tracker reads a pull request by
+ * @param given.note what `complete` returns, or null
+ * @param given.without `complete` when the tracker has no such call
+ * @param given.pulls the state of each pull request, keyed by its url
+ * @param given.description the ticket's description
+ * @param given.comments where each comment the board posts on the ticket is collected; left out, the tracker has no `comment`
+ * @param given.refuseComments how many of the first comments the tracker refuses
  */
 function completing(outcome: Outcome, { state = "started", pull = "merged", refuse = 0, keywords, note = null, without, pulls, description = "", comments, refuseComments = 0 }: {
   state?: string; pull?: PullState; refuse?: number; keywords?: TicketSource["keywords"]; note?: string | null; without?: "complete";
   pulls?: Record<string, PullState>; description?: string;
-  /** Set to collect each comment the board posts on the ticket (A11-173): the tracker then has `comment`; left out, it has none. */
   comments?: { key: string; body: string }[];
-  /** How many of the first comments the tracker refuses (A11-173). */
   refuseComments?: number;
 } = {}) {
   const root = tmpDir("ticket-pool-complete-");
@@ -1105,14 +1160,24 @@ test("a source that cannot read states never marks a run completed", async () =>
 
 const closes = (h: { calls: string[][] }, workspace: string) => h.calls.filter((args) => args.includes("close") && args.includes(workspace)).length;
 
-/** A run that asked a person a question and parked, on a machine that moves its ticket to In Progress; its workspace is closed and a retry is queued. */
+/**
+ * A run that asked a person a question and parked, on a machine that moves its ticket to In Progress; its workspace is closed and a retry is queued.
+ * @param tracker the tracker the run is read through
+ */
 async function retriedParked(tracker: TicketSource) {
   const parked = await endedOn({ kind: "needs-human", reason: "which colour?" }, 1, ["NBF-1"], { workingState: "In Progress" }, { source: tracker });
   await parked.pool.close("NBF-1");
   parked.store.set(retry(parked.store.get(), "NBF-1", 200));
   return parked;
 }
-/** Run NBF-1 until it ends on `outcome` (null for none), and return the setup. */
+/**
+ * Run NBF-1 until it ends on `outcome` (null for none), and return the setup.
+ * @param outcome the outcome file the run ends with, or null for none
+ * @param max the most runs the pool starts at once
+ * @param keys the ticket keys queued, one run each
+ * @param tickets the ticket settings written into the machine's settings file
+ * @param options the options passed to `setup` as they are
+ */
 async function endedOn(outcome: Record<string, unknown> | null, max = 1, keys = ["NBF-1"], tickets: Record<string, unknown> = {}, options: NonNullable<Parameters<typeof setup>[3]> = {}) {
   const made = setup(max, keys, tickets, options);
   await made.pool.tick();
@@ -1156,7 +1221,6 @@ test("a parked run whose agent works again is resumed: its outcome is marked sta
   assert.match(readFileSync(join(dir, "outcome.json"), "utf8"), /which colour/, "the worker's file is not moved");
   assert.equal(readFileSync(join(dir, STALE_OUTCOME_FILE), "utf8"), "100\n", "marked stale at the time the run parked (the clock is 100)");
   assert.ok(!existsSync(join(dir, "stop-refusals")), "a fresh count, so the hook refuses a stop without an outcome again");
-  // The file was written before the run parked, as on a real clock, so the stop hook judges it stale and refuses the stop.
   utimesSync(join(dir, "outcome.json"), 0.05, 0.05);
   assert.equal(stopVerdict(dir).code, 2, "the stop hook asks for a new outcome");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [{ repo: "nbl-ui-netbox", url: "https://github.com/x/pull/2" }] }));
@@ -1203,10 +1267,12 @@ test("after a restart, a parked run herdr no longer lists is unparked", async ()
 
 const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 
-/** Let the pool's attaching, which a tick starts and does not wait for, finish. */
+/**
+ * Let the pool's attaching, which a tick starts and does not wait for, finish.
+ * A pass that began reads for a start is woken by them, so the run they let start has started when this settles.
+ */
 const settled = async () => {
   for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
-  // A pass that began reads for a start is woken by them: the run they let start has started when this settles (A11-364).
   await readsSettled();
 };
 
@@ -1262,7 +1328,6 @@ test("a planning run that writes planned has its plan attached, and its ticket i
   await settled();
   assert.deepEqual(attached, [{ key: "NBF-1", files: [join(dir, "plan", "NBF-1-0001-plan-fit.md")], state: "Planned" }]);
   assert.ok(fakeHerdr.calls.some((args) => args.includes("close") && args.includes("w1")), "the planning run's workspace is closed");
-  // The slot it freed is filled in the same tick, so the ticket is worked at once, as a fresh run.
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").workspace, entry("NBF-1").plan, entry("NBF-1").planned, entry("NBF-1").outcome], ["running", "w2", undefined, true, undefined]);
   const brief = readFileSync(join(dir, "brief.md"), "utf8");
   assert.match(brief, /^# NBF-1: NBF-1\n/);
@@ -1344,7 +1409,10 @@ async function heldPlanning() {
   return { ...made, held };
 }
 
-/** Start NBF-1's planning run and have it write a plan and `planned`, then tick so its attach begins. */
+/**
+ * Start NBF-1's planning run and have it write a plan and `planned`, then tick so its attach begins.
+ * @param made the setup the planning run is started in
+ */
 async function plannedRun(made: ReturnType<typeof setup>) {
   await made.pool.tick();
   writeFileSync(join(ticketDir(made.settings, "NBF-1"), "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
@@ -1524,7 +1592,6 @@ test("a run a restart crashes puts its ticket back at the next tracker refresh, 
   const { pool, status, entry, restart, store } = setup(1, ["NBF-1"], { workingState: "In Progress" }, { source: tracker });
   await pool.tick();
   await settled();
-  // A11-240: a run a restart lost once is queued again; lost a second time it ends crashed, and its ticket is put back.
   store.set(replace(store.get(), "NBF-1", (e) => ({ ...e, lostInRestart: { at: 1 }, fallbacks: ["failed-retry"] })));
   status.delete(herdrName("NBF-1"));
   const restarted = restart();
@@ -1693,12 +1760,20 @@ test("a restore that comes before the move has resolved waits for it, and puts t
 const BATCH_PLANNER = { plan:"-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {keys} into {dir}", state: "Planned" } };
 /** The batch `setup` queues its tickets in: `enqueue`'s first batch at the time 0. */
 const BATCH = "b0-0";
-/** Write a file, making its folder. */
+/**
+ * Write a file, making its folder.
+ * @param path the file to write
+ * @param text what the file holds
+ */
 const put = (path: string, text: string) => {
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, text);
 };
-/** Writes each file of a batch's plan folder, keyed by its path under the folder. */
+/**
+ * Writes each file of a batch's plan folder, keyed by its path under the folder.
+ * @param plan the batch's plan folder
+ * @param files each file's text, keyed by its path under `plan`
+ */
 function writePlans(plan: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) put(join(plan, path), text);
 }
@@ -1707,7 +1782,6 @@ test("the tickets queued together are planned by one run in one slot: each shows
   const { tracker } = batchTracker({ ...source, download: async (t, dir) => [join(dir, `attachment-1-${t.key}.png`)] });
   const { pool, fakeHerdr, entry, settings, store } = setup(2, ["NBF-1", "NBF-2", "NBF-3", "NBF-4"], BATCH_PLANNER, { source: tracker, planFirst: ["NBF-1", "NBF-2", "NBF-3"], batch: true });
   await pool.tick();
-  // The batch's run and NBF-4's open side by side (A11-442), so which workspace herdr numbers first is not asserted: that the batch shares one, and NBF-4 has another, is.
   const shared = entry("NBF-1").workspace;
   for (const key of ["NBF-1", "NBF-2", "NBF-3"]) {
     assert.deepEqual([entry(key).phase, entry(key).workspace, entry(key).pane, runStatus(entry(key), store.get().entries)], ["running", shared, `${shared}:p1`, "planning"], key);
@@ -1776,7 +1850,6 @@ test("a batch planning run's outcome records carry each ticket a share of its to
   const keys = ["NBF-1", "NBF-2", "NBF-3"];
   const { settings } = await plannedBatch(tracker, (plan, { entry, fakeHerdr, root }) => {
     for (const key of keys) put(join(plan, key, `${key}-0001-plan-x.md`), "# X\n");
-    // herdr lists the planner's agent in the run's workspace, with its session.
     fakeHerdr.extra.push({ workspace_id: entry("NBF-1").workspace ?? "", label: "planner", name: null, session: "session-planner", status: "idle" });
     writeTranscript(root, "session-planner", [turnLine("m1", 50, { input_tokens: 10, cache_read_input_tokens: 101, output_tokens: 7 })]);
   }, keys);
@@ -1800,7 +1873,6 @@ test("an order.json that fails its checks records no blockers and is logged, and
 });
 
 test("A11-152: a worker that writes its outcome and ends its turn while the watcher runs is never told to write it again", async () => {
-  // The first rewrite is the outcome the run parked on, written again during the stop hook; the second is a new one. Neither is moved, and both pass the hook.
   for (const written of [{ kind: "needs-human", reason: "which colour?", escalation: "reserved" }, { kind: "needs-human", reason: "which shade?", escalation: "reserved" }]) {
     const { pool, status, settings } = await endedOn({ kind: "needs-human", reason: "which colour?" });
     const dir = ticketDir(settings, "NBF-1");
@@ -1849,7 +1921,12 @@ test("A11-152: the watcher and the start never rename a file: the board moves an
   }
 });
 
-/** A Grill run that asks `needs-human` and goes idle, with `beforeIdle` (the stop hook's marks, if any) set beside its outcome first (A11-152). */
+/**
+ * A Grill run that asks `needs-human` and goes idle, with `beforeIdle` (the stop hook's marks, if any) set beside its outcome first (A11-152).
+ * @param id the id of the writer, which names its folder
+ * @param beforeIdle writes the stop hook's marks into the folder, given its path
+ * @param now the clock the writer's run reads, or the default when omitted
+ */
 async function grillAsks(id: string, beforeIdle: (dir: string) => void = () => {}, now?: () => number) {
   const fixture = writing({ id, mode: "grill" }, WRITER, source, now);
   await fixture.pool.tick();
@@ -1862,7 +1939,6 @@ async function grillAsks(id: string, beforeIdle: (dir: string) => void = () => {
 }
 
 test("A11-152: a stop-active mark the board cannot read holds the Grill question, as a fresh one does", async () => {
-  // A directory where the mark should be: it is there, and reading it fails.
   const unreadable = await grillAsks("w5", (dir) => mkdirSync(join(dir, STOP_ACTIVE_FILE)));
   assert.deepEqual([existsSync(join(unreadable.dir, "outcome.json")), existsSync(join(unreadable.dir, "asked.json"))], [true, false], "a mark that cannot be read is not known to be old: nothing is moved");
 });
@@ -1882,7 +1958,6 @@ test("A11-152: a Grill question waits while its stop hook reads the outcome, and
   await writerSettled();
   assert.deepEqual([existsSync(join(held.dir, "outcome.json")), existsSync(join(held.dir, "asked.json"))], [false, true], "the hook has ended: the question is moved");
 
-  // A hook that began over a minute before now crashed without removing its mark: the board does not wait for it.
   const crashed = await grillAsks("w4", (dir) => writeFileSync(join(dir, STOP_ACTIVE_FILE), "100"), () => 100_000);
   assert.equal(existsSync(join(crashed.dir, "asked.json")), true, "a mark older than STOP_ACTIVE_MS is ignored");
 });
@@ -1982,11 +2057,9 @@ test("a batch's ticket queued again while a pass reads blockers waits for the ne
   const racing: TicketSource = {
     ...tracker,
     addBlockers: async (key, keys) => { await tracker.addBlockers!(key, keys); recorded(); },
-    // The read this pass makes for NBF-3 answers only once the batch's plans are attached and its tickets queued again.
     blockers: async (keys) => {
       if (keys.includes("NBF-3")) {
         await orderRecorded;
-        // Not `settled()`: that waits for this very read.
         for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve));
       }
       return tracker.blockers!(keys);
@@ -2002,11 +2075,9 @@ test("a batch's ticket queued again while a pass reads blockers waits for the ne
   writeFileSync(join(batchDir(settings, BATCH), "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(BATCH), "idle");
   store.set(enqueue(store.get(), [ticket("NBF-3")], { model: "sonnet", effort: "high" }, 50));
-  // The runs this tick starts are listed working, so the extra passes it takes to start them do not read them as gone.
   for (const key of ["NBF-1", "NBF-3"]) status.set(herdrName(key), "working");
   await pool.tick();
   assert.deepEqual([...relations], [["NBF-2", ["NBF-1"]]]);
-  // The read for NBF-3 was out while the batch's tickets were queued again: their blockers are read afresh, after the order was recorded, so NBF-2 is never started beside NBF-1.
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((key) => entry(key).phase), ["running", "queued", "running"]);
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
 });
@@ -2034,7 +2105,6 @@ test("a batch whose start fails crashes every ticket of it, and a stop while it 
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => broken.entry(key).outcome), Array(2).fill({ kind: "crashed", reason: "Linear answered 500" }));
   const root = tmpDir("ticket-batch-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root, tickets: BATCH_PLANNER });
-  // The person presses Stop on the second ticket while the batch's Claude is starting.
   const racing = stopDuringStart(resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1"), ticket("NBF-2")], { model: "sonnet", effort: "high" }, 0,
     { keys: new Set(["NBF-1", "NBF-2"]), choice: { model: "opus", effort: "max" }, batch: true })), "NBF-2", {
     settings, source: batchTracker().tracker, codeHost: createFakeCodeHost(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
@@ -2045,7 +2115,12 @@ test("a batch whose start fails crashes every ticket of it, and a stop while it 
   assert.ok(racing.fakeHerdr.calls.some((args) => args.includes("close") && args.includes("w1")), "the raced workspace is closed");
 });
 
-/** Run a batch of NBF-1 and NBF-2 to a planned outcome, after `write` has filled its plan folder. Returns the setup and the board's log. */
+/**
+ * Run a batch of NBF-1 and NBF-2 to a planned outcome, after `write` has filled its plan folder. Returns the setup and the board's log.
+ * @param tracker the tracker the batch's tickets are read through
+ * @param write fills the batch's plan folder, given the setup it ran in
+ * @param keys the ticket keys the batch plans
+ */
 async function plannedBatch(tracker: TicketSource, write: (plan: string, ran: ReturnType<typeof setup>) => void, keys: readonly string[] = ["NBF-1", "NBF-2"]) {
   let ran: ReturnType<typeof setup> | undefined;
   const written = await captureStderr(async () => {
@@ -2131,13 +2206,16 @@ test("HEY-184: a run whose blocker has an open pull request in its planned repos
   assert.equal(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("ticket:worktree nbl-ui-netbox --from <branch>"), false, "and is told to stack on nothing");
 });
 
-/** Real git with every `GIT_*` scrubbed, for the pool's own reads of a clone's remote in these tests. */
+/**
+ * Real git with every `GIT_*` scrubbed, for the pool's own reads of a clone's remote in these tests.
+ * @param cwd the folder git runs in
+ * @param args the git arguments
+ */
 const gitIn = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 /** The committer the real-repository tests commit as. */
 const identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
 
 test("HEY-184: a ticket in a project that names a repository is planned for it, and still waits for its blocker once that branch is pushed, with no pull request: it does not start on it", async () => {
-  // The blocker's branch lives in a clone of this machine's `nbl-ui-netbox`, pushed to a bare origin, and is not pushed until the second pass.
   const { clone } = originAndClone("ticket-pool-stacked-branch-");
   gitIn(clone, ["checkout", "-q", "-b", "nbf-1-fit"]);
   gitIn(clone, [...identity, "commit", "-q", "--allow-empty", "-m", "blocker"]);
@@ -2151,7 +2229,6 @@ test("HEY-184: a ticket in a project that names a repository is planned for it, 
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
   gitIn(clone, ["push", "-q", "origin", "nbf-1-fit"]);
-  // The tracker read is what re-reads a waiting run's blockers, so its branch's push is seen on the next one, as on the server's cadence.
   await pool.refreshTracker();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "pushed, with no pull request: the run still waits, and does not start on it");
@@ -2161,7 +2238,13 @@ test("HEY-184: a ticket in a project that names a repository is planned for it, 
   assert.equal(existsSync(join(ticketDir(settings, "NBF-2"), "brief.md")), false, "no brief is written for it");
 });
 
-/** Commit `text` to `file` in `cwd` as the test's committer, and return the new head. */
+/**
+ * Commit `text` to `file` in `cwd` as the test's committer, and return the new head.
+ * @param cwd the folder of the repository to commit in
+ * @param file the file to write, relative to `cwd`
+ * @param text what the file holds after the commit
+ * @param message the commit message
+ */
 const commitTo = (cwd: string, file: string, text: string, message: string) => {
   writeFileSync(join(cwd, file), text);
   gitIn(cwd, ["add", file]);
@@ -2238,6 +2321,8 @@ const pushedHead = (clone: string): string => gitIn(clone, ["ls-remote", "origin
  * NBF-2 stacked on NBF-1's branch `nbf-1-fit`, in a clone of `nbl-ui-netbox` on a bare origin. Its worktree is on its own branch, with its own commit
  * to `ticket.txt`, and its `stack-base.json` names the commit it was branched at. `setRun` sets the run's fields, and `moveBlocker` commits to the
  * blocker's branch and pushes it, returning the new head. `git` stands in for the pool's git.
+ * @param prefix the prefix of the folder the origin and clone are made in
+ * @param git the git the pool runs in place of the real one
  */
 function stackedRun(prefix: string, git?: PoolDeps["git"]) {
   const { root, clone } = originAndClone(prefix);
@@ -2261,7 +2346,10 @@ function stackedRun(prefix: string, git?: PoolDeps["git"]) {
   return { ...made, clone, worktree, branchedAt, setRun, moveBlocker };
 }
 
-/** A bare `origin` with `main` pushed, and a clone of it: the real repositories a stacked run is rebased in. */
+/**
+ * A bare `origin` with `main` pushed, and a clone of it: the real repositories a stacked run is rebased in.
+ * @param prefix the prefix of the folder the origin and clone are made in
+ */
 function originAndClone(prefix: string): { root: string; origin: string; clone: string } {
   const root = tmpDir(prefix);
   const origin = join(root, "origin.git");
@@ -2277,13 +2365,11 @@ test("A11-150: a stacked run's blocker branch that moved is merged in by atomaut
   const { pool, entry, worktree, branchedAt, setRun, moveBlocker, clone } = stackedRun("ticket-pool-merge-");
   const own = gitIn(worktree, ["rev-parse", "HEAD"]);
   setRun({ phase: "running", outcome: undefined, workspace: "w1" });
-  // The blocker's branch moves while the run's worker is still running: it is noted, and nothing is merged.
   const moved = moveBlocker("blocker.txt", "one\ntwo\n");
   await pool.rebaseStacked();
   assert.equal(gitIn(worktree, ["rev-parse", "HEAD~1"]), branchedAt, "a live worker's branch is left alone");
   assert.equal(entry("NBF-2").stackBase?.seen, moved);
   assert.equal(rebaseNote(entry("NBF-2")), "Will have NBF-1 merged in when the worker stops");
-  // Its worker stopped: the next sweep merges the blocker's new head into the run's branch, and pushes its own branch.
   setRun(FINISHED_WATCHED);
   await pool.rebaseStacked();
   assert.equal(gitIn(worktree, ["rev-parse", "HEAD^2"]), moved, "the blocker's new head is merged into the run's branch");
@@ -2397,7 +2483,6 @@ test("A11-150: a conflict the run's worker resolved by merging the blocker's bra
   const moved = moveBlocker("ticket.txt", "theirs\n");
   await pool.rebaseStacked();
   assert.deepEqual(entry("NBF-2").stackBase?.conflict, { head: moved, files: ["ticket.txt"] }, "the conflict is recorded first");
-  // The round's worker merges the base in by hand, keeps both changes, and pushes.
   assert.throws(() => gitIn(worktree, [...identity, "merge", "--no-edit", "origin/nbf-1-fit"]), "its own merge conflicts too");
   writeFileSync(join(worktree, "ticket.txt"), "both\n");
   gitIn(worktree, ["add", "ticket.txt"]);
@@ -2412,7 +2497,6 @@ test("A11-150: a conflict the run's worker resolved by merging the blocker's bra
 test("HEY-184: two tickets of one project run in order over real repositories: the second waits while the first's branch is pushed and while its pull request is open, and starts on the default branch once the first merges", async () => {
   const { root, clone } = originAndClone("ticket-pool-two-tickets-");
   const pullOne = "https://github.com/x/nbl-ui-netbox/pull/1";
-  // What the tracker says of NBF-1, the blocker of NBF-2: its branch, and its pull request's state once one is open.
   const blockerPulls: Record<string, PullState> = {};
   const tracker: TicketSource = { ...source,
     blockers: async (keys) => new Map(keys.map((key) => [key, key === "NBF-2" ? [{ key: "NBF-1", state: blockerPulls[pullOne] === "merged" ? "completed" : "started", status: "In Progress", branch: "nbf-1", pulls: { ...blockerPulls } }] : []])),
@@ -2422,7 +2506,6 @@ test("HEY-184: two tickets of one project run in order over real repositories: t
   const { pool, entry, settings, status, store } = setup(2, ["NBF-1", "NBF-2"], { drafts: false, worktreeRoot: join(root, "tickets") }, { source: tracker, gh: github, clones: { "nbl-ui-netbox": clone } });
   await pool.tick();
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["running", "queued"], "the first starts; the second waits for its branch to be pushed");
-  // The first's worker pushes its branch, with no pull request yet: the second does not start on it.
   gitIn(clone, ["checkout", "-q", "-b", "nbf-1"]);
   gitIn(clone, [...identity, "commit", "-q", "--allow-empty", "-m", "NBF-1: its work"]);
   gitIn(clone, ["push", "-q", "origin", "nbf-1"]);
@@ -2430,7 +2513,6 @@ test("HEY-184: two tickets of one project run in order over real repositories: t
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "the second does not start on the pushed branch before any pull request exists");
   assert.equal(entry("NBF-2").stackBase, undefined);
-  // The first opens its pull request and finishes: the second still waits, with the first's pull request open.
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: pullOne }] }));
   blockerPulls[pullOne] = "open";
@@ -2442,7 +2524,6 @@ test("HEY-184: two tickets of one project run in order over real repositories: t
   assert.equal(entry("NBF-2").stackBase, undefined);
   await pool.retargetStacked();
   assert.deepEqual(github.host.retargets, [], "nothing is stacked, so no pull request is retargeted");
-  // The first merges: its branch lands on the default branch, the tracker says so, and the second starts, on the default branch.
   gitIn(clone, ["checkout", "-q", "main"]);
   gitIn(clone, [...identity, "merge", "-q", "--no-ff", "-m", "merge NBF-1", "nbf-1"]);
   gitIn(clone, ["push", "-q", "origin", "main"]);
@@ -2467,7 +2548,16 @@ async function parkedReview() {
   return ctx;
 }
 
-/** A pool whose one run, NBF-1, ended with a draft pull request in a session herdr called `session-t-nbf-1`, then was approved. */
+/**
+ * A pool whose one run, NBF-1, ended with a draft pull request in a session herdr called `session-t-nbf-1`, then was approved.
+ * @param tickets the ticket settings written into the machine's settings file
+ * @param given the options of this pool, each one a field below
+ * @param given.transcript whether the session's transcript is written
+ * @param given.gh the fake GitHub world the code host reads
+ * @param given.reviewerPort the reviewer the pool uses
+ * @param given.tracker the tracker the pool reads tickets from
+ * @param given.now the clock the pool reads
+ */
 async function approvedRun(tickets: Record<string, unknown> = {},
   { transcript = true, gh, reviewerPort, tracker, now }: { transcript?: boolean; gh?: World; reviewerPort?: ReviewerPort; tracker?: TicketSource; now?: () => number } = {}) {
   const ctx = setup(1, ["NBF-1"], tickets, { gh, reviewerPort, source: tracker, now });
@@ -2601,10 +2691,16 @@ type Described = { body?: string; reviewDecision?: PullFeedback["reviewDecision"
   files: { pageInfo: { hasNextPage: boolean }; nodes: { path: string }[] }; reviews: { nodes: Node[] }; comments: { nodes: Node[] };
   commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Record<string, any>[] } } } }[] } };
 
+/**
+ * The pull requests `pulls` describes, by number, held by a fake code host: the pull request at a url is held as it is described now, or there is none.
+ * Only conversation comments that carry a text are kept as replies, as the plugin reads them.
+ * A pull request that reads conflicting is one GitHub refuses to merge the base into here, so its conflict goes straight to a round.
+ * The pull requests are in SWEPT_REPO only: every other repository the sweep asks about has none open.
+ * @param pulls the pull requests described by number, in GitHub's own shapes
+ */
 function ghFor(pulls: Record<number, unknown>): World {
   const host = createFakeCodeHost("worker-bot");
   const described = (url: string) => pulls[Number(/\/pull\/(\d+)/.exec(url)?.[1])] as Described | undefined;
-  /** The fake holds the pull request at `url` as it is described now, or says there is none. */
   const hold = (url: string, feedback: Partial<PullFeedback> = {}): boolean => {
     const pull = described(url);
     const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
@@ -2613,14 +2709,12 @@ function ghFor(pulls: Record<number, unknown>): World {
     host.seedPull(match[1], Number(match[2]), {
       ...(pull.body === undefined ? {} : { body: pull.body }), head: pull.headRefOid, base: pull.baseRefName, state: pull.state.toLowerCase() as "open" | "merged" | "closed", settled: rollup.every((check) => check.conclusion === "SUCCESS"), feedback,
       reviews: pull.reviews.nodes.map((r) => ({ author: r.author?.login ?? "", state: String(r.state), commit: r.commit?.oid ?? "", at: Date.parse(r.submittedAt ?? "") || 0 })),
-      // The conversation comments that carry a text are the replies the plugin would read (A11-156); the fake keeps the ones the caller names.
       replies: pull.comments.nodes.filter((c) => typeof c.body === "string" && c.body !== "").map((c) => ({ author: c.author?.login ?? "", at: Date.parse(c.createdAt ?? "") || 0, url: c.url ?? "", text: c.body! })),
     });
     return true;
   };
   const codeHost: CodeHost = {
     ...host,
-    // A pull request that reads conflicting is one GitHub refuses to merge the base into here, so its conflict goes straight to a round, as it did before A11-286 (`pool-base-merge.test.ts` has the host that merges, and the one that finds the conflict real).
     updateBranch: async (url, expectedHead) => (described(url)?.mergeable === "CONFLICTING" || described(url)?.mergeStateStatus === "DIRTY" ? { kind: "refused", reason: "this world's host does not merge into a conflicting pull request" } : host.updateBranch!(url, expectedHead)),
     readPullFeedback: async (url, self, ignored = []) => {
       const pull = described(url);
@@ -2632,7 +2726,6 @@ function ghFor(pulls: Record<number, unknown>): World {
     },
     readReviewState: async (url) => (hold(url) ? host.readReviewState(url) : null),
     readPullState: async (url) => (hold(url) ? host.readPullState(url) : null),
-    // The pull requests are in SWEPT_REPO only: every other repository the sweep asks about has none open.
     openPullUrlsOf: async (repository) => {
       host.calls.push(`openPullUrlsOf ${repository}`);
       return repository !== SWEPT_REPO ? [] : Object.keys(pulls).filter((number) => (pulls[Number(number)] as Described).state === "OPEN").map((number) => `https://github.com/${SWEPT_REPO}/pull/${number}`);
@@ -2641,7 +2734,12 @@ function ghFor(pulls: Record<number, unknown>): World {
   return { codeHost, host };
 }
 
-/** The feedback on a described pull request that is not `self`'s and not `ignored`'s: what the plugin reads of GitHub's answer. */
+/**
+ * The feedback on a described pull request that is not `self`'s and not `ignored`'s: what the plugin reads of GitHub's answer.
+ * @param pull the described pull request
+ * @param self the login of the workers' own account, whose comments are not feedback
+ * @param ignored the logins whose comments are not feedback either
+ */
 function feedbackOfDescribed(pull: Described, self: string, ignored: readonly string[]): Partial<PullFeedback> {
   const others = (author: Node["author"]) => author?.login !== undefined && author.login !== self && !ignored.includes(author.login);
   const items = [
@@ -2661,14 +2759,16 @@ function feedbackOfDescribed(pull: Described, self: string, ignored: readonly st
     feedbackAt: newest(items.map(({ at }) => at)), authors: [...new Set(items.sort((x, y) => y.at - x.at).map(({ author }) => author))],
     failing: failing.map(({ name }) => name), failures: red.map(({ name, detailsUrl }) => ({ name, detailsUrl })), failedAt: newest(failing.map(({ at }) => at)),
     conflicting: pull.mergeable === "CONFLICTING" || pull.mergeStateStatus === "DIRTY", mergeable: pull.mergeable === "MERGEABLE",
-    // The required checks that have not concluded, and GitHub's decision on the reviews when the description gives one (A11-179).
     pendingRequired: contexts.filter((check) => check.isRequired === true && (check.conclusion === null || check.conclusion === undefined)).map((check) => String(check.name)),
     ...(pull.reviewDecision === undefined ? {} : { reviewDecision: pull.reviewDecision }),
     ...filesOfDescribed(pull.files),
   };
 }
 
-/** The files a described page lists, and whether it is all of them: a page that is missing or of another shape lists none and is not complete, as the plugin reads one. */
+/**
+ * The files a described page lists, and whether it is all of them: a page that is missing or of another shape lists none and is not complete, as the plugin reads one.
+ * @param page the described page of files
+ */
 function filesOfDescribed(page: Partial<Described["files"]> | null | undefined): Pick<PullFeedback, "files" | "filesComplete"> {
   const valid = page !== null && typeof page === "object" && Array.isArray(page.nodes) && page.nodes.every((file) => typeof file?.path === "string") && typeof page.pageInfo?.hasNextPage === "boolean";
   return valid ? { files: page.nodes!.map(({ path }) => path), filesComplete: !page.pageInfo!.hasNextPage } : { files: [], filesComplete: false };
@@ -2692,18 +2792,27 @@ const readRatherReady = (queue: Queue): Queue => recordPullHeads(queue, "NBF-1",
 /** Let the tick that a feedback round wakes, which `watchFeedback` does not wait for, start the round. */
 const roundStarted = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** A red check is rerun before a worker is asked (A11-300): the first watch reruns it, and the next, which reads it red again, starts the round. */
+/**
+ * A red check is rerun before a worker is asked (A11-300): the first watch reruns it, and the next, which reads it red again, starts the round.
+ * @param pool the pool that is watched
+ */
 async function rerunThenRound(pool: ReturnType<typeof createPool>) {
   await watchRound(pool);
   await watchRound(pool);
 }
 
-/** Watches for feedback once, then waits for the round it starts. */
+/**
+ * Watches for feedback once, then waits for the round it starts, which must end before the test's directory is removed.
+ * @param pool the pool that is watched
+ */
 async function watchRound(pool: ReturnType<typeof createPool>) {
   await pool.watchFeedback();
   await roundStarted();
 }
-/** A round's brief without the line that tells the worker how to say a failure is not its change's (A11-300). */
+/**
+ * A round's brief without the line that tells the worker how to say a failure is not its change's (A11-300).
+ * @param feedback the round's brief, or nothing
+ */
 const briefWithoutAdvice = (feedback: string | undefined): string => (feedback ?? "").split("\n").filter((line) => !line.startsWith("If a check above failed for a reason that is not your change")).join("\n");
 
 /** A re-review of the same partial pull request carries the step too: `step` is what the first review was briefed with. */
@@ -2751,7 +2860,6 @@ test("feedback from before the run's last round ended, from the workers' own acc
 test("a check that is red at the head commit starts a round naming it, and a run the board does not watch is never read", async () => {
   const gh = ghFor({ 1: feedbackPull({ checks: [{ __typename: "CheckRun", name: "typecheck", conclusion: "FAILURE", completedAt: at(400), isRequired: false }] }) });
   const { pool, entry } = await readyRun(gh);
-  // The round the watch starts is waited for: the pass it wakes must end before the test's directory is removed (A11-282 made a pass take more turns of the event loop).
   await watchRound(pool);
   assert.equal(briefWithoutAdvice(entry("NBF-1").feedback), `typecheck failed on the head commit of ${approvedPr.url}; its log could not be read.`, "a check with no job page has no log to quote, and is named as such, and has no job to rerun: the round starts at once");
   const unwatched = ghFor({});
@@ -2787,7 +2895,11 @@ async function queuedWithPlans(max: number, paths: Record<string, string[]>, dow
   return { ...ctx, clock };
 }
 
-/** `planFiles`, whose download refuses the tickets in `down`, as a link that is gone does. */
+/**
+ * `planFiles`, whose download refuses the tickets in `down`, as a link that is gone does.
+ * @param paths the paths each ticket's plan declares, keyed by ticket key
+ * @param down the keys of the tickets whose download is refused
+ */
 function planFilesDown(paths: Record<string, string[]>, down: Set<string>): TicketSource {
   return planFiles(paths, (key) => {
     if (down.has(key)) throw new Error("the attachment link is gone");
@@ -2821,7 +2933,10 @@ async function endedWithPulls(gh: World, tickets: Record<string, unknown>, kind:
   return ctx;
 }
 
-/** NBF-1 finished with ready pull requests, on a machine that opens them ready, so no Approve comes and the board watches them. */
+/**
+ * NBF-1 finished with ready pull requests, on a machine that opens them ready, so no Approve comes and the board watches them.
+ * @param gh the fake GitHub world the pull requests are read from
+ */
 async function readyPrRun(gh: World) {
   const ctx = await endedWithPulls(gh, { drafts: false }, "ready-pr");
   assert.equal(runStatus(ctx.entry("NBF-1")), "awaiting-review");
@@ -2849,7 +2964,6 @@ test("A11-82: a pull request that conflicts with its base resumes its worker onc
 test("A11-82: a conflict on a run awaiting review is a round too, and a draft's read records the files it changes without waking the worker", async () => {
   const gh = ghFor({ 1: feedbackPull({ mergeable: "CONFLICTING", files: ["src/ticket-mode/pool.ts"] }) });
   const ready = await readyPrRun(gh);
-  // A paused queue starts nothing, so the round the watch queues is still queued when it is read.
   ready.store.set({ ...ready.store.get(), paused: true });
   await ready.pool.watchFeedback();
   assert.deepEqual([ready.entry("NBF-1").phase, ready.entry("NBF-1").rounds], ["queued", 1], "a ready-pr run waiting for review is watched");
@@ -2973,7 +3087,6 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
   }) });
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
-  // NBF-1 ends with its draft open, and the watch reads its files before the next start: NBF-2's own plan names none of them.
   status.delete(herdrName("NBF-1"));
   store.set(finish(store.get(), "NBF-1", { kind: "draft-pr", prs: [approvedPr] }, 150));
   await pool.watchFeedback();
@@ -2985,7 +3098,6 @@ test("A11-82: a finished run's open pull request holds the files the watch read 
   assert.equal(entry("NBF-2").phase, "running", "a pull request closed unmerged frees the path too");
 });
 
-// A11-125: a run's pull request files are footprinted the moment its run ends, not at the next watch, so a run sharing one is held from then.
 test("A11-125: a run that has just finished with an open pull request holds that pull request's files before any watch, so a run sharing one waits from the moment it ends", async () => {
   const gh = ghFor({ 1: feedbackPull({ files: ["src/ticket-mode/server.ts", "src/ticket-mode/pool.ts"] }) });
   const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: gh, source: planFiles({
@@ -2993,7 +3105,6 @@ test("A11-125: a run that has just finished with an open pull request holds that
   }) });
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
-  // NBF-1 ends with its draft open, and the start pass after its end runs with no watch in between: NBF-2's own plan names none of its files.
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await pool.tick();
@@ -3004,7 +3115,6 @@ test("A11-125: a run that has just finished with an open pull request holds that
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1 #1: both touch src/ticket-mode/server.ts, src/ticket-mode/pool.ts");
 });
 
-// A11-125: when a finished run's pull request cannot be read at its end, it holds its repository until a watch reads its files.
 test("A11-125: when a run's pull request files cannot be read at its end, the run holds its repository until a watch reads them, and then only what it changes", async () => {
   const pulls: Record<number, unknown> = {};
   const { pool, entry, store, status, settings } = setup(1, ["NBF-1", "NBF-2"], { plan: "-plan-[^/]*\\.md$" }, { gh: ghFor(pulls), source: planFiles({
@@ -3090,7 +3200,6 @@ test("A11-117: two queued tickets in one repository whose plans list .acceptance
   assert.deepEqual([waitNote(entry("NBF-1"), store.get().entries), waitNote(entry("NBF-2"), store.get().entries)], [null, null], "neither waits");
 });
 
-// A11-125: a plan the tracker cannot give holds only its own run, which waits and says why, and the rest start. A run whose plan is unread takes no slot.
 test("A11-125: a plan that cannot be downloaded waits and says why, and the rest start, its run taking no slot", async () => {
   const down = new Set(["NBF-1"]);
   const { pool, entry, store, clock, status } = await queuedWithPlans(2, { "NBF-1": ["nbl-ui-netbox:src/a.ts"], "NBF-2": ["nbl-ui-netbox:src/b.ts"], "NBF-3": ["nbl-ui-netbox:src/c.ts"] }, down);
@@ -3108,7 +3217,6 @@ test("A11-125: a plan that cannot be downloaded waits and says why, and the rest
   assert.equal(entry("NBF-1").phase, "queued", "it still waits for a slot: the other two hold both");
 });
 
-// A11-125: while one plan fails, runs that overlap in the same pass still never start together.
 test("A11-125: overlapping runs still never start in one pass while another ticket's plan fails", async () => {
   const down = new Set(["NBF-1"]);
   const { pool, entry, store, clock, status } = await queuedWithPlans(3, { "NBF-1": ["nbl-ui-netbox:src/z.ts"], "NBF-2": ["nbl-ui-netbox:src/a.ts"], "NBF-3": ["nbl-ui-netbox:src/a.ts"] }, down);
@@ -3138,7 +3246,14 @@ async function publishing() {
   const publish = store.get().publish!;
   return { ...ctx, publish, name: herdrName(`publish-${publish.id}`), pdir: publishDir(settings, publish.id) };
 }
-/** NBF-1 Ready to merge at 100, its review run ended, watched with `gh`. */
+/**
+ * NBF-1 Ready to merge at 100, its review run ended, watched with `gh`.
+ * The round ended `reviewed`; whether GitHub would merge is what a watch reads next (A11-179), so until then the run waits on a read of its pull requests.
+ * @param gh the fake GitHub world the run's pull requests are read from
+ * @param tickets the ticket settings written into the machine's settings file
+ * @param reviewerPort the reviewer the pool uses, if one is given
+ * @param now the clock the pool reads, which reads 100 by default
+ */
 async function readyRun(gh: World, tickets: Record<string, unknown> = {}, reviewerPort?: ReviewerPort, now: () => number = () => 100) {
   await loadReviewerGate();
   const ctx = await approvedRun(tickets, { gh, reviewerPort, now });
@@ -3146,7 +3261,6 @@ async function readyRun(gh: World, tickets: Record<string, unknown> = {}, review
   writeFileSync(join(ctx.dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   await ctx.pool.tick();
   ctx.status.delete(herdrName("NBF-1"));
-  // The round ended `reviewed`; whether GitHub would merge is what a watch reads next (A11-179), so until then the run waits on a read of its pull requests.
   assert.deepEqual([ctx.entry("NBF-1").outcome?.kind, runStatus(ctx.entry("NBF-1")), ctx.entry("NBF-1").finishedAt], ["reviewed", "awaiting-review", now()]);
   return ctx;
 }
@@ -3314,14 +3428,24 @@ async function reviewedRun(port: ReviewerPort, pulls: Record<number, unknown>) {
   return ctx;
 }
 
-/** NBF-1 Ready to merge, and one watch after it has started its reviewer for h1: `pulls` is read from then on. */
+/**
+ * NBF-1 Ready to merge, and one watch after it has started its reviewer for h1: `pulls` is read from then on.
+ * @param port the reviewer port the pool starts its reviewer through
+ * @param pulls the pull requests described by number, read from then on
+ */
 async function startedFor(port: ReviewerPort, pulls: Record<number, unknown>) {
   const ctx = await readyRun(ghFor(pulls), REVIEWING, port);
   await watchRound(ctx.pool);
   return ctx;
 }
 
-/** Ends the feedback round a watch started: its worker is idle and writes a reviewed outcome, which settles the run Ready to merge again. */
+/**
+ * Ends the feedback round a watch started: its worker is idle and writes a reviewed outcome, which settles the run Ready to merge again.
+ * @param given the pool, the status map and the ticket folder of the run
+ * @param given.pool the pool that is ticked
+ * @param given.status the state each agent reports, keyed by its herdr name
+ * @param given.dir the ticket folder the worker writes its outcome into
+ */
 async function finishRound({ pool, status, dir }: { pool: ReturnType<typeof createPool>; status: Map<string, string>; dir: string }) {
   status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
@@ -3349,7 +3473,6 @@ test("a restarted pool starts no second reviewer on a head it already reviewed",
 
 test("a reviewer is recorded before it starts: an instance stopped while it started one starts no second one after the restart", async () => {
   const starts: ReviewerRef[] = [];
-  // The instance stops inside `start`, after the reviewer's workspace is open and before `start` returns.
   const port: ReviewerPort = { async start(ref) { starts.push(ref); throw new Error("SIGTERM"); }, live: async () => false, ...idleTeardown, ...idleVerdict };
   const ctx = await readyRun(ghFor({ 1: feedbackPull() }), REVIEWING, port);
   await assert.rejects(() => ctx.pool.watchFeedback(), /SIGTERM/);
@@ -3474,16 +3597,21 @@ test("a parked run whose worker then writes checked or planned has its workspace
   await pool.tick();
   assert.deepEqual([entry("NBF-1").outcome?.kind, entry("NBF-1").workspace], ["checked", undefined]);
   assert.equal(closes(fakeHerdr, "w1"), 1);
-  // A planning run's `planned` closes its workspace too: "a planning run that writes planned has its plan attached ..." above asserts it.
 });
 
-/** The run of NBF-1 ended on `outcome`, with its ticket held In Progress as the board holds a worked ticket. */
+/**
+ * The run of NBF-1 ended on `outcome`, with its ticket held In Progress as the board holds a worked ticket.
+ * @param outcome the outcome file the run ends with
+ * @param made the tracker the run is read through, with its recorded calls
+ * @param extra further options for the run's setup
+ */
 const doneRun = (outcome: Record<string, unknown>, made: ReturnType<typeof doneTracker>, extra: Record<string, unknown> = {}) =>
   endedOn(outcome, 1, ["NBF-1"], { workingState: "In Progress" }, { source: made.tracker, ...extra });
 
 /**
  * A tracker that holds NBF-1 in `In Progress` and completes it, updates its text and reads it back, recording each call. `control` holds, refuses or
  * answers each call: `hold` keeps `complete` open, `refuse` throws from it, and `note` is the tracker's answer when it cannot complete the ticket.
+ * @param title the ticket's title as the tracker holds it
  */
 function doneTracker(title = "Old title") {
   const { tracker: base, current } = stateTracker();
@@ -3571,7 +3699,11 @@ test("A11-91: a checked outcome leaves its ticket open: the tracker is not asked
   assert.equal(runStatus(entry("NBF-1")), "checked");
 });
 
-/** Give NBF-1 the sub-issues the tracker reports for it while its run is live, as a child opened after the ticket was queued would. */
+/**
+ * Give NBF-1 the sub-issues the tracker reports for it while its run is live, as a child opened after the ticket was queued would.
+ * @param made the setup whose queue holds NBF-1
+ * @param children the keys of the sub-issues
+ */
 const withOpenChildren = (made: ReturnType<typeof setup>, children: string[]) => {
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((e) => (e.ticket.key === "NBF-1" ? { ...e, ticket: { ...e.ticket, children } } : e)) });
@@ -3784,7 +3916,7 @@ test("A11-80: a working outcome is read with its reason and does not end the run
 test("A11-80: a working run idle with no newer outcome for tickets.stallMinutes is marked stalled, once, and is neither ended nor prompted", async () => {
   let clock = 100;
   const { pool, status, entry, settings, fakeHerdr } = setup(1, ["NBF-1"], { stallMinutes: 30 }, { now: () => clock });
-  fakeHerdr.refused.add("read");  // a pane that cannot be read leaves the idle clock to decide alone: with a shell shown on it the run would be waiting (A11-236)
+  fakeHerdr.refused.add("read");
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
@@ -3804,11 +3936,21 @@ test("A11-80: a working run idle with no newer outcome for tickets.stallMinutes 
   assert.equal(entry("NBF-1").working?.stalled, undefined, "its work woke it: the stall is cleared");
 });
 
-/** A pane's bottom lines as Claude Code draws them: its status line counts the background work given (`1 shell, 1 monitor`), or none. */
+/**
+ * A pane's bottom lines as Claude Code draws them: its status line counts the background work given (`1 shell, 1 monitor`), or none.
+ * @param counts the background work the status line counts, such as `1 shell, 1 monitor`, or empty for none
+ */
 const PANE = (counts = "") => `❯\n────\n  5h ╸─────── 5%\n  ⏵⏵ bypass permissions on${counts ? ` · ${counts}` : ""}`;
 const resumes = (h: { calls: string[][] }) => h.calls.filter((args) => args.includes("prompt")).length;
 
-/** NBF-1 wrote `working`, and went idle with its pane showing `screen`: the clock moves on with `advance`. */
+/**
+ * NBF-1 wrote `working`, and went idle with its pane showing `screen`: the clock moves on with `advance`.
+ * The note's time is the file's, so it is put on the test's clock, which the three-hour bound counts from.
+ * @param screen the text of the pane the run is idle at
+ * @param given the options of this run, each one a field below
+ * @param given.refuseRead whether herdr refuses to read the pane
+ * @param given.wait the fields the `working` outcome file carries beside its reason
+ */
 async function idleWithWork(screen: string, { refuseRead = false, wait = {} }: { refuseRead?: boolean; wait?: Record<string, unknown> } = {}) {
   let clock = 100;
   const made = setup(1, ["NBF-1"], { stallMinutes: 30 }, { now: () => clock });
@@ -3816,7 +3958,6 @@ async function idleWithWork(screen: string, { refuseRead = false, wait = {} }: {
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.tick();
   writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "working", reason: "the roll is still running", ...wait }));
-  // The note's time is the file's: put it on the test's clock, which the three-hour bound counts from (A11-236).
   utimesSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), new Date(clock), new Date(clock));
   made.status.set(herdrName("NBF-1"), "idle");
   made.screen.text = screen;
@@ -3934,12 +4075,21 @@ test("A11-80: a parked run whose worker, woken between two looks, writes working
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").outcome, entry("NBF-1").working?.reason], ["running", undefined, "rebuilding with the colour the person chose"]);
 });
 
-/** A review by `login` on `commit`, `ms` after the epoch, as GitHub answers it: the verdict a reviewer posts is one of these. */
+/**
+ * A review by `login` on `commit`, `ms` after the epoch, as GitHub answers it: the verdict a reviewer posts is one of these.
+ * @param login the account that posts the review
+ * @param state the review's state, such as `APPROVED`
+ * @param commit the head commit the review is on
+ */
 const reviewOn = (login: string, state: string, commit: string) => ({ state, submittedAt: at(200), author: { login }, commit: { oid: commit } });
 
 /**
  * A reviewer port that starts its reviewer (open until it is closed), closes it as `closeAnswers` says in turn (`closed` once it has not been busy),
  * and retires a pull request as `retire` answers. `starts`, `closes` and `retired` record what the pool asked, in order.
+ * @param given the answers of this port, each one a field below
+ * @param given.closeAnswers the answer to each close, in turn
+ * @param given.retire the answer to each retire, given the pull request
+ * @param given.listedPulls the pull requests the session lists as its reviewers'
  */
 function reviewerWith({ closeAnswers = ["closed"], retire = () => ({ retired: true as const, report: null }), listedPulls = () => [] as string[] }: {
   closeAnswers?: ("busy" | "closed")[]; retire?: (pr: string) => { retired: true; report: string | null } | { refusal: string }; listedPulls?: () => string[];
@@ -4011,7 +4161,11 @@ test("a not-convinced verdict closes its reviewer in the watch that starts the r
   assert.equal(closes.length, 2, "no further close once it is closed");
 });
 
-/** A pool with no run at all, its reviewer on, and `pulls` open on nbl-ui-netbox: what reviews them is the sweep (A11-119). */
+/**
+ * A pool with no run at all, its reviewer on, and `pulls` open on nbl-ui-netbox: what reviews them is the sweep (A11-119).
+ * @param port the reviewer port the sweep starts its reviewers through
+ * @param pulls the pull requests described by number, open on nbl-ui-netbox
+ */
 async function sweptPool(port: ReviewerPort, pulls: Record<number, unknown>) {
   await loadReviewerGate();
   const made = setup(1, [], REVIEWING, { gh: ghFor(pulls), reviewerPort: port });
@@ -4044,6 +4198,8 @@ test("A11-119: a new head after requested changes gets a reviewer, though its ru
 /**
  * A code host whose review state is read by the GitHub plugin itself, off a scripted `gh pr view` of one pull request, so the judgement of "checks settled green" is the plugin's and the gate's, and not the world's.
  * Everything else is the world's.
+ * @param world the fake GitHub world whose other reads are kept
+ * @param pull the pull request as `gh pr view` reports it, scripted for the plugin to read
  */
 function withPluginReviewState(world: World, pull: Record<string, unknown>): World {
   const policy = corePolicy(() => ({ fields: "headRefOid,reviews,author,statusCheckRollup", trustOf: () => "inside", settledOf: settledGreenOf, unrequiredRedOf }));
@@ -4061,7 +4217,6 @@ test("A11-340: a head pushed after changes were requested gets its reviewer once
   await loadReviewerGate();
   const run = (name: string, conclusion: string, runId: number, finished: number) =>
     ({ name, status: "COMPLETED", conclusion, startedAt: at(finished - 50), completedAt: at(finished), detailsUrl: `https://github.com/${SWEPT_REPO}/actions/runs/${runId}/job/1` });
-  // A duplicate of each passing run at the same head, cancelled: by run id it is the newer, and it finished after the passing one.
   const rollup = ["gate", "python", "middleware"].flatMap((name) => [run(name, "SUCCESS", 200, 100), run(name, "CANCELLED", 201, 120)]);
   const blocked = { headRefOid: "h2", author: { login: "worker" }, statusCheckRollup: rollup, reviews: [{ author: { login: REVIEWER_LOGIN }, state: "CHANGES_REQUESTED", commit: { oid: "h1" }, submittedAt: at(200) }] };
   const pulls = { 1: feedbackPull({ head: "h2", reviews: [reviewOn(REVIEWER_LOGIN, "CHANGES_REQUESTED", "h1")], reviewDecision: "changes-requested" }) };
@@ -4091,17 +4246,14 @@ test("A11-119: a start ticket:review recorded is kept by the pool's next write, 
   await ctx.pool.reviewNewHeads();
   const path = reviewerMemoryPath(ctx.settings.stateDir);
   const handStarted = `${SWEPT_OTHER_PR}@h9`;
-  // ticket:review starts pull request 2 between the pool's sweeps, and records it in the file the pool shares.
   const recorded = readReviewerMemory(path).memory;
   recorded.started.add(handStarted);
   writeReviewerMemory(path, recorded);
-  // Pull request 1 merges: the pool forgets it, and writes its copy, which had not read `handStarted` yet.
   pulls[1] = feedbackPull({ state: "MERGED" });
   await ctx.pool.releaseReviewers();
   const onDisk = readReviewerMemory(path).memory.started;
   assert.ok(onDisk.has(handStarted), "the start ticket:review recorded survives the pool's write");
   assert.equal(onDisk.has(`${sweptPr}@h1`), false, "the forgotten start is not brought back");
-  // Pull request 2 opens with the head ticket:review started it for: the next sweep reads that start, and starts nothing.
   pulls[2] = feedbackPull({ head: "h9" });
   await ctx.pool.reviewNewHeads();
   assert.deepEqual(starts.map((ref) => ref.pr), [sweptPr], "pull request 2 at h9 is not started again");
@@ -4145,17 +4297,26 @@ test("A11-172: a start the claim refused is shown on each pull request's line an
   assert.equal(ctx.pool.claimWarning(), `Reviews start without a claim on GitHub: ${forbidden} (2 pull requests); no other instance is seen. Run atomaut doctor.`);
 });
 
-// ---- A11-156: a reply to a block gets one re-review of the same head, and the reviewer is told the ticket's Done-when ----
-
 /** The Done-when a ticket writes in two parts: the reviewer is quoted both. */
 const TWO_PART_TICKET = [
   "Fix the migration.", "", "## Acceptance", "", "- it migrates", "", "## Done-when", "", "### Before merge", "", "- the migration test passes", "",
   "### After merge (who runs it)", "", "- the live host runs it. The chairman, after 0.9.0 is installed, with `atomaut migrate` and a `migrated` line.", "", "## Notes", "", "- not part of it",
 ].join("\n");
 
-/** A review of `commit` by `login`, `minute` minutes into the hour: the reviewer's block and approval, and the order between them. */
+/**
+ * A review of `commit` by `login`, `minute` minutes into the hour: the reviewer's block and approval, and the order between them.
+ * @param login the account that posts the review
+ * @param state the review's state, such as `CHANGES_REQUESTED` or `APPROVED`
+ * @param commit the head commit the review is on
+ * @param minute the minute into the hour the review is posted at
+ */
 const reviewAt = (login: string, state: string, commit: string, minute: number) => ({ state, submittedAt: at(minute * 60_000), author: { login }, commit: { oid: commit } });
-/** A conversation comment by `login`, `minute` minutes into the hour: a reply when it follows the block. */
+/**
+ * A conversation comment by `login`, `minute` minutes into the hour: a reply when it follows the block.
+ * @param login the account that posts the comment
+ * @param minute the minute into the hour the comment is posted at
+ * @param body the text of the comment
+ */
 const replyAt = (login: string, minute: number, body = "This is not a defect in this diff: the live migration is run after the release.") =>
   ({ author: { login }, createdAt: at(minute * 60_000), body, url: `${sweptPr}#issuecomment-${minute}` });
 const BLOCK = (minute = 10) => reviewAt(REVIEWER_LOGIN, "CHANGES_REQUESTED", "h1", minute);
@@ -4198,7 +4359,12 @@ function rereviewer() {
 /** The clock of the swept pools, in milliseconds: after the replies the tests post, and moved on by a test that posts later ones (a start's look is stamped with it, A11-235). */
 const sweptClock = { ms: 25 * 60_000 };
 
-/** A swept pool whose queue holds NBF-1 with `description` and `sweptPr` as its pull request: the finished run the reviewer's Done-when is read from. */
+/**
+ * A swept pool whose queue holds NBF-1 with `description` and `sweptPr` as its pull request: the finished run the reviewer's Done-when is read from.
+ * @param port the reviewer port the sweep starts its reviewers through
+ * @param pulls the pull requests described by number
+ * @param description the ticket's description, which holds the Done-when
+ */
 async function sweptWithTicket(port: ReviewerPort, pulls: Record<number, unknown>, description = TWO_PART_TICKET) {
   await loadReviewerGate();
   sweptClock.ms = 25 * 60_000;
@@ -4229,7 +4395,6 @@ test("A11-156: a reply to the reviewer's block with no new commit starts one re-
   await ctx.pool.reviewNewHeads();
   assert.deepEqual([starts.length, closes.length], [1, 0], "the block at its head does not close the re-reviewer, and a second sweep starts nothing");
   assert.equal(ctx.pool.pullReviews()[sweptPr], "re-review asked by reply at h1");
-  // The re-reviewer approves, naming the block, and ends its turn.
   pulls[1] = feedbackPull({ reviews: [BLOCK(), reviewAt(REVIEWER_LOGIN, "APPROVED", "h1", 30)], comments: [replyAt("worker-bot", 20)] });
   end();
   await ctx.pool.reviewNewHeads();
@@ -4246,7 +4411,6 @@ test("A11-156, A11-235: a head is re-reviewed by reply once, and again only by a
   const ctx = await sweptWithTicket(port, pulls);
   await ctx.pool.reviewNewHeads();
   assert.equal(starts.length, 1);
-  // The re-reviewer ends having posted nothing (its not-convinced was refused by the door), and is closed.
   control.file = doorRefusedCopy();
   end();
   await ctx.pool.reviewNewHeads();
@@ -4267,7 +4431,6 @@ test("A11-156: an unconvinced re-review is not read as a lost verdict: no repost
   const { port, starts, reposts, prompts, end, control } = rereviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ reviews: [BLOCK()], comments: [replyAt("worker-bot", 20)] }) };
   const ctx = await sweptWithTicket(port, pulls);
-  // The first reviewer started this head in an earlier sweep, so the pool holds it as started.
   writeReviewerMemory(reviewerMemoryPath(ctx.settings.stateDir), { heads: new Map(), started: new Set([`${sweptPr}@h1`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
   const logged = await captureStderr(async () => {
     await ctx.pool.reviewNewHeads();
@@ -4500,9 +4663,6 @@ test("a reviewer is not started for a pull request that has merged, even one the
   assert.deepEqual(starts, [], "no reviewer is started for a merged pull request");
 });
 
-// A11-83: a reviewer that ended without its verdict on its head. The pool posts the verdict file again, prompts a reviewer that wrote none, and says on
-// the run what is still not posted, with the attempts bounded and remembered.
-
 /**
  * A reviewer port whose reviewer has ended without a review on its head: `settled` answers `settled`, its verdict file is `file`, and each repost
  * answers the next of `reposts`. `posts` and `prompts` record what the pool asked, in order.
@@ -4640,9 +4800,13 @@ test("a fresh reviewer the start refuses is tried again on the next look, and th
   assert.equal(made.starts.length, 3, "the next look asks again");
 });
 
-// A11-485: a head the pool gave up on is retried, never parked for a person. Fifteen minutes after the give-up a fresh reviewer is started for the head, with its own prompt and reposts, and a restart keeps the retry.
-
-/** A run whose reviewer for h1 ended with no verdict file, was prompted, and whose fresh reviewer also ended with none: the give-up, at `clock.at`. */
+/**
+ * A run whose reviewer for h1 ended with no verdict file, was prompted, and whose fresh reviewer also ended with none: the give-up, at `clock.at`.
+ * @param port the reviewer port the run's reviewers start through
+ * @param starts the reviewers the port has been asked to start, in order
+ * @param clock the clock the run reads, moved on by the test
+ * @param clock.at the time of the clock, in milliseconds
+ */
 async function gaveUp(port: ReviewerPort, starts: readonly ReviewerRef[], clock: { at: number }) {
   const ctx = await readyRun(ghFor({ 1: feedbackPull() }), REVIEWING, port, () => clock.at);
   for (let watch = 0; watch < 4; watch += 1) await watched(ctx);
@@ -4650,7 +4814,12 @@ async function gaveUp(port: ReviewerPort, starts: readonly ReviewerRef[], clock:
   return ctx;
 }
 
-/** One watch of the run's pull requests and the round it queues. */
+/**
+ * One watch of the run's pull requests and the round it queues.
+ * @param ctx the run's setup, whose pool is watched
+ * @param ctx.pool the pool that is watched
+ * @param ctx.pool.watchFeedback the watch of the pull requests the pool runs
+ */
 async function watched(ctx: { pool: { watchFeedback(): Promise<unknown> } }): Promise<void> {
   await ctx.pool.watchFeedback();
   await roundStarted();
@@ -4746,15 +4915,20 @@ test("A11-485: at its retry time a head whose pull request cannot be read, or wh
   assert.equal(made.starts.length, 3, "once it has ended, the retry is made");
 });
 
-// A11-488: a give-up recorded by a board from before A11-485 has no retry time, on the run or in reviewers.json. The first sweep of the new version schedules one, so the run's line says when, and the
-// unrouted-human-wait signal stops listing it; fifteen minutes later a fresh reviewer is started. Both shapes that version left on disk: a head whose fresh reviewer also ended with no verdict file (A11-459's
-// `fresh`, with one attempt), and a verdict the door refused for good (its attempts used up), as A11-455's "GH_REPO is unset" was.
+/**
+ * Each shape is a give-up that a board from before retries existed left on disk, with no retry time: a head whose fresh reviewer also ended with no verdict file,
+ * and a verdict the door refused for good with its attempts used up.
+ */
 const BEFORE_A11_485: readonly (readonly [string, Repost])[] = [
   ["the reviewer ended without writing a verdict file", { attempts: 1, reason: "the reviewer ended without writing a verdict file", fresh: true }],
   ["the door refused for good", { attempts: MAX_REPOST_ATTEMPTS, reason: "pr-review-verdict: GH_REPO is unset and the project declaration cannot be read, so the repository is unknown" }],
 ];
 
-/** The run and reviewers.json as a board from before A11-485 left a give-up on NBF-1's h1: `old` in the memory, and a line with no retry time on the run. */
+/**
+ * The run and reviewers.json as a board from before A11-485 left a give-up on NBF-1's h1: `old` in the memory, and a line with no retry time on the run.
+ * @param ctx the run's setup, whose store and state folder are written
+ * @param old the give-up as the older board recorded it
+ */
 function recordedBeforeA11_485(ctx: Awaited<ReturnType<typeof readyRun>>, old: Repost): void {
   const path = reviewerMemoryPath(ctx.settings.stateDir);
   const { memory } = readReviewerMemory(path);
@@ -4835,16 +5009,19 @@ test("a review the reviewer posted at its head and a person dismissed is posted,
   assert.equal(ctx.entry("NBF-1").verdictNotPosted, undefined);
 });
 
-/*
- * New-ticket runs (A11-94, A11-135): a person's request starts one run of the writer, which files its own ticket and attaches its plan. The board
- * shows the tickets the run's outcome names, each checked against what the hook recorded as the run created it.
- */
-
 const WRITER = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } };
 const WRITER_REQUEST: { id: string; request: string; mode: "quick" | "grill"; placement: "auto" | "manual"; form: WriterForm; team?: string; model?: string; effort?: string; ticket?: string; startedFrom?: string;
   queueAfter?: QueueAfter } = { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" } };
 
-/** A pool with `request` queued as a new-ticket run, and the queue unpaused: its run's folder and herdr name are the test's to read. */
+/**
+ * A pool with `request` queued as a new-ticket run, and the queue unpaused: its run's folder and herdr name are the test's to read.
+ * The board's callback is called once the tracker is read, and asks whether the run is still wanted just before it adds the tickets.
+ * @param request the fields of the request, over the defaults
+ * @param tickets the ticket settings written into the machine's settings file
+ * @param tracker the tracker the run's tickets are read through
+ * @param now the clock the pool reads, or the default when omitted
+ * @param queueWritten the board's callback that queues the run's tickets
+ */
 function writing(request: Partial<typeof WRITER_REQUEST> = {}, tickets: Record<string, unknown> = WRITER, tracker: TicketSource = source, now?: () => number, queueWritten?: PoolDeps["queueWritten"]) {
   const ctx = setup(2, [], tickets, { source: tracker, now, queueWritten });
   ctx.store.set(queueWriter(ctx.store.get(), { ...WRITER_REQUEST, ...request }, 0));
@@ -4852,7 +5029,10 @@ function writing(request: Partial<typeof WRITER_REQUEST> = {}, tickets: Record<s
   return { ...ctx, name, dir: writerDir(ctx.settings, request.id ?? WRITER_REQUEST.id), run: () => writerOf(ctx.store.get(), request.id ?? WRITER_REQUEST.id)! };
 }
 
-/** A new-ticket run started and seen working: its agent is under way, and the test drives what it does next. */
+/**
+ * A new-ticket run started and seen working: its agent is under way, and the test drives what it does next.
+ * @param request the fields of the request, over the defaults
+ */
 async function workingRun(request: Partial<typeof WRITER_REQUEST> = {}) {
   const fixture = writing(request);
   await fixture.pool.tick();
@@ -4860,15 +5040,28 @@ async function workingRun(request: Partial<typeof WRITER_REQUEST> = {}) {
   return fixture;
 }
 
-/** The record the hook keeps for the keys a run's agent files: one key per line, as the PostToolUse hook appends each (A11-135). */
+/**
+ * The record the hook keeps for the keys a run's agent files: one key per line, as the PostToolUse hook appends each (A11-135).
+ * @param keys the ticket keys the agent filed, in order
+ */
 const recordOf = (keys: readonly string[]): string => keys.map((key) => `${JSON.stringify({ identifier: key })}\n`).join("");
 
-/** The record the hook keeps as the run's agent files each ticket, written into the run's folder. */
+/**
+ * The record the hook keeps as the run's agent files each ticket, written into the run's folder.
+ * @param dir the run's folder
+ * @param keys the ticket keys the agent filed, in order
+ */
 function recordFiled(dir: string, keys: readonly string[]): void {
   writeFileSync(join(dir, CREATED_FILE), recordOf(keys));
 }
 
-/** A run started, whose agent files `record` and writes `outcome` and then goes `end`: the run's outcome is read once it is idle (A11-135). */
+/**
+ * A run started, whose agent files `record` and writes `outcome` and then goes `end`: the run's outcome is read once it is idle (A11-135).
+ * @param fixture the run's setup
+ * @param record the record the agent files its tickets in
+ * @param outcome the outcome the agent writes last
+ * @param end the state the agent goes to once it has written it
+ */
 async function filesThenEnds(fixture: ReturnType<typeof writing>, record: string, outcome: Record<string, unknown>, end: string): Promise<void> {
   await fixture.pool.tick();
   writeFileSync(join(fixture.dir, CREATED_FILE), record);
@@ -4878,7 +5071,11 @@ async function filesThenEnds(fixture: ReturnType<typeof writing>, record: string
   await writerSettled();
 }
 
-/** The outcome a writer run's agent writes last: `created` with the keys it filed, or `needs-human` with its reason. */
+/**
+ * The outcome a writer run's agent writes last: `created` with the keys it filed, or `needs-human` with its reason.
+ * @param dir the run's folder
+ * @param outcome the outcome to write
+ */
 function leaveOutcome(dir: string, outcome: Record<string, unknown>): void {
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
 }
@@ -4888,7 +5085,10 @@ async function writerSettled(): Promise<void> {
   for (let i = 0; i < 20; i += 1) await new Promise((resolve) => setImmediate(resolve));
 }
 
-/** A ticket as the tracker holds it, for the tracker's reads. */
+/**
+ * A ticket as the tracker holds it, for the tracker's reads.
+ * @param key the ticket's key
+ */
 const ticketOf = (key: string): Ticket => ({ key, title: `Title ${key}`, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog",
   statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 
@@ -4980,10 +5180,6 @@ test("a run whose record cannot be read shows no ticket and fails, and a run who
   assert.match(none.run().failure ?? "", /its created outcome names no ticket/);
 });
 
-/*
- * Queue after writing (A11-420): a run whose request asked for it queues its tickets as it ends cleanly, through the board's callback, all or nothing, and records how it went.
- */
-
 const QUEUE_AFTER: QueueAfter = { model: "sonnet", effort: "high", plan: true };
 
 /** The board's `queueWritten`, as the pool calls it: each call kept, answering `answer` (or throwing it, when it is an Error). */
@@ -5047,7 +5243,6 @@ test("A11-420: a run stopped while its tickets are being read for the queue queu
   let release = () => undefined as void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const wanted: boolean[] = [];
-  // The board's callback as the server's is: the tracker is read (held here by `gate`), then the run is asked whether it is still wanted, just before the add.
   const queueWritten = async (_keys: readonly string[], _after: QueueAfter, stillWanted: () => boolean): Promise<QueuedWritten> => {
     await gate;
     wanted.push(stillWanted());
@@ -5100,7 +5295,6 @@ test("a Grill turn that ends in a question and no outcome file is Waiting: its p
   const { pool, name, dir, run, store, fakeHerdr } = fixture;
   await pool.tick();
   await agentIs(fixture, name, "working");
-  // The stop hook records the question the agent ended its turn with, beside the outcome file the agent did not write (A11-129).
   writeFileSync(join(dir, "waiting.json"), JSON.stringify({ question: "Q1: editable or read-only?", at: 100 }));
   await agentIs(fixture, name, "done");
   await writerSettled();
@@ -5181,7 +5375,11 @@ test("a Grill run that is Waiting fails only when its agent exits, or when nobod
   assert.deepEqual([answered.run().phase, answered.run().startedAt], ["running", 100], "a run its answer resumes has its working clock from the answer, not from its start");
 });
 
-/** Move a writer run's start to `startedAt`, as a test of the limit that counts from it. */
+/**
+ * Move a writer run's start to `startedAt`, as a test of the limit that counts from it.
+ * @param fixture the writer run's setup
+ * @param startedAt the time the run is moved to start at, in milliseconds
+ */
 function setStartedAt(fixture: ReturnType<typeof writing>, startedAt: number): void {
   fixture.store.set({ ...fixture.store.get(), writers: fixture.store.get().writers!.map((r) => (r.id === fixture.run().id ? { ...r, startedAt } : r)) });
 }
@@ -5426,7 +5624,14 @@ test("A11-106: the sweep asks the code host about the open pull requests of a ru
   assert.equal(ctx.entry("NBF-1").retargets, undefined, "once the host says nothing, the note is cleared");
 });
 
-/** Gives the run `key` a blocker whose pull request is on `branch`, as a run stacked on that blocker keeps (`queue.ts`'s `ended` keeps its blockers). */
+/**
+ * Gives the run `key` a blocker whose pull request is on `branch`, as a run stacked on that blocker keeps (`queue.ts`'s `ended` keeps its blockers).
+ * @param store the queue the run is in
+ * @param store.get the queue as it is now
+ * @param store.set the queue written back
+ * @param key the ticket key of the run
+ * @param branch the branch the blocker's pull request is on
+ */
 function withBlockerOn(store: { get: () => Queue; set: (next: Queue) => void }, key: string, branch: string) {
   const queue = store.get();
   const blocker = { key: "NBF-0", state: "started", status: "In Review", branch, pulls: {} };
@@ -5446,7 +5651,7 @@ test("A11-106: a run that has not finished is not swept, so its pull requests ar
   assert.equal(ctx.store.get(), before, "and the queue is not written: the same object comes back");
 });
 
-// `tickets.preflight` (a host's own condition for starting work): while a command fails, no ticket run starts, and the board is told why.
+/** A host's own condition for starting work (`tickets.preflight`): while a command fails, no ticket run starts, and the board is told why. */
 const FAILING_LOGIN = { name: "fontawesome login", run: "check-login", timeoutSeconds: 30 };
 const answering = (answers: { status: number | null; output: string }[]) => {
   const asked: string[] = [];
@@ -5555,7 +5760,10 @@ test("a refusal that is not the busy one ends the waiting at once, after some bu
 /** A ticket that still holds an open decision in its Acceptance: the line the start guard names (A11-134). */
 const OPEN_DECISION = "## Acceptance\n\n### 4. Decide whether to isolate the failing ticket or keep the stall\n";
 
-/** NBF-1's work run starts although its ticket holds an open decision: the planner settled it, and a worker decides the rest (A11-257, which replaced A11-134's hold). */
+/**
+ * NBF-1's work run starts although its ticket holds an open decision: the planner settled it, and a worker decides the rest (A11-257, which replaced A11-134's hold).
+ * @param made the setup NBF-1 was queued in, after its one tick
+ */
 function assertStartedDespiteDecision(made: ReturnType<typeof setup>): void {
   assert.notEqual(made.entry("NBF-1").outcome?.kind, "needs-human", "it is not handed to a person");
   assert.equal(made.fakeHerdr.calls.some((args) => args.includes("start")), true, "a worker is started");
@@ -5599,7 +5807,13 @@ function planTracker(refusal: string | null = null) {
   return { tracker, attached };
 }
 
-/** The run's worker writes `outcome` in `dir`, goes idle under `name`, and the pool's next tick reads it. */
+/**
+ * The run's worker writes `outcome` in `dir`, goes idle under `name`, and the pool's next tick reads it.
+ * @param run the pool and the status map the worker is read from
+ * @param dir the run's folder
+ * @param name the herdr name of the worker
+ * @param outcome the outcome the worker writes
+ */
 async function endWith(run: Pick<ReturnType<typeof setup>, "pool" | "status">, dir: string, name: string, outcome: Record<string, unknown>) {
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
   await agentIs(run, name, "idle");
@@ -5621,7 +5835,12 @@ test("A11-257: the plan of a screen ticket with no grilled behaviour is refused 
   assert.deepEqual(settled.attached.map(({ key }) => key), ["NBF-1"]);
 });
 
-/** A Grill run's agent works, leaves its answers and its outcome, and goes idle: the run's outcome is read (A11-134). */
+/**
+ * A Grill run's agent works, leaves its answers and its outcome, and goes idle: the run's outcome is read (A11-134).
+ * @param fixture the Grill run's setup
+ * @param outcome the outcome the agent writes last
+ * @param answers the answers the agent leaves, or none
+ */
 async function grillEnds(fixture: ReturnType<typeof grilling>, outcome: Record<string, unknown>, answers?: string): Promise<void> {
   await fixture.pool.tick();
   await agentIs(fixture, fixture.name, "working");
@@ -5639,7 +5858,10 @@ function grilling(current: string, startedFrom: string = current) {
   return { ...fixture, written };
 }
 
-/** A tracker that holds the given tickets, read back by key. A ticket it does not hold is not in the tracker. */
+/**
+ * A tracker that holds the given tickets, read back by key. A ticket it does not hold is not in the tracker.
+ * @param tickets the tickets the tracker holds, by key, over the defaults of `ticketOf`
+ */
 function trackerOf(tickets: Record<string, Partial<Ticket>> = {}): TicketSource {
   return { ...source, read: async (key) => (tickets[key] === undefined ? null : { ...ticketOf(key), ...tickets[key] }) as Ticket };
 }
@@ -5684,7 +5906,11 @@ test("A11-257: a decision the tracker gains after a ticket is queued holds its w
   assertStartedDespiteDecision(made);
 });
 
-/** A pool whose one run, NBF-1, ended with a draft pull request, as `approvedRun` has it, before anyone approves it. */
+/**
+ * A pool whose one run, NBF-1, ended with a draft pull request, as `approvedRun` has it, before anyone approves it.
+ * @param options the options of the pool
+ * @param options.transcript whether the run's transcript is written, true by default
+ */
 async function draftOfNbf1(options: { transcript?: boolean } = {}) {
   const ctx = setup(1, ["NBF-1"]);
   const { pool, status, settings, root } = ctx;
@@ -5914,7 +6140,6 @@ test("A11-153: the end of a run reads its pull requests' heads only for a draft 
   assert.equal(entry("NBF-1").outcomeHeads, undefined, "and a reviewed run records no heads");
 });
 
-// A11-154: a red check at a pull request's current head starts a fix round by itself, once for each head, with the failing checks and their log lines.
 const FIRST_HEAD = `1a2b3c4d${"0".repeat(32)}`;
 const SECOND_HEAD = `5e6f7a8b${"0".repeat(32)}`;
 const jobPage = (id: number) => `https://github.com/x/nbl-ui-netbox/actions/runs/${id * 10}/job/${id}`;
@@ -5933,7 +6158,12 @@ async function redRun(checks: unknown[], logs: Record<number, string>, make: (gh
   return { pulls, ci, ctx: await make(ci) };
 }
 
-/** A world whose code host holds the log of an Actions job from `logs` (by job id; any other job's log cannot be read), and records each read of a log (`logReads`, by job id) and each rerun it was asked for (`reruns`, the pages of the checks), which `rerunRefusal` makes the code host refuse. */
+/**
+ * A world whose code host holds the log of an Actions job from `logs` (by job id; any other job's log cannot be read), and records each read of a log (`logReads`, by job id) and each rerun it was asked for (`reruns`, the pages of the checks), which `rerunRefusal` makes the code host refuse.
+ * @param base the world the code host is part of
+ * @param logs the log of each Actions job, by job id
+ * @param rerunRefusal the refusal the code host gives each rerun, or none
+ */
 function withCi(base: World, logs: Record<number, string>, rerunRefusal: string | null = null): World & { reruns: string[][]; logReads: number[] } {
   for (const [id, text] of Object.entries(logs)) base.host.checksAndClaims.logs.set(jobPage(Number(id)), text);
   base.host.refuseReruns(rerunRefusal);
@@ -6241,7 +6471,6 @@ test("A11-179: a check red on the default branch starts no fix round, is not rer
   assert.match(ctx.entry("NBF-1").feedback ?? "", /^refusalOwners failed on the head commit of /);
 });
 
-// A11-215: the pull requests held as red on main are brought up to date with main when main reports the check green again.
 const PR_2 = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/2" };
 const MAIN = "x/nbl-ui-netbox";
 const HELD_NOTE = "ui is red on main / not this run's";
@@ -6256,7 +6485,10 @@ async function needsHumanRunHeldOnMain() {
   return { pulls, ci, ctx };
 }
 
-/** NBF-1 ended needs-human after a round, with its pull request open and its workspace closed: the run of the incident (A11-145). */
+/**
+ * NBF-1 ended needs-human after a round, with its pull request open and its workspace closed.
+ * @param gh the fake GitHub world the run reads its pull requests from
+ */
 async function needsHumanRun(gh: World) {
   const ctx = await parkedOnQuestion(gh);
   await ctx.pool.close("NBF-1");
@@ -6268,6 +6500,8 @@ async function needsHumanRun(gh: World) {
 /**
  * NBF-1, a review run that asked a person a question and parked: its worker wrote `needs-human` with its workspace still open, as a review run
  * whose checks did not start does. The worker's session is the one the review run resumed (`session-t-nbf-1`).
+ * @param gh the fake GitHub world the run reads its pull requests from
+ * @param tracker the tracker the run reads its tickets from, or the default one
  */
 async function parkedOnQuestion(gh: World, tracker?: TicketSource) {
   const ctx = await approvedRun({}, { gh, tracker });
@@ -6400,7 +6634,11 @@ test("A11-154: Respond to review on a draft acts as Approve", async () => {
   assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").review, ctx.entry("NBF-1").asked, ctx.entry("NBF-1").feedback], ["queued", [approvedPr], undefined, undefined], "the approved round, not an asked one");
 });
 
-/** A workspace of the talk session NBF-1 left behind, as herdr lists it: under the run's name and holding its Claude session, doing `status`. */
+/**
+ * A workspace of the talk session NBF-1 left behind, as herdr lists it: under the run's name and holding its Claude session, doing `status`.
+ * @param status the status herdr lists the workspace with
+ * @param fields the fields the session holds, over the defaults
+ */
 const talkLeftover = (status: string, fields: Partial<{ workspace_id: string; label: string; name: string | null; session: string | null }> = {}) =>
   ({ workspace_id: "w9", label: "t-nbf-1", name: "t-nbf-1", session: "session-t-nbf-1", status, ...fields });
 
@@ -6518,7 +6756,6 @@ test("A11-154 Done-when: a stacked pull request whose checks fail after its base
   const stacked = { base: "nbf-0-fit", blocker: "OPEN", edits: [] as string[][] };
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, base: stacked.base }) };
   const answers = ghFor(pulls);
-  // The code host's sweep: once the blocker's pull request merged, a pull request stacked on its branch is moved to the default branch, as the plugin's own is (its tests, not this one's).
   const sweeping: CodeHost = { ...answers.codeHost, sweepRetargets: async ({ urls, stacked: bases }) => {
     if (stacked.blocker === "MERGED" && bases.has(stacked.base)) {
       stacked.edits.push([...urls]);
@@ -6536,24 +6773,20 @@ test("A11-154 Done-when: a stacked pull request whose checks fail after its base
   withBlockerOn(ctx.store, "NBF-1", "nbf-0-fit");
   const dir = ticketDir(ctx.settings, "NBF-1");
 
-  // 1. Stacked on its blocker's branch, its checks are green: the reviewer reviews its head.
   await watchRound(ctx.pool);
   assert.deepEqual([ctx.entry("NBF-1").phase, starts.map((ref) => ref.head)], ["finished", [FIRST_HEAD]]);
 
-  // 2. The blocker's pull request merges, the sweep moves this pull request to main, and its checks fail there.
   stacked.blocker = "MERGED";
   await ctx.pool.retargetStacked();
   assert.deepEqual(stacked.edits, [[approvedPr.url]], "the sweep moves the one pull request of the run");
   pulls[1] = feedbackPull({ head: FIRST_HEAD, base: "main", checks: [redCheck("test", 11)] });
 
-  // 3. Nobody presses anything and nothing is retried by hand: the next watch reruns the failing check, and the one after it, red again, starts a fix round with the failing check and its log lines.
   await rerunThenRound(ctx.pool);
   assert.deepEqual([ctx.entry("NBF-1").phase, ctx.entry("NBF-1").rounds], ["running", 1]);
   assert.equal(briefWithoutAdvice(ctx.entry("NBF-1").feedback), [`test failed on the head commit of ${approvedPr.url}:`, "  not ok 3 - git spawn classification", "  AssertionError: expected 1 to equal 2"].join("\n"));
   assert.match(readFileSync(join(dir, "brief.md"), "utf8"), /^>   AssertionError: expected 1 to equal 2$/m);
   assert.equal(ctx.fakeHerdr.calls.filter((args) => args.includes("start")).length, 2, "the first run and the round");
 
-  // 4. The round's worker pushes a fix and ends; the new head's checks settle green; the sweep gives it a reviewer.
   pulls[1] = feedbackPull({ head: SECOND_HEAD, base: "main" });
   await finishRound({ ...ctx, dir });
   assert.equal(ctx.entry("NBF-1").outcome?.kind, "reviewed", "the round ended reviewed");
@@ -6568,8 +6801,6 @@ test("a worker's brief has it capture a changed page on a machine with tickets.c
   const capturing = await startedRun({ capture: true });
   assert.match(readFileSync(join(capturing.dir, "brief.md"), "utf8"), /run `atomaut ticket:capture <route> --size 1280x800/);
 });
-
-// ---- A11-161: the reviewer and the publisher are plugins, and "none" is the absence of an enabled one. What the board does when the reviewer is switched off, and when the publisher is.
 
 const PLUGIN_REVIEWER_OFF = { providers: { reviewer: { provider: "atomic", enabled: false } }, drafts: false };
 
@@ -6687,7 +6918,12 @@ test("A11-161: a run Ready to merge waits through the publisher being off, and e
 const STEP_1_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/811";
 const STEP_2_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/812";
 
-/** Step 1's pull request merges and the board queues step 2, whose run starts and ends on `outcome` with its own pull request merged: the pool as it is once step 2 is settled. */
+/**
+ * Step 1's pull request merges and the board queues step 2, whose run starts and ends on `outcome` with its own pull request merged: the pool as it is once step 2 is settled.
+ * @param made the pool and its settings, from `finishedOn`
+ * @param tracker the tracker the test links the pull requests in
+ * @param outcome the fields of step 2's outcome, over its pull request
+ */
 async function throughStepTwo(made: Awaited<ReturnType<typeof finishedOn>>, tracker: ReturnType<typeof stepsTracker>["tracker"], outcome: Record<string, unknown>) {
   const { pool, status, settings } = made;
   tracker.linkPull("NBF-1", STEP_1_PR, "merged");
@@ -6717,7 +6953,11 @@ function mergedWith(outcome: Record<string, unknown>, host = createFakeCodeHost(
   return host;
 }
 
-/** NBF-1 runs to the end on `outcome`, and its worker writes it; its pull requests are held by `codeHost`, merged, with the bodies that match it. */
+/**
+ * NBF-1 runs to the end on `outcome`, and its worker writes it; its pull requests are held by `codeHost`, merged, with the bodies that match it.
+ * @param outcome the outcome the worker writes
+ * @param tracker the tracker the run reads its tickets from
+ */
 async function finishedOn(outcome: Record<string, unknown>, tracker: TicketSource) {
   const codeHost = mergedWith(outcome);
   return { ...(await endedOn(outcome, 1, ["NBF-1"], {}, { source: tracker, codeHost })), codeHost };
@@ -6833,9 +7073,10 @@ test("A11-168: a run claims its ticket in the tracker as it starts, a planning r
   assert.equal(plain.entry("NBF-1").phase, "running", "a source with no claim starts the run as before");
 });
 
-// A11-167: plans and workers follow the latest ticket text, and a dependent learns from its blockers' merged pull requests.
-
-/** The time of day the board words, in the viewer's zone, as a run's line says it. */
+/**
+ * The time of day the board words, in the viewer's zone, as a run's line says it.
+ * @param ms the time, in milliseconds since the epoch
+ */
 const clock = (ms: number): string => `${String(new Date(ms).getHours()).padStart(2, "0")}:${String(new Date(ms).getMinutes()).padStart(2, "0")}`;
 
 const FIT = "Fit the view.\n\nDone-when: it fits.";
@@ -6857,6 +7098,8 @@ async function editedBehind() {
 /**
  * A tracker that holds each ticket's text, its updatedAt and its attached files as Linear does: `read` gives them, `texts` gives the text of many keys in one call, `attachPlan` and
  * `detachPlan` keep the files, and `download` writes them out. `blocked` gives the blockers of a key. A test changes a ticket with `edit`.
+ * @param keys the keys of the tickets the tracker holds
+ * @param description the text each ticket starts with
  */
 function followed(keys: string[], description = FIT) {
   const text = new Map<string, { description: string; updatedAt: string }>(keys.map((key) => [key, { description, updatedAt: T09 }]));
@@ -6880,7 +7123,11 @@ function followed(keys: string[], description = FIT) {
     edit(key: string, next: string, updatedAt = T11) { text.set(key, { description: next, updatedAt }); } };
 }
 
-/** NBF-1 holds the one slot; NBF-2, behind it, is queued with `plan` attached, its plan paths and stamp read. */
+/**
+ * NBF-1 holds the one slot; NBF-2, behind it, is queued with `plan` attached, its plan paths and stamp read.
+ * @param world the tracker the queue reads, from `followed`
+ * @param options the setup's options, over the defaults
+ */
 async function queuedBehind(world: ReturnType<typeof followed>, options: NonNullable<Parameters<typeof setup>[3]> = {}) {
   const made = setup(1, ["NBF-1", "NBF-2"], PLANNER, { source: world.tracker, ...options });
   await made.pool.tick();
@@ -6888,7 +7135,13 @@ async function queuedBehind(world: ReturnType<typeof followed>, options: NonNull
   return made;
 }
 
-/** A queued ticket's plan, attached by the board as a planning run's would be: stamped with `description` as it was when the plan was written. */
+/**
+ * A queued ticket's plan, attached by the board as a planning run's would be: stamped with `description` as it was when the plan was written.
+ * @param world the tracker the plan is attached to, from `followed`
+ * @param key the ticket the plan is attached to
+ * @param description the ticket text the plan was written for
+ * @param extra more files attached beside the plan, by name
+ */
 function attachStamped(world: ReturnType<typeof followed>, key: string, description: string, extra: Record<string, string> = {}) {
   const adr = `${key}-adr-0001-zoom.md`;
   world.files.get(key)!.set(PLAN_NAME(key), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(description), files: [PLAN_NAME(key), adr], description }));
@@ -6896,7 +7149,10 @@ function attachStamped(world: ReturnType<typeof followed>, key: string, descript
   for (const [name, body] of Object.entries(extra)) world.files.get(key)!.set(name, body);
 }
 
-/** NBF-1, the run that holds the slot, ends, so the queued run behind it starts on the next tick. */
+/**
+ * NBF-1, the run that holds the slot, ends, so the queued run behind it starts on the next tick.
+ * @param made the setup the queue is in, from `queuedBehind`
+ */
 async function freeTheSlot(made: Awaited<ReturnType<typeof queuedBehind>>) {
   await endWith(made, ticketDir(made.settings, "NBF-1"), herdrName("NBF-1"), { kind: "needs-human", reason: "done with the slot" });
   await made.pool.tick();
@@ -6926,7 +7182,6 @@ test("an attached plan is stamped with the updatedAt and description hash its pl
   const made = setup(1, ["NBF-1"], PLANNER, { source: world.tracker, planFirst: ["NBF-1"] });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
-  // The ticket changes while the planner works: the stamp holds the text the planner was briefed with.
   world.edit("NBF-1", FIT_AND_REPLAY);
   const dir = ticketDir(made.settings, "NBF-1");
   writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
@@ -6955,7 +7210,6 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   await settled();
   assert.equal(entry("NBF-1").phase, "queued");
   assert.equal(entry("NBF-1").ticketChange, undefined, "the ticket has not changed since its plan");
-  // The description changes, and the board's next look at the tracker marks the plan stale, without starting anything.
   world.edit("NBF-1", FIT_AND_REPLAY);
   await pool.refreshTracker();
   assert.deepEqual(world.asked.at(-1), ["NBF-1"], "the queued ticket's text is asked for in one call");
@@ -6963,7 +7217,6 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   assert.equal(reasonOf(entry("NBF-1")).line, "ticket changed since plan, re-planning first");
   assert.equal(entry("NBF-1").phase, "queued");
   assert.deepEqual(world.detached, [], "nothing is detached until the re-plan starts");
-  // Started, it plans again first, on the choice it was first planned with, from the new text.
   fakeHerdr.calls.length = 0;
   store.set(resumeQueue(store.get()));
   await pool.tick();
@@ -6977,7 +7230,6 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   assert.match(brief, /^# Plan NBF-1: NBF-1\n/);
   assert.ok(brief.includes("## This is a re-plan") && brief.includes("- Done-when: it fits.\n+ Done-when: it fits, and it replays."), "the planner is shown what changed");
   assert.ok(brief.includes(`the ticket was last updated ${T11}.\n\n${FIT_AND_REPLAY}`), "and the latest text");
-  // It writes the new plan: attached with a stamp of the new text, and the ticket is worked from it.
   writeFileSync(join(dir, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
   await endWith(made, dir, herdrName("NBF-1"), { kind: "planned" });
   await settled();
@@ -7063,7 +7315,6 @@ test("a description change while a worker runs is prompted to it, and its next r
   assert.equal(reasonOf(entry("NBF-1")).line, `ticket changed: sent to the worker at ${clock(Date.UTC(2026, 9, 21, 14, 5, 0))}`);
   await pool.refreshTracker();
   assert.equal(fakeHerdr.calls.filter((args) => args.includes("prompt")).length, 1, "the same change is sent once");
-  // The worker's pull request is approved: the review round's brief carries the new text, and says nothing changed since the text the worker was sent.
   status.set(herdrName("NBF-1"), "idle");
   mkdirSync(join(root, "transcripts", "-Users-me-work"), { recursive: true });
   writeFileSync(join(root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
@@ -7139,7 +7390,6 @@ test("a blocker pull request that is not merged, or that the host cannot read, g
 });
 
 test("a plan given blocker findings without a What the blockers found section naming each is refused, and one that names each is attached", async () => {
-  /** A planning run of NBF-1 given the findings, whose plan is `PLAN_BODY` with `section` before its Paths, ended on `planned`. */
   const planWith = async (section: string) => {
     const planned = await plannedWithFindings(section);
     await planned.end();
@@ -7156,7 +7406,10 @@ test("a plan given blocker findings without a What the blockers found section na
   assert.deepEqual(named.made.entry("NBF-1").plannedAgainst?.named, [ANNOUNCEMENT_PULL], "the stamp records the pull requests the plan names");
 });
 
-/** The addresses a brief's fenced line form holds: the ones the plan must name. */
+/**
+ * The addresses a brief's fenced line form holds: the ones the plan must name.
+ * @param brief the brief the run was given
+ */
 const formAddresses = (brief: string): string[] => [...(/```markdown\n## What the blockers found\n\n([\s\S]*?)\n```/.exec(brief)?.[1] ?? "").matchAll(/^- (\S+): </gm)].map((match) => match[1]);
 const OPEN_BLOCKER_PULL = "https://github.com/a11ign/announcement-emulator/pull/4";
 
@@ -7176,7 +7429,11 @@ test("A11-207: the planning brief lists every blocker and pull request with its 
   assert.deepEqual(JSON.parse(readFileSync(join(dir, FINDINGS_GIVEN_FILE), "utf8")), [{ key: "NBF-1", planDir: join(dir, "plan"), urls: [ANNOUNCEMENT_PULL] }], "and what the stop hook checks");
 });
 
-/** A planning run of NBF-1 given the findings of a merged pull request, started and paused, whose plan is `PLAN_BODY` with `section` before its Paths. */
+/**
+ * A planning run of NBF-1 given the findings of a merged pull request, started and paused, whose plan is `PLAN_BODY` with `section` before its Paths.
+ * @param section the section of the plan that names the findings
+ * @param blockers the blockers the ticket has, or the merged pull request by default
+ */
 async function plannedWithFindings(section: string, blockers?: Blocker[]) {
   const { world, gh } = blockedByMerged(["NBF-1"]);
   if (blockers !== undefined) world.blocked.set("NBF-1", blockers);
@@ -7195,7 +7452,11 @@ async function plannedWithFindings(section: string, blockers?: Blocker[]) {
   return { made, world, dir, plan, end };
 }
 
-/** The tracker of a ticket whose blocker A11-165 is done, with the pull request it merged, and a code host that holds that pull request's findings. */
+/**
+ * The tracker of a ticket whose blocker A11-165 is done, with the pull request it merged, and a code host that holds that pull request's findings.
+ * @param keys the tickets blocked by the merged pull request
+ * @param blockerPulls the state of each blocker's pull request, merged by default
+ */
 function blockedByMerged(keys: string[], blockerPulls: Record<string, "open" | "merged"> = { [ANNOUNCEMENT_PULL]: "merged" }) {
   const world = followed(keys);
   for (const key of keys) world.blocked.set(key, [blocks("A11-165", "completed", "Done", blockerPulls)]);
@@ -7203,7 +7464,10 @@ function blockedByMerged(keys: string[], blockerPulls: Record<string, "open" | "
   host.seedPull("a11ign/announcement-emulator", 3, { state: "merged", findings: FINDINGS });
   return { world, gh: { run: () => "", calls: [], codeHost: host, host } as World };
 }
-/** The planner writing its outcome again after the hook's retry, as the refusal tells it to: a file newer than the stale mark the retry left. */
+/**
+ * The planner writing its outcome again after the hook's retry, as the refusal tells it to: a file newer than the stale mark the retry left.
+ * @param dir the run's folder
+ */
 function plannerWritesAgain(dir: string): void {
   const later = Date.now() / 1000 + 5;
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
@@ -7324,7 +7588,6 @@ test("a dependent planned before its blocker merged is re-planned with the findi
   await settled();
   assert.equal(made.entry("NBF-1").phase, "queued");
   assert.equal(made.entry("NBF-1").learned, undefined);
-  // The blocker's pull request merges.
   host.seedPull("a11ign/announcement-emulator", 3, { state: "merged", findings: FINDINGS });
   world.blocked.set("NBF-1", [blocks("A11-165", "completed", "Done", { [ANNOUNCEMENT_PULL]: "merged" })]);
   await made.pool.refreshTracker();
@@ -7417,7 +7680,11 @@ function blockedByInProgress(keys: string[], bodies: Record<number, string>) {
   return { world, host, gh: { run: () => "", calls: [], codeHost: host, host } as World };
 }
 
-/** The reads of a pull request's body the code host answered. */
+/**
+ * The reads of a pull request's body the code host answered.
+ * @param host the fake code host that answered
+ * @param url the pull request whose body is read
+ */
 const bodyReads = (host: ReturnType<typeof createFakeCodeHost>, url: string): number => host.calls.filter((call) => call === `readMergedFindings ${url}`).length;
 
 test("A11-206: a sweep records what each merged pull request of a blocker declared of its ticket, for a queued work run and a queued review round", async () => {
@@ -7525,10 +7792,6 @@ test("a plan the stamp would push past the size every reader skips beyond is att
   assert.equal(made.entry("NBF-1").plannedAgainst, undefined);
 });
 
-/*
- * A11-171: a run that waits for a person keeps its pane, Talk opens one pane for a run, and a batch's tickets share the one.
- */
-
 /** The terminal template a host names, as the board links a pane with it. */
 const TERMINAL_TEMPLATE = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 const linkOf = (run: Parameters<typeof terminalLink>[1]) => terminalLink(TERMINAL_TEMPLATE, run);
@@ -7562,6 +7825,9 @@ test("a batch planner that hands nothing back still closes its workspace", async
 /**
  * The person answers NBF-3's question in the batch's terminal: its agent works (the tickets it holds resume together, checked by `whileWorking`), then replaces the QUESTION.md with a plan,
  * writes `order` and its outcome again, and goes idle.
+ * @param made the batch's setup, from `batchWithQuestions`
+ * @param order the order the person's agent writes
+ * @param whileWorking the check run while the tickets resume
  */
 async function answerNbf3(made: Awaited<ReturnType<typeof batchWithQuestions>>, order: Record<string, unknown>, whileWorking: () => void = () => {}) {
   const { status, pool, plan, dir } = made;
@@ -7580,6 +7846,7 @@ async function answerNbf3(made: Awaited<ReturnType<typeof batchWithQuestions>>, 
 /**
  * A batch of NBF-1..NBF-4 planned together whose run wrote `planned`: NBF-1 and NBF-2 have plans, and NBF-3 and NBF-4 each a QUESTION.md. The clock is real, so the pool
  * can tell what a person writes after the run parks from what it parked on. Returns the setup, with the tracker's log of what it attached and the order it recorded.
+ * @param max the most runs the pool starts at once
  */
 async function batchWithQuestions(max = 1) {
   const tracker = batchTracker();
@@ -7598,7 +7865,10 @@ async function batchWithQuestions(max = 1) {
   await settled();
   return { ...made, ...tracker, dir, plan };
 }
-/** A tracker that takes plans and records the blockers the board adds, reading them back as Linear would. */
+/**
+ * A tracker that takes plans and records the blockers the board adds, reading them back as Linear would.
+ * @param base the tracker the batch's reads fall back to
+ */
 function batchTracker(base: TicketSource = source) {
   const attached: string[] = [];
   const relations = new Map<string, string[]>();
@@ -7631,7 +7901,6 @@ test("a queued talk session or round never closes a parked run's pane: it waits,
   assert.deepEqual([entry("NBF-1").workspace, entry("NBF-2").phase], ["w1", "queued"], "NBF-1 is parked on w1");
   mkdirSync(join(root, "transcripts", "-Users-me-work"), { recursive: true });
   writeFileSync(join(root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
-  // NBF-2 is a finished run whose saved session is NBF-1's, and a person asks to talk to it.
   const finishedNbf2 = { ...entry("NBF-2"), phase: "finished" as const, outcome: { kind: "needs-human", reason: "q" } as Outcome, session: "session-t-nbf-1", finishedAt: 5 };
   store.set({ ...store.get(), max: 2, entries: store.get().entries.map((e) => (e.ticket.key === "NBF-2" ? finishedNbf2 : e)) });
   pool.talk("NBF-2");
@@ -7669,7 +7938,13 @@ async function batchToTalkTo() {
   return made;
 }
 
-/** Writes the transcript of the batch's session, where Claude Code files a session that ran in the batch's folder, so a talk session can resume it. */
+/**
+ * Writes the transcript of the batch's session, where Claude Code files a session that ran in the batch's folder, so a talk session can resume it.
+ * @param made the batch's setup
+ * @param made.root the folder the session's transcript is written under
+ * @param made.settings the settings of the batch's run
+ * @param id the session's id
+ */
 function saveBatchSession(made: { root: string; settings: ReturnType<typeof setup>["settings"] }, id = "session-batch") {
   const folder = batchFolder(made.settings, BATCH);
   const project = join(made.root, "transcripts", folder.replace(/[^A-Za-z0-9]/g, "-"));
@@ -7696,7 +7971,11 @@ test("Talk on two tickets of one batch opens one pane for both", async () => {
   assert.equal(linkOf(entry("NBF-3")), linkOf(entry("NBF-4")), "both cards link the one pane");
 });
 
-/** Talk to the planner `plannerToTalkTo` made, run `whileRunning` once its session runs, then have its agent wait for the person in the terminal, as the Talk prompt tells it to. */
+/**
+ * Talk to the planner `plannerToTalkTo` made, run `whileRunning` once its session runs, then have its agent wait for the person in the terminal, as the Talk prompt tells it to.
+ * @param made the planner's setup, from `plannerToTalkTo`
+ * @param whileRunning the check run once its session runs
+ */
 async function talkUntilWaiting(made: Awaited<ReturnType<typeof plannerToTalkTo>>, whileRunning: () => void = () => {}) {
   made.pool.talk("NBF-1");
   await made.pool.tick();
@@ -7774,7 +8053,6 @@ test("a folder in the plan folder that is no ticket of the board is not part of 
   assert.deepEqual([entry("NBF-3").phase, entry("NBF-3").plannedRepo], ["running", null], "the plan itself still stands, and the ticket started with it");
 });
 
-// ---- A11-173: merged work completes its ticket without a person
 
 const REVIEWED_PR = "https://github.com/a11ign/agent-org/pull/1804";
 
@@ -7797,7 +8075,13 @@ async function reviewRoundDone(states: Record<string, PullState>, outcome: Recor
 /** Spend the one send-back of a refused outcome of the run in `dir` (A11-489), so the refusal a test pins parks the run as the second one does. */
 const spendSendBack = (dir: string): void => writeFileSync(join(dir, OUTCOME_SENT_BACK_FILE), "{}\n");
 
-/** NBF-1 is running, then its worker writes `outcome`, and the run ends. With `spent`, the run's one send-back of a refused outcome is spent first (A11-489). */
+/**
+ * NBF-1 is running, then its worker writes `outcome`, and the run ends. With `spent`, the run's one send-back of a refused outcome is spent first (A11-489).
+ * @param made the run's setup
+ * @param outcome the outcome the worker writes
+ * @param given the options of the run
+ * @param given.spent whether the run's one send-back is spent first
+ */
 async function finishRunning(made: ReturnType<typeof setup>, outcome: Record<string, unknown>, { spent = false } = {}) {
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
@@ -7889,7 +8173,6 @@ const WITH_CHECKS = "## Done-when\n\n### Before merge\n\n- the test passes\n\n##
 test("A11-173: a merged run whose ticket has After-merge lines completes, posts them once as a comment and records them, on Closes and on Refs", async () => {
   const lines = [{ line: "The laptop run shows 3 of 3 captures. The chairman, after merge, with `pnpm run laptop`.", owner: "The chairman" }];
   const body = "After-merge checks for NBF-1, now that netboxlabs/nbl-ui-platform-libs #801 merged:\n- The laptop run shows 3 of 3 captures. The chairman, after merge, with `pnpm run laptop`. (The chairman)";
-  // Refs: the board completes the ticket itself, and then lists the checks.
   const refs = { comments: [] as { key: string; body: string }[] };
   const refsRun = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: WITH_CHECKS, ...refs });
   await refsRun.pool.refreshTracker();
@@ -7898,7 +8181,6 @@ test("A11-173: a merged run whose ticket has After-merge lines completes, posts 
   assert.deepEqual([refsRun.entry().afterMerge, runStatus(refsRun.entry()), reasonOf(refsRun.entry()).line], [lines, "completed", "completed: netboxlabs/nbl-ui-platform-libs #801 merged; 1 after-merge check listed"], "recorded on the run, which reads Completed and not Needs you");
   await refsRun.pool.refreshTracker();
   assert.equal(refs.comments.length, 1, "posted once, not at the next refresh");
-  // Closes: the tracker completed the ticket itself, so the board's `complete` is never called, and the comment is posted all the same.
   const closes = { comments: [] as { key: string; body: string }[] };
   const closesRun = completing({ kind: "ready-pr", prs: [{ repo: "r", url: MERGED_PR }] }, { description: WITH_CHECKS, state: "completed", ...closes });
   await closesRun.pool.refreshTracker();
@@ -8012,7 +8294,6 @@ test("A11-173: the next step after an unnumbered Partial starts with no dismissa
   assert.deepEqual(tracker.claimed.length, 1, "this instance's claim is the one it already holds");
 });
 
-// ---- A11-175: a pull request whose body says `Partial: step N of M` is reviewed against that step, and the plan's step sections reach the queue as paths ----
 
 const STEPPED_PLAN = [
   "# The plan", "", "### Step 2 of 3: Identity", "", "Move the wrapper.", "", "- `nbl-ui-netbox:host/gh`", "",
@@ -8024,7 +8305,12 @@ const PLAN_ROWS = [
   "## Paths", "", "- `nbl-ui-netbox:src/`", "",
 ].join("\n");
 
-/** A swept pool whose run NBF-1 holds `sweptPr` and `description`, with `plan` downloaded into its ticket folder as the pool downloads a plan (a file named like an attached one). */
+/**
+ * A swept pool whose run NBF-1 holds `sweptPr` and `description`, with `plan` downloaded into its ticket folder as the pool downloads a plan (a file named like an attached one).
+ * @param port the reviewer port the run's reviewers start through
+ * @param pulls the pull requests the code host holds, by number
+ * @param plan the plan's text, or null for none
+ */
 async function sweptWithPlan(port: ReviewerPort, pulls: Record<number, unknown>, plan: string | null) {
   await loadReviewerGate();
   sweptClock.ms = 25 * 60_000;
@@ -8108,7 +8394,6 @@ test("A11-175: a queued run's plan is read with the paths of each step section, 
   assert.equal(ctx.entry("NBF-3").stepPaths, undefined, "a plan with no step sections records none");
 });
 
-// ---- A11-175: the reviewer starts once the REQUIRED checks have settled green ----
 
 /**
  * A world whose pull request 1 the code host holds with the verdict of its checks: `settled` is what the plugin worked out from GitHub's rollup and its required checks (the plugin's own
@@ -8118,7 +8403,6 @@ test("A11-175: a queued run's plan is read with the paths of each step section, 
 function checksWorld({ settled, unrequiredRed }: { settled: boolean; unrequiredRed?: string[] }) {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(SWEPT_REPO, 1, { head: "h1", settled, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
-  // The pull request is in SWEPT_REPO only: every other repository the sweep asks about has none open.
   const codeHost: CodeHost = { ...host, openPullUrlsOf: async (repository) => (repository === SWEPT_REPO ? [sweptPr] : []) };
   return { world: { codeHost, host } as World };
 }
@@ -8143,14 +8427,16 @@ test("A11-175: a pull request whose checks have not settled (a required one red 
   assert.equal(ctx.pool.pullReviews()[sweptPr], "waiting for checks at h1");
 });
 
-/*
- * A11-468: every start pre-trusts its folders in Claude Code's config before herdr starts Claude, so `--add-dir` raises no trust dialog; a trust dialog that shows anyway is named on the
- * card and never answered.
- */
-
 const agentStarts = (calls: string[][]) => calls.flatMap((args, at) => (args.includes("agent") && args.includes("start") ? [at] : []));
 
-/** The one pre-trust of a run that started, which came before herdr's `agent start` of it, and the `--add-dir` that start named. */
+/**
+ * The one pre-trust of a run that started, which came before herdr's `agent start` of it, and the `--add-dir` that start named.
+ * Every start pre-trusts its folders in Claude Code's config before herdr starts Claude, so `--add-dir` raises no trust dialog; one that shows anyway is named on the card.
+ * @param given the pre-trusts and the herdr calls the run made
+ * @param given.trusted the pre-trusts written, in order, with the time each was written
+ * @param given.fakeHerdr the herdr calls the run made
+ * @param given.fakeHerdr.calls the herdr calls, in order
+ */
 function trustedBeforeStart({ trusted, fakeHerdr }: { trusted: { dirs: string[]; at: number }[]; fakeHerdr: { calls: string[][] } }) {
   assert.equal(trusted.length, 1, "one pre-trust for the one start");
   const [{ dirs, at }] = trusted;

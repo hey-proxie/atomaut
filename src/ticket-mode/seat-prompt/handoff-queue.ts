@@ -62,6 +62,10 @@ export const HANDOFF_STALE_MS = 2 * 60 * 60 * 1000;
  * non-zero, so a corrupt queue is loud within one tick rather than quietly short a prompt.
  *
  * A missing file is an empty queue; an unreadable one is NOT (`readLedger`'s rule, same reason).
+ *
+ * The first line of an id sets its `queuedAt`, since the age that matters is how long the order has waited. A declared decision is never lost to an earlier duplicate, because the id hashes the target and the text and not the declaration.
+ * @param path the queue file, a log of orders and the lines that retire them
+ * @param read the file reader, `readFileSync` unless a test gives one
  */
 export function readHandoffs(path: string, read: (p: any, enc: any) => any = readFileSync): { id: string; session: string; prompt: string; queuedAt: number; decision?: boolean; fyi?: boolean; }[] {
   let raw;
@@ -82,15 +86,8 @@ export function readHandoffs(path: string, read: (p: any, enc: any) => any = rea
       || typeof entry.prompt !== "string") {
       throw new Error(`wake: queued order is missing id/session/prompt: ${text.slice(0, 120)}`);
     }
-    // FIRST WINS, so `queuedAt` is when the author FIRST asked -- the age that matters is how long the
-    // order has been waiting, not when a duplicate call restated it.
     const first = byId.get(entry.id);
     if (!first) byId.set(entry.id, entry);
-    // ...EXCEPT THAT A DECLARED DECISION IS NEVER LOST TO AN EARLIER DUPLICATE (#2222). The id hashes the
-    // target and the text, not the declaration, so an author who sent a report as FYI and re-sent the same
-    // words with `--decision` sent ONE order twice. Letting the first line win would silently demote it --
-    // the dangerous direction, and the whole reason the declaration exists. Only the flag is taken from
-    // the later line: the wait is still measured from the first.
     else if (declaresDecision(entry) && !declaresDecision(first)) {
       byId.set(entry.id, { ...first, decision: true, fyi: false });
     }
@@ -115,6 +112,8 @@ export function readHandoffs(path: string, read: (p: any, enc: any) => any = rea
  * `decisions` IS HOW MANY OF THEM DECLARE THEY ASK FOR AN ANSWER (#2222) -- the queue read for what is
  * OWED rather than only how deep it is. It counts DECLARATIONS and nothing else: an undeclared order is
  * FYI ({@link declaresDecision}), so this is a floor on what is owed, never a count of it.
+ * @param handoffs the queued orders, as {@link readHandoffs} returns them
+ * @param now the time the waits are measured to, `Date.now()` by default
  */
 export function handoffBacklog(handoffs: readonly { session: string; queuedAt?: number; decision?: boolean; }[], now: number = Date.now()): { session: string; waiting: number; oldestMs: number; stale: number; decisions: number; }[] {
   const bySession: Map<string, {
@@ -143,6 +142,7 @@ export function handoffBacklog(handoffs: readonly { session: string; queuedAt?: 
  * order would block every sender until all of them had adopted the flag, which is how a protocol change
  * strands the queue it was meant to fix. The default is stated to the reader ({@link decisionHeader}) so
  * it is never a silent one.
+ * @param order the queued order as read, or any value
  */
 export function declaresDecision(order: unknown): boolean {
   return (order as any)?.decision === true;
@@ -150,6 +150,7 @@ export function declaresDecision(order: unknown): boolean {
 
 /**
  * A DELIVERY IS A LINE OF ITS OWN, NEVER THE ABSENCE OF ONE. See {@link dropHandoffs}.
+ * @param entry the queue line, as parsed
  *  @returns the id this line retires, or `null` if it queues one
  */
 export function deliveredId(entry: unknown): string | null {
@@ -159,6 +160,7 @@ export function deliveredId(entry: unknown): string | null {
 
 /**
  * A DROP IS A LINE OF ITS OWN TOO, AND IT IS NOT A DELIVERY (#2459). See {@link recordDrop}.
+ * @param entry the queue line, as parsed
  *  @returns the id this line retires as DROPPED, or `null`
  */
 export function droppedId(entry: unknown): string | null {
@@ -181,13 +183,22 @@ export function droppedId(entry: unknown): string | null {
  *
  * `fyi` (#3562) says the sender HELD this order at write time because it asks nothing of a lead seat ({@link holdsAsFyi}): it is written on every entry, `false`
  * included, and an entry written before the field existed has none and is delivered as it always was -- an order queued before this shipped is never held or expired by it.
+ * @param path the queue file the order is appended to
+ * @param order the order and how it is written
+ * @param order.session the session the order is for
+ * @param order.prompt the words sent to it
+ * @param order.decision whether it asks its reader for an answer, `false` by default
+ * @param order.fyi whether the sender held it as an FYI, `false` by default
+ * @param order.now the time it was queued, `Date.now()` by default
+ * @param order.write the file writer, `writeFileSync` unless a test gives one
+ * @param order.mkdir the directory maker, `mkdirSync` unless a test gives one
+ * @param order.resume whether it re-sends an order a restart killed: it is delivered as a plain prompt and never behind a `/clear`
  */
 export function queueHandoff(path: string, { session, prompt, decision = false, fyi = false, now = Date.now(),
   write = writeFileSync, mkdir = mkdirSync, resume = false }: {
         session: string; prompt: string; decision?: boolean; fyi?: boolean; now?: number; resume?: boolean;
         write?: typeof writeFileSync; mkdir?: typeof mkdirSync;
     }) {
-  // `resume` (#2470) marks a RE-SEND of an order a restart killed: it is delivered as a plain prompt and never behind a `/clear`.
   const entry = { id: handoffId(session, prompt), session, prompt, queuedAt: now, decision, fyi, ...(resume ? { resume: true } : {}) };
   mkdir(dirname(path), { recursive: true });
   write(path, `${JSON.stringify(entry)}\n`, { flag: "a" });
@@ -217,6 +228,11 @@ export function queueHandoff(path: string, { session, prompt, decision = false, 
  * without this file ever having wanted a compactor. A queued order is written only when `prompt:session`
  * is refused, which happens a handful of times a day at a few KB each; losing an order is silent and
  * unrecoverable, while a file that is larger than it needs to be is neither.
+ * @param path the queue file, which only ever gains lines
+ * @param ids the ids of the orders that landed
+ * @param options the file writer and the time, both optional
+ * @param options.write the file writer, `writeFileSync` unless a test gives one
+ * @param options.now the time of the delivery, `Date.now()` by default
  */
 export function dropHandoffs(path: string, ids: readonly string[], { write = writeFileSync, now = Date.now() }: { write?: typeof writeFileSync; now?: number; } = {}) {
   if (ids.length === 0) return;
@@ -237,6 +253,8 @@ export function dropHandoffs(path: string, ids: readonly string[], { write = wri
  * because a derived cause stays true after it has been answered and must be re-offered, then eventually
  * capped. An authored order is answered by being delivered once; the queue drops it, and no mechanism has
  * to decide when it stopped being true.
+ * @param session the session the order is for
+ * @param prompt the words of the order
  */
 export function handoffId(session: string, prompt: string): string {
   return `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
@@ -275,6 +293,7 @@ export function sessionsFile(): string {
 /**
  * Where the ledger lives for this invocation -- one definition, because `work-tick.ts` has to resolve
  * the same queue from the same `--ledger` it passes through to this script.
+ * @param argv the command's arguments
  */
 export function ledgerPathFrom(argv: string[]): string {
   return flagValue(argv, "ledger") ?? stateEntryPath("wake-ledger");
@@ -288,6 +307,7 @@ export function ledgerPathFrom(argv: string[]): string {
  * two sentences that happen to agree. A queue measured in minutes was the case #1966 designed for; one
  * measured in hours is the case this row was filed on, and "587 minute(s)" is a number a reader has to
  * do arithmetic on before it means anything.
+ * @param ms the wait, in milliseconds
  */
 export function waitedFor(ms: number): string {
   const safe = Math.max(0, ms);

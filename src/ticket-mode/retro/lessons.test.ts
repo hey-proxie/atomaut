@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git, the tracker and the model are the pool fixture's and the retro's injected fakes; nothing is spawned
-// A11-432, step 2: with tickets.lessons on, a worker or planner brief carries its repository's lessons, read as the run starts, and a person edits or deletes a lesson on the board.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -21,7 +21,13 @@ const CHANGESET = "A pull request that changes a published package carries a cha
 const lesson = (id: string, text: string, runs: readonly string[] = ["A11-1@1", "A11-2@2"]): Lesson => ({ id, text, runs, since: 1, confirmedAt: 2 });
 const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 
-/** A pool whose one ticket, NBF-1, is planned for agent-org, with agent-org's and toolchain's lessons written, started once: the brief its run was given. */
+/**
+ * A pool whose one ticket, NBF-1, is planned for agent-org, with agent-org's and toolchain's lessons written, started once: the brief its run was given.
+ * @param tickets the ticket settings the pool is given
+ * @param options what to plan first, and whether the lesson files are written
+ * @param options.plan whether the ticket is planned first
+ * @param options.write whether the two repositories' lesson files are written
+ */
 async function briefOf(tickets: Record<string, unknown>, { plan = false, write = true }: { plan?: boolean; write?: boolean } = {}) {
   const made = poolFixture({ keys: ["NBF-1"], tickets, clones: { "agent-org": "/repos/agent-org", toolchain: "/repos/toolchain" }, ...(plan ? { planFirst: ["NBF-1"] } : {}) });
   const queue = made.store.get();
@@ -77,7 +83,13 @@ test("A11-432: a lessons file that cannot be read is said and left out, and the 
   assert.match(said.join("\n"), /the lessons of toolchain are left out of the brief: .*is not JSON/);
 });
 
-/** The board's Lessons route over `dir`, as the server calls it. */
+/**
+ * The board's Lessons route over `dir`, as the server calls it.
+ * @param dir the state directory the lesson files are in
+ * @param method the HTTP method
+ * @param path the URL path
+ * @param body the request's JSON body, empty when there is none
+ */
 function route(dir: string, method: string, path: string, body: Record<string, unknown> = {}): [number, unknown] {
   const answer = lessonsRoute({ stateDir: dir, on: true }, method, path, body);
   assert.ok(answer !== undefined, `${method} ${path} is a Lessons route`);
@@ -156,7 +168,6 @@ test("A11-432: a person's edit or delete while the retro waits on its model is k
   for (const run of runs) appendOutcome(outcomesPath(dir), run);
   const runLog: Record<string, RunEvent[]> = Object.fromEntries(runs.map((run) => [run.ticket, [{ kind: "round", cause: "feedback", reason: "add a changeset", at: run.rounds[0]!.startedAt! + 1 } as RunEvent]]));
   const ask = async (): Promise<ExecResult> => {
-    // The person acts on the board while the model is still answering.
     route(dir, "POST", LESSON_EDIT_PATH, { repo: "agent-org", id: "L1", text: "The person's wording." });
     route(dir, "POST", LESSON_DELETE_PATH, { repo: "agent-org", id: "L2" });
     const reply = { lessons: [{ id: "L1", text: "Model wording.", runs: runs.map(({ run }) => run) }, { id: "L2", text: "Wrong lesson.", runs: runs.map(({ run }) => run) }] };

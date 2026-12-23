@@ -1,8 +1,7 @@
 // @ts-check
-// module: what a queued run records of its ticket's text, and of what its blockers' pull requests found (A11-167, ADR 0005)
-//
-// THE TYPES ARE THE ENTRY'S, THE TRANSITIONS ARE THE QUEUE'S. `Entry` (`queue-entries-and-outcomes.ts`) names the three types below for its `plannedAgainst`, `ticketChange` and `learned` fields; the
-// transitions record them. They sit apart from the rest of the queue so each of those modules stays within the public API a module may have.
+/**
+ * The three types sit apart from the queue so each of those modules stays within the public API a module may have.
+ */
 import type { BlockerPullDeclared } from "../board-view/pull-declared.ts";
 import type { PlanStamp } from "../plan-stamp.ts";
 import type { TicketRead } from "../ticket-read.ts";
@@ -11,11 +10,11 @@ import { logEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
-/** A change to a ticket's description the board noticed (A11-167): when, the description before and the description after. */
+/** A change to a ticket's description the board noticed: when, the description before and the description after. */
 export type TicketChange = Readonly<{ at: number; from: string; to: string }>;
 
 /**
- * What a queued run's planner was given from a merged pull request of one of its blockers (A11-167): the blocker's key, the pull request's number and title, and the file under the ticket's folder that holds
+ * What a queued run's planner was given from a merged pull request of one of its blockers: the blocker's key, the pull request's number and title, and the file under the ticket's folder that holds
  * its title, body and the sections it added. Recorded by the pull request's address.
  */
 export type Learned = Readonly<{ key: string; number: number; title: string; file: string }>;
@@ -24,8 +23,10 @@ export type Learned = Readonly<{ key: string; number: number; title: string; fil
 export type PlannedAgainst = PlanStamp & Readonly<{ named: readonly string[] }>;
 
 /**
- * Record what each queued run's attached plan says of the text it was planned against (A11-167), for each run whose plan was read: its stamp, or `null` for a plan with none, which is never read as
+ * Record what each queued run's attached plan says of the text it was planned against, for each run whose plan was read: its stamp, or `null` for a plan with none, which is never read as
  * stale. A stale mark the plan no longer deserves goes with it. A run that has started keeps what it started with.
+ * @param queue the queue whose runs are updated
+ * @param stamps the stamp each run's plan was read with, by ticket key, or `null` for a plan with none
  */
 export function recordPlannedAgainst(queue: Queue, stamps: ReadonlyMap<string, PlannedAgainst | null>): Queue {
   return { ...queue, entries: queue.entries.map((entry) => {
@@ -36,23 +37,35 @@ export function recordPlannedAgainst(queue: Queue, stamps: ReadonlyMap<string, P
   }) };
 }
 
-/** Record the stamp the board wrote into the plan a planning run left, which the run keeps as it is queued again: it knows the text it was planned against without reading its plan back (A11-167). */
+/** Record the stamp the board wrote into the plan a planning run left, which the run keeps as it is queued again: it knows the text it was planned against without reading its plan back.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param stamp the stamp the board wrote into the plan
+ */
 export function recordStampedPlan(queue: Queue, key: string, stamp: PlannedAgainst): Queue {
   return replace(queue, key, (entry) => ({ ...entry, plannedAgainst: stamp }));
 }
 
-/** Record the text of its ticket each of `keys` was briefed with (A11-167), and move each run's copy of the ticket to it (HEY-207). */
+/** Record the text of its ticket each of `keys` was briefed with, and move each run's copy of the ticket to it.
+ * @param queue the queue the runs are in
+ * @param keys the ticket keys of the runs that were briefed
+ * @param read the ticket's text the runs were briefed with
+ */
 export function recordBriefed(queue: Queue, keys: readonly string[], read: TicketRead): Queue {
   const briefed = { ...queue, entries: queue.entries.map((entry) => (keys.includes(entry.ticket.key) ? { ...entry, briefedAgainst: read } : entry)) };
   return keys.reduce<Queue>((next, key) => ticketTextRead(next, key, read), briefed);
 }
 
-/** `queue` with `read` recorded on ticket `key`'s run as the text the agent of its planner's round read (HEY-253). The worker's `briefedAgainst` is not moved: that agent is not the worker. PURE. */
+/** `queue` with `read` recorded on ticket `key`'s run as the text the agent of its planner's round read. The worker's `briefedAgainst` is not moved: that agent is not the worker. PURE. */
 export function recordPlannerRead(queue: Queue, key: string, read: TicketRead): Queue {
   return replace(queue, key, (entry) => ({ ...entry, plannerRead: read }));
 }
 
-/** Mark a queued run's plan stale with the change that made it so, or clear the mark with `undefined` once the ticket holds the text it was planned against again (A11-167). */
+/** Mark a queued run's plan stale with the change that made it so, or clear the mark with `undefined` once the ticket holds the text it was planned against again.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param change the change that made the plan stale, or `undefined` to clear the mark
+ */
 export function markTicketChanged(queue: Queue, key: string, change: TicketChange | undefined): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "queued") return entry;
@@ -61,30 +74,55 @@ export function markTicketChanged(queue: Queue, key: string, change: TicketChang
   });
 }
 
-/** A change to a live run's ticket was sent to its worker: it is recorded, and the run is now briefed against the new text (A11-167), which its copy of the ticket moves to (HEY-207). */
+/** A change to a live run's ticket was sent to its worker: it is recorded, and the run is now briefed against the new text, which its copy of the ticket moves to.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param change the change that was sent to the worker
+ * @param read the ticket's text the run is now briefed with
+ */
 export function recordTicketChange(queue: Queue, key: string, change: TicketChange, read: TicketRead): Queue {
   const told = replace(queue, key, (entry) => ({ ...entry, ticketChanges: [...(entry.ticketChanges ?? []), change], briefedAgainst: read }));
   return ticketTextRead(told, key, read);
 }
 
-/** Record what a queued run's planner is given from a merged pull request of one of its blockers, by the pull request's address (A11-167). */
+/** Record what a queued run's planner is given from a merged pull request of one of its blockers, by the pull request's address.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param url the address of the merged pull request
+ * @param learned what the planner is given from the pull request
+ */
 export function recordLearned(queue: Queue, key: string, url: string, learned: Learned): Queue {
   return replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, learned: { ...entry.learned, [url]: learned } } : entry));
 }
 
-/** Record what a merged pull request of one of a queued run's blockers declared of its blocker's ticket, by the pull request's address (A11-206). */
+/** Record what a merged pull request of one of a queued run's blockers declared of its blocker's ticket, by the pull request's address.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param url the address of the merged pull request
+ * @param declared what the pull request declared of the blocker's ticket
+ */
 export function recordBlockerDeclared(queue: Queue, key: string, url: string, declared: BlockerPullDeclared): Queue {
   return replace(queue, key, (entry) => (entry.phase === "queued" ? { ...entry, blockersDeclared: { ...entry.blockersDeclared, [url]: declared } } : entry));
 }
 
-/** The pull requests a planning brief gave its planner the findings of (A11-167): the plan is held to naming each. */
+/** The pull requests a planning brief gave its planner the findings of: the plan is held to naming each.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param urls the addresses of the pull requests whose findings were given
+ */
 export function recordFindingsGiven(queue: Queue, key: string, urls: readonly string[]): Queue {
   return replace(queue, key, (entry) => ({ ...entry, findingsGiven: urls }));
 }
 
 /**
- * A queued run's plan is written again (A11-167): it becomes a planning run on `plan`, with its stale plan's paths (and the paths of its steps) and stamp dropped, since the plan they were read from is detached. The mark of what
+ * A queued run's plan is written again: it becomes a planning run on `plan`, with its stale plan's paths (and the paths of its steps) and stamp dropped, since the plan they were read from is detached. The mark of what
  * changed stays, so the run says why it plans again.
+ * @param queue the queue the run is in
+ * @param key the ticket key of the run
+ * @param plan the choice the run is planned with
+ * @param previous the paths of the plan it was planned from
+ * @param change the change that made the plan stale, when there is one
+ * @param now the time of the change in the log, when given
  */
 export function replan(queue: Queue, key: string, plan: RunChoice, previous: readonly string[], change: TicketChange | undefined, now?: number): Queue {
   const planned = replace(queue, key, ({ paths: _paths, stepPaths: _stepPaths, pathsFailure: _failed, pathsRetryAt: _again, plannedAgainst: _stamp, planned: _planned, ticketChange: _before, ...entry }) =>

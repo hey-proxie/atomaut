@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- texts in, texts out; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -6,7 +7,6 @@ import { heldClaims } from "./board-view/overlap-hold.ts";
 import { parseOrder } from "./batch-order.ts";
 import { claimsRetryAsk, claimsText, folderClaimAsk, folderClaimMisses, folderClaimRefusal, folderClaimRetriedRefusal, type HeldClaim, parseClaimsGiven, planClaimPaths, siblingClaims } from "./path-claims.ts";
 
-/** Tickets as the A11-200 / A11-196 morning had them: Tickets running, holding whole folders, and Settings about to claim files in each. */
 const TICKETS_RUN: HeldClaim = { key: "A11-196", state: "running", paths: ["agent-org:ui/src/shell/", "agent-org:ui/e2e/", "agent-org:ui/captures/", "agent-org:ui/src/pages/tickets/Tickets.tsx"] };
 const FIXTURES: HeldClaim = { key: "A11-198", state: "queued", paths: ["agent-org:ui/e2e/fixtures.ts"] };
 
@@ -103,7 +103,11 @@ test("A11-212: the other tickets of a batch hold their plan paths against a tick
   assert.deepEqual(siblingClaims("B", plans, orderOf({ A: ["B"], B: [], C: [], D: [] })).map(({ key }) => key), ["D"], "and from the other side");
 });
 
-/** A run as the board holds it. */
+/**
+ * A run as the board holds it.
+ * @param key the ticket's key
+ * @param patch the run's fields beyond its key and phase
+ */
 const run = (key: string, patch: Partial<ViewEntry>): ViewEntry => ({ ticket: { key }, phase: "queued", ...patch }) as ViewEntry;
 const pull = (url: string) => ({ url, repo: "agent-org" });
 

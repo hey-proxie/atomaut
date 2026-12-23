@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `main` is handed `run`, `git`, `runAcceptance`, `readFile` and `rowBody` as seams, and a ticket's source is a fake; nothing reaches `gh` or the tracker
-/**
- * A11-74: `pr:open` in a ticket-mode run checks its pull request against the ticket, read through the tracker, where a row's checks read the row.
- * A ticket worker's pull request was refused by `pr:open` on 2026-10-17 (A11-31) because there is no row, claim or session for it. These tests pin the
- * checks that replace the row's: the Region, the `Refs`/`Closes` declaration, the owner, the draft policy and the changeset, and that a create in a
- * ticket run is sent once, with nothing armed and nothing labelled. The last test is the GitHub-row path, which must not change.
- */
 import { test, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -26,7 +21,6 @@ import { main, runFromCli, EXIT_NOTHING_SENT, sendToGitHub } from "../pr-open.ts
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// The code host is the fake one (A11-160, step 9): what `pr-open` asks of it is a named operation of its rows, and a fake answers `fake-...` argument lists that name the step.
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
 
@@ -41,13 +35,23 @@ const ACCEPTANCE = "## Acceptance\n\nnode -e \"process.exit(0)\"\n";
 /** A body a ticket worker would send: it names its ticket with `Closes`, which completes it, and carries the Mutation line the checks expect. */
 const BODY = `Closes ${KEY}\n\nMutation: none -- these tests drive the ticket checks\n`;
 
-/** The run a test starts from: a ready machine (`tickets.drafts: false`), so a create needs no `--draft`, and a test of drafts says otherwise. */
+/**
+ * The run a test starts from: a ready machine (`tickets.drafts: false`), so a create needs no `--draft`, and a test of drafts says otherwise.
+ * @param over the fields a test changes from the default run
+ */
 const ticket = (over: Partial<TicketContext> = {}): TicketContext => ({
   key: KEY, branch: BRANCH, folder: FOLDER, treeKey: "agent-org", regionText: REGION, regionFrom: "the ticket's `## Region`", readyRun: true, prReview: null,
   hasChangesets: false, keywords: DEFAULT_KEYWORDS, ...over,
 });
 
-/** `git` in a ticket's tree: the diff's files and the added ones, the tree's root, and its checked-out branch. */
+/**
+ * `git` in a ticket's tree: the diff's files and the added ones, the tree's root, and its checked-out branch.
+ * @param given the git answers to set, each one optional
+ * @param given.branch the branch the tree has checked out
+ * @param given.top the tree's root folder
+ * @param given.files the paths the diff changes
+ * @param given.added the paths the diff adds
+ */
 const gitFor = ({ branch = BRANCH, top = TREE, files = [CHANGED], added = [ACCEPTANCE_FILE] }: { branch?: string; top?: string; files?: string[]; added?: string[]; } = {}) =>
   (args: string[]): string => {
     if (args[0] === "diff") return (args.includes("--diff-filter=A") ? added : files).join("\0");
@@ -57,10 +61,17 @@ const gitFor = ({ branch = BRANCH, top = TREE, files = [CHANGED], added = [ACCEP
     return "abc1234";
   };
 
-/** The `git` of {@link gitFor} that also reads `origin/HEAD` as `originHead`. */
+/**
+ * The `git` of {@link gitFor} that also reads `origin/HEAD` as `originHead`.
+ * @param originHead the ref `origin/HEAD` names, such as `origin/develop`
+ */
 const gitWithOriginHead = (originHead: string) => (args: string[]): string => (args[0] === "symbolic-ref" ? originHead : gitFor()(args));
 
-/** `main` in a ticket run, with the seams a test drives, and what it sent and said. */
+/**
+ * `main` in a ticket run, with the seams a test drives, and what it sent and said. `main` reaches the fake code host, whose argument lists start with `fake-` and name the step.
+ * @param args the arguments after `create`
+ * @param over the seams a test replaces
+ */
 function open(args: string[], over: Partial<Parameters<typeof main>[1]> = {}) {
   const sent: string[][] = [];
   const said: string[] = [];
@@ -129,7 +140,6 @@ test("A11-74: a body that declares no ticket, closes another, or closes none is 
   for (const [line, why] of cases) {
     const result = open(["--body", `${line}\n\nMutation: none -- x\n`, "--title", "t"]);
     assert.equal(result.code, EXIT_NOTHING_SENT, line);
-    // the body's own reports print on `out` and the refusal on `err`; the reason is in either
     assert.match(result.said + result.refused, new RegExp(why.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), line);
     assert.equal(result.sent.length, 0, `${line}: nothing sent`);
   }
@@ -203,7 +213,6 @@ test("A11-74: a worker's markdown around its ticket's key, or a note after it, s
   assert.equal(ticketClosesReport(`Closes ${KEY} and A11-31\n`, KEY, DEFAULT_KEYWORDS).ok, false, "a Closes that names a second ticket is refused");
 });
 
-/** The body of a11ign/agent-org#1827 in its relevant part: a partial pull request whose tests are about the grammar, so its prose quotes a closing word beside its own ticket's key. */
 const QUOTING_BODY = (example: string): string => `Refs ${KEY}\n\nPartial: step 1 of 3\n\nThe tests read the grammar, for example ${example}.\n`;
 
 test("A11-178: a partial body that carries a closing word next to its own key anywhere is refused, whatever the word, case, markdown or quoting, because the tracker completes the ticket on merge", () => {
@@ -314,7 +323,10 @@ test("A11-74: a repository with changesets needs a changeset in the diff or a no
   assert.match(unconfigured.said, /CHANGESET: not checked -- this repository has no \.changeset\/config\.json/);
 });
 
-/** A host file in `dir` that names the plan files of a ticket, and the settings it reads from it (A11-125). */
+/**
+ * A host file in `dir` that names the plan files of a ticket, and the settings it reads from it.
+ * @param dir the folder the host file is written in
+ */
 function planHost(dir: string): () => ReturnType<typeof parseTicketSettings> {
   const host = join(dir, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { "agent-org": TREE }, stateDir: join(dir, "state"), tickets: { worktreeRoot: "/work/.tickets", linearKey: { path: "/keys/linear" },
@@ -355,7 +367,6 @@ test("A11-74: a ticket that cannot be read refuses the create, and its Region is
   }
 });
 
-// A11-125: a plan's `## Paths` is the Region `pr:open` checks its diff against, and the pass line says so.
 test("A11-125: a plan with only a Paths section is the Region pr:open checks, read before the ticket's own, and a plan with both sections is read from Paths alone", async () => {
   const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-paths-"));
   try {
@@ -491,7 +502,11 @@ test("A11-74 control: a GitHub-row create with Closes #N still reads its row's R
   assert.ok(sent.some((argv) => argv[0] === "fake-label" && argv.includes("session:ceo")), "and labelled with its session");
 });
 
-/** A local review recorded at `head` with `verdict`, as `ticket:review-local` writes one. */
+/**
+ * A local review recorded at `head` with `verdict`, as `ticket:review-local` writes one.
+ * @param head the commit the review was of
+ * @param verdict the reviewer's verdict: convinced, not convinced, or null when none was given
+ */
 const localReviewAt = (head: string, verdict: "convinced" | "not convinced" | null = "convinced") => ({ record: { head, base: "origin/main", verdict, at: "2026-11-14T00:00:00.000Z", review: "/r.md" } });
 
 test("HEY-184: a ticket run's pull request is based on the default branch: another base is refused, with what to do, and nothing is sent", () => {

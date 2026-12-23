@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the queue's view, in memory; nothing is read or spawned
-// A11-272: the wait cycles among the tickets on the board: blockers, declared waits and the files a run holds, read as one graph
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cycleNote, cycleSentence, waitCycles } from "./wait-cycles.ts";
@@ -89,8 +89,9 @@ test("A11-272: a worker woken from its wait waits on no ticket its note named, s
 const PULL_18 = "https://github.com/a11ign/announcement-emulator/pull/18";
 const MIDDLEWARE_FILES = ["announcement-emulator:middleware/package.json", "announcement-emulator:middleware/src/"];
 /**
- * The 2026-10-25 board (A11-298): A11-229 queued on the middleware files, A11-231 queued behind A11-229, and A11-232 a queued review round on #18 that holds #18's files. `behind232` is what holds the round back:
+ * The board: A11-229 queued on the middleware files, A11-231 queued behind A11-229, and A11-232 a queued review round on #18 that holds #18's files. `behind232` is what holds the round back:
  * the ticket its worker waited on (`stoppedForBlocker`), which a round stays behind, or a plain blocker of its ticket, which a round on an open pull request does not wait on.
+ * @param behind232 the field that holds A11-232 back, the ticket its worker waited on or a plain blocker
  */
 const stuckBoard = (behind232: Record<string, unknown>) => [
   entry("A11-229", { paths: MIDDLEWARE_FILES }),

@@ -1,6 +1,6 @@
-// A leaf of ticket mode, run by no command: one read of each kind of event a worker may declare it waits on (A11-245). Every seam is handed in, so a test answers it and the board's pool supplies the real ones: the code host for CI runs
-// and pull requests, the tracker for tickets, and the job service's client (`tickets.fleetCommand`, `fleet` by default) for fleet jobs. ONE CALL PER UNFINISHED ITEM, and a second for a run's artifact; an item already read as finished or failed is not read again. A read that says nothing, throws or runs out of time is
-// `unreadable`, never a verdict. Nothing here throws. The fleet and tracker reads are cut after {@link READ_TIMEOUT_MS}; the code host's reads are synchronous (its contract), so they cannot be cut and are bounded by its own `gh` timeout.
+/**
+ * Nothing here throws. One call per unfinished item, and a second for a run's artifact: an item already read as finished or failed is not read again.
+ */
 import { execFile } from "node:child_process";
 import type { CiRun, CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.ts";
@@ -14,18 +14,20 @@ const MS_PER_SECOND = 1000;
 /** How long one `fleet job status`, or one ask of the tracker, may run before it is cut. */
 export const READ_TIMEOUT_MS = 30 * MS_PER_SECOND;
 
-/** What a read of events is given: the code host's reads, the tracker's, and the text `fleet job status <id> --json` prints (it THROWS when the program fails, cannot start or runs out of time). */
+/**
+ * What a read of events is given: the code host's reads, the tracker's, and the text `fleet job status <id> --json` prints (it THROWS when the program fails, cannot start or runs out of time). Every read is handed in through these seams, so a test answers them and the board supplies the real ones. The code host's reads are synchronous (its contract), so they cannot be cut here; its own `gh` timeout bounds them.
+ */
 export type WaitSeams = Readonly<{
   codeHost: Pick<CodeHost, "readPullState" | "readReviewState" | "readCiRun" | "readRunArtifacts">;
   /** The time a stuck run is judged at, in milliseconds. `Date.now` when absent. */
   now?: () => number;
-  /** Whether the worker has been told a run is stuck, by {@link stuckKey} (HEY-264). False when absent. */
+  /** Whether the worker has been told a run is stuck, by {@link stuckKey}. False when absent. */
   stuckTold?: (key: string) => boolean;
   source: Pick<TicketSource, "stateTypes">;
   fleetJobStatus: (id: string) => Promise<string>;
-  /** The text `lease list --json` prints (HEY-248), for a lease wait. It THROWS when the program fails, cannot start or runs out of time. Absent where the board has no client to ask. */
+  /** The text `lease list --json` prints, for a lease wait. It THROWS when the program fails, cannot start or runs out of time. Absent where the board has no client to ask. */
   fleetLeases?: () => Promise<string>;
-  /** What the person's session answered to an ask (A11-275), or null while it has not. It THROWS when the board's record of answers cannot be read. Absent where the board keeps no answers. */
+  /** What the person's session answered to an ask, or null while it has not. It THROWS when the board's record of answers cannot be read. Absent where the board keeps no answers. */
   sessionResult?: (ask: string) => string | null;
   /** How long the tracker may take to answer, in milliseconds. {@link READ_TIMEOUT_MS} when absent. */
   readTimeoutMs?: number;
@@ -37,11 +39,16 @@ export const DEFAULT_FLEET_COMMAND: readonly string[] = Object.freeze(["fleet"])
 /** What running the program may be given besides the job: the client's argv prefix (`tickets.fleetCommand`), how long it may run, and the environment it runs in (a test puts a stub client on its `PATH`). */
 export type FleetRun = Readonly<{ command?: readonly string[]; timeoutMs?: number; env?: NodeJS.ProcessEnv }>;
 
-/** Runs `command` (`fleet` unless the host sets `tickets.fleetCommand`) with `job status <id> --json` (no shell) and answers what it printed, in `env`. Rejects, saying so, when it exits non-zero, cannot start or outlives `timeoutMs`. */
+/**
+ * Runs `command` (`fleet` unless the host sets `tickets.fleetCommand`) with `job status <id> --json` (no shell) and answers what it printed, in `env`. Rejects, saying so, when it exits non-zero, cannot start or outlives `timeoutMs`. The ID is checked again here: it is handed to a program, and a `Wait` that was built or restored without the shape check must not be read as an option.
+ * @param run what the program is run with
+ * @param run.command the client's argv prefix, `fleet` by default
+ * @param run.timeoutMs how long the program may run
+ * @param run.env the environment it runs in
+ */
 export function fleetJobStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env = process.env }: FleetRun = {}): (id: string) => Promise<string> {
   const [program = "fleet", ...prefix] = command;
   return (id) => new Promise((resolve, reject) => {
-    // The ID is checked again here: it is handed to a program, and a `Wait` that was built or restored without the shape check must not be read as an option.
     if (!isFleetJobId(id)) return reject(new Error(`${JSON.stringify(id)} is not a fleet job ID`));
     execFile(program, [...prefix, "job", "status", id, "--json"], { encoding: "utf8", timeout: timeoutMs, killSignal: "SIGKILL", env }, (error, stdout, stderr) => {
       if (error === null) return resolve(stdout);
@@ -51,7 +58,13 @@ export function fleetJobStatusVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs =
   });
 }
 
-/** Runs `command` with `lease list --json` (no shell) and answers what it printed, in `env`. Rejects, saying so, when it exits non-zero, cannot start or outlives `timeoutMs` (HEY-248). */
+/**
+ * Runs `command` with `lease list --json` (no shell) and answers what it printed, in `env`. Rejects, saying so, when it exits non-zero, cannot start or outlives `timeoutMs`.
+ * @param run what the program is run with
+ * @param run.command the client's argv prefix, `fleet` by default
+ * @param run.timeoutMs how long the program may run
+ * @param run.env the environment it runs in
+ */
 export function fleetLeasesVia({ command = DEFAULT_FLEET_COMMAND, timeoutMs = READ_TIMEOUT_MS, env = process.env }: FleetRun = {}): () => Promise<string> {
   const [program = "fleet", ...prefix] = command;
   return () => new Promise((resolve, reject) => {
@@ -76,6 +89,9 @@ const textOf = (value: unknown): string | null => (typeof value === "string" && 
 /**
  * Every item, in the order declared: one read for each that has not finished, and the earlier reading kept for each that has. A failed item is kept too, since the wait it fails is over. The items are read together, so a slow one does not
  * hold the others, and none throws.
+ * @param waits the items, in the order declared
+ * @param earlier the readings kept from an earlier check-in, keyed by the item's key
+ * @param seams the seams the reads are given
  */
 export function readWaits(waits: readonly Wait[], earlier: ReadonlyMap<string, Reading>, seams: WaitSeams): Promise<Reading[]> {
   return Promise.all(waits.map((wait) => {
@@ -93,7 +109,11 @@ function keepsReading(kept: Reading): boolean {
   return kept.status === "finished" || kept.status === "failed";
 }
 
-/** One item, read once. Never throws: a host that answers in a shape the contract does not allow is an item that could not be read. */
+/**
+ * One item, read once. Never throws: a host that answers in a shape the contract does not allow is an item that could not be read. A read that says nothing, throws or runs out of time is unreadable, never a verdict.
+ * @param wait the item
+ * @param seams the seams the read is given
+ */
 export async function readWait(wait: Wait, seams: WaitSeams): Promise<Reading> {
   try {
     switch (wait.kind) {
@@ -129,7 +149,10 @@ async function readFleetJob(wait: FleetJobWait, seams: WaitSeams): Promise<Readi
   }
 }
 
-/** The job service's status, read as far as it is understood: fields it does not know are ignored (A11-243 had not fixed their names when this was written). Null when the text is not a status with a state. */
+/**
+ * The job service's status, read as far as it is understood: fields it does not know are ignored. Null when the text is not a status with a state.
+ * @param text what the client printed
+ */
 function jobFactsOf(text: string): JobFacts | null {
   const answer = parsedStatus(text);
   if (!isObject(answer) || textOf(answer.state) === null) return null;
@@ -145,13 +168,19 @@ const parseOrUndefined = (text: string): unknown => {
   }
 };
 
-/** What the client printed in `text`, as JSON: the whole of it, or else from the first line that starts with `{` (a `pnpm run` banner comes before the JSON unless it is given `--silent`). Undefined when neither parses. */
+/**
+ * What the client printed in `text`, as JSON: the whole of it, or else from the first line that starts with `{` (a `pnpm run` banner comes before the JSON unless it is given `--silent`). Undefined when neither parses.
+ * @param text what the client printed
+ */
 export function parsedStatus(text: string): unknown {
   const start = text.search(/^\{/m);
   return parseOrUndefined(text) ?? (start < 0 ? undefined : parseOrUndefined(text.slice(start)));
 }
 
-/** A job's progress: `{ done, total }`, or the sum of per-box `{ done, total }` given as a list or as an object by box name. Null when the answer holds neither. */
+/**
+ * A job's progress: `{ done, total }`, or the sum of per-box `{ done, total }` given as a list or as an object by box name. Null when the answer holds neither.
+ * @param answer the job service's parsed status
+ */
 function progressOf(answer: Record<string, unknown>): Progress | null {
   for (const field of [answer.progress, answer.boxes]) {
     if (isCount(field)) return { done: field.done, total: field.total };
@@ -205,7 +234,11 @@ async function readPullRequest(wait: PullRequestWait, seams: WaitSeams): Promise
   return wait.until === "merged" ? { wait, status: "pending", pull: { state, review: null } } : readReview(wait, seams);
 }
 
-/** An open pull request waited on until reviewed: finished once a review stands on its head. Unreadable when the code host does not say what reviews it has, or throws (the reviewer's gate does not load). */
+/**
+ * An open pull request waited on until reviewed: finished once a review stands on its head. Unreadable when the code host does not say what reviews it has, or throws (the reviewer's gate does not load).
+ * @param wait the pull request item
+ * @param seams the seams the read is given
+ */
 async function readReview(wait: PullRequestWait, seams: WaitSeams): Promise<Reading> {
   try {
     const state = await seams.codeHost.readReviewState(wait.url);
@@ -217,25 +250,37 @@ async function readReview(wait: PullRequestWait, seams: WaitSeams): Promise<Read
   }
 }
 
-/** The newest approving or change-requesting review on the head the state names, or null when there is none. A review of an older head is not a review of this one. */
+/**
+ * The newest approving or change-requesting review on the head the state names, or null when there is none. A review of an older head is not a review of this one.
+ * @param state the pull request's reviews and head
+ */
 export function reviewOnHead(state: ReviewState): PullFacts["review"] {
   const onHead = state.reviews.filter((review) => review.commit === state.head && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED")).sort((a, b) => b.at - a.at);
   return (onHead[0]?.state as PullFacts["review"]) ?? null;
 }
 
+/**
+ * The state of a ticket, read once from the tracker. A duplicate will never finish, as a canceled ticket will not: the wait on it fails, and the card says which it was.
+ * @param wait the ticket item
+ * @param seams the tracker's answer and how long it may take
+ */
 async function readTicket(wait: TicketWait, seams: WaitSeams): Promise<Reading> {
   if (seams.source.stateTypes === undefined) return unreadable(wait, "the tracker cannot say where a ticket stands");
   try {
     const stateType = (await within(seams.source.stateTypes([wait.key]), seams.readTimeoutMs ?? READ_TIMEOUT_MS, `the tracker did not answer about ${wait.key}`)).get(wait.key);
     if (stateType === undefined) return unreadable(wait, "the tracker did not know the ticket");
-    // A duplicate will never finish, as a canceled ticket will not (A11-497): the wait on it fails, and the card says which it was.
     return { wait, status: stateType === "completed" ? "finished" : stateType === "canceled" || stateType === "duplicate" ? "failed" : "pending", stateType };
   } catch (error) {
     return unreadable(wait, whyOf(error));
   }
 }
 
-/** The promise's answer, or a rejection saying `what` once `ms` have passed. The timer is cleared either way. */
+/**
+ * The promise's answer, or a rejection saying `what` once `ms` have passed. The timer is cleared either way.
+ * @param promise the answer being waited for
+ * @param ms how long to wait, in milliseconds
+ * @param what what the rejection says it was
+ */
 async function within<T>(promise: Promise<T>, ms: number, what: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} in ${ms / MS_PER_SECOND} s`)), ms); });
@@ -246,7 +291,11 @@ async function within<T>(promise: Promise<T>, ms: number, what: string): Promise
   }
 }
 
-/** An ask for the person's session: finished once the board holds the session's result, pending until then. It is never failed (nobody can fail an ask) and never late on its own: the worker's `until` bounds it. */
+/**
+ * An ask for the person's session: finished once the board holds the session's result, pending until then. It is never failed (nobody can fail an ask) and never late on its own: the worker's `until` bounds it.
+ * @param wait the session item
+ * @param seams the board's answers to asks
+ */
 function readSession(wait: SessionWait, seams: WaitSeams): Reading {
   if (seams.sessionResult === undefined) return unreadable(wait, "the board keeps no answers from the person's session here");
   try {

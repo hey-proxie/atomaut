@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure builders and a board status over hand-made entries
-//
-// A11-213: a worker that judges a review's requested change wrong, or already settled by the ticket, replies on the pull request and hands the run to a person. It never ends `reviewed` with the pull request blocked.
-// A11-257 changed that: a worker never stops to ask about anything off the escalation list. A review that requests changes against the plan or the ticket's Decisions is answered with a reply quoting the decision and the round ends
-// `reviewed`: the reply starts the reviewer's re-review of the same head (A11-156), which the decision now binds. A11-213's flag for a pull request left blocked and idle backs it up.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reasonOf } from "./board-view/run-reason.ts";
@@ -45,7 +42,10 @@ for (const [round, text] of ROUNDS) {
   });
 }
 
-/** A finished review run as the board holds it: its worker's outcome, the pull request it answered, and what the watch read of it. */
+/**
+ * A finished review run as the board holds it: its worker's outcome, the pull request it answered, and what the watch read of it.
+ * @param over the fields that differ from a finished review of the pull request
+ */
 const finished = (over: Partial<ViewEntry>): ViewEntry => ({ ticket: { key: "A11-203" }, phase: "finished", review: prs, outcomeHeads: { [PR]: "abcd1234" }, pullHeads: { [PR]: { head: "abcd1234", approved: false, review: "changes-requested" } }, ...over });
 
 test("A11-213: a run that ended needs-human on a disputed review reads Needs you, with its reason naming the pull request and the finding on the card", () => {

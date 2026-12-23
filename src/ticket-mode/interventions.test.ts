@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure transitions and one file in a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +12,6 @@ import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
 import { passedOn } from "./remote-proxy.ts";
 import type { Ticket } from "./source.ts";
 
-// A11-257: the board's health number, the person-interventions per day.
 const DAY = 86_400_000;
 const NOON = Date.UTC(2026, 9, 26, 12);
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;

@@ -1,8 +1,4 @@
 // @ts-check
-// module: the pool's side of the round cap (A11-343) -- settling the planner's round, and starting a waiting run again when the ticket it waits on merges
-//
-// A ROUND CAP IS NOT ON THE ESCALATION LIST, so a run that used up the board's own rounds is routed to the planner (`queue-cap.ts`), whose round decides: one more round with a recorded Decision, a wait on a named ticket, or (a `needs-human` outcome that names an
-// item of the escalation list) a person. `settleCapRound` takes the first two. `resumeTicketWaits` is the sweep that ends a wait: the ticket's pull request merged, or the tracker completed, canceled or marked it a duplicate.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseCapDecision } from "./cap-decision.ts";
@@ -18,7 +14,10 @@ import { attemptAsync } from "../lib/attempt.ts";
 /** What settling the planner's round at the cap decided: the decision it took, or the words that say why it could not be taken. */
 export type CapSettled = Readonly<{ decided: CapDecision } | { refused: string }>;
 
-/** Whether the planner's plan folder holds an amended plan file: a `round` Decision may be recorded in the plan too, and the board attaches it when it is there. */
+/**
+ * Whether the planner's plan folder holds an amended plan file: a `round` Decision may be recorded in the plan too, and the board attaches it when it is there.
+ * @param dir the ticket's folder, which holds the plan folder
+ */
 const wrotePlan = (dir: string): boolean => existsSync(join(dir, PLAN_DIR)) && readdirSync(join(dir, PLAN_DIR)).length > 0;
 
 /** Whether this machine attaches a plan to a ticket (A11-495): its `settings` name a plan pattern and its tracker (`source`) takes plan files. A deciding agent at the cap on a machine that does not writes its decision alone. */
@@ -28,6 +27,10 @@ export const attachesPlans = ({ settings, source }: Pick<PoolContext, "settings"
  * The planner's round at the cap ended `reviewed`: its decision is read from the run's folder. A `round` Decision that amended the plan has the plan attached first (`attachAmended` answers null once it is attached, else the words that refuse it). A `waiting`
  * decision that names the run's own ticket is no decision. On a machine that attaches no plans ({@link attachesPlans}) an amended plan is ignored with a log line, not refused, since a refusal would hand the run to a person (A11-495). Answers the
  * decision for the caller to end the run with and record, or the refusal.
+ * A round cap is not on the escalation list, so the planner's round decides it: settleCapRound takes a recorded Decision or a wait on a named ticket, and a `needs-human` outcome naming an escalation item goes to a person.
+ * @param ctx the pool's context
+ * @param entry the run at the cap
+ * @param attachAmended attaches the amended plan, answering null once it is attached, else the words that refuse it
  */
 export async function settleCapRound(ctx: PoolContext, entry: Entry, attachAmended: () => Promise<string | null>): Promise<CapSettled> {
   const dir = runPlace(ctx, entry).dir;
@@ -52,13 +55,21 @@ async function amendedPlanRefusal(ctx: PoolContext, entry: Entry, attachAmended:
   return null;
 }
 
-/** The planner's round ended with `decided`: record it on the run, which has finished by now, and say so. */
+/**
+ * The planner's round ended with `decided`: record it on the run, which has finished by now, and say so.
+ * @param ctx the pool's context
+ * @param key the ticket's key
+ * @param decided the planner's decision
+ */
 export function recordCapDecision(ctx: PoolContext, key: string, decided: CapDecision): void {
   update(ctx, (queue) => capDecided(queue, key, decided, ctx.now()));
   log(decided.decision === "waiting" ? `${key}: the planner marked the run as waiting on ${decided.ticket}` : `${key}: the planner recorded a Decision and the board starts one more round with it`);
 }
 
-/** Whether the tracker's pull requests of a ticket all ended in a merge: at least one merged, and none is open. */
+/**
+ * Whether the tracker's pull requests of a ticket all ended in a merge: at least one merged, and none is open.
+ * @param pulls the state of each of the ticket's pull requests, when the tracker says
+ */
 const mergedPulls = (pulls: Readonly<Record<string, string>> | undefined): boolean => {
   const states = Object.values(pulls ?? {});
   return states.includes("merged") && !states.includes("open");
@@ -68,8 +79,9 @@ const mergedPulls = (pulls: Readonly<Record<string, string>> | undefined): boole
 export const WAIT_LIMIT_MS = 7 * 24 * 60 * 60_000;
 
 /**
- * Start again every finished run waiting on a ticket (A11-343) whose wait has ended: that ticket's pull request merged, or the tracker completed, canceled or marked it a duplicate (A11-497). The run goes back on the queue as a round of its worker (`ticketWaitEnded`). A read the tracker
- * refuses changes nothing, and the next sweep asks again. A tracker that can read neither the ticket's state nor its pull requests still has the wait end at `WAIT_LIMIT_MS`, so a run never waits for ever on what nothing can see (A11-495).
+ * Start again every finished run waiting on a ticket (A11-343) whose wait has ended: that ticket's pull request merged, or the tracker completed, canceled or marked it a duplicate. The run goes back on the queue as a round of its worker (`ticketWaitEnded`). A read the tracker
+ * refuses changes nothing, and the next sweep asks again. A tracker that can read neither the ticket's state nor its pull requests still has the wait end at `WAIT_LIMIT_MS`, so a run never waits for ever on what nothing can see.
+ * @param ctx the pool's context
  */
 export async function resumeTicketWaits(ctx: PoolContext): Promise<void> {
   const { source, store } = ctx;
@@ -91,8 +103,13 @@ export async function resumeTicketWaits(ctx: PoolContext): Promise<void> {
 }
 
 /**
- * Why the wait on a ticket has ended, in words, or null when it has not: its pull request merged, every pull request it had closed unmerged, the tracker completed or canceled it, marked it a duplicate (A11-497) or has no such ticket, or the wait ran `WAIT_LIMIT_MS`. `state` is
+ * Why the wait on a ticket has ended, in words, or null when it has not: its pull request merged, every pull request it had closed unmerged, the tracker completed or canceled it, marked it a duplicate or has no such ticket, or the wait ran `WAIT_LIMIT_MS`. `state` is
  * undefined for a ticket the tracker did not list; `known` is whether the tracker could say so at all.
+ * @param read the ticket's state and its pull requests' states, and how long the run has waited
+ * @param read.state the ticket's state in the tracker, undefined when it did not list the ticket
+ * @param read.pulls the states of the ticket's pull requests, when the tracker says
+ * @param read.known whether the tracker could say if the ticket is listed at all
+ * @param read.waited how long the run has waited, in milliseconds
  */
 function endedBecause(read: Readonly<{ state: string | undefined; pulls: Readonly<Record<string, string>> | undefined; known: boolean; waited: number }>): string | null {
   const { state, pulls, known, waited } = read;

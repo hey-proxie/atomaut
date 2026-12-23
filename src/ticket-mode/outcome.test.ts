@@ -5,14 +5,20 @@ import { checkOutcome, OUTCOME_EXAMPLES, OUTCOME_KINDS, outcomeExamples, written
 const PR = "https://github.com/a11ign/control/pull/119";
 const KINDS = "ready-pr, draft-pr, done, checked, wrong-repo, needs-human, working, planned, reviewed, published, drafted";
 
-/** The text a file holds, checked and expected to be accepted exactly as the contract asks. */
+/**
+ * The text a file holds, checked and expected to be accepted exactly as the contract asks.
+ * @param text the text the file holds
+ */
 function exact(text: string) {
   const checked = checkOutcome(text);
   if (!checked.ok || !checked.exact) assert.fail(`refused, or accepted only as a near miss: ${JSON.stringify(checked)}`);
   return checked.outcome;
 }
 
-/** The problem a file is refused with, which the test expects to be a refusal. */
+/**
+ * The problem a file is refused with, which the test expects to be a refusal.
+ * @param text the text the file holds, which the check is expected to refuse
+ */
 function refusal(text: string): string {
   const checked = checkOutcome(text);
   if (!("problem" in checked)) assert.fail(`accepted, but the test expects a refusal: ${JSON.stringify(checked)}`);
@@ -164,7 +170,6 @@ test("A11-118: every outcome kind has one example, the example is the contract's
   assert.ok(outcomeExamples(["ready-pr"]).includes("\"prs\": [{\"repo\":\"example/app\""), "the pull request example names prs, as an array");
 });
 
-// A11-219: the plan step a worker says it is on.
 const WITH_STEP: Record<string, Record<string, unknown>> = {
   "ready-pr": { kind: "ready-pr", prs: [{ repo: "a11ign/control", url: PR }] }, "draft-pr": { kind: "draft-pr", prs: [{ repo: "a11ign/control", url: PR }] },
   done: { kind: "done", reason: "r", evidence: ["e"] }, checked: { kind: "checked", reason: "r", finished: true }, "wrong-repo": { kind: "wrong-repo", where: "a11ign/control" },

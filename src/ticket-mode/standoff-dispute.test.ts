@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure text
-// module: whether a worker's reply disputes a decision, which only the planner can change (A11-290)
+/**
+ * Only the planner can change a decision, so a worker's dispute of one is what these tests cover.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DISPUTE_PHRASES, disputedDecision } from "./standoff-dispute.ts";

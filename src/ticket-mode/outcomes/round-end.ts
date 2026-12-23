@@ -1,8 +1,4 @@
 // @ts-check
-// module: what the end of a round records of a run (A11-430) -- the round added to each ticket's run, the tokens its Properties show, and the outcome record to append, or why none is
-//
-// A ROUND WHOSE TRANSCRIPT CANNOT BE READ WRITES NO RECORD: its tokens are unknown, and a record would say 0. The round is still added to the run, marked `unread`, so the next round counts only
-// its own turns and the next record says this round's tokens are missing.
 
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
@@ -30,7 +26,15 @@ type RoundEndInput = Readonly<{
 
 /**
  * What the end of this round records for each of `members`, by key (A11-430). The round's tokens are the turns its transcript holds since the run's previous round ended; a batch's are split
- * across its tickets by {@link batchShare}, so the shares add up to the run's. PURE.
+ * across its tickets by {@link batchShare}, so the shares add up to the run's. A round whose transcript cannot be read writes no record: its tokens are unknown and a record would say 0. It is still added to the run, marked `unread`, so the next round counts only its own turns. A parked round a person answered counts no time, since its own start is unknown. PURE.
+ * @param input the round's inputs
+ * @param input.members the tickets of the run, in the batch's order
+ * @param input.watched the ticket the run is watched through, whose run says where this round's turns begin
+ * @param input.read the run's transcript, read once
+ * @param input.outcomeOf how the round ended for a ticket, by its key
+ * @param input.pulls the pull requests the round's outcome names, by address
+ * @param input.session the session the round ran in
+ * @param input.now when the round ended
  */
 export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session, now }: RoundEndInput): Map<string, RoundEnd> {
   const after = watched.outcomeRun?.rounds.at(-1)?.endedAt;
@@ -39,7 +43,6 @@ export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session,
   const batch = members.length > 1 ? watched.batch : undefined;
   const startedAtOf = (member: Entry): number | null => {
     const previousEnd = member.outcomeRun?.rounds.at(-1)?.endedAt;
-    // A round's start is the run's latest start. A parked round a person answered keeps the start of the round before it, so its own start is unknown: it counts no time, rather than the person's wait.
     const startUnknown = member.startedAt === undefined || (previousEnd !== undefined && member.startedAt < previousEnd);
     return startUnknown ? null : member.startedAt;
   };
@@ -64,13 +67,18 @@ export function roundEndsOf({ members, watched, read, outcomeOf, pulls, session,
 /**
  * What `entry`'s run is known by apart from its rounds (A11-430): its ticket, model and effort, repositories, labels and pull requests, those the queue holds and `pulls`, the ones this round's
  * outcome names. PURE.
+ * @param entry the ticket's entry, whose run this describes
+ * @param pulls the pull requests the round's outcome names, none by default
  */
 export function outcomeSubjectOf(entry: Entry, pulls: readonly string[] = []): OutcomeSubject {
   const prs = [...new Set([...pullsOf(entry).map(({ url }) => url), ...pulls])];
   return { ticket: entry.ticket.key, model: entry.model, effort: entry.effort, repos: reposOf(entry), labels: (entry.ticket.labels ?? []).map(({ name }) => name), prs };
 }
 
-/** The repositories a run's work is in: those its worker made worktrees in, or else the one it was planned for. PURE. */
+/**
+ * The repositories a run's work is in: those its worker made worktrees in, or else the one it was planned for. PURE.
+ * @param entry the run's entry, whose repositories these are
+ */
 function reposOf(entry: Entry): readonly string[] {
   if (entry.repos.length > 0) return entry.repos;
   const planned = entry.plannedRepo ?? entry.projectRepo;

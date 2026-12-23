@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; nothing is spawned
-//
-// A11-178: a pull request that declared `Partial:` merges, and the tracker's own integration completes its ticket anyway, because the body carried a closing word beside the ticket's key (a11ign/agent-org#1827
-// quoted one as example text). The board puts the ticket back and queues the next plan step instead of leaving the run finished; a `Closes` merge completes as it always did; and a person who completes the
-// ticket wins. Every test here runs the real pool over the contract's in-memory tracker, which can say who completed a ticket.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -17,11 +14,13 @@ const STEP_1_PR = "https://github.com/a11ign/agent-org/pull/1827";
 const STEP_2_PR = "https://github.com/a11ign/lab/pull/150";
 const PARTIAL = "step 1 of 3: the board puts a ticket back; steps 2 (lab) and 3 (a11ign) remain";
 
-/** NBF-1 over the in-memory tracker, in progress, with the operations a sweep and a start use. `undone` counts the asks to put a ticket back. */
+/**
+ * NBF-1 over the in-memory tracker, in progress, with the operations a sweep and a start use. `undone` counts the asks to put a ticket back. Setting `refusal.message` makes the next put-back refused with that message.
+ * @param over the tracker operations a test replaces
+ */
 function world(over: Partial<TicketSource> = {}) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const undone: string[] = [];
-  /** Set to a message to have the tracker refuse the next asks to put a ticket back. */
   const refusal: { message: string | null } = { message: null };
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
   const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState,
@@ -41,11 +40,20 @@ type Finished = Readonly<{ url?: string; partial?: string | null; state?: PullSt
 
 /**
  * NBF-1's run, finished on a ready pull request at `url` (step 1's) that says `partial` (a pull request that completes the ticket for `partial: null`), whose state is `state`, over a ticket completed by `by`
- * (not at all when none): the pool as it is when the sweep reads the merge.
+ * (not at all when none): the pool as it is when the sweep reads the merge. The board reads what a merged body declares before it acts on the merge.
+ * @param made the world the run is in
+ * @param made.store the store the run is kept in
+ * @param made.tracker the in-memory tracker the ticket is in
+ * @param made.codeHost the code host the pull request is on
+ * @param given the pull request and the completion of the ticket, each left at its default when not given
+ * @param given.url the pull request the run finished on
+ * @param given.partial the partial declaration of that pull request, or null for one that completes the ticket
+ * @param given.state the state the pull request is in
+ * @param given.by who completed the ticket, when one did
+ * @param given.fields the run's fields that replace the defaults
  */
 function finishedOn({ store, tracker, codeHost }: World, { url = STEP_1_PR, partial = PARTIAL, state = "merged", by, fields = {} }: Finished = {}): void {
   const [entry] = store.get().entries;
-  // The pull request on the code host, with the body its worker wrote for that outcome: the board reads what a merged body declares before it acts on the merge (A11-181).
   seedBody(codeHost, url, partial === null ? `Closes NBF-1` : `Refs NBF-1\n\nPartial: ${partial}`);
   const outcome = { kind: "ready-pr" as const, prs: [{ repo: "agent-org", url }], ...(partial === null ? {} : { partial }) };
   store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(partial === null ? {} : { partial }), ...fields }] });
@@ -53,13 +61,24 @@ function finishedOn({ store, tracker, codeHost }: World, { url = STEP_1_PR, part
   if (by !== undefined) tracker.completeAs("NBF-1", by);
 }
 
-/** The merged pull request at `url`, held by `codeHost` with `body`, as GitHub holds it once it merges. */
+/**
+ * The merged pull request at `url`, held by `codeHost` with `body`, as GitHub holds it once it merges. The tracker's integration completes the ticket of a merged body that carries a closing word beside its key, even when that word is only quoted as example text.
+ * @param codeHost the code host that holds the pull request
+ * @param url the pull request's url
+ * @param body the pull request's body
+ */
 function seedBody(codeHost: World["codeHost"], url: string, body: string): void {
   const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
   codeHost.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
 }
 
-/** NBF-1's run is queued for step 2, as the board queued it, and the ticket is completed by `by` (not at all when none). */
+/**
+ * NBF-1's run is queued for step 2, as the board queued it, and the ticket is completed by `by` (not at all when none).
+ * @param made the world the run is in
+ * @param made.store the store the run is kept in
+ * @param made.tracker the in-memory tracker the ticket is in
+ * @param by who completed the ticket, when one did
+ */
 function queuedForStepTwo({ store, tracker }: World, by?: "integration" | "person"): void {
   const [entry] = store.get().entries;
   store.set({ ...store.get(), entries: [{ ...entry, steps: [{ step: 1, of: 3, prs: [STEP_1_PR] }] }] });

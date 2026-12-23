@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is made over a stub pool, a fake tracker and a temporary state directory; no socket is opened
-// A11-302: the session's queue (`GET /api/session-asks`) lists no After-merge check: the org verifies its own work. A run that waits on the session is listed (A11-275)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
@@ -23,7 +23,11 @@ const LINE = "Chairman session: the next major arrives as a ticket.";
 
 const run = (key: string, lines: readonly string[]): ListedRun => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, finishedAt: 1_000, afterMerge: lines.map((line) => ({ line, owner: null })) });
 
-/** A board over a stub pool whose clock `clock.at` says, and whose state directory holds the checks `file` gives. */
+/**
+ * A board over a stub pool whose clock `clock.at` says, and whose state directory holds the checks `file` gives.
+ * @param file the After-merge checks the board starts with
+ * @param queue the queue the board starts with, when there is one
+ */
 function board(file: ChecksFile = emptyChecks(), queue?: Queue) {
   const dir = tmpDir("session-asks-");
   const clock = { at: 9_000 };

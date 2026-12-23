@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-// A11-288, A11-493: a refused `## After-merge checks` section goes back to its planner twice, the second time to convert its checks to agent checks; never to the person's session
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -77,13 +77,20 @@ test("A11-288: the same planned outcome is not settled again while the planner w
   assert.equal(run.sent().count, 1);
 });
 
-/** No ticket of `run` named in `keys` carries a `session` wait, and the session's queue lists none (A11-493). */
+/**
+ * No ticket of `run` named in `keys` carries a `session` wait, and the session's queue lists none.
+ * @param run the planning run whose queue is read
+ * @param keys the tickets whose waits are read
+ */
 function assertNoSessionWait(run: Planning, keys: readonly string[] = [KEY]): void {
   assert.deepEqual(waitingRuns(run.store.get()), [], "the session's queue lists no wait");
   for (const key of keys) assert.equal(run.entry(key).working?.waits, undefined, `${key} carries no wait`);
 }
 
-/** `run`'s last prompt is the conversion round (A11-493): send-back 2 of 2, on one line, asking for `agent` checks and saying nothing of the person's session. */
+/**
+ * The last prompt is the conversion round: send-back 2 of 2, on one line, asking for `agent` checks and saying nothing of the person's session.
+ * @param run the planning run whose prompts are read
+ */
 function assertConversionPrompt(run: Planning): void {
   const prompt = run.prompts().at(-1)!;
   assert.match(prompt, /send-back 2 of 2\)/);
@@ -121,13 +128,19 @@ test("A11-493: after two send-backs the third refusal of the After-merge checks 
 
 type Planning = Awaited<ReturnType<typeof planning>>;
 
-/** Three passes while herdr has not answered the held prompt: none sends a second one. */
+/**
+ * Three passes while herdr has not answered the held prompt: none sends a second one.
+ * @param run the planning run whose held prompt is waited on
+ */
 async function passesWhileHeld(run: Planning): Promise<void> {
   for (let i = 0; i < 3; i += 1) await run.tick();
   assert.equal(run.heldPrompts.waiting.length, 1, "the passes meanwhile send no second prompt");
 }
 
-/** herdr answers the held prompt: the send is counted once, for the one prompt. */
+/**
+ * herdr answers the held prompt: the send is counted once, for the one prompt.
+ * @param run the planning run whose held prompt is released
+ */
 async function releaseAndCount(run: Planning): Promise<void> {
   run.heldPrompts.release();
   await run.tick();
@@ -183,7 +196,7 @@ test("A11-288: a prompt herdr refuses counts no send, and the next pass sends it
   assert.equal(run.prompts().length, 1);
 });
 
-/** A plan whose move to After merge quotes a line the ticket does not hold: the refusal A11-473's planning run was parked on (A11-484). */
+/** A plan whose move to After merge quotes a line the ticket does not hold. */
 const UNHELD_MOVE = `# Plan\n\n## Moved to After merge\n\n- \`A line the ticket never had.\` — release — a verifier run\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
 
 test("A11-484: a move to After merge quoting a line the ticket does not hold goes back to the planner with the board's words, and the run stays running", async () => {
@@ -321,18 +334,20 @@ test("A11-288: a new run starts again at no send-backs: its folder is cleared of
   assert.equal(existsSync(join(run.dir, SENT_BACK_FILE)), false);
 });
 
-/** A11-473's Done-when, which names no part: the board now reads it as Before merge (A11-484). */
 const A11_473_LINE = "Merged, and on the host `atomaut mcp` → `board_status` prints the load reason while the board logs `load is past`.";
 const A11_473_DESCRIPTION = `\`board_status\` reports the wrong reason when queued runs are not starting.\n\n## Done-when\n\n${A11_473_LINE}\n`;
-/** A11-473's plan, as its planning run wrote it: the Done-when moved to After merge, and a runner for it. */
 const A11_473_PLAN = `# Plan\n\n## Approach\n\nServe the board-wide hold.\n\n## Moved to After merge\n\n- \`\`${A11_473_LINE}\`\` — release — a verifier run once the release is installed\n\n${AFTER_MERGE_CHECKS_HEADING}\n\n- \`\`${A11_473_LINE}\`\`\n  - Runner: agent\n  - Evidence: board_status's \`Holding: … host's load is past …\` line quoted beside the journal's \`fill: … load is past\` line of the same minute\n\n## Paths\n\n- \`atomaut:src/mcp/read-tools.ts\`\n`;
-/** The reason A11-473's card has carried since 2026-12-04 21:47 UTC. */
 const A11_473_REASON = `the plan moves "${A11_473_LINE}" to After merge, but the ticket holds no such line under its \`### Before merge\` heading`;
 const UNHELD_REASON = `the plan moves "A line the ticket never had." to After merge, but the ticket holds no such line under its \`### Before merge\` heading`;
 
 /**
- * NBF-1's planning run, parked as the board parked A11-473's before A11-484 reached the host: its planner wrote `plan` and `{"kind":"planned"}`, and the board ended the run on `reason`, a Needs-you card naming no item of the
- * escalation list. With `paneGone` the card holds no workspace any more.
+ * The planning run of NBF-1, parked on `reason` as a Needs-you card naming no item of the escalation list. Its planner wrote `plan` and `{"kind":"planned"}`.
+ * @param plan the plan file the planner wrote
+ * @param reason the reason the board ended the run on
+ * @param given the parked run's options
+ * @param given.description the ticket's description
+ * @param given.paneGone whether the card holds no workspace any more
+ * @param given.outcome the outcome the planner wrote, planned by default
  */
 async function parkedOn(plan: string, reason: string, { description = DESCRIPTION, paneGone = false, outcome = { kind: "planned" } as object } = {}) {
   const run = await planning({ description });
@@ -346,8 +361,14 @@ async function parkedOn(plan: string, reason: string, { description = DESCRIPTIO
 
 /**
  * A pool over a planning run of NBF-1 (and NBF-2 with `batch`) over a tracker that holds both with a ticket whose After-merge line is {@link LINE}; herdr refuses every prompt while `herdrRefuses.on`. With `asyncPrompts`, the
- * synchronous herdr refuses every prompt (a prompt over it would hold the board loop, A11-433), and an async prompt waits while `heldPrompts.on`, until `heldPrompts.release()`.
- * With `spent`, the tickets have used their fresh planners (A11-492), so a refused plan parks as it did before.
+ * synchronous herdr refuses every prompt, since a prompt over it would hold the board loop, and an async prompt waits while `heldPrompts.on`, until `heldPrompts.release()`.
+ * With `spent`, the tickets have used their fresh planners, so a refused plan parks as it did before.
+ * The outcome file a settle writes is dated after every earlier one, as a worker's later write is, so the board reads it as the latest.
+ * @param options the planning run's options
+ * @param options.batch whether NBF-1 and NBF-2 plan as one batch
+ * @param options.asyncPrompts whether prompts go over the async herdr
+ * @param options.description the ticket's description
+ * @param options.spent whether the tickets have used their fresh planners
  */
 async function planning({ batch = false, asyncPrompts = false, description = DESCRIPTION, spent = false }: { batch?: boolean; asyncPrompts?: boolean; description?: string; spent?: boolean } = {}) {
   const root = tmpDir("ticket-plan-send-back-");
@@ -385,7 +406,6 @@ async function planning({ batch = false, asyncPrompts = false, description = DES
   const dir = batch ? batchDir(settings, "b0-0") : ticketDir(settings, KEY);
   const planOf = (key: string): string => join(dir, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   let written = Date.now() + 1000;
-  /** The planner writes `plans` (by key) and `planned`; the board settles it. The outcome file is dated after every earlier one, as a worker's later write is. */
   const writes = async (plans: Readonly<Record<string, string>>) => {
     for (const [key, text] of Object.entries(plans)) {
       mkdirSync(join(planOf(key), ".."), { recursive: true });
@@ -439,7 +459,6 @@ test("A11-487: a parked plan refused after MAX_SEND_BACKS send-backs stays as it
   await run.tick();
   assert.deepEqual([run.entry().phase, run.entry().outcome, run.entry().finishedAt], [before.phase, before.outcome, before.finishedAt], "the card stays as it is today");
   assert.equal(typeof run.entry().resettledOn, "string", "the release that checked it is recorded");
-  // A plan the board would take now is never read on this release: it was checked once already.
   writeFileSync(join(run.dir, "plan", `${KEY}-0001-plan-fit.md`), GOOD);
   await run.tick();
   assert.deepEqual([run.attached, run.entry().phase, run.entry().outcome], [[], "finished", before.outcome], "the plan is not checked again");

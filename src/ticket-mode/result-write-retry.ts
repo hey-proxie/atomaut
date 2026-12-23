@@ -1,5 +1,4 @@
 // @ts-check
-// module: telling a write of a run's result to the tracker that failed for a while, which the board tries again, from one that cannot succeed, which goes to a person (A11-304) -- PURE
 
 import { MS_PER_SECOND } from "./attach-retry.ts";
 import { failureKindOf, isTransient } from "./outside-client.ts";

@@ -1,10 +1,4 @@
 // @ts-check
-// module: a ticket's explicit decisions, read out of its description (PURE) -- what the reviewer is told binds it ahead of its own general rules (A11-213)
-//
-// THE REVIEWER CANNOT READ LINEAR, and a rule it holds in general ("a baseline only shrinks") must yield to a decision the ticket states for this change. A decision is written in one of two forms: a section
-// headed `Decisions` or `Behaviour` (the Grill writes both), which is quoted whole, and a line that marks itself as the chairman's ("by the chairman's decision on 2026-10-24"). Nothing looser is read: a
-// line that merely mentions the chairman, such as a quoted "Why (the chairman, date)", is not a decision. A line inside a code fence is an example, and is not read.
-
 /** A heading of level 2 to 4 whose text starts with `Decisions` or `Behaviour`: the group is the hashes, which give its level. */
 const DECISION_HEADING = /^(#{2,4})\s+(?:decisions|behaviou?r)\b/i;
 const ANY_HEADING = /^(#{1,6})\s/;
@@ -18,6 +12,8 @@ export type Line = Readonly<{ text: string; fenced: boolean }>;
 /**
  * The ticket's explicit decisions, as the ticket words them, or null when it has none (or no description): every `Decisions` or `Behaviour` section, heading included and running to the next heading of its own
  * level or a higher one, and every other line that marks a chairman's decision. Each comes once, in the order the ticket has them, apart by a blank line. PURE.
+ * The reviewer cannot read linearly, so a decision the ticket states for this change binds it ahead of the reviewer's general rules.
+ * @param description the ticket's description, as written
  */
 export function decisionsOf(description: string | null | undefined): string | null {
   if (!description) return null;
@@ -53,7 +49,12 @@ export function withoutDecisions(description: string): string {
 /** The numbers from `from` up to, not including, `to`. PURE. */
 const span = (from: number, to: number): number[] => Array.from({ length: to - from }, (_, offset) => from + offset);
 
-/** The index past the last line of the section whose heading is at `from`: the next heading of its own level or a higher one, outside a fence. PURE. */
+/**
+ * The index past the last line of the section whose heading is at `from`: the next heading of its own level or a higher one, outside a fence. PURE.
+ * @param lines the description's lines, each marked with whether a fence holds it
+ * @param from the index of the section's heading line
+ * @param level the heading level of the section, from 1 to 6
+ */
 export function sectionEnd(lines: readonly Line[], from: number, level: number): number {
   const next = lines.findIndex(({ text, fenced }, at) => at > from && !fenced && (ANY_HEADING.exec(text)?.[1].length ?? Infinity) <= level);
   return next === -1 ? lines.length : next;
@@ -70,7 +71,10 @@ export function linesOf(description: string): Line[] {
   });
 }
 
-/** Whether the description has a section headed `Decisions`, outside a code fence: the heading form {@link decisionsOf} reads, without `Behaviour` and the chairman's one-line decisions (A11-250). PURE. */
+/**
+ * Whether the description has a section headed `Decisions`, outside a code fence: the heading form {@link decisionsOf} reads, without `Behaviour` and the chairman's one-line decisions (A11-250). PURE.
+ * @param description the ticket's description, or null or undefined when it has none
+ */
 export const hasDecisionsSection = (description: string | null | undefined): boolean =>
   !!description && linesOf(description).some(({ text, fenced }) => !fenced && DECISIONS_HEADING.test(text));
 

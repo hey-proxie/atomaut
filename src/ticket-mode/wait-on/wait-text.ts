@@ -1,5 +1,3 @@
-// A leaf of ticket mode, run by no command: the words the card shows for a run that waits, and the rounding of the time left (A11-245, folding in A11-236). PURE. The board builds the text at each poll and stores it on the note, so the view needs no
-// clock: `Waiting on fleet job 123 (4 of 6 pages, about 20 min)`, never Stalled.
 import { ciDetail } from "./ci-run-judge.ts";
 import { type Progress, type Reading, type Wait, failedWord, heldWords, readsFleetClient, subjectOf } from "./wait-types.ts";
 
@@ -16,7 +14,11 @@ export const FLEET_COMMAND_HINT = "set tickets.fleetCommand to the job service's
 /** Whether an unreadable reading's reason, `why` (of a fleet job), is a failure to start the program (`spawn <program> ENOENT`), which only a setting mends. PURE. */
 export const isSpawnFailure = (why: string): boolean => /\bspawn\b.*\b(?:ENOENT|EACCES)\b/.test(why);
 
-/** An item as the card spells it: its subject, then its detail in brackets. */
+/**
+ * An item as the card spells it: its subject, then its detail in brackets.
+ * @param reading the latest reading of the item
+ * @param now the board's clock, passed on to the detail
+ */
 const itemOf = (reading: Reading, now: number): string => `${subjectOf(reading.wait)} (${detailOf(reading, now)})`;
 
 /** A reading of an item that could not be read: the board says why in brackets. */
@@ -28,7 +30,11 @@ type JobReading = Extract<Reading, { job: object; }>;
 /** A reading of a pull request: its state and the review on its head. */
 type PullReading = Extract<Reading, { pull: object; }>;
 
-/** What a reading says in brackets after its item. PURE. */
+/**
+ * What a reading says in brackets after its item. PURE.
+ * @param reading the latest reading of the item
+ * @param now the board's clock, to round a fleet job's time left
+ */
 function detailOf(reading: Reading, now: number): string {
   if (reading.status === "unreadable") return unreadableDetail(reading);
   if ("job" in reading) return jobDetail(reading, now);
@@ -73,7 +79,10 @@ function pullDetail(reading: PullReading): string {
   return reading.wait.until === "reviewed" ? "open, not reviewed yet" : "open";
 }
 
-/** The time left, rounded so the text changes rarely: to 5 minutes, at least 5, and to whole hours from an hour on. `null` when nothing is left. PURE. */
+/**
+ * The time left, rounded so the text changes rarely: to 5 minutes, at least 5, and to whole hours from an hour on. `null` when nothing is left. PURE.
+ * @param remainingMs the time left, in milliseconds
+ */
 export function roundedEta(remainingMs: number): string | null {
   if (!(remainingMs > 0)) return null;
   const minutes = remainingMs / MINUTE_MS;
@@ -81,11 +90,17 @@ export function roundedEta(remainingMs: number): string | null {
   return fiveMinutes < MINUTES_PER_HOUR ? `about ${fiveMinutes} min` : `about ${Math.max(1, Math.round(minutes / MINUTES_PER_HOUR))} h`;
 }
 
-/** The card's line for a run waiting on declared events, from the latest reading of each: `Waiting on fleet job fj-1 (done); CI run a11ign/x#9 (running, 3 of 5 jobs)`. PURE. */
+/** The card's line for a run waiting on declared events, from the latest reading of each: `Waiting on fleet job fj-1 (done); CI run a11ign/x#9 (running, 3 of 5 jobs)`. PURE.
+ * The board builds this text at each poll and stores it on the note, so the view needs no clock. The text never says Stalled.
+ * @param readings the latest reading of each wait
+ * @param now the board's clock, to round the time left
+ */
 export function waitText(readings: readonly Reading[], now: number): string {
   if (readings.length === 0) return "Waiting";
   return `Waiting on ${readings.map((reading) => itemOf(reading, now)).join("; ")}`;
 }
 
-/** The card's line for a run that has declared a wait and has not been read yet, from the declaration alone: `Waiting on fleet job fj-1; CI run a11ign/x#9`. PURE. */
+/** The card's line for a run that has declared a wait and has not been read yet, from the declaration alone: `Waiting on fleet job fj-1; CI run a11ign/x#9`. PURE.
+ * @param waits the declared waits of the run
+ */
 export const pendingText = (waits: readonly Wait[]): string => `Waiting on ${waits.map(subjectOf).join("; ")}`;

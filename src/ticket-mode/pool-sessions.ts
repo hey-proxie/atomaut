@@ -1,5 +1,4 @@
 // @ts-check
-// module: a round and a Talk never share a session -- before a queued review round or talk session starts, whatever else in herdr holds its Claude session or its name is waited for or closed (A11-154); a parked run's pane is waited for, never closed (A11-171)
 
 import { HERDR_CALL_MS, herdrRefusal } from "./pool-herdr.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
@@ -16,36 +15,54 @@ const LEFTOVER: ReadonlySet<string> = new Set(["idle", "done", "unknown"]);
 /** One herdr workspace and the agent in it: its id, its label, its agent's name and Claude session, and what its agent is doing. */
 type Occupant = Readonly<{ workspace: string; label: string; name: string | null; session: string | null; status: string }>;
 
-/** Whether the run is one that resumes a Claude session when it starts: a review round, or a talk session. */
+/**
+ * Whether the run is one that resumes a Claude session when it starts: a review round, or a talk session.
+ *
+ * @param entry the queued run's entry
+ */
 const resumes = (entry: Entry): boolean => entry.phase === "queued" && (entry.review !== undefined || entry.talk === true);
 
-/** The workspaces of the runs parked on a person's answer now. */
+/**
+ * The workspaces of the runs parked on a person's answer now.
+ *
+ * @param ctx the board's state and clock
+ */
 const parkedWorkspaces = (ctx: PoolContext): ReadonlySet<string> =>
   new Set(ctx.store.get().entries.filter(isParked).flatMap(({ workspace }) => (workspace === undefined ? [] : [workspace])));
 
 /**
  * Before the pool starts what is queued: each queued review round and talk session is settled against herdr's workspaces ({@link settleSession}), so a round never
  * starts beside a Talk session that holds its Claude session or its name, and a Talk never starts beside a round. Nothing is read when no such run is queued, or the queue is
- * paused, and herdr that cannot be asked changes nothing.
+ * paused, and herdr that cannot be asked changes nothing. A pass with nothing to settle gets null rather than a resolved promise, so it takes no turn of the event loop.
+ *
+ * @param ctx the board's state and clock
  */
 export function settleSessions(ctx: PoolContext): Promise<void> | null {
   const queue = ctx.store.get();
   const waiting = queue.entries.filter(resumes);
-  // Null when no such run is queued, so a pass with nothing to settle awaits nothing and takes no turn of the event loop (A11-282).
   return waiting.length === 0 || queue.paused ? null : settleWaiting(ctx, waiting);
 }
 
+/**
+ * Settle each queued run in turn. The queue is read again for each run: herdr was asked without holding the loop, and a run parked meanwhile is a person's pane, never a leftover.
+ *
+ * @param ctx the board's state and clock
+ * @param waiting the queued review rounds and talk sessions
+ */
 async function settleWaiting(ctx: PoolContext, waiting: readonly Entry[]): Promise<void> {
   const occupants = await readOccupants(ctx);
   if (occupants === null) return;
   for (const members of byRun(waiting)) {
-    // The queue is read again for each run: herdr was asked without holding the loop, and a run parked meanwhile is a person's pane, never a leftover (A11-171).
     const settled = await attemptAsync(() => settleSession(ctx, members, holdersOf(ctx, members[0], occupants), parkedWorkspaces(ctx)));
     if (!settled.ok) log(`${members[0].ticket.key}: what holds its session could not be settled: ${messageOf(settled.error)}`);
   }
 }
 
-/** The queued entries grouped by the run they start: a batch's tickets are one, every other entry is its own. */
+/**
+ * The queued entries grouped by the run they start: a batch's tickets are one, every other entry is its own.
+ *
+ * @param entries the queued entries to group
+ */
 function byRun(entries: readonly Entry[]): Entry[][] {
   const runs = new Map<string, Entry[]>();
   for (const entry of entries) runs.set(runOf(entry), [...(runs.get(runOf(entry)) ?? []), entry]);
@@ -56,6 +73,12 @@ function byRun(entries: readonly Entry[]): Entry[][] {
  * Settle one run's queued round or talk sessions against what holds its session (`members` are its tickets: a batch's talk sessions are one run, with one session): a working agent
  * holds it back, with the wait recorded on each; so does a parked run's pane, which is the person's to answer or close and is never a leftover (A11-171). An agent that is idle,
  * done or has no pane is the run's own leftover, and its workspace is closed first, once, said in the log and on each. A workspace herdr will not close holds it back too.
+ * The queue is written only when the wait changed or something was closed, so a pass that finds the same hold does not rewrite it.
+ *
+ * @param ctx the board's state and clock
+ * @param members the queued tickets of the run
+ * @param holders the workspaces and agents that hold what the run's start needs
+ * @param parked the workspaces of the runs parked on a person's answer
  */
 async function settleSession(ctx: PoolContext, members: readonly Entry[], holders: readonly Occupant[], parked: ReadonlySet<string>): Promise<void> {
   const [entry] = members;
@@ -77,12 +100,17 @@ async function settleSession(ctx: PoolContext, members: readonly Entry[], holder
   if (note !== undefined) log(`${members.map(({ ticket }) => ticket.key).join(", ")}: ${note}`);
   for (const { ticket: { key } } of members) {
     const recorded = ctx.store.get().entries.find((e) => e.ticket.key === key)?.sessionWait;
-    // Written only when the wait changed or something was closed, so a pass that finds the same hold does not rewrite the queue.
     if (wait !== recorded || note !== undefined) update(ctx, (queue) => holdForSession(queue, key, wait, note));
   }
 }
 
-/** Close the workspace of a leftover agent. Returns why herdr would not, or null once it is closed. */
+/**
+ * Close the workspace of a leftover agent. Returns why herdr would not, or null once it is closed.
+ *
+ * @param ctx the board's state and clock
+ * @param entry the run the workspace was held for
+ * @param occupant the workspace and agent to close
+ */
 async function closeLeftover(ctx: PoolContext, entry: Entry, occupant: Occupant): Promise<string | null> {
   const { herdrCall, settings } = ctx;
   try {
@@ -94,14 +122,24 @@ async function closeLeftover(ctx: PoolContext, entry: Entry, occupant: Occupant)
   }
 }
 
-/** The occupants that hold what `entry`'s start needs: its herdr name, as a workspace's label or an agent's name, or its Claude session. */
+/**
+ * The occupants that hold what `entry`'s start needs: its herdr name, as a workspace's label or an agent's name, or its Claude session.
+ *
+ * @param ctx the board's state and clock
+ * @param entry the queued run whose start is held
+ * @param occupants the workspaces and agents herdr lists
+ */
 function holdersOf(ctx: PoolContext, entry: Entry, occupants: readonly Occupant[]): Occupant[] {
   const { name } = runPlace(ctx, entry);
   const session = entry.talk === true ? talkSession(ctx, entry) : sessionToResume(ctx, entry);
   return occupants.filter((o) => o.label === name || o.name === name || (session !== undefined && o.session === session));
 }
 
-/** Every workspace herdr lists with its agent, or null when herdr could not be asked. An agent with no workspace id is not listed: it cannot be closed. */
+/**
+ * Every workspace herdr lists with its agent, or null when herdr could not be asked. An agent with no workspace id is not listed: it cannot be closed.
+ *
+ * @param ctx the board's state and clock
+ */
 async function readOccupants(ctx: PoolContext): Promise<Occupant[] | null> {
   const { herdrCall, settings } = ctx;
   try {

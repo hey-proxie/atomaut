@@ -1,16 +1,13 @@
-// module: the Bash commands a worker may not use to wait on CI (A11-306) -- the board watches the checks and the review, and wakes the run on a red required check and on review feedback
-
 /**
- * A WORKER ENDS ITS ROUND AT THE PUSH (A11-306). A run held open 10 to 25 minutes on `gh pr checks --watch` or a `sleep` loop after its push, and sat idle
- * between rounds: on 2026-10-26 A11-297 waited 24 of its 49 minutes in-session and A11-294 23 of its 57. The board already reads the checks and the review of a
- * finished run, so the run ends and is woken. The Bash hook refuses the waits themselves (below); the Stop hook is as it was and still refuses an outcome naming a head that is not pushed.
+ * A worker ends its round at the push: a run that waited on CI after its push sat idle for 10 to 25 minutes. The board already reads the checks and the review of a
+ * finished run, so the run ends and is woken.
  */
 export const END_AT_PUSH = "**End the round at the push.** Push, write the outcome file, and end your turn. Do not wait on CI and do not wait for the review: the board watches both, and wakes this run with a new round on a red required check (a check that failed for the infrastructure's reason is rerun first) and on review feedback. The hook refuses `gh pr checks … --watch`, `gh run watch`, a `sleep` over 60 seconds, and a pause of 10 seconds or more before a read of CI or of the pull request's state, and says so. Another run you need, such as a release the ticket asks you to confirm, is a `ciRun` wait you declare in the outcome file, below.";
 
 /** The longest a `sleep` may run in a worker's command, in seconds: a pause between two reads, not a wait for CI. */
 export const LONGEST_SLEEP_SECONDS = 60;
 
-/** A `sleep` this long or longer, in one command line with a read of CI or of the pull request's state, is a wait on CI (HEY-46): a retry takes a few seconds, and each wait seen under the limit above paused 20 or more. */
+/** A `sleep` this long or longer, in one command line with a read of CI or of the pull request's state, is a wait on CI: a retry takes a few seconds, and each wait seen under the limit above paused 20 or more. */
 export const PAUSE_BEFORE_READ_SECONDS = 10;
 
 /** What a refused wait is told: the run ends at its push and the board wakes it. */
@@ -50,13 +47,17 @@ const SUBSTITUTION = /(?<!\\)\$\(([^()]*)\)/g;
 /** What in a quoted string would read as more than one word, or as more than text, once its quotes are gone. */
 const SHELL_SIGNIFICANT = /[\s;&|()<>`#'"\\]+/g;
 
-/** The program a simple command's `words` run, by its file name: `/usr/bin/gh` is `gh`. PURE. */
+/**
+ * The program a simple command's `words` run, by its file name: `/usr/bin/gh` is `gh`. PURE.
+ * @param words the words of a simple command
+ */
 const programOf = (words: readonly string[]): string => (words[0] ?? "").split("/").pop() ?? "";
 
 /**
- * Why the Bash `command` is refused for waiting on CI, or null when it waits on none (A11-306): `gh pr checks ... --watch`, `gh run watch`, a `sleep` over
- * {@link LONGEST_SLEEP_SECONDS} seconds, or a `sleep` of {@link PAUSE_BEFORE_READ_SECONDS} seconds or more with a read of CI in the same command line (HEY-46).
+ * Why the Bash `command` is refused for waiting on CI, or null when it waits on none: `gh pr checks ... --watch`, `gh run watch`, a `sleep` over
+ * {@link LONGEST_SLEEP_SECONDS} seconds, or a `sleep` of {@link PAUSE_BEFORE_READ_SECONDS} seconds or more with a read of CI in the same command line.
  * Each simple command of the line is read without the text of heredocs and comments, and a quoted string is one word of it ({@link bare}). PURE.
+ * @param command the Bash command line
  */
 export function ciWaitRefusal(command: string): string | null {
   const commands = simpleCommands(command).map(programWords);
@@ -64,7 +65,10 @@ export function ciWaitRefusal(command: string): string | null {
   return waiting === null ? null : `${waiting} waits on CI: ${CI_WAIT_WHY}`;
 }
 
-/** What the first of `commands` that is a wait by itself is called in a refusal: a watch, or a sleep over the limit. Null when none is. PURE. */
+/**
+ * What the first of `commands` that is a wait by itself is called in a refusal: a watch, or a sleep over the limit. Null when none is. PURE.
+ * @param commands the simple commands of a line, each as its words
+ */
 function blockingWait(commands: readonly string[][]): string | null {
   for (const words of commands) {
     const program = programOf(words);
@@ -75,14 +79,20 @@ function blockingWait(commands: readonly string[][]): string | null {
   return null;
 }
 
-/** What a pause and a read of CI among the `commands` of one line are called in a refusal, in whichever order they stand (a loop reads, then pauses). Null without both. PURE. */
+/**
+ * What a pause and a read of CI among the `commands` of one line are called in a refusal, in whichever order they stand (a loop reads, then pauses). Null without both. PURE.
+ * @param commands the simple commands of a line, each as its words
+ */
 function pauseBeforeRead(commands: readonly string[][]): string | null {
   const pause = commands.find((words) => programOf(words) === "sleep" && sleepSeconds(words.slice(1)) >= PAUSE_BEFORE_READ_SECONDS);
   const read = commands.map(ciRead).find((name) => name !== null);
   return pause === undefined || read === undefined ? null : `\`${["sleep", ...pause.slice(1)].join(" ")}\` then \`${read}\``;
 }
 
-/** What the `words` of a `gh [flags] pr checks ... --watch` or `gh [flags] run watch` are called in a refusal: GitHub's own blocking waits on a pull request's checks and on a run. Null for any other `gh` command. PURE. */
+/**
+ * What the `words` of a `gh [flags] pr checks ... --watch` or `gh [flags] run watch` are called in a refusal: GitHub's own blocking waits on a pull request's checks and on a run. Null for any other `gh` command. PURE.
+ * @param words the words of a simple command
+ */
 function ghWait(words: readonly string[]): string | null {
   const [group, verb] = ghVerbs(words);
   if (group === "run" && verb === "watch") return "gh run watch";
@@ -90,12 +100,18 @@ function ghWait(words: readonly string[]): string | null {
   return watching ? "gh pr checks --watch" : null;
 }
 
-/** Those `words` of a `gh` command that are neither a flag nor the repository or host a flag names: its group, its verb and their arguments. PURE. */
+/**
+ * Those `words` of a `gh` command that are neither a flag nor the repository or host a flag names: its group, its verb and their arguments. PURE.
+ * @param words the words of a `gh` command
+ */
 function ghVerbs(words: readonly string[]): string[] {
   return words.slice(1).filter((word, at, rest) => !word.startsWith("-") && !/^(?:-R|--repo|--hostname)$/.test(rest[at - 1] ?? ""));
 }
 
-/** What the `words` of a command that reads CI or a pull request's state are called in a refusal (`gh run list`), or null for any other command. PURE. */
+/**
+ * What the `words` of a command that reads CI or a pull request's state are called in a refusal (`gh run list`), or null for any other command. PURE.
+ * @param words the words of a simple command
+ */
 function ciRead(words: readonly string[]): string | null {
   if (programOf(words) !== "gh") return null;
   const [group, verb] = ghVerbs(words);
@@ -104,32 +120,47 @@ function ciRead(words: readonly string[]): string | null {
   return CI_READS.get(name)?.(words) === true ? `gh ${name}` : null;
 }
 
-/** The path the `words` of a `gh api` command ask for: the first word after `api` that is neither a flag nor a flag's value. PURE. */
+/**
+ * The path the `words` of a `gh api` command ask for: the first word after `api` that is neither a flag nor a flag's value. PURE.
+ * @param words the words of a `gh api` command
+ */
 function apiPath(words: readonly string[]): string {
   const args = words.slice(words.indexOf("api") + 1);
   return args.find((word, at) => !word.startsWith("-") && !API_VALUE_FLAGS.test(args[at - 1] ?? "")) ?? "";
 }
 
-/** The field names `--json` asks for among a command's `words`, as `--json a,b` or `--json=a,b`. A space after a comma inside quotes is `_` by now ({@link bare}), and no field holds one. PURE. */
+/**
+ * The field names `--json` asks for among a command's `words`, as `--json a,b` or `--json=a,b`. A space after a comma inside quotes is `_` by now ({@link bare}), and no field holds one. PURE.
+ * @param words the words of a command
+ */
 function jsonFields(words: readonly string[]): string[] {
   const lists = words.map((word, at) => (word === "--json" ? (words[at + 1] ?? "") : (/^--json=(.*)$/.exec(word)?.[1] ?? "")));
   return lists.flatMap((list) => list.split(/[,_]+/));
 }
 
-/** The seconds `sleep` pauses for its arguments `args`: the sum of its durations, as GNU `sleep` adds them. 0 when one of them is not a plain duration, as such a sleep is not judged. PURE. */
+/**
+ * The seconds `sleep` pauses for its arguments `args`: the sum of its durations, as GNU `sleep` adds them. 0 when one of them is not a plain duration, as such a sleep is not judged. PURE.
+ * @param args the arguments of a `sleep` command, each a duration
+ */
 function sleepSeconds(args: readonly string[]): number {
   const seconds = args.map(secondsOf);
   return seconds.includes(null) ? 0 : seconds.reduce((sum: number, each) => sum + (each ?? 0), 0);
 }
 
-/** The seconds a `sleep` `argument` names, or null for one that is not a plain duration (`$N` and `$(...)` are not judged; `infinity` is as long as can be). PURE. */
+/**
+ * The seconds a `sleep` `argument` names, or null for one that is not a plain duration (`$N` and `$(...)` are not judged; `infinity` is as long as can be). PURE.
+ * @param argument one argument of a `sleep` command
+ */
 function secondsOf(argument: string): number | null {
   if (argument === "infinity") return Infinity;
   const match = /^(\d+(?:\.\d+)?)([smhd]?)$/.exec(argument);
   return match === null ? null : Number(match[1]) * SECONDS_PER_UNIT[match[2]];
 }
 
-/** The `words` of a simple command without the variable assignments, loop keywords and wrappers (`timeout 30`) in front of the program. PURE. */
+/**
+ * The `words` of a simple command without the variable assignments, loop keywords and wrappers (`timeout 30`) in front of the program. PURE.
+ * @param words the words of a simple command
+ */
 function programWords(words: readonly string[]): string[] {
   let at = 0;
   while (at < words.length) {
@@ -141,7 +172,11 @@ function programWords(words: readonly string[]): string[] {
   return words.slice(at);
 }
 
-/** Where the command in `words` begins after `timeout`, searching from index `from`: past its options (`-s KILL`, `--kill-after=5`) and its duration. PURE. */
+/**
+ * Where the command in `words` begins after `timeout`, searching from index `from`: past its options (`-s KILL`, `--kill-after=5`) and its duration. PURE.
+ * @param words the words of a simple command
+ * @param from the index to search from, just after `timeout`
+ */
 function afterTimeout(words: readonly string[], from: number): number {
   let at = from;
   while (words[at]?.startsWith("-")) at += /^(?:-[sk]|--signal|--kill-after)$/.test(words[at]) ? 2 : 1;
@@ -151,6 +186,7 @@ function afterTimeout(words: readonly string[], from: number): number {
 /**
  * The simple commands of a command `line`, each as its words: split at `;`, `&`, `|`, a newline, a subshell's parenthesis and a backtick. A `$(...)` is a command
  * after the line's own, and one word where it stood, so that it cuts no flag or path off the command that holds it. PURE.
+ * @param line the Bash command line
  */
 function simpleCommands(line: string): string[][] {
   const text = bare(line);
@@ -163,6 +199,7 @@ function simpleCommands(line: string): string[][] {
  * `sleep 300 2>&1` is the `sleep` it names. A quoted string stays as ONE word ({@link replacementFor}): a `--json` list or a `gh api` path is often quoted, while a commit
  * message, a pull request body or a `grep` pattern is an argument and never a command. A command in a quoted string, as `bash -c '...'` holds one, is not seen,
  * but the `$(...)` of a double-quoted one is, as the shell runs it. PURE.
+ * @param command the Bash command line
  */
 function bare(command: string): string {
   return command
@@ -171,19 +208,30 @@ function bare(command: string): string {
     .replace(/(?:(?<!\d)\d+)?>>?&?\d+|(?:(?<!\d)\d+)?>>?\s*[^\s;&|]+|<{1,3}\s*[^\s;&|]*/g, "");
 }
 
-/** What one {@link ESCAPE_QUOTE_OR_COMMENT} `match` becomes: a comment goes, a line continuation joins its lines, another escape stays, and a quoted string, whose text is `single` or `double` by its quotes, is one word ({@link oneWord}). PURE. */
+/**
+ * What one {@link ESCAPE_QUOTE_OR_COMMENT} `match` becomes: a comment goes, a line continuation joins its lines, another escape stays, and a quoted string, whose text is `single` or `double` by its quotes, is one word ({@link oneWord}). PURE.
+ * @param match the text one escape, comment or quoted string matched
+ * @param single the text inside single quotes, when the match is single-quoted
+ * @param double the text inside double quotes, when the match is double-quoted
+ */
 function replacementFor(match: string, single: string | undefined, double: string | undefined): string {
   if (match.startsWith("#")) return "";
   if (match.startsWith("\\")) return match === "\\\n" ? "" : match;
   return (double === undefined ? oneWord(single ?? "") : doubleQuotedWord(double)) || '""';
 }
 
-/** The `text` of a quoted string as one word. PURE. */
+/**
+ * The `text` of a quoted string as one word. PURE.
+ * @param text the text inside the quotes
+ */
 function oneWord(text: string): string {
   return text.replace(SHELL_SIGNIFICANT, "_");
 }
 
-/** The `text` of a double-quoted string as one word, with each {@link SUBSTITUTION} in it left as written. PURE. */
+/**
+ * The `text` of a double-quoted string as one word, with each {@link SUBSTITUTION} in it left as written. PURE.
+ * @param text the text inside the double quotes
+ */
 function doubleQuotedWord(text: string): string {
   return text.split(/((?<!\\)\$\([^()]*\))/).map((part, at) => (at % 2 === 1 ? part : oneWord(part))).join("");
 }

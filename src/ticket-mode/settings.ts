@@ -1,23 +1,5 @@
 // @ts-check
-// module: ticket mode's settings -- the host file's `clones` (the repositories a ticket can be queued to) and its optional `tickets` block
-//
-// MACHINE FACTS ONLY, IN THE HOST FILE AGENT-ORG ALREADY READS. Which repositories this machine has checked out, where worktrees go, how many
-// workers it can carry and where the tracker's key lives are facts no repository can know, which is the host file's rule (`host-config.ts`'s
-// header). Nothing here is a fact about one repository: a worker reads its own `CLAUDE.md`, and chooses the repository only when none is planned or
-// defaulted from its ticket's project (A11-116). The optional `brief`,
-// `deny`, `plugins` and `connectors` say how workers behave on this machine, for example how they share its dev servers with each other and with
-// the person, and which of the person's connectors they may call.
-// The optional `plan` says how the board recognises a ticket's plan among the files uploaded to it, and `pick` which tickets the Pick view lists.
-// The concerns that name a provider (the tracker, the code host, the publisher, the reviewer and the exposure: where the board and a worker's terminal
-// are served) are the named blocks under `tickets.providers`, read by `providers.ts`, which this module validates. Their old keys still stand for one
-// release, as aliases, and `doctor --fix` moves them (A11-144).
-//
-// READ RAW, AS `haiku-brief.ts` READS ITS KEY. `readHostConfig` ignores unknown keys, so `tickets` is inert to every existing reader, and this
-// module does not teach the strict reader a block only ticket mode uses. It imports neither `host-config.ts` nor `project-config.ts`: both
-// resolve a project declaration at import, and ticket mode runs on a machine that declares none.
-//
-// IT REFUSES BY NAME. An absent host file, a `clones` that is not a map of absolute paths, and a mistyped `tickets` field are each refused naming
-// the field, never answered with a guess.
+/** This module imports neither host-config.ts nor project-config.ts: both resolve a project declaration at import, and ticket mode runs on a machine that declares none. */
 import { DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, type Preflight } from "./preflight.ts";
 import { defaultBinDir } from "./worker-files.ts";
 import { DEFAULT_CI_BUDGET_MINUTES } from "./ci-spend/budget.ts";
@@ -52,10 +34,13 @@ export { HOST_FILE_ENV, hostFilePath };
  */
 export type DenyRule = Readonly<{ pattern: string; reason: string; readsCalls?: true }>;
 
+/**
+ * Machine facts only: no repository can know which repositories this machine has checked out, where worktrees go, how many workers it can carry or where the tracker's key lives. Nothing here is a fact about one repository: a worker reads its own `CLAUDE.md`, and chooses the repository only when none is planned or defaulted from its ticket's project.
+ */
 export type TicketSettings = Readonly<{
   /**
    * Repository name -> its local checkout, as many as the machine has. The one part of the settings that changes after they are read: the board adds a repository it cloned on demand (A11-355), and no other
-   * code writes it.
+   * code writes it. It is not frozen, so every reader of the settings sees a clone the board adds without a restart.
    */
   clones: Readonly<Record<string, string>>;
   max: number;
@@ -232,7 +217,7 @@ export type TicketSettings = Readonly<{
   reviewComments: readonly ReviewCommentMatcher[];
   /** Whether doctor requires the `gh stack` extension of the workers' account, the code host's `stack` setting. True by default. */
   stackRequired: boolean;
-  /** The named provider blocks and the old keys still read, as `providers.ts` reports them, for doctor and the Settings page (A11-144). */
+  /** The named provider blocks and the old keys still read, as `providers.ts` reports them, for doctor and the Settings page. The old keys stand for one release, as aliases, and `doctor --fix` moves them. */
   providers: Providers;
 }>;
 
@@ -274,17 +259,27 @@ export type Writer = Readonly<{
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The `tickets` block of a host file's parsed JSON, or `{}` when it has none. */
+/**
+ * The `tickets` block of a host file's parsed JSON, or `{}` when it has none. It reads the host file raw, as `haiku-brief.ts` reads its key: `readHostConfig` ignores unknown keys, so `tickets` stays inert to every other reader.
+ * @param host the host file's parsed JSON
+ */
 export const ticketsBlock = (host: unknown): Record<string, unknown> => (isObject(host) && isObject(host.tickets) ? host.tickets : {});
 
-/** A setting of a block by its name; one the block holds no key of has no value, at its own name. */
+/**
+ * A setting of a block by its name; one the block holds no key of has no value, at its own name.
+ * @param report the block's report
+ * @param name the setting's name
+ */
 const settingOf = (report: BlockReport, name: string): Setting => report.settings[name] ?? { value: undefined, at: name };
 
 const DENY_RULE_SHAPE = "{ \"pattern\": \"<regular expression>\", \"reason\": \"<why>\" }";
 
 const PLANNER_SHAPE = "must be { \"run\": \"<the planning worker's instruction, naming {key} or {keys}, and {dir}>\", \"state\": \"<optional: the state a planned ticket moves to>\" }";
 
-/** Whether the planner plans the tickets queued together in one run: its instruction names `{keys}`. One that names only `{key}` plans each alone. */
+/**
+ * Whether the planner plans the tickets queued together in one run: its instruction names `{keys}`. One that names only `{key}` plans each alone.
+ * @param planner the planner, or null when the board plans none
+ */
 export const plansInBatches = (planner: Planner | null): boolean => planner?.run.includes("{keys}") === true;
 
 const CONNECTOR_SHAPE = "a regular expression anchored at the tool's name, such as \"^mcp__server__(get|list|search)_\"";
@@ -339,15 +334,17 @@ function positiveInteger(value: unknown, field: string, fallback: number): numbe
 
 /**
  * The name a claim on a head names its instance by: `tickets.instance`, then the install id, so two installs that share a name are two claimants and a claim
- * by one is never taken as the other's own (A11-149).
+ * by one is never taken as the other's own.
+ * @param settings the settings whose instance name and state directory make up the claimant's name
  */
 export function claimantOf(settings: Pick<TicketSettings, "instance" | "stateDir">): string {
   return `${settings.instance}.${instanceIdOf(settings.stateDir)}`;
 }
 
 /**
- * This install's id, eight hex characters kept in its state directory, made the first time it is asked for (A11-149). Two installs that share a host name
+ * This install's id, eight hex characters kept in its state directory, made the first time it is asked for. Two installs that share a host name
  * have different ids, so their claims name different claimants.
+ * @param stateDir the install's state directory
  */
 export function instanceIdOf(stateDir: string): string {
   const path = join(stateDir, "tickets", "instance-id");
@@ -355,6 +352,7 @@ export function instanceIdOf(stateDir: string): string {
     const id = readFileSync(path, "utf8").trim();
     if (/^[0-9a-f]{8}$/.test(id)) return id;
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // Not made yet: made below.
   }
   const id = randomBytes(4).toString("hex");
@@ -372,7 +370,12 @@ const INSTANCE_NAME_LIMIT = 40;
  */
 export const DEFAULT_EVAL_TOKEN_CAP = 300_000_000;
 
-/** The settings from the file `$ATOMAUT_HOST` names, or from `~/.atomaut/host.json` when it is unset or empty. REFUSES naming the file when it cannot be read. */
+/**
+ * The settings from the file `$ATOMAUT_HOST` names, or from `~/.atomaut/host.json` when it is unset or empty. REFUSES naming the file when it cannot be read. A mistyped field is refused by name, never answered with a guess.
+ * @param env the environment, which may name the host file
+ * @param read reads the host file's text at a path
+ * @param home the user's home directory, for the default host file
+ */
 export function readTicketSettings(env: Record<string, string | undefined> = process.env, read: (path: string) => string = (path) => readFileSync(path, "utf8"), home: string = homedir()): TicketSettings {
   const path = hostFilePath(env, home);
   let text: string;
@@ -389,6 +392,13 @@ export function readTicketSettings(env: Record<string, string | undefined> = pro
   }
 }
 
+/**
+ * The settings, from the host file's parsed JSON. A wrong price table refuses the start, naming its field. The table is not kept: `/api/outcomes` reads the host file again on each request, so a change is in force at the next read. The tracker plugins' patterns in `tickets.connectors` belong to the tracker's block, whichever key holds them, so only the rest is read here.
+ * @param host the host file's parsed JSON
+ * @param home the user's home directory, for the default state and bin directories
+ * @param machine the machine's host name, which `tickets.instance` defaults to
+ * @param catalog the plugin catalog the providers are resolved against
+ */
 export function parseTicketSettings(host: unknown, home: string = homedir(), machine: string = hostname(), catalog: Catalog = defaultCatalog()): TicketSettings {
   if (!isObject(host)) throw new TicketSettingsRefusal("(root)", "must be a JSON object");
   const repos = clonesOf(host);
@@ -402,19 +412,16 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
   refuseRelativeSecretPaths(providers, catalog);
   const { tracker, codeHost, publish, reviewer, exposure } = providers.blocks;
   const { port: portNumber, uiPort: uiPortNumber } = portsOf(exposure);
-  // A wrong price table refuses the start, naming its field. The table is not kept: `/api/outcomes` reads the host file again on each request, so a change is in force at the next read (A11-430).
   pricesOf(tickets.prices);
   const stack = settingOf(codeHost, "stack");
   if (stack.value !== undefined && typeof stack.value !== "boolean") throw new TicketSettingsRefusal(stack.at, `must be true or false, not ${JSON.stringify(stack.value)}`);
   const trackerConnectors = settingOf(tracker, "connectors");
   const takenSetting = settingOf(tracker, "takenStates");
   const plannedSetting = settingOf(tracker, "plannedState");
-  // The tracker plugins' patterns in `tickets.connectors` belong to the tracker's block, whichever key the file holds them under, so only the rest is read here.
   const otherConnectors = connectorPatterns(tickets.connectors).filter((pattern) => !isTrackerConnector(catalog, pattern));
   const terminal = settingOf(exposure, "terminal");
   const workingState = settingOf(tracker, "workingState");
   return Object.freeze({
-    // NOT FROZEN: the board adds a clone it made on demand (`org-repos.ts`, A11-355) to this one record, so every reader of the settings sees it without the board restarting.
     clones: repos,
     max: positiveInteger(tickets.max, "tickets.max", 3),
     port: portNumber,
@@ -457,7 +464,6 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     pick: pickOf(tickets.pick),
     ...workerLimitsOf(tickets),
     fleetCommand: fleetCommandOf(tickets.fleetCommand),
-    // Where the tailnet ports were read before they moved to the exposure plugin: a value no exposure could serve on is still refused after the fields before it.
     ...refuseUnservablePorts(settingOf(exposure, "tailnetPorts")),
     stackRequired: stack.value ?? true,
     providers,
@@ -504,7 +510,9 @@ function absolutePath(value: unknown, field: string): string {
 
 /**
  * A part of a plugin's setting that names a file of secret content (`secret: "path"` on a dotted entry, such as the tracker's `key.path`) must be an absolute path: refused by the name it was
- * read under, as the tracker key's path was before the key moved into its plugin (A11-159). The rest of a key's shape is the plugin's to judge, when it is created at start.
+ * read under, as the tracker key's path was before the key moved into its plugin. The rest of a key's shape is the plugin's to judge, when it is created at start.
+ * @param providers the resolved provider blocks
+ * @param catalog the plugin catalog the providers are resolved against
  */
 function refuseRelativeSecretPaths(providers: Providers, catalog: Catalog): void {
   for (const block of PROVIDER_BLOCKS) {
@@ -527,7 +535,11 @@ function pluginList(value: unknown): readonly string[] {
   return Object.freeze([...value]);
 }
 
-/** The live terminal's web address, read from `field`, or null when none is named. */
+/**
+ * The live terminal's web address, read from `field`, or null when none is named.
+ * @param value the setting as the host file holds it
+ * @param field the setting's name, for the refusal
+ */
 function terminalTemplate(value: unknown, field: string): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || !/^https?:\/\/[^\s]+$/.test(value) || !/\{(workspace|pane)\}/.test(value)) {
@@ -553,7 +565,11 @@ function refuseUnlessRegularExpression(pattern: string, field: string): void {
   }
 }
 
-/** A state's name, without the spaces around it, which a state's name in the tracker never has; null when the host file names none. */
+/**
+ * A state's name, without the spaces around it, which a state's name in the tracker never has; null when the host file names none.
+ * @param value the setting as the host file holds it
+ * @param field the setting's name, for the refusal
+ */
 function stateName(value: unknown, field: string): string | null {
   if (value === undefined) return null;
   if (typeof value !== "string" || value.trim() === "") throw new TicketSettingsRefusal(field, "must be a state's name, such as \"In Progress\"");
@@ -576,8 +592,11 @@ function repositoryNameOf(value: unknown): string | null {
 
 /**
  * A planner needs the plan pattern, which is how the board knows which tickets already have a plan. This is the `planner` extension point's host key: whether
- * the skill it names is one a plugin provides is checked by `contractRows` (A11-139), not here, so this reader asks only the shape. Its state is the
- * tracker's `plannedState`, read from its own key (A11-144).
+ * the skill it names is one a plugin provides is checked by `contractRows`, not here, so this reader asks only the shape. Its state is the
+ * tracker's `plannedState`, read from its own key.
+ * @param value the setting as the host file holds it
+ * @param plan the plan pattern, or null when none is set
+ * @param state the tracker's `plannedState` setting
  */
 function plannerOf(value: unknown, plan: string | null, state: Setting): Planner | null {
   if (value === undefined) return null;
@@ -591,7 +610,12 @@ function plannerOf(value: unknown, plan: string | null, state: Setting): Planner
   return Object.freeze({ run: value.run, state: planned });
 }
 
-/** The states a list names as taken, each a state's name: refused by name when one is not. */
+/**
+ * The states a list names as taken, each a state's name: refused by name when one is not.
+ * @param value the setting as the host file holds it
+ * @param at the setting's name, for the refusal
+ * @param fallback the states taken when the host file names none
+ */
 function takenStatesOf(value: unknown, at: string, fallback: readonly string[]): readonly string[] {
   if (value === undefined) return Object.freeze([...fallback]);
   if (!Array.isArray(value)) throw new TicketSettingsRefusal(at, `must be a list of state names, such as ["In Progress", "Planned"], not ${JSON.stringify(value)}`);
@@ -601,7 +625,10 @@ function takenStatesOf(value: unknown, at: string, fallback: readonly string[]):
   }));
 }
 
-/** `tickets.preflight`: a list of named shell commands, each of which must exit 0 before a run starts. Absent is none. Anything else is refused by name and place. */
+/**
+ * `tickets.preflight`: a list of named shell commands, each of which must exit 0 before a run starts. Absent is none. Anything else is refused by name and place.
+ * @param value the setting as the host file holds it
+ */
 function preflightOf(value: unknown): readonly Preflight[] {
   if (value === undefined) return Object.freeze([]);
   if (!Array.isArray(value)) throw new TicketSettingsRefusal("tickets.preflight", `${PREFLIGHT_SHAPE}, not ${JSON.stringify(value)}`);
@@ -623,7 +650,8 @@ function preflightOf(value: unknown): readonly Preflight[] {
 
 /**
  * `tickets.writer`: the ticket writer's instruction names both `{request}` and `{dir}`; its model and effort are one word each. Absent is null. This is the
- * `writer` extension point's host key: the skill it names is checked against a plugin's contract by `contractRows` and the doctor (A11-139), not here.
+ * `writer` extension point's host key: the skill it names is checked against a plugin's contract by `contractRows` and the doctor, not here.
+ * @param value the setting as the host file holds it
  */
 function writerOf(value: unknown): Writer | null {
   if (value === undefined) return null;
@@ -635,7 +663,12 @@ function writerOf(value: unknown): Writer | null {
   return Object.freeze({ run: value.run, model: word(value.model, "tickets.writer.model", "opus"), effort: word(value.effort, "tickets.writer.effort", "high") });
 }
 
-/** A model's or an effort's name: one word. */
+/**
+ * A model's or an effort's name: one word.
+ * @param value the setting as the host file holds it
+ * @param field the setting's name, for the refusal
+ * @param fallback the word used when the host file names none
+ */
 function word(value: unknown, field: string, fallback: string): string {
   if (value === undefined) return fallback;
   if (typeof value !== "string" || !/^[\w.-]+$/.test(value)) throw new TicketSettingsRefusal(field, `must be one word, such as "${fallback}", not ${JSON.stringify(value)}`);
@@ -645,6 +678,8 @@ function word(value: unknown, field: string, fallback: string): string {
 /**
  * Each pattern must start `^mcp__`, so it is read from the start of a connector tool's name. An unanchored one, such as `Linear`, would also let
  * through any other connector whose tool name happens to contain it.
+ * @param value the setting as the host file holds it
+ * @param list the setting's name, for the refusal
  */
 function connectorPatterns(value: unknown, list = "tickets.connectors"): readonly string[] {
   if (value === undefined) return [];
@@ -659,16 +694,19 @@ function connectorPatterns(value: unknown, list = "tickets.connectors"): readonl
 
 /**
  * The publisher of a block: its run, which names {prs} and {dir}, with its model, effort and connectors. A `none` block publishes nothing (null); a `slack`
- * block's run is refused by name at the key it was read from (A11-144).
+ * block's run is refused by name at the key it was read from. A disabled publisher still has its settings validated, and kept in the file, so `enable` restores them; it publishes nothing, so the board has none.
+ * @param publish the publisher's block
  */
 function publisherOf(publish: BlockReport): Publisher | null {
   if (publish.provider === "none") return null;
   const publisher = publisherSettingsOf(publish);
-  // A disabled publisher still has its settings validated, and kept in the file, so `enable` restores them; it publishes nothing, so the board has none.
   return isActive(publish) ? publisher : null;
 }
 
-/** The settings of a publisher that names a plugin, refused by name when its run is not one. */
+/**
+ * The settings of a publisher that names a plugin, refused by name when its run is not one.
+ * @param publish the publisher's block
+ */
 function publisherSettingsOf(publish: BlockReport): Publisher {
   const run = settingOf(publish, "run");
   if (typeof run.value !== "string" || !run.value.includes("{prs}") || !run.value.includes("{dir}")) {
@@ -681,19 +719,28 @@ function publisherSettingsOf(publish: BlockReport): Publisher {
     connectors: connectorPatterns(connectors.value, connectors.at) });
 }
 
-/** Whether this machine's pull requests wait for the reviewer: the block's `required` (already checked to be true or false), else whether the block names a reviewer plugin at all. */
+/**
+ * Whether this machine's pull requests wait for the reviewer: the block's `required` (already checked to be true or false), else whether the block names a reviewer plugin at all.
+ * @param reviewer the reviewer's block
+ */
 function reviewerRequiredOf(reviewer: BlockReport): boolean {
   const { value } = settingOf(reviewer, "required");
   return typeof value === "boolean" ? value : reviewer.provider !== "none";
 }
 
-/** When this machine's runs can be published: the block's `when` (already checked to be one of {@link PUBLISH_WHEN}), else Ready to merge. */
+/**
+ * When this machine's runs can be published: the block's `when` (already checked to be one of {@link PUBLISH_WHEN}), else Ready to merge.
+ * @param publish the publisher's block
+ */
 function publishWhenOf(publish: BlockReport): PublishWhen {
   const { value } = settingOf(publish, "when");
   return PUBLISH_WHEN.find((when) => when === value) ?? DEFAULT_PUBLISH_WHEN;
 }
 
-/** `tickets.reviewComments`: a list of {@link REVIEW_COMMENT_SHAPE}, each with a login and a text that is not blank. Absent is none. Anything else is refused by name and place. */
+/**
+ * `tickets.reviewComments`: a list of {@link REVIEW_COMMENT_SHAPE}, each with a login and a text that is not blank. Absent is none. Anything else is refused by name and place.
+ * @param value the setting as the host file holds it
+ */
 function reviewCommentsOf(value: unknown): readonly ReviewCommentMatcher[] {
   if (value === undefined) return [];
   if (!Array.isArray(value)) throw new TicketSettingsRefusal("tickets.reviewComments", `must be a list of ${REVIEW_COMMENT_SHAPE}, not ${JSON.stringify(value)}`);
@@ -721,7 +768,10 @@ function denyRules(value: unknown): readonly DenyRule[] {
   }));
 }
 
-/** `tickets.designTools`: true when workers have a design tool, so a design gate's check is done. Absent is false. Any other value is refused by name. */
+/**
+ * `tickets.designTools`: true when workers have a design tool, so a design gate's check is done. Absent is false. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
 function designToolsOf(value: unknown): boolean {
   if (value === undefined) return false;
   if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.designTools", `must be true or false, not ${JSON.stringify(value)}`);
@@ -729,8 +779,9 @@ function designToolsOf(value: unknown): boolean {
 }
 
 /**
- * `tickets.autoAnswer`, `tickets.autoAnswerThreshold` and `tickets.autoAnswerModel` (A11-438): off, 0.9 and `haiku` when absent. A switch that is not true or false, a threshold that is not a number above 0 and at most 1, and a
+ * `tickets.autoAnswer`, `tickets.autoAnswerThreshold` and `tickets.autoAnswerModel`: off, 0.9 and `haiku` when absent. A switch that is not true or false, a threshold that is not a number above 0 and at most 1, and a
  * model that is not a word are each refused by name.
+ * @param tickets the `tickets` block of the host file
  */
 function autoAnswerOf(tickets: Readonly<Record<string, unknown>>): AutoAnswerSettings {
   const { autoAnswer: on = DEFAULT_AUTO_ANSWER, autoAnswerThreshold: threshold = DEFAULT_AUTO_ANSWER_THRESHOLD, autoAnswerModel: model = "haiku" } = tickets;
@@ -741,7 +792,10 @@ function autoAnswerOf(tickets: Readonly<Record<string, unknown>>): AutoAnswerSet
   return { on, threshold, model };
 }
 
-/** `tickets.fixRedMain`: false for the board not to file fix tickets for checks red on main (A11-428). Absent is true. Any other value is refused by name. */
+/**
+ * `tickets.fixRedMain`: false for the board not to file fix tickets for checks red on main. Absent is true. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
 function fixRedMainOf(value: unknown): boolean {
   if (value === undefined) return true;
   if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.fixRedMain", `must be true or false, not ${JSON.stringify(value)}`);
@@ -749,8 +803,9 @@ function fixRedMainOf(value: unknown): boolean {
 }
 
 /**
- * `tickets.lessons`: true for the board to run the daily retro and write each repository's lessons (A11-432). Absent is true, since the offline eval showed no drop with lessons on (step 3);
+ * `tickets.lessons`: true for the board to run the daily retro and write each repository's lessons. Absent is true, since the offline eval showed no drop with lessons on;
  * false turns them off. Any other value is refused by name.
+ * @param value the setting as the host file holds it
  */
 function lessonsOf(value: unknown): boolean {
   if (value === undefined) return true;
@@ -758,28 +813,40 @@ function lessonsOf(value: unknown): boolean {
   return value;
 }
 
-/** `tickets.readiness`: true for the Tickets page to show each ticket's readiness score (A11-443). Absent is {@link DEFAULT_READINESS}. Any other value is refused by name. */
+/**
+ * `tickets.readiness`: true for the Tickets page to show each ticket's readiness score. Absent is {@link DEFAULT_READINESS}. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
 function readinessOf(value: unknown): boolean {
   if (value === undefined) return DEFAULT_READINESS;
   if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.readiness", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
-/** `tickets.localReview`: true for a worker to run the reviewer on its local diff before it opens a pull request (A11-440). Absent is false. Any other value is refused by name. */
+/**
+ * `tickets.localReview`: true for a worker to run the reviewer on its local diff before it opens a pull request. Absent is false. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
 function localReviewOf(value: unknown): boolean {
   if (value === undefined) return false;
   if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.localReview", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
-/** `tickets.capture`: true when this machine can capture the board for a worker. Absent is false. Any other value is refused by name. */
+/**
+ * `tickets.capture`: true when this machine can capture the board for a worker. Absent is false. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
 function captureOf(value: unknown): boolean {
   if (value === undefined) return false;
   if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.capture", `must be true or false, not ${JSON.stringify(value)}`);
   return value;
 }
 
-/** `tickets.drafts`: true, or false for a worker to open its pull request ready. Absent is true. Any other value is refused by name. */
+/**
+ * `tickets.drafts`: true, or false for a worker to open its pull request ready. Absent is true. Any other value is refused by name.
+ * @param value the setting as the host file holds it
+ */
 function draftsOf(value: unknown): boolean {
   if (value === undefined) return true;
   if (typeof value !== "boolean") throw new TicketSettingsRefusal("tickets.drafts", `must be true or false, not ${JSON.stringify(value)}`);
@@ -788,7 +855,8 @@ function draftsOf(value: unknown): boolean {
 
 /**
  * `tickets.prReview`: the pre-PR review skill's name, or absent for none. Any other value is refused by name. This is the `prReview` extension point's host
- * key: whether a plugin provides the name is checked by `contractRows` (A11-139), not here.
+ * key: whether a plugin provides the name is checked by `contractRows`, not here.
+ * @param value the setting as the host file holds it
  */
 function prReviewOf(value: unknown): string | null {
   if (value === undefined) return null;
@@ -799,6 +867,7 @@ function prReviewOf(value: unknown): string | null {
 /**
  * `tickets.pick`: absent or `"assigned"` is the key's own tickets; one object naming exactly one team key or one project name lists every open
  * ticket of it. A team key is upper-cased, as Linear stores it; a project name has its outer spaces dropped. Anything else is refused by name.
+ * @param value the setting as the host file holds it
  */
 function pickOf(value: unknown): PickScope {
   if (value === undefined || value === "assigned") return "assigned";
@@ -815,6 +884,9 @@ function pickOf(value: unknown): PickScope {
  * The ports an exposure that serves on a network names for the page and the terminal (`tailnetPorts`, or the old `tickets.servePorts`): a setting is checked when the file holds
  * one, so a value no exposure could serve on is refused by name, at the key it was read from, even while the exposure is switched off. Any other key, a port that is not a port, and
  * two equal ports are each refused. The plugin that serves reads the same setting for the ports, and checks it again at start (`plugins/tailscale`).
+ * @param setting the ports setting as the host file holds it
+ * @param setting.value the ports the host file names, or none
+ * @param setting.at the setting's name, for the refusal
  */
 function refuseUnservablePorts({ value, at }: Setting): Record<string, never> {
   if (value === undefined) return {};
@@ -824,14 +896,23 @@ function refuseUnservablePorts({ value, at }: Setting): Record<string, never> {
   return {};
 }
 
-/** A tailnet HTTPS port: a whole number from 1 to 65535. */
+/**
+ * A tailnet HTTPS port: a whole number from 1 to 65535.
+ * @param value the setting as the host file holds it
+ * @param field the setting's name, for the refusal
+ * @param fallback the port used when the host file names none
+ */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
   if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > HIGHEST_PORT) throw new TicketSettingsRefusal(field, `must be a port from 1 to ${HIGHEST_PORT}, not ${JSON.stringify(value)}`);
   return value as number;
 }
 
-/** `tickets.instance` as set, or the machine's default name. A name that is not letters, digits, dots, underscores or hyphens, or is too long, is refused. */
+/**
+ * `tickets.instance` as set, or the machine's default name. A name that is not letters, digits, dots, underscores or hyphens, or is too long, is refused.
+ * @param value the setting as the host file holds it
+ * @param machine the machine's host name
+ */
 function instanceOf(value: unknown, machine: string): string {
   if (value === undefined) return defaultInstance(machine);
   if (typeof value !== "string" || !new RegExp(`^[A-Za-z0-9._-]{1,${INSTANCE_NAME_LIMIT}}$`).test(value)) {
@@ -840,7 +921,10 @@ function instanceOf(value: unknown, machine: string): string {
   return value;
 }
 
-/** The name a machine's instance goes by when `tickets.instance` names none: its host name, with each character a claim may not hold made a hyphen (A11-149). */
+/**
+ * The name a machine's instance goes by when `tickets.instance` names none: its host name, with each character a claim may not hold made a hyphen.
+ * @param machine the machine's host name
+ */
 export function defaultInstance(machine: string = hostname()): string {
   return machine.replace(/[^A-Za-z0-9._-]/g, "-").slice(0, INSTANCE_NAME_LIMIT) || "machine";
 }
@@ -875,7 +959,10 @@ export const DEFAULT_FILING_AFTER_HOURS = 6;
 /** The tickets the board and the workers file together per UTC day, when `tickets.filing.dailyCap` names none (A11-554). */
 export const DEFAULT_FILING_DAILY_CAP = 10;
 
-/** The whole-number limits on a worker's run, in the order they are checked: its idle time, the runs a suggestion needs (A11-435), an eval run's tokens (A11-431), its CI budget and how long an update may wait for it. */
+/**
+ * The whole-number limits on a worker's run, in the order they are checked: its idle time, the runs a suggestion needs, an eval run's tokens, its CI budget and how long an update may wait for it.
+ * @param tickets the `tickets` block of the host file
+ */
 function workerLimitsOf(tickets: Readonly<Record<string, unknown>>): Pick<TicketSettings, "stallMinutes" | "overlapReserveMinutes" | "stallTimeoutHours" | "filing" | "idleFill" | "operator" | "monitoring" | "suggestMinSample" | "evalTokenCap" | "ciBudgetMinutes" | "ciHoldPublic" | "updateMaxDeferHours"> {
   return {
     stallMinutes: positiveInteger(tickets.stallMinutes, "tickets.stallMinutes", 30),
@@ -1022,7 +1109,10 @@ function nonNegativeInteger(value: unknown, field: string, fallback: number): nu
  * @param home the user's home directory, for the default state directory
  * @param machine the machine's host name, which `tickets.instance` defaults to
  */
-/** The instance's loopback port and the page's, from the exposure block. REFUSES naming the field when either is not a port, or they are equal. */
+/**
+ * The instance's loopback port and the page's, from the exposure block. REFUSES naming the field when either is not a port, or they are equal.
+ * @param exposure the exposure block's report
+ */
 function portsOf(exposure: BlockReport): Readonly<{ port: number; uiPort: number }> {
   const port = settingOf(exposure, "port");
   const uiPort = settingOf(exposure, "uiPort");
