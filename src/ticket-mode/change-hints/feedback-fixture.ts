@@ -144,7 +144,7 @@ function holdNextRead(host: Host) {
  * `answer`, once `gate` is open, having opened `reached`.
  * @param gate what lets the answer go
  * @param reached what says it was taken
- * @param answer the answer
+ * @param answer what the host answered
  */
 async function heldUntil<Answer>(gate: ReturnType<typeof latch>, reached: ReturnType<typeof latch>, answer: Answer): Promise<Answer> {
   reached.open();
