@@ -109,10 +109,10 @@ test("HEY-305: the board's sources list it under watching until the filing pass 
   assert.deepEqual(loadSignals(stateDir), []);
 });
 
-test("HEY-325: a round the reviewer's approval settled is no item, before the pull request merges or after", () => {
-  const approved = logEvent(roundFor("decisions"), KEY, DROPPED, { kind: "round-dropped", cause: "decisions", reason: DECISION, approved: [{ url: PULL, head: "h1" }] });
+test("HEY-325: a round the reviewer's approval settled is no item, though another pull request of it merged before", () => {
+  const merged = logEvent(roundFor("decisions"), KEY, QUEUED + 1, { kind: "merged", url: `${PULL}0` });
+  const approved = logEvent(merged, KEY, DROPPED, { kind: "round-dropped", cause: "decisions", reason: DECISION, approved: [{ url: PULL, head: "h1" }] });
   assert.deepEqual(signalsOf(approved), []);
-  assert.deepEqual(signalsOf(logEvent(approved, KEY, DROPPED + 1, { kind: "merged", url: PULL })), []);
 });
 
 test("HEY-325: a re-review logged after a decisions round was queued does not rename what the dropped round was to do", () => {
