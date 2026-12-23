@@ -66,6 +66,53 @@ const CLEAN_BRANCH = "agent/clean-respawn-2842";
  */
 const scratchRun = (cmd: string, args: string[]) => execFileSync(cmd, args, { env: sandboxGitEnv(), encoding: "utf8" });
 
+function assertCleanTreeIsAdoptedThroughClaim(fx: ReturnType<typeof scratchTree>) {
+  const claims: string[] = [];
+  const claim = (() => { claims.push("claimed"); return { claimed: true, statusMoved: true }; }) as never;
+  const ledgerPath = join(fx.root, "wake-ledger");
+  const attempt = () => {
+    const adopt = implicitAdoptSession({ worktree: fx.tree, mySession: "worker-2842", exists: existsSync, owner: (w) => readFileSync(join(w, ".a11y-owner"), "utf8").trim(),
+      predecessorGone: (s: string) => predecessorGoneReading(s, { ledgerPath }), clean: (w) => worktreeCleanliness({ worktree: w, branch: CLEAN_BRANCH }).clean });
+    return claimWithWorktree(2842, "worker-2842", { branch: CLEAN_BRANCH, worktree: fx.tree, adopt, claim, run: scratchRun });
+  };
+  assert.equal(predecessorGoneReading("worker-2842", { ledgerPath }), null, "no predecessor-gone record exists, and the claim must not need one");
+  assert.equal(attempt().claimed, true, "the clean tree is adopted");
+  assert.deepEqual(claims, ["claimed"]);
+  assert.equal(existsSync(join(fx.tree, "tracked.txt")), true, "and nothing was removed or recreated");
+
+  writeFileSync(join(fx.tree, "new.txt"), "x\n");
+  const refused = attempt() as { claimed: false; reason: string };
+  assert.equal(refused.claimed, false);
+  assert.match(refused.reason, /ALREADY EXISTS, stamped by `worker-2842`/);
+  assert.match(refused.reason, /YOUR OWN tree.*because it has untracked files \(\?\? new\.txt\).*--adopt=worker-2842/,
+    "the refusal names the reading that failed and the exit, instead of only ALREADY EXISTS");
+  assert.deepEqual(claims, ["claimed"], "and no claim was written for the refused one");
+}
+
+function assertWorktreeReadsFourWays(fx: ReturnType<typeof scratchTree>) {
+  assert.deepEqual(worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }), { clean: true },
+    "CONTROL: a fresh tree at origin/main, stamped, is clean -- the stamp is this tree's marker (the scratch repo has no .gitignore for it) and is not dirt");
+  const why = () => (worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }) as { why?: string }).why;
+
+  writeFileSync(join(fx.tree, "tracked.txt"), "two\n");
+  assert.match(String(why()), /uncommitted changes to tracked files \(.*tracked\.txt/, "way 1: a tracked file modified");
+  fx.git("checkout", "--quiet", "--", "tracked.txt");
+
+  writeFileSync(join(fx.tree, "new.txt"), "x\n");
+  assert.match(String(why()), /untracked files \(\?\? new\.txt/, "way 2: an untracked file");
+  rmSync(join(fx.tree, "new.txt"));
+  assert.equal(why(), undefined, "CONTROL: both dirt readings clear when the dirt does");
+
+  writeFileSync(join(fx.tree, "tracked.txt"), "three\n");
+  fx.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "--quiet", "-am", "unpushed");
+  assert.match(String(why()), /HEAD is 1 commit\(s\) ahead of origin\/main/, "way 3: a commit ahead of origin/main");
+
+  fx.git("checkout", "--quiet", "--detach", "origin/main");
+  assert.match(String(why()), /branch `agent\/clean-respawn-2842`'s tip is not an ancestor of origin\/main/,
+    "way 4: a HEAD-only reading calls this tree clean; the branch tip says otherwise");
+  assert.deepEqual(worktreeCleanliness({ worktree: fx.tree }), { clean: true }, "no branch named and none attached -- nothing to read");
+}
+
 /**
  * REAL git on a scratch origin, clone and worktree, because a clean-check that reads only one of the four ways is exactly what a fake `run` cannot catch.
  */
@@ -88,30 +135,11 @@ function scratchTree() {
   return { root, tree, git: (...args: string[]) => git(tree, ...args) };
 }
 
+
 test("#2842 `worktreeCleanliness` reads FOUR ways, and each one alone is refused under its own name (a one-way check is caught)", () => {
   const fx = scratchTree();
   try {
-    assert.deepEqual(worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }), { clean: true },
-      "CONTROL: a fresh tree at origin/main, stamped, is clean -- the stamp is this tree's marker (the scratch repo has no .gitignore for it) and is not dirt");
-    const why = () => (worktreeCleanliness({ worktree: fx.tree, branch: CLEAN_BRANCH }) as { why?: string }).why;
-
-    writeFileSync(join(fx.tree, "tracked.txt"), "two\n");
-    assert.match(String(why()), /uncommitted changes to tracked files \(.*tracked\.txt/, "way 1: a tracked file modified");
-    fx.git("checkout", "--quiet", "--", "tracked.txt");
-
-    writeFileSync(join(fx.tree, "new.txt"), "x\n");
-    assert.match(String(why()), /untracked files \(\?\? new\.txt/, "way 2: an untracked file");
-    rmSync(join(fx.tree, "new.txt"));
-    assert.equal(why(), undefined, "CONTROL: both dirt readings clear when the dirt does");
-
-    writeFileSync(join(fx.tree, "tracked.txt"), "three\n");
-    fx.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "--quiet", "-am", "unpushed");
-    assert.match(String(why()), /HEAD is 1 commit\(s\) ahead of origin\/main/, "way 3: a commit ahead of origin/main");
-
-    fx.git("checkout", "--quiet", "--detach", "origin/main");
-    assert.match(String(why()), /branch `agent\/clean-respawn-2842`'s tip is not an ancestor of origin\/main/,
-      "way 4: a HEAD-only reading calls this tree clean; the branch tip says otherwise");
-    assert.deepEqual(worktreeCleanliness({ worktree: fx.tree }), { clean: true }, "no branch named and none attached -- nothing to read");
+    assertWorktreeReadsFourWays(fx);
   } finally { rmSync(fx.root, { recursive: true, force: true }); }
 });
 
@@ -136,28 +164,10 @@ test("#2842 `implicitAdoptSession`: a CLEAN own tree is adopted with NO predeces
   assert.equal(rule({ gone: false }), undefined, "a reading that the predecessor is ALIVE outranks a clean tree");
 });
 
+
 test("#2842 through `claimWithWorktree` over a real scratch tree: clean proceeds with no record and creates nothing; each dirt is refused, naming it", () => {
   const fx = scratchTree();
   try {
-    const claims: string[] = [];
-    const claim = (() => { claims.push("claimed"); return { claimed: true, statusMoved: true }; }) as never;
-    const ledgerPath = join(fx.root, "wake-ledger");
-    const attempt = () => {
-      const adopt = implicitAdoptSession({ worktree: fx.tree, mySession: "worker-2842", exists: existsSync, owner: (w) => readFileSync(join(w, ".a11y-owner"), "utf8").trim(),
-        predecessorGone: (s: string) => predecessorGoneReading(s, { ledgerPath }), clean: (w) => worktreeCleanliness({ worktree: w, branch: CLEAN_BRANCH }).clean });
-      return claimWithWorktree(2842, "worker-2842", { branch: CLEAN_BRANCH, worktree: fx.tree, adopt, claim, run: scratchRun });
-    };
-    assert.equal(predecessorGoneReading("worker-2842", { ledgerPath }), null, "no predecessor-gone record exists, and the claim must not need one");
-    assert.equal(attempt().claimed, true, "the clean tree is adopted");
-    assert.deepEqual(claims, ["claimed"]);
-    assert.equal(existsSync(join(fx.tree, "tracked.txt")), true, "and nothing was removed or recreated");
-
-    writeFileSync(join(fx.tree, "new.txt"), "x\n");
-    const refused = attempt() as { claimed: false; reason: string };
-    assert.equal(refused.claimed, false);
-    assert.match(refused.reason, /ALREADY EXISTS, stamped by `worker-2842`/);
-    assert.match(refused.reason, /YOUR OWN tree.*because it has untracked files \(\?\? new\.txt\).*--adopt=worker-2842/,
-      "the refusal names the reading that failed and the exit, instead of only ALREADY EXISTS");
-    assert.deepEqual(claims, ["claimed"], "and no claim was written for the refused one");
+    assertCleanTreeIsAdoptedThroughClaim(fx);
   } finally { rmSync(fx.root, { recursive: true, force: true }); }
 });

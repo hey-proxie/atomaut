@@ -146,12 +146,16 @@ test("#2470 (5) a stall release does NOT lift the #2324 drain, and neither count
 
 test("#2470 (8/10) a blocked or merged release is REFUSED, before any write, when the holder now holds work; a stalled one keeps it", () => {
   const dirty: World = { dirty: [{ file: "a.mjs", ago: 1 }] };
-  for (const why of ["blocked", "merged"] as const) {
+  function assertRefusedWhileHolderHoldsWork(why: "blocked" | "merged") {
     const scene = releaseHost({ world: dirty });
     const got = performRelease({ ...STALL, why, edges: [2258], mergedPr: 2497, answer: "product-manager" }, scene.deps);
     assert.equal(got.released, false, why);
     assert.match(got.why, /holds work/);
     assert.deepEqual([scene.runs.some((a) => a.includes("close")), scene.decline(), scene.comments().length], [false, undefined, 0], "nothing was changed");
+  }
+
+  for (const why of ["blocked", "merged"] as const) {
+    assertRefusedWhileHolderHoldsWork(why);
   }
   const stalled = releaseHost({ world: dirty });
   assert.equal(performRelease(STALL, stalled.deps).released, true, "CONTROL: a STALLED release is the one that KEEPS what it finds");

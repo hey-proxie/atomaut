@@ -131,19 +131,19 @@ test("#2470 the nudge key has ONE spelling, and the ledger's delivery of it is r
 });
 
 test("#2470 the claim record round-trips through the REAL writer, and a RELEASE record is not a claim", () => {
-  const record = claimRecordOf([said(500), claim(300)]);
+  const record = claimRecordOf([said({ minutesAgo: 500 }), claim(300)]);
   assert.deepEqual([record?.branch, record?.worktree, record?.author], [BRANCH, WORKTREE, "a11ign-ai-workers"]);
   assert.equal(record?.at, ago(300));
   const released = { body: claimRecordComment({ session: "worker-7", released: true }), createdAt: iso(ago(10)), author: { login: "x" } };
   assert.equal(claimRecordOf([claim(300), released]), null, "the NEWEST record is a release, so nobody holds it -- the older claim must not be read");
-  assert.equal(claimRecordOf([said(5)]), null, "no record at all (a dispatch, or a claim that named neither): cannot say when it was claimed");
+  assert.equal(claimRecordOf([said({ minutesAgo: 5 })]), null, "no record at all (a dispatch, or a claim that named neither): cannot say when it was claimed");
 });
 
 test("#2470 a row comment counts only from the claim's OWN account and only after the claim; a claim record is not a comment", () => {
   const record = claimRecordOf([claim(300)])!;
-  assert.equal(commentMove([claim(300), said(200)], record, "worker-7"), ago(200));
-  assert.equal(commentMove([claim(300), said(200, "a11ign-ai-leads")], record, "worker-7"), null, "product-manager's audit is not the holder moving (#2416's '0h')");
-  assert.equal(commentMove([said(400), claim(300)], record, "worker-7"), null, "a comment BEFORE the claim is not a move on it");
+  assert.equal(commentMove([claim(300), said({ minutesAgo: 200 })], record, "worker-7"), ago(200));
+  assert.equal(commentMove([claim(300), said({ minutesAgo: 200, author: "a11ign-ai-leads" })], record, "worker-7"), null, "product-manager's audit is not the holder moving (#2416's '0h')");
+  assert.equal(commentMove([said({ minutesAgo: 400 }), claim(300)], record, "worker-7"), null, "a comment BEFORE the claim is not a move on it");
   const second = { body: `${CLAIM_RECORD_MARKER}\n**Claim record** -- claimed by \`x\`.`, createdAt: iso(ago(100)), author: { login: "a11ign-ai-workers" } };
   assert.equal(commentMove([claim(300), second], record, "worker-7"), null);
 });
@@ -152,32 +152,34 @@ const SCHEDULER = "a11ign-scheduler[bot]";
 const WORKERS = "a11ign-workers[bot]";
 /**
  * A comment as `plugins/github/wrapper/gh` posts it: the author's text, then the trailing `decided-by` line naming the seat and its run.
- * @param minutesAgo how many minutes before NOW the comment was posted
- * @param role the seat that wrote it, named in the `decided-by` line
- * @param author the account that posted the comment
- * @param text the comment's own text, before the `decided-by` line
+ * @param options the comment to write
+ * @param options.minutesAgo how many minutes before NOW the comment was posted
+ * @param options.role the seat that wrote it, named in the `decided-by` line
+ * @param options.author the account that posted the comment
+ * @param options.text the comment's own text, before the `decided-by` line
  */
-const marked = (minutesAgo: number, role: string, author = WORKERS, text = "the reading, as asked"): Comment =>
-  said(minutesAgo, author, `${text}\n\n<!-- decided-by: ${role} run: 0b7a1c52-9d3e -->`);
+const marked = ({ minutesAgo, role, author = WORKERS, text = "the reading, as asked" }: {
+  minutesAgo: number; role: string; author?: string; text?: string }): Comment =>
+  said({ minutesAgo, author, body: `${text}\n\n<!-- decided-by: ${role} run: 0b7a1c52-9d3e -->` });
 
 test("#913 (1) a claim record by account A and a holder comment by account B marked with the holder's session IS a move, at the comment's own time", () => {
   const record = claimRecordOf([claim(300, { author: SCHEDULER })])!;
   assert.equal(record.author, SCHEDULER);
-  assert.equal(commentMove([claim(300, { author: SCHEDULER }), marked(200, "worker-7")], record, "worker-7"), ago(200));
-  assert.equal(commentMove([claim(300, { author: SCHEDULER }), said(200, WORKERS)], record, "worker-7"), null,
+  assert.equal(commentMove([claim(300, { author: SCHEDULER }), marked({ minutesAgo: 200, role: "worker-7" })], record, "worker-7"), ago(200));
+  assert.equal(commentMove([claim(300, { author: SCHEDULER }), said({ minutesAgo: 200, author: WORKERS })], record, "worker-7"), null,
     "the SAME comment with no marker is still not a move: the account differs and nothing says whose it is");
-  assert.equal(commentMove([claim(300, { author: SCHEDULER }), marked(200, "worker-7"), marked(90, "worker-7")], record, "worker-7"), ago(90), "the newest one");
+  assert.equal(commentMove([claim(300, { author: SCHEDULER }), marked({ minutesAgo: 200, role: "worker-7" }), marked({ minutesAgo: 90, role: "worker-7" })], record, "worker-7"), ago(90), "the newest one");
 });
 
 test("#913 (2) a comment marked with ANOTHER session, one older than the claim record, and a record itself are not moves", () => {
   const record = claimRecordOf([claim(300, { author: SCHEDULER })])!;
   const base = claim(300, { author: SCHEDULER });
-  assert.equal(commentMove([base, marked(200, "product-manager", "a11ign-ai-leads")], record, "worker-7"), null, "product-manager's audit is not the holder moving");
-  assert.equal(commentMove([base, marked(200, "worker-70")], record, "worker-7"), null, "a role that merely STARTS with the session's name is not the session");
-  assert.equal(commentMove([marked(400, "worker-7"), base], record, "worker-7"), null, "a comment BEFORE the claim record is not a move on it");
-  const quoted = said(200, WORKERS, "<!-- decided-by: worker-7 run: x -->\nquoting it\n\n<!-- decided-by: ceo run: y -->");
+  assert.equal(commentMove([base, marked({ minutesAgo: 200, role: "product-manager", author: "a11ign-ai-leads" })], record, "worker-7"), null, "product-manager's audit is not the holder moving");
+  assert.equal(commentMove([base, marked({ minutesAgo: 200, role: "worker-70" })], record, "worker-7"), null, "a role that merely STARTS with the session's name is not the session");
+  assert.equal(commentMove([marked({ minutesAgo: 400, role: "worker-7" }), base], record, "worker-7"), null, "a comment BEFORE the claim record is not a move on it");
+  const quoted = said({ minutesAgo: 200, author: WORKERS, body: "<!-- decided-by: worker-7 run: x -->\nquoting it\n\n<!-- decided-by: ceo run: y -->" });
   assert.equal(commentMove([base, quoted], record, "worker-7"), null, "the wrapper's own LAST line speaks for the comment, not a marker quoted above it");
-  const second = { ...marked(100, "worker-7"), body: `${CLAIM_RECORD_MARKER}\n**Claim record** -- claimed by \`worker-7\`.\n\n<!-- decided-by: worker-7 -->` };
+  const second = { ...marked({ minutesAgo: 100, role: "worker-7" }), body: `${CLAIM_RECORD_MARKER}\n**Claim record** -- claimed by \`worker-7\`.\n\n<!-- decided-by: worker-7 -->` };
   assert.equal(commentMove([base, second], record, "worker-7"), null, "a claim record carrying the marker is still a record");
   assert.equal(decidedBy("no marker here"), null);
   assert.equal(decidedBy("x\n\n<!-- decided-by: worker-7 -->"), "worker-7", "the run-less spelling plugins/github/wrapper/gh writes when it has no run id");
@@ -196,11 +198,11 @@ test("#913 (3) through the REAL claimFactsFrom and claimReading: a nudge recorde
   const stalled = readOf([base]);
   assert.deepEqual([stalled.kind, (stalled as { why?: string }).why], ["release", "stalled"], "CONTROL: a delivered nudge and nothing since is the second reading");
   const answeredAt = (NOW - nudgedAt) / MIN - 5;
-  for (const comment of [marked(answeredAt, "worker-7"), marked(1, "worker-7")]) {
+  for (const comment of [marked({ minutesAgo: answeredAt, role: "worker-7" }), marked({ minutesAgo: 1, role: "worker-7" })]) {
     const reading = readOf([base, comment]);
     assert.notEqual(reading.kind, "release", "the holder's marked comment AFTER the nudge answers it");
   }
-  const audited = readOf([base, marked(1, "product-manager", "a11ign-ai-leads")]);
+  const audited = readOf([base, marked({ minutesAgo: 1, role: "product-manager", author: "a11ign-ai-leads" })]);
   assert.deepEqual([audited.kind, (audited as { why?: string }).why], ["release", "stalled"], "another seat's comment on the row answers nothing");
 });
 
@@ -224,11 +226,11 @@ test("#2470 POSITIVE CONTROL: the SAME row with a commit inside N yields nothing
 
 test("#2470 each of the five signals is a move on its own, and a signal older than N is not", () => {
   const old = claim(N_MIN + 600);
-  assert.equal(tickWith({ commit: null }, [old, said(N_MIN - 1)]).orders.length, 0, "a row comment by the claimant");
+  assert.equal(tickWith({ commit: null }, [old, said({ minutesAgo: N_MIN - 1 })]).orders.length, 0, "a row comment by the claimant");
   assert.equal(tickWith({ commit: null, push: N_MIN - 1 }, [old]).orders.length, 0, "a push (a commit on origin's copy of the branch)");
   assert.equal(tickWith({ commit: N_MIN - 1 }, [old]).orders.length, 0, "a commit");
   assert.equal(tickWith({ dirty: [{ file: "a.mjs", ago: N_MIN - 1 }] }, [old]).orders.length, 0, "a file change in the claimed worktree");
-  assert.equal(tickWith({ commit: N_MIN + 5, push: N_MIN + 5, dirty: [{ file: "a.mjs", ago: N_MIN + 5 }] }, [old, said(N_MIN + 5)]).orders.length, 1,
+  assert.equal(tickWith({ commit: N_MIN + 5, push: N_MIN + 5, dirty: [{ file: "a.mjs", ago: N_MIN + 5 }] }, [old, said({ minutesAgo: N_MIN + 5 })]).orders.length, 1,
     "every signal older than N leaves the row stalled -- the same fixture as the four above");
   const open = tickWith({ commit: null }, [old], { prs: [{ number: 9, headRefName: BRANCH }] });
   assert.deepEqual(open.orders, [], "a pull request is a move, and from there the PR-stage causes own the wait");
@@ -242,12 +244,16 @@ test("#2470 the file-change signal is read ONLY for a row that is otherwise quie
     "a quiet row asks (WITHOUT taking the index lock: `gitInvocation` puts `--no-optional-locks` on every read, pinned against real git below)");
 });
 
+function assertUnmovedHolderIsNudged(session: string) {
+  const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session })],
+    { rows: [row(2407, ["in-progress", `session:${session}`])] });
+  assert.equal(orders.length, 1, `${session} holds an unmoved row and is nudged whatever it is doing`);
+  assert.equal(orders[0].session, session);
+}
+
 test("#2470 THE SESSION'S OWN STATUS IS NOT AN INPUT: a BUSY holder of an unmoved row is nudged (worker-7's shape, #2407)", () => {
   for (const session of ["worker-7", "worker-capture", "product-manager"]) {
-    const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session })],
-      { rows: [row(2407, ["in-progress", `session:${session}`])] });
-    assert.equal(orders.length, 1, `${session} holds an unmoved row and is nudged whatever it is doing`);
-    assert.equal(orders[0].session, session);
+    assertUnmovedHolderIsNudged(session);
   }
   const two = tickWith({ commit: null }, [claim(N_MIN + 200)],
     { rows: [row(2407), row(2500, ["in-progress", "session:worker-7"])] });
@@ -271,7 +277,7 @@ test("#2470 a row that DECLARES its wait is not stalled, and a row with no claim
     assert.deepEqual(tickWith(holdingWork, [old], { rows: [row(2407, labels)] }).orders, [], labels.join(","));
   }
   assert.equal(tickWith(holdingWork, [old], { rows: [row(2407, ["in-progress", "session:worker-7"], { body: "Not-before: 2099-01-01" })] }).orders.length, 0);
-  const unrecorded = tickWith({ commit: null }, [said(N_MIN + 300)]);
+  const unrecorded = tickWith({ commit: null }, [said({ minutesAgo: N_MIN + 300 })]);
   assert.deepEqual(unrecorded.orders, []);
   assert.match(unrecorded.log.join(""), /#2407 carries session:worker-7 but no claim record.*not evaluated/,
     "silence about a claim that could not be read would look like a claim that was fine");

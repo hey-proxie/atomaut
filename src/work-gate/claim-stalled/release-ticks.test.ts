@@ -92,7 +92,7 @@ test("#2470 a comment or a changed file after the nudge also cancels the release
   const base = [claim(N_MIN * 3)];
   const ledger = nudgeDelivered(NOW, NOW + MIN);
   assert.equal(tickWith({ commit: null }, base, { memory: { ...memory }, now: later, ledger }).orders.filter((o) => o.release).length, 1, "control");
-  assert.equal(tickWith({ commit: null }, [...base, said(90, "a11ign-ai-workers", "still on it", later)], { memory: { ...memory }, now: later, ledger }).orders.length, 0, "a comment");
+  assert.equal(tickWith({ commit: null }, [...base, said({ minutesAgo: 90, author: "a11ign-ai-workers", body: "still on it", ref: later })], { memory: { ...memory }, now: later, ledger }).orders.length, 0, "a comment");
   assert.equal(tickWith({ dirty: [{ file: "a.mjs", ago: 90 }] }, base, { memory: { ...memory }, now: later, ledger }).orders.length, 0, "a file");
   const other = { "2407": { session: "worker-9", nudgedAt: NOW } };
   const fresh = tickWith({ commit: null }, base, { memory: { ...other }, now: later, ledger });

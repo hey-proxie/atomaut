@@ -105,13 +105,17 @@ test("#2863 a holder listed with status `unknown` reads as absent: vacating on t
   assert.equal(matured.orders[0].release!.why, "gone");
 });
 
+function assertLiveHolderIsNudged(status: string) {
+  const memory = { 2407: { session: "worker-7", goneSince: NOW - GONE_CONFIRM_MS } };
+  const live = tickWith({ commit: null }, [claim(N_MIN + 10)], { agents: [...CEO_ORCH, { label: "worker-7", status }], memory });
+  assert.equal(live.orders.length, 1, status);
+  assert.equal(live.orders[0].release, undefined, `${status}: a live session is nudged, not released`);
+  assert.equal((live.memory[2407] as { goneSince?: number } | undefined)?.goneSince, undefined, `${status}: reappearing with an agent drops the clock`);
+}
+
 test("#2863 POSITIVE CONTROL: the same fixture with the holder idle/working/done stays a nudge, never gone", () => {
   for (const status of ["idle", "working", "done"]) {
-    const memory = { 2407: { session: "worker-7", goneSince: NOW - GONE_CONFIRM_MS } };
-    const live = tickWith({ commit: null }, [claim(N_MIN + 10)], { agents: [...CEO_ORCH, { label: "worker-7", status }], memory });
-    assert.equal(live.orders.length, 1, status);
-    assert.equal(live.orders[0].release, undefined, `${status}: a live session is nudged, not released`);
-    assert.equal((live.memory[2407] as { goneSince?: number } | undefined)?.goneSince, undefined, `${status}: reappearing with an agent drops the clock`);
+    assertLiveHolderIsNudged(status);
   }
 });
 

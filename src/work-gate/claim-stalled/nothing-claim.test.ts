@@ -103,7 +103,7 @@ test("#3407 (2) a row whose only record is a RELEASE followed by a nothing-claim
   const skipped = tickWith({ commit: null }, [claim(N_MIN * 5), released(N_MIN * 4)]);
   assert.match(skipped.log.join(""), /no claim record names when or where.*not evaluated/, "CONTROL: the release alone is the skip it was");
   assert.deepEqual(tickWith({ commit: null }, [claimNothing(N_MIN - 1)]).orders, [], "CONTROL: inside the interval the same claim is moving, and nothing is sent");
-  assert.deepEqual(tickWith({ commit: null }, [claimNothing(N_MIN + 30), said(N_MIN - 1)]).orders, [], "CONTROL: a comment by the claimant is a move for it too");
+  assert.deepEqual(tickWith({ commit: null }, [claimNothing(N_MIN + 30), said({ minutesAgo: N_MIN - 1 })]).orders, [], "CONTROL: a comment by the claimant is a move for it too");
 });
 
 test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and is NEVER released, however long it stays quiet", () => {
@@ -113,10 +113,14 @@ test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and 
   assert.equal(first.orders[0].release, undefined, "the first reading is the nudge");
   const nudgedAt = (memory["2407"] as { nudgedAt: number }).nudgedAt;
   const delivered = nudgeDelivered(nudgedAt, NOW + 5 * MIN);
-  for (const [minutes, ledger] of [[5 + N_MIN, delivered], [N_MIN * 10, delivered], [N_MIN * 10, ""]] as [number, string][]) {
+  function assertNudgeStaysUnreleased(minutes: number, ledger: string) {
     const later = tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + minutes * MIN, ledger });
     assert.deepEqual(later.orders.filter((o) => o.release), [], `no release at +${minutes} minutes (ledger ${ledger === "" ? "empty" : "delivered"})`);
     assert.deepEqual(Object.keys(later.memory), ["2407"], "and the nudge stays remembered, so it is not sent a second time as a fresh first reading");
+  }
+
+  for (const [minutes, ledger] of [[5 + N_MIN, delivered], [N_MIN * 10, delivered], [N_MIN * 10, ""]] as [number, string][]) {
+    assertNudgeStaysUnreleased(minutes, ledger);
   }
   const branchMemory = tickWith({ commit: null }, [claim(N_MIN * 3)]).memory;
   const branchNudgedAt = (branchMemory["2407"] as { nudgedAt: number }).nudgedAt;

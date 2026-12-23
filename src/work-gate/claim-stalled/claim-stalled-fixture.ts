@@ -133,7 +133,8 @@ export type Stalls = NonNullable<Parameters<typeof decide>[0]["claimStalls"]>;
 export const claim = (minutesAgo: number, { session = "worker-7", author = "a11ign-ai-workers" } = {}): Comment => ({
   body: claimRecordComment({ session, branch: BRANCH, worktree: WORKTREE }), createdAt: iso(ago(minutesAgo)), author: { login: author },
 });
-export const said = (minutesAgo: number, author = "a11ign-ai-workers", body = "built the first half", ref = NOW): Comment => ({
+export const said = ({ minutesAgo, author = "a11ign-ai-workers", body = "built the first half", ref = NOW }: {
+  minutesAgo: number; author?: string; body?: string; ref?: number }): Comment => ({
   body, createdAt: iso(ref - minutesAgo * MIN), author: { login: author } });
 
 export const row = (number: number, labels: string[] = ["in-progress", "session:worker-7"], extra: object = {}) => ({

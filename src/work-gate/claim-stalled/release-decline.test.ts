@@ -172,62 +172,74 @@ test("#2748 `predecessorLivenessUnknown` -- the pure stub answers \"cannot tell\
     predecessorGone: predecessorLivenessUnknown }), undefined, "a caller that never learns anything never fires the implicit adopt");
 });
 
+function assertPredecessorRecordRoundTrips(ledgerPath: string) {
+  assert.equal(predecessorGoneReading("worker-2623", { ledgerPath }), null,
+    "CONTROL: nothing recorded yet -- cannot tell, same answer as the pure stub");
+  recordPredecessorGone("worker-2623", { ledgerPath });
+  assert.equal(predecessorGoneReading("worker-2623", { ledgerPath }), true,
+    "a decline that recorded it IS the confirmation -- now the ordinary claim can find it");
+  assert.equal(predecessorGoneReading("worker-9", { ledgerPath }), null,
+    "a DIFFERENT session's record answers nothing for this one -- still cannot tell");
+}
+
 test("#2748 `predecessorGoneReading`/`recordPredecessorGone`: what actually makes production reachable, not #2747 -- reviewer-2754's blocker", () => {
   const dir = mkdtempSync(join(tmpdir(), "a11y-2748-"));
   const ledgerPath = join(dir, "wake-ledger");
   try {
-    assert.equal(predecessorGoneReading("worker-2623", { ledgerPath }), null,
-      "CONTROL: nothing recorded yet -- cannot tell, same answer as the pure stub");
-    recordPredecessorGone("worker-2623", { ledgerPath });
-    assert.equal(predecessorGoneReading("worker-2623", { ledgerPath }), true,
-      "a decline that recorded it IS the confirmation -- now the ordinary claim can find it");
-    assert.equal(predecessorGoneReading("worker-9", { ledgerPath }), null,
-      "a DIFFERENT session's record answers nothing for this one -- still cannot tell");
+    assertPredecessorRecordRoundTrips(ledgerPath);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertDeclineWritesTheRecord(ledgerPath: string) {
+  const board = releaseBoard(["in-progress", "session:worker-2623", "started", "was-ready"]);
+  const declined = declineRow(2416, "worker-2623", {
+    run: board.run as never, moveStatus: NO_STATUS as never,
+    fetchComments: () => [claimRecordComment({ session: "worker-2623", branch: BRANCH, worktree: WT })],
+    keepWorktree: true, predecessorGone: true,
+    removeWorktree: (() => { throw new Error("must not be called with keepWorktree"); }) as never,
+    recordGone: (session: string) => recordPredecessorGone(session, { ledgerPath }),
+  });
+  assert.equal(declined.declined, true);
+  const adopt = implicitAdoptSession({ worktree: WT, mySession: "worker-2623", exists: () => true, owner: () => "worker-2623",
+    predecessorGone: (session: string) => predecessorGoneReading(session, { ledgerPath }) });
+  assert.equal(adopt, "worker-2623",
+    "the ordinary respawn's implicit adopt fires from the RECORD the manual decline actually wrote, not a test double");
+}
 
 test("#2748 a `--keep-worktree` decline writes the record `adoptFor` reads back -- the real path, end to end, not a fake `predecessorGone`", () => {
   const dir = mkdtempSync(join(tmpdir(), "a11y-2748-decline-"));
   const ledgerPath = join(dir, "wake-ledger");
   try {
-    const board = releaseBoard(["in-progress", "session:worker-2623", "started", "was-ready"]);
-    const declined = declineRow(2416, "worker-2623", {
-      run: board.run as never, moveStatus: NO_STATUS as never,
-      fetchComments: () => [claimRecordComment({ session: "worker-2623", branch: BRANCH, worktree: WT })],
-      keepWorktree: true, predecessorGone: true,
-      removeWorktree: (() => { throw new Error("must not be called with keepWorktree"); }) as never,
-      recordGone: (session: string) => recordPredecessorGone(session, { ledgerPath }),
-    });
-    assert.equal(declined.declined, true);
-    const adopt = implicitAdoptSession({ worktree: WT, mySession: "worker-2623", exists: () => true, owner: () => "worker-2623",
-      predecessorGone: (session: string) => predecessorGoneReading(session, { ledgerPath }) });
-    assert.equal(adopt, "worker-2623",
-      "the ordinary respawn's implicit adopt fires from the RECORD the manual decline actually wrote, not a test double");
+    assertDeclineWritesTheRecord(ledgerPath);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertLiveDeclineWritesNothing(ledgerPath: string) {
+  const board = releaseBoard(["in-progress", "session:worker-2623", "started", "was-ready"]);
+  const declined = declineRow(2416, "worker-2623", {
+    run: board.run as never, moveStatus: NO_STATUS as never,
+    fetchComments: () => [claimRecordComment({ session: "worker-2623", branch: BRANCH, worktree: WT })],
+    keepWorktree: true,
+    removeWorktree: (() => { throw new Error("must not be called with keepWorktree"); }) as never,
+    recordGone: (session: string) => recordPredecessorGone(session, { ledgerPath }),
+  });
+  assert.equal(declined.declined, true, "the release itself still lands -- only the attestation is withheld");
+  assert.equal(predecessorGoneReading("worker-2623", { ledgerPath }), null,
+    "CONFIRMED: nothing was recorded, so a same-name respawn cannot implicitly adopt a tree its still-live predecessor may still be using");
+  const adopt = implicitAdoptSession({ worktree: WT, mySession: "worker-2623", exists: () => true, owner: () => "worker-2623",
+    predecessorGone: (session: string) => predecessorGoneReading(session, { ledgerPath }) });
+  assert.equal(adopt, undefined, "the ordinary respawn's implicit adopt does NOT fire -- reviewer-2754's exact failure scenario, closed");
+}
+
 test("#2748 reviewer-2754's second verdict: a `--keep-worktree` decline WITHOUT `--predecessor-gone` never writes the record -- a live session's own release is not proof of death", () => {
   const dir = mkdtempSync(join(tmpdir(), "a11y-2748-live-decline-"));
   const ledgerPath = join(dir, "wake-ledger");
   try {
-    const board = releaseBoard(["in-progress", "session:worker-2623", "started", "was-ready"]);
-    const declined = declineRow(2416, "worker-2623", {
-      run: board.run as never, moveStatus: NO_STATUS as never,
-      fetchComments: () => [claimRecordComment({ session: "worker-2623", branch: BRANCH, worktree: WT })],
-      keepWorktree: true,
-      removeWorktree: (() => { throw new Error("must not be called with keepWorktree"); }) as never,
-      recordGone: (session: string) => recordPredecessorGone(session, { ledgerPath }),
-    });
-    assert.equal(declined.declined, true, "the release itself still lands -- only the attestation is withheld");
-    assert.equal(predecessorGoneReading("worker-2623", { ledgerPath }), null,
-      "CONFIRMED: nothing was recorded, so a same-name respawn cannot implicitly adopt a tree its still-live predecessor may still be using");
-    const adopt = implicitAdoptSession({ worktree: WT, mySession: "worker-2623", exists: () => true, owner: () => "worker-2623",
-      predecessorGone: (session: string) => predecessorGoneReading(session, { ledgerPath }) });
-    assert.equal(adopt, undefined, "the ordinary respawn's implicit adopt does NOT fire -- reviewer-2754's exact failure scenario, closed");
+    assertLiveDeclineWritesNothing(ledgerPath);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -254,11 +266,15 @@ test("#2748 reproduces the #2623 incident: a same-session-name reclaim of a stam
   assert.equal(reused.order.some((c) => /fetch|worktree add|worktree remove|branch -D/.test(c)), false,
     "nothing created, nothing removed -- the tree and its uncommitted work are reused in place, exactly as #2470's `--adopt` does");
 
-  for (const gone of [false, null] as const) {
+  function assertRefusedWhenNotConfirmedGone(gone: boolean | null) {
     const refused = claimAs(gone);
     assert.equal(refused.result.claimed, false, `liveness=${gone}: the ordinary #1432 refusal stays`);
     assert.match((refused.result as { reason: string }).reason, /ALREADY EXISTS, stamped by `worker-2623`/,
       "the incident's own refusal text -- unchanged when the predecessor is not CONFIRMED gone");
+  }
+
+  for (const gone of [false, null] as const) {
+    assertRefusedWhenNotConfirmedGone(gone);
   }
 });
 

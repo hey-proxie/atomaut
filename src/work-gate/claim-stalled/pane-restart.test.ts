@@ -363,38 +363,46 @@ test("#2470 the kept-worktree file is beside the wake ledger, with the org's oth
   assert.equal(existsSync("/nonexistent-2470"), false);
 });
 
+function assertGitReadsMatchRealRepo(dir: string) {
+  const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "t@example.invalid");
+  git("config", "user.name", "t");
+  writeFileSync(join(dir, "a.txt"), "one\n");
+  git("add", "a.txt");
+  git("commit", "-q", "-m", "base");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  git("checkout", "-q", "-b", "agent/x-1");
+  const io = { git: gitRun, exists: pathExists, mtime: statMtime };
+  assert.equal(gitRun(dir, ["status", "--porcelain", "--untracked-files=all", "-z"]).status, 0, "real git accepts the argv every reader here builds");
+  assert.deepEqual(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }), { state: "none", dirty: 0, unpushed: 0 }, "clean, and nothing ahead");
+  assert.equal(newestOwnCommit(gitRun, dir, "agent/x-1"), null, "a branch not ahead of main has NO commit of its own: its tip's date is main's");
+  assert.equal(newestOwnCommit(gitRun, dir, "origin/agent/x-1"), null, "a ref that does not exist is `null`, not a failure");
+  writeFileSync(join(dir, "b.txt"), "two\n");
+  const moved = fileMove(io, dir);
+  assert.ok(moved !== null && Math.abs(moved - Date.now()) < 60_000, `an untracked file is a move at its mtime, read ${moved}`);
+  assert.equal(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }).state, "at-risk", "untracked work is at risk");
+  git("add", "b.txt");
+  git("commit", "-q", "-m", "own");
+  const own = newestOwnCommit(gitRun, dir, "agent/x-1");
+  assert.ok(own !== null && Math.abs(own - Date.now()) < 60_000, "a commit ahead of main is a move");
+  assert.deepEqual(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }), { state: "at-risk", dirty: 0, unpushed: 1 }, "committed, and on no remote");
+  git("update-ref", "refs/remotes/origin/agent/x-1", "HEAD");
+  assert.equal(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }).state, "none", "pushed: it exists elsewhere, so it is not at risk");
+  assert.equal(gitRun(join(dir, "missing"), ["status"]).status === 0, false, "a directory that is not a repository is a failure, which every caller reads as UNREADABLE");
+}
+
 test("#2470 the git argv is VALID for real git: `--no-optional-locks` is a GLOBAL option, so `status` is not given it (the first live run exited 129)", () => {
   const invocation = gitInvocation("/x", ["status", "--porcelain"]);
   assert.deepEqual(invocation, ["-C", "/x", "--no-optional-locks", "status", "--porcelain"], "global option before the subcommand");
+  inScratchDir(assertGitReadsMatchRealRepo);
+});
+
+function inScratchDir(assertIn: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "claim-stall-git-"));
   try {
-    const git = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "t@example.invalid");
-    git("config", "user.name", "t");
-    writeFileSync(join(dir, "a.txt"), "one\n");
-    git("add", "a.txt");
-    git("commit", "-q", "-m", "base");
-    git("update-ref", "refs/remotes/origin/main", "HEAD");
-    git("checkout", "-q", "-b", "agent/x-1");
-    const io = { git: gitRun, exists: pathExists, mtime: statMtime };
-    assert.equal(gitRun(dir, ["status", "--porcelain", "--untracked-files=all", "-z"]).status, 0, "real git accepts the argv every reader here builds");
-    assert.deepEqual(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }), { state: "none", dirty: 0, unpushed: 0 }, "clean, and nothing ahead");
-    assert.equal(newestOwnCommit(gitRun, dir, "agent/x-1"), null, "a branch not ahead of main has NO commit of its own: its tip's date is main's");
-    assert.equal(newestOwnCommit(gitRun, dir, "origin/agent/x-1"), null, "a ref that does not exist is `null`, not a failure");
-    writeFileSync(join(dir, "b.txt"), "two\n");
-    const moved = fileMove(io, dir);
-    assert.ok(moved !== null && Math.abs(moved - Date.now()) < 60_000, `an untracked file is a move at its mtime, read ${moved}`);
-    assert.equal(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }).state, "at-risk", "untracked work is at risk");
-    git("add", "b.txt");
-    git("commit", "-q", "-m", "own");
-    const own = newestOwnCommit(gitRun, dir, "agent/x-1");
-    assert.ok(own !== null && Math.abs(own - Date.now()) < 60_000, "a commit ahead of main is a move");
-    assert.deepEqual(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }), { state: "at-risk", dirty: 0, unpushed: 1 }, "committed, and on no remote");
-    git("update-ref", "refs/remotes/origin/agent/x-1", "HEAD");
-    assert.equal(workAtRisk(io, { worktree: dir, branch: "agent/x-1", repo: dir }).state, "none", "pushed: it exists elsewhere, so it is not at risk");
-    assert.equal(gitRun(join(dir, "missing"), ["status"]).status === 0, false, "a directory that is not a repository is a failure, which every caller reads as UNREADABLE");
+    assertIn(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
+}
