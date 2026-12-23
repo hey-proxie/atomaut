@@ -40,8 +40,8 @@ importers:
         specifier: 3.2.3
         version: 3.2.3(@typescript-eslint/parser@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))
       eslint-plugin-clean-code-book:
-        specifier: file:vendor/eslint-plugin-clean-code-book-0.0.0-main.5e93434.tgz
-        version: file:vendor/eslint-plugin-clean-code-book-0.0.0-main.5e93434.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))
+        specifier: file:vendor/eslint-plugin-clean-code-book-0.0.0-main.89dc679.tgz
+        version: file:vendor/eslint-plugin-clean-code-book-0.0.0-main.89dc679.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))
       eslint-plugin-jsdoc:
         specifier: 65.8.2
         version: 65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)
@@ -697,9 +697,9 @@ packages:
       typescript-eslint:
         optional: true
 
-  eslint-plugin-clean-code-book@file:vendor/eslint-plugin-clean-code-book-0.0.0-main.5e93434.tgz:
-    resolution: {integrity: sha512-o4cuIfjbMkewO3ol5uSxgcGO4eIkhtO825D0kbyXH2XHPu8Eo8ve/ZzbCM6egufO7CXRso4A6S0kmlf4JYrW/w==, tarball: file:vendor/eslint-plugin-clean-code-book-0.0.0-main.5e93434.tgz}
-    version: 0.0.0-main.5e93434
+  eslint-plugin-clean-code-book@file:vendor/eslint-plugin-clean-code-book-0.0.0-main.89dc679.tgz:
+    resolution: {integrity: sha512-D7Sx1ZRgj73VloM+233J5BGIg0uBc/6QdkOUPG51BEwWVy1EuLvRIJHQFva6jXmCmzAyWpFEVtdNBQo0r1Vl/w==, tarball: file:vendor/eslint-plugin-clean-code-book-0.0.0-main.89dc679.tgz}
+    version: 0.0.0-main.89dc679
     engines: {node: '>=22.18.0'}
     peerDependencies:
       eslint: '>=10.0.0'
@@ -1854,7 +1854,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-clean-code-book@file:vendor/eslint-plugin-clean-code-book-0.0.0-main.5e93434.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)):
+  eslint-plugin-clean-code-book@file:vendor/eslint-plugin-clean-code-book-0.0.0-main.89dc679.tgz(eslint-plugin-jsdoc@65.8.2(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0))(typescript-eslint@8.75.0(eslint@10.17.0(jiti@2.7.0))(typescript@6.0.3)):
     dependencies:
       espree: 11.2.0
     optionalDependencies:
