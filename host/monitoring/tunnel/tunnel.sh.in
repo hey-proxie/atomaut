@@ -45,8 +45,10 @@ find_shipper() {
 address=$(find_shipper)
 if [ -z "$address" ]; then say "no host answers with the pinned key"; exit 1; fi
 
-# A shipper whose key runs release-tunnel.sh answers that it can hold a session; one with another forced command (/bin/true) is given none to run.
-answer=$(tunnel_ssh "$address" -n tunnel release) || { say "the login at $address failed"; exit 1; }
+# A shipper whose key runs release-tunnel.sh answers that it can hold a session; one whose line is older (/bin/true, or no forced command) is given none to run.
+# Only ssh's own status 255 says that the login failed: any other is that of the command the shipper ran.
+answer=$(tunnel_ssh "$address" -n tunnel release)
+if [ $? -eq 255 ]; then say "the login at $address failed"; exit 1; fi
 echo "$address" > "$dir/tunnel.address"
 if [ "${1-}" = check ]; then exit 0; fi
 

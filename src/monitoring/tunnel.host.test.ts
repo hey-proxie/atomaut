@@ -2,7 +2,7 @@
 // no-token: gh -- it runs only sshd, ssh and the tunnel's own scripts, on loopback addresses
 /**
  * The monitoring tunnel (HEY-295) against throwaway sshds of this user's own on 127.0.0.x: the real scripts, ssh settings and `authorized_keys` line. A loop stands in for systemd, and a sender
- * for Vector. Run with ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd: CI does not run it. It takes about 4 minutes, and it searches 127.0.0.0/24 only.
+ * for Vector. Run with ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd: CI does not run it. It takes about 5 minutes, and it searches 127.0.0.0/24 only.
  */
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -200,15 +200,21 @@ describe("the monitoring tunnel", () => {
     assert.equal(readFileSync(join(made.store, "tunnel.address"), "utf8"), "127.0.0.3\n");
   });
 
-  test("a shipper whose line still runs /bin/true gets a tunnel with no session", { skip, timeout: 120 * SECOND_MS }, async () => {
-    const made = await world((dir, key, ports) => authorizedKeysLine(dir, key, ports).replace(/command="[^"]*"/, 'command="/bin/true"'));
-    await startSshd(made.shipper.dir, made.shipper.sshd);
-    const lines = door(made.receive.logs);
-    supervise(made.store, RETRY_MS);
-    sender(made.ports.logs);
-    await eventually("three lines arrive over one tunnel", () => lines.has("line 2"));
-    assert.deepEqual(recordsOf(made.shipper.dir), [], "no session was asked for");
-  });
+  const OLDER_LINES: Record<string, (line: string) => string> = {
+    "runs /bin/true": (line) => line.replace(/command="[^"]*"/, 'command="/bin/true"'),
+    "forces no command": (line) => line.replace(/,command="[^"]*"/, ""),
+  };
+  for (const [which, older] of Object.entries(OLDER_LINES)) {
+    test(`a shipper whose line still ${which} gets a tunnel with no session`, { skip, timeout: 120 * SECOND_MS }, async () => {
+      const made = await world((dir, key, ports) => older(authorizedKeysLine(dir, key, ports)));
+      await startSshd(made.shipper.dir, made.shipper.sshd);
+      const lines = door(made.receive.logs);
+      supervise(made.store, RETRY_MS);
+      sender(made.ports.logs);
+      await eventually("three lines arrive over one tunnel", () => lines.has("line 2"));
+      assert.deepEqual(recordsOf(made.shipper.dir), [], "no session was asked for");
+    });
+  }
 
   test("the key runs no command of its holder's and opens no other port either way", { skip, timeout: 120 * SECOND_MS }, async () => {
     const made = await world();

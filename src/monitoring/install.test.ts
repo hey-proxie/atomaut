@@ -196,6 +196,42 @@ test("an existing key is kept, and the host key the tunnel holds wins over known
   assert.equal(pinned(), "agents ssh-ed25519 AAAAgiven\n");
 });
 
+test("a pin the tunnel holds under another host's name is not used for a new --tunnel-to", async () => {
+  const { place, seams } = fakeHost();
+  await install(optionsOf(["--role=store", "--tunnel-to=agents", "--host-key=ssh-ed25519 AAAAold"]), place, seams);
+  const output = (command: string, args: readonly string[]) => {
+    if (args[0] === "-G") return "user me\nhostname other\nport 22\n";
+    return args[0] === "-F" ? "other ssh-ed25519 AAAAother\n" : seams.output(command, args);
+  };
+  await install(optionsOf(["--role=store", "--tunnel-to=other"]), place, { ...seams, output });
+  assert.equal(readFileSync(join(place.dir, "tunnel.known_hosts"), "utf8"), "other ssh-ed25519 AAAAother\n");
+});
+
+test("an existing key with a comment of several words is used", async () => {
+  const { place, seams } = fakeHost();
+  const output = (command: string, args: readonly string[]) => (args[0] === "-y" ? `${STORE_KEY} monitoring tunnel (ai)\n` : seams.output(command, args));
+  await install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, { ...seams, output });
+  assert.ok(existsSync(join(place.dir, "tunnel.sh")));
+});
+
+test("a target reached through a proxy is refused, and the message says why", async () => {
+  const { place, seams } = fakeHost();
+  const output = (command: string, args: readonly string[]) => (args[0] === "-G" ? `${seams.output(command, args)}proxyjump bastion\n` : seams.output(command, args));
+  await assert.rejects(install(optionsOf(["--role=store", "--tunnel-to=agents"]), place, { ...seams, output }), /through a proxy/);
+  assert.ok(!existsSync(place.dir));
+});
+
+test("a shipper whose lines cannot be printed installs nothing, and a host key with a long comment can be printed", async () => {
+  const unreadable = fakeHost();
+  writeFileSync(unreadable.place.hostKeyFile, "not a key\n");
+  await assert.rejects(install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY}`]), unreadable.place, unreadable.seams), /one ssh-ed25519 public key/);
+  assert.ok(!existsSync(unreadable.place.dir) && !existsSync(unreadable.place.unitDir));
+  const commented = fakeHost();
+  writeFileSync(commented.place.hostKeyFile, `${SHIPPER_KEY} the host's (own) key\n`);
+  await install(optionsOf(["--role=shipper", `--tunnel-key=${STORE_KEY}`]), commented.place, commented.seams);
+  assert.match(commented.said.join("\n"), new RegExp(`--host-key="${SHIPPER_KEY}"`));
+});
+
 test("with no host key to pin, the shipper's command is printed and nothing of the install is written: a scanned key is never trusted", async () => {
   const { place, ran, said, seams } = fakeHost();
   writeFileSync(join(place.sshDir, "known_hosts"), "");

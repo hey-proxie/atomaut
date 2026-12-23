@@ -52,13 +52,18 @@ export interface ShipperLines {
 
 /** What the person who owns the shipping host is to paste there, and then run on the store: the line that holds `tunnelKey` to the script in `dir`, and the command with the key of `hostKeyFile`. */
 export function shipperLines({ dir, tunnelKey, hostKeyFile }: ShipperLines): string[] {
-  const hostKey = publicKey(readFileSync(hostKeyFile, "utf8").trim(), hostKeyFile);
+  const hostKey = publicKey(withoutComment(readFileSync(hostKeyFile, "utf8")), hostKeyFile);
   return [
     "Add this line to ~/.ssh/authorized_keys on this host, in place of any line that holds the same key (sshd takes the first):",
     authorizedKeysLine(dir, tunnelKey),
     "Then on the store:",
     `${INSTALL} --role=store --tunnel-to=${userInfo().username}@<this host's address> --host-key="${hostKey}"`,
   ];
+}
+
+/** The type and the key of a `.pub` `line` this host's own tools wrote, whose comment may be anything. */
+function withoutComment(line: string): string {
+  return line.trim().split(" ").slice(0, 2).join(" ");
 }
 
 /** The type and the key of the public key `value`, or an error that names `option`. */
@@ -99,7 +104,7 @@ export function prepareStoreTunnel(tunnel: StoreTunnel, place: TunnelPlace, seam
   };
   const pinned = pinnedKey(tunnel, { login, place, seams }) ?? refuse(`no host key of ${tunnel.target} is pinned: run the command above there, then run here the command it prints`);
   const files = storeFiles(login, pinned);
-  const address = provenAddress(files, place, seams) ?? refuse(`the tunnel's key does not get into ${tunnel.target}: see the reason above`);
+  const address = provenAddress(files, place, seams) ?? refuse(`the tunnel's key does not get into ${tunnel.target}: see the reason above; if the shipper's host key changed, give its new one with --host-key`);
   return { files: { ...files, "tunnel.address": address } };
 }
 
@@ -115,9 +120,16 @@ function loginOf(target: string, place: TunnelPlace, seams: TunnelSeams): Tunnel
     if (value === undefined) throw new Error(`ssh -G ${target} says no ${name}`);
     return value;
   };
+  refuseProxy(target, settings);
   const [hostName, port] = [setting("hostname"), setting("port")];
   const filedAs = port === "22" ? hostName : `[${hostName}]:${port}`;
   return { hostName, port, user: setting("user"), alias: settings.get("hostkeyalias") ?? filedAs, key: join(place.sshDir, KEY_NAME) };
+}
+
+/** The tunnel's own SSH settings carry no proxy, and the search for a new address could not go through one. `settings` is what `ssh -G` says of `target`. */
+function refuseProxy(target: string, settings: ReadonlyMap<string | undefined, string>): void {
+  const proxy = ["proxyjump", "proxycommand"].find((name) => (settings.get(name) ?? "none") !== "none");
+  if (proxy !== undefined) throw new Error(`${target} is reached through a proxy (${proxy}), which the tunnel cannot use: it opens a direct connection on the store's own network`);
 }
 
 /** The public key of the private key at `path`, which `seams` makes without a passphrase if it is missing, and never replaces. */
@@ -126,15 +138,15 @@ function ensureKey(path: string, seams: TunnelSeams): string {
     mkdirSync(join(path, ".."), { recursive: true, mode: 0o700 });
     seams.run("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", KEY_COMMENT, "-f", path]);
   }
-  return publicKey(seams.output("ssh-keygen", ["-y", "-f", path]).trim(), path);
+  return publicKey(withoutComment(seams.output("ssh-keygen", ["-y", "-f", path])), path);
 }
 
-/** The host key to pin: the `hostKey` given, else the one the tunnel already holds in `place`, else the one this user's `known_hosts` has under the name of `login`, asked through `seams`. */
+/** The host key to pin: the `hostKey` given, else the one the tunnel already holds in `place` for the same name, else the one this user's `known_hosts` has under the name of `login`, asked through `seams`. */
 function pinnedKey({ hostKey }: StoreTunnel, { login, place, seams }: PinSources): string | null {
   if (hostKey !== null) return publicKey(hostKey, "--host-key");
   const own = join(place.dir, "tunnel.known_hosts");
-  if (existsSync(own)) return ed25519In(readFileSync(own, "utf8"));
-  return ed25519In(trusted(login.alias, place, seams));
+  const held = existsSync(own) ? readFileSync(own, "utf8") : "";
+  return ed25519In(held.startsWith(`${login.alias} `) ? held : trusted(login.alias, place, seams));
 }
 
 function trusted(name: string, place: TunnelPlace, seams: TunnelSeams): string {

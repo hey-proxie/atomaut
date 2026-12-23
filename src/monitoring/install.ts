@@ -114,17 +114,18 @@ export async function install(options: Options, place: Place, seams: Seams): Pro
   if (options.uninstall) return uninstall(options, place, seams);
   seams.say(await seams.scan());
   if (options.dryRun) return describe(options, place, seams);
-  const tunnel = checkBeforeInstalling(options, place, seams);
-  await installVector(options, place, seams);
-  putRoleFiles(tunnel, { options, place, seams });
+  const prepared = checkBeforeInstalling(options, place, seams);
+  await putFiles(prepared.tunnel, { options, place, seams });
   replaceServices(options, place, seams);
   await checkStillRunning(options, seams);
   sayInstalled(options, place, seams);
+  sayEach(prepared.lines, seams);
   if (options.role === "store") await offerAlertsToBoard(place, seams);
 }
 
-/** The store's stack and, when there is a `tunnel`, its files; on a shipper the script the tunnel's key runs. `options` says which role, `place` where, and `seams` what runs. */
-function putRoleFiles(tunnel: ReadyTunnel | null, { options, place, seams }: { options: Options; place: Place; seams: Seams }): void {
+/** Vector, then the store's stack and, when there is a `tunnel`, its files; on a shipper the script the tunnel's key runs. `options` says which role, `place` where, and `seams` what runs. */
+async function putFiles(tunnel: ReadyTunnel | null, { options, place, seams }: { options: Options; place: Place; seams: Seams }): Promise<void> {
+  await installVector(options, place, seams);
   if (options.role === "store") startStore(place, seams);
   else installReleaseScript(place.dir);
   if (tunnel !== null) writeStoreTunnel(tunnel, place.dir);
@@ -145,10 +146,18 @@ function sayBoardSetting(place: Place, seams: Seams): void {
   seams.say(`For alerts as items of the board and for \`atomaut errors\`, set this host's tickets.monitoring to ${setting} and restart the board.`);
 }
 
-/** Refuses, before anything of the install is written in `place`, what would install and then ship nothing or half: a journal `seams` cannot read whole, or a tunnel that `options` asks for and has no way in. */
-function checkBeforeInstalling(options: Options, place: Place, seams: Seams): ReadyTunnel | null {
+interface Prepared {
+  tunnel: ReadyTunnel | null;
+  /** What the shipper's install says at its end. */
+  lines: string[];
+}
+
+/** Refuses, before anything of the install is written in `place`, what would install and then ship nothing or half: a journal `seams` cannot read whole, a tunnel that `options` asks for and has no way in, or lines for the shipper that cannot be made. */
+function checkBeforeInstalling(options: Options, place: Place, seams: Seams): Prepared {
   if (!seams.readsWholeJournal()) throw new Error("this user does not read the whole journal: add it to the `adm` or `systemd-journal` group, log in again, and rerun");
-  return options.tunnelTo === null ? null : prepareStoreTunnel({ target: options.tunnelTo, hostKey: options.hostKey }, place, seams);
+  const tunnel = options.tunnelTo === null ? null : prepareStoreTunnel({ target: options.tunnelTo, hostKey: options.hostKey }, place, seams);
+  const lines = options.tunnelKey === null ? [] : shipperLines({ dir: place.dir, tunnelKey: options.tunnelKey, hostKeyFile: place.hostKeyFile });
+  return { tunnel, lines };
 }
 
 /** A restart succeeds as soon as the process is forked, and both services restart for ever: so each unit `options` installs is asked again after a wait, and `seams.run` (of `seams`) throws for one that is not active. */
@@ -262,10 +271,14 @@ function enableAndRestart(unit: Unit, seams: Seams): void {
   seams.run("systemctl", ["--user", "restart", unit]);
 }
 
+/** Says `lines` through `seams` as one block, and nothing for none. */
+function sayEach(lines: readonly string[], seams: Seams): void {
+  if (lines.length > 0) seams.say(lines.join("\n"));
+}
+
 function sayInstalled(options: Options, place: Place, seams: Seams): void {
   seams.say(`Installed. Running: ${unitsOf(options).join(", ")} (systemctl --user status <name>)`);
   if (options.role === "store") seams.say(`Grafana: ${GRAFANA_URL}, user admin, password in ${place.dir}/admin_password`);
-  if (options.tunnelKey !== null) seams.say(shipperLines({ dir: place.dir, tunnelKey: options.tunnelKey, hostKeyFile: place.hostKeyFile }).join("\n"));
 }
 
 const COMMANDS: Pick<Seams, "run" | "output"> = {
