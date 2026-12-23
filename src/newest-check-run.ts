@@ -172,3 +172,14 @@ const ROLL_UP_CHECK = /(^|[\s/])gate$/i;
 
 /** Whether a check is the roll-up `gate`, which reports other jobs' results and names no cause of its own (A11-154). PURE: ticket mode asks it of a red check (`ticket-mode/pool-checks.ts`). */
 export const isRollUpCheck = (name: string): boolean => ROLL_UP_CHECK.test(name);
+
+const isCancelled = (check: { conclusion?: string; state?: string }): boolean => String(check?.conclusion ?? check?.state ?? "").toUpperCase() === "CANCELLED";
+
+/**
+ * `rollup` without the cancelled runs a name has another run for (A11-340): a run GitHub cancelled because a later one replaced it is a duplicate, not a failure, and whichever of the two finished last it must not hold a
+ * reviewer back from a head whose other run of that name passed. A name whose only run is cancelled keeps it, and so does not settle (a run is known by its `name`, as {@link newestPerName} knows it); a name's other run still running or failed decides it as before.
+ */
+export function withoutSupersededRuns<T extends { name?: string; conclusion?: string; state?: string }>(rollup: readonly T[]): T[] {
+  const answered = new Set(rollup.filter((check) => !isCancelled(check)).map((check) => check?.name));
+  return rollup.filter((check) => !isCancelled(check) || typeof check?.name !== "string" || !answered.has(check.name));
+}

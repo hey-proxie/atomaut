@@ -7,7 +7,7 @@
  * @module
  */
 import type { ReviewState } from "../plugins/contracts/code-host.ts";
-import { newestPerName } from "../newest-check-run.ts";
+import { newestPerName, withoutSupersededRuns } from "../newest-check-run.ts";
 import { brokenChecks } from "../red-pr.ts";
 
 /** Settled green, or not, with why. */
@@ -45,13 +45,12 @@ function unsettledReason(state: ReviewState): string {
   return checks.length === 0 ? "no check has reported" : "the checks read do not settle it";
 }
 
-/** The newest run of each check of `state` that holds it: those `required` names, or, when it names none, every one but the unrequired red ones. A run GitHub cancelled because another of its name replaced it is a duplicate, not a failure (A11-340), as the reviewer's gate reads it. */
+/** The newest run of each check of `state` that holds it: those `required` names, or, when it names none, every one but the unrequired red ones. */
 function waitedOn(state: ReviewState, required: readonly string[]): NamedCheck[] {
   const excused = state.unrequiredRed ?? [];
   const holds = (name: string): boolean => (required.length === 0 ? !excused.includes(name) : required.includes(name));
   const checks = (Array.isArray(state.view.statusCheckRollup) ? state.view.statusCheckRollup : []).map(namedCheck);
-  const answered = new Set(checks.filter(({ conclusion }) => conclusion !== "CANCELLED").map(({ name }) => name));
-  return (newestPerName(checks.filter((check) => check.conclusion !== "CANCELLED" || !answered.has(check.name))) as NamedCheck[]).filter(({ name }) => holds(name));
+  return (newestPerName(withoutSupersededRuns(checks)) as NamedCheck[]).filter(({ name }) => holds(name));
 }
 
 /** `check` of the rollup, a check run or a commit status, as one shape. */

@@ -6,7 +6,7 @@
 
 import { join } from "node:path";
 import { HOME_SETTINGS, settingsFileFromCheckout } from "../../project-config.ts";
-import { newestPerName } from "../../newest-check-run.ts";
+import { newestPerName, withoutSupersededRuns } from "../../newest-check-run.ts";
 import { equivalentHeads } from "../../review-verdict.ts";
 import { subjectMention } from "../../review-attribution.ts";
 
@@ -29,19 +29,9 @@ export const REVIEW_PULL_FIELDS = "headRefOid,reviews,author,isCrossRepository,i
 /** The name a rollup entry goes by: a check run's `name`, a commit status's `context`. */
 const checkNameOf = (check: any): string => String(check?.name ?? check?.context ?? "");
 
-const isCancelled = (check: any): boolean => conclusionOf(check) === "CANCELLED";
 
 /** The rollup of a pull request narrowed to the newest run per name, which is the only narrowing a question about its checks may ask of (`checksSettledGreen`), after the cancelled duplicates are set aside ({@link withoutSupersededRuns}). */
 const newestChecksOf = (pr: any): any[] => newestPerName(withoutSupersededRuns(Array.isArray(pr?.statusCheckRollup) ? pr.statusCheckRollup : []));
-
-/**
- * The rollup without the cancelled runs a name has another run for (A11-340): a run GitHub cancelled because a later one replaced it is a duplicate, not a failure, and whichever of the two finished last it must not hold a
- * reviewer back from a head whose other run of that name passed. A name whose only run is cancelled keeps it, and so does not settle (a run is known by its `name`, as `newestPerName` knows it); a name's other run still running or failed decides it as before.
- */
-function withoutSupersededRuns(rollup: any[]): any[] {
-  const answered = new Set(rollup.filter((check) => !isCancelled(check)).map((check) => check?.name));
-  return rollup.filter((check) => !isCancelled(check) || typeof check?.name !== "string" || !answered.has(check.name));
-}
 
 /** The checks `required` names, or every check when it names none: a null list was not read or could not be, and an empty one is a branch that requires nothing, which counts every check as `pull-feedback.ts` does (A11-175). */
 const requiredNames = (required: readonly string[] | null): string[] | null => (required === null || required.length === 0 ? null : [...required]);
