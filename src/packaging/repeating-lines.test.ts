@@ -267,11 +267,15 @@ test("#2848: a journal that cannot be read is SAID and yields no order -- and th
 
 test("#2848: both causes are declared as JUDGMENT causes and neither is a START cause", () => {
   for (const cause of ["repeating-log-line", "backlog-aged-unpromoted"]) {
-    assert.ok(CAUSES.includes(cause), `${cause} is declared`);
-    assert.ok(JUDGMENT_CAUSES.includes(cause), `${cause} is re-asked on the judgment window, not every tick`);
-    assert.ok(!START_CAUSES.includes(cause), `${cause} starts no work, so a drain does not withhold it`);
+    assertJudgmentCause(cause);
   }
 });
+
+function assertJudgmentCause(cause: string): void {
+  assert.ok(CAUSES.includes(cause), `${cause} is declared`);
+  assert.ok(JUDGMENT_CAUSES.includes(cause), `${cause} is re-asked on the judgment window, not every tick`);
+  assert.ok(!START_CAUSES.includes(cause), `${cause} starts no work, so a drain does not withhold it`);
+}
 
 /**
  * The real gate as a process, with `gh` returning empty lists and `journalctl` printing `journalText`. #5050: the label lists are connection reads over `gh api graphql`
@@ -280,19 +284,27 @@ test("#2848: both causes are declared as JUDGMENT causes and neither is a START 
 function gateWithJournal(journalText: string) {
   const dir = mkdtempSync(join(tmpdir(), "repeating-gate-"));
   try {
-    const emptyConnection = `{"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}`;
-    writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n"
-      + `  "api graphql"*'labels:[$label]'*|"api graphql"*'issues(states:CLOSED,first:$first'*) printf '%s' '${emptyConnection}' ;;\n  *) exit 1 ;;\nesac\n`);
-    writeFileSync(join(dir, "journal.txt"), journalText);
-    writeFileSync(join(dir, "journalctl"), `#!/bin/sh\ncat "${join(dir, "journal.txt")}"\n`);
-    chmodSync(join(dir, "gh"), STUB_MODE);
-    chmodSync(join(dir, "journalctl"), STUB_MODE);
-    const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
-    const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string; session: string; prompt: string });
-    return { ran, orders };
+    return runGateInDirectory(dir, journalText);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runGateInDirectory(dir: string, journalText: string) {
+  writeGateStubs(dir, journalText);
+  const ran = spawnSync(process.execPath, [GATE_ENTRY], { encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string; session: string; prompt: string });
+  return { ran, orders };
+}
+
+function writeGateStubs(dir: string, journalText: string): void {
+  const emptyConnection = `{"data":{"repository":{"issues":{"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]}}}}`;
+  writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n"
+    + `  "api graphql"*'labels:[$label]'*|"api graphql"*'issues(states:CLOSED,first:$first'*) printf '%s' '${emptyConnection}' ;;\n  *) exit 1 ;;\nesac\n`);
+  writeFileSync(join(dir, "journal.txt"), journalText);
+  writeFileSync(join(dir, "journalctl"), `#!/bin/sh\ncat "${join(dir, "journal.txt")}"\n`);
+  chmodSync(join(dir, "gh"), STUB_MODE);
+  chmodSync(join(dir, "journalctl"), STUB_MODE);
 }
 
 test("#2848: THE GATE AS A PROCESS wakes `orchestrator` with the two measured lines in the prompt, and stays silent about them at 29 ticks", () => {

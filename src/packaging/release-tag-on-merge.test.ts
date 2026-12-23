@@ -170,12 +170,15 @@ test("positive control: each copy with ONE thing broken is refused by the proper
     ["inputs", "a dist-tag", (w) => withFieldAt(w, `${CALL}.with.dist-tag`, "next")],
   ];
   for (const [owner, what, mutate] of mutants) {
-    const broken = mutate(clone(REAL));
-    const found = problemsOf(broken);
-    assert.ok(found.some((p) => p.startsWith(`${owner}:`)), `${what}: not refused by the ${owner} property (${JSON.stringify(found)})`);
-    assert.ok(found.every((p) => p.startsWith(`${owner}:`)), `${what}: refused by a property that does not own it (${JSON.stringify(found)})`);
+    assertRefusedBy(owner, what, mutate(clone(REAL)));
   }
 });
+
+function assertRefusedBy(owner: string, what: string, broken: Workflow): void {
+  const found = problemsOf(broken);
+  assert.ok(found.some((p) => p.startsWith(`${owner}:`)), `${what}: not refused by the ${owner} property (${JSON.stringify(found)})`);
+  assert.ok(found.every((p) => p.startsWith(`${owner}:`)), `${what}: refused by a property that does not own it (${JSON.stringify(found)})`);
+}
 
 test("positive control: a gate check ci.yml has no job for is refused by the gate property alone", () => {
   const broken = clone(REAL);

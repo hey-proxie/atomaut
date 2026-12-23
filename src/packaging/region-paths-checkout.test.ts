@@ -49,9 +49,14 @@ function seed(box: GitSandbox, files: string[]): void {
 
 /** Run `body` with the process working directory in `dir`, restored after. */
 function inDirectory<T>(dir: string, body: () => T): T {
-  const before = process.cwd();
-  process.chdir(dir);
+  const before = enterDirectory(dir);
   try { return body(); } finally { process.chdir(before); }
+}
+
+function enterDirectory(dir: string): string {
+  const previous = process.cwd();
+  process.chdir(dir);
+  return previous;
 }
 
 const TOOL_FILES = ["src/a.mjs", "host/b.json", "onlyTool/c.txt"];

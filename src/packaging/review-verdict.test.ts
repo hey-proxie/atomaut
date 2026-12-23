@@ -179,13 +179,17 @@ test("#3030: a verdict in the review, the comment, or BOTH is ONE verdict at tha
     ["comment only", { author: PR_AUTHOR, comments: [commentWithVerdict], reviews: [] }],
     ["both", { author: PR_AUTHOR, comments: [commentWithVerdict], reviews: [reviewWithVerdict] }],
   ] as const) {
-    const found = verdictAmong(pr, [HEAD_WITH_REVIEW_VERDICT]);
-    assert.equal(found.verdict, "convinced", name);
-    assert.equal(found.examined, pr.comments.length + pr.reviews.length, `${name}: examined counts what was read`);
+    assertConvincedAt(name, pr);
   }
   assert.equal(verdictAmong({ author: PR_AUTHOR, comments: [commentWithVerdict], reviews: [reviewWithVerdict] }, [HEAD_WITH_REVIEW_VERDICT]).id, commentWithVerdict.id,
     "both present: the newest is the one reported, once");
 });
+
+function assertConvincedAt(name: string, pr: { readonly author: { readonly login: string }; readonly comments: readonly unknown[]; readonly reviews: readonly unknown[] }): void {
+  const found = verdictAmong(pr, [HEAD_WITH_REVIEW_VERDICT]);
+  assert.equal(found.verdict, "convinced", name);
+  assert.equal(found.examined, pr.comments.length + pr.reviews.length, `${name}: examined counts what was read`);
+}
 
 test("#3030: newest at the head wins ACROSS review bodies and comments, in both directions", () => {
   const no = "**Review of #9 at `aaaaaaaa`, by reviewer-9: not convinced — the blocker.**";
@@ -214,11 +218,15 @@ test("#3030: the verdict is read AT ITS HEAD -- a review at an older head is not
 test("#3030: a refusal is never read as an approval in a review body -- the parser's own cases, over reviews", () => {
   const head = "cccccccc0000000000000000000000000000abcd";
   for (const word of ["not convinced yet", "UNCONVINCED", "not yet convinced", "I am not entirely convinced"]) {
-    const body = `**Review of #9 at \`cccccccc\`, by reviewer-9: ${word}.**`;
-    const pr = { author: PR_AUTHOR, comments: [], reviews: [review("CHANGES_REQUESTED", "2026-10-02T10:00:00Z", body)] };
-    assert.equal(verdictAmong(pr, [head]).verdict, "not-convinced", `"${word}" in a review body is a refusal`);
+    assertRefusalInReviewBody(word, head);
   }
 });
+
+function assertRefusalInReviewBody(word: string, head: string): void {
+  const body = `**Review of #9 at \`cccccccc\`, by reviewer-9: ${word}.**`;
+  const pr = { author: PR_AUTHOR, comments: [], reviews: [review("CHANGES_REQUESTED", "2026-10-02T10:00:00Z", body)] };
+  assert.equal(verdictAmong(pr, [head]).verdict, "not-convinced", `"${word}" in a review body is a refusal`);
+}
 
 test("#3030: a review with no body (a bare approval) is not a verdict, and a PR with no reviews field still reads", () => {
   const head = "cccccccc0000000000000000000000000000abcd";
