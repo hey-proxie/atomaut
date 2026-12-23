@@ -217,7 +217,7 @@ const OTHER_TOOL_FORMS: Readonly<Record<string, ReadonlyArray<readonly [RegExp, 
     [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/prune-tmp\.ts --apply --timer$/m, "ExecStart=%h/.local/bin/node src/prune-tmp.ts --apply --timer"],
   ],
   "compile-cache-prune.service.in": [
-    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/compile-cache\/command\.ts --timer$/m, "ExecStart=%h/.local/bin/node src/compile-cache/command.ts --timer"],
+    [/^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/compile-cache\/command\.ts --timer$/m, "Environment=ATOMAUT_HOME=$AGENT_HOME\nExecStart=%h/.local/bin/node src/compile-cache/command.ts --timer"],
   ],
   // THE TRACE PAGES (a11ign/a11ign#3515): run from the tool's checkout as the shadow window's script is, and told where the host's declaration is (added for every tool form).
   "trace-publish.service.in": [
@@ -427,7 +427,7 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
   const tool = runningToolOf(host(), env) ?? declared;
   const { checkout } = values();
   const settings = primarySettingsOf(host()) ?? checkout;
-  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepo(settings, read) });
+  const installed = toolForm(shipped, rendered, { tool, checkout, settings, beforeTicks: beforeTicks(), repo: readProjectRepo(settings, read), agentHome: agentOrgHome(env, host().home) });
   const runnable = shipped === WORK_TICK_TEMPLATE && runsInstalledRelease(host(), env, tool) ? withoutWorkTickUpdate(installed) : installed;
   return settings === checkout ? runnable : namingHostFile(runnable, checkout, hostFile());
 }
@@ -461,12 +461,13 @@ function namingHostFile(text: string, checkout: string, hostFile: string): strin
  * REFUSES without it, and which repository `gh` asks about (`GH_REPO`), because its working directory is no longer the project's (measured 2026-10-02: `node src/work-gate.ts` from the checkout, with no `ATOMAUT_HOST`, died on
  * `<home>/.agent-org/project.json`). A template this does not know is returned as it rendered: a timer names no path of its own.
  * `settings` is the project's settings root, where its declaration is (its checkout unless the host keeps them apart, HEY-2).
+ * `agentHome` is the atomaut home the installer had, for the unit that keeps a person's permission there (HEY-320).
  * @param shipped the template's name @param {string} rendered @param {{ tool: string, checkout: string, beforeTicks: BeforeTick[], repo?: string | null }} where
  */
-export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo = null }: { tool: string; checkout: string; settings?: string; beforeTicks: BeforeTick[]; repo?: string | null; }) {
+export function toolForm(shipped: string, rendered: string, { tool, checkout, settings = checkout, beforeTicks, repo = null, agentHome = "%h/.atomaut" }: { tool: string; checkout: string; settings?: string; beforeTicks: BeforeTick[]; repo?: string | null; agentHome?: string; }) {
   const body = shipped === WORK_TICK_TEMPLATE ? workTickToolForm(rendered, tool, beforeTicks)
     : Object.hasOwn(OTHER_TOOL_FORMS, shipped)
-      ? OTHER_TOOL_FORMS[shipped].reduce((text, [anchor, line]) => replaceOnce(text, anchor, line.replaceAll("$SETTINGS", settings).replaceAll("$CHECKOUT", checkout)),
+      ? OTHER_TOOL_FORMS[shipped].reduce((text, [anchor, line]) => replaceOnce(text, anchor, line.replaceAll("$SETTINGS", settings).replaceAll("$CHECKOUT", checkout).replaceAll("$AGENT_HOME", agentHome)),
         replaceOnce(rendered, /^WorkingDirectory=.*$/m, `WorkingDirectory=${tool}`))
       : rendered;
   if (body === rendered) return body;

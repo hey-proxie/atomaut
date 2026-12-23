@@ -47,6 +47,12 @@ const TICK_SERVICE = "a11ign-work-tick.service";
  * what {@link whatHolds} counts as a host job, so unexcused it would hold ITS OWN reboot for the whole drain bound and defer every scheduled run.
  */
 export const REBOOT_SERVICE = "a11ign-kernel-reboot.service";
+
+/**
+ * The compile cache janitor's unit (HEY-320), which holds no reboot: it removes one file at a time and finishes a half-removed folder on its next run, so stopping it loses nothing, and one of
+ * its long hourly runs that starts while the drain waits would otherwise defer the reboot by a day.
+ */
+export const INTERRUPTIBLE_SERVICE = "a11ign-compile-cache-prune.service";
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);
 const MINUTE_MS = 60_000;
@@ -361,7 +367,7 @@ async function waitUntilDrained(deps: RebootDeps): Promise<string[]> {
  * @returns
  */
 export function whatHolds({ agents, run, ignoreSeats = [], ignoreUnits = [] }: { agents: () => ReturnType<typeof readAgents>; run: (argv: string[]) => string; ignoreSeats?: string[]; ignoreUnits?: string[]; }): string[] {
-  const unexcused = (unit: string) => unit && unit !== REBOOT_SERVICE && !ignoreUnits.includes(unit);
+  const unexcused = (unit: string) => unit && unit !== REBOOT_SERVICE && unit !== INTERRUPTIBLE_SERVICE && !ignoreUnits.includes(unit);
   const seats = agents();
   const held = seats === null ? ["NOT READ: herdr's workspace listing"]
     : seats.filter((a) => a.status === "working" && !ignoreSeats.includes(a.label)).map((a) => `seat ${a.label} is mid-turn`);

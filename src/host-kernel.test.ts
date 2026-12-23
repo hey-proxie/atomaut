@@ -219,6 +219,11 @@ describe("the drained reboot: defer when busy, reboot once when idle", () => {
     assert.deepEqual((await drainedReboot((other.deps as any))).held, ["host job a11ign-tmp-prune.service is running"]);
   });
 
+  test("HEY-320: the compile cache janitor's run, which is safe to stop, holds no reboot", async () => {
+    const rig = host({ jobs: "a11ign-compile-cache-prune.service loaded activating start start a11ign: keep Node's compile cache within its limit\n" });
+    assert.equal((await drainedReboot((rig.deps as any))).outcome, "rebooted");
+  });
+
   test("a herdr that cannot be asked HOLDS the reboot: unknown is not idle", async () => {
     const rig = host({ agents: null });
     const result = await drainedReboot((rig.deps as any));

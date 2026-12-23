@@ -121,7 +121,7 @@ Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`)
 
 **What was there before the first run on a host waits.** The timer lists it and removes none of it until you run `atomaut prune-compile-cache --allow-clearing` there; `--hold-clearing` takes that back. `atomaut prune-compile-cache` with no flag only lists, and prints the figures.
 
-Each run writes `compile-cache-status.json` in the atomaut home. `board_status` says it in one line, `Compile cache: ...` (`not read yet` before the first run, `unknown (<why>)` for a file it cannot read), and the "Compile cache entries left" panel of the "Hosts and failures" dashboard shows each host's last figure of the past 30 days. Entries that wait for permission are not counted in it.
+Each run writes `compile-cache-status.json` in the atomaut home. `board_status` says it in one line, `Compile cache: ...` (`not read yet` before the first run, `unknown (<why>)` for a file it cannot read), and the "Compile cache entries left" panel of the "Hosts and failures" dashboard shows each host's figure from its last complete pass of the past 30 days, so it stands still while a long clearing is under way. Entries that wait for permission are not counted in it. The drained kernel reboot does not wait for a run of this unit.
 
 ## Memory
 

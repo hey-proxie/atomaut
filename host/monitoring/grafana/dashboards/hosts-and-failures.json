@@ -587,6 +587,7 @@
       "timeFrom": "30d",
       "hideTimeOverride": true,
       "title": "Compile cache entries left",
+      "description": "Each host's figure from its last complete pass of the past 30 days. Entries that wait for permission to be cleared are not counted.",
       "datasource": {
         "type": "victoriametrics-logs-datasource",
         "uid": "victorialogs"
@@ -604,7 +605,7 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victorialogs"
           },
-          "expr": "host:in($host) _msg:~\"^compile-cache removed=\" | extract \" left=<left> \" from _msg | stats by (host) field_max(_time, left) left",
+          "expr": "host:in($host) _msg:~\"^compile-cache removed=.* complete=true$\" | extract \" left=<left> \" from _msg | stats by (host) field_max(_time, left) left",
           "queryType": "stats"
         }
       ],

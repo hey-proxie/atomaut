@@ -1,14 +1,14 @@
-`atomaut prune-compile-cache` limits Node's shared compile cache (step 1 of 2 of HEY-320): it lists unless started with `--timer`, the pile from before its first run waits for `--allow-clearing`, and every run and session the board starts has its own cache inside its private `TMPDIR`. No unit runs the command yet.
+Step 2 of 2 of HEY-320: an hourly unit pair runs `atomaut prune-compile-cache --timer`, `GET /api/host` and `board_status` serve its figures, and the "Hosts and failures" dashboard shows each host's entries left. The kernel reboot's drain does not wait for the unit.
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/compile-cache/compile-cache.test.ts src/session-tmp.test.ts src/ticket-mode/run-env.test.ts src/ticket-mode/run-isolation.test.ts src/packaging/git-spawn-classification.test.ts src/packaging/bin-commands.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/compile-cache/compile-cache.test.ts src/compile-cache/shipped.test.ts src/ticket-mode/host-route.test.ts src/mcp/host-lines.test.ts src/host-kernel.test.ts src/no-loader.test.ts src/host-units/units-run-installed-tool.test.ts src/host-units/unit-removal.test.ts src/packaging/host-project-paths.test.ts
 npm run typecheck
 npm run lint
 ```
 
-Mutation: make `fateOf` in `src/compile-cache/aged-folder.ts` ignore `atimeMs` and the entry-in-use case fails; make `#isPressed` in `src/compile-cache/pace.ts` return false and both pressure cases fail; make `lostKeys` in `src/ticket-mode/run-env.ts` count `NODE_COMPILE_CACHE` and the HEY-320 assertion in `run-env.test.ts` fails.
+Mutation: drop the `INTERRUPTIBLE_SERVICE` clause in `whatHolds` and the HEY-320 case of `host-kernel.test.ts` fails; drop the `ATOMAUT_HOME` line of the tool form and `shipped.test.ts` fails; drop `complete=true` from the panel's query and `shipped.test.ts` fails.
 
-`src/packaging/host-units.test.ts` (the `.zshenv` notes) is left out of the block because it needs git history; CI runs it.
+`src/packaging/host-units.test.ts` (the timer partition) is left out of the block because it needs git history; CI runs it.
 
-Consumer-declaration: none -- no host file key or contract changes.
+Consumer-declaration: none -- `GET /api/host` gains an optional `compileCache`; no host file key changes.
