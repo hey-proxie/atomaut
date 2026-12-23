@@ -65,7 +65,7 @@ const PERSONS: Readonly<Record<string, string>> = {
 
 /** How long the operator waits on an item it acted on, and the window and count after which an item that is still listed is routed to the chairman. */
 export const WAIT_MS = 2 * 60 * 60 * 1000;
-const LOOP_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const LOOP_WINDOW_MS = 24 * 60 * 60 * 1000;
 const LOOP_ACTINGS = 2;
 
 /** Kinds whose `act` names the verb the operator may use, when it is `respond(` or `retry(`. */

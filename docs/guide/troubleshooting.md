@@ -82,6 +82,14 @@ The board keeps its state in `board.db`, a SQLite database in `<stateDir>/ticket
 
 **The first start of a release with the database** moves the old `queue.json` in, compares what it reads back, and keeps the old file as `queue.v1.json`. You can delete that copy when you no longer want it.
 
+**The operator's runs** are in `board.db` too, for 14 days. To print them, one JSON record a line, oldest first (before the first operator turn has moved them in, it says `no such table`):
+
+```bash
+node -e 'const{DatabaseSync}=require("node:sqlite");for(const{value}of new DatabaseSync(process.argv[1],{readOnly:true}).prepare("SELECT value FROM operator_runs ORDER BY at").all())console.log(value)' <stateDir>/tickets/board.db
+```
+
+The first operator turn of a release that keeps them there moves in the runs of `operator-runs.json`, in the state directory, and says how many in the board log. The file is left as it is, for an older release, which reads it again after a step back and does not see the runs recorded in the database. The runs that release records are not taken over when you update again, unless you ran `atomaut ticket:queue-export`: after that, whether or not you went back, the board makes a new database and moves the file in again, and the runs recorded only in the database it set aside are not taken over. Either way the operator may start a session early, or act once more on an item.
+
 **To go back to a release from before the database:**
 
 1. Run `atomaut stop instance`.

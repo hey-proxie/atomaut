@@ -1,20 +1,20 @@
 // @ts-check
 /**
- * The operator run's ledger (A11-555): `operator-runs.json` in the board's state directory, one record for each session the operator started, kept for {@link KEEP_DAYS} days. It is the operator's clock (the last run's `at`, so a board
+ * The operator run's ledger (A11-555): one record for each session the operator started, kept for {@link KEEP_DAYS} days in the board's database (`queue-store/operator-runs.ts`, HEY-310). It is the operator's clock (the last run's `at`, so a board
  * restart does not reset the 30 minutes), its day's count (the runs of this UTC day), its memory of what it did to an item (so an item is not acted on again before a round it started has had time, and is routed to the chairman after
- * two actings), and the record of what each run cost and how its answer stood. Written beside the old file and renamed over it, as `board-filing.json` is. THE BOARD'S ALONE: no run writes it (`hook.ts` lists its name among the board's files).
+ * two actings), and the record of what each run cost and how its answer stood. An older release keeps it in a file of the board's state directory ({@link OPERATOR_LEDGER_FILE}): its runs are moved into the database once, and the file is left as
+ * it is. THE BOARD'S ALONE: no run writes it (`hook.ts` lists the old file's name among the board's files; the database, which holds the queue too, is not on that list).
  *
  * A leaf: it imports only `node:fs` and `node:path`, so the ticket hook, started for every tool call of every run, can name the file without loading the operator.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** The ledger's file name, the board's to write: a run that names it is refused by the ticket hook. */
 export const OPERATOR_LEDGER_FILE = "operator-runs.json";
 
 /** How many days of runs are kept. */
 export const KEEP_DAYS = 14;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * How a run's session ended: `ok` (an answer that was read and checked), `unreadable` (no JSON object in the reply), `schema-mismatch` (an object that breaks the answer's shape), `timeout`, `over-budget` (`claude` stopped at
@@ -48,7 +48,7 @@ export type RunRecord = Readonly<{
   costUsd: number;
 }>;
 
-/** The ledger: the runs of the last {@link KEEP_DAYS} days, oldest first. */
+/** Runs of the ledger, oldest first: all an older release's file holds, or those a caller asked the database for. */
 export type OperatorLedger = Readonly<{ runs: readonly RunRecord[] }>;
 
 /** A ledger that holds nothing. */
@@ -61,8 +61,14 @@ export const EMPTY_LEDGER: OperatorLedger = { runs: [] };
 export const ledgerPath = (stateDir: string): string => join(stateDir, OPERATOR_LEDGER_FILE);
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const isLedger = (value: unknown): value is OperatorLedger =>
-  isPlainObject(value) && Array.isArray(value.runs) && value.runs.every((run) => isPlainObject(run) && typeof run.at === "number" && Array.isArray(run.actions) && Array.isArray(run.refused) && Array.isArray(run.routed) && Array.isArray(run.offered));
+
+/**
+ * Whether `run` has the shape of a run's record. PURE.
+ * @param run a parsed value
+ */
+export const isRunRecord = (run: unknown): run is RunRecord =>
+  isPlainObject(run) && typeof run.at === "number" && Array.isArray(run.actions) && Array.isArray(run.refused) && Array.isArray(run.routed) && Array.isArray(run.offered);
+const isLedger = (value: unknown): value is OperatorLedger => isPlainObject(value) && Array.isArray(value.runs) && value.runs.every(isRunRecord);
 
 /**
  * The ledger in `stateDir`, or an empty one when there is no file. A file that cannot be read THROWS: read as empty, it would start a session at every turn and lose the day's count.
@@ -75,27 +81,6 @@ export function loadLedger(stateDir: string): OperatorLedger {
   if (!isLedger(parsed)) throw new Error(`${path} is not the operator's ledger, so no operator run starts until it is repaired or removed`);
   return parsed;
 }
-
-/**
- * Write `ledger` in `stateDir`, less the runs older than {@link KEEP_DAYS} days at `now`: to a temporary file beside the ledger, then renamed over it.
- * @param stateDir the board's state directory
- * @param ledger the ledger as the sweep holds it
- * @param now the time (ms)
- */
-export function saveLedger(stateDir: string, ledger: OperatorLedger, now: number): void {
-  const path = ledgerPath(stateDir);
-  const next = `${path}.next`;
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(next, `${JSON.stringify({ runs: ledger.runs.filter(({ at }) => now - at < KEEP_DAYS * DAY_MS) }, null, 2)}\n`);
-  renameSync(next, path);
-}
-
-/**
- * `ledger` with `run` appended, or, when a run of the same start time is there, replacing it. PURE.
- * @param ledger the ledger as the sweep holds it
- * @param run the run's record
- */
-export const withRun = (ledger: OperatorLedger, run: RunRecord): OperatorLedger => ({ runs: [...ledger.runs.filter(({ at }) => at !== run.at), run] });
 
 /** The UTC date of `at` (ms), `YYYY-MM-DD`: the day the cap counts by. PURE. */
 export const utcDay = (at: number): string => new Date(at).toISOString().slice(0, 10);
