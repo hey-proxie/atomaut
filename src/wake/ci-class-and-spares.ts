@@ -35,15 +35,17 @@ import { defaultRun, defaultGit } from "../reviewer/reviewer-gate-sync.ts";
 import { workspaceIdsOf } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
 
 /**
- * `ci-failure-class` (#4632) for each settled-red order. The class and the route go in the journal line whoever chose; the ORDER's text gains them only when the PROVIDER chose, or when a rule
- * names a route a rerun cannot clear (#1524, `notesTheOrder`), so otherwise with no provider the order is the gate's, byte for byte. `read` and `classify` are seams for a test.
+ * `ci-failure-class` for each settled-red order. The class and the route go in the journal line whoever chose; the ORDER's text gains them only when the PROVIDER chose, or when a rule
+ * names a route a rerun cannot clear (`notesTheOrder`), so otherwise with no provider the order is the gate's, byte for byte.
+ * A re-fail beyond the cap is still told what failed: reading one log is not a provider call, and classifying costs one.
+ * A same-head re-fail is told what failed whoever chose the class, since an order that exists because a rerun did not clear it is half an order without the assertion.
+ * @param orders the orders the gate wrote
+ * @param deps the enrichment dependencies; `read` and `classify` are seams for a test
  */
 export async function withCiFailureClass<T extends Enrichable>(orders: readonly T[], deps: EnrichDeps & { read?: typeof readCiFailure; classify?: typeof classifyCiFailure; now?: number; rerunFlags?: { readonly enabled: boolean } }): Promise<T[]> {
   const { gh = defaultGh, read = readCiFailure, classify = classifyCiFailure, now = Date.now(), rerunFlags = CI_RERUN_ON_5XX } = deps;
   const notes = new Map<string, string>();
   const reds = orders.filter((o) => redPullRequestOf(o) !== null);
-  // The cap bounds what CLASSIFYING costs (a provider may be asked). A re-fail beyond it is not classified, but it is still told what failed: reading one log is not a provider call, and
-  // an order that exists because a rerun did not clear it is half an order without the assertion (agent-org#1185).
   const beyondCap = reds.slice(ENRICH_AHEAD).filter((o) => redPullRequestOf(o)!.refail);
   await Promise.all(beyondCap.map(async (order) => {
     try {
@@ -65,7 +67,6 @@ export async function withCiFailureClass<T extends Enrichable>(orders: readonly 
       }
       const decision = await classify(failure, enrichDecisionDeps(deps, order.causeKey));
       process.stderr.write(`wake: ${order.causeKey} ${classLine(decision)}\n`);
-      // A same-head re-fail (agent-org#1185) is told WHAT failed whoever chose the class: the order exists because a rerun did not clear it, so "fix it" with nothing to read is half an order.
       const named = red.refail ? refailNote(failure.errorLines) : null;
       const note = [rerunning?.note ?? null, notesTheOrder(decision) ? classNote(decision) : null, named].filter((part): part is string => part !== null).join("\n\n");
       if (note !== "") notes.set(order.causeKey, note);
@@ -77,9 +78,11 @@ export async function withCiFailureClass<T extends Enrichable>(orders: readonly 
 }
 
 /**
- * `review-depth` (#4635) for each reviewer order. A depth CODE chose (`full`: a workflow, an auth or security path, a gate-bearing Region) needs no provider and is applied whatever
+ * `review-depth` for each reviewer order. A depth CODE chose (`full`: a workflow, an auth or security path, a gate-bearing Region) needs no provider and is applied whatever
  * the host declares; one the provider chose is applied too; `normal` by fallback is the order as it was. The depth rides the order as `reviewDepth`, which sets the effort the instance is
  * STARTED with ({@link spawnReviewer}), and its line rides the prompt, where the reviewer may raise it and never lower it.
+ * @param orders the orders the gate wrote
+ * @param deps the enrichment dependencies; `read` and `depth` are seams for a test
  */
 export async function withReviewDepth<T extends Enrichable>(orders: readonly T[], deps: EnrichDeps & { read?: typeof readDepthState; depth?: typeof reviewDepth }): Promise<(T & { reviewDepth?: Depth })[]> {
   const { gh = defaultGh, read = readDepthState, depth = reviewDepth } = deps;
@@ -104,9 +107,15 @@ export async function withReviewDepth<T extends Enrichable>(orders: readonly T[]
 }
 
 /**
- * Every kept record whose tree is gone, dropped (#2864): the claim only reads the record of the row it is claiming, so a record for a row nobody
+ * Every kept record whose tree is gone, dropped: the claim only reads the record of the row it is claiming, so a record for a row nobody
  * offers would stay for ever, and the file's own claim -- every record names a tree that exists -- would stay false. A record whose tree exists is
  * never touched. One line per record dropped, so the tick says it ONCE (the record is gone after it).
+ * @param keptPath the file that holds the kept claims
+ * @param given the seams for reading each tree
+ * @param given.exists tells whether a tree path is still there
+ * @param given.exec runs a command for the tree check
+ * @param given.primary the primary checkout the trees are compared against
+ * @param given.env the environment the commands run in
  */
 export function pruneGoneKeptClaims(keptPath: string, { exists = existsSync, exec = defaultExec, primary = PRIMARY_CHECKOUT, env = spawnEnvironment() }: { exists?: (path: string) => boolean; exec?: Exec; primary?: string; env?: Record<string, string>; } = {}): string[] {
   const lines = [];
@@ -123,11 +132,11 @@ export function pruneGoneKeptClaims(keptPath: string, { exists = existsSync, exe
 
 /**
  * The facts `endFinishedSpares` reads through, every one injected so the tick's teardown is tested without a host. `heldRows` and `rowState` answer `null` when GitHub could not be asked -- never `[]`, never a state.
+ * `rowState` takes the role too, because a keyed spare's row numbers are its own tracker's, so the number alone asks the wrong repository.
+ * `unreadBecause` says why the last `heldRows(role)` answered `null`, so the line that leaves the instance running names the cause and not only the session.
  */
 export type TeardownDeps = { spares: string[], registry: Record<string, SpareInstance>, now: number, run: (args: string[]) => string, heldRows: (role: string) => number[] | null,
-  /** `role` is who held the row: a keyed spare's row numbers are its OWN tracker's, so the number alone asks the wrong repository (#4685). */
   rowState: (row: number, role: string) => string | null, worktrees: (role: string, rows: number[]) => SpareWorktree[], record: (cycle: SpareCycle) => void, warn: (line: string) => void,
-  /** WHY the last `heldRows(role)` answered `null`, so the line that leaves the instance running names the cause and not only the session (agent-org#4893). Absent says nothing. */
   unreadBecause?: (role: string) => string | null, };
 
 /**
@@ -161,7 +170,10 @@ export function tearDownSpares(agents: { label: string; status: string; paneless
   }
 }
 
-/** The repository root `role`'s worktrees are listed in: the tick's checkout, or the declared clone of its tracker's repository (#4685). THROWS when there is none, so no worktree reads as clean for want of a clone. */
+/**
+ * The repository root `role`'s worktrees are listed in: the tick's checkout, or the declared clone of its tracker's repository. THROWS when there is none, so no worktree reads as clean for want of a clone.
+ * @param role the spare whose worktrees are listed
+ */
 function repoRootOfSpare(role: string): string {
   const key = familyMember(role)?.key ?? "";
   if (key === "") return HOME_CHECKOUT;
@@ -171,14 +183,10 @@ function repoRootOfSpare(role: string): string {
 }
 
 /**
- * #942: THE ROWS EACH SPARE HOLDS, READ ONCE PER TRACKER PER TICK. `tearDownSpares` asked for one `in-progress` list per live spare every tick
- * (12.5 a tick measured, none cached), each the same question with one `session:` label changed. ONE list of a tracker's `in-progress` rows
- * answers every spare on that tracker: a spare's rows are the ones carrying its own `session:<role>` label, the filter `lookupOtherHeldIssues`
- * applies to the same read.
- *
- * A FAILED READ IS THE TICK'S ANSWER for that tracker too: it is remembered, every spare on it throws the same failure (so `heldRowsOfSpare`
- * gives each its cause), and the tracker is not asked again within the tick. Never `[]` for a failure: "could not read who holds what" is not
- * "nobody does".
+ * The rows each spare holds, read once per tracker per tick. One list of a tracker's `in-progress` rows answers every spare on that tracker:
+ * a spare's rows are the ones carrying its own `session:<role>` label, the filter `lookupOtherHeldIssues` applies to the same read.
+ * A failed read is remembered for the tick, so every spare on that tracker throws the same failure (and `heldRowsOfSpare` gives each its cause),
+ * and the tracker is not asked again within the tick. Never `[]` for a failure: "could not read who holds what" is not "nobody does".
  *
  * @returns the reader `heldRowsOfSpare` takes as `read`; its memory lives in this closure, so make ONE per tick
  */
@@ -203,8 +211,9 @@ export function heldRowsReadOncePerTick(): typeof lookupOtherHeldIssues {
 }
 
 /**
- * THE TRACKER A SPARE'S ROW LIVES IN (#4685): `{}` for the first tracker's (`worker-481`), `{ repo }` for another's (`worker-agent-org-481`), and `null` when the
+ * The tracker a spare's row lives in: `{}` for the first tracker's (`worker-481`), `{ repo }` for another's (`worker-agent-org-481`), and `null` when the
  * name carries a key the project does not declare -- which the teardown reads as "cannot ask", never as the first tracker's.
+ * @param role the spare's role name
  */
 function trackerOfSpare(role: string): string | null | undefined {
   const key = familyMember(role)?.key ?? "";
@@ -212,11 +221,8 @@ function trackerOfSpare(role: string): string | null | undefined {
 }
 
 /**
- * The rows `role` holds, read in ITS tracker: `null` when that cannot be asked, so the teardown leaves the instance running (#4685).
- *
- * A `null` IS GIVEN ITS CAUSE in `causes` (agent-org#4893): `lookupOtherHeldIssues` swallows the error by design, and the line that said "could not
- * read the rows ... leaving it running" 15 times a tick named neither a cause nor which tracker. Measured 2026-10-10: every session failed alike, keyed
- * and unkeyed, in the two windows the GraphQL pool was exhausted -- a read of a pool that was down, which no line said, so it read as a keyed-tracker bug.
+ * The rows `role` holds, read in its own tracker: `null` when that cannot be asked, so the teardown leaves the instance running.
+ * A `null` is given its cause in `causes`, since `lookupOtherHeldIssues` swallows the error by design and the line that leaves the instance running must name the cause and the tracker.
  * @param role the spare whose held rows are read
  * @param causes written to, keyed by role: the failed read's own stderr line, or why no read was attempted
  * @param [deps] `read` is the reader and `gh` the runner it is handed: seams, so the tracker a keyed role is asked in is tested without GitHub
@@ -243,7 +249,6 @@ export function heldRowsOfSpare(role: string, causes: Map<string, string>,
   try {
     rows = read(role, 0, repo === undefined ? { run } : { repo, run });
   } catch (err) {
-    // A read the tick remembers as failed throws for every spare on that tracker (`heldRowsReadOncePerTick`), and no `run` ran for this one.
     causes.set(role, `${repo ?? "the first tracker"}: ${herdrReason(err)}`);
     return null;
   }
@@ -252,32 +257,24 @@ export function heldRowsOfSpare(role: string, causes: Map<string, string>,
 }
 
 /**
- * END EVERY SPARE INSTANCE WHOSE ROW HAS CLOSED, and write one ledger line for each ending. The tick's
- * teardown step (#2323); {@link spareDecision} is the rule and {@link cycleVerdict} the reading.
- *
- * ASKED ON EVERY TICK, INCLUDING A QUIET ONE, because an instance's row closing is exactly the event that
- * produces no order -- a gate with nothing to say is the tick on which a finished spare most needs closing.
- * So this is called by `work-tick` before its quiet exit and not from `wake`, which a quiet gate never runs.
- *
- * EVERY PRESENT SPARE IS OBSERVED, WORKING OR NOT: the row it holds is recorded while it holds it, because
- * closing the row removes the `session:` label and with it the only account of what the instance did.
- * A spare no earlier tick saw (started before this shipped, or by hand) is ADOPTED as first seen now -- its
- * unclaimed clock starts at the adoption, never at a spawn nobody recorded.
- *
- * A LOOKUP THAT CANNOT ASK ENDS NOTHING: an unread label list would read as "holds no row" and end a
- * working engineer. And a workspace that will not close is left, said, and retried -- no line is written for
- * an ending that did not happen.
- *
- * A REGISTERED INSTANCE WITH NO WORKSPACE IS SETTLED HERE TOO (#2860, {@link settleGoneInstances}): since #2469 a
- * spare is named `worker-<row>`, so an address is never spawned twice and the settle that `registerSpawn` runs for the
- * SAME address never fires -- the registry grew a stale entry per finished engineer.
+ * End every spare instance whose row has closed, and write one ledger line for each ending. {@link spareDecision} is the rule and {@link cycleVerdict} the reading.
+ * It runs on every tick, quiet ones included, because a row closing produces no order, and a quiet tick is when a finished spare most needs closing.
+ * Every present spare is observed, working or not, because closing a row removes its `session:` label and with it the only account of what the instance did.
+ * A spare no earlier tick saw is adopted as first seen now, so its unclaimed clock starts at the adoption, not at a spawn nobody recorded.
+ * A lookup that cannot ask ends nothing, since an unread label list would read as "holds no row" and end a working engineer.
+ * A workspace that will not close is left, said, and retried, so no line is written for an ending that did not happen.
+ * A registered instance with no workspace is settled here too ({@link settleGoneInstances}), since a spare named `worker-<row>` is never spawned twice, so the settle that `registerSpawn` runs for its address never fires.
+ * A partial read looks the same as absence, so a spare missing from `agents` records nothing.
+ * Rows are read only for a paneless seat, so a readable seat costs no GitHub read here.
+ * @param agents the workspace's agents, by label and status
+ * @param deps the teardown's facts, every one injected
  */
 export function endFinishedSpares(agents: { label: string; status: string; paneless?: boolean; }[], deps: TeardownDeps): { ended: SpareCycle[]; registry: Record<string, SpareInstance>; } {
   const registry = { ...deps.registry };
   const ended: SpareCycle[] = [];
   for (const role of deps.spares) {
     const agent = agents.find((a) => a.label === role);
-    if (agent === undefined) continue; // A partial read looks the same as absence, so this records nothing.
+    if (agent === undefined) continue;
     const held = deps.heldRows(role);
     if (held === null) {
       const because = deps.unreadBecause?.(role);
@@ -287,7 +284,6 @@ export function endFinishedSpares(agents: { label: string; status: string; panel
     const before = registry[role] ?? { spawnedAt: deps.now, rows: [] };
     const instance = { spawnedAt: before.spawnedAt, rows: [...new Set([...before.rows, ...held])] };
     registry[role] = instance;
-    // A paneless seat's rows are read only when it is paneless, so a readable seat costs no GitHub read here (#1519).
     const paneless = agent.paneless === true;
     const rowsClosed = paneless && instance.rows.every((row) => deps.rowState(row, role) === "CLOSED");
     const decision = spareDecision({ status: agent.status, paneless, rowsClosed, instance, held, now: deps.now });
@@ -308,6 +304,10 @@ export function endFinishedSpares(agents: { label: string; status: string; panel
  * Close one instance's workspace and write its ledger line -- or `null`, with a warning, when the workspace
  * could not be closed. The verdict is read BEFORE the close, while the worktree and the rows are still there
  * to be read.
+ * @param role the spare's role name
+ * @param instance the spare's registry record
+ * @param failed why the spare's work failed, or `undefined` when it did not
+ * @param deps the teardown's facts, every one injected
  */
 function closeInstance(role: string, instance: SpareInstance, failed: string | undefined, deps: TeardownDeps): SpareCycle | null {
   const id = workspaceIdOf(deps.run, role);
@@ -336,6 +336,8 @@ function readVerdict(role: string, instance: SpareInstance, deps: TeardownDeps):
 /**
  * Where a live workspace's id is, by its label -- or `null` when there is not exactly one. A caller that ends ONE
  * workspace (an engineer's) must never close by guessing which of two was meant; the reviewer's ending closes them all instead.
+ * @param run the command runner that lists the workspaces
+ * @param label the label the workspace carries
  */
 export function workspaceIdOf(run: (args: string[]) => string, label: string): string | null {
   const ids = workspaceIdsOf(run, label);
@@ -343,15 +345,18 @@ export function workspaceIdOf(run: (args: string[]) => string, label: string): s
 }
 
 /**
- * SETTLE EVERY REGISTRY ENTRY WHOSE WORKSPACE IS GONE AND WHOSE ROWS GITHUB SAYS ARE ALL CLOSED (#2860), as a failed
+ * SETTLE EVERY REGISTRY ENTRY WHOSE WORKSPACE IS GONE AND WHOSE ROWS GITHUB SAYS ARE ALL CLOSED, as a failed
  * cycle through {@link absentInstanceCycle} (the line {@link settleAbsentInstance} writes). `registry` is not changed: each
  * settled role is returned with the cycle written for it, in the registry's order, and the caller deletes those roles from its copy.
  *
  * THREE READINGS MUST AGREE, AND ANY ONE MISSING LEAVES THE ENTRY: the role is absent from a listing that
- * {@link listingIsComplete} calls complete (a partial one reads every instance absent, #2465); the entry names at
+ * {@link listingIsComplete} calls complete (a partial one reads every instance absent); the entry names at
  * least one row (an entry that recorded none has nothing to ask GitHub); and every row's state READ as `CLOSED`
  * (`null`, an open row and any other state keep it). The closed rows are what a single complete listing lacks:
  * it cannot prove a workspace is really gone, but a spare whose every row is closed has no work left to lose.
+ * @param agents the workspace's agents, by label and status
+ * @param registry the registry entries to settle; it is not changed
+ * @param deps the teardown's facts, every one injected
  */
 function settleGoneInstances(agents: { label: string; status: string; }[], registry: Readonly<Record<string, SpareInstance>>, deps: TeardownDeps): { role: string; cycle: SpareCycle; }[] {
   if (!listingIsComplete(agents)) return [];
@@ -368,8 +373,13 @@ function settleGoneInstances(agents: { label: string; status: string; }[], regis
 
 /**
  * The worktrees a spare role made for these rows: stamped by the role (`row-claim` stamps every tree it makes,
- * #1128) and named for a row -- `wt-<row>` or a branch ending `-<row>`, the shape every claim here has. Read
+ * and named for a row -- `wt-<row>` or a branch ending `-<row>`, the shape every claim here has. Read
  * from git, and each fact carries "could not read" as its own answer.
+ * @param given the spare's role, its rows, the checkout git lists its trees in, and the git runner
+ * @param given.role the spare whose worktrees these are
+ * @param given.rows the rows a worktree must name to be the spare's
+ * @param given.repoRoot the checkout the worktrees are listed in
+ * @param given.run the git runner, `defaultGit` unless given
  */
 export function spareWorktrees({ role, rows, repoRoot, run = defaultGit }: { role: string; rows: number[]; repoRoot: string; run?: (cmd: string, args: string[], opts?: object) => string; }): SpareWorktree[] {
   const named = (path: string, branch: string | null) => rows.some(
@@ -381,9 +391,11 @@ export function spareWorktrees({ role, rows, repoRoot, run = defaultGit }: { rol
       merge: tree.branch === null ? detachedMergeStatus(tree.path, { run }) : mergeStatus(repoRoot, tree.branch, { run }) }));
 }
 
-/** Everything a release needs from the host, every one a seam so the whole of it is tested without one. */
+/**
+ * Everything a release needs from the host, every one a seam so the whole of it is tested without one.
+ * `trackerRepo` and `cloneOf` are seams for a keyed request: the repository a tracker key declares, and the host's clone of it, defaulting to the live declaration and `host.json`.
+ */
 export type ReleaseDeps = { run: (args: string[]) => string, exec: Exec, io: import("../claim-stall/stall-causes-and-claim-readings.ts").HostReads, now: number, agents: { label: string, status: string }[], isSpare: (label: string) => boolean, host: { worktreesDir: string, primary: string, exists: (path: string) => boolean }, env: Record<string, string>, gh: (args: string[]) => string, warn: (line: string) => void, cycle: (cycle: SpareCycle) => void, dropInstance: (role: string) => SpareInstance | undefined, keepInstance: (role: string, row: number) => SpareInstance, remember: (row: number, kept: KeptClaim | null) => void,
-  /** agent-org#834: the repository a tracker KEY declares, and the host's clone of it -- seams for a keyed request, defaulting to the live declaration and `host.json` */
   trackerRepo?: (key: string) => string | null, cloneOf?: (key: string) => { clone: string } | { refusal: string }, };
 export type ReleaseRequest = import("../claims/claim-stall.ts").ReleaseRequest;
 
@@ -398,23 +410,10 @@ export function writeKeptClaims(path: string, kept: Record<string, KeptClaim>) {
   writeJsonObject(path, kept);
 }
 
-// --- #2470: A DELIVERY A RESTART KILLED IS UNDELIVERED, AND AN INTERRUPTED PANE IS A STALL THE GATE CAN SEE
-//
-// MEASURED 2026-09-25 BY THE CHAIRMAN. `product-manager`'s answer asks went out at 12:00:45Z, the OOM restart of `herdr.service` hit at
-// 12:01:53Z (68 seconds later), every session came back idle or `Interrupted`, and the ledger had already recorded each ask as DELIVERED --
-// so the gate never sent it again and nine workers sat on finished or half-finished work until a person nudged them by hand. Two readings
-// find those, and they are asked together because they are one defect:
-//   THE RESTART   `systemctl --user show herdr.service -p ActiveEnterTimestamp` (through a seam), answering for the LATEST start only.
-//   THE PANE      the last line of a pane's output reads `Interrupted`: `herdr agent read <name>` -- the pane's own recent OUTPUT, one call per
-//                 idle session -- and never herdr's `idle`, which it reports for every interrupted pane.
-//
-// WHAT IT DOES FOR AN EARLIER RESTART, stated because `ActiveEnterTimestamp` cannot say: nothing. The last restart ACTED ON is kept in
-// `restart-resends.json`; a restart older than that, or older than `RESTART_ACT_HORIZON_MS`, is history and is never re-read as an outage.
-// Two restarts between two ticks are one event to this file, and a delivery older than the window before the FIRST of them is not recovered.
-
 /**
  * How old a restart may be and still be an outage to recover from. NOT MEASURED, and said so: a day is long enough that a tick which was
  * down over a restart still acts, and short enough that the first tick after this ships does not re-send a week-old order.
+ * A restart older than this is history and is never re-read as an outage.
  */
 export const RESTART_ACT_HORIZON_MS = 24 * 60 * 60 * 1000;
 
@@ -422,6 +421,9 @@ export const RESTART_ACT_HORIZON_MS = 24 * 60 * 60 * 1000;
  * {@link recoverInterruptedWork} with the REAL host: the live `herdr.service` start, and a movement test read from the sessions' own transcripts
  * (asked once per session for the length of the tick). The pure function takes both as arguments so a test states them, and cannot be
  * handed a live `systemctl` by forgetting to.
+ * The restart reading answers only for the latest start, so two restarts between two ticks are one event, and a delivery older than the window before the first of them is not recovered.
+ * @param agents the workspace's agents, by label and status
+ * @param ledgerPath the delivery ledger
  */
 export function recoverNow(agents: { label: string; status: string; }[], ledgerPath: string) {
   const timestamps = memoisedByArgument((label: string) => assistantTimestamps(label));
@@ -441,12 +443,18 @@ export function recoverNow(agents: { label: string; status: string; }[], ledgerP
  *   - an interrupted pane gets a RESUME order: an authored handoff with `resume: true`, which is what makes it reach a session on a tick whose
  *     gate found nothing (`work-tick` runs this BEFORE its quiet exit and delivers the queue when it is not empty).
  *
- * ONCE PER RESTART, and the record of it is written LAST, so a tick that dies partway re-derives the same set: a voided line already on the
- * ledger takes back nothing twice (it is matched by its delivery time), and a re-queued handoff folds into the same id.
- * NEVER THROWS -- it must not stop the tick that delivers work -- and says so.
- *
- *
- *   `restartAt`, `moved` and `lastActive` are REQUIRED: a default would be a live `systemctl` and a live transcript read, which a test reaches by forgetting
+ * The record of a restart is written LAST, so a tick that dies partway re-derives the same set: a voided line takes back nothing twice, and a re-queued handoff folds into the same id.
+ * It never throws, since it must not stop the tick that delivers work.
+ * `restartAt`, `moved` and `lastActive` are required: a default would be a live `systemctl` and a live transcript read, which a test reaches by forgetting to pass one.
+ * @param given the tick's facts, read by destructuring
+ * @param given.agents the workspace's agents, by label and status
+ * @param given.ledgerPath the delivery ledger; the restart record sits beside it
+ * @param given.now the clock, `Date.now()` unless given
+ * @param given.restartAt the start of the latest herdr restart in ms, or `null`
+ * @param given.run the command runner for the pane reads, `defaultRun` unless given
+ * @param given.log where each line is said, stderr by default
+ * @param given.moved whether a session moved between two instants
+ * @param given.lastActive when a session last acted, in ms, or `null`
  * @returns what was done, one line each
  */
 export function recoverInterruptedWork({ agents, ledgerPath, now = Date.now(), restartAt, run = defaultRun,
@@ -475,19 +483,25 @@ export function recoverInterruptedWork({ agents, ledgerPath, now = Date.now(), r
 
 /**
  * What the tick recovers, decided from facts: the sessions whose pane reads `Interrupted`, the sessions whose pane reads the
- * autocompact thrash guard (#2745), and the deliveries a restart (or an interruption with no restart in view) killed -- inside
+ * autocompact thrash guard, and the deliveries a restart (or an interruption with no restart in view) killed -- inside
  * {@link RESTART_RESEND_WINDOW_MS} before it, to a target that made no move before it.
- *
- * A RESTART IS ACTED ON ONCE (`actedRestart`): the re-send is itself a delivery stamped AFTER the restart, so the window excludes it, and
- * the record of the last restart acted on keeps a second tick from re-deriving the same set. An INTERRUPTED pane with no restart in view
- * treats NOW as the moment of the interruption (its real time is unknown), and a session already re-sent inside one wake window is not
- * sent to again, so a pane that stays interrupted is not resent to on every tick. A THRASHED session shares the same idempotency (`quiet`,
- * `resentAt`) so a pane that stays on the thrash message is not escalated again on every tick, but it never joins `killed`: nothing
- * delivered to it was killed, its own turn ended on its own.
- *
- *
- *
- *   `deliveries` is a thunk: it reads two ledgers, and is called only when a restart is fresh or a pane is interrupted
+ * A pane counts as interrupted only when its last output line reads `Interrupted`, never by herdr's `idle`, which it reports for every interrupted pane.
+ * A restart is acted on once (`actedRestart`): the re-send is itself a delivery stamped after the restart, so the window excludes it, and the record of the last restart acted on keeps a second tick from re-deriving the same set.
+ * An interrupted pane with no restart in view treats now as the moment of the interruption (its real time is unknown), and a session already re-sent inside one wake window is not sent to again, so a pane that stays interrupted is not resent to on every tick.
+ * A thrashed session shares the same idempotency, so a pane that stays on the thrash message is not escalated again on every tick, but it never joins `killed`: nothing delivered to it was killed, its own turn ended on its own.
+ * A pane is resumed only once its session has been silent for `INTERRUPTED_SETTLE_MS`, since Claude Code prints the same sentence when a person presses Esc, and a person who stopped a session is about to type.
+ * One pane read per wakeable session is shared by the interrupted and thrashed checks, so the second reading does not double herdr's per-session cost.
+ * The ledgers are read only when there is something to recover.
+ * @param given the facts the recovery is decided from, read by destructuring
+ * @param given.now the clock
+ * @param given.restartAt the start of the latest herdr restart in ms, or `null`
+ * @param given.actedRestart the start of the last restart acted on, or `null`
+ * @param given.agents the workspace's agents, by label and status
+ * @param given.paneText reads a session's pane, or `null` when it cannot
+ * @param given.lastActive when a session last acted, in ms, or `null`
+ * @param given.deliveries reads both ledgers; called only when a restart is fresh or a pane is interrupted
+ * @param given.moved whether a session moved between two instants
+ * @param given.resentAt when each session was last re-sent to, in ms
  */
 export function recoverableWork<D extends { session: string, at: number }>({ now, restartAt, actedRestart, agents, paneText, lastActive, deliveries, moved, resentAt }: {
         now: number; restartAt: number | null; actedRestart: number | null; agents: { label: string; status: string; }[];
@@ -496,16 +510,11 @@ export function recoverableWork<D extends { session: string, at: number }>({ now
     }): { interrupted: string[]; thrashed: string[]; killed: D[]; restartActed: number | null; } {
   const recent = restartAt !== null && restartAt > (actedRestart ?? 0) && now - restartAt <= RESTART_ACT_HORIZON_MS;
   const quiet = (session: string) => now - (resentAt[session] ?? -Infinity) < WAKE_TTL_MS;
-  // SETTLED: Claude Code prints the same sentence when a PERSON presses Esc, and a person who stopped a session is about to type. A pane is resumed
-  // only once its session has been SILENT for `INTERRUPTED_SETTLE_MS`, and a session whose last activity cannot be established is left alone.
   const settled = (label: string) => { const at = lastActive(label); return at !== null && now - at >= INTERRUPTED_SETTLE_MS; };
-  // ONE PANE READ PER WAKEABLE, SETTLED, NOT-RECENTLY-RESENT-TO SESSION -- shared between the interrupted and the thrashed check, so
-  // adding the second reading does not double `herdr`'s per-session cost.
   const wakeable = agents.filter((a) => WAKEABLE.includes(a.status) && !quiet(a.label) && settled(a.label));
   const texts = new Map(wakeable.map((a) => ([a.label, paneText(a.label)] as [string, string | null])));
   const interrupted = wakeable.filter((a) => paneInterrupted(texts.get(a.label))).map((a) => a.label);
   const thrashed = wakeable.filter((a) => paneThrashed(texts.get(a.label))).map((a) => a.label);
-  // THE LEDGERS ARE READ ONLY WHEN THERE IS SOMETHING TO RECOVER: the common tick has neither a fresh restart nor an interrupted or thrashed pane.
   if (!recent && interrupted.length === 0 && thrashed.length === 0) return { interrupted, thrashed, killed: [], restartActed: null };
   const all = deliveries();
   const byRestart = recent ? killedDeliveries({ deliveries: all, at: (restartAt as number), until: now, moved }) : [];
@@ -530,6 +539,11 @@ export function sessionMoved(timestamps: (label: string) => number[] | null): (l
  * The timestamps (ms) of every assistant entry in a session's TRANSCRIPT, or `null` for anything that cannot be established (no session id,
  * no transcript, an unreadable file). The transcript records every assistant turn and every tool call the session makes, so it is a SUPERSET
  * of the moves done-when 11 lists: a commit, a push, a pull request, a row comment and a label change are each a tool call that lands in it.
+ * @param label the session's label
+ * @param given the seams for the lookup: the command runner, the home directory and the file reader
+ * @param given.run the command runner that reads the agent's session id, `defaultRun` unless given
+ * @param given.home the home directory the transcript is found under
+ * @param given.read the file reader for the transcript
  */
 export function assistantTimestamps(label: string, { run = defaultRun, home = homedir(), read = readFileSync }: { run?: (args: string[]) => string; home?: string; read?: typeof readFileSync; } = {}): number[] | null {
   try {
@@ -552,7 +566,11 @@ function assistantTimesIn(transcript: string): number[] {
   return times;
 }
 
-/** Every delivery on the two ledgers, each tagged with which. */
+/**
+ * Every delivery on the two ledgers, each tagged with which.
+ * @param ledgerPath the delivery ledger
+ * @param queuePath the handoff queue
+ */
 function deliveriesOf(ledgerPath: string, queuePath: string) {
   return [
     ...readLedgerDeliveries(ledgerPath).map((d) => ({ ...d, kind: ("cause" as const) })),
@@ -562,8 +580,10 @@ function deliveriesOf(ledgerPath: string, queuePath: string) {
 
 /**
  * Every AUTHORED order the queue records as delivered, with its text, oldest first: `{ id, session, prompt, decision, at }`. The text is
- * still in the queue file -- a delivery is a line APPENDED, never an erasure (#2009) -- which is what makes a re-send possible at all: an
+ * still in the queue file -- a delivery is a line APPENDED, never an erasure -- which is what makes a re-send possible at all: an
  * authored order has no second copy anywhere else.
+ * @param path the handoff queue file
+ * @param read the file reader, `readFileSync` unless given
  */
 export function readDeliveredHandoffs(path: string, read: typeof readFileSync = readFileSync): { id: string; session: string; prompt: string; decision: boolean; at: number; }[] {
   const raw = readTextOrNull(path, read);
@@ -583,7 +603,12 @@ export function readDeliveredHandoffs(path: string, read: typeof readFileSync = 
   return delivered;
 }
 
-/** Who was re-sent to and when: the last window's worth, plus this tick's. */
+/**
+ * Who was re-sent to and when: the last window's worth, plus this tick's.
+ * @param before the re-send times read from the record
+ * @param found what {@link recoverableWork} found this tick
+ * @param now the clock
+ */
 function resentAfter(before: Record<string, number>, found: ReturnType<typeof recoverableWork>, now: number) {
   const resent = Object.fromEntries(Object.entries(before).filter(([, at]) => now - Number(at) < RESTART_RESEND_WINDOW_MS));
   for (const d of found.killed) resent[d.session] = now;
@@ -592,7 +617,10 @@ function resentAfter(before: Record<string, number>, found: ReturnType<typeof re
   return resent;
 }
 
-/** A function asked once per argument for the length of a tick. */
+/**
+ * A function asked once per argument for the length of a tick.
+ * @param ask the function to remember the answers of
+ */
 function memoisedByArgument<A, R>(ask: (a: A) => R): (a: A) => R {
   const answers: Map<A, R> = new Map();
   return (argument) => {
@@ -605,6 +633,11 @@ const systemctlShow = (args: string[]) => execFileSync("systemctl", args, { enco
 
 /**
  * Perform what {@link recoverableWork} found: a VOIDED line per cause delivery, a fresh queue line per authored one.
+ * @param given what was found, the clock, and the two ledger paths
+ * @param given.found what {@link recoverableWork} found this tick
+ * @param given.now the clock
+ * @param given.ledgerPath the delivery ledger
+ * @param given.queuePath the handoff queue
  */
 function actOnKilledWork({ found, now, ledgerPath, queuePath }: { found: ReturnType<typeof recoverableWork>; now: number; ledgerPath: string; queuePath: string; }): string[] {
   const lines = [];
@@ -621,8 +654,6 @@ function actOnKilledWork({ found, now, ledgerPath, queuePath }: { found: ReturnT
     queueHandoff(queuePath, { session: label, prompt: resumePrompt(), now, resume: true });
     lines.push(`RESUMING ${label}: its pane's last line reads Interrupted`);
   }
-  // #2745: NOT A RESUME. A thrashed session is not told to continue -- see `thrashEscalationPrompt`'s own header for why -- and the
-  // decision goes to `product-manager` instead, once per thrash episode (idempotent through the same `resentAt`/`quiet` as `interrupted`).
   for (const label of found.thrashed) {
     queueHandoff(queuePath, { session: "product-manager", prompt: thrashEscalationPrompt(label), now });
     lines.push(`ESCALATING ${label} to product-manager: its last turn ended in the autocompact thrash guard`);
@@ -631,13 +662,12 @@ function actOnKilledWork({ found, now, ledgerPath, queuePath }: { found: ReturnT
 }
 
 /**
- * The order a THRASHED session's own pane does NOT get, and `product-manager` gets instead -- THIS IS #2745's FIX. Before it, whatever
- * next had something to say to a thrashed session said the SAME THING it always says, because nothing distinguished "finished a turn"
- * from "the turn ended because Claude Code's own autocompact guard gave up on it" (#2743: worker-2623, 139 compactions, 5.4 hours, to a
- * human's manual interruption -- no code-level stop). A plain resume (`resumePrompt`'s own shape) would very likely do exactly that
+ * The order a THRASHED session's own pane does NOT get, and `product-manager` gets instead. Nothing else distinguishes "finished a turn"
+ * from "the turn ended because Claude Code's own autocompact guard gave up on it", and a plain resume would very likely do exactly that
  * again: whatever filled its context is still there, unread, and "continue where you left off" reopens it. So the thrashed session gets
  * NOTHING here -- no resume, no order -- and the decision goes to `product-manager`, the routing rule's own reader for a report that
  * needs one (`.claude/rules/org-routing-and-timers.md`).
+ * @param label the thrashed session's label
  */
 export function thrashEscalationPrompt(label: string): string {
   return `\`${label}\`'S PANE ENDED ITS LAST TURN IN CLAUDE CODE'S OWN AUTOCOMPACT THRASH GUARD, NOT AN ORDINARY FINISH: its last `
@@ -654,8 +684,7 @@ export function thrashEscalationPrompt(label: string): string {
 /**
  * The prompt an interrupted session gets: PLAIN (queued with `resume: true`, so it is never behind a `/clear`), naming what happened and what to
  * do -- and that nothing was cleared, because that is the property that makes it a resume.
- * WHY "killed mid-turn" IS THE FIRST GUESS (moved out of the order, #3444): the OOM killer / a `herdr.service` restart on 2026-09-25 took every session
- * at once, and `idle` is what herdr reports for each of them.
+ * "Killed mid-turn" is the first guess, since the OOM killer or a `herdr.service` restart takes every session at once, and herdr reports `idle` for each of them.
  */
 export function resumePrompt(): string {
   return `YOU WERE INTERRUPTED. Your pane's last line reads \`${INTERRUPTED_TEXT}\` and has read it for at least ${INTERRUPTED_SETTLE_MS / 60_000} minutes: `
@@ -670,6 +699,7 @@ export function resumePrompt(): string {
  * The roles the drain holds back this tick. A ledger or roster that cannot be READ lifts the drain and says so:
  * an unreadable file is not a clean bill, and the alternative -- routing on a guess -- is what a drain that could
  * strand every new row would do.
+ * @param cyclesPath the spare cycles ledger the drain is read from
  */
 export function drainNow(cyclesPath: string): string[] {
   try {
@@ -681,8 +711,11 @@ export function drainNow(cyclesPath: string): string[] {
 }
 
 /**
- * The tick's pool eligibility: B2, the drain, and "one instance, one row" (#2407) -- the last read from the registry the
+ * The tick's pool eligibility: B2, the drain, and "one instance, one row" -- the last read from the registry the
  * teardown keeps and the roster's `spare` mark.
+ * @param spares the spare registry the tick reads
+ * @param spares.registry the spare registry file's path
+ * @param drained the roles the drain holds back this tick
  */
 export function poolEligibility(spares: { registry: string; }, drained: readonly string[]) {
   return engineerEligibility({ drained, spare: (label) => isSpareRole(label), persistent: (label) => isPersistentRole(label),
@@ -691,7 +724,8 @@ export function poolEligibility(spares: { registry: string; }, drained: readonly
 
 /**
  * The registry the router reads this tick. One that cannot be READ is treated as empty and SAID -- the labels are still
- * asked, so a spare holding a row is still skipped -- rather than stopping every delivery on a file (#2407).
+ * asked, so a spare holding a row is still skipped -- rather than stopping every delivery on a file.
+ * @param registryPath the spare registry file
  */
 function instancesNow(registryPath: string): Record<string, SpareInstance> {
   try {
@@ -713,6 +747,7 @@ function rowStateOf(row: number, repo?: string): string | null {
 /**
  * `pnpm run spawn:cycles`: print the current clean run and the ledger's last line, from the same ledger the
  * teardown writes. Kept out of `main` so a `--cycles` call never reads the tick's stdin.
+ * @param ledgerPath the delivery ledger
  */
 export function printCycles(ledgerPath: string) {
   const report = cyclesReport(readSpareCycles(sparePathsFrom(ledgerPath).cycles), drainedRoles());
@@ -722,11 +757,16 @@ export function printCycles(ledgerPath: string) {
 }
 
 /**
- * The tick's queue, AFTER every order to an ended session has been re-addressed or dropped (#2459), and what was
+ * The tick's queue, AFTER every order to an ended session has been re-addressed or dropped, and what was
  * said about each. THE EVIDENCE IS READ FOR A QUEUE THAT NAMES A TARGET NOT IN HERDR'S LIST ONLY -- the common tick
  * pays no file read -- and an evidence file that cannot be read settles nothing, says so, and leaves the queue as
  * it found it: an order is dropped only on a reading that was made. The queue is RE-READ after a settlement, so an
  * order re-addressed this tick is delivered this tick and the log, not this function, says what is waiting.
+ * @param handoffs the queued orders
+ * @param agents the workspace's agents, by label and status
+ * @param given the ledger and queue paths
+ * @param given.queuePath the handoff queue
+ * @param given.ledgerPath the delivery ledger, where the ended sessions are read
  */
 export function settleEndedOrders(handoffs: ReturnType<typeof readHandoffs>, agents: { label: string; status: string; }[], { queuePath, ledgerPath }: { queuePath: string; ledgerPath: string; }): ReturnType<typeof readHandoffs> {
   if (!handoffs.some((h) => isAbsent(h.session, agents))) return handoffs;
@@ -743,8 +783,10 @@ export function settleEndedOrders(handoffs: ReturnType<typeof readHandoffs>, age
 
 /**
  * The tick's exit when herdr does not answer: the backlog, unclassified (nothing is known about any target), then
- * `CANNOT ASK`. THIS IS BEFORE ANY ORDER IS RESOLVED (#2459 done-when 6): a blip read as every session having
+ * `CANNOT ASK`. THIS IS BEFORE ANY ORDER IS RESOLVED: a blip read as every session having
  * ended would drop the whole queue, so a tick that cannot ask classifies nothing and drops nothing.
+ * @param gateOrders how many orders the gate gave this tick
+ * @param handoffs the queued orders
  */
 export function exitCannotAsk(gateOrders: number, handoffs: ReturnType<typeof readHandoffs>): never {
   for (const line of backlogReport(handoffBacklog(handoffs))) process.stderr.write(line);
@@ -757,6 +799,7 @@ export function exitCannotAsk(gateOrders: number, handoffs: ReturnType<typeof re
 /**
  * A lookup asked once per label for the length of a tick. `agent get` plus a transcript read is cheap, but a session
  * is asked about by the router, the delivery and the escalation, and the three must not disagree within one tick.
+ * @param ask the lookup to remember the answers of
  */
 export function memoised(ask: (label: string) => string | null): (label: string) => string | null {
   const answers: Map<string, string | null> = new Map();
@@ -769,6 +812,8 @@ export function memoised(ask: (label: string) => string | null): (label: string)
 /**
  * The pool router's reason to skip an engineer: the eligibility rule's first, then being out of allowance. Without the
  * second a pool order (`engineers`) picked the first idle seat, was refused for it, and never reached the next one.
+ * @param eligibility the eligibility rule's reason to skip a label, or `null`
+ * @param unavailable the reason a label is out of allowance, or `null`
  */
 export function poolEngineerReason(eligibility: (label: string) => string | null, unavailable: (label: string) => string | null): (label: string) => string | null {
   return (label) => eligibility(label) ?? unavailable(label);
@@ -777,6 +822,8 @@ export function poolEngineerReason(eligibility: (label: string) => string | null
 /**
  * What `escalateStuck` remembers between ticks: which keys it already labelled this run, and how to add one. Read AFTER the
  * `RESET` lines of this tick are written, so a cause that went away and came back escalates again.
+ * @param ledgerPath the delivery ledger
+ * @param unavailable the reason a label is out of allowance, or `null`
  */
 export function escalationMemory(ledgerPath: string, unavailable: (label: string) => string | null) {
   return { escalated: escalatedKeys(ledgerPath), unavailable,
@@ -786,23 +833,25 @@ export function escalationMemory(ledgerPath: string, unavailable: (label: string
 }
 
 /**
- * The claim releases in this tick's orders, PERFORMED, and the orders that are left (#2470). A release is an order that carries a `release`: it
+ * The claim releases in this tick's orders, PERFORMED, and the orders that are left. A release is an order that carries a `release`: it
  * asks nobody anything, so it never reaches the ledger or `deliver`, and the gate emits it again next tick until the label is off. FIRST, before
  * anything is delivered, because it changes who holds which row and everything after reads that.
- *
- *
- *
- *
+ * A release that did not land is not quiet: it is retried next tick, and the tick says so with the same exit an undelivered order gets.
+ * @param orders the tick's orders; those carrying a `release` are performed here
+ * @param agents the workspace's agents, by label and status
+ * @param given the ledger path and the host layout
+ * @param given.ledgerPath the delivery ledger
+ * @param given.hostLayout the worktrees directory and the primary checkout
+ * @param given.hostLayout.worktreesDir the directory the worktrees are made in
+ * @param given.hostLayout.primary the primary checkout
  * @returns the orders that remain, one line per release that did not land, and the seats
- *   whose workspace a release closed (#3568): herdr's listing was read BEFORE this, so it still shows them, and an order sent to one is refused `agent_not_found`
+ *   whose workspace a release closed: herdr's listing was read BEFORE this, so it still shows them, and an order sent to one is refused `agent_not_found`
  */
 export function performReleases<Order extends { causeKey: string, release?: import("../claims/claim-stall.ts").ReleaseRequest }>(orders: Order[], agents: { label: string; status: string; }[], { ledgerPath, hostLayout }: { ledgerPath: string; hostLayout: { worktreesDir: string; primary: string; }; }): { orders: Order[]; failed: string[]; goneSeats: Map<string, string>; } {
   const requests = orders.flatMap((o) => (o.release === undefined ? [] : [o.release]));
   const goneSeats: Map<string, string> = new Map();
   const lines = performClaimReleases(requests, agents, { ledgerPath, host: hostLayout, goneSeats });
   for (const line of lines) process.stdout.write(`${line}\n`);
-  // A RELEASE THAT DID NOT LAND IS NOT QUIET: it is retried next tick (the gate emits it again), and the tick says so with the same exit an
-  // undelivered order gets, so a release that fails EVERY tick is a repeating line in the journal and an ATTENTION exit, never a silence.
   const failed = lines.filter((line) => line.startsWith("NOT RELEASED")).map((line) => `claim release not done -- ${line.slice("NOT RELEASED ".length)}`);
   return { orders: orders.filter((o) => o.release === undefined), failed, goneSeats };
 }
@@ -810,10 +859,16 @@ export function performReleases<Order extends { causeKey: string, release?: impo
 /**
  * The tick's releases, performed with the real host: `herdr`, `node row-claim`, `gh`, `git`. NEVER THROWS -- a release that cannot run is a
  * line on stderr naming what to look at, and the gate emits the order again next tick. Returns one line per release for the tick log.
- *
- *
- *
- *   `goneSeats` (#3568) is told every seat whose workspace a release closed, which is how the tick knows not to send it an order
+ * `goneSeats` is told every seat whose workspace a release closed, which is how the tick knows not to send it an order.
+ * @param requests the release requests to perform
+ * @param agents the workspace's agents, by label and status
+ * @param given the ledger path, the host layout, the clock and the seats the releases closed
+ * @param given.ledgerPath the delivery ledger
+ * @param given.host the worktrees directory and the primary checkout
+ * @param given.host.worktreesDir the directory the worktrees are made in
+ * @param given.host.primary the primary checkout
+ * @param given.now the clock, `Date.now()` unless given
+ * @param given.goneSeats the seats whose workspace a release closed, keyed by session
  */
 export function performClaimReleases(requests: ReleaseRequest[], agents: { label: string; status: string; }[], { ledgerPath, host, now = Date.now(), goneSeats }: { ledgerPath: string; host: { worktreesDir: string; primary: string; }; now?: number; goneSeats?: Map<string, string>; }): string[] {
   const lines: string[] = [];
@@ -857,17 +912,20 @@ function noteGoneSeat(goneSeats: Map<string, string> | undefined, request: Relea
   if (gone === true) goneSeats?.set(request.session, `its workspace was closed by the release of #${request.row}`);
 }
 
-/** Where the kept-worktree records live: beside the wake ledger, with the org's other state. */
+/**
+ * Where the kept-worktree records live: beside the wake ledger, with the org's other state.
+ * @param ledgerPath the delivery ledger the records sit beside
+ */
 export function keptClaimsPath(ledgerPath: string) {
   return `${dirname(ledgerPath)}/${KEPT_CLAIMS_FILE}`;
 }
 
 /**
- * PERFORM ONE RELEASE (a CLOSED row's, #3535, interrupts a working instance and leaves its workspace for `spareDecision`). Refuses BEFORE any write when the fresh read of the holder's tree disagrees with the gate's (blocked and merged
+ * PERFORM ONE RELEASE (a closed row's interrupts a working instance and leaves its workspace for `spareDecision`). Refuses BEFORE any write when the fresh read of the holder's tree disagrees with the gate's (blocked and merged
  * only); ends a spare's workspace FIRST -- so nothing it does can race the read -- then takes the claim back with `row-claim decline`, run
  * AS THE HOLDER (decline releases only its own session's claim) from the holder's launch worktree; then comments, records and cleans.
  *
- * A REQUEST OF ANOTHER TRACKER'S ROW (`tracker`, agent-org#834) does all of it THERE: the row is read and commented on in that tracker's repository, the decline
+ * A REQUEST OF ANOTHER TRACKER'S ROW (`tracker`) does all of it THERE: the row is read and commented on in that tracker's repository, the decline
  * carries `--tracker=<key>`, and the tree is read and the launch worktree made in the host's clone of it ({@link releaseSite}). A tracker that cannot be read is
  * `null` to {@link stillHolds} -- never "no longer held" -- and nothing is changed.
  *
@@ -875,12 +933,11 @@ export function keptClaimsPath(ledgerPath: string) {
  * leaves a claimed row and no process, which the gate emits again next tick (the stall persists) and this finds `absent`, so the retry
  * closes nothing and declines. The cycle line is written LAST, once, only when the claim actually came off.
  *
- * #2748 (reviewer-2754's second verdict): `--predecessor-gone` rides on the decline ONLY when `closeHolder` actually closed the
- * workspace or found it already absent -- never for `"kept"` (#2470 (6)'s standing engineer, whose process is deliberately left
- * running). A stalled release that never confirmed death must not let a later same-session claim adopt a tree still in use.
- *
- *
- * @returns `gone` (#3568) is true when THIS release closed the holder's workspace: from then on the
+ * `--predecessor-gone` rides on the decline only when the holder's workspace was closed or was already absent, never for a standing engineer, whose process is deliberately left
+ * running. A stalled release that never confirmed death must not let a later same-session claim adopt a tree still in use.
+ * @param request the release request
+ * @param deps the host's facts and seams for a release
+ * @returns `gone` is true when this release closed the holder's workspace: from then on the
  *   seat is not a place to send an order, and the tick that did it must not send one
  */
 export function performRelease(request: ReleaseRequest, deps: ReleaseDeps): { released: boolean; why: string; gone?: boolean; } {
@@ -906,12 +963,18 @@ export function performRelease(request: ReleaseRequest, deps: ReleaseDeps): { re
     ? `worktree KEPT at ${request.worktree}` : "nothing kept"}` };
 }
 
-/** `#747` for the home tracker's row and `agent-org#747` for another's, the spelling a refusal and a line in the journal use for it. */
+/**
+ * `#747` for the home tracker's row and `agent-org#747` for another's, the spelling a refusal and a line in the journal use for it.
+ * @param request the release request
+ */
 function rowOf(request: ReleaseRequest): string {
   return rowMention({ key: trackerKeyOf(request), number: request.row });
 }
 
-/** The tracker key of the request's row: the empty key is the home tracker's, whether `tracker` is absent or empty. */
+/**
+ * The tracker key of the request's row: the empty key is the home tracker's, whether `tracker` is absent or empty.
+ * @param request the release request
+ */
 function trackerKeyOf(request: ReleaseRequest): string {
   return request.tracker ?? "";
 }
@@ -935,11 +998,15 @@ function declineArgs(request: ReleaseRequest, hold: { keep: boolean; confirmedGo
 /**
  * A spare's line in `spare-cycles` for a claim taken back: `clean: false` and `released`, which {@link isReleaseLine} makes neither a
  * reset nor a count. Written only when the release LANDED, so a failed one leaves no line and is retried without a duplicate.
+ * A closed row's instance is still running: its registry entry stays, with the row in it, so `spareDecision` ends it as a finished one (it holds no
+ * open row) and not as one that "never claimed", since a row closed within one tick of its claim was never seen held.
+ * @param request the release request
+ * @param deps the host's facts and seams for a release
+ * @param given the release's outcome
+ * @param given.kept whether the worktree was kept
  */
 function recordReleaseCycle(request: ReleaseRequest, deps: ReleaseDeps, { kept }: { kept: boolean; }) {
   if (!deps.isSpare(request.session)) return;
-  // A CLOSED ROW'S INSTANCE IS STILL RUNNING (#3535): its registry entry stays, with the row in it, so `spareDecision` ends it as a finished one (it holds no
-  // open row) and not as one that "never claimed" -- a row closed within one tick of its claim was never seen held, so nothing else has recorded it.
   const instance = request.why === "closed" ? deps.keepInstance(request.session, request.row) : deps.dropInstance(request.session);
   const rows = [...new Set([...(instance?.rows ?? []), request.row])];
   deps.cycle({ role: request.session, row: request.row, at: deps.now, rows, clean: false, released: request.why,
@@ -949,6 +1016,16 @@ function recordReleaseCycle(request: ReleaseRequest, deps: ReleaseDeps, { kept }
 /**
  * Everything after the label edit landed, each step alone in its own guard: a comment that cannot be posted, a record that cannot be
  * written and a branch that cannot be deleted are SAID and do not undo a release that has happened.
+ * The kept-tree ledger is keyed by the first tracker's row number, so a keyed release writes nothing to it: under the bare number it would be the record of a home row of the same number, and `null` would delete that row's.
+ * A tree with nothing in it also leaves an empty local branch, which `decline` does not delete and the respawn's claim then refuses over. The branch is deleted with `-d`, never `-D`: that refuses a branch that holds anything git cannot find elsewhere.
+ * @param request the release request
+ * @param plan whether the worktree is kept, its work, and whether its branch is on origin
+ * @param plan.keep whether the worktree is kept
+ * @param plan.work the holder's work at risk, read fresh
+ * @param plan.onOrigin whether the branch is on origin
+ * @param plan.restored whether `decline` put `ready` back
+ * @param deps the host's facts and seams for a release
+ * @param site the repository and primary checkout the release reads
  */
 function settleRelease(request: ReleaseRequest, plan: { keep: boolean; work: ReturnType<typeof workAtRisk>; onOrigin: boolean; restored?: boolean; }, deps: ReleaseDeps, site: ReleaseSite) {
   const guarded = (what: string, act: () => void) => {
@@ -958,15 +1035,11 @@ function settleRelease(request: ReleaseRequest, plan: { keep: boolean; work: Ret
   guarded("post the release comment", () => {
     rows().postRowComment({ repo: site.repo, row: request.row, body: releaseComment(request, plan), run: deps.gh });
   });
-  // The kept-tree ledger is keyed by the FIRST tracker's row number (`spawnClaimer` neither reads nor writes it for a keyed row), so a keyed release writes
-  // nothing to it: under the bare number it would be the record of a home row of the same number, and `null` would delete that row's.
   if (trackerKeyOf(request) === "") guarded("record the kept worktree", () => {
     deps.remember(request.row, plan.keep && request.worktree !== null && request.branch !== null
       ? { worktree: request.worktree, branch: request.branch, from: request.session, at: deps.now, why: request.why,
         dirty: plan.work.dirty, unpushed: plan.work.unpushed } : null);
   });
-  // A TREE WITH NOTHING IN IT ALSO LEAVES AN EMPTY LOCAL BRANCH, which `decline` does not delete and the respawn's claim then refuses over
-  // (`--branch=... ALREADY EXISTS locally`). `-d`, never `-D`: it refuses a branch that holds anything git cannot find elsewhere.
   if (!plan.keep && request.branch !== null) {
     guarded("delete the empty local branch", () => { deps.io.git(site.primary, ["branch", "-d", (request.branch as string)]); });
   }
@@ -975,6 +1048,12 @@ function settleRelease(request: ReleaseRequest, plan: { keep: boolean; work: Ret
 /**
  * The comment a release leaves ON THE ROW: what happened, what was kept and where, and what happens next. The row is the state, and the
  * machine-readable half (labels, the claim record) is written by `decline`; this is the half a person reads.
+ * @param request the release request
+ * @param plan whether the worktree is kept, its work, whether its branch is on origin, and whether `ready` was restored
+ * @param plan.keep whether the worktree is kept
+ * @param plan.work the holder's work at risk, read fresh
+ * @param plan.onOrigin whether the branch is on origin
+ * @param plan.restored whether `decline` put `ready` back
  */
 function releaseComment(request: ReleaseRequest, plan: { keep: boolean; work: ReturnType<typeof workAtRisk>; onOrigin: boolean; restored?: boolean; }): string {
   const kept = plan.keep
@@ -996,8 +1075,9 @@ function releaseComment(request: ReleaseRequest, plan: { keep: boolean; work: Re
 }
 
 /**
- * Why a released row did NOT go back to the pool. A row released with an open pull request (#3048, a GONE holder) was `ready` before the
+ * Why a released row did NOT go back to the pool. A row released with an open pull request was `ready` before the
  * claim and is held on purpose, so it must not be told it was never `ready`: `answer:product-manager` is set, and the PR and the kept worktree stay.
+ * @param request the release request
  */
 function notInThePool(request: ReleaseRequest): string {
   if ((request.openPrs ?? []).length === 0) {
@@ -1008,7 +1088,10 @@ function notInThePool(request: ReleaseRequest): string {
     + "started on the existing branch) or close it and re-promote the row.";
 }
 
-/** @returns the sentence the release comment opens with */
+/**
+ * @param request the release request
+ * @returns the sentence the release comment opens with
+ */
 function releaseHeadline(request: ReleaseRequest): string {
   if (request.why === "merged") return `${mergedPrMention(request)} MERGED and this row stayed open, so the work landed and the holder has nothing left on it`;
   if (request.why === "blocked") {
@@ -1021,7 +1104,6 @@ function releaseHeadline(request: ReleaseRequest): string {
     return `this row was CLOSED while it still carried the claim${request.interrupt === true ? `, and \`${request.session}\` was mid-turn on it, so its turn was interrupted (#3535)` : " (#3535)"}`;
   }
   if (request.why === "gone") return `\`${request.session}\` no longer exists in herdr's own workspace listing (#2747), not merely quiet`;
-  // agent-org#743: a stall released after its nudges went unanswered says how many, and that the pull request stays as it is (the order carries the count)
   if (request.why === "stalled" && request.nudges !== undefined) {
     return `${request.nudges} ${request.nudges === 1 ? "nudge" : "nudges"} went unanswered (the branch gained no commit and no head moved after any of them), and the pull request is left open as it is`;
   }
@@ -1029,10 +1111,12 @@ function releaseHeadline(request: ReleaseRequest): string {
 }
 
 /**
- * #3535: STOP A CLOSED ROW'S INSTANCE MID-TURN, with Escape and NO PROMPT -- a prompt is a wake that re-reads the instance's whole context (#3452) and the
+ * STOP A CLOSED ROW'S INSTANCE MID-TURN, with Escape and NO PROMPT -- a prompt is a wake that re-reads the instance's whole context and the
  * instance has nothing left to do. The workspace is NOT closed here: once the turn stops, the instance holds no open row and `spareDecision` ends it as it ends
  * any finished one, so this adds no second way to end an instance. `kept` when nothing was asked of it (an order without `interrupt`, or a seat that is not a
  * spare), `interrupted` when the stop was sent, `failed` when herdr refused -- and that is NOT a release, retried next tick with nothing changed.
+ * @param request the release request
+ * @param deps the host's facts and seams for a release
  */
 function interruptHolder(request: ReleaseRequest, deps: ReleaseDeps): "interrupted" | "kept" | "failed" {
   if (request.interrupt !== true || !deps.isSpare(request.session)) return "kept";
@@ -1049,6 +1133,8 @@ function interruptHolder(request: ReleaseRequest, deps: ReleaseDeps): "interrupt
  * End the holder's workspace, for a SPARE only: `closed`, `absent` (nothing to close: the instance is already gone), or `failed`
  * (`workspace close` takes an id and two workspaces under one label must never be closed by guessing). A standing seat is never ended:
  * only its claim is released.
+ * @param session the holder's session label
+ * @param deps the host's facts and seams for a release
  */
 function closeHolder(session: string, deps: ReleaseDeps): "closed" | "absent" | "failed" | "kept" {
   if (!deps.isSpare(session)) return "kept";
@@ -1068,17 +1154,17 @@ function closeHolder(session: string, deps: ReleaseDeps): "closed" | "absent" | 
  * WHAT A RELEASE DOES WITH THE HOLDER'S TREE, decided from a FRESH read of it (never the gate's, which is a tick old).
  *
  * The tree is KEPT when it exists and holds anything: work that exists nowhere else (dirty or unpushed), or a branch already on `origin`
- * (a pushed branch with no PR is what the respawn's claim would otherwise refuse over, #2014). A tree with nothing in it and nothing
+ * (a pushed branch with no PR is what the respawn's claim would otherwise refuse over). A tree with nothing in it and nothing
  * pushed is not kept -- there is nothing to lose, and leaving an empty one would only refuse the respawn's own claim.
  *
  * A BLOCKED or MERGED release is REFUSED when the holder now holds work: those two are decided on "the holder holds nothing", and it
  * may have started something since the gate looked. A STALLED release keeps whatever it finds -- unreadable included -- and so does a
- * GONE one (#2747): a session confirmed absent from herdr's own listing is not coming back to finish anything it holds, so there is no
- * "since the gate looked" to be fair to. A CLOSED one (#3535) keeps what it finds too: the row is over, whatever the holder built is kept and not decided on.
- *
- *
- *
- *   `restored` is filled in AFTER the decline: whether `decline` put `ready` back (it does only for a row that was `ready` before the claim)
+ * GONE one: a session confirmed absent from herdr's own listing is not coming back to finish anything it holds, so there is no
+ * "since the gate looked" to be fair to. A CLOSED one keeps what it finds too: the row is over, whatever the holder built is kept and not decided on.
+ * `restored` is filled in AFTER the decline: whether `decline` put `ready` back.
+ * @param request the release request
+ * @param deps the host's facts and seams for a release
+ * @param site the repository and primary checkout the release reads
  */
 function releasePlan(request: ReleaseRequest, deps: ReleaseDeps, site: ReleaseSite): { keep: boolean; work: ReturnType<typeof workAtRisk>; onOrigin: boolean; restored?: boolean; } | { refusal: string; } {
   const repo = site.primary;
@@ -1087,7 +1173,6 @@ function releasePlan(request: ReleaseRequest, deps: ReleaseDeps, site: ReleaseSi
     return { refusal: holds === false ? `\`${SESSION_PREFIX}${request.session}\` is no longer on ${rowOf(request)} -- a stale order, nothing to release`
       : `could not read ${rowOf(request)}'s labels -- not released, retried next tick` };
   }
-  // THE SAME PREDICATE THE GATE READ (#3453): a merged release whose pull request is in another repository also reads THAT clone's worktrees on the holder's branches.
   const merged = request.why === "merged" && request.mergedPrRepoKey !== undefined
     ? { repoKey: request.mergedPrRepoKey, head: request.mergedPrHead, claimant: { row: request.row, branch: request.branch, session: request.session } } : undefined;
   const work = holderWorkAtRisk(deps.io, { worktree: request.worktree, branch: request.branch, repo, ...(merged === undefined ? {} : { merged }) });
@@ -1105,8 +1190,10 @@ function releasePlan(request: ReleaseRequest, deps: ReleaseDeps, site: ReleaseSi
  * Does the row STILL carry the holder's `session:` label? `null` when it cannot be read. ASKED BEFORE THE WORKSPACE IS CLOSED: a closed workspace is
  * looked up by LABEL, and an address is reused (a counter-named spare, freed and started again for another row), so an order that outlived its claim
  * -- a decline that failed after the close, retried next tick -- must not end whatever now runs under that name.
- *
- * THE ROW IS READ IN ITS OWN TRACKER'S REPOSITORY (agent-org#834, `site.repo`): another tracker's `#747` is not the home tracker's, which carries no such label.
+ * THE ROW IS READ IN ITS OWN TRACKER'S REPOSITORY: another tracker's `#747` is not the home tracker's, which carries no such label.
+ * @param request the release request
+ * @param deps the host's facts and seams for a release
+ * @param site the repository the row is read in
  */
 function stillHolds(request: ReleaseRequest, deps: ReleaseDeps, site: ReleaseSite): boolean | null {
   try {
@@ -1118,9 +1205,11 @@ function stillHolds(request: ReleaseRequest, deps: ReleaseDeps, site: ReleaseSit
 }
 
 /**
- * WHERE A RELEASE READS, COMMENTS AND DECLINES (agent-org#834): the home tracker's repository and the primary checkout, or -- for a request carrying a tracker key --
+ * WHERE A RELEASE READS, COMMENTS AND DECLINES: the home tracker's repository and the primary checkout, or -- for a request carrying a tracker key --
  * the repository the project declares for that key and the host's clone of it. A key the project does not declare, or a clone the host does not give, is a
  * REFUSAL and never the home ones: the home tracker's row of the same number would be read, commented on and declined in its place.
+ * @param request the release request
+ * @param deps the host's facts and seams for a release
  */
 function releaseSite(request: ReleaseRequest, deps: ReleaseDeps): ReleaseSite | { refusal: string } {
   const key = trackerKeyOf(request);
@@ -1132,12 +1221,9 @@ function releaseSite(request: ReleaseRequest, deps: ReleaseDeps): ReleaseSite | 
   return { repo, primary: clone.clone };
 }
 
-// --- #4630: A HAIKU START THAT IS NOT COPING RESTARTS ON SONNET
-//
-// THE DECISION IS `engineer-escalation.ts`'s AND PURE; THIS PERFORMS IT, because ending a process and starting one is this file's. It sits BETWEEN the releases and the
-// delivery: a release changes who holds what, and everything after reads that. THE CLAIM IS NEVER RELEASED: the worker's own workspace is closed, the row keeps its
-// `session:` label, its branch and its worktree, and a new process is started under the SAME address in that worktree through {@link spawnWorker} (the existing spawn path,
-// with `as` naming the address and a claimer that hands back the claim that is already made). Nothing is re-won, so no `row-claim` decline or claim is run.
-
-/** One Haiku worker that has reached a cap, and the sentence the brief and the row comment carry. */
+/**
+ * One Haiku worker that has reached a cap, and the sentence the brief and the row comment carry.
+ * The claim is never released: the worker's workspace is closed and a new process starts under the same address in its worktree, so nothing is re-won.
+ * It runs after the releases and before the delivery, since a release changes who holds what.
+ */
 export type Escalation = { row: number; session: string; reason: string };

@@ -8,7 +8,10 @@ import { join } from "node:path";
 import { spawnQueued, poolLeftOfQueued, type RunQueued, type PoolLeftOf, retryDue, QUEUE_DIR } from "./retry-queue.ts";
 import { recordPoolAlarms } from "./pool-alarms.ts";
 
-/** The account config directories whose ledgers and queues the gate reads. NEVER the person's `~/.config/gh`: the gate does not act as the human, so it retries no call there. */
+/**
+ * The account config directories whose ledgers and queues the gate reads. NEVER the person's `~/.config/gh`: the gate does not act as the human, so it retries no call there.
+ * @param home the directory that holds the `workers` and `leads` account folders
+ */
 const accountDirs = (home: string = homedir()) => [join(home, "workers", "gh"), join(home, "leads", "gh")];
 
 /**

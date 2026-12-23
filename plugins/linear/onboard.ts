@@ -1,15 +1,7 @@
 // @ts-check
-// module: the Linear plugin's onboard steps -- where the key lives, connecting to Linear with it, registering Linear's MCP for Claude Code, and the read connectors (A11-159, A11-222)
-//
-// Moved out of `install/onboard.ts` with their words unchanged, then reworded (A11-222) so a person can tell what is being asked. Onboard runs a plugin's steps in order at the point where it set Linear up before, giving each the block's
-// settings as the earlier steps left them. A step returns the settings it wants written (`key`, then `connectors`), and onboard writes them into the tracker block. A step that has nothing to say returns an empty detail, which onboard does not print.
-//
-// "CONNECT TO LINEAR" IS THE KEY STEP. Where the key lives is NOT ASKED: it is the macOS Keychain on a Mac and a mode-600 file elsewhere, unless `--linear-keychain`, `--linear-key-file` or the tracker block's `key` names another. The person is told
-// where it will be kept and where to create one, asked for it at a prompt that does not echo, and THE KEY IS CHECKED AGAINST LINEAR AT ONCE (the `viewer` query) so the step can say whose account it is. A key Linear rejects is asked for again;
-// Linear that cannot be reached still gets the key stored, said as not checked.
-//
-// IT NEVER ECHOES A KEY. A key is stored only when none is readable and a person is at the terminal: into the Keychain through `security -i`, with the command on its standard input so the key is never an argument in a process list, or into a
-// mode-600 file. It then reads the key back to check it is there, and says WHERE it is, never what it is. The key goes to `claude` as an argument and is never printed: a message that would carry it carries `<key>` instead.
+/**
+ * Never echoes a key: it goes to `claude` as an argument and is never printed, a message that would carry it carries `<key>` instead, and a stored key is reported by where it is, never what it is.
+ */
 import { isAbsolute, join } from "node:path";
 import type { OnboardStepDeps, OnboardStep, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
 import { keyOf } from "./checks.ts";
@@ -19,18 +11,32 @@ import { linearSource } from "./linear.ts";
 
 const expandHome = (path: string, home: string): string => (path === "~" || path.startsWith("~/") ? join(home, path.slice(1)) : path);
 const firstLine = (text: string, status: number | null): string => text.trim().split("\n")[0] || `exit ${status}`;
-/** `text` with every occurrence of `secret` replaced by `<key>`, for a message a program that was handed the key may echo. */
+/**
+ * `text` with every occurrence of `secret` replaced by `<key>`, for a message a program that was handed the key may echo.
+ * @param text the message to clean
+ * @param secret the key to take out of the message
+ */
 const scrub = (text: string, secret: string): string => (secret === "" ? text : text.split(secret).join("<key>"));
 
-/** Where the OS keeps the Linear key when no one names it: the Keychain on a Mac, a mode-600 file elsewhere. */
+/**
+ * Where the OS keeps the Linear key when no one names it: the Keychain on a Mac, a mode-600 file elsewhere.
+ * @param deps the platform and the agent-org home folder that decide the place
+ */
 const fallbackSource = (deps: OnboardStepDeps): KeySource => (deps.platform === "darwin" ? { keychain: DEFAULT_KEYCHAIN_SERVICE } : { path: join(deps.agentOrgHome, "linear.key") });
 
-/** The key source the block now names: a flag outright, else the block's own value, else the OS's place. Nobody is asked where: a different place is an advanced option, named by a flag or the block. */
+/**
+ * The key source the block now names: a flag outright, else the block's own value, else the OS's place. Nobody is asked where: a different place is an advanced option, named by a flag or the block.
+ * @param settings the tracker block's settings as the earlier steps left them
+ * @param deps the step's platform, flags and home folders
+ */
 function sourceOf(settings: PluginSettings, deps: OnboardStepDeps): KeySource {
   return flagged(deps) ?? (settings.key !== undefined ? keySource(settings.key) : fallbackSource(deps));
 }
 
-/** The key source a flag names, or undefined when none does. REFUSES both flags, and a key file that is not an absolute path. */
+/**
+ * The key source a flag names, or undefined when none does. REFUSES both flags, and a key file that is not an absolute path.
+ * @param deps the step's flags and home folder
+ */
 function flagged(deps: OnboardStepDeps): KeySource | undefined {
   const { keychain, keyFile } = deps.flags;
   if (keychain !== undefined && keyFile !== undefined) throw new Error("give --linear-keychain or --linear-key-file, not both");
@@ -39,14 +45,21 @@ function flagged(deps: OnboardStepDeps): KeySource | undefined {
   return undefined;
 }
 
-/** The file `keyFile` names, with `~` read as `home`. REFUSES a path that is not absolute. */
+/**
+ * The file `keyFile` names, with `~` read as `home`. REFUSES a path that is not absolute.
+ * @param keyFile the key file path the flag gives, which may start with `~`
+ * @param home the person's home folder, which `~` stands for
+ */
 function keyFileSource(keyFile: string, home: string): KeySource {
   const path = expandHome(keyFile, home);
   if (!isAbsolute(path)) throw new Error("--linear-key-file must be an absolute path");
   return { path };
 }
 
-/** A Keychain service name is printed in a command to paste, so it is held to characters a shell reads as they are. */
+/**
+ * A Keychain service name is printed in a command to paste, so it is held to characters a shell reads as they are.
+ * @param name the Keychain service name the flag gives
+ */
 function keychainService(name: string): string {
   if (!/^[A-Za-z0-9._-]+$/.test(name)) throw new Error(`\`${name}\` is not a Keychain service name: use letters, digits, \`.\`, \`_\` and \`-\``);
   return name;
@@ -66,7 +79,11 @@ const LOOKS_LIKE_A_KEY = /^[A-Za-z0-9_.-]+$/;
 /** How many times a key Linear rejects is asked for before the step gives up with its fix. */
 const ATTEMPTS = 3;
 
-/** `path` with the home folder as `~`, as a person writes it. */
+/**
+ * `path` with the home folder as `~`, as a person writes it.
+ * @param path the file path to show
+ * @param home the person's home folder, which is shown as `~`
+ */
 const shown = (path: string, home: string): string => (path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path);
 
 /** What Linear said of a key: whose it is, that it was refused, or that Linear could not be asked. */
@@ -78,34 +95,56 @@ const CHECK_TIMEOUT_MS = 15_000;
 /** Linear's answers that mean the key is not good: a refusal to authenticate, as opposed to Linear being down or out of reach. */
 const REFUSED = new Set([400, 401, 403]);
 
-/** The step's answer for the key already stored: {@link connected}, or the fix when Linear refuses it. */
+/**
+ * The step's answer for the key already stored: {@link connected}, or the fix when Linear refuses it.
+ * @param verdict what Linear said of the stored key
+ * @param source where the key is kept
+ */
 function storedKey(verdict: Verdict, source: KeySource): StepResult {
   if (verdict.kind !== "rejected") return connected(verdict, source, "found");
   return { ok: false, detail: `Linear did not accept the key in ${placeOf(source)}: ${verdict.reason}. Replace it: ${storeCommand(source)}, then run \`atomaut doctor\`.` };
 }
 
-/** The step's answer for a key Linear did not refuse: whose it is as a ✓ line, or, when Linear could not be asked, that it was `held` but not checked, as a ✗ line with the command that checks it later. */
+/**
+ * The step's answer for a key Linear did not refuse: whose it is as a ✓ line, or, when Linear could not be asked, that it was `held` but not checked, as a ✗ line with the command that checks it later.
+ * @param verdict what Linear said of the key, and whose it is
+ * @param source where the key is kept
+ * @param held whether the key was just stored or was found already there
+ */
 function connected(verdict: Exclude<Verdict, { kind: "rejected" }>, source: KeySource, held: "stored" | "found"): StepResult {
   const place = `the Linear key is readable from ${placeOf(source)}`;
   if (verdict.kind === "accepted") return { ok: true, detail: place, summary: `Linear key works: signed in as ${verdict.name}` };
   return { ok: false, detail: "Run `atomaut doctor` once you are online.", summary: `Linear key ${held} but not checked: ${verdict.reason}` };
 }
 
-/** The command that stores a Linear key, for a person to run by hand. */
+/**
+ * The command that stores a Linear key, for a person to run by hand.
+ * @param source where the key is kept
+ */
 function storeCommand(source: KeySource): string {
   return "keychain" in source ? `security add-generic-password -U -a "$USER" -s ${source.keychain} -w` : `write it to ${source.path} with mode 600`;
 }
 
-/** The step's answer when no key could be got: where it would go, and the command that puts one there. */
+/**
+ * The step's answer when no key could be got: where it would go, and the command that puts one there.
+ * @param source where the key should be kept
+ */
 const notConnected = (source: KeySource): StepResult => ({ ok: false, detail: missingLine(source) });
 
-/** The command that stores a Linear key the machine cannot read yet, said with where it goes. */
+/**
+ * The command that stores a Linear key the machine cannot read yet, said with where it goes.
+ * @param source where the key should be kept
+ */
 function missingLine(source: KeySource): string {
   const store = "keychain" in source ? `Store one with: ${storeCommand(source).replace(" -U", "")}` : `Write it to ${source.path} with mode 600`;
   return `NO LINEAR KEY is readable from ${placeOf(source)}. ${store}, then run \`atomaut doctor\`.`;
 }
 
-/** Connect to Linear: tell the person where the key is kept and where to get one, ask for it, check it, store it, and read it back. */
+/**
+ * Connect to Linear: tell the person where the key is kept and where to get one, ask for it, check it, store it, and read it back.
+ * @param source where the key is kept
+ * @param deps the step's dependencies, which log, ask and store
+ */
 async function connect(source: KeySource, deps: OnboardStepDeps): Promise<StepResult> {
   for (const line of introduction(source, deps)) deps.log(line);
   const given = await askForKey(deps);
@@ -113,7 +152,12 @@ async function connect(source: KeySource, deps: OnboardStepDeps): Promise<StepRe
   return failedStore(source, given.key, deps) ?? (readable(source, deps) ? connected(given.verdict, source, "stored") : notConnected(source));
 }
 
-/** Stores `key` where `source` says, through `deps`: null when it did, else the step's answer that says why not. */
+/**
+ * Stores `key` where `source` says, through `deps`: null when it did, else the step's answer that says why not.
+ * @param source where the key is kept
+ * @param key the key to store
+ * @param deps the step's dependencies, which store the key
+ */
 function failedStore(source: KeySource, key: string, deps: OnboardStepDeps): StepResult | null {
   try {
     storeKey(source, key, deps);
@@ -123,7 +167,11 @@ function failedStore(source: KeySource, key: string, deps: OnboardStepDeps): Ste
   }
 }
 
-/** Asks for the key until Linear accepts one, the person gives none, or {@link ATTEMPTS} are used. @returns the key Linear did not refuse, with what it said, or null when none was given or all were refused */
+/**
+ * Asks for the key until Linear accepts one, the person gives none, or {@link ATTEMPTS} are used.
+ * @param deps the step's dependencies, which ask the person and check the key
+ * @returns the key Linear did not refuse, with what it said, or null when none was given or all were refused
+ */
 async function askForKey(deps: OnboardStepDeps): Promise<GivenKey | null> {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     const answer = await askOnce(deps);
@@ -135,7 +183,11 @@ async function askForKey(deps: OnboardStepDeps): Promise<GivenKey | null> {
 /** A key Linear did not refuse, with what it said of it. */
 type GivenKey = Readonly<{ key: string; verdict: Exclude<Verdict, { kind: "rejected" }> }>;
 
-/** Asks for the key once, through `deps`. @returns the key Linear did not refuse, null when the person gave none, or "ask again" for one that is no key or that Linear refused */
+/**
+ * Asks for the key once, through `deps`.
+ * @param deps the step's dependencies, which ask the person and check the key
+ * @returns the key Linear did not refuse, null when the person gave none, or "ask again" for one that is no key or that Linear refused
+ */
 async function askOnce(deps: OnboardStepDeps): Promise<GivenKey | null | "ask again"> {
   const key = (await deps.askSecret("Paste your Linear API key (it is not shown): ")).trim();
   if (key === "") return null;
@@ -145,13 +197,21 @@ async function askOnce(deps: OnboardStepDeps): Promise<GivenKey | null | "ask ag
   return askAgain(deps, `  ✗ Linear did not accept that key: ${verdict.reason}`);
 }
 
-/** Tells the person, through `deps`, `why` the key will not do. */
+/**
+ * Tells the person, through `deps`, `why` the key will not do.
+ * @param deps the step's dependencies, which log the message
+ * @param why the reason the key will not do, shown to the person
+ */
 function askAgain(deps: OnboardStepDeps, why: string): "ask again" {
   deps.log(why);
   return "ask again";
 }
 
-/** Asks Linear whose key `key` is. Never throws, and never carries the key in what it says. */
+/**
+ * Asks Linear whose key `key` is. Never throws, and never carries the key in what it says. The key is checked at once, so the step can say whose account it is.
+ * @param key the key to ask Linear about
+ * @param deps the step's dependencies, including the fetch to Linear
+ */
 async function verdictOn(key: string, deps: OnboardStepDeps): Promise<Verdict> {
   try {
     const withinTime: typeof fetch = (input, init) => deps.fetch(input, { ...init, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
@@ -161,14 +221,23 @@ async function verdictOn(key: string, deps: OnboardStepDeps): Promise<Verdict> {
   }
 }
 
-/** What an `error` of the check says of the `key`: refused, or Linear out of reach, with the key scrubbed from the reason. */
+/**
+ * What an `error` of the check says of the `key`: refused, or Linear out of reach, with the key scrubbed from the reason.
+ * @param error what the check threw
+ * @param key the key to scrub from the reason
+ */
 function failedVerdict(error: unknown, key: string): Verdict {
   const status = (error as { status?: unknown }).status;
   const reason = scrub(firstLine(error instanceof Error ? error.message : String(error), null), key);
   return typeof status === "number" && REFUSED.has(status) ? { kind: "rejected", reason } : { kind: "unreachable", reason };
 }
 
-/** Puts `key` where `source` says. THROWS with the reason when it cannot. The Keychain gets it on `security -i`'s standard input, so the key is no argument of a process. */
+/**
+ * Puts `key` where `source` says. THROWS with the reason when it cannot. The Keychain gets it on `security -i`'s standard input, so the key is no argument of a process.
+ * @param source where the key is kept
+ * @param key the key to store
+ * @param deps the step's dependencies, which write the file or run `security`
+ */
 function storeKey(source: KeySource, key: string, deps: OnboardStepDeps): void {
   if ("path" in source) return deps.writeFile(source.path, `${key}\n`);
   const account = /^[A-Za-z0-9._-]+$/.test(deps.env.USER ?? "") ? deps.env.USER : "agent-org";
@@ -176,7 +245,11 @@ function storeKey(source: KeySource, key: string, deps: OnboardStepDeps): void {
   if (stored.status !== 0) throw new Error(`the macOS Keychain did not take it: ${scrub(firstLine(stored.stderr || stored.stdout, stored.status), key)}`);
 }
 
-/** What the person is told before the key is asked for: where it will be kept, and where to create one. */
+/**
+ * What the person is told before the key is asked for: where it will be kept, and where to create one.
+ * @param source where the key is kept
+ * @param deps the step's dependencies, for the person's home folder
+ */
 function introduction(source: KeySource, deps: OnboardStepDeps): string[] {
   const where = "keychain" in source ? "the macOS Keychain" : `a private file, ${shown(source.path, deps.home)}, readable only by you`;
   return ["Connect to Linear", `atomaut keeps your Linear key in ${where}.`,
@@ -220,7 +293,10 @@ const mcpRegistration: OnboardStep = {
   },
 };
 
-/** `connectors` with Linear's read and comment tools added where absent. A value that is not a list is left for the host reader to refuse (undefined: no change). */
+/**
+ * `connectors` with Linear's read and comment tools added where absent. A value that is not a list is left for the host reader to refuse (undefined: no change).
+ * @param connectors the tracker block's connectors as they are, or undefined when there are none
+ */
 export function withConnectors(connectors: unknown): unknown {
   if (connectors === undefined) return [...CONNECTORS];
   if (!Array.isArray(connectors)) return connectors;

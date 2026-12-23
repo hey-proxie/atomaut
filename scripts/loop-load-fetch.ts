@@ -1,14 +1,14 @@
-// preload: the network of loop-load's throwaway instance (A11-282). Nothing in it reaches the internet, and what would is REFUSED by an answer, a 401 with a GraphQL error, at once and from this machine.
-//
-// THE TRACKER DOES NOT GO THROUGH `globalThis.fetch`. The board gives the Linear client `freshFetch` (`src/fresh-fetch.ts`, A11-359), which opens its own connection with `node:https`, so the suite's offline `fetch` (`src/offline-fetch.ts`) never saw
-// it, and the instance's tracker reads went to api.linear.app with the placeholder key, each one a round trip of 300 ms over the internet: the script timed the internet, and its reads of the tracker were over its 200 ms bound whatever the
-// instance did. So `node:https` is patched here too (the way `src/ticket-mode/blocking-ledger.ts` patches `node:child_process`): a request for any host but loopback is made to a stand-in server of this process's own, which answers the refusal.
-// A refusal is the right answer for the retry as well: the tracker tries a dropped connection three times, waiting 200, 800 and 2 000 ms (`plugins/linear/linear.ts`), and a refusal it never tries again.
+/**
+ * Preload for loop-load's throwaway instance: nothing in it reaches the internet, and what would is refused at once with a 401.
+ */
 import http from "node:http";
 import https from "node:https";
 import { syncBuiltinESMExports } from "node:module";
 import { offlineFetch } from "../src/offline-fetch.ts";
 
+/**
+ * The answer to every request that would leave the machine. A refusal is also the right answer for the retry: the tracker tries a dropped connection three times, waiting 200, 800 and 2 000 ms, and a refusal it never tries again.
+ */
 const REFUSAL = JSON.stringify({ errors: [{ message: "loop-load: the network is off" }] });
 
 /** A server on a port of its own that answers every request with a 401. It does not keep the process alive, and is listening before anything else runs. */
@@ -27,7 +27,11 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
-/** A request made to refuse: for any host but loopback it is made to the stand-in server instead, whatever form the caller gave the address in. */
+/**
+ * A request made to refuse: for any host but loopback it is made to the stand-in server instead, whatever form the caller gave the address in.
+ * The board's Linear client opens its own connection with `node:https`, which the suite's offline `fetch` never sees: each tracker read went to api.linear.app at 300 ms a round trip, over the 200 ms bound, so `node:https` is patched here too.
+ * @param real the `request` function a loopback host still goes through
+ */
 function refusingRequest(real: typeof http.request): typeof http.request {
   return ((...args: Parameters<typeof http.request>) => {
     const target = hostOf(args[0]);
@@ -38,7 +42,10 @@ function refusingRequest(real: typeof http.request): typeof http.request {
   }) as typeof http.request;
 }
 
-/** The host a request is for, from the URL, the address or the options it was made with, or null when none is named. */
+/**
+ * The host a request is for, from the URL, the address or the options it was made with, or null when none is named.
+ * @param first the first argument of the request: a URL, a string, or options
+ */
 function hostOf(first: unknown): { hostname: string; path: string } | null {
   if (first instanceof URL || typeof first === "string") {
     const url = first instanceof URL ? first : new URL(first);

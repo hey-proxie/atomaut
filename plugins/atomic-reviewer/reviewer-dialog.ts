@@ -1,10 +1,4 @@
 // @ts-check
-// module: the dialog a blocked reviewer is stopped on -- answered when it is Codex's trust dialog for a host repository, left for a person otherwise (A11-221)
-//
-// A REVIEWER THAT HERDR SHOWS `blocked` IS WAITING ON A DIALOG NOBODY ANSWERS. `codex-trust.ts` trusts the host file's repositories before a review starts, so Codex's "Trust this folder?" should not show for one; this is
-// the net for when it still does (a config Codex resolved another root from, an entry written after the checkout was made) and for every other first-run or update dialog Codex can show. The port reads the pane only
-// when herdr lists the seat's agent blocked, and answers ONE dialog: the trust dialog whose repository root the host file names, by `enter` on its selected `1. Trust and continue`. It sends no other key for any dialog:
-// every other one is `stuck`, with its first line and its text (contract 2.1, A11-496), for the pool to log and restart the reviewer once before it tells a person.
 import type { ReviewerDialog } from "../../src/plugins/contracts/reviewer.ts";
 import type { ReviewerBoard } from "../../src/plugins/manifest.ts";
 import type { Ensured } from "./codex-trust.ts";
@@ -36,7 +30,12 @@ const AFTER_PATH = /[.,;:]+$/;
  */
 export type PaneDialog = Readonly<{ first: string; text: string; trust: Readonly<{ root: string | null; selected: boolean }> | null }>;
 
-/** The dialog a pane's text shows, or null when it shows none (`readDialogLines` is core's reader, handed over in `board().herdr`). PURE. */
+/**
+ * The dialog a pane's text shows, or null when it shows none. PURE. The selected option is read only from the dialog's own heading down, since an option higher on the screen is not this dialog's.
+ *
+ * @param pane the pane's text, as herdr shows it
+ * @param readDialogLines core's reader of a pane's dialog lines, handed over in `board().herdr`
+ */
 export function readPaneDialog(pane: string, readDialogLines: ReviewerBoard["herdr"]["readDialogLines"]): PaneDialog | null {
   const read = readDialogLines(pane);
   if (read === null) return null;
@@ -44,11 +43,15 @@ export function readPaneDialog(pane: string, readDialogLines: ReviewerBoard["her
   const text = [...read.paragraph, ...read.dialog.choices].join("\n").slice(0, DIALOG_TEXT_CHARS);
   if (!TRUST_QUESTION.test(read.dialog.question)) return { first, text, trust: null };
   const root = TRUST_ROOT.exec(read.paragraph.join(" "))?.[1].replace(AFTER_PATH, "") ?? null;
-  // Only the text from the dialog's own heading down: an option line left higher on the screen is not this dialog's.
   return { first, text, trust: { root, selected: TRUST_SELECTED.test(pane.slice(Math.max(0, pane.lastIndexOf(TRUST_HEADING)))) } };
 }
 
-/** Whether a dialog is a trust dialog this seat's head may be answered on: it names a root, `1. Trust and continue` is the selected option, and it has answers left. PURE. */
+/**
+ * Whether a dialog is a trust dialog this seat's head may be answered on: it names a root, `1. Trust and continue` is the selected option, and it has answers left. PURE.
+ *
+ * @param trust the trust reading of the dialog, or null when it is not a trust dialog
+ * @param answers the trust answers the seat's head has had
+ */
 const mayAnswer = (trust: PaneDialog["trust"], answers: number): trust is { root: string; selected: boolean } => trust !== null && trust.root !== null && trust.selected && answers < MAX_TRUST_ANSWERS;
 
 /**
@@ -57,6 +60,14 @@ const mayAnswer = (trust: PaneDialog["trust"], answers: number): trust is { root
  *
  * A trust dialog is left alone when: its root cannot be read; `1. Trust and continue` is not the selected option; the root is not the host file's; the config cannot be written; the root already has an entry that is not
  * `trusted` (a person's choice, which Codex's own Trust would override); or it has been answered {@link MAX_TRUST_ANSWERS} times.
+ * codex-trust.ts trusts the host file's repositories before a review starts, so a trust dialog that still shows is the net for a config Codex resolved another root from, or an entry written after the checkout was made.
+ * Every other dialog is `stuck` for the pool to log and restart the reviewer once before it tells a person.
+ *
+ * @param args the dialog the pane shows, and the seams the answer is made through
+ * @param args.seen the dialog the pane shows, as `readPaneDialog` read it
+ * @param args.answers the trust answers the seat's head has had
+ * @param args.ensure trusts a root when the host file names it
+ * @param args.press sends `enter` and answers whether herdr took it
  */
 export async function answerDialog({ seen, answers, ensure, press }: Readonly<{ seen: PaneDialog; answers: number; ensure: (root: string) => Ensured; press: () => Promise<boolean> }>): Promise<ReviewerDialog> {
   const stuck = { stuck: seen.first, text: seen.text, ...(seen.trust === null ? {} : { trust: true as const }) };

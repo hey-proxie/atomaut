@@ -1,8 +1,4 @@
 // @ts-check
-// module: the Linear plugin's doctor checks -- the key is readable, Linear's MCP is connected for Claude Code (A11-159), the board's calls to Linear mostly succeed (A11-359)
-//
-// Moved out of `install/doctor.ts` with the rows' names and words unchanged: `tracker key` and `linear mcp`. The key is read to prove it is there, and never printed.
-// Linear's MCP is read from `claude mcp list`, which connects to each server, so "connected" is a real answer.
 import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
 import type { NewStateType, TrackerSetup } from "../../src/plugins/contracts/tracker.ts";
 import { join } from "node:path";
@@ -14,7 +10,12 @@ import { linearSetup } from "./setup.ts";
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
 
-/** The key is readable from where the block says, and a key file is readable by no one else. */
+/**
+ * The key is readable from where the block says, and a key file is readable by no one else. The key is read only to prove it is there, and is never printed.
+ *
+ * @param settings the tracker block's settings, as the host file holds them
+ * @param deps the seams core gives the plugin: the file reader, exec and file modes
+ */
 export function keyCheck(settings: PluginSettings, deps: PluginDeps): PluginCheck {
   const source = sourceOrFailure(settings);
   if ("ok" in source) return source;
@@ -51,7 +52,11 @@ function keyModeCheck(source: KeySource, deps: PluginDeps): PluginCheck {
   return ok("tracker key", `readable from ${describeSource(source)}`);
 }
 
-/** The key as the Keychain or the file gives it, through the deps' seams: `security` prints it on stdout, and a program that fails is a key that cannot be read, with its status carried so the refusal can tell a missing item from a locked Keychain (HEY-180). */
+/** The key as the Keychain or the file gives it, through the deps' seams: `security` prints it on stdout, and a program that fails is a key that cannot be read, with its status carried so the refusal can tell a missing item from a locked Keychain (HEY-180).
+ *
+ * @param source where the key is kept, as the block names it
+ * @param deps the exec and readFile the key is read through
+ */
 export function keyOf(source: KeySource, deps: Pick<PluginDeps, "exec" | "readFile">): string {
   const security = (args: string[]): string => {
     const result = deps.exec("security", args);
@@ -64,7 +69,11 @@ export function keyOf(source: KeySource, deps: Pick<PluginDeps, "exec" | "readFi
 /** `claude mcp list` connects to each server, so it is given a minute, as doctor always gave it. */
 const MCP_LIST_MS = 60_000;
 
-/** Linear's MCP, which workers and planners read their tickets through, connected for Claude Code. */
+/**
+ * Linear's MCP, which workers and planners read their tickets through, connected for Claude Code. It is read from `claude mcp list`, which connects to each server, so "connected" is a real answer.
+ *
+ * @param deps the exec that runs `claude`
+ */
 export function mcpCheck(deps: PluginDeps): PluginCheck {
   const listed = mcpList(deps);
   const add = "run `atomaut onboard`, which registers it with the Linear key, or `claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp --header \"Authorization: Bearer <key>\"`";
@@ -75,7 +84,11 @@ export function mcpCheck(deps: PluginDeps): PluginCheck {
     : failed("linear mcp", line.trim(), "`claude mcp get linear` says why; a key that changed is fixed by `claude mcp remove linear --scope user`, then `atomaut onboard`");
 }
 
-/** What `claude mcp list` printed, or null when it could not run. */
+/**
+ * What `claude mcp list` printed, or null when it could not run.
+ *
+ * @param deps the exec that runs `claude`
+ */
 function mcpList(deps: Pick<PluginDeps, "exec">): string | null {
   const result = deps.exec("claude", ["mcp", "list"], { timeoutMs: MCP_LIST_MS });
   return result.status === 0 ? result.stdout : null;
@@ -84,13 +97,19 @@ function mcpList(deps: Pick<PluginDeps, "exec">): string | null {
 /** What a person does when the calls count cannot be read: the board writes it afresh after its next call to Linear. */
 const UNKNOWN_FIX = `remove the file; the board writes ${CALLS_FILE} afresh with its next call to Linear, and the row reads the rate again`;
 
-/** Whether a read failed because the file is not there (ENOENT), as against a file that is there and could not be read. */
+/** Whether a read failed because the file is not there (ENOENT), as against a file that is there and could not be read.
+ *
+ * @param err the error the read threw
+ */
 const isMissing = (err: unknown): boolean =>
   (err as { code?: unknown } | null)?.code === "ENOENT" || (err instanceof Error && /ENOENT/.test(err.message));
 
 /**
  * The board's calls to Linear over the last hour (A11-359): the count the board writes beside its state (`call-log.ts`), flagged when more than one call in a hundred failed. A board that has made no call in the hour, or has
  * never written the count, has nothing to flag. A count that is there and cannot be read or parsed fails: the health it reports is unknown, not fine.
+ *
+ * @param deps the board's state directory, its file reader and its repairs
+ * @param now the time the count is read at, in milliseconds
  */
 export function callsCheck(deps: Pick<PluginDeps, "readFile" | "stateDir" | "repairs">, now: number = Date.now()): PluginCheck {
   const path = join(deps.stateDir, CALLS_FILE);
@@ -100,12 +119,16 @@ export function callsCheck(deps: Pick<PluginDeps, "readFile" | "stateDir" | "rep
 
 const CALLS_ROW = "linear calls";
 
-/** The text of the calls count at `path` as `deps` read it, or the row to answer with when there is none to read. */
+/**
+ * The text of the calls count at `path` as `deps` read it, or the row to answer with when there is none to read. Only a file that is not there means "no call yet"; one that is there and cannot be read leaves the board's Linear health unknown, which is not a pass.
+ *
+ * @param path the calls count's file
+ * @param deps the reader and the repairs the row is answered with
+ */
 function readCallsFile(path: string, deps: Pick<PluginDeps, "readFile" | "repairs">): { text: string } | PluginCheck {
   try {
     return { text: deps.readFile(path) };
   } catch (err) {
-    // Only a file that is not there means "no call yet". One that is there and cannot be read leaves the board's Linear health unknown, which is not a pass.
     if (isMissing(err)) return ok(CALLS_ROW, "the board has recorded no call to Linear yet");
     return unknownCalls(CALLS_ROW, `${CALLS_FILE} could not be read (${err instanceof Error ? err.message : String(err)}), so whether the board's calls to Linear fail is unknown`, path, deps.repairs);
   }
@@ -122,7 +145,13 @@ function countsCheck(text: string, now: number, file: Readonly<{ path: string; r
     : ok(CALLS_ROW, said);
 }
 
-/** The calls count's row, failed with `detail`, and the repair {@link UNKNOWN_FIX} asks of a person, where the deps give repairs (A11-500): the file moved aside, so the board writes it afresh and nothing is lost. */
+/** The calls count's row, failed with `detail`, and the repair {@link UNKNOWN_FIX} asks of a person, where the deps give repairs (A11-500): the file moved aside, so the board writes it afresh and nothing is lost.
+ *
+ * @param name the calls count's row name
+ * @param detail why the row fails
+ * @param path the calls count's file
+ * @param repairs the repairs this run has, when it has any
+ */
 function unknownCalls(name: string, detail: string, path: string, repairs: PluginRepairs | undefined): PluginCheck {
   const row = failed(name, detail, UNKNOWN_FIX);
   return repairs === undefined ? row : { ...row, repair: repairs.guarded(`move ${path} aside, so the board writes it afresh`, () => `moved ${path} to ${repairs.moveAside(path)}`) };
@@ -429,6 +458,8 @@ function writeEpicSetting(repairs: PluginRepairs, key: string): string {
 /**
  * Whether the labels leave exactly one candidate for {@link TICKET_MODE_LABEL}: one label of exactly that name, and no other that differs from it only in case or spaces. Two candidates (the team's and the
  * workspace's, or `Ticket mode` beside `ticket mode`) are a choice of which label tickets are filed with, which no command knows (A11-500). PURE.
+ *
+ * @param labels the label names the team lists
  */
 export function oneTicketModeLabel(labels: readonly string[]): boolean {
   const candidates = labels.filter((name) => name.trim().toLowerCase() === TICKET_MODE_LABEL.toLowerCase());

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- registers tests only; nothing here reaches `gh`, `herdr` or `git`
 /**
  * ONE TEST PER CASE, THE WAY `test.each` WRITES THEM.
@@ -12,7 +13,12 @@
  */
 import { test } from "node:test";
 
-/** The title of one case's test: the table's title, then the case's own name. */
+/**
+ * The title of one case's test: the table's title, then the case's own name.
+ * @param title the table's title
+ * @param c the case whose name ends the title
+ * @param c.name the case's name
+ */
 export const caseTitle = (title: string, c: { name: string }): string => `${title}: ${c.name}`;
 
 type Register = (name: string, options: { skip: boolean | string }, run: () => void | Promise<void>) => void;

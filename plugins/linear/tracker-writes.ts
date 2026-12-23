@@ -1,17 +1,16 @@
 // @ts-check
-// module: Linear's writes of tracker contract 1.10 (A11-476) -- file a ticket, move one to any state of its team, and relate two -- and 1.12's (A11-507): remove a relation
-//
-// A PERSON'S WRITES, THROUGH THE BOARD. `atomaut mcp`'s `file_ticket`, `set_state`, `link` and `unlink` reach these through the board's `/api/tracker/` routes and the enabled tracker's source; a run never does
-// (the hook refuses the routes and the tools). Kept apart from `linear.ts`, which is long already; the calls it makes are `linear.ts`'s own, passed in as {@link LinearCalls}, so there is one way to Linear
-// and no import cycle. Every value is a GraphQL variable, never written into a query's text.
+/**
+ * `atomaut mcp`'s `file_ticket`, `set_state`, `link` and `unlink` reach these through the board's `/api/tracker/` routes and the enabled tracker's source; a run never does, since the hook refuses those routes and tools.
+ * Every value is a GraphQL variable, never written into a query's text.
+ */
 import { randomUUID } from "node:crypto";
 import type { FiledTicket, LinkKind, NewTicket, Priority, StateMove, TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import type { PickScope } from "../../src/ticket-mode/settings.ts";
 
-/** A create that is safe to try again (HEY-272): its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */
+/** A create that is safe to try again: its mutation, whose input names an id of its own, what its answer made (null for none), and how the thing is asked for by that id. */
 export type Create<T> = Readonly<{ text: string; variables: Record<string, unknown>; made: (data: unknown) => T | null; find: () => Promise<T | null> }>;
 
-/** The calls to Linear these writes make, as `linear.ts` makes them: a GraphQL query, a ticket's fields by key (null when there is none), a create made once, a state move, and what a key that matched nothing says. */
+/** The calls to Linear these writes make, as `linear.ts` makes them: a GraphQL query, a ticket's fields by key (null when there is none), a create made once, a state move, and what a key that matched nothing says. They are `linear.ts`'s own, passed in, so there is one way to Linear and no import cycle. */
 export type LinearCalls = Readonly<{
   query: <T>(text: string, variables: Record<string, unknown>) => Promise<T>;
   issue: <T>(identifier: string, fields: string) => Promise<T | null>;
@@ -42,10 +41,10 @@ type Related = {
 
 /** The fields a relation is found by, both ways, archived tickets included. */
 const RELATED_FIELDS = "id relations(includeArchived: true) { nodes { type relatedIssue { identifier } } } inverseRelations(includeArchived: true) { nodes { type issue { identifier } } }";
-/** {@link RELATED_FIELDS} with each relation's id, which a removal deletes it by (A11-507). */
+/** {@link RELATED_FIELDS} with each relation's id, which a removal deletes it by. */
 const RELATED_FIELDS_WITH_IDS = "id relations(includeArchived: true) { nodes { id type relatedIssue { identifier } } } inverseRelations(includeArchived: true) { nodes { id type issue { identifier } } }";
 
-/** Contract 1.10's writes of the Linear source, and 1.12's removal of a relation, over `calls`, filing with `filing`. */
+/** The Linear source's writes, and the removal of a relation, over `calls`, filing with `filing`. */
 export const trackerWritesOf = (calls: LinearCalls, filing: Filing): Required<Pick<TicketSource, "createTicket" | "setState" | "link" | "unlink">> => ({
   createTicket: (input) => createTicketIn(calls, input, filing),
   setState: (identifier, state) => setStateOf(calls, identifier, state),
@@ -54,7 +53,7 @@ export const trackerWritesOf = (calls: LinearCalls, filing: Filing): Required<Pi
 });
 
 /**
- * Remove, through `calls`, the relation of `kind` between `identifier` and `other` that {@link linkIssues} would have made (contract 1.12), found by the rule {@link alreadyLinked} reads: `blocks` and `duplicate` stored on
+ * Remove, through `calls`, the relation of `kind` between `identifier` and `other` that {@link linkIssues} would have made, found by the rule {@link alreadyLinked} reads: `blocks` and `duplicate` stored on
  * `identifier`, `related` on either ticket. A relation Linear does not have writes nothing and answers `removed: false`. THROWS for a key with no ticket and when Linear refuses.
  */
 export async function unlinkIssues(calls: LinearCalls, identifier: string, { other, kind }: Readonly<{ other: string; kind: LinkKind }>): Promise<Readonly<{ removed: boolean }>> {
@@ -69,8 +68,12 @@ export async function unlinkIssues(calls: LinearCalls, identifier: string, { oth
 }
 
 /**
- * Relate `identifier` to `other` (contract 1.10): `blocks` stores "identifier blocks other" and `duplicate` "identifier is a duplicate of other", each on `identifier` with `other` as the related ticket, the way
+ * Relate `identifier` to `other`: `blocks` stores "identifier blocks other" and `duplicate` "identifier is a duplicate of other", each on `identifier` with `other` as the related ticket, the way
  * `addBlockers` stores a blocker. A relation Linear already has writes nothing and answers `added: false`. THROWS for a key with no ticket and when Linear refuses.
+ * @param calls the calls to Linear
+ * @param identifier the ticket the relation starts from
+ * @param other the key of the ticket it relates to
+ * @param kind the kind of relation
  */
 export async function linkIssues(calls: LinearCalls, identifier: string, other: string, kind: LinkKind): Promise<Readonly<{ added: boolean }>> {
   const found = await calls.issue<Related>(identifier, RELATED_FIELDS);
@@ -98,7 +101,12 @@ function relationOf(found: Pick<Related, "relations" | "inverseRelations">, othe
   return found.inverseRelations.nodes.find(({ type, issue }) => type === kind && issue.identifier === other);
 }
 
-/** Move `identifier` to its team's state named `state`, whatever it is in now (contract 1.10). A ticket already there writes nothing. THROWS for a name the team lacks, listing its states, and for no ticket. */
+/**
+ * Move `identifier` to its team's state named `state`, whatever it is in now. A ticket already there writes nothing. THROWS for a name the team lacks, listing its states, and for no ticket.
+ * @param calls the calls to Linear
+ * @param identifier the key of the ticket to move
+ * @param state the name of the state to move it to
+ */
 export async function setStateOf(calls: LinearCalls, identifier: string, state: string): Promise<StateMove> {
   const found = await calls.issue<Stateful>(identifier, "id state { name } team { states { nodes { id name } } }");
   if (found === null) throw calls.noSuchTicket(identifier);
@@ -111,8 +119,11 @@ export async function setStateOf(calls: LinearCalls, identifier: string, state: 
 }
 
 /**
- * File `input` as a new ticket with the instance's ticket label, in the team {@link teamFor} picks (contract 1.10). THROWS, having filed nothing, when the label setting is unset, the team has no such label, no team is
+ * File `input` as a new ticket with the instance's ticket label, in the team {@link teamFor} picks. THROWS, having filed nothing, when the label setting is unset, the team has no such label, no team is
  * left, or Linear refuses.
+ * @param calls the calls to Linear
+ * @param input the ticket to file
+ * @param filing the instance's ticket label and the board's team scope
  */
 export async function createTicketIn(calls: LinearCalls, input: NewTicket, filing: Filing): Promise<FiledTicket> {
   const label = filing.ticketLabel;
@@ -134,14 +145,14 @@ async function createIssue(calls: LinearCalls, input: NewTicket, placed: Readonl
 }
 
 /**
- * File the issue `input` describes through `calls`, under an id of its own, so it is filed once however often the create is tried (HEY-272), and answer its `fields`, or null when Linear did not file it.
+ * File the issue `input` describes through `calls`, under an id of its own, so it is filed once however often the create is tried, and answer its `fields`, or null when Linear did not file it.
  */
 export function createIssueOnce<T>(calls: Pick<LinearCalls, "query" | "create">, input: Readonly<Record<string, unknown>>, fields: string): Promise<T | null> {
   return createIssueUnder<T>(calls, { id: randomUUID(), input, fields });
 }
 
 /**
- * {@link createIssueOnce} under an id the caller chose, which it keeps so that a board that restarted files the issue once (HEY-285).
+ * {@link createIssueOnce} under an id the caller chose, which it keeps so that a board that restarted files the issue once.
  * @param calls the calls to Linear
  * @param filing the issue to file
  * @param filing.id the id it is filed under
@@ -160,7 +171,12 @@ export function createIssueUnder<T>(calls: Pick<LinearCalls, "query" | "create">
   });
 }
 
-/** The team a new ticket is filed in, in the writer brief's order (A11-267): the parent's, else the team `tickets.pick` names, else the workspace's only team. THROWS when none is left. */
+/**
+ * The team a new ticket is filed in, in the writer brief's order: the parent's, else the team `tickets.pick` names, else the workspace's only team. THROWS when none is left.
+ * @param calls the calls to Linear
+ * @param parent the key of the ticket the new one goes under, or null for none
+ * @param pick the board's team scope
+ */
 async function teamFor(calls: LinearCalls, parent: string | null, pick: PickScope): Promise<Readonly<{ team: Team; parentId: string | null }>> {
   if (parent === null) return { team: await teamOfWorkspace(calls, pick), parentId: null };
   const found = await calls.issue<{ id: string; team: Team }>(parent, "id team { id key }");
@@ -168,7 +184,11 @@ async function teamFor(calls: LinearCalls, parent: string | null, pick: PickScop
   return { team: found.team, parentId: found.id };
 }
 
-/** The team `pick` names, or the workspace's only team; THROWS a sentence naming `tickets.pick.team` when neither is there. */
+/**
+ * The team `pick` names, or the workspace's only team; THROWS a sentence naming `tickets.pick.team` when neither is there.
+ * @param calls the calls to Linear
+ * @param pick the board's team scope
+ */
 export async function teamOfWorkspace(calls: Pick<LinearCalls, "query">, pick: PickScope): Promise<Team> {
   if (typeof pick === "object" && "team" in pick) return teamKeyed(calls, pick.team);
   const { teams }: { teams: { nodes: Team[] } } = await calls.query("query { teams(first: 2) { nodes { id key } } }", {});
@@ -183,7 +203,12 @@ export async function teamKeyed(calls: Pick<LinearCalls, "query">, key: string):
   return teams.nodes[0];
 }
 
-/** The id of the label named `name` that `team` can use: the team's own, else the workspace's. THROWS a sentence naming the setting when there is none. */
+/**
+ * The id of the label named `name` that `team` can use: the team's own, else the workspace's. THROWS a sentence naming the setting when there is none.
+ * @param calls the calls to Linear
+ * @param name the label's name
+ * @param team the team that must be able to use it
+ */
 async function labelFor(calls: LinearCalls, name: string, team: Team): Promise<string> {
   const { issueLabels }: { issueLabels: { nodes: { id: string; team: { id: string } | null }[] } } = await calls.query(
     "query($name: String!) { issueLabels(first: 50, filter: { name: { eq: $name } }) { nodes { id team { id } } } }", { name });

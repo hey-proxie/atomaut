@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
-/**
- * agent-org#907 (Move 3 of a11ign/a11ign#4505): THE CLASS `unclaimed-blocker-cleared`.
- *
- * POSITIVE CONTROL: against a fixture item of this cause the question holds the order, its default (`hold`) and the three allowed answers, each allowed answer yields exactly
- * its declared actions, the class is a loadable `DecisionClass`, and the whole path through `serveByRun` posts and promotes.
- * NEGATIVE CONTROL, each its own case: an answer outside `allowed` yields no action; an item that is no longer shelved yields none; a promotion with an open edge, no
- * Open-check, no head or a head other than the one given yields none; the tier question with no provider answers Haiku and with a low-confidence pick Sonnet.
- */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -111,11 +104,18 @@ test("NEGATIVE CONTROL: a promotion is no action while an edge stands, the Open-
   for (const refused of cases) assertNotPromoted(refused);
 });
 
+/**
+ * Checks that a refused promotion yields no action. A refused promotion can still be held: the row stays where it is, with the reason on it.
+ * @param refused the case: its name, the item changes, the order and the answer
+ * @param refused.0 what the case tests, named in the assert messages
+ * @param refused.1 the changes to the item the case starts from
+ * @param refused.2 the order the run was given
+ * @param refused.3 the answer the run gives
+ */
 function assertNotPromoted([name, over, order, answer]: [string, Partial<TicketItem>, DecisionOrder, unknown]): void {
   const question = buildQuestion(order, portOf(itemWith(over)), NOW);
   assert.deepEqual(actionsFor(answer, order), [], name);
   if (name !== "another head" && name !== "no head re-read") assert.deepEqual(question.allowed, [HOLD, ESCALATE], name);
-  // A hold is still available: the row stays where it is, with the reason on it.
   if (name !== "another head" && name !== "no head re-read") assert.equal(actionsFor({ answer: "hold", text: "why" }, order).length, 1, name);
 }
 

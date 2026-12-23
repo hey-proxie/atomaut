@@ -1,17 +1,6 @@
-// `messaging:pair` (a11ign/a11ign#2902; docs/messaging.md decision 1, "Secret by reference only"): THE ONLY WAY THE CHAIRMAN'S IDS GET
-// INTO THE CHAIRMAN FILE. The chairman's Telegram user id and chat id are not secrets but are personal data, and this repository is
-// public, so nobody types them anywhere: the host prints a ONE-TIME CODE in the chairman's own shell, the chairman sends `/pair <code>`
-// to the bot, and the bot records the first sender that proves it.
-//
-// **THE CODE IS SINGLE USE AND SHORT-LIVED, AND THE CHECKS RUN IN AN ORDER THAT SAYS LEAST TO A STRANGER.** A message that is not a
-// private-chat `/pair` is ignored outright; an expired or used-up session refuses before the code is compared, so what a late guess
-// learns is "expired", never "close". The code is compared in constant time.
-//
-// **A REFUSAL NAMES ITS REASON AND NEVER QUOTES THE SENDER'S TEXT.** The reason goes to the chairman's shell (`print`), where it is
-// useful; the bot says nothing back to a stranger, so it is not an oracle for a guess. Nothing is written on a refusal.
-//
-// **THE FILE IS WRITTEN 0600 AT CREATION, THEN MOVED INTO PLACE.** `open(..., 0o600)` on a temporary name and a `rename`, so no
-// moment exists at which the ids sit in a file another user can read, and a crash leaves either the old file or the whole new one.
+/**
+ * The chairman's ids are written only by this pairing: they are personal data and this repository is public, so nobody types them anywhere.
+ */
 
 import { randomInt, timingSafeEqual } from "node:crypto";
 import { closeSync, mkdirSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
@@ -40,7 +29,11 @@ export const REFUSAL = Object.freeze({
   malformed: "the update names no sender or chat",
 });
 
-/** Whole seconds to long-poll for: the pairing window may end sooner than a full poll. */
+/**
+ * Whole seconds to long-poll for: the pairing window may end sooner than a full poll.
+ * @param untilMs when the pairing window ends, in epoch milliseconds
+ * @param nowMs the current time, in epoch milliseconds
+ */
 const pollSeconds = (untilMs: number, nowMs: number): number => Math.max(1, Math.min(LONG_POLL_SECONDS, Math.ceil((untilMs - nowMs) / MS_PER_SECOND)));
 
 export async function runPairing(options: {
@@ -70,7 +63,16 @@ type Attempting = {
 /** What a poll found: who proved the code, if anyone did, and the offset that confirms everything seen so far. */
 type Polled = { paired: { userId: number; chatId: number; } | null; offset: number | undefined; };
 
-/** One poll from `offset` by `getUpdates`, its codes judged by the `session` and said with `print`. An empty one is waited out with `sleep`; `now` says how long to poll. */
+/**
+ * One poll from `offset` by `getUpdates`, its codes judged by the `session` and said with `print`. An empty one is waited out with `sleep`; `now` says how long to poll.
+ * @param attempting the state of this pairing's polls
+ * @param attempting.session the pairing's code and its expiry
+ * @param attempting.getUpdates fetches the updates from Telegram
+ * @param attempting.now the current time, in epoch milliseconds
+ * @param attempting.sleep waits, in milliseconds
+ * @param attempting.print writes a line for the chairman
+ * @param offset the update offset to poll from, or undefined for the first poll
+ */
 async function pollForCode({ session, getUpdates, now, sleep, print }: Attempting, offset: number | undefined): Promise<Polled> {
   const batch = await getUpdates(offset, pollSeconds(session.expiresAt, now()));
   if (batch.length === 0) await sleep(EMPTY_BATCH_PAUSE_MS);
@@ -78,10 +80,21 @@ async function pollForCode({ session, getUpdates, now, sleep, print }: Attemptin
   return { paired: judgeBatch(batch, session, print), offset: seen };
 }
 
-/** Writes who `paired` to the `chairmanFile`, confirms up to `offset` with `getUpdates`, and says so with `print`; `now` dates the file. */
+/**
+ * Writes who `paired` to the `chairmanFile`, confirms up to `offset` with `getUpdates`, and says so with `print`; `now` dates the file.
+ * The confirming call keeps the `/pair` message from being handed again to the listener that polls this bot next.
+ * @param attempting the state of this pairing
+ * @param attempting.getUpdates fetches the updates from Telegram
+ * @param attempting.chairmanFile the file the ids are written to
+ * @param attempting.now the current time, in epoch milliseconds
+ * @param attempting.print writes a line for the chairman
+ * @param paired the user and chat that proved the code
+ * @param paired.userId the Telegram user id of the chairman
+ * @param paired.chatId the Telegram id of the chairman's private chat
+ * @param offset the update offset to confirm up to
+ */
 async function recordPairing({ getUpdates, chairmanFile, now, print }: Attempting, paired: { userId: number; chatId: number; }, offset: number | undefined): Promise<{ paired: true; userId: number; chatId: number; }> {
   writeChairmanFile(chairmanFile, paired, { now });
-  // Confirm the batch with Telegram, so the `/pair` message is not handed again to the listener that polls this bot next.
   await getUpdates(offset, 0);
   print(`paired: ${chairmanFile} written (mode 0600)`);
   return { paired: true, ...paired };
@@ -89,6 +102,12 @@ async function recordPairing({ getUpdates, chairmanFile, now, print }: Attemptin
 
 /**
  * ONE pairing attempt's state: the code, when it dies, and whether it has been spent. PURE but for the injected clock.
+ * An expired or used-up session refuses before the code is compared, so a late guess learns that the code expired, never that it is close.
+ * Anything that is not somebody sending the bot `/pair <code>` is none of pairing's business, and is not worth a line of output.
+ * @param options the code, the clock and the lifetime of this attempt
+ * @param options.code the code the chairman was shown
+ * @param options.now returns the current time, in epoch milliseconds
+ * @param options.ttlMs how long the code lives, in milliseconds
  */
 export function createPairingSession({ code, now, ttlMs = PAIRING_TTL_MS }: { code: string; now: () => number; ttlMs?: number; }): { code: string; expiresAt: number; expired(): boolean; attempt(update: unknown): { outcome: "ignored"; } | { outcome: "refused"; reason: string; } | { outcome: "paired"; userId: number; chatId: number; }; } {
   if (typeof code !== "string" || code === "") throw new TypeError("a pairing code is a non-empty string");
@@ -100,7 +119,6 @@ export function createPairingSession({ code, now, ttlMs = PAIRING_TTL_MS }: { co
     expired: () => now() >= expiresAt,
     attempt(update) {
       const parts = messageParts(update);
-      // Anything that is not somebody sending the bot `/pair <code>` is none of pairing's business, and is not worth a line of output.
       const guess = parts?.text.match(PAIR_COMMAND)?.[1];
       if (parts === null || guess === undefined) return { outcome: "ignored" };
       if (parts.chatType !== "private") return { outcome: "refused", reason: REFUSAL.notPrivate };
@@ -113,7 +131,10 @@ export function createPairingSession({ code, now, ttlMs = PAIRING_TTL_MS }: { co
   };
 }
 
-/** The parts pairing reads, or null when it is not a message. */
+/**
+ * The parts pairing reads, or null when it is not a message.
+ * @param update one update from Telegram, as `getUpdates` returns it
+ */
 function messageParts(update: any): { userId: number; chatId: number; chatType: string; text: string; } | null {
   const message = update?.message;
   const userId = message?.from?.id;
@@ -122,7 +143,11 @@ function messageParts(update: any): { userId: number; chatId: number; chatType: 
   return { userId, chatId, chatType: String(message.chat.type), text: typeof message.text === "string" ? message.text : "" };
 }
 
-/** Equal, without the time telling how many leading characters matched. */
+/**
+ * Equal, without the time telling how many leading characters matched.
+ * @param left the code the person sent
+ * @param right the code the session holds
+ */
 function sameCode(left: string, right: string): boolean {
   const leftBytes = Buffer.from(left);
   const rightBytes = Buffer.from(right);
@@ -132,6 +157,9 @@ function sameCode(left: string, right: string): boolean {
 /**
  * Hands each update of a batch to the session, in order, so two correct codes in one batch pair the first and refuse the second.
  * Returns who proved the code, if anyone did.
+ * @param batch the updates to judge, in order
+ * @param session the pairing's session, which judges each update
+ * @param print writes a line for the chairman
  */
 function judgeBatch(batch: any[], session: ReturnType<typeof createPairingSession>, print: (line: string) => void): { userId: number; chatId: number; } | null {
   let paired: { userId: number; chatId: number; } | null = null;
@@ -139,19 +167,37 @@ function judgeBatch(batch: any[], session: ReturnType<typeof createPairingSessio
   return paired;
 }
 
-/** Hands one `update` to the `session`, says a refusal with `print`, and returns who it paired, if it did. */
+/**
+ * Hands one `update` to the `session`, says a refusal with `print`, and returns who it paired, if it did.
+ * A refusal goes to the chairman's shell only and the bot never answers a stranger, so it is no oracle for a guess.
+ * @param update one update from Telegram
+ * @param session the pairing's session, which judges the update
+ * @param print writes a line for the chairman
+ */
 function judgeUpdate(update: unknown, session: ReturnType<typeof createPairingSession>, print: (line: string) => void): { userId: number; chatId: number; } | null {
   const verdict = session.attempt(update);
   if (verdict.outcome === "refused") print(`pairing refused: ${verdict.reason}; nothing was written`);
   return verdict.outcome === "paired" ? { userId: verdict.userId, chatId: verdict.chatId } : null;
 }
 
-/** The offset that confirms everything seen so far. */
+/**
+ * The offset that confirms everything seen so far.
+ * @param batch the updates polled so far
+ * @param offset the offset the poll started from
+ */
 function nextOffset(batch: any[], offset: number | undefined): number | undefined {
   return batch.reduce((next, update) => Math.max(next ?? 0, Number(update.update_id) + 1), offset);
 }
 
-/** One `getUpdates` call. */
+/**
+ * One `getUpdates` call.
+ * @param given the Telegram access the polls use
+ * @param given.token the bot's token, kept secret
+ * @param given.fetch the fetch the polls use
+ * @param given.apiBase the address of the Telegram API
+ * @param given.signal the signal that cancels a poll, if any
+ * @param given.redactingFetch wraps fetch so the token is redacted from what it reports
+ */
 function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch }: { token: Secret; fetch: typeof fetch; apiBase: string; signal?: AbortSignal; redactingFetch: RedactingFetch; }): (offset: number | undefined, timeoutSeconds: number) => Promise<any[]> {
   const guarded = redactingFetch(fetchImpl, token);
   return async (offset, timeoutSeconds) => {
@@ -168,6 +214,13 @@ function updatesFrom({ token, fetch: fetchImpl, apiBase, signal, redactingFetch 
 
 /**
  * Writes the chairman file at mode 0600 from its first byte.
+ * It is written to a temporary name at mode 0600 and renamed into place, so no other user can read the ids and a crash leaves the old file or the whole new one.
+ * @param path where the chairman file is written
+ * @param ids the paired user and chat
+ * @param ids.userId the Telegram user id of the chairman
+ * @param ids.chatId the Telegram id of the chairman's private chat
+ * @param clock the source of the file's date
+ * @param clock.now returns the current time, in epoch milliseconds
  */
 export function writeChairmanFile(path: string, { userId, chatId }: { userId: number; chatId: number; }, { now }: { now: () => number; }) {
   mkdirSync(dirname(path), { recursive: true, mode: CHAIRMAN_DIRECTORY_MODE });
@@ -179,7 +232,11 @@ export function writeChairmanFile(path: string, { userId, chatId }: { userId: nu
   renameSync(temporary, path);
 }
 
-/** Writes `content` to the open `file`. When it cannot, the file is closed and removed, and the failure is thrown on. */
+/**
+ * Writes `content` to the open `file`. When it cannot, the file is closed and removed, and the failure is thrown on.
+ * @param file the open file and its temporary name
+ * @param content the text to write
+ */
 function writeOrDiscard(file: Readonly<{ descriptor: number; temporary: string }>, content: string): void {
   try {
     writeSync(file.descriptor, content);
@@ -189,7 +246,12 @@ function writeOrDiscard(file: Readonly<{ descriptor: number; temporary: string }
   }
 }
 
-/** Closes the `descriptor` of a half-written file and removes it from where it is, `temporary`. */
+/**
+ * Closes the `descriptor` of a half-written file and removes it from where it is, `temporary`.
+ * @param file the half-written file
+ * @param file.descriptor the open descriptor to close
+ * @param file.temporary the temporary name to remove
+ */
 function discard({ descriptor, temporary }: Readonly<{ descriptor: number; temporary: string }>): void {
   closeSync(descriptor);
   unlinkSync(temporary);

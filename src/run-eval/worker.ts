@@ -1,15 +1,4 @@
 // @ts-check
-// module: the headless worker of an eval (A11-431) -- its brief (the CURRENT `briefText`), its settings, its command line and the tokens its run reports
-//
-// THE BRIEF IS THE ONE A BOARD WOULD WRITE TODAY, from `briefText` itself, with the host's notes, plugins, draft choice, pre-PR review skill, the review of the local diff before the pull
-// request opens (`tickets.localReview`, A11-440, with its stand-in command), the repository's lessons while `tickets.lessons` is on (A11-432, read from the host's own lessons files)
-// and the tracker's keywords: measuring
-// a change to the brief is the harness's reason for being, so it never keeps a copy. What differs is only what must, for nothing to leave the machine: the worktree and pull-request
-// commands are the eval's stand-ins (`sandbox.ts`), no connector is listed, and no design tool or screenshot is offered. The ticket's comments are left out: read after the
-// merge, they name the merged pull request, which is the answer. So is the board's own run state (blockers, stacks, earlier steps), which a first run of a ticket has none of.
-//
-// THE SETTINGS ARE `workerSettings`' WITHOUT THE BOARD'S HOOKS: the ticket hook reads and writes the board's run state, which an eval has none of. The host's `gh` and `atomaut`
-// are denied by their paths, as the hook's protected paths are for a real worker.
 import { type Keywords, type Ticket } from "../ticket-mode/source.ts";
 import { ticketReadOf } from "../ticket-mode/ticket-read.ts";
 import { firstPrompt, briefText, protectedPaths, workerFlags, workerSettings, type ParentTicket } from "../ticket-mode/worker-files.ts";
@@ -34,8 +23,12 @@ export const EVAL_SWITCHES: readonly string[] = ["tickets.drafts", "tickets.loca
 export type HostBrief = Readonly<{ notes?: string; plugins: readonly string[]; drafts: boolean; prReview: string | null; localReview: boolean; lessons: readonly RepoLessons[]; keywords: Keywords; binDir: string }>;
 
 /**
- * The lessons the host's briefs carry (A11-432): while `on` (`tickets.lessons`), the lessons file of every repository in `stateDir`, read as the board's own `lessonsFor` reads them; none while
+ * The lessons the host's briefs carry: while `on` (`tickets.lessons`), the lessons file of every repository in `stateDir`, read as the board's own `lessonsFor` reads them; none while
  * off, whatever the files hold. A file, or the folder, that cannot be read is said through `log` and left out: an eval is never stopped for want of its lessons, as a board's run is not.
+ * @param options what is read, and where a problem is said
+ * @param options.on whether the host's lessons are carried (`tickets.lessons`)
+ * @param options.stateDir the board's state directory, which holds the lessons of every repository
+ * @param options.log says a lesson file or folder that cannot be read
  */
 export function hostLessons({ on, stateDir, log }: Readonly<{ on: boolean; stateDir: string; log: (line: string) => void }>): RepoLessons[] {
   if (!on) return [];
@@ -48,7 +41,20 @@ export function hostLessons({ on, stateDir, log }: Readonly<{ on: boolean; state
 /** Where the eval's worker works: its folder (the cwd), the ticket's directory (brief and attachments), the clones by name and the stand-ins' directory. */
 export type Place = Readonly<{ folder: string; ticketDir: string; clones: Readonly<Record<string, string>>; standIns: string }>;
 
-/** The worker's brief, as the board would write it for `ticket` today, pointing at the eval's clone and stand-ins. PURE but for `now`. */
+/**
+ * The worker's brief, as the board would write it for `ticket` today, pointing at the eval's clone and stand-ins. PURE but for `now`.
+ * The brief is written by `briefText` itself and never copied, so a change to the brief is the change that gets measured. Only the worktree and pull-request commands,
+ * the connectors, the design tools and the screenshots differ, so that nothing leaves the machine.
+ * The ticket's comments and the board's run state are left out: read after the merge, the comments name the merged pull request, which is the answer.
+ * @param options what the brief is written from
+ * @param options.ticket the ticket the brief is for
+ * @param options.attachments the ticket's attachment files
+ * @param options.parent the parent ticket, or null
+ * @param options.place where the eval's worker works
+ * @param options.host what the host says about how its workers behave
+ * @param options.repo the repository the ticket is in
+ * @param options.now the time the ticket is read at, in milliseconds
+ */
 export function evalBrief({ ticket, attachments, parent, place, host, repo, now }: {
   ticket: Ticket; attachments: readonly string[]; parent: ParentTicket | null; place: Place; host: HostBrief; repo: string; now: number;
 }): string {
@@ -61,7 +67,14 @@ export function evalBrief({ ticket, attachments, parent, place, host, repo, now 
   });
 }
 
-/** The folder's `.claude/settings.local.json`: a worker's settings, with no hooks, and the host's own `gh` and `atomaut` denied by their paths. PURE. */
+/**
+ * The folder's `.claude/settings.local.json`: a worker's settings, with no hooks, and the host's own `gh` and `atomaut` denied by their paths. PURE.
+ * The hooks are left out, since the ticket hook reads and writes the board's run state, which an eval has none of. The host's `gh` and `atomaut` are denied by their paths, as a real worker's are.
+ * @param options what the settings are for
+ * @param options.model the model the worker runs on
+ * @param options.place where the eval's worker works
+ * @param options.host what the host says about how its workers behave
+ */
 export function evalSettings({ model, place, host }: { model: string; place: Place; host: HostBrief }): Record<string, unknown> {
   const settings = withoutKeys(workerSettings({ model, ticketDir: place.ticketDir, readDirs: Object.values(place.clones), hook: { node: "node", bin: "none" }, plugins: host.plugins }), "hooks");
   const permissions = settings.permissions as Record<string, unknown>;
@@ -71,6 +84,11 @@ export function evalSettings({ model, place, host }: { model: string; place: Pla
 /**
  * The `claude` command line: the first prompt, headless (`-p`) with its result as JSON, no MCP server, and then the board's own worker flags, which end with the one list flag
  * (`workerFlags` says why it is last). PURE.
+ * @param options the worker's name, model, effort and ticket directory
+ * @param options.name the worker's name
+ * @param options.model the model the worker runs on
+ * @param options.effort the effort the worker runs at
+ * @param options.ticketDir the ticket's directory, which holds the brief and attachments
  */
 export function workerArgs({ name, model, effort, ticketDir }: { name: string; model: string; effort: string; ticketDir: string }): string[] {
   return [firstPrompt(ticketDir), "-p", "--output-format", "json", "--strict-mcp-config", ...workerFlags({ name, model, effort, addDirs: [ticketDir] })];
@@ -81,6 +99,7 @@ const sum = (tokens: Tokens): number => tokens.input + tokens.output + tokens.ca
 /**
  * The tokens a headless run spent, from its JSON result: every model's (`modelUsage`, which counts subagents and a second model too), else the main thread's `usage`, read the
  * way the trace store reads it (`tokensOf`). `null` when the output is not a result, so a run whose tokens are unknown never reads as 0. PURE.
+ * @param stdout the run's output
  */
 export function tokensOfResult(stdout: string): number | null {
   const result = resultOf(stdout) as { modelUsage?: Record<string, Record<string, number>>; usage?: unknown } | null;
@@ -90,7 +109,10 @@ export function tokensOfResult(stdout: string): number | null {
   return result.usage === undefined ? null : sum(tokensOf(result.usage));
 }
 
-/** A headless run's JSON result, its last line of output parsed, or null when that is not a JSON object. PURE. */
+/**
+ * A headless run's JSON result, its last line of output parsed, or null when that is not a JSON object. PURE.
+ * @param stdout the run's output
+ */
 export function resultOf(stdout: string): Record<string, unknown> | null {
   try {
     const result: unknown = JSON.parse(stdout.trim().split("\n").pop() ?? "");

@@ -1,39 +1,7 @@
 #!/usr/bin/env node
-// A GUARD THAT CANNOT STAND BEHIND ITS VERDICT SAYS SO -- #1014, ceo's ruling 2026-09-12.
-//
-// `row-claim.ts` is POLICY code. When the policy changes by merge, every checkout that has not moved keeps
-// enforcing the previous one -- silently, and with a confidently worded message naming a rule the org has
-// retired. Measured the night this was filed: run from the primary checkout at `e9d175c9`, a claim was
-// refused with
-//
-//     NOT CLAIMED: #1013 is still open and RED (a required check is failing) ... (this is B2: one PR in
-//     flight per session)
-//
-// and BOTH HALVES of that sentence described rules that no longer existed -- the one-PR-in-flight predicate
-// was replaced by #989/#1012, and cancelled-is-a-failure by #1007/#1008, two merges four minutes apart. The
-// same command from an up-to-date worktree started immediately.
-//
-// NOT A BLANKET STALENESS REFUSAL. A checkout ten commits behind on documentation still holds the current
-// rule, and refusing there would make the tool unusable in every worktree cut before the last docs commit.
-// The refusal fires only when the diff touches the files the VERDICT is computed from.
-//
-// THE FILE LIST IS DERIVED, never typed: the local-import closure of `row-claim.ts`, narrowed to the rule
-// modules beside it. A sixth rule module added tomorrow is covered without anyone remembering to list it,
-// which is the property a hand-typed list cannot have.
-//
-// WHAT THE CHECKOUT IS COMPARED WITH IS THE RELEASE THE HOST CAN RUN, NOT `origin/main` (agent-org#889, a11ign/agent-org#885 class 2). The host runs the newest release tag
-// (`update-tool` moves its checkout there and nowhere else), so a rule file merged to `main` and not yet released is a rule NO checkout the host can start holds, and counting
-// `HEAD..origin/main` refused every claim for as long as releases were failing: 163 refusals between 08:09 and 09:15 on 2026-10-11, no worker started, and the worker that
-// would have fixed the outage was one of them. The count is `HEAD..<newest release tag>` now. A checkout behind a RELEASE still refuses, which is #1014's case; a checkout
-// behind only unreleased merges is current as far as the host can tell, and says what main holds that the release does not.
-//
-// THE TWO CANNOT ALWAYS BE TOLD APART, and the answer is then to let the claim through, said aloud: no release tag in the checkout (a shallow clone, tags not fetched) leaves
-// nothing to name the release by. A refusal there is the storm again for every such checkout, and a guard that cannot stand behind a verdict does not refuse on it; it logs
-// the rule files `origin/main` has that this checkout lacks, so the fail-open is never silent.
-//
-// A LEAF MODULE: its imports are `local-import-closure.ts`, `git-env.ts` and `release-tag.ts`, which reach nothing but `node:` builtins and `blank-comments.ts`, a module with no imports.
-// `row-claim.ts` is reachable from a pre-install entry, so a package specifier here would die with
-// ERR_MODULE_NOT_FOUND before `pnpm install` -- `pre-install-import-graph.test.ts` is what proves it.
+/**
+ * A leaf module: it imports `node:` builtins and the local leaves named below, nothing from a package. A package specifier here would die with ERR_MODULE_NOT_FOUND before `pnpm install`, because `row-claim.ts` is reachable from a pre-install entry; `pre-install-import-graph.test.ts` proves it.
+ */
 import { execFileSync } from "node:child_process";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,6 +31,8 @@ const COMPARE_FILE_CAP = 300;
 
 /**
  * Does a changed path fall under the rule pathspec? Entries ending `/` are directories, the rest are files.
+ * @param file a changed path, repo-relative
+ * @param spec the rule pathspec
  */
 const underPathspec = (file: string, spec: string[]) => spec.some((entry) => (entry.endsWith("/") ? file.startsWith(entry) : file === entry));
 
@@ -77,10 +47,17 @@ const cannotAskNothingTracked = (root: string, spec: string[]) => `CANNOT ASK wh
   + "  nothing. The tool's own layout is not the one this guard was asked about; this refuses rather than assuming it is up to date.";
 
 /**
- * The refusal, or `null` when this checkout's copy of the rule is the one the host can run.
+ * The refusal, or `null` when this checkout's copy of the rule is the one the host can run. Policy changes by merge, so a checkout that has not moved keeps enforcing the previous rule, silently. The refusal fires only when the diff touches the files the verdict is computed from, since a checkout behind on documentation still holds the current rule.
  *
  *   `files` is for tests: a real list, never a stub of git. `compare` is the installed layout's GitHub question, injectable for the same reason. `log` is where a
  *   claim let through on unreleased rule files says so (stderr by default).
+ * @param given the caller's options, all optional
+ * @param given.repoRoot the checkout to ask about, by default the one this module lives in
+ * @param given.entry the `row-claim.ts` to read the rules from
+ * @param given.run reads git's output, for tests
+ * @param given.files the rule files, for tests
+ * @param given.compare the installed layout's question for GitHub, supplied by the caller since this guard is a leaf and spawns no `gh`
+ * @param given.log where a claim let through on unreleased rule files says so
  */
 export function staleRuleReason({ repoRoot, entry, run, files, compare, log = logToStderr }: {
     repoRoot?: string; entry?: string; run?: (args: string[]) => string;
@@ -108,8 +85,7 @@ function ruleEntryOf(entry: string | undefined, here: string): string {
 type CheckoutPr = Readonly<{ here: string; repoRoot: string | undefined; ruleEntry: string; run: ((args: string[]) => string) | undefined; files: string[] | undefined; log: (line: string) => void; }>;
 
 /**
- * THE CHECKOUT'S OWN REASON, compared with the release the host can run. A PATHSPEC THAT MATCHES NO TRACKED FILE CANNOT SAY "UP TO DATE": `git rev-list HEAD..origin/main -- <nothing>`
- * counts 0 and that zero is not a reading of anything (#3041, the same conflation `commitsBehindOn` already refuses for a missing `origin/main`).
+ * THE CHECKOUT'S OWN REASON, compared with the release the host can run. A pathspec that matches no tracked file cannot say up to date, since the count it gives is zero and that zero reads nothing.
  * @param pr what the guard read of the caller, and this module's directory
  */
 function checkoutRefusal(pr: CheckoutPr): string | null {
@@ -141,7 +117,15 @@ function behindOnRelease(pr: ReleasePr): string | null {
   return behindRefusalText({ behind, moved, spec: pr.spec, release: pr.release });
 }
 
-/** NOT REFUSED, AND NOT SILENT: main holds rule files the newest `release` does not, so no checkout the host can start holds them either. `log` is given those of `spec` in `root`, as `run` reads them. */
+/**
+ * Not refused, and not silent: main holds rule files the newest release does not, so no checkout the host can start holds them either.
+ * @param given the checkout, the pathspec and the caller's reader and logger
+ * @param given.root the checkout
+ * @param given.spec the rule pathspec
+ * @param given.run reads git's output, for tests
+ * @param given.log where the unreleased files are logged
+ * @param release the newest release, spelled `refs/tags/<tag>`
+ */
 function noteUnreleased({ root, spec, run, log }: { root: string; spec: string[]; run?: (args: string[]) => string; log: (line: string) => void; }, release: string): void {
   const unreleased = unreleasedFiles({ repoRoot: root, files: spec, release, run });
   if (unreleased.length > 0) log(`stale-rule-guard: origin/main holds ${unreleased.length} rule file(s) that ${release.replace("refs/tags/", "")} does not (${unreleased.join(", ")}); not refusing, the host cannot run them yet.`);
@@ -162,8 +146,7 @@ function unresolvableRelease(release: string): string {
 type BehindTextPr = Readonly<{ behind: number; moved: string[]; spec: string[]; release: string; }>;
 
 /**
- * NAMES WHAT MOVED, not what was searched. A refusal listing the whole pathspec makes the reader compare two lists to find the one file that matters; `git diff --name-only` has
- * already done that, and a followable refusal is the difference between updating the checkout and arguing with the tool.
+ * It names what moved, not what was searched, since a refusal listing the whole pathspec makes the reader compare two lists to find the one file that matters.
  * @param pr the count, the moved files or the whole pathspec, and the release
  */
 function behindRefusalText(pr: BehindTextPr): string {
@@ -175,53 +158,33 @@ function behindRefusalText(pr: BehindTextPr): string {
 }
 
 /**
- * WHAT THE COMPARISON ACTUALLY RUNS OVER: the derived closure, UNIONED with the rule directory itself.
- *
- * The union is not belt-and-braces, it is the whole point, and it was earned. **The derivation reads THIS
- * checkout's copy of the closure walker, and a stale checkout's walker is stale too** -- so the one tree
- * this guard exists for is the one tree whose file list cannot be trusted. Measured 2026-09-12 in a
- * throwaway worktree at `6dee44a4`, a main from before #1019 landed:
- *
- *     localImports("packages/agent-org/src/row-claim.ts")  ->  0     (the pre-#1019 `stripComments` defect)
- *     ruleFiles(...)                         ->  ["packages/agent-org/src/row-claim.ts"]
- *
- * Five rule modules missing, and the error runs toward NOT refusing: had only `own-pr-health-rule.ts`
- * moved, that checkout would have answered "up to date" with a retired rule in its hands -- this row's own
- * defect, inside this row's own fix.
- *
- * The rule directory is derived from the entry's PATH and not from the tree's contents, so it cannot go stale with the tree, and `git` resolves a trailing-slash
- * pathspec as a directory prefix -- covering every rule module including ones the walker never saw. The
- * derivation is kept beside it because the prefix has the opposite gap: a rule module that lands OUTSIDE
- * this directory tomorrow is invisible to the prefix and obvious to the closure. Neither alone holds it.
+ * The derivation reads this checkout's closure walker, and a stale checkout's walker is stale too, so the rule directory is unioned in: it is derived from the entry's path and cannot go stale with the tree. Neither alone holds: a rule module outside the directory is invisible to the prefix and obvious to the closure.
+ * @param entry absolute path to `row-claim.ts`
+ * @param repoRoot the repository root the pathspec is made relative to
+ * @param deps the closure's reader, injectable for a test
+ * @param deps.imports a file's local imports, as the closure walks them
  */
 export function rulePathspec(entry: string, repoRoot: string, deps?: { imports?: (file: string) => string[]; }): string[] {
   return [...new Set([...ruleFiles(entry, repoRoot, deps), ruleDirOf(entry, repoRoot)])].sort();
 }
 
 /**
- * Where the rule modules live, repo-relative with a trailing slash: the `row-claim/` directory BESIDE `entry`.
- *
- * DERIVED FROM THE ENTRY'S OWN PATH, never typed (#3041). This was the literal `packages/agent-org/src/row-claim/`, the monorepo's layout, and in the
- * standalone `agent-org` checkout (`src/row-claim/`) it named a directory that does not exist: the guard then asked git about a pathspec that
- * matches nothing and read "0 commits behind" off it, which is the other way to be wrong and the quieter one.
+ * Where the rule modules live, repo-relative with a trailing slash: the `row-claim/` directory BESIDE `entry`. It is derived from the entry's own path, never typed, because a typed layout names a directory that does not exist in the standalone checkout, and a pathspec that matches nothing reads as zero commits behind.
  * @param entry absolute path to `row-claim.ts`
+ * @param repoRoot the repository root the path is made relative to
  */
 export function ruleDirOf(entry: string, repoRoot: string): string {
   return `${relative(repoRoot, join(dirname(entry), "row-claim")).split(sep).join("/")}/`;
 }
 
 /**
- * The files this tool's VERDICT is computed from, repo-relative and sorted.
+ * The files this tool's VERDICT is computed from, repo-relative and sorted. It is derived, never typed, so a rule module added tomorrow is covered without anyone remembering to list it.
  *
  * Derived from `entry`'s own local-import closure and narrowed to the `row-claim/` directory beside it plus the entry
- * itself. Narrowed rather than taken whole because the closure reaches `merge-guard.ts`,
- * `board-snapshot.ts` and more -- real dependencies of the TOOL whose movement says nothing about whether
- * the RULE changed, and folding them in would turn this into the blanket refusal the row rules out.
+ * itself. Narrowed, because the closure also reaches the tool's own dependencies, whose movement says nothing about whether the rule changed.
  * @param entry absolute path to `row-claim.ts`
  * @param repoRoot the repository root the verdict's files are made relative to
- *
- * @param [deps] `imports` is injectable so a test can drive the
- *   case this function cannot survive on its own -- see `rulePathspec`.
+ * @param deps the closure's reader, injectable for a test that drives the stale walker case
  * @param deps.imports a file's local imports, as the closure walks them
  */
 export function ruleFiles(entry: string, repoRoot: string, deps?: { imports?: (file: string) => string[]; }): string[] {
@@ -240,23 +203,19 @@ export function ruleFiles(entry: string, repoRoot: string, deps?: { imports?: (f
 }
 
 /**
- * THE INSTALLED LAYOUT (#3188): the tool lives under `node_modules/`, so the consumer's repository holds no copy of the rule and `git rev-list HEAD..origin/main`
- * there asks about a path it does not contain. The question is the same one -- has the rule moved since this copy was made -- put to the repository the copy
- * came from: the commit pnpm installed against `a11ign/agent-org` `main`, narrowed to the rule files exactly as the other layouts are.
- *
- * Not a blanket refusal either: `main` moving on anything but the rule leaves the installed copy current, which is why this compares files and not tips.
- *
- * STILL COMPARED WITH `main`, NOT WITH THE NEWEST RELEASE (agent-org#889 moved the checkout layouts only): naming the release takes a second GitHub call in a pre-install
- * leaf, which `gh-call-baseline.json` counts, and an installed copy under `node_modules/` is no longer how the host runs the tool (#4389, the tool runs from a checkout).
- * So an installed pin is still refused for a rule file that `main` holds and no release does: the same defect, left in the one layout nobody is meant to run.
+ * The installed layout: the tool lives under `node_modules/`, so the consumer's repository holds no copy of the rule, and the question goes to the repository the installed copy came from, narrowed to the rule files. It is still compared with `main` and not the newest release, since naming the release would take a second GitHub call in a pre-install leaf.
+ * @param given the installed copy's entry, commit and package root, and the question for GitHub
+ * @param given.entry the installed `row-claim.ts`
+ * @param given.sha the commit the installed copy was built from, or `null` when the install directory names none
+ * @param given.packageRoot the installed package's root
+ * @param given.compare asks GitHub how `sha` compares with `main`, or `null` when it cannot; the guard spawns no `gh`, so the caller supplies it
  */
 export function installedStaleReason({ entry, sha, packageRoot, compare }: { entry: string; sha: string | null; packageRoot: string; compare?: (sha: string) => { status: string; files: string[]; } | null; }): string | null {
   if (sha === null) return cannotAskInstalled(entry, "the install directory names no commit, so there is nothing to compare with `main`.");
-  // THE GUARD IS A LEAF AND SPAWNS NO `gh`: the caller hands it the question for GitHub (the code host's `compareShaWithMain`, aimed at {@link REPOSITORY}), and a caller that hands none cannot ask.
   if (compare === undefined) return cannotAskInstalled(entry, "nothing was given to ask GitHub with, so there is nothing to compare with `main`.");
   const result = compare(sha);
   if (result === null) return cannotAskInstalled(entry, `GitHub could not compare ${sha.slice(0, 12)} with ${REPOSITORY}'s main (offline, no \`gh\` token, or an unknown commit).`);
-  if (result.status === "identical" || result.status === "behind") return null; // installed IS main, or is ahead of it
+  if (result.status === "identical" || result.status === "behind") return null;
   const spec = rulePathspec(entry, packageRoot);
   const moved = result.files.filter((file) => underPathspec(file, spec));
   if (moved.length === 0 && result.files.length < COMPARE_FILE_CAP) return null;
@@ -267,12 +226,9 @@ export function installedStaleReason({ entry, sha, packageRoot, compare }: { ent
 }
 
 /**
- * The commit an INSTALLED copy of this tool was built from, read off the package manager's own directory name -- or `null` when `entry` is not in
- * an installed layout, or is but names no commit (#3188).
- *
- * pnpm installs a GitHub dependency at `node_modules/.pnpm/agent-org@https+++codeload.github.com+a11ign+agent-org+tar.gz+<sha>_<peers>/node_modules/agent-org/`,
- * and the module's real path is that one. The sha is the answer to "which pin is this", and no file inside the package carries it.
+ * The sha is read off the directory name because no file inside the package carries it.
  * @param entry absolute real path to `row-claim.ts`
+ * @returns the commit an installed copy of this tool was built from, or `null` when `entry` is not in an installed layout or names no commit
  */
 export function installedLayoutOf(entry: string): { installed: boolean; sha: string | null; packageRoot: string | null; } {
   const parts = entry.split(sep);
@@ -285,36 +241,45 @@ export function installedLayoutOf(entry: string): { installed: boolean; sha: str
 
 /**
  * How many tracked files at HEAD the pathspec matches, or `null` when git cannot say (the next step then reports that, by its own name).
+ * @param given the checkout, the pathspec and the caller's reader
+ * @param given.repoRoot the checkout
+ * @param given.files the pathspec
+ * @param given.run reads git's output, for tests
  */
 export function trackedFileCount({ repoRoot, files, run }: { repoRoot: string; files: string[]; run?: (args: string[]) => string; }): number | null {
   const git = run ?? gitIn(repoRoot);
   try {
     return git(["ls-files", "--", ...files]).split("\n").filter(Boolean).length;
   } catch (error) {
-    void error; // not a work tree, or git is absent: `commitsBehindOn` is asked next and says CANNOT ASK itself
+    void error;
     return null;
   }
 }
 
 /**
  * The rule files `origin/main` holds that `release` does not -- the unreleased merges, repo-relative -- or `[]` when the question cannot be asked. Three-dot: what main
- * changed since the release, which is empty (and right to be) when the local `origin/main` is behind the release rather than a list of the release's own files.
- * Used only to word a log line, never to decide.
+ * changed since the release, which is empty when the local `origin/main` is behind the release rather than a list of the release's own files. Used only to word a log line, never to decide.
+ * @param given the checkout, the pathspec, the release and the caller's reader
+ * @param given.repoRoot the checkout
+ * @param given.files the pathspec
+ * @param given.release the newest release, spelled `refs/tags/<tag>`
+ * @param given.run reads git's output, for tests
  */
 export function unreleasedFiles({ repoRoot, files, release, run }: { repoRoot: string; files: string[]; release: string; run?: (args: string[]) => string; }): string[] {
   const git = run ?? gitIn(repoRoot);
   try {
     return git(["diff", "--no-renames", "--name-only", `${release}...${MAIN_REF}`, "--", ...files]).split("\n").filter(Boolean);
   } catch (error) {
-    void error; // no origin/main here: nothing is claimed about it
+    void error;
     return [];
   }
 }
 
 /**
- * THE RELEASE THE HOST CAN RUN, as a ref this checkout holds: the newest `vX.Y.Z` tag, ordered numerically as `update-tool` selects (`chooseReleaseTag`), spelled
- * `refs/tags/<tag>` so a branch of the same name cannot be read for it. `null` when the checkout holds no release tag or git cannot list them, which is "cannot tell the
- * release from main" and not "the release is main".
+ * THE RELEASE THE HOST CAN RUN, as a ref this checkout holds: the newest `vX.Y.Z` tag, ordered numerically as `update-tool` selects (`chooseReleaseTag`). It is spelled `refs/tags/<tag>` so a branch of the same name cannot be read for it. `null` means "cannot tell the release from main", not "the release is main".
+ * @param given the checkout and the caller's reader
+ * @param given.repoRoot the checkout
+ * @param given.run reads git's output, for tests
  */
 export function releaseRefOf({ repoRoot, run }: { repoRoot: string; run?: (args: string[]) => string; }): string | null {
   const git = run ?? gitIn(repoRoot);
@@ -322,7 +287,7 @@ export function releaseRefOf({ repoRoot, run }: { repoRoot: string; run?: (args:
     const tag = chooseReleaseTag(git(["tag", "--list"]).split("\n").map((line) => line.trim()).filter(Boolean), LATEST);
     return tag === null ? null : `refs/tags/${tag}`;
   } catch (error) {
-    void error; // no tags to read: the caller says "no release known" by name
+    void error;
     return null;
   }
 }
@@ -331,33 +296,33 @@ export function releaseRefOf({ repoRoot, run }: { repoRoot: string; run?: (args:
  * How many commits `against` has that this checkout does not, TOUCHING THE FILES GIVEN -- or `null` when the comparison cannot be made at all. `against` is the
  * newest release tag when one is held (see `releaseRefOf`) and `origin/main` only when none is, where the answer is logged and never a refusal.
  *
- * `null` is CANNOT_ASK and is deliberately NOT folded into zero: a checkout with no `origin/main` ref (a
- * fresh clone mid-fetch, a detached tree) cannot say whether its rule is current, and "could not ask" and
- * "up to date" are the two answers this repository has most often seen conflated.
+ * `null` is CANNOT_ASK and is never folded into zero, because `Number("")` is 0, and a checkout that cannot say whether its rule is current must not read as up to date.
+ * @param given the checkout, the pathspec, the caller's reader and what to compare against
+ * @param given.repoRoot the checkout
+ * @param given.files the pathspec
+ * @param given.run reads git's output, for tests
+ * @param given.against the ref to count against, `origin/main` by default
  */
 export function commitsBehindOn({ repoRoot, files, run, against = MAIN_REF }: { repoRoot: string; files: string[]; run?: (args: string[]) => string; against?: string; }): number | null {
   const git = run ?? gitIn(repoRoot);
   try {
     const count = Number(git(["rev-list", "--count", `HEAD..${against}`, "--", ...files]).trim());
-    // A NUMBER THIS DID NOT PARSE IS NOT A ZERO. `Number("")` is 0 and `Number("fatal: …")` is NaN, and a
-    // guard that reads either as "up to date" is the defect it exists to prevent, one layer in.
     return Number.isInteger(count) ? count : null;
   } catch (error) {
-    void error; // no such ref here, or not a work tree: CANNOT_ASK, never "up to date"
+    void error;
     return null;
   }
 }
 
 /**
- * The work tree this module lives in, by asking git from the module's own directory -- NOT by counting directories up, which is a statement
- * about ONE layout (#3041: four up from `packages/agent-org/src/row-claim/` is the product root; from `src/row-claim/` it is the parent of the
- * checkout, `/home/agent`). `null` when the module is not inside a git work tree.
+ * The work tree this module lives in, by asking git from the module's own directory, not by counting directories up, since that is a statement about one layout. `null` when the module is not inside a git work tree.
+ * @param dir the directory to ask git from
  */
 export function workTreeOf(dir: string): string | null {
   try {
     return gitIn(dir)(["rev-parse", "--show-toplevel"]).trim() || null;
   } catch (error) {
-    void error; // not a work tree: the caller says so by name
+    void error;
     return null;
   }
 }
@@ -365,9 +330,12 @@ export function workTreeOf(dir: string): string | null {
 const logToStderr = (line: string) => { process.stderr.write(`${line}\n`); };
 
 /**
- * A CHECKOUT THAT HOLDS NO RELEASE TAG cannot tell the release from `origin/main`, and the verdict it can give is only ever about main. Main ahead on the rule files is
- * then LET THROUGH AND LOGGED, naming the files: refusing here is the claim-refusal storm for every checkout without tags. Main unresolvable is still CANNOT ASK, because
- * with no release and no main there is nothing to compare with at all.
+ * Refusing here would be the claim-refusal storm for every checkout without tags, so main ahead on the rule files is let through and logged, naming the files. Main unresolvable is still CANNOT ASK, because with no release and no main there is nothing to compare with at all.
+ * @param given the checkout, the pathspec and the caller's reader and logger
+ * @param given.root the checkout
+ * @param given.spec the rule pathspec
+ * @param given.run reads git's output, for tests
+ * @param given.log where the let-through is logged
  */
 function withoutRelease({ root, spec, run, log }: { root: string; spec: string[]; run?: (args: string[]) => string; log: (line: string) => void; }): string | null {
   const behind = commitsBehindOn({ repoRoot: root, files: spec, run });
@@ -386,30 +354,22 @@ function withoutRelease({ root, spec, run, log }: { root: string; spec: string[]
 
 /**
  * The rule files that actually differ from `against` (the release, or `origin/main` where none is held), repo-relative -- or `[]` when the question
- * cannot be asked. Used only to word the refusal, never to decide it: `commitsBehindOn` owns the verdict,
- * and a second command deciding the same thing is how two answers come to disagree.
+ * cannot be asked. Used only to word the refusal, never to decide it, since a second command deciding the same thing is how two answers come to disagree.
  *
- * `HEAD...origin/main`, three-dot, and the reason is worth stating because this repository has a standing
- * warning against it. Three-dot is `diff(merge-base(HEAD, origin/main), origin/main)` -- "what origin/main
- * changed since we diverged" -- which EXCLUDES the author's own commits. Two-dot includes them, so on a
- * branch that legitimately edits a rule file the refusal would name the author's own work under `Moved:`,
- * and a message that accuses the reader of their own change is a message that gets argued with rather than
- * followed. (worker-judge, reviewing #1044.)
- *
- * The standing warning is about `A...B` where B is an ANCESTOR of A: that collapses to `diff(B, B)` and is
- * empty by construction, a false clean. It cannot mislead here, because this function does not decide
- * anything -- `commitsBehindOn` has already returned a non-zero count before this is called, which is only
- * possible when `origin/main` has commits HEAD does not.
+ * It is three-dot so the author's own commits are not named under `Moved`, and `--no-renames` keeps a moved rule file visible under its own path.
+ * @param given the checkout, the pathspec and the caller's reader, and what to compare against
+ * @param given.repoRoot the checkout
+ * @param given.files the pathspec
+ * @param given.run reads git's output, for tests
+ * @param given.against the ref to compare against, `origin/main` by default
  */
 export function movedFiles({ repoRoot, files, run, against = MAIN_REF }: { repoRoot: string; files: string[]; run?: (args: string[]) => string; against?: string; }): string[] {
   const git = run ?? gitIn(repoRoot);
   try {
-    // `--no-renames`, tree-wide rule: a rename reported as one path makes the OTHER path invisible, and a
-    // rule file that moved is exactly the case this refusal exists to name.
     return git(["diff", "--no-renames", "--name-only", `HEAD...${against}`, "--", ...files])
       .split("\n").filter(Boolean);
   } catch (error) {
-    void error; // the count above already decided; this only words the message
+    void error;
     return [];
   }
 }

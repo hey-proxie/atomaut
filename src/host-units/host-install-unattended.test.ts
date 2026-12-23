@@ -1,6 +1,13 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here reaches a real `gh`, `systemctl` or the host's own directories: every shipped directory, installed directory, bin directory and home is a temp directory this file
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
-// builds, and `systemctl` is a function that remembers what it was told.
+/**
+ * Every shipped directory, installed directory, bin directory and home is a temp directory this file builds, and `systemctl` is a function that remembers what it was told.
+ */
+/**
+ * The import of `../packaging/host-units-project.ts` must stay the first tool import: it makes a fixture project the tool's before `host-units.ts` resolves one.
+ */
 /**
  * A11-354: THE ORG INSTALLS WHAT A RELEASE SHIPS TO THE HOST ITSELF.
  *
@@ -21,7 +28,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { PROJECT_ROOT } from "../packaging/host-units-project.ts"; // FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233)
+import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { SHIPPED_DIR, shippedScriptText, shippedUnitText } from "./shipped-unit-texts-and-declarations.ts";
 import { hostInstallPending, hostInstallUnattended, hostUnitsInstall, hostUnitsUpkeep, missingUnitPrograms } from "../host-units.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -115,7 +122,6 @@ test("A11-354: a person's `host:install` keeps a replaced unit beside the new co
   assert.equal(staged.installedNames().filter((name) => name.startsWith(`${SERVICE}.bak-`)).length, 1);
 });
 
-// --- the identity files: the launcher and the workers README
 
 /** A host with a scratch home and a bin directory holding the launcher a person edited by hand, and a workers directory holding the README they edited. */
 function identityFixture() {
@@ -163,9 +169,12 @@ test("A11-354: a copy of the same text is not kept twice, and a file that is alr
   assert.ok(identityRig.install().includes(identityRig.launcher), "NEGATIVE CONTROL: a person's install without `onlyChanged` still rewrites a current file");
 });
 
-// --- host-install-pending
 
-/** A host whose `tool` is a checkout that is not there, with or without the installed tool's `current` link under its home. */
+/**
+ * A host whose `tool` is a checkout that is not there, with or without the installed tool's `current` link under its home.
+ * @param given the fixture's settings
+ * @param given.installedTool whether the installed tool's `current` link is under the home
+ */
 function pendingFixture({ installedTool }: { installedTool: boolean }) {
   const home = realpathSync(tmpDir("pending-354-"));
   if (installedTool) {
@@ -185,7 +194,6 @@ test("A11-354: a host that runs the installed tool never asks the stale tool che
   assert.ok(pendingFixture({ installedTool: false }).asked.length > 0, "NEGATIVE CONTROL: a host that runs the checkout still asks it, so the silence above is the installed tool's doing");
 });
 
-// --- the steps are independent
 
 test("A11-354: a step that fails is said and does not keep the next from running", () => {
   const ran: string[] = [];
@@ -199,7 +207,6 @@ test("A11-354: a step that fails is said and does not keep the next from running
   assert.deepEqual(said, failed, "and the failure is said");
 });
 
-// --- the update runs it, from the release that is current
 
 /** A release's `host/` directory: the tmp-prune pair, the service with `description` as its Description. */
 function shipsUnits(description: string): Record<string, string> {
@@ -212,7 +219,6 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   const installedDir = join(rig.home, ".config/systemd/user");
   const host = hostWith();
   const manager: string[][] = [];
-  /** What `update` runs after it: the unattended install, reading the units from the release `current` names at the moment it runs. */
   const hostInstall = () => {
     const out: string[] = [];
     const shippedDir = join(rig.tool, "current", "host");
@@ -275,7 +281,6 @@ test("A11-354: what the install said is the update's log, and a failure is an er
   assert.equal(currentVersionName(rig.tool), "v0.1.0", "the tool moved");
 });
 
-// --- what a review of the first version found
 
 test("A11-354: a manager that fails after the files were written puts them back, so the next pass writes them again and tries again", () => {
   const staged = hostFixture();

@@ -1,9 +1,4 @@
 // @ts-check
-// module: the Telegram plugin's doctor checks (A11-162) -- the token file is readable by no one else, and the chairman has paired
-//
-// They are what `messaging:check` checks (`src/messaging/check.ts`): the files' permissions are judged from the open descriptor before a byte is read (`secretFileProblem`), nothing is
-// fetched, and no content is ever printed, so the worst a row says is a path, a mode and an owner. A chairman file that does not exist is not a failure: the pairing command writes it,
-// and a check that failed before the chairman had paired would be red on the day the feature is first configured. The row says so and names the command.
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
@@ -11,7 +6,13 @@ const failed = (name: string, detail: string, fix: string): PluginCheck => ({ na
 
 const isPath = (value: unknown): value is string => typeof value === "string" && value !== "";
 
-/** The rows of the Telegram messaging plugin, for the paths its settings name. */
+/**
+ * The rows of the Telegram messaging plugin, for the paths its settings name.
+ * The permissions are judged from the open descriptor before any byte is read, and nothing is fetched or printed, so a row says at most a path, a mode and an owner.
+ * An absent chairman file is not a failure: the pairing command writes it, and a check that failed before pairing would be red on the day the feature is first configured.
+ * @param settings the messaging settings, which name the token and chairman files
+ * @param deps the messaging helpers and the file-mode lookup the checks use
+ */
 export function telegramChecks(settings: PluginSettings, deps: Pick<PluginDeps, "messaging" | "mode">): PluginCheck[] {
   const { tokenFile, chairmanFile } = settings;
   const { secretFileProblem } = deps.messaging;

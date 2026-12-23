@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or `git` is run; the rows, pull requests, listing and clock are fixtures, and the only file written is the failure ledger of a temporary directory (a11ign/agent-org#458)
-// #458: a claimed worker that STOPPED mid-task (idle or done, a claim naming a branch, no open pull request, no pending check, no declared wait) is woken with
-// "continue" after M minutes, measured on the row; the 45-minute clock stays for everything else. Each nudge appends one `claimed-worker-stalled` event.
-//
-// EVERY "NOT NUDGED" ASSERTION HAS A TWIN: the same fixture with ONE thing changed that IS nudged (`fixture` below, and each case names its twin), so a decider that
-// never fires turns the twins red and one that always fires turns the controls red. The mutations, both directions, are in the pull request.
-// agent-org#1389 (the 18:08Z ref worker-agent-org-1354/#1354/1791914892290): a claimed holder that is idle while the machinery canary is still WATCHING a flag its
-// row names is WAITING on the canary's hour (`canary-hour`), not stopped, so it is not nudged; the same holder once the hour is decided is nudged at M.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,13 +23,25 @@ const STANDING = [{ label: "ceo", status: "done" }, { label: "orchestrator", sta
 const listing = (workers: Record<string, string>) => [...STANDING, ...Object.entries(workers).map(([label, status]) => ({ label, status }))];
 
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
-/** The claim record exactly as `row-claim.ts` writes it, made `minutesBefore` T0; young (20 minutes) so the 45-minute no-progress clock is never the cause of a nudge. */
+/**
+ * The claim record exactly as `row-claim.ts` writes it, made `minutesBefore` before T0. It is young (20 minutes by default), so the 45-minute no-progress clock is never the cause of a nudge.
+ * @param row the row the claim is on
+ * @param session the worker that holds the claim
+ * @param options the claim's age and its reason for having no branch
+ * @param options.minutesBefore how many minutes before T0 the claim was made
+ * @param options.nothing the reason of a `Claimed-nothing:` claim, or null for a claim with a branch
+ */
 const claimed = (row: number, session: string, { minutesBefore = 20, nothing = null as string | null } = {}) => ({ number: row, comments: [{
   body: claimRecordComment({ session, ...(nothing === null ? { branch: `agent/x-${row}`, worktree: `../wt-${row}` } : { nothing }) }),
   createdAt: new Date(T0 - minutesBefore * MIN).toISOString(), author: { login: "a11ign-ai-workers" } }] });
 const rowOf = (number: number, session: string, { body = "", labels = [] as string[] } = {}) => ({ number, title: `row ${number}`, body, blockedBy: { nodes: [] },
   labels: ["in-progress", `session:${session}`, ...labels].map((name) => ({ name })) });
-/** An open pull request of the claim's branch. `pending` is a check run still in progress, which the gate reads from the rollup (it recomputes `checksPending` itself). */
+/**
+ * An open pull request of the claim's branch. `pending` is a check run still in progress, which the gate reads from the rollup (it recomputes `checksPending` itself).
+ * @param row the row whose branch the pull request is of
+ * @param options the pull request's state
+ * @param options.pending whether a check run is still in progress
+ */
 const prOf = (row: number, { pending = false } = {}) => ({ number: 9000 + row, headRefName: `agent/x-${row}`, reviewDecision: "REVIEW_REQUIRED", labels: [],
   statusCheckRollup: [pending
     ? { name: "gate", status: "IN_PROGRESS", startedAt: "2026-10-10T08:50:00Z", completedAt: "0001-01-01T00:00:00Z" }
@@ -45,20 +51,37 @@ type Order = { session: string; cause: string; causeKey: string; prompt: string;
 type Fixture = { rows?: ReturnType<typeof rowOf>[]; comments?: ReturnType<typeof claimed>[]; prs?: object[]; workers?: Record<string, string>; stateDir?: string;
   record?: Parameters<typeof claimStallTick>[0]["record"]; log?: string[] };
 
-/** One worker (`worker-9`, row 4001) idle at every tick, a claim with a branch, no pull request, no wait: the case the row names. */
+/**
+ * One worker (`worker-9`, row 4001) idle at every tick, a claim with a branch, no pull request, no wait: the case the row names.
+ * @param over the parts of the scene to replace
+ */
 const fixture = (over: Fixture = {}): Required<Pick<Fixture, "rows" | "comments" | "prs" | "workers" | "stateDir">> & Fixture => ({
   rows: [rowOf(4001, "worker-9")], comments: [claimed(4001, "worker-9")], prs: [], workers: { "worker-9": "idle" }, stateDir: "/state", ...over });
 
-/** {@link rawTickAt} without the release orders: the nudges, which is what the cases about WHEN a holder is nudged count. */
+/**
+ * {@link rawTickAt} without the release orders: the nudges, which is what the cases about WHEN a holder is nudged count.
+ * @param minutes the minutes after T0 of the tick
+ * @param f the fixture the tick runs over
+ * @param memory the nudge memory the tick reads and writes
+ */
 const tickAt = (minutes: number, f: ReturnType<typeof fixture>, memory: StallMemory): Order[] => rawTickAt(minutes, f, memory).filter((o) => o.release === undefined);
-/** A tick at `minutes` after T0 over the fixture, with the nudge memory in `memory`, which survives between calls as the state file does: EVERY order, a release's too. */
+/**
+ * A tick at `minutes` after T0 over the fixture, with the nudge memory in `memory`, which survives between calls as the state file does: EVERY order, a release's too.
+ * @param minutes the minutes after T0 of the tick
+ * @param scene the fixture the tick runs over
+ * @param memory the nudge memory, which survives between calls
+ */
 function rawTickAt(minutes: number, scene: ReturnType<typeof fixture>, memory: StallMemory): Order[] {
   return claimStallTick({ rows: scene.rows, claimedComments: scene.comments, openPrs: scene.prs, mergedPrs: null, io: noGit, repo: "/repo",
     now: T0 + minutes * MIN, restartAt: null, agents: listing(scene.workers), stateDir: scene.stateDir, ledger: () => "", log: (line: string) => scene.log?.push(line),
     read: () => memory.read(), write: (_path: string, state: object) => memory.write(state),
     ...(scene.record === undefined ? {} : { record: scene.record }) } as never) as unknown as Order[];
 }
-/** The minutes, one per tick a minute apart from 0 to `until`, at which this fixture nudges. */
+/**
+ * The minutes, one per tick a minute apart from 0 to `until`, at which this fixture nudges.
+ * @param scene the fixture the ticks run over
+ * @param until the last minute ticked
+ */
 function nudgedAt(scene: ReturnType<typeof fixture>, until = 60): number[] {
   const memory = new StallMemory();
   const at: number[] = [];
@@ -102,7 +125,12 @@ test("`done` is as stopped as `idle`; `blocked`, `unknown` and a partial listing
   assert.deepEqual(orders.filter((o) => o.release === undefined), [], "a listing that lacks the standing panes is not the whole org");
 });
 
-/** A state directory holding `worker-9`'s declaration, made `minutesBefore` T0 (the claim is 20 minutes old, so 5 is a declaration made after it). */
+/**
+ * A state directory holding `worker-9`'s declaration, made `minutesBefore` T0 (the claim is 20 minutes old, so 5 is a declaration made after it).
+ * @param declaration the declaration, without its session and time
+ * @param options the declaration's age
+ * @param options.minutesBefore how many minutes before T0 it was made
+ */
 function declaredIn(declaration: Omit<Declaration, "session" | "at">, { minutesBefore = 5 } = {}): string {
   const dir = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-declared-"));
   writeDeclaration(`${dir}/${WORKER_STATE_DIR}`, { session: "worker-9", at: T0 - minutesBefore * MIN, ...declaration });
@@ -123,7 +151,15 @@ test("NEGATIVE CONTROL (#460, withdrawn for an open PR by agent-org#805): an ope
   assert.deepEqual(nudgedAt(fixture(), 60).slice(0, 1), [STOPPED_MINUTES], "and the no-PR twin of all of them is nudged at M");
 });
 
-/** A state directory holding the canary's file, with `flag` switched `on` and its hour starting at `onAt` (ten minutes before T0 by default), its verdict as given. */
+/**
+ * A state directory holding the canary's file, with `flag` switched `on` and its hour starting at `onAt` (ten minutes before T0 by default), its verdict as given.
+ * @param flag the machinery flag the canary watches
+ * @param options the canary's reading of that flag
+ * @param options.on whether the flag is on
+ * @param options.onAt when the canary's hour opened
+ * @param options.verdict the canary's verdict, or null when undecided
+ * @param options.raw text written to the file in place of the JSON state, or null
+ */
 function canaryIn(flag: string, { on = true, onAt = T0 - 10 * MIN, verdict = "watching" as string | null, raw = null as string | null } = {}): string {
   const dir = mkdtempSync(join(tmpdir(), "idle-claimant-stopped-canary-"));
   const state = { flags: { [flag]: { on, signals: [], onAt, verdict, decidedAt: null, readings: [], incident: null } }, samples: [], memo: {} };
@@ -140,7 +176,6 @@ test("CANARY HOUR (agent-org#1389): a claimed holder idle while the canary is st
     const watched = fixture({ rows: named, stateDir: canary() });
     const memory = new StallMemory();
     const orders: Order[] = [];
-    // the hour opens at `onAt` (T0 - 10 min) and closes an hour later, at T0 + 50 min: the holder is WATCHED on ticks 0 to 49
     for (let m = 0; m < 50; m++) orders.push(...rawTickAt(m, watched, memory));
     assert.deepEqual(orders, [], "the canary is inside its hour: the holder waits on it, so no nudge and no release, at any tick of the hour");
     assert.deepEqual(nudgedAt(fixture({ rows: named, stateDir: canary({ verdict: "passed" }) }), 60)[0], STOPPED_MINUTES, "the control: the hour is decided (`passed`), so the holder is nudged at M");
@@ -212,11 +247,9 @@ test("the order is told apart by its facts: isStoppedHolder is the one definitio
   assert.doesNotMatch(stoppedNudgePrompt({ row: 4001, branch: null, idleMinutes: 10, releaseMinutes: 45, canRelease: false }), /RELEASED/);
 });
 
-// --- the failure ledger: ONE `claimed-worker-stalled` line per UNANSWERED nudge (#4826)
-// The line is written by the RELEASE that follows a nudge nothing answered, never by the nudge: a nudge that brought the holder back is the guard working.
-// The ledger's own twin of every case below is `claimed-worker-stalled-ledger.test.ts`, which runs the same writer over answered and unanswered nudges.
-
-/** The minutes after a nudge at which an UNDELIVERED one (the `ledger: () => ""` of this fixture) releases its claim, which is the unanswered nudge's event. */
+/**
+ * The minutes after a nudge at which an undelivered one (the `ledger: () => ""` of this fixture) releases its claim. That release, not the nudge, writes the ledger line, since a nudge that brought the holder back is the guard working.
+ */
 const UNTOLD_RELEASE_MINUTES = STALL_UNTOLD_RELEASE_MS / MIN;
 
 function withDir<T>(body: (dir: string) => T): T {
@@ -257,7 +290,7 @@ test("two unanswered nudges for different rows read back as ONE repeat of the cl
 test("a holder with an open pull request is never nudged or released (agent-org#805, #2999), and its no-PR twin is nudged by the idle clock; a `working` worker is not nudged at all", () => withDir((dir) => {
   const memory = new StallMemory();
   const pr = fixture({ stateDir: dir, prs: [prOf(4001)] });
-  const nudges = new Set<string>(); // one episode is one `causeKey`, offered again on every tick of its window
+  const nudges = new Set<string>();
   for (let m = 0; m <= IDLE_CLAIMANT_MINUTES + UNTOLD_RELEASE_MINUTES; m++) tickAt(m, pr, memory).forEach((o) => nudges.add(o.causeKey));
   assert.equal(nudges.size, 0, "an open pull request of the holder's types no order at all, nudge or release");
   noLedger(dir);
@@ -276,10 +309,8 @@ test("a holder with an open pull request is never nudged or released (agent-org#
   });
 }));
 
-// --- a recorder never throws into the tick, and a refused append is reported
-
 test("a refused append is REPORTED and does not throw out of the tick: the release is still ordered", () => withDir((dir) => {
-  mkdirSync(join(dir, FAILURE_LEDGER_FILE)); // a directory where the file should be: the append (and the read of what is logged) is refused
+  mkdirSync(join(dir, FAILURE_LEDGER_FILE));
   const reported: string[] = [];
   const scene = fixture({ stateDir: dir, log: [], record: (tick) => recordStalledNudges({ ...tick, report: (line) => reported.push(line) }) });
   const memory = new StallMemory();

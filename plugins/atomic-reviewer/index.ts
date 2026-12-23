@@ -1,13 +1,8 @@
 // @ts-check
-// module: the atomic reviewer plugin -- the gate's codex reviewer, behind the reviewer contract (A11-161)
-//
-// A BUNDLED AGENT-ORG PLUGIN (`plugins/README.md`), NAMED `atomic` THOUGH ITS FOLDER IS `atomic-reviewer`: live host files name it `atomic` (`tickets.reviewer: "atomic"`, `provider: "atomic"`),
-// so its manifest's `agentOrg.name` keeps the name and no host file is migrated. `package.json`'s `agentOrg` field is the manifest's data half, which the registry reads without importing
-// this file; it declares one setting, `fallbackModel` (`required` is the reviewer CONCERN's, core's), and no agent tooling, since the reviewer runs Codex through the gate and not through an MCP server. This is the code
-// half, imported only when a host enables the plugin: `create` builds the reviewer, `doctorChecks` are the rows doctor shows, and `onboardSteps` is what onboard runs for it. It has no `release`:
-// disabling the reviewer stops NEW starts only, and a reviewer still running finishes and posts through the gate's door.
-//
-// IT IMPORTS CORE'S TYPES ONLY (ADR 0001). THE GATE STAYS CORE'S, shared with the org's own reviewer, and reaches the plugin through `deps.reviewing`, with the board's collaborators.
+/**
+ * IT IMPORTS CORE'S TYPES ONLY (ADR 0001). THE GATE STAYS CORE'S, shared with the org's own reviewer, and reaches the plugin through `deps.reviewing`, with the board's collaborators.
+ * The plugin is named `atomic` though its folder is `atomic-reviewer`: live host files name it `atomic`, so its manifest's `agentOrg.name` keeps the name and no host file is migrated.
+ */
 import type { Reviewer } from "../../src/plugins/contracts/reviewer.ts";
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { atomicChecks } from "./checks.ts";
@@ -15,13 +10,19 @@ import { codexTrustSeam } from "./codex-trust.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import { atomicReviewerPort, portWhereGateLoads } from "./port.ts";
 
-/** The host file's `fallbackModel`, when it names one. */
+/**
+ * The host file's `fallbackModel`, when it names one.
+ * @param settings the reviewer block of the host file
+ * @param settings.fallbackModel the model to fall back to, when the host names one
+ */
 export const fallbackOf = ({ fallbackModel }: PluginSettings): { fallbackModel?: string } => (typeof fallbackModel === "string" && fallbackModel.trim() !== "" ? { fallbackModel: fallbackModel.trim() } : {});
 
 /**
  * The atomic reviewer. `load` reads the gate's modules and keeps a refusal rather than throwing it, and `refusal` says it: a host with no `primary` cannot load the gate, so the reviewer starts
- * none there. Building it asks the gate nothing, since the plugin is built at activation, before `load`; each call of the port asks it when it is used.
- * `settings` is the reviewer block of the host file, and `deps` what core gives the plugin.
+ * none there. Building it asks the gate nothing, since the plugin is built at activation, before `load`; each call of the port asks it when it is used. It has no `release`: disabling the reviewer
+ * stops NEW starts only, and a reviewer still running finishes and posts through the gate's door.
+ * @param settings the reviewer block of the host file
+ * @param deps what core gives the plugin
  */
 export function create(settings: PluginSettings, deps: PluginDeps): Reviewer {
   const { reviewing } = deps;
@@ -29,7 +30,12 @@ export function create(settings: PluginSettings, deps: PluginDeps): Reviewer {
   return { ...port, load: reviewing.loadGate, refusal: reviewing.gateRefusal };
 }
 
-/** The rows doctor shows for the plugin: the gate's modules load, Codex is on the path and logged in, and Codex trusts the host file's repositories. */
+/**
+ * The rows doctor shows for the plugin: the gate's modules load, Codex is on the path and logged in, and Codex trusts the host file's repositories.
+ * @param settings the reviewer block of the host file
+ * @param deps what core gives the plugin
+ */
 export const doctorChecks = (settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> => atomicChecks(settings, deps);
 
+/** The onboard steps for the reviewer: what onboard runs for it. */
 export const onboardSteps = ONBOARD_STEPS;

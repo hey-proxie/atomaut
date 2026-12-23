@@ -1,10 +1,5 @@
 #!/usr/bin/env node
-// A11-440: the pre-PR review inside a worker eval. The eval's `eval-review-local` stand-in (`src/run-eval/sandbox.ts`) runs this where a board's worker runs `atomaut ticket:review-local`.
-//
-// `node scripts/eval-review-local.ts --ticket-dir <dir> --record <dir> [--base <branch>]`, in the worker's worktree. It is `ticket:review-local`'s own logic (`runLocalReview`): the same prompt,
-// the same reviewer (`codex exec`, read-only, no network, the `row-review` skill), the same record beside the brief and the same exit codes, 0 convinced, 1 not convinced, 2 no verdict. Two
-// things differ: the ticket's folder is the eval's, named by `--ticket-dir` rather than read from the board's host file, which the eval's worker has none of; and each review's Codex tokens are
-// appended to the eval's record (`--record`), so the eval can cost the review (`src/run-eval/local-review.ts`). Nothing is posted and nothing leaves the machine but the reviewer's own call.
+/** It keeps `ticket:review-local`'s exit codes: 0 convinced, 1 not convinced, 2 no verdict. Nothing is posted and nothing leaves the machine but the reviewer's own call. */
 import { execFile } from "node:child_process";
 import { parseArgs, promisify } from "node:util";
 import { sandboxGitEnv } from "../src/lib/git-env.ts";
@@ -19,7 +14,7 @@ const runAsync = promisify(execFile);
 /** The options only the stand-in gives: a worker that names one again would send the review's record or tokens elsewhere, and the eval would read its review as free. */
 const STAND_IN_ONLY = ["ticket-dir", "record"];
 
-/** The ticket's folder and the record the stand-in names, and the `--base` the worker may give. */
+/** The ticket's folder is named by the stand-in, since the eval's worker has no board host file to read it from, and each review's Codex tokens are appended to the record so the eval can cost the review. Only `--base` is left for the worker to give. */
 function argsOf(): { ticketDir: string; record: string; base: string | null } {
   const { values, tokens } = parsedCommandLine();
   const repeated = STAND_IN_ONLY.find((name) => tokens.filter((token) => token.kind === "option" && token.name === name).length > 1);
@@ -37,7 +32,10 @@ function parsedCommandLine() {
   }
 }
 
-/** Say why the call is refused, and exit 2, the code `ticket:review-local` gives when nothing was reviewed. */
+/**
+ * Say why the call is refused, and exit 2, the code `ticket:review-local` gives when nothing was reviewed.
+ * @param why the message to print after `eval-review-local:`
+ */
 function refuse(why: string): never {
   process.stderr.write(`eval-review-local: ${why}\n`);
   process.exit(2);

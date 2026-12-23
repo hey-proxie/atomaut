@@ -37,6 +37,11 @@ export type HostLoad = {load: number, cores: number};
 /**
  * Who takes this order: a session that is already free, or a process started for a role that has none.
  *
+ * While the Claude allowance is spent no Claude seat is started, claimed for or prompted. A reviewer is a Codex seat, so it is asked before this check.
+ * A ready row is offered only to its own spare or to a fresh worker, never to another row's idle instance.
+ * A fallback owner is typed the fallback prompt, which says the fix is theirs.
+ * Only a declared finishing order over the bound is re-laned; nothing else is a candidate for it.
+ *
  * THE SPAWN IS THE REFUSAL PATH AND NOTHING ELSE. `route` is asked first and unchanged, so every order
  * that a standing session can take still goes to one -- this only runs where `deliver` used to write
  * `UNDELIVERED` and move on. That is what "beside the standing path, never in place of it" means in code.
@@ -62,30 +67,26 @@ export type HostLoad = {load: number, cores: number};
  * @param order.fallback the label the order is routed to as a fallback
  * @param order.fallbackPrompt the `prompt` typed INSTEAD when `fallback` is who receives it
  * @param order.startFresh whether the order asks for a fresh engineer above the pilot's pace limits (#4524)
+ * @param live the seats running now, each with its label and status
+ * @param roster the roles that may be spawned
+ * @param deps the tick's seams, as {@link TargetDeps} describes them
  */
 export function targetFor(order: SpawnOrder, live: { label: string; status: string; }[], roster: string[], deps: TargetDeps): {
     label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow;
     workspace?: string; reviewer?: true; order?: { prompt: string; };
 } | { refusal: string; } {
-  // A REVIEWER ORDER IS ASKED FIRST AND SEPARATELY (#2401): the engineer pilot's checks below are unchanged.
   if (isReviewerOrder(order)) return reviewerTarget(order, live, deps);
-  // agent-org#1307: WHILE THE ACCOUNT'S CLAUDE ALLOWANCE IS SPENT, NO CLAUDE SEAT IS STARTED, CLAIMED FOR OR PROMPTED. A reviewer is a Codex seat and went above.
   if (deps.accountPause) return { refusal: pauseRefusal(deps.accountPause) };
-  // agent-org#459: A READY ROW IS OFFERED TO ITS OWN SPARE OR TO A FRESH WORKER, never to another row's idle instance (`ownRowOnly`).
   const routed = routeWithFallback(order, live, withSpareInstances(roster, live), ownRowOnly(order, deps.ineligibleReason));
   if (!("refusal" in routed)) {
-    // THE FALLBACK IS TYPED ITS OWN WORDS (#3078): the order's `prompt` is written to the owner, and says the fix is theirs.
-    if (routed.label === order.fallback && typeof order.fallbackPrompt === "string") {
+      if (routed.label === order.fallback && typeof order.fallbackPrompt === "string") {
       return { label: routed.label, order: { prompt: order.fallbackPrompt } };
     }
-    // AN INSTANCE TAKES ITS OWN PULL REQUEST'S ORDERS ONLY, whatever cause or fallback brought the order here.
-    const wrong = reviewerMismatch(order, routed.label);
+      const wrong = reviewerMismatch(order, routed.label);
     if (wrong !== null) return { refusal: wrong };
-    // AN ORDER OF ANY OTHER CAUSE, ABOUT THE LIVE REVIEWER'S OWN PULL REQUEST, RE-POINTS ITS TREE TOO (#2771).
-    return reviewerInstance(routed.label) === null ? { label: routed.label }
+      return reviewerInstance(routed.label) === null ? { label: routed.label }
       : { label: routed.label, order: repointedForReviewer({ session: routed.label, prompt: order.prompt }, deps.checkout) };
   }
-  // #3465: A DECLARED FINISHING ORDER OVER THE BOUND TRIES A FREE ENGINEER BEFORE IT IS LEFT TO WAIT; nothing else here is a candidate (`relaneTarget`).
   const relaned = relaneTarget(order, { deferredSince: undefined, now: Date.now(), ...deps.relane, live, roster, ineligibleReason: deps.ineligibleReason, goneSeats: deps.goneSeats });
   if (relaned !== null) return "label" in relaned ? relaned : { refusal: `${routed.refusal}; not re-laned: ${relaned.refusal}` };
   const gates = spawnGatesRefuse(order, routed.refusal, deps);
@@ -165,13 +166,12 @@ function spawnFor({ order, refusal, live, roster, deps }: SpawnForArgs): PlacedT
 /**
  * Why a NEW engineer must not start while the host is over its core count, or `null` (#3560, chairman via `ceo`, 2026-10-04).
  *
- * MEASURED BY `ceo` AT 21:35Z: load 98 on 16 cores with swap in use, and the gate's own tick took 6 min 44 s while it kept starting one
- * more full-suite engineer per tick (`MAX_SPAWNS_PER_TICK` caps the count, and nothing read the load). THE PAUSE IS DERIVED, NOT SET: no
- * state file, no label, so nothing can be left on. The next tick reads the load again, and the order -- refused like any spawn, never
- * written to the ledger -- is offered then. EXACTLY EQUAL DOES NOT REFUSE: "over" is the chairman's word.
+ * THE PAUSE IS DERIVED, NOT SET: no state file and no label, so nothing can be left on. The next tick reads the load again.
+ * EXACTLY EQUAL DOES NOT REFUSE.
  *
- * THE THRESHOLD IS THE CORE COUNT THE CHAIRMAN NAMED, NOT A MEASURED OPTIMUM. It lowers nothing a running suite makes (#3536).
+ * THE THRESHOLD IS THE CORE COUNT THE CHAIRMAN NAMED, NOT A MEASURED OPTIMUM. It lowers nothing a running suite makes.
  * A reading that is absent (no seam, a test) is no refusal, as `memory` and `claimable` are.
+ * @param reading the host's load and its cores, or undefined when none was read
  */
 export function hostLoadRefusal(reading: HostLoad | undefined): string | null {
   if (reading === undefined || !(reading.load > reading.cores)) return null;
@@ -180,7 +180,10 @@ export function hostLoadRefusal(reading: HostLoad | undefined): string | null {
 
 /**
  * What a placed target costs the ENGINEER pilot's per-tick allowance: one for a process started for an engineer, none
- * for anything else -- a reviewer start never spends it (#2401), so `MAX_SPAWNS_PER_TICK` reads as it always did.
+ * for anything else -- a reviewer start never spends it, so `MAX_SPAWNS_PER_TICK` reads as it always did.
+ * @param target the placed target
+ * @param target.profile the profile the process runs under, when one was placed
+ * @param target.reviewer whether the target is a reviewer's
  */
 export function engineerStarts(target: { profile?: object; reviewer?: true; }): number {
   return target.profile !== undefined && target.reviewer !== true ? 1 : 0;
@@ -188,24 +191,33 @@ export function engineerStarts(target: { profile?: object; reviewer?: true; }): 
 
 /**
  * Why this target cannot answer now, or `null`. A process this tick STARTED has a fresh allowance question no
- * transcript can answer yet, so it is not asked (#2256).
+ * transcript can answer yet, so it is not asked.
+ * @param target the placed target
+ * @param target.label the label of the seat it takes
+ * @param target.profile the profile the process runs under, when one was placed
+ * @param unavailable the reader of why a target cannot answer, by its label
  */
 export function whyUnavailable(target: { label: string; profile?: object; }, unavailable: ((label: string) => string | null) | undefined): string | null {
   return target.profile ? null : (unavailable?.(target.label) ?? null);
 }
 
 /**
- * A capped cause (#2685): work-gate marked it `outageNow` when this run shares its reason with every other
+ * A capped cause: work-gate marked it `outageNow` when this run shares its reason with every other
  * one marked the same way -- GitHub itself refusing reads, not this row's own trouble -- so it is named
  * separately from `stuck`, which `finishTick` hands to `escalateStuck` one row at a time. Handing an
  * outage-marked cause to `escalateStuck` too would label as many rows `answer:ceo` as there are causes.
+ * @param given the causes that are stuck and the ones named as an outage
+ * @param given.stuck the causes still true after the most deliveries, named one row at a time
+ * @param given.outaged the causes marked as an outage, named separately
+ * @param order the cause's order
+ * @param order.causeKey the cause's dedupe key
+ * @param order.outageNow whether the cause is marked as an outage now
+ * @param already how many times the cause was delivered
  */
 export function recordCapped({ stuck, outaged }: { stuck: string[]; outaged: string[]; }, order: { causeKey: string; outageNow?: boolean; }, already: number) {
   if (order.outageNow) outaged.push(order.causeKey);
   else stuck.push(`${order.causeKey}: delivered ${already} times and the cause is still true`);
 }
-
-// --- #4070: THE CALM-FINISH A/B'S RECORD, AND THE CAP ON A CLAIM'S REPEAT ORDERS (#4055 move 2) ---
 
 /** The session an order goes to instead of the worker once its claim has been sent {@link MAX_CONTINUATIONS} gate orders. */
 export const CONTINUATION_ESCALATE_TO = "orchestrator";
@@ -216,6 +228,18 @@ export type ClaimOrders = {counts: Map<string, number>, append: (entry: Record<s
 /**
  * The order `orchestrator` receives in place of the worker's nth: the same cause and key, a new addressee, and the sentence that says why it is not the
  * worker's. The dead-owner fallback and `resume` are the worker's own routing and are dropped with it.
+ * @param order the order the worker would receive
+ * @param order.session the seat the order is addressed to
+ * @param order.prompt the prompt typed to the worker
+ * @param order.cause the cause that raised the order
+ * @param order.causeKey the cause's dedupe key
+ * @param order.fallback the label the order is routed to as a fallback
+ * @param order.fallbackPrompt the prompt typed instead when the fallback receives it
+ * @param order.fallbackOnlyIfAbsent whether the fallback applies only when the seat is absent
+ * @param order.resume whether the order resumes the worker's session
+ * @param given the claim the order is on, and the number of this gate order
+ * @param given.claim the claim's name
+ * @param given.number the nth gate order sent to the claim
  */
 export function escalatedContinuation(order: { session: string; prompt: string; cause?: string; causeKey: string; fallback?: string; fallbackPrompt?: string; fallbackOnlyIfAbsent?: boolean; resume?: boolean; }, { claim, number }: { claim: string; number: number; }) {
   return { ...withoutKeys(order, "fallback", "fallbackPrompt", "fallbackOnlyIfAbsent", "resume"), session: CONTINUATION_ESCALATE_TO,
@@ -229,6 +253,13 @@ export function escalatedContinuation(order: { session: string; prompt: string; 
  * The number of this order on its claim, or `null` when it is not a repeat order to a live worker's claim or no record is kept: `number` is the nth gate
  * order to the claim (the record's count plus this one) and `escalated` is whether it is at or past {@link MAX_CONTINUATIONS}. Counted from what was
  * DELIVERED, so an order a refusal sends back is the same number on the next tick.
+ * @param order the gate order, with the session it is addressed to and its cause
+ * @param order.session the session the order is addressed to
+ * @param order.cause the cause that raised the order
+ * @param order.subject the row or subject the order concerns
+ * @param live the seats running now
+ * @param roster the roles that may be spawned
+ * @param claimOrders the gate orders sent per claim, or undefined when none is kept
  */
 export function continuationOf(order: { session: string; cause?: string; subject?: string; }, live: { label: string; }[], roster: string[], claimOrders: ClaimOrders | undefined): { claim: string; number: number; escalated: boolean; } | null {
   const claim = claimOrders === undefined ? null : claimOfOrder(order, live, roster);
@@ -242,6 +273,12 @@ export function continuationOf(order: { session: string; cause?: string; subject
  * routed: a spare instance holds exactly one row and is named for it (`worker-<row>`), so its claim IS the row; a standing engineer seat holds
  * successive claims, so its claim is the seat and the order's subject. Counting by the SESSION would charge one claim's orders to the next row the same
  * seat takes, and counting by the cause would give each cause its own allowance; neither is the claim.
+ * @param order the gate order, with the session it is addressed to and its cause
+ * @param order.session the session the order is addressed to
+ * @param order.cause the cause that raised the order
+ * @param order.subject the row or subject the order concerns
+ * @param live the seats running now
+ * @param roster the roles that may be spawned
  */
 function claimOfOrder(order: { session: string; cause?: string; subject?: string; }, live: { label: string; }[], roster: string[]): string | null {
   if (!CONTINUATION_CAUSES.includes(String(order.cause)) || !live.some((a) => a.label === order.session)) return null;
@@ -256,6 +293,11 @@ function claimOfOrder(order: { session: string; cause?: string; subject?: string
  * {@link settleEndedOrders} re-addresses it to whoever holds what it names or drops it with its prompt kept. A DERIVED CAUSE IS DROPPED, because the gate
  * derives it again from the row on the next tick and an order written to the ledger now would suppress that for the whole wake window.
  *
+ * @param order the order, with its cause key, the seat it is addressed to and its ids when it is authored
+ * @param order.causeKey the cause's dedupe key
+ * @param order.session the seat the order is addressed to
+ * @param order.ids the ids of a queued handoff, present only when it is authored
+ * @param gone the seats that ended this tick, each with why
  * @returns the line for the tick log
  */
 export function endedSeatLine(order: { causeKey: string; session: string; ids?: string[]; }, gone: ReadonlyMap<string, string>): string | null {
@@ -274,6 +316,11 @@ export type SpareCycle = { role: string, row: number | null, at: number, clean: 
  * Note that a process was STARTED for `role`. A registry entry already there means the previous instance left
  * without the teardown -- closed by hand, crashed -- and THAT is a failed cycle, written now because this is the
  * one moment the role is known to have been absent rather than merely missing from a partial list.
+ * @param paths the registry file and the cycles file
+ * @param paths.registry the file the registry is kept in
+ * @param paths.cycles the file the failed cycles are appended to
+ * @param role the role a process is started for
+ * @param now the clock, in epoch ms
  */
 export function registerSpawn(paths: { registry: string; cycles: string; }, role: string, now: number = Date.now()) {
   const registry = settleAbsentInstance(paths, role, now);
@@ -290,6 +337,11 @@ export function registerSpawn(paths: { registry: string; cycles: string; }, role
  * refuses a spare a second row on the strength of this very registry, so a leftover entry would refuse the first
  * claim of the next instance to take that address -- and the lowest free address is chosen every tick, so nothing
  * would ever spawn again. Idempotent: the second call finds nothing.
+ * @param paths the registry file and the cycles file
+ * @param paths.registry the file the registry is kept in
+ * @param paths.cycles the file the failed cycles are appended to
+ * @param role the role whose entry is checked
+ * @param now the clock, in epoch ms
  */
 export function settleAbsentInstance(paths: { registry: string; cycles: string; }, role: string, now: number = Date.now()): Record<string, SpareInstance> {
   const registry = readSpareRegistry(paths.registry);
@@ -312,6 +364,9 @@ export function readSpareRegistry(path: string, read: typeof readFileSync = read
 /**
  * The failed cycle for an instance that left without the teardown, shared by {@link settleAbsentInstance} (a spawn
  * finds the leftover) and {@link settleGoneInstances} (the tick finds it, #2860).
+ * @param role the role the instance was started for
+ * @param instance the registry entry of the instance that left
+ * @param now the clock, in epoch ms
  */
 export function absentInstanceCycle(role: string, instance: SpareInstance, now: number): SpareCycle {
   const { rows } = instance;
@@ -327,6 +382,11 @@ export function appendSpareCycle(path: string, cycle: SpareCycle) {
  * #1311: THE GATE POSTS EACH OUTSIDE REVIEWER'S VERDICT, outside the sandbox, from the pane the reviewer wrote it in. It reads the registry for
  * the outside entries, and only those: an inside reviewer posts its own verdict through the door as it always did. The door runs with the
  * reviewer's identity (`reviewerEnvironment`), which the sandboxed reviewer never had.
+ * Each pane is read once a tick, and recording a verdict starts the signal's clock when it is first seen.
+ * @param registry the reviewers' registry, by session
+ * @param run runs a command and returns what it printed
+ * @param doorRun the door's runner, a seam for a test
+ * @param dir the reviewers' state directory
  */
 export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, run: (args: string[]) => string, doorRun?: DoorRun, dir: string = REVIEWER_STATE_DIR): string[] {
   const outside = Object.entries(registry).flatMap(([session, entry]) => {
@@ -335,8 +395,6 @@ export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, r
     return pr === null ? [] : [{ session, pr }];
   });
   if (outside.length === 0) return [];
-  // agent-org#1649: each pane is read ONCE a tick. With `reviews.verdictDelivery` OFF nothing is recorded and no bulleted block is read: the verdict signal reads
-  // nothing, and the panes are read as they always were. ON, the bulleted blocks are recorded (the signal's clock starts when a verdict is first seen) and posted.
   const panes = new Map<string, string | null>();
   const read = (session: string): string | null => {
     if (!panes.has(session)) panes.set(session, outsidePaneReader(run)(session));
@@ -355,6 +413,7 @@ export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, r
 /**
  * THE OUTSIDE REVIEWER'S PANE, read FAR deeper than {@link paneReader}'s forty lines: its verdict block is written at the end of a long review,
  * and the block is what the gate posts (#1311). The gate reads it once a tick, so the cost is one herdr call per outside reviewer.
+ * @param run runs a command and returns what it printed
  */
 export function outsidePaneReader(run: (args: string[]) => string): (label: string) => string | null {
   return (label) => {

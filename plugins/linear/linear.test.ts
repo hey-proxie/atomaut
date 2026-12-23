@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `fetch` and `security` are injected; nothing reaches Linear or the Keychain
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,10 +21,16 @@ const node = (identifier: string, extra: Record<string, unknown> = {}) => ({
   identifier, title: `Title ${identifier}`, description: null, url: `https://linear.app/x/issue/${identifier}`, branchName: identifier.toLowerCase(),
   priority: 2, state: { name: "Backlog", position: 0 }, team: { key: identifier.split("-")[0] }, project: { name: "Visual Explorer - GA" }, parent: null, ...extra,
 });
-/** Linear's answer to the read of a ticket's attachments. */
+/**
+ * Linear's answer to the read of a ticket's attachments.
+ * @param nodes the attachments the ticket holds, each a url and a title
+ */
 const attached = (...nodes: { url: string; title: string }[]) => ({ data: { issues: { nodes: [{ attachments: { nodes } }] } } });
 
-/** The GraphQL request a recorded call sent, read back as its query and variables. */
+/**
+ * The GraphQL request a recorded call sent, read back as its query and variables.
+ * @param requests the recorded calls, the first of which is read
+ */
 const queried = (requests: { init: RequestInit }[]): { query: string; variables: Record<string, unknown> } => JSON.parse(String(requests[0].init.body));
 
 test("assigned() reads every page of the key's own open tickets, each with its assignee, sending the key and nothing else", async () => {
@@ -271,7 +278,11 @@ test("detachPlan() deletes the uploads titled as asked, leaves every other attac
   assert.equal(requests.length, 4, "a repeat finds nothing under the title, so it deletes nothing");
 });
 
-/** Linear's answer to the read attachPlan starts with: the ticket's id, its state's type, its team's states and its uploads. */
+/**
+ * Linear's answer to the read attachPlan starts with: the ticket's id, its state's type, its team's states and its uploads.
+ * @param type the state type the ticket is in, such as backlog
+ * @param uploads the attachments the ticket already holds, each a url and a title
+ */
 const planning = (type: string, ...uploads: { url: string; title: string }[]) => ({ data: { issues: { nodes: [{
   id: "uuid-1", state: { type, name: type === "backlog" ? "Backlog" : "In Progress" }, team: { states: { nodes: [{ id: "s-backlog", name: "Backlog" }, { id: "s-planned", name: "Planned" }] } }, attachments: { nodes: uploads },
 }] } } });
@@ -365,7 +376,11 @@ test("attachPlan() says nothing when it did all it was asked", async () => {
   assert.equal(await linearSource({ key: "k", fetch }).attachPlan!("NBF-1", [plan], "Planned"), null);
 });
 
-/** Linear's answer to moveToWorkingState's read: the ticket's id, its state, and its team's states. */
+/**
+ * Linear's answer to moveToWorkingState's read: the ticket's id, its state, and its team's states.
+ * @param type the state type the ticket is in
+ * @param name the state's name, as Linear shows it
+ */
 const working = (type: string, name: string) => ({ data: { issues: { nodes: [{
   id: "uuid-1", state: { type, name }, team: { states: { nodes: [{ id: "s-planned", name: "Planned" }, { id: "s-progress", name: "In Progress" }] } },
 }] } } });
@@ -450,7 +465,10 @@ test("an attachment Linear answers with success false is a refusal, not an attac
   await assert.rejects(linearSource({ key: "k", fetch }).attachPlan!("NBF-1", [plan], "Planned"), /Linear did not attach NBF-1-0001-plan-fit-to-view\.md/);
 });
 
-/** Linear's answer to the read of the blocked ticket: its id, and the tickets already recorded as blocking it. */
+/**
+ * Linear's answer to the read of the blocked ticket: its id, and the tickets already recorded as blocking it.
+ * @param blockers the identifiers of the tickets already recorded as blocking it
+ */
 const blocked = (...blockers: string[]) => ({ data: { issues: { nodes: [{ id: "uuid-blocked", inverseRelations: { nodes: [
   ...blockers.map((identifier) => ({ type: "blocks", issue: { identifier } })),
   { type: "related", issue: { identifier: "NBF-3" } },
@@ -552,7 +570,12 @@ test("A11-69: viewer() names the key's person by name, or by email when Linear h
   assert.equal(await linearSource({ key: "k", fetch: linear([{ data: { viewer: { name: "", email: "dan@example.com" } } }]).fetch }).viewer!(), "dan@example.com");
 });
 
-/** A ticket in state `type` and `name`, with its team's states: a started one, and the completed states given, each with its position. */
+/**
+ * A ticket in state `type` and `name`, with its team's states: a started one, and the completed states given, each with its position.
+ * @param type the state type the ticket is in
+ * @param name the state's name
+ * @param completed the team's completed states, each with its position
+ */
 const finishable = (type: string, name: string, completed: { id: string; name: string; position: number }[] = [{ id: "s-done", name: "Done", position: 3 }]) => ({
   data: { issues: { nodes: [{ id: "uuid-1", state: { type, name }, team: { states: { nodes: [
     { id: "s-progress", name: "In Progress", type: "started", position: 1 }, ...completed.map((state) => ({ ...state, type: "completed" })),
@@ -613,7 +636,6 @@ test("A11-173: comment() posts the body through commentCreate on the ticket's id
 });
 
 test("A11-360: a ticket is found by its key whether or not Linear has archived it, by comment() and by a batch read", async () => {
-  // Linear leaves an archived ticket out of `issues` unless the query asks for it, and a ticket that is closed is archived after a while (A11-209 was, on 2026-10-25).
   const posted = linear([{ data: { issues: { nodes: [{ id: "uuid-209" }] } } }, { data: { commentCreate: { success: true } } }]);
   await linearSource({ key: "k", fetch: posted.fetch }).comment!("A11-209", "c");
   assert.match(JSON.parse(String(posted.requests[0].init.body)).query, /issues\(first: 1, includeArchived: true, filter: /, "the lookup by team and number asks for archived tickets");
@@ -667,7 +689,11 @@ test("A11-178: the closing words are Linear's twenty magic words, close, fix, re
   ]);
 });
 
-/** A ticket Linear holds in Done (`s-done`), whose team has In Progress and Todo, with the history `moves` give. */
+/**
+ * A ticket Linear holds in Done (`s-done`), whose team has In Progress and Todo, with the history `moves` give.
+ * @param moves the history entries Linear gives the ticket
+ * @param state the state the ticket is in, Done by default
+ */
 const completedWith = (moves: unknown[], state = { id: "s-done", type: "completed", name: "Done" }) => ({ data: { issues: { nodes: [{
   id: "uuid-1", state, team: { states: { nodes: [{ id: "s-todo", name: "Todo", type: "unstarted" }, { id: "s-progress", name: "In Progress", type: "started" }, { id: "s-done", name: "Done", type: "completed" }] } },
   history: { nodes: moves },
@@ -794,7 +820,6 @@ test("A11-116: a ticket carries its project's summary, where its repository is w
 });
 
 test("a Linear project has no field called summary: its short text is `description`, asked for under the name `summary`, in every query that reads it", async () => {
-  // Linear's GraphQL Project type has `description`, `content` and no `summary` (the Linear MCP's name for it); a query that names `summary` is answered 400 and fails every ticket read.
   const bare = /project \{[^}]*\bsummary\b(?!:)/;
   const listing = linear([{ data: { viewer: { assignedIssues: { nodes: [node("NBF-1")], pageInfo: { hasNextPage: false, endCursor: null } } } } }]);
   await linearSource({ key: "k", fetch: listing.fetch }).assigned();
@@ -809,7 +834,12 @@ test("a Linear project has no field called summary: its short text is `descripti
   for (const { requests } of [listing, one, summaries, team, people]) assertNoBareSummary(requests, bare);
 });
 
-/** Checks that the first query of `requests` names no field `bare` matches, and reads a project's text under its alias. */
+/**
+ * Checks that the first query of `requests` names no field `bare` matches, and reads a project's text under its alias.
+ * Linear's Project type has `description` and `content` and no `summary`: a query that names it is answered 400 and fails every ticket read.
+ * @param requests the recorded calls, the first of which is the query checked
+ * @param bare the pattern a project's `summary` field written bare matches
+ */
 function assertNoBareSummary(requests: ReturnType<typeof linear>["requests"], bare: RegExp): void {
   const text = JSON.parse(String(requests[0].init.body)).query as string;
   assert.equal(bare.test(text), false, `a bare \`summary\` field in: ${text.slice(0, 80)}`);
@@ -855,7 +885,12 @@ test("A11-168: claims() answers the claimant of each key's latest claim in one a
   assert.equal(requests.length, 1);
 });
 
-/** A fetch that fails the first `failures` calls to Linear with what Node throws for a dropped connection, then answers `page`, recording the headers of every call. */
+/**
+ * A fetch that fails the first `failures` calls to Linear with what Node throws for a dropped connection, then answers `page`, recording the headers of every call.
+ * @param failures how many calls fail before one is answered
+ * @param failure what a failed call throws
+ * @param page the body of each answer that is not a failure
+ */
 function dropping(failures: number, failure: unknown, page: unknown) {
   const calls: Headers[] = [];
   const fetch = (async (_url: string, init: RequestInit = {}) => {
@@ -897,7 +932,6 @@ test("A11-359: a call whose connection never answers is dropped after its time a
   let calls = 0;
   const fetch = (async (_url: string, init: RequestInit = {}) => {
     calls += 1;
-    // The first connection accepted the request and went silent: it neither answers nor resets, and ignores the abort.
     if (calls === 1) return new Promise<Response>(() => undefined);
     void init;
     return new Response(JSON.stringify(FOUND), { status: 200 });
@@ -1051,7 +1085,12 @@ test("A11-378: a search for a key puts the open ticket of that key first, once, 
   assert.deepEqual((await linearSource({ key: "k", fetch: closed.fetch }).search!("NBF-12")).map((t) => t.key), ["NBF-9"]);
 });
 
-/** One comment as Linear answers it, written by a person of the workspace unless `who` says otherwise. */
+/**
+ * One comment as Linear answers it, written by a person of the workspace unless `who` says otherwise.
+ * @param body the comment's text
+ * @param createdAt when the comment was written, as an ISO time
+ * @param who the author's fields, a person of the workspace by default
+ */
 const linearComment = (body: string, createdAt: string, who: Record<string, unknown> = { user: { name: "Sam Reviewer" } }) => ({ body, createdAt, user: null, externalUser: null, botActor: null, ...who });
 const commentPage = (nodes: unknown[], next: string | null) => ({ nodes, pageInfo: { hasNextPage: next !== null, endCursor: next } });
 
@@ -1138,7 +1177,11 @@ test("HEY-272: a call's operation is its kind and first field, a batch's count, 
   assert.equal(operationOf("https://uploads.linear.app/a/b?signature=x", { method: "PUT", body: "# plan" }), "PUT uploads.linear.app");
 });
 
-/** A Linear that answers GraphQL from `pages` in order, and recording every request. */
+/**
+ * A Linear that answers GraphQL from `pages` in order, and recording every request.
+ * @param pages the answers Linear gives to GraphQL requests, in order
+ * @param uploads the answer each upload address gives, by its url
+ */
 function linear(pages: unknown[], uploads: Record<string, { status: number; body?: string; type?: string }> = {}) {
   const requests: { url: string; init: RequestInit }[] = [];
   const fetch = (async (url: string, init: RequestInit = {}) => {
@@ -1150,7 +1193,11 @@ function linear(pages: unknown[], uploads: Record<string, { status: number; body
   return { fetch, requests };
 }
 
-/** The Linear source the board builds for `request`: the outside client the loader gives a tracker (A11-436), over its own ledger, with its waits and its attempt time as seams. */
+/**
+ * The Linear source the board builds for `request`: the outside client the loader gives a tracker, over its own ledger, with its waits and its attempt time as seams.
+ * @param request the fetch the source calls Linear and storage with
+ * @param seams the waits, ledger and attempt time to use in place of the defaults
+ */
 function boardSource(request: typeof globalThis.fetch, seams: BoardSeams = {}) {
   const { sleep = sleeping().sleep, ledger = createCallLedger(() => 1_000), attemptMs, ...source } = seams;
   const client = createOutsideClient({ ledger, sleep, ...(attemptMs === undefined ? {} : { attemptMs: { ...ATTEMPT_MS, linear: attemptMs } }) });

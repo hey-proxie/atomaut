@@ -1,5 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a fake reviewer and files in a temporary directory, and the stand-in's program refusing before any review; nothing here reaches codex, GitHub or the tracker
-/** A11-440, step 2 of 2: each pre-PR review a worker runs inside an eval is counted with its reviewer's tokens, and an unknown is never read as 0. */
+/**
+ * The stand-in's program is named by its literal path, so the spawn is shown not to be git.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -36,7 +39,7 @@ test("a ticket's reviews are counted and their tokens added up; one unknown make
 test("a review killed before it answered (the worker's command timed out) is counted, with its tokens unknown rather than free", async () => {
   const record = tmpDir("eval-local-review-");
   await countingReview(record, async () => ({ text: "", tokens: 1500 }))(ASK);
-  void countingReview(record, () => new Promise<never>(() => {}))(ASK);  // never answers, as a killed stand-in never does
+  void countingReview(record, () => new Promise<never>(() => {}))(ASK);
   assert.deepEqual(localReviewsOf(record), { count: 2, tokens: null });
 });
 
@@ -53,7 +56,6 @@ test("the stand-in's program starts in the worker's offline environment, whose h
   const record = tmpDir("eval-local-review-");
   const env = offlineEnv({ ...process.env }, { standIns: join(record, "bin"), ghConfig: join(record, "gh"), noHost: join(record, "no-host.json") });
   const [program, ...args] = reviewerProgram(hostFilePath(process.env));
-  // The program is `env` setting the host file, then node: named by its literal path here, so the spawn is shown not to be git (`git-spawn-classification.test.ts`).
   assert.equal(program, "/usr/bin/env");
   const run = (words: readonly string[]) => spawnSync("/usr/bin/env", words, { cwd: record, env, encoding: "utf8" });
   const ran = run(args);

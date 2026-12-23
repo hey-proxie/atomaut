@@ -1,15 +1,4 @@
 // @ts-check
-// module: the epic's bar for the pre-PR review (A11-440, step 2 of 2) -- a run of a set with `tickets.localReview` off and one with it on, at one sha, read against the bar
-//
-// THE BAR (A11-429's plan, grill Q3; A11-440's acceptance criteria): the key turns on by default only when the first-pass reviewer verdict is better with it on, AND the reviewer tokens the
-// pre-PR reviews spent are no more than the tokens of the feedback rounds they save. Either one missed keeps the key off, and the text says which and by how much.
-// - THE FIRST-PASS VERDICT is the eval's own: the offline reviewer's verdict on the tree the worker left, counted as convinced tickets over the tickets both runs have. An unknown verdict is
-//   not convinced, as the eval's totals count it. Better is strictly more convinced.
-// - THE ROUNDS SAVED are the convinced tickets gained: each first pass that is convinced with the key on and was not with it off is a feedback round the pull request no longer spends, and
-//   one lost is a round more. A net loss saves none.
-// - A ROUND'S TOKENS are the median of the board's own feedback rounds, every round of a run after its first in the outcome log (A11-430). Only the worker's tokens are counted: the board's
-//   review of the new head that a round also costs is left out, so the rounds saved are, if anything, costed low, and the bar is no easier to meet than the ticket's words.
-// - THE REVIEWER TOKENS are the Codex tokens of every pre-PR review the on run's workers ran (`local-review.ts`). One unknown makes the total unknown, and an unknown total misses the bar.
 import { type OutcomeRecord } from "../ticket-mode/outcomes/outcome-record.ts";
 import { type TicketResult } from "../run-eval.ts";
 import { type StoredRun } from "./store.ts";
@@ -24,7 +13,11 @@ export type RoundCost = Readonly<{ tokens: number; rounds: number }>;
 const sumTokens = (byModel: Readonly<Record<string, Readonly<Record<string, number>>>>): number =>
   Object.values(byModel).reduce((total, tokens) => total + Object.values(tokens).reduce((a, b) => a + b, 0), 0);
 
-/** The median tokens of every run's rounds after its first, among those whose tokens were read (`latestOutcomes`' records). THROWS when the log holds no such round. PURE. */
+/**
+ * The median tokens of every run's rounds after its first, among those whose tokens were read (`latestOutcomes`' records). THROWS when the log holds no such round. PURE.
+ * Only the worker's tokens are counted, and the review of the new head that a round also costs is left out, so the rounds saved are, if anything, costed low.
+ * @param records the outcome log's records, one per run
+ */
 export function feedbackRoundTokens(records: readonly OutcomeRecord[]): RoundCost {
   const later = records.flatMap(({ rounds }) => rounds.slice(1)).filter(({ tokens }) => tokens !== undefined).map(({ tokens }) => sumTokens(tokens ?? {})).sort((a, b) => a - b);
   if (later.length === 0) throw new Error("the outcome log holds no round after a run's first with its tokens read, so a feedback round has no cost to set the reviewer's against");
@@ -38,6 +31,10 @@ export type Bar = Readonly<{
   roundsSaved: number; savedTokens: number; reviews: number; reviewed: number; reviewerTokens: number | null; affordable: boolean; met: boolean;
 }>;
 
+/**
+ * An unknown verdict is not convinced, as the eval's totals count it.
+ * @param result one ticket's result in one run
+ */
 const convinced = (result: TicketResult): boolean => result.scores.verdict === "convinced";
 
 /** A ticket both runs have: its result with the key off and with it on. */
@@ -46,7 +43,12 @@ type Pair = Readonly<{ off: TicketResult; on: TicketResult }>;
 const withCommas = (value: number): string => value.toLocaleString("en-US");
 const signed = (value: number): string => `${value >= 0 ? "+" : ""}${withCommas(value)}`;
 
-/** The bar as the command prints it, and whether it was met. THROWS as `preReviewBar` does. PURE. */
+/**
+ * The bar as the command prints it, and whether it was met. THROWS as `preReviewBar` does. PURE.
+ * @param off the run with the key off
+ * @param on the run with the key on
+ * @param round what a feedback round costs
+ */
 export function barText(off: StoredRun, on: StoredRun, round: RoundCost): { text: string; met: boolean } {
   const bar = preReviewBar(off, on, round);
   const lines = [
@@ -61,7 +63,10 @@ export function barText(off: StoredRun, on: StoredRun, round: RoundCost): { text
   return { text: `${lines.join("\n")}\n`, met: bar.met };
 }
 
-/** One row per ticket both runs have: its verdict off and on, the pre-PR reviews and their tokens, and the worker's tokens off and on. PURE. */
+/**
+ * One row per ticket both runs have: its verdict off and on, the pre-PR reviews and their tokens, and the worker's tokens off and on. PURE.
+ * @param pairs the tickets both runs have
+ */
 function ticketRows(pairs: readonly Pair[]): string[] {
   const known = (tokens: number | null | undefined): string => (tokens === null || tokens === undefined ? "?" : withCommas(tokens));
   const rows = pairs.map(({ off, on }) => [on.entry.ticket, `${off.scores.verdict ?? "?"} → ${on.scores.verdict ?? "?"}`, String(on.scores.localReviews?.count ?? "?"),
@@ -69,26 +74,52 @@ function ticketRows(pairs: readonly Pair[]): string[] {
   return layOut([["ticket", "verdict off → on", "reviews", "reviewer tokens", "worker tokens off → on"], ...rows]);
 }
 
-/** The tokens line: within the rounds saved, or by how much it is over, or unknown. PURE. */
+/**
+ * The tokens line: within the rounds saved, or by how much it is over, or unknown. PURE.
+ * @param bar the bar's numbers
+ * @param bar.reviewerTokens the pre-PR reviews' tokens, or null when unknown
+ * @param bar.savedTokens the tokens of the rounds saved
+ * @param bar.reviews how many pre-PR reviews ran
+ * @param bar.reviewed how many tickets were reviewed
+ * @param bar.tickets how many tickets both runs have
+ */
 function tokensLine({ reviewerTokens, savedTokens, reviews, reviewed, tickets }: Bar): string {
   const spent = `reviewer tokens of the pre-PR reviews: ${reviewerTokens === null ? "unknown (a review's tokens could not be read)" : withCommas(reviewerTokens)} in ${reviews} reviews on ${reviewed} of ${tickets} tickets`;
   if (reviewerTokens === null) return `${spent}: NOT shown to be within the rounds saved`;
   return reviewerTokens <= savedTokens ? `${spent}: within the ${withCommas(savedTokens)} of the rounds saved` : `${spent}: ${withCommas(reviewerTokens - savedTokens)} MORE than the ${withCommas(savedTokens)} of the rounds saved`;
 }
 
-/** The verdict line: better, or by how much it is not. PURE. */
+/**
+ * The verdict line: better, or by how much it is not. PURE.
+ * @param bar the bar's numbers
+ * @param bar.tickets how many tickets both runs have
+ * @param bar.convincedOff how many tickets were convinced with the key off
+ * @param bar.convincedOn how many tickets were convinced with the key on
+ * @param bar.better whether the key on convinced strictly more tickets
+ */
 function verdictLine({ tickets, convincedOff, convincedOn, better }: Bar): string {
   const change = `${convincedOff} → ${convincedOn} convinced of ${tickets} (${signed(convincedOn - convincedOff)})`;
   return better ? `first-pass verdict: ${change}: better` : `first-pass verdict: ${change}: NOT better, ${convincedOff + 1 - convincedOn} more convinced needed`;
 }
 
-/** The tickets both runs have, in the on run's order. PURE. */
+/**
+ * The tickets both runs have, in the on run's order. PURE.
+ * @param off the run with the key off
+ * @param on the run with the key on
+ */
 function pairsOf(off: StoredRun, on: StoredRun): Pair[] {
   const offOf = new Map(off.results.map((result) => [result.entry.ticket, result]));
   return on.results.filter(({ entry }) => offOf.has(entry.ticket)).map((result) => ({ on: result, off: offOf.get(result.entry.ticket) as TicketResult }));
 }
 
-/** The bar, over the tickets both runs have. THROWS naming why when the runs are not the off and on runs of the key at one committed sha. PURE. */
+/**
+ * The bar, over the tickets both runs have. THROWS naming why when the runs are not the off and on runs of the key at one committed sha. PURE.
+ * The bar is met only when the first-pass verdict is better with the key on, which is strictly more convinced tickets, and the reviewer tokens are no more than the tokens of the rounds saved; missing either keeps the key off.
+ * A round is saved for each ticket convinced only with the key on, and a ticket lost is a round more, so a net loss saves none.
+ * @param off the run with the key off
+ * @param on the run with the key on
+ * @param round what a feedback round costs
+ */
 export function preReviewBar(off: StoredRun, on: StoredRun, round: RoundCost): Bar {
   const refused = refusal(off, on);
   if (refused !== null) throw new Error(refused);
@@ -105,7 +136,11 @@ export function preReviewBar(off: StoredRun, on: StoredRun, round: RoundCost): B
     reviewed: counts.filter((count) => count > 0).length, reviewerTokens, affordable, met: better && affordable };
 }
 
-/** Why two runs cannot be set against the bar, or null when they can: the off run and the on run of the key, at one committed sha. PURE. */
+/**
+ * Why two runs cannot be set against the bar, or null when they can: the off run and the on run of the key, at one committed sha. PURE.
+ * @param off the run with the key off
+ * @param on the run with the key on
+ */
 function refusal(off: StoredRun, on: StoredRun): string | null {
   const setting = (run: StoredRun) => (run.key?.name === PRE_REVIEW_KEY ? run.key.on : null);
   if (setting(off) !== false || setting(on) !== true) return `the bar needs a run with ${PRE_REVIEW_KEY}=off, then one with ${PRE_REVIEW_KEY}=on`;
@@ -115,7 +150,11 @@ function refusal(off: StoredRun, on: StoredRun): string | null {
   return null;
 }
 
-/** The pre-PR reviews' tokens added up over `pairs`, or null when any ticket's are unknown or were not kept. PURE. */
+/**
+ * The pre-PR reviews' tokens added up over `pairs`, or null when any ticket's are unknown or were not kept. PURE.
+ * The total is the Codex tokens of every pre-PR review the on run's workers ran (`local-review.ts`), and an unknown total misses the bar.
+ * @param pairs the tickets both runs have
+ */
 function reviewerTokensOf(pairs: readonly Pair[]): number | null {
   const known = pairs.map(({ on }) => on.scores.localReviews?.tokens).filter((tokens): tokens is number => tokens !== null && tokens !== undefined);
   return known.length === pairs.length ? known.reduce((total, tokens) => total + tokens, 0) : null;

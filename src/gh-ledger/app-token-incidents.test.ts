@@ -11,9 +11,6 @@ import { parseLedger } from "./parse-ledger.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-// ---- (a11ign#4777) the app-token mint, run through the wrapper
-// The wrapper is rendered with a `managers` App declared, and the minter is a stub the test writes; `gh-real` prints the `GH_TOKEN` it was
-// handed, so the test sees which token the call went out on, and the incident line is read back from the ledger.
 const APP_WRAPPER = (() => {
   const rendered = join(tmpDirForFile("gh-ledger-4777-render-"), "gh");
   const declared = `case "$1" in managers) app_id=1; app_key=/nonexistent/managers.pem; app_inst=2; app_slug=a11ign-managers ;; *) return 1 ;; esac`;
@@ -21,7 +18,9 @@ const APP_WRAPPER = (() => {
   return rendered;
 })();
 
-/** One `pr list` through the wrapper as `managers`, with a minter whose body is `minter` (sh). Returns the stdout and the incident lines. */
+/** One `pr list` through the wrapper as `managers`, with a minter whose body is `minter` (sh). Returns the stdout and the incident lines.
+ * A manager's list is read from the gate's snapshot unless it names a short --limit and light --json, so the call is that form.
+ */
 function appCall(minter: string) {
   const root = tmpDir("gh-ledger-4777-");
   mkdirSync(join(root, "cfg"));
@@ -31,7 +30,6 @@ function appCall(minter: string) {
   const script = join(root, "mint.sh");
   writeFileSync(script, `#!/bin/sh\ncat > /dev/null\n${minter}\n`, { mode: 0o755 });
   const ledger = join(root, "cfg", "gh-calls.tsv");
-  // a manager's list is read from the gate's snapshot unless it names a short --limit and light --json (#1517): the call is that form
   const spawned = spawnSync("sh", [APP_WRAPPER, "pr", "list", "--json", "number", "--limit", "30"], { encoding: "utf8", cwd: root, env: {
     PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: join(root, "cfg"), HERDR_WORKSPACE_ID: "w9", ATOMAUT_GH_ROLE: "managers",
     A11Y_APP_ROLES: "managers", A11Y_APP_TOKEN_DIR: join(root, "tokens"), A11Y_APP_NODE: "sh", A11Y_APP_TOKEN_SCRIPT: script,

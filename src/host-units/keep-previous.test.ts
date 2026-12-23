@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a temp directory this file builds stands for the host; nothing here reaches a service or the network.
-/**
- * A11-354: A FILE THE HOST INSTALL REPLACES IS KEPT BESIDE ITS REPLACEMENT, AND WHAT CHANGED IS SAID.
- *
- *  1. A differing file is kept as `<file>.bak-<stamp>` with its own text and mode, and the lines that differ are said in the order they sit in the file.
- *  2. Nothing is kept for a file that held nothing or already holds the new text, and a text already kept beside the file is not kept again.
- *  3. A long diff is cut and counted, so a replaced file cannot flood the update's log.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";

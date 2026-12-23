@@ -1,13 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over strings, and a stand-in for `tailscale` that answers from a list; no tailscale runs
-//
-// MOVED WHOLE FROM `src/ticket-mode/tailnet.test.ts` (A11-162) with the module it tests, and added to: a path under a port, and a funnel, are the contract 1.1 additions.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILSCALE_MISSING, tailnetHosts, tailnetOrigins, tailnetTerminal, type TailscaleResult } from "./tailnet.ts";
 
 const status = (over: Record<string, unknown> = {}) => JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7", "fd7a::7"] }, ...over });
 
-/** The agents host's serve config as read on 2026-10-17: Funnel on :443 for `/webhook`, a plain serve on :8443. */
 const AGENTS_HOST = JSON.stringify({
   TCP: { 443: { HTTPS: true }, 8443: { HTTPS: true } },
   Web: {

@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `tailscale` is a stand-in that holds a serve config in memory, and `probe` answers from a list
-//
-// THE ROWS DOCTOR HAD FOR THE TAILNET (A11-162): they moved out of `install/doctor.ts` with their names and words, and are asked of the plugin when a host enables it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_TERMINAL_PORT as CORE_TERMINAL_PORT } from "../../src/install/terminal.ts";
@@ -134,7 +133,10 @@ test("A11-279: doctor fails the row of each configured tailnet port that is not 
   assert.equal(moved["terminal tailnet entry"].detail, "nothing serves port 9501 on the tailnet");
 });
 
-/** The `runs` of a row's repair that has something to run, or what item it names. */
+/**
+ * The `runs` of a row's repair that has something to run, or what item it names.
+ * @param row the check's own line
+ */
 const holdOf = (row: PluginCheck): string | undefined => (row.repair === undefined ? undefined : row.repair.item ?? row.repair.runs);
 
 test("A11-500: a lost entry or a silent port is repaired by core's start of the service, which the update leaves; Funnel and Tailscale's own login are left for a person as access", async () => {

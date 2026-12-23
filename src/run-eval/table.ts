@@ -1,5 +1,4 @@
 // @ts-check
-// module: the worker eval's plain-text tables (A11-431) -- columns padded to their widest cell, two spaces apart, so the run's table and the comparison read alike
 
 /** The columns of both tables, in order: the tests and the verdict before similarity, which is a weak signal (the plan). */
 export const COLUMNS = ["ticket", "tests", "verdict", "similarity", "outside", "tokens", "wall"] as const;

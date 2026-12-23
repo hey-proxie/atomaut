@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- GitHub is a recorded `fetch` that answers from an in-memory repository (`fake-github.ts`), and the board is the fault-injection fixture instance over in-memory fakes; nothing reaches GitHub
-//
-// A TICKET OF GITHUB ISSUES, END TO END ON FAKES (A11-447): the fixture instance's throwaway host file names `github-issues` as its tracker, the host file is read back through the settings reader, and the
-// plugin is built from the block core resolved, with the deps core gives a tracker. A ticket read from the plugin is queued, its scripted worker opens a pull request and ends with `ready-pr`, GitHub merges it
-// and cross-references it on the issue, and the board's own sweeps carry the ticket to closed, as a Linear ticket ends Done. The same run on the contract's in-memory fake (Linear's shape) is the comparison.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { depsFor, settingsOfBlock } from "../../src/plugins/loader.ts";
@@ -17,7 +14,10 @@ import { numberOf } from "./mapping.ts";
 const TOKEN_FILE = "/fixture/github-issues.token";
 const PREFIX = "GH";
 
-/** GitHub Issues as the fixture's tracker: the block a host file names it by, built as the loader builds it, over `github`. */
+/**
+ * GitHub Issues as the fixture's tracker: the block a host file names it by, built as the loader builds it, over `github`.
+ * @param github the in-memory GitHub the tracker talks to
+ */
 function githubIssuesTracker(github: ReturnType<typeof fakeGitHub>): FixtureTracker {
   const deps = fakePluginDeps({ fetch: github.fetch, readFile: readTokenFile });
   return {
@@ -27,7 +27,10 @@ function githubIssuesTracker(github: ReturnType<typeof fakeGitHub>): FixtureTrac
   };
 }
 
-/** The token file's text, and no other file: the plugin reads nothing else from disk. */
+/**
+ * The token file's text, and no other file: the plugin reads nothing else from disk.
+ * @param path the file the plugin asks to read
+ */
 function readTokenFile(path: string): string {
   if (path !== TOKEN_FILE) throw new Error(`ENOENT: ${path}`);
   return "ghp_fixture\n";
@@ -43,7 +46,11 @@ test("a GitHub Issues ticket queued, worked and merged on fakes ends closed, as 
   }
 });
 
-/** Queues GH-1 on `fixture`, works and merges it, and checks that the issue in `github` ends closed as the board reads Done. */
+/**
+ * Queues GH-1 on `fixture`, works and merges it, and checks that the issue in `github` ends closed as the board reads Done.
+ * @param github the in-memory GitHub the issue lives in
+ * @param fixture the fixture instance that runs the ticket
+ */
 async function assertEndsClosed(github: ReturnType<typeof fakeGitHub>, fixture: FixtureInstance): Promise<void> {
   assert.equal(fixture.settings.providers.blocks.tracker.provider, "github-issues", "the host file read back names GitHub Issues as the tracker");
   const ticket = await fixture.source.read("GH-1");
@@ -68,14 +75,22 @@ test("the same run on the contract's in-memory fake, Linear's shape, ends Done t
   }
 });
 
-/** Works and merges FIX-1 on `fixture`, and checks that the board completed it. */
+/**
+ * Works and merges FIX-1 on `fixture`, and checks that the board completed it.
+ * @param fixture the fixture instance that runs the ticket
+ */
 async function assertEndsDone(fixture: FixtureInstance): Promise<void> {
   await workAndMerge(fixture, "FIX-1", () => fixture.entry("FIX-1")?.closedByBoard === true);
   assert.equal(fixture.entry("FIX-1")?.closedByBoard, true);
   assert.equal((await fixture.source.read("FIX-1"))?.statusType, "completed");
 }
 
-/** The scripted worker of `key` starts, opens its pull request, and ends with `ready-pr`; then the board passes until `done` holds or the fixture's settle time is over. */
+/**
+ * The scripted worker of `key` starts, opens its pull request, and ends with `ready-pr`; then the board passes until `done` holds or the fixture's settle time is over.
+ * @param fixture the fixture instance that runs the ticket
+ * @param key the ticket key the worker runs
+ * @param done the check that the ticket is finished
+ */
 async function workAndMerge(fixture: FixtureInstance, key: string, done: () => boolean): Promise<void> {
   await fixture.pass();
   assert.equal(fixture.entry(key)?.phase, "running", `${key}'s run started`);

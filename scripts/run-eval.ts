@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// A11-431: `node scripts/run-eval.ts --set <name>` replays a set of merged tickets through a headless worker, offline, and prints the scores (`src/run-eval.ts`).
-//
-// THE REAL READS AND RUNS LIVE HERE, and the logic in `src/run-eval.ts`, which takes them as `RunEvalDeps`. The ticket and its attachments are read through the host's tracker, and the
-// merged pull request's diff through its code host: both READ-ONLY. The base sha's history is fetched from the host's checkout when it holds it. The worker is `claude -p`, the tests
-// `sh -c`, both in the offline environment `src/run-eval/sandbox.ts` makes; the reviewer is `codex exec` in a read-only sandbox. NOTHING IS WRITTEN TO THE TRACKER OR THE CODE HOST.
-// The model and effort default to the board's saved choice (`<stateDir>/tickets/choice.json`). Run it from any directory: it writes its tickets' folders under a fresh temporary
-// directory it prints, and the run's results under `<stateDir>/evals/<set>/`, named by this checkout's sha. `--key <switch>=on|off` is applied to the eval's own read of the host
-// file before anything else reads it, so the whole run sees it (`src/run-eval/key.ts`); the host file itself is never written. `compare` reads two stored runs and runs nothing, and `bar`
-// reads a `tickets.localReview` off run and on run and the board's outcome log, and runs nothing (A11-440).
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -40,7 +31,11 @@ const argv = process.argv.slice(2);
 const git: RunEvalDeps["git"] = (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER, stdio: ["ignore", "pipe", "pipe"] });
 const gh = (): RowsRun => rows().runnerWith({ maxBuffer: BIG_BUFFER, echo: false });
 
-/** Whether `checkout` holds the commit `sha`. */
+/**
+ * Whether `checkout` holds the commit `sha`.
+ * @param checkout the checkout to ask
+ * @param sha the commit to look for
+ */
 const holds = (checkout: string, sha: string): boolean => {
   try {
     git(["cat-file", "-e", `${sha}^{commit}`], checkout);
@@ -75,7 +70,11 @@ function revision(): Revision {
   return { sha: git(["rev-parse", "HEAD"], checkout).trim(), dirty: git(["status", "--porcelain"], checkout).trim() !== "" };
 }
 
-/** What the eval reads and runs, for real: the host's tracker and code host, read-only; `claude`, `sh` and `codex` in the offline environment. */
+/**
+ * What the eval reads and runs, for real: the host's tracker and code host, read-only, and `claude`, `sh` and `codex` in the offline environment. Nothing is written to the tracker or the code host.
+ * A run past its hour is no answer, not a failure: it throws, and the tests' score is unknown.
+ * @param settings the host file's settings
+ */
 async function realDeps(settings: TicketSettings): Promise<RunEvalDeps> {
   const tracker = (await activatePlugins(settings.providers, defaultCatalog(), realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), undefined, ["tracker"])).tracker();
   return {
@@ -106,7 +105,6 @@ async function realDeps(settings: TicketSettings): Promise<RunEvalDeps> {
         await runAsync("sh", ["-c", command], { cwd, env, timeout: HOUR, maxBuffer: BIG_BUFFER });
         return true;
       } catch (error) {
-        // A run past its hour is no answer, not a failure: it throws, and the tests' score is unknown.
         if ((error as { killed?: boolean }).killed === true) throw new Error("the tests ran past an hour");
         return false;
       }
@@ -126,6 +124,7 @@ async function realDeps(settings: TicketSettings): Promise<RunEvalDeps> {
 /**
  * The settings the run reads: the host file's, with `--key`'s switch set in this read alone. A malformed or refused `--key` is left as it is here, for `main` to refuse by name
  * before any ticket starts. THROWS naming the reason when the switch cannot be set in the file (a part of its path is not an object).
+ * It is set before anything else reads the host file, so the whole run sees it, and the host file itself is never written.
  */
 function runSettings(): TicketSettings {
   const switched = wellFormedKey();
@@ -149,7 +148,10 @@ function keyOrNull(text: string): KeySetting | null {
   }
 }
 
-/** `compare` and `bar` read stored runs (and `bar` the outcome log) alone: no tracker, brief or choice, so they work wherever the host file names its state directory. */
+/**
+ * `compare` and `bar` read stored runs (and `bar` the outcome log) alone: no tracker, brief or choice, so they work wherever the host file names its state directory.
+ * @param command `compare` or `bar`, the read-only command to run
+ */
 function readOnly(command: string): number {
   const { stateDir } = readTicketSettings();
   const resultsDir = join(stateDir, "evals");

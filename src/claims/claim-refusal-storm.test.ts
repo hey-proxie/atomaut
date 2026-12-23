@@ -1,14 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- the reading is a function of values handed in; the one disk read (`readClaimRefusals`) is given a real temporary file, and nothing here calls `gh`, ssh or the fleet.
 /**
- * `src/org-health.ts`, agent-org#889 (a11ign/agent-org#885 class 2): A CLAIM-REFUSAL STORM IS RAISED, naming the most frequent reason.
- *
- * THE THRESHOLDS ARE WRITTEN OUT HERE (more than 10 refusals, in 15 minutes), NEVER AS THE EXPORTS: a test built from the constant moves with it (`org-health.test.ts`'s rule). Every
- * time is built from `NOW` and a number of minutes, so a boundary is a boundary and not a coincidence of the clock.
- *
- * POSITIVE CONTROLS. Eleven refusals inside the window TRIP and ten do not, from the same builder, so every "does not trip" is only worth something because that one does; the
- * file read is controlled by a ledger written to a real temporary directory and read back through the real path. MUTATIONS, each run by hand and recorded on the row: never trip
- * (the eleven test goes red), always trip (the ten, the stale and the unknown tests go red), count `>= 10` for `> 10` (the ten test goes red), drop the window (the stale test goes
- * red), and name the first reason seen for the commonest (the commonest test goes red).
+ * The thresholds are written out in these tests and never taken from the exports, because a test built from the constant moves with it.
+ * `ATOMAUT_HOST` is set before the `org-health` modules are imported, because they resolve the checkout from it when imported, and with none set that is wherever the suite runs and it refuses.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -17,8 +11,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health.test.ts`'s #3233 rule, in short): `org-health.ts` resolves the checkout it serves when it is imported, and with no
-// `$ATOMAUT_HOST` that is wherever the suite happens to be run from, which refuses. The host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "claim-refusal-storm-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -39,7 +31,13 @@ const NOW = Date.parse("2026-10-11T09:15:00Z");
 const STALE = "COULD NOT DETERMINE: THIS CHECKOUT'S COPY OF THE RULE IS 1 COMMIT(S) BEHIND THE RELEASE THE HOST RUNS (v0.154.11).";
 const TAKEN = "NOT CLAIMED: #12 is already claimed by worker-12.";
 
-/** `count` refusals of one reason, one minute apart ending `endMinutesAgo` before `NOW`. */
+/**
+ * `count` refusals of one reason, one minute apart ending `endMinutesAgo` before `NOW`.
+ * Every time is built from `NOW` and a number of minutes, so a boundary is a boundary and not a coincidence of the clock.
+ * @param count how many refusals to make
+ * @param reason the reason every one of them gives
+ * @param endMinutesAgo how many minutes before `NOW` the last one is, zero by default
+ */
 const refusals = (count: number, reason: string, endMinutesAgo = 0) =>
   Array.from({ length: count }, (_, i) => ({ at: NOW - (endMinutesAgo + i) * MINUTE, reason }));
 
@@ -95,8 +93,6 @@ test("a ledger that could not be read is an UNKNOWN, never a clear", () => {
   assert.match(reading.detail, /could not be read/);
 });
 
-// --- the ledger read ---
-
 const ledger = (lines: string[]) => {
   const path = join(SCRATCH, `ledger-${Math.random().toString(36).slice(2)}`);
   writeFileSync(path, `${lines.join("\n")}\n`);
@@ -120,8 +116,6 @@ test("the real ledger through the real path: a written storm trips, ten written 
   assert.equal(claimRefusalStormReading({ now: NOW, refusals: readClaimRefusals({ path: eleven }) }).status, "tripped");
   assert.equal(claimRefusalStormReading({ now: NOW, refusals: readClaimRefusals({ path: ten }) }).status, "clear");
 });
-
-// --- the wiring ---
 
 test("the tick reads the ledger itself, orders ceo with the reason, and the prompt carries a remedy", () => {
   const facts = { now: NOW, lastMergedAt: NOW - MINUTE, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };

@@ -2,6 +2,7 @@
  * no-token: gh -- the retry runs against a stub `gh` first on PATH, and the wrapper against a stub `gh-real`; no real `gh` starts and nothing reaches the network or any account's config.
  *
  * (#4898) The gate's retry makes a queued call after the reset and not before, and what happens when it is refused again or fails otherwise.
+ * The gate's `gh` takes the account from the directory it was found in. The retry's process is the code host's, while the account, directory, stdin and bound are the retry's, and they reach `gh` as they did through `spawnSync`.
  */
 
 import { type QueuedCall, attachFollowUps, type RunQueued, retryDue, readQueue, QUEUED_EXIT, QUEUE_DIR, spawnQueued } from "./retry-queue.ts";
@@ -93,8 +94,8 @@ test("#4898: a failure that is no rate limit, and a call too old, are kept in fa
 test("#4898: a torn entry (no meta, or no argv) is skipped, never guessed at; at most `limit` calls are made in one tick, oldest first", () => {
   const dir = join(tmpDirForFile("gh-queue-torn-"), "q4");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "1-1.argv"), "issue\0comment\0"); // no meta: the wrapper died between the two
-  writeFileSync(join(dir, "1-2.meta"), "queuedAt\t1\nresetAt\t2\n"); // no argv
+  writeFileSync(join(dir, "1-1.argv"), "issue\0comment\0");
+  writeFileSync(join(dir, "1-2.meta"), "queuedAt\t1\nresetAt\t2\n");
   assert.deepEqual(readQueue(dir), []);
   for (const [n, queuedAtS] of [[3, 1_000_300], [4, 1_000_100], [5, 1_000_200]]) entryIn(dir, { id: `1-${n}`, queuedAtS, resetAtS: 1_000_400 });
   const recording = recorder(() => ({ status: 0, stderr: "" }));
@@ -106,7 +107,6 @@ test("#4898: a torn entry (no meta, or no argv) is skipped, never guessed at; at
 test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate's tick makes it after the reset from its own directory with its stdin, and clears it", () => {
   const reset = inOneHour();
   const rig = host({ reply: GRAPHQL_REFUSAL, status: 1, headers: `X-Ratelimit-Reset: ${reset}\n` });
-  // The gate's `gh` is the same wrapper, first on PATH, against the same stub, and the account whose queue it is is named by the directory it was found in.
   const home = join(rig.root, "home");
   const account = join(home, "workers", "gh");
   mkdirSync(account, { recursive: true });
@@ -129,7 +129,7 @@ test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate'
     assert.deepEqual(ghQueueTick({ home, nowMs: (reset + 4) * 1000 }), [], "before the reset: nothing is asked of GitHub");
     assert.equal(rig.calls(), before);
 
-    rig.set({ reply: "", status: 0 }); // the limit is over
+    rig.set({ reply: "", status: 0 });
     const said = ghQueueTick({ home, nowMs: (reset + 6) * 1000 });
     assert.equal(said.length, 1);
     assert.match(said[0], /completed .* \[issue comment\]/);
@@ -144,7 +144,6 @@ test("#4898 END TO END: a refused `gh` write is queued by the wrapper, the gate'
   assert.equal(ghQueueTick({ home, nowMs: (reset + 600) * 1000 }).length, 0, "and it is made once");
 });
 
-// A11-160 (step 9): the process of the retry is the code host's; the account, the directory, the stdin and the bound are the retry's, and they reach `gh` as they did through `spawnSync`.
 test("A11-160: spawnQueued runs `gh` as the queue's account, from the call's directory, with its stdin and its session, and answers how it ended", () => {
   const root = tmpDir("gh-ledger-spawn-queued-");
   const bin = join(root, "bin");

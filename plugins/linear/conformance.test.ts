@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- Linear is a recorded `fetch` that answers GraphQL from a small in-memory workspace; nothing reaches Linear
-//
-// THE TRACKER CONTRACT'S SUITE, RUN ON THE LINEAR PLUGIN (A11-159, Decision 11 of A11-157): `runTrackerConformance` is the only definition of "a tracker", so Linear passes the same
-// checks the fake does. The workspace below answers each query the plugin sends with a node that holds every field any of them asks for, and applies the mutations the suite makes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
@@ -11,16 +9,19 @@ import { create } from "./index.ts";
 
 type Held = {
   id: string; identifier: string; title: string; description: string; state: string; blockedBy: string[]; comments: { body: string; createdAt: string }[]; relations?: { type: string; other: string }[];
-  /** When the ticket was archived (A11-535): Linear's `archivedAt`, absent while it is not. */
+  /** When the ticket was archived: Linear's `archivedAt`, absent while it is not. */
   archivedAt?: string;
 };
 
 const STATES = [{ id: "s-todo", name: "Todo", type: "unstarted", position: 1 }, { id: "s-done", name: "Done", type: "completed", position: 5 }];
-/** What `setup` made in the workspace (contract 1.14). */
+/** What `setup` made in the workspace. */
 type Made = { states: { name: string; type: string }[]; labels: string[] };
 const TYPE_OF: Record<string, string> = { Todo: "unstarted", Done: "completed" };
 
-/** A Linear workspace of the tickets named, and the `fetch` that answers the plugin's requests from it. */
+/**
+ * A Linear workspace of the tickets named, and the `fetch` that answers the plugin's requests from it.
+ * @param identifiers the identifiers of the tickets the workspace starts with
+ */
 function workspace(...identifiers: string[]) {
   const held = new Map<string, Held>(identifiers.map((identifier, index) => [identifier, { id: `uuid-${index + 1}`, identifier, title: `Title ${identifier}`, description: `About ${identifier}`, state: "Todo", blockedBy: [], comments: [] }]));
   const byId = (id: string) => [...held.values()].find((entry) => entry.id === id);
@@ -46,7 +47,6 @@ function workspace(...identifiers: string[]) {
     if (text.includes("searchIssues(")) return { searchIssues: { nodes: open().map(node) } };
     const setupRead = setupReadOf({ text, title: variables.title }, made, [...held.values()]);
     if (setupRead !== undefined) return setupRead;
-    // A11-476: the label the tickets are filed with is a workspace label.
     if (text.includes("issueLabels(")) return { issueLabels: { nodes: [{ id: "label-ticket-mode", team: null }] } };
     const kept = () => [...held.values()].filter((entry) => entry.archivedAt === undefined);
     if (text.includes("nodes { id } pageInfo")) return { issues: page(kept()) };
@@ -101,7 +101,6 @@ function workspace(...identifiers: string[]) {
   };
   const createRelation = (variables: Record<string, unknown>) => {
     const [from, to] = [byId(String(variables.issueId))!, byId(String(variables.relatedIssueId))!];
-    // `addBlockers` writes blocks with no type variable; `link` (A11-476) passes the type, and a relation is kept on the ticket it starts from.
     if ((variables.type ?? "blocks") === "blocks") to.blockedBy.push(from.identifier);
     from.relations = [...(from.relations ?? []), { type: String(variables.type ?? "blocks"), other: to.identifier }];
     return { issueRelationCreate: { success: true } };
@@ -125,7 +124,14 @@ function workspace(...identifiers: string[]) {
 const KEY_FILE = "/k/linear.key";
 const depsOver = (fetch: typeof globalThis.fetch) => fakePluginDeps({ fetch, readFile: (path) => (path === KEY_FILE ? "lin_api_x\n" : (() => { throw new Error("ENOENT"); })()) });
 
-/** What `setup` reads of the team TST (contract 1.14) for the query `text` and the `title` it asks for, over what was `made` and the tickets `held`, or undefined for any other query. */
+/**
+ * What `setup` reads of the team TST for the query and the title it asks for, over what was `made` and the tickets `held`, or undefined for any other query.
+ * @param query the query and the title it asks for
+ * @param query.text the query text
+ * @param query.title the title the query asks for
+ * @param made what setup made in the workspace
+ * @param held the tickets in the workspace
+ */
 function setupReadOf({ text, title }: Readonly<{ text: string; title: unknown }>, made: Made, held: readonly Held[]): unknown {
   if (text.includes("title: { eq: $title }")) return { issues: { nodes: held.filter((entry) => entry.title === title).map(({ identifier }) => ({ identifier })) } };
   if (text.includes("teams(first:")) return { teams: { nodes: [{ id: "team-TST", key: "TST" }] } };
@@ -134,7 +140,11 @@ function setupReadOf({ text, title }: Readonly<{ text: string; title: unknown }>
   return undefined;
 }
 
-/** A state or a label `setup` creates, kept in `made`: a state is the `input` with a type. */
+/**
+ * A state or a label `setup` creates, kept in `made`: a state is the `input` with a type.
+ * @param input the state or label to create
+ * @param made what setup made in the workspace
+ */
 function setupWrite(input: Readonly<{ name: string; type?: string }>, made: Made): unknown {
   if (input.type === undefined) {
     made.labels.push(input.name);

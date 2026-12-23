@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
-/**
- * agent-org#910 (Move 3 of a11ign/a11ign#4505): THE CLASS `ready-queue-empty`.
- *
- * POSITIVE CONTROL: against a fixture item of this cause the question holds the order, its default (`none-promotable`) and the allowed answers, each allowed answer yields
- * exactly its declared actions, the class is a loadable `DecisionClass`, and a single examined row posts through `serveByRun`.
- * NEGATIVE CONTROL, each its own case: an answer outside `allowed` yields no action; a row that left the shelf yields none; a promotion with an open edge, no Open-check, no
- * head or another head yields none; the tier question with no provider answers Haiku and with a low-confidence pick Sonnet.
- */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -41,7 +34,10 @@ const itemFor = (ref: ItemRef, over: Partial<TicketItem> = {}): TicketItem => ({
 });
 type Items = Record<string, Partial<TicketItem> | null>;
 const key = (r: ItemRef): string => `${r.scope}#${r.id}`;
-/** A port over `{ "<scope>#<id>": overrides | null }`; the record issue and every listed row are readable unless `null`. */
+/**
+ * A port over `{ "<scope>#<id>": overrides | null }`; the record issue and every listed row are readable unless `null`.
+ * @param items the overrides by row key, where `null` makes the row unreadable
+ */
 const portOf = (items: Items = {}) => ({
   readItem: (ref: ItemRef): TicketItem | null => {
     const itemKey = key(ref);
@@ -135,7 +131,6 @@ test("NEGATIVE CONTROL: a promotion is no action while an edge stands, the Open-
 function assertNotPromoted([name, items, order, answer]: [string, Items, ServeOrder, unknown]): void {
   const question = buildQuestion(order, portOf(items), NOW);
   assert.deepEqual(actionsFor(answer, order), [], name);
-  // Saying why is still available, so the rows carry the reason.
   assert.equal(actionsFor(NONE, order).length, 2, name);
   if (name === "no head given") assert.deepEqual(question.allowed, [NONE_PROMOTABLE, ESCALATE]);
 }

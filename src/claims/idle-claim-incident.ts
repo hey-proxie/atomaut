@@ -1,14 +1,7 @@
 // @ts-check
-// module: a claim that is not finishing is a LEDGER INCIDENT, class `row-not-finishable` (a11ign/a11ign#4642, chairman via #4437)
-//
-// CHAIRMAN, 2026-10-09: READY MEANS FINISHABLE -- a row offered to an engineer runs claim to merged waiting on nothing outside its own CI and review. worker-3870 sat idle
-// holding #3870 (a reading due a day later) while the gate deferred other ready rows for lack of an engineer, and #4438 and #4441 were held claimed 10.5 h by a read-back
-// an engineer could not do. `idle-claimant.ts` already NUDGES such a holder after 45 minutes (30 since agent-org#860) and `claim-stall.ts` carries the nudge; neither RECORDS anything, so the daily
-// root-cause pass never saw the class. This leaf is the record.
-//
-// PURE, AND A LEAF (`idle-claimant.ts`, `failure-ledger.ts` and the vocabulary only): claims, pull requests, the herdr listing and the clock in, events out. THE IDLE DECISION IS
-// `idleClaimantReading`'s, not a second copy: a holder with a declared wait (a row field, a pending check, a review asked for, an approval, a hold) reads `waiting` there and
-// is no incident here, which is the control every case below carries.
+/**
+ * Pure, and a leaf (`idle-claimant.ts`, `failure-ledger.ts` and the vocabulary only): claims, pull requests, the herdr listing and the clock in, events out.
+ */
 import { type Agent, type IdlePr, idleClaimantReading } from "./idle-claimant.ts";
 import type { FailureEvent } from "../failure-ledger.ts";
 
@@ -39,6 +32,7 @@ const isoSecond = (ms: number): string => `${new Date(ms).toISOString().slice(0,
  * THE INCIDENTS OF ONE READING. A claim with no open pull request that has been idle more than M minutes is one `no-pr` incident (ref: the row). A claim WITH open pull
  * requests is judged PER PULL REQUEST, each alone against the holder's row waits: one with nothing pending (no check running, no reviewer asked, not approved, no evidence
  * label, no hold) is a `pr-idle` incident (ref: the PR), even when the holder's other pull request is waiting on a check.
+ * READY MEANS FINISHABLE: a row offered to an engineer runs to merged waiting on nothing outside its own CI and review. The nudge in `idle-claimant.ts` records nothing, so the daily root-cause pass never saw the class; this is the record.
  * @param reading `agents: null` is a listing nobody could take, which proves nothing
  * @param reading.claims the list of IdleClaim
  * @param reading.agents the list of Agent or literal
@@ -61,11 +55,19 @@ export function idleClaimIncidents({ claims, agents, now }: { claims: IdleClaim[
   });
 }
 
-/** @returns the minutes this claim has been idle with nothing pending against `prs`, or null when it is not (or cannot be said to be) past M */
+/**
+ * The idle decision is `idleClaimantReading`'s, not a second copy: a holder with a declared wait reads `waiting` there and is no incident here.
+ * `stall` and `watching` are both idle with no declared wait; they differ by the 45-minute nudge clock.
+ * @param input what the reading is taken from: the claim, the pull requests judged, the agents listing and the clock
+ * @param input.claim the claim whose idle run is read
+ * @param input.prs the pull requests judged against the claim's waits
+ * @param input.agents the agents listing, or null when nobody could take one
+ * @param input.now the clock, in ms
+ * @returns the minutes this claim has been idle with nothing pending against `prs`, or null when it is not (or cannot be said to be) past M
+ */
 function idleMinutesPastM({ claim, prs, agents, now }: { claim: IdleClaim, prs: IdlePr[], agents: Agent[] | null, now: number }): number | null {
   if (claim.idleSince === null) return null;
   const reading = idleClaimantReading({ session: claim.session, waitKinds: claim.waitKinds, prs }, { now, agents, idleSince: claim.idleSince });
-  // `stall` and `watching` are both "idle, no declared wait" (they differ by the 45-minute nudge clock); `waiting`, `not-idle` and `unknown` are not incidents.
   if (reading.kind !== "stall" && reading.kind !== "watching") return null;
   return reading.idleMs > IDLE_CLAIM_INCIDENT_MS ? Math.floor(reading.idleMs / MINUTE_MS) : null;
 }
@@ -73,19 +75,29 @@ function idleMinutesPastM({ claim, prs, agents, now }: { claim: IdleClaim, prs: 
 /**
  * THE REF NAMES THE EPISODE, NOT JUST THE ROW: `recordFailures` skips a (key, ref) already in the log for ever, so a ref of `#4642` would make a second idle run on the same row
  * invisible. The idle run's start is stable across ticks (the gate keeps it) and differs between runs, so one run is one line and a second is another.
+ * @param episode what names the episode
+ * @param episode.pr the pull request's number, or null for a row with none
+ * @param episode.row the claimed row's number
+ * @param episode.idleSince when the holder's idle run began, in ms
  */
 function refOf({ pr, row, idleSince }: { pr: number | null, row: number, idleSince: number }): string {
   return `${pr === null ? `#${row}` : `PR#${pr}`}@${isoSecond(idleSince)}`;
 }
 
-/** The ledger events: one per incident, dated by the caller's `now` (`recordFailures` skips a (key, ref) already logged, so a standing episode is one line). */
+/**
+ * The ledger events: one per incident, dated by the caller's `now` (`recordFailures` skips a (key, ref) already logged, so a standing episode is one line).
+ * @param incidents the reading's incidents, each with its ref
+ */
 export function incidentEvents(incidents: IdleClaimIncident[]): FailureEvent[] {
   return incidents.map(({ ref }) => ({ classKey: ROW_NOT_FINISHABLE, ref }));
 }
 
 const FIRST_REFS = 3;
 
-/** What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0). */
+/**
+ * What the daily pass prints: the count and the first three refs (`null` is a read nobody could make, which says `unknown` and never 0).
+ * @param incidents the reading's incidents, or null for a read nobody could make
+ */
 export function incidentSummary(incidents: IdleClaimIncident[] | null | undefined): { count: number, first: string[] } | null {
   if (incidents === null || incidents === undefined) return null;
   return { count: incidents.length, first: incidents.slice(0, FIRST_REFS).map(({ ref }) => ref) };
@@ -111,6 +123,13 @@ export type HolderState = { declaredAt: number | null, turnStartedAt: number | n
  * A row whose claim could not be dated is not counted and is named in `undated`, never read as 0 hours or as a claim that began at the window's start.
  * `paused` is the Claude allowance's pause, read by the caller (`pausedIntervals`): time inside it is no holder's idle time, because no seat could have run,
  * so each span is read net of it. It is an input and not a read, so this file stays a leaf.
+ * @param input the claimed rows, the holders and the window read over
+ * @param input.claims the claimed rows of every declared tracker
+ * @param input.sessionsWithPr the sessions with an open pull request, by their `session:` label
+ * @param input.holders each holder's last declaration and turn start, by session
+ * @param input.since the window's start, in ms
+ * @param input.now the window's end, in ms
+ * @param input.paused the Claude allowance's pauses, read by the caller
  */
 export function idleClaimedHours({ claims, sessionsWithPr, holders, since, now, paused = [] }: {
   claims: ClaimedRow[], sessionsWithPr: ReadonlySet<string>, holders: ReadonlyMap<string, HolderState>, since: number, now: number,
@@ -131,7 +150,12 @@ export function idleClaimedHours({ claims, sessionsWithPr, holders, since, now, 
   return { hours: Math.round((ms / HOUR_MS) * 10) / 10, claims: claims.length, idleClaims, undated };
 }
 
-/** @returns the milliseconds of `[from, to]` that the pauses cover (they do not overlap one another, as `pausedIntervals` makes them) */
+/**
+ * @returns the milliseconds of `[from, to]` that the pauses cover (they do not overlap one another, as `pausedIntervals` makes them)
+ * @param paused the pauses, each with its `from` and `to`
+ * @param from the start of the span, in ms
+ * @param to the end of the span, in ms
+ */
 function pausedWithin(paused: readonly { from: number, to: number }[], from: number, to: number): number {
   return paused.reduce((sum, span) => sum + Math.max(0, Math.min(span.to, to) - Math.max(span.from, from)), 0);
 }

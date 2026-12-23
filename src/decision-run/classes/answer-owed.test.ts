@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
 /**
  * agent-org#905 (Move 3 of a11ign/a11ign#4505): THE CLASS `answer-owed`.
@@ -87,7 +88,6 @@ test("NEGATIVE CONTROL: an item that no longer carries the order's flag yields n
   assert.deepEqual(question.allowed, [ESCALATE]);
   assert.deepEqual(actionsFor({ answer: "answered", text: "Yes." }, ORDER), []);
   assert.deepEqual(actionsFor({ answer: "relabel", text: "x", session: "ceo" }, ORDER), []);
-  // An unreadable item and an item the order does not name are the same: no ref, no action.
   buildQuestion(ORDER, portOf(null));
   assert.deepEqual(actionsFor({ answer: "answered", text: "Yes." }, ORDER), []);
   const never: DecisionOrder = { causeKey: "ceo/answer-owed/row-agent-org#4040", session: "ceo" };

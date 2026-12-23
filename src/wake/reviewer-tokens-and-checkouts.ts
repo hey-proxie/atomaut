@@ -16,8 +16,14 @@ export { linkReviewDependencies } from "../ticket-mode/reviewer-gate/review-link
 export { spawnableReviewer, hasNoAgent, isReviewerOrder, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 
 /**
- * agent-org#1348: the per-tick refresh. Every live INSIDE reviewer that has a checkout gets its token kept past the margin
+ * Every live INSIDE reviewer that has a checkout gets its token kept past the margin
  * ({@link ensureReviewerToken}). An OUTSIDE reviewer has no app and is skipped, as is a label whose checkout is not there yet.
+ * @param agents the agents on the board, each with its label
+ * @param registry the reviewer entries, by label
+ * @param mint mints a token for the checkout at a tree, and returns why it failed, or null
+ * @param seams the checkout's tree for a label, and whether a path exists
+ * @param seams.tree the checkout's path for a label
+ * @param seams.exists whether a path exists
  * @returns one line per failed refresh, labelled, for the caller to say; empty when every token is good.
  */
 export function refreshLiveReviewerTokens(
@@ -35,6 +41,7 @@ export function refreshLiveReviewerTokens(
 
 /**
  * The live reviewer instances -- workspaces labelled `reviewer-<n>`, the retired standing pane excluded.
+ * @param agents the agents to pick from, each with its label
  */
 export function liveReviewers(agents: { label: string; }[]): string[] {
   return agents.filter((a) => reviewerInstance(a.label) !== null).map((a) => a.label);
@@ -43,6 +50,8 @@ export function liveReviewers(agents: { label: string; }[]): string[] {
 /**
  * The number of the PRIMARY project's pull request an order is about, or `null` -- including for an order about a pull
  * request in another repository, whose bare number would name the wrong one. {@link orderPullRequestRef} says which.
+ * @param order the order whose pull request is named by its cause key
+ * @param order.causeKey the cause key that names the pull request
  */
 export function orderPullRequest(order: { causeKey?: string; }): number | null {
   const ref = orderPullRequestRef(order);
@@ -54,6 +63,8 @@ export function orderPullRequest(order: { causeKey?: string; }): number | null {
  * (`reviewer-<n>/<cause>/pr-<n>/<head>`, and `reviewer-<key>-<n>/<cause>/pr-<key>#<n>/<head>` for another repository), or
  * `null` when the key names none. The gate writes the reference into the key of every order about a pull request, so this
  * reads the one fact an instance's exclusivity has to be judged on without asking GitHub.
+ * @param order the order whose pull request is named by its cause key
+ * @param order.causeKey the cause key that names the pull request
  */
 export function orderPullRequestRef(order: { causeKey?: string; }): { key: string; number: number; } | null {
   const match = /(?:^|\/)pr-(?:([a-z0-9][a-z0-9-]*)#)?([1-9][0-9]*)(?:\/|$)/.exec(String(order.causeKey ?? ""));
@@ -61,9 +72,8 @@ export function orderPullRequestRef(order: { causeKey?: string; }): { key: strin
 }
 
 /**
- * The verdict door as an order must spell it. `~/reviewer/bin` is on no PATH, so the bare `pr-review-verdict` the orders used to print
- * was `command not found` for `reviewer-3311` (#3316); this is the path `plugins/github/reviewer/install-reviewer-bin.sh` writes to by default, which
- * `reviewer-door-install.test.ts` reads out of the script. The shell expands `$HOME`.
+ * The verdict door as an order must spell it, because `~/reviewer/bin` is on no PATH. It is the path `plugins/github/reviewer/install-reviewer-bin.sh`
+ * writes to by default, which `reviewer-door-install.test.ts` reads out of the script. The shell expands `$HOME`.
  */
 export const REVIEWER_DOOR = "$HOME/reviewer/bin/pr-review-verdict";
 
@@ -78,6 +88,17 @@ export type ReviewerDeps = {run: (args: string[]) => string, reviewerEnv?: Recor
  * ORDER OF THE STEPS IS THE POINT. The checkout is prepared BEFORE a pane is opened or a prompt typed, so a failed
  * fetch costs no process and no order names a path that is not there; a `reviewer-<n>` that exists and is working
  * WAITS for the next tick, because a second workspace under its label would make `route` ambiguous.
+ * It reads the pull request's ref, not `orderPullRequest`, because that answers `null` for another repository's pull request and `Number(null)` is 0.
+ * The reviewer is registered before its prompt is sent, because a refused prompt leaves the process running.
+ * @param order the reviewer order: its session, cause, prompt and trust
+ * @param order.session the session the order is for
+ * @param order.cause what the order is about
+ * @param order.causeKey the key that names its pull request
+ * @param order.prompt the text the reviewer is sent
+ * @param order.reviewDepth how deep the review goes
+ * @param order.trust whether the pull request is inside the org or outside
+ * @param live the running agents, each with its label and status
+ * @param deps the seams the order runs through: the command runner, the reviewer's environment and token, the checkout, the registry, and the holds on a spawn
  */
 export function reviewerTarget(order: { session: string; cause?: string; causeKey?: string; prompt: string; reviewDepth?: Depth; trust?: ReviewTrust; }, live: { label: string; status: string; }[], deps: ReviewerDeps): {
     label: string; profile?: { kind: string; model: string; effort: string; }; reviewer: true;
@@ -95,7 +116,6 @@ export function reviewerTarget(order: { session: string; cause?: string; causeKe
     const block = spawnBlockSuffix(order, live, deps);
     if (block !== null) return { refusal: `${routed.refusal}; ${block}` };
   }
-  // THE REF, NOT `orderPullRequest`: that answers `null` for another repository's pull request, and `Number(null)` is 0 (#2969).
   const pr = Number(orderPullRequestRef(order)?.number);
   const checkout = prepareReviewCheckout({ pr, session: order.session, trust: order.trust, ...deps.checkout });
   if ("refusal" in checkout) return checkout;
@@ -104,7 +124,6 @@ export function reviewerTarget(order: { session: string; cause?: string; causeKe
   const spawn = spawnReviewer(order, live, { run: deps.run, env: deps.reviewerEnv, cwd: checkout.path,
     registry: deps.registry?.(), codexConfig: deps.codexConfig, token: deps.reviewerToken });
   if ("refusal" in spawn) return { refusal: `${routed.refusal}; ${spawn.refusal}` };
-  // REGISTERED BEFORE THE PROMPT, as the engineer path does: a refused prompt leaves the process running.
   deps.registerReviewer?.(spawn.label, order.trust);
   return { label: spawn.label, profile: spawn.profile, reviewer: true, order: carried, workspace: spawn.workspace };
 }
@@ -112,11 +131,15 @@ export function reviewerTarget(order: { session: string; cause?: string; causeKe
 /**
  * WHY the live reviewer's trust and this pull request's trust disagree, or `null` when they agree or `routed` already refused: the reviewer that is
  * there keeps the trust `order` was started with, and a mismatch is refused by name rather than sent. `deps` answers for the registry.
+ * A prompt sent to an inside reviewer would carry an outside pull request to a pane with the reviewer's credentials, and the reverse would leave an
+ * outside reviewer answering a pull request that was never its to read. An entry with no trust is inside, as every entry written before trust was recorded is.
+ * @param order the order whose trust is judged
+ * @param order.session the reviewer's session
+ * @param order.trust whether the pull request is inside the org or outside
+ * @param routed where the order routes to, or the refusal it got
+ * @param deps the seams that answer for the registry
  */
 function trustMismatchRefusal(order: { session: string; trust?: ReviewTrust; }, routed: { label: string; } | { refusal: string; }, deps: ReviewerDeps): string | null {
-  // A LIVE REVIEWER KEEPS THE TRUST IT WAS STARTED WITH. A prompt sent to an inside reviewer carries an outside pull request to a pane with the
-  // reviewer's credentials, and the reverse leaves an outside reviewer answering a pull request that was never its to read; so it is refused,
-  // and the reviewer that is there is left to finish or be ended. An entry with no trust is inside, which is what every entry before #1311 was.
   const started = deps.registry?.()[order.session]?.trust ?? INSIDE;
   if ("refusal" in routed || started === order.trust) return null;
   return `reviewer "${order.session}" was started ${started === OUTSIDE ? "outside" : "inside"} the org, and this pull request is ${order.trust === OUTSIDE ? "outside" : "inside"}: not sent`;
@@ -126,17 +149,22 @@ function trustMismatchRefusal(order: { session: string; trust?: ReviewTrust; }, 
  * WHY a spawned reviewer's order is blocked before its checkout, as the suffix after the route's own refusal, or `null` when nothing blocks it: a
  * reviewer `order` is not spawnable among the `live` ones, a memory hold, or a spent start budget each stop the spawn before it costs a fetch.
  * `deps` answers for the registry, the memory hold and the start budget.
+ * A new reviewer is held for memory before its checkout, since the fetch and the worktree are the first things it would cost. A held spawn costs one
+ * tick of merge latency, as the order is offered again, while a `claude`-sized process added to a host whose kernel is choosing victims can take
+ * `herdr.service` and every agent with it.
+ * The start budget is asked before the checkout too, so a deferred start costs no fetch and no worktree.
+ * @param order the order that would spawn a reviewer
+ * @param order.session the session the order is for
+ * @param order.cause what the order is about
+ * @param order.causeKey the key that names its pull request
+ * @param live the running agents, each with its label and status
+ * @param deps the seams that answer for the registry, the memory hold and the start budget
  */
 function spawnBlockSuffix(order: { session: string; cause?: string; causeKey?: string; }, live: { label: string; status: string; }[], deps: ReviewerDeps): string | null {
   const may = spawnableReviewer(order, live, deps.registry?.());
   if ("refusal" in may) return may.refusal;
-  // A NEW REVIEWER IS HELD FOR MEMORY TOO (#2508), and BEFORE its checkout: the fetch and the worktree are the first
-  // things it would cost. A `reviewer-<n>` that is live is not asked -- it adds no process. The cost of the hold is one
-  // tick of merge latency, since the order is offered again; a `claude`-sized process added to a host whose kernel is
-  // choosing victims can take `herdr.service` and every agent with it, so the two are not the same size.
   const held = deps.memory?.() ?? null;
   if (held !== null) return `no spawn: ${held}`;
-  // THE START BUDGET IS ASKED BEFORE THE CHECKOUT TOO (agent-org#1025): a deferred start must not cost a fetch and a worktree it will not use.
   const spent = deps.startHold?.() ?? null;
   if (spent !== null) return spent;
   return null;
@@ -148,6 +176,7 @@ function spawnBlockSuffix(order: { session: string; cause?: string; causeKey?: s
  * project's repository: for `reviewer-<key>-<n>` that fetch would put the primary's pull request `<n>` in front of a reviewer of
  * another repository's -- the wrong review, presented as the right one. So the root of a keyed instance is its DECLARED CLONE
  * ({@link reviewRepoRootOf}); a key the project does not declare, or one the host gives no clone, is still REFUSED, by name, and not sent.
+ * @param session the reviewer's session, `reviewer-<n>` or a keyed one
  */
 export function noReviewCheckoutFor(session: string): string | null {
   const where = reviewRepoRootOf(session);
@@ -157,10 +186,18 @@ export function noReviewCheckoutFor(session: string): string | null {
 /**
  * The order's text, with the sentence that says where the reviewer's tree is and what it cannot do to it. The path
  * named here is one {@link prepareReviewCheckout} has just verified exists, so it is the only path an order names.
+ * An outside reviewer is not signed as the reviewer: its sandbox cannot reach the door, and naming the door would tell it to post with an identity it was never given.
+ * @param order the order whose text is carried
+ * @param order.prompt the order's text, before the checkout is named
+ * @param order.session the reviewer's session
+ * @param order.trust whether the pull request is inside the org or outside
+ * @param checkout the checkout the reviewer works in, with its path, head and an optional note
+ * @param checkout.path the checkout's path
+ * @param checkout.head the commit the checkout is detached at
+ * @param checkout.note the note for the reviewer, when there is one
+ * @param pr the number of the pull request the checkout is of
  */
 export function withReviewCheckout(order: { prompt: string; session: string; trust?: ReviewTrust; }, checkout: { path: string; head: string; note?: string; }, pr: number) {
-  // #1311: AN OUTSIDE REVIEWER IS NOT SIGNED AS THE REVIEWER. Its sandbox cannot reach the door, and the sentence that names the door and the
-  // reviewer's account would tell it to post with an identity it was never given; its verdict is the block its prompt asks for, and nothing else.
   if (order.trust === OUTSIDE) return { ...order, prompt: `${order.prompt}\n\nYour checkout of #${pr} is \`${checkout.path}\`, detached at the pull `
     + `request's head \`${checkout.head.slice(0, 8)}\`. Your sandbox is read-only: review from this path and do not make another checkout. `
     + `${checkout.note ?? OUTSIDE_CHECKOUT_NOTE}` };
@@ -176,7 +213,10 @@ export function withReviewCheckout(order: { prompt: string; session: string; tru
     + "and the verdict line's `by` names you." + doorRepositoryNote(order.session) };
 }
 
-/** The sentence that says WHY a keyed instance's door line carries `GH_REPO`; empty for the primary's, whose order is unchanged. */
+/**
+ * The sentence that says WHY a keyed instance's door line carries `GH_REPO`; empty for the primary's, whose order is unchanged.
+ * @param session the reviewer's session
+ */
 function doorRepositoryNote(session: string) {
   const repo = reviewedRepositoryOf(session);
   return repo === null ? "" : `\n\nThis pull request is in \`${repo}\`, not the primary's repository: every \`gh\` call and the door itself `
@@ -206,6 +246,9 @@ function doorEnvironment(session: string) {
  * (`prompt:session -- reviewer-<n>`) never landed once the seat was idle. Only an order the queue addressed TO this label
  * is excused: a handoff to another session, or any derived order about another pull request, is refused as before.
  * A label that is not an instance (an engineer, a standing session, the retired pane) answers `null`: this file does not judge them.
+ * @param order the order whose key names the pull request it is about
+ * @param order.causeKey the key that names the pull request it is about
+ * @param label the session the order would reach
  */
 export function reviewerMismatch(order: { causeKey?: string; }, label: string): string | null {
   const owned = reviewerInstance(label);
@@ -222,6 +265,9 @@ export function reviewerMismatch(order: { causeKey?: string; }, label: string): 
  * ({@link handoffId}, and `batch-of-<n>` for a batch), written by the queue for the one session the author named, so it carries
  * no pull request and does not need one: the addressee IS the subject. The prefix is compared whole, `label` plus the slash,
  * so `handoff/reviewer-70/x` is not addressed to `reviewer-7`.
+ * @param order the order whose cause key is compared
+ * @param order.causeKey the key the handoff is addressed by
+ * @param label the session the handoff must be addressed to
  */
 function isHandoffTo(order: { causeKey?: string; }, label: string): boolean {
   return String(order.causeKey ?? "").startsWith(`handoff/${label}/`);
@@ -235,10 +281,15 @@ export function reviewerPathsFrom(ledgerPath: string): { registry: string; endin
 /**
  * Note that a reviewer instance was STARTED for `session`: the gate's auth detector reads `spawnedAt` to tell a
  * refresh that came after the instance started from one it lived through, and the teardown reads the keys.
+ * An inside entry is written exactly as it was before trust was recorded.
+ * @param paths the reviewer files, whose registry is written
+ * @param paths.registry the path of the registry file
+ * @param session the session the reviewer instance was started for
+ * @param now when the instance started, in milliseconds
+ * @param trust the trust the instance was started with
  */
 export function registerReviewer(paths: { registry: string; }, session: string, now: number = Date.now(), trust: ReviewTrust = INSIDE) {
   const registry: Record<string, ReviewerEntry> = readReviewerRegistry(paths.registry);
-  // #1311: AN OUTSIDE ENTRY SAYS SO; an inside one is written exactly as it was before the trust existed.
   registry[session] = trust === OUTSIDE ? { spawnedAt: now, trust } : { spawnedAt: now };
   writeFileSync(paths.registry, `${JSON.stringify(registry)}\n`);
 }

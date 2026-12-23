@@ -1,9 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the launcher is rendered from the shipped template into text; nothing is installed, and the only files are in a temporary home
 /**
  * AN ORG HOST'S `agent-org` LAUNCHER RUNS THE INSTALLED TOOL (A11-285).
  *
  * host.json's `tool` is a checkout that `update-tool` moves, while every unit runs `<agent-org home>/tool/current`. A launcher rendered with the checkout was a second version of the tool on every
  * agent's PATH, and the doctor's `atomaut command` row would fail on that host for good. So `@@tool@@` renders as `current` when this machine has one, and as host.json's `tool` when it has not.
+ *
+ * The import of `../packaging/host-units-project.ts` stays first: it makes a fixture project that `host-units.ts` resolves at import.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +14,7 @@ import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import "../packaging/host-units-project.ts"; // FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233)
+import "../packaging/host-units-project.ts";
 
 const { shippedScriptText } = await import("./shipped-unit-texts-and-declarations.ts");
 const { homeHostConfig } = await import("../host-config.ts");

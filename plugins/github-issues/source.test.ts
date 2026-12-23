@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- GitHub is the in-memory repository of `fake-github.ts` behind an injected `fetch`; nothing reaches GitHub or the Keychain
-//
-// THE GITHUB ISSUES PLUGIN'S OWN BEHAVIOUR (A11-447), past what the contract suite asks: how a ticket is read from an issue's labels, milestone and sub-issues, how a state move is written
-// as labels, a plan kept as a comment, a closing by GitHub told from a person's, and a pull request linked by its cross-reference.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";

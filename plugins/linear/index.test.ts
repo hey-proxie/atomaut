@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the plugin is handed fake deps: no Keychain, program, file or network is touched
-//
-// THE PLUGIN AS CORE USES IT (A11-159): its manifest is read by the registry without importing it, its `create` builds the source from the key the block names, and its doctor checks
-// are the rows doctor had before the code moved.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -22,7 +20,14 @@ import { newTeam, stubLinear } from "./stub.ts";
 const KEY = "lin_api_SECRETSECRETSECRET";
 const MCP = "Checking MCP server health…\n\nlinear: https://mcp.linear.app/mcp (HTTP) - ✔ Connected\n";
 
-/** Fake deps whose `security` prints the key (or fails) and whose `claude mcp list` prints `mcp` (or cannot run). */
+/**
+ * Fake deps whose `security` prints the key (or fails) and whose `claude mcp list` prints `mcp` (or cannot run).
+ * @param given the fake deps' answers
+ * @param given.key the key `security` prints, or null when it cannot be found
+ * @param given.mcp the output of `claude mcp list`, or null when `claude` cannot run
+ * @param given.files the files the fake deps can read, by path
+ * @param given.modes the file modes the fake deps report, by path
+ */
 const depsWith = ({ key = KEY as string | null, mcp = MCP as string | null, files = {} as Record<string, string>, modes = {} as Record<string, number> } = {}) => fakePluginDeps({
   exec: (file, args) => {
     if (file === "security") return key === null ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
@@ -131,7 +136,14 @@ test("Linear's MCP row says whether Claude Code has it, whether it connects, and
   assert.deepEqual([none.ok, none.detail], [false, "`claude mcp list` could not run"]);
 });
 
-/** A Linear that answers the team the `ticket label` row asks for (FAKE, unless `teams` says) and the labels it can give a ticket, and records the variables of each call. */
+/**
+ * A Linear that answers the team the `ticket label` row asks for (FAKE, unless `teams` says) and the labels it can give a ticket, and records the variables of each call.
+ * @param given the team's labels and the workspace's
+ * @param given.labels the labels the team has
+ * @param given.teams the teams Linear answers with
+ * @param given.groups the label groups Linear answers with
+ * @param given.workspace the workspace's labels
+ */
 function labelLinear({ labels = ["Ticket mode", "Bug"] as string[], teams = [{ id: "t1", key: "FAKE" }], groups = [] as string[], workspace = [] as string[] } = {}) {
   const asked: { query: string; variables: Record<string, unknown>; key: string | null }[] = [];
   const fetch: typeof globalThis.fetch = async (_url, init) => {
@@ -145,6 +157,11 @@ function labelLinear({ labels = ["Ticket mode", "Bug"] as string[], teams = [{ i
   return { asked, fetch };
 }
 
+/**
+ * The ticket label row. A label is picked only from exactly one candidate: the team's label and the workspace's of the same name count as two, and so do labels that differ only in case.
+ * @param settings the tracker block's settings
+ * @param over the fake deps to change for this row
+ */
 const labelRow = async (settings: Record<string, unknown>, over: Parameters<typeof fakePluginDeps>[0] = {}) =>
   (await doctorChecks(settings, { ...depsWith(), ...over })).find(({ name }) => name === "ticket label")!;
 
@@ -178,7 +195,6 @@ test("A11-500: an unset ticket label is repaired as Ticket mode only when the te
   const other = await labelRow({}, { fetch: labelLinear({ labels: ["Bug", "ticket mode"] }).fetch, repairs });
   assert.deepEqual([other.ok, other.repair], [false, undefined], "a label like Ticket mode in another case: which label tickets are filed with is a choice no command knows");
   assert.match(other.detail, /team FAKE's labels are Bug, ticket mode$/);
-  // The plan's rule: exactly one candidate. The team's label and the workspace's of the same name are two, and so are two that differ only in case.
   for (const [labels, workspace] of [[["Ticket mode"], ["Ticket mode"]], [["Ticket mode", "ticket mode"], []], [["Ticket mode", " Ticket Mode "], []]]) {
     const two = await labelRow({}, { fetch: labelLinear({ labels, workspace }).fetch, repairs });
     assert.deepEqual([two.ok, two.repair], [false, undefined], `${JSON.stringify([...labels, ...workspace])} leave a choice of label`);

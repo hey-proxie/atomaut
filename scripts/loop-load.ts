@@ -1,15 +1,3 @@
-// A11-282: how long the instance's reads take while a sweep is running, against this checkout's own `ticket:serve`, and whether the board thread held its loop for any of it. Since A11-356 the GitHub plugin's reads are asynchronous, so a slow `gh` no longer holds the board
-// thread, and since A11-282 the pool's herdr calls and the tick's read of herdr's start are asynchronous too, so a slow `herdr` or `systemctl` does not either. The stand-ins are slow on purpose (a `gh` of 2 s, a `herdr` of 150 ms, more than the
-// 100 ms `syncHolds` counts a hold at), so a synchronous call anywhere in the board thread's passes would show as a hold: the run FAILS unless `/api/health` counts none.
-//
-//   node scripts/loop-load.ts [--json]
-//
-// It starts this checkout's instance on a free port from a throwaway host file and state folder, with stand-ins first on PATH: a `gh` that sleeps 2 s per call and then answers
-// an empty list, a `herdr` that sleeps HERDR_MS per call and a `tailscale` that logs its arguments and exits 0, so nothing reaches GitHub, a herdr server or the real tailnet. The instance's `fetch` is the
-// suite's offline one, but refusing with an answer and not a dropped connection (`loop-load-fetch.ts`), so the tracker's reads fail at once and nothing reaches Linear. The sweeps run every SWEEP_MS, so one is in progress from the first seconds; the script waits for the first `gh` call, then reads every `GET /api/*` route ROUNDS times (starting none after READS_FOR_MS),
-// each round all at once, and prints each route's p50, p99 and max, the instance's own loop reading (`/api/health`) and the five call sites that held it the longest.
-// It exits 1 when any route the request thread answers has a p99 of READ_LIMIT_MS or more, when the request thread made a synchronous spawn after it listened, when the board thread held its loop (`syncHolds.lastHour` is not 0), or when the rounds did not
-// all fit in READS_FOR_MS. The throwaway folder and the instance are removed on every exit.
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -132,7 +120,10 @@ const CALLER_ENDING_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 /** How many rounds `readRounds` makes, and for how long it starts them: ROUNDS and READS_FOR_MS unless a test asks for fewer. */
 export type RoundLimits = Readonly<{ rounds: number; forMs: number }>;
 
-/** How many synchronous spawns the request thread made after it listened: 0 for an instance with one thread, which counts none. PURE. */
+/**
+ * How many synchronous spawns the request thread made after it listened: 0 for an instance with one thread, which counts none. PURE.
+ * @param health the instance's health answer, or null when it gave none
+ */
 const syncCallsOf = (health: Health | null): number => (health !== null && "requestThreadSyncCalls" in health ? health.requestThreadSyncCalls : 0);
 
 async function measureAndPrint(dir: string): Promise<void> {
@@ -141,7 +132,10 @@ async function measureAndPrint(dir: string): Promise<void> {
   process.exitCode = result.pass ? 0 : 1;
 }
 
-/** Starts the throwaway instance, waits for a sweep's first `gh` call, and reads every route while the sweeps run. */
+/**
+ * Starts the throwaway instance, waits for a sweep's first `gh` call, and reads every route while the sweeps run.
+ * @param dir the throwaway folder
+ */
 async function measure(dir: string): Promise<Result> {
   const { port, ghLog, stop } = await startThrowawayInstance(dir);
   try {
@@ -161,13 +155,19 @@ async function readUnderSweeps(port: number, ghLog: string): Promise<Result> {
 /**
  * Whether a run passes: every round made, every route the request thread answers under READ_LIMIT_MS at p99, no synchronous spawn on the request thread, and no hold of the board thread's loop: the figure the board watches
  * (`syncHolds.lastHour`, under 10 an hour) is 0 here, since the stand-ins are slower than `HOLD_MS` and any synchronous call the passes make would be counted. PURE.
+ * @param routes each read route's times and statuses
+ * @param health the instance's last health answer, or null
+ * @param rounds how many rounds were made
  */
 export function passes(routes: readonly RouteTimes[], health: Health | null, rounds: number): boolean {
   const bounded = routes.filter((route) => !BOARD_THREAD_ROUTES.includes(route.route));
   return rounds === ROUNDS && bounded.every((route) => route.p99Ms < READ_LIMIT_MS) && syncCallsOf(health) === 0 && syncHoldsOf(health) === 0;
 }
 
-/** How many synchronous calls held the board thread's loop for `HOLD_MS` or more, as `/api/health` counts them (`syncHolds.lastHour`), or null when the health carries no such figure yet. PURE. */
+/**
+ * How many synchronous calls held the board thread's loop for `HOLD_MS` or more, as `/api/health` counts them (`syncHolds.lastHour`), or null when the health carries no such figure yet. PURE.
+ * @param health the instance's last health answer, or null
+ */
 export function syncHoldsOf(health: Health | null): number | null {
   if (health === null) return null;
   return "figures" in health ? (health.figures?.syncHolds.lastHour ?? null) : health.measured.holds;
@@ -176,6 +176,10 @@ export function syncHoldsOf(health: Health | null): number | null {
 /**
  * Every read route's times and statuses over up to `rounds` rounds, each round all at once, the last health the instance answered, and how many rounds were made. No round
  * starts after `forMs`.
+ * @param port the instance's port
+ * @param options the round limits
+ * @param options.rounds the most rounds to make
+ * @param options.forMs no round starts after this many ms
  */
 export async function readRounds(port: number, { rounds, forMs }: RoundLimits = { rounds: ROUNDS, forMs: READS_FOR_MS }): Promise<Readonly<{ routes: readonly RouteTimes[]; health: Health | null; rounds: number }>> {
   const times: ReadTimes = new Map(ROUTES.map((route) => [route, { ms: [], statuses: [] }]));
@@ -212,13 +216,21 @@ function recordRead(times: ReadTimes, route: string, read: TimedRead): void {
   times.get(route)?.statuses.push(read.status);
 }
 
-/** The nearest-rank percentile of `values`. PURE. */
+/**
+ * The nearest-rank percentile of `values`. PURE.
+ * @param values the numbers to rank
+ * @param percent the percentile, from 0 to 100
+ */
 export function percentile(values: readonly number[], percent: number): number {
   const sorted = [...values].sort((a, b) => a - b);
   return sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.ceil((percent / 100) * sorted.length) - 1)];
 }
 
-/** One timed read: how long it took in ms, and its status (0 when no answer came). */
+/**
+ * One timed read: how long it took in ms, and its status (0 when no answer came).
+ * @param port the instance's port
+ * @param path the route to read, after the host and port
+ */
 export async function timedRead(port: number, path: string): Promise<Readonly<{ ms: number; status: number; body: string; error?: string }>> {
   const started = performance.now();
   try {
@@ -251,6 +263,13 @@ export async function waitFor(what: string, holds: () => boolean | Promise<boole
   throw new Error(`${what} did not happen within ${START_WAIT_MS / 1000} s`);
 }
 
+/**
+ * The instance leads a group of its own, so `stop` waits for everything it starts, not for `bin.ts` alone.
+ * @param dir the throwaway folder
+ * @param options the start's options
+ * @param options.gated whether every `gh` call waits until `releaseGh()`
+ * @param options.holdsBoardThread whether the instance loads the preload that holds the board thread
+ */
 export async function startThrowawayInstance(dir: string, { gated = false, holdsBoardThread = false }: Readonly<{ gated?: boolean; holdsBoardThread?: boolean }> = {}): Promise<Throwaway> {
   const port = await freePort();
   const uiPort = await portApartFrom(port);
@@ -259,7 +278,6 @@ export async function startThrowawayInstance(dir: string, { gated = false, holds
   const { env, ghLog, herdrLog } = throwaway(dir, port, uiPort, gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, holdsBoardThread ? boardHoldIn(dir) : null);
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
   const holdBoardThread = () => { writeFileSync(join(dir, "board-thread.start"), ""); };
-  // A group of its own (A11-449): what the instance starts (its `ticket:serve`, the stand-ins it calls and what they start) is in it, and `stop` waits for all of it, not for `bin.ts` alone.
   const instance: ChildProcess = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:serve"], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
   const unfollow = followCaller(instance);
   const output = new OutputTail();
@@ -341,7 +359,15 @@ function freePort(): Promise<number> {
   });
 }
 
-/** The throwaway host file, board key and stand-ins in `dir`, and the environment the instance runs in. */
+/**
+ * The throwaway host file, board key and stand-ins in `dir`, and the environment the instance runs in.
+ * The stand-ins keep the run off GitHub, herdr and the tailnet, and the systemctl one answers at once, because the tick's read of herdr's start is asynchronous.
+ * @param dir the throwaway folder
+ * @param port the instance's port
+ * @param uiPort the port of the board's page
+ * @param hold how the `gh` stand-in holds its calls
+ * @param boardHold the variables that hold the board thread, or null when it is not held
+ */
 function throwaway(dir: string, port: number, uiPort: number, hold: GhHold, boardHold: BoardHold | null): Readonly<{ env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string }> {
   const stateDir = join(dir, "state");
   const stub = join(dir, "stub");
@@ -355,7 +381,6 @@ function throwaway(dir: string, port: number, uiPort: number, hold: GhHold, boar
   for (const program of ["gh", "tailscale"]) writeFileSync(join(stub, program), standIn(program, join(dir, `${program}.log`), hold));
   const herdrHold = hold.kind === "gate" ? `case "$*" in *"agent list"*)\n${holdLines(hold)}esac\n` : `sleep ${HERDR_SECONDS}\n`;
   writeFileSync(join(stub, "herdr"), HERDR_STUB.replace("#!/bin/sh\n", `#!/bin/sh\necho "$*" >> '${join(dir, "herdr.log")}'\n${herdrHold}`));
-  // The service manager answers at once and reaches nothing: the tick's read of herdr's start is asynchronous, and holds no thread.
   writeFileSync(join(stub, "systemctl"), `#!/bin/sh\n# loop-load's throwaway systemctl: it logs its arguments and reaches no service manager.\necho "$*" >> '${join(dir, "systemctl.log")}'\nexit 0\n`);
   for (const program of ["gh", "tailscale", "herdr", "systemctl"]) chmodSync(join(stub, program), 0o755);
   const env = { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${stub}${delimiter}${process.env.PATH ?? ""}`,
@@ -369,7 +394,12 @@ function holdLines(hold: GhHold): string {
   return hold.kind === "gate" ? `i=0\nwhile [ ! -e '${hold.gate}' ] && [ "$i" -lt ${GATE_POLLS} ]; do sleep 0.05; i=$((i + 1)); done\necho "$*" >> '${hold.doneLog}'\n` : `sleep ${GH_SECONDS}\n`;
 }
 
-/** A stand-in that appends its arguments to `log`, and for `gh` holds as `hold` says and answers `[]`. A gated `gh` also appends its arguments to `hold.doneLog` when it returns. */
+/**
+ * A stand-in that appends its arguments to `log`, and for `gh` holds as `hold` says and answers `[]`. A gated `gh` also appends its arguments to `hold.doneLog` when it returns.
+ * @param program the stand-in's program name
+ * @param log the file its arguments are appended to
+ * @param hold how it holds its calls
+ */
 function standIn(program: string, log: string, hold: GhHold): string {
   const answer = program === "gh" ? `${holdLines(hold)}echo '[]'\n` : "";
   return `#!/bin/sh\n# loop-load's throwaway ${program}: it logs its arguments and reaches nothing.\necho "$*" >> '${log}'\n${answer}exit 0\n`;
@@ -379,6 +409,8 @@ function standIn(program: string, log: string, hold: GhHold): string {
  * Keeps the instance, which leads a group of its own, ending with its caller, as it did in the caller's group: a signal that ends the caller (a person's Ctrl-C, a closed terminal, a
  * runner's SIGTERM) is passed to the instance's group, which shuts down as it would have, and the caller then ends of it as it would have; a caller that exits without stopping the
  * instance (a script that throws) sends its group SIGTERM. Answers how to stop following, which `stop` does. A SIGKILL of the caller reaches neither, as before.
+ * A signal nothing else handles is sent to the caller again, so the caller ends as it would have without this handler.
+ * @param instance the instance's child process
  */
 function followCaller(instance: ChildProcess): () => void {
   const pgid = instance.pid;
@@ -387,7 +419,6 @@ function followCaller(instance: ChildProcess): () => void {
   const handlers = CALLER_ENDING_SIGNALS.map((signal) => [signal, (): void => {
     unfollow();
     signalGroup(pgid, signal);
-    // No one else handles it: the caller ends of it, as it did before this handler was there.
     if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
   }] as const);
   function unfollow(): void {
@@ -399,7 +430,15 @@ function followCaller(instance: ChildProcess): () => void {
   return unfollow;
 }
 
-/** The result as a person reads it: a line per route, the loop's reading and the worst sites. PURE. */
+/**
+ * The result as a person reads it: a line per route, the loop's reading and the worst sites. PURE.
+ * @param result the run's result
+ * @param result.routes each read route's times and statuses
+ * @param result.health the instance's last health answer, or null
+ * @param result.rounds how many rounds were made
+ * @param result.ghCalls how many `gh` calls the sweeps made
+ * @param result.pass whether the run passed
+ */
 export function report({ routes, health, rounds, ghCalls, pass }: Result): string {
   const lines = [`${rounds} of ${ROUNDS} rounds of every read in ${READS_FOR_MS / 1000} s, with a ${GH_SECONDS} s gh, a ${HERDR_SECONDS * 1000} ms herdr and the sweeps every ${SWEEP_MS} ms (${ghCalls} gh calls):`, "",
     "route                     p50 ms   p99 ms   max ms   status"];
@@ -415,7 +454,10 @@ export function report({ routes, health, rounds, ghCalls, pass }: Result): strin
   return `${lines.join("\n")}\n`;
 }
 
-/** The loop lines of a health answer: the request thread's and the board thread's, or the one thread's. PURE. */
+/**
+ * The loop lines of a health answer: the request thread's and the board thread's, or the one thread's. PURE.
+ * @param health the instance's last health answer, or null
+ */
 function loopLines(health: Health | null): string[] {
   if (health === null) return ["the instance answered no /api/health"];
   const line = (name: string, loop: LoopReading) => `${name}: p50 ${loop.p50Ms} ms, p99 ${loop.p99Ms} ms, max ${loop.maxMs} ms over ${Math.round(loop.windowMs / 1000)} s`;

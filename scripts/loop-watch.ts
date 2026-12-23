@@ -1,12 +1,4 @@
-// A11-282: whether this machine's instance keeps its loop free, read over a stretch of time: the after-merge check of the ticket's Done-when.
-//
-//   node scripts/loop-watch.ts [--minutes 60] [--every 30] [--json]
-//
-// It reads the instance this machine's host file names (`readTicketSettings`, so `ATOMAUT_HOST` points it at another, such as one started from a branch), with the key
-// `ticket:pair` reads, every `--every` seconds for `--minutes`. Each time it times one read each of `/api/config`, `/api/tickets` and `/api/queue`, and records `/api/health`.
-// At the end it prints the worst p99 the board's line showed (the request thread's reading, or the board loop's on an instance that has no request thread), the worst read,
-// and the five call sites that held the loop the longest. It exits 0 when the shown p99 never reached SHOWN_LIMIT_MS, and 1 otherwise, or when no reading came at all.
-// It only reads: nothing is written, and the instance is not restarted.
+/** It only reads: nothing is written, and the instance is not restarted. */
 import { boardKeyPath, readBoardKey } from "../src/ticket-mode/board-key.ts";
 import type { BlockingSite } from "../src/ticket-mode/blocking-ledger.ts";
 import type { LoopReading } from "../src/ticket-mode/loop-delay.ts";
@@ -42,10 +34,16 @@ async function watch(argv: readonly string[]): Promise<void> {
   process.exitCode = summary.pass ? 0 : 1;
 }
 
-/** The reading the board's line shows: the request thread's, else the board loop's. PURE. */
+/**
+ * The reading the board's line shows: the request thread's, else the board loop's. PURE.
+ * @param health the instance's `/api/health` answer
+ */
 export const shownReading = (health: Health): LoopReading | undefined => health.loop.requests ?? health.loop.board;
 
-/** What the samples come to. The blocking sites are the last health's: the ledger counts from the instance's start. PURE. */
+/**
+ * What the samples come to. The blocking sites are the last health's: the ledger counts from the instance's start. PURE.
+ * @param samples the looks at the instance, oldest first
+ */
 export function summarise(samples: readonly Sample[]): Summary {
   const shown = samples.flatMap((sample) => {
     const reading = sample.health === null ? undefined : shownReading(sample.health);
@@ -60,7 +58,10 @@ export function summarise(samples: readonly Sample[]): Summary {
     pass: worstShownP99Ms !== null && worstShownP99Ms < SHOWN_LIMIT_MS };
 }
 
-/** The summary as a person reads it. PURE. */
+/**
+ * The summary as a person reads it. PURE.
+ * @param summary what `summarise` returns
+ */
 export function report(summary: Summary): string {
   const { samples, worstShownP99Ms, worstRead, unanswered, blocking, pass } = summary;
   const lines = [
@@ -74,7 +75,12 @@ export function report(summary: Summary): string {
   return `${lines.join("\n")}\n`;
 }
 
-/** The value of `--name` in `argv` as a positive number, or `fallback`. */
+/**
+ * The value of `--name` in `argv` as a positive number, or `fallback`.
+ * @param argv the command-line arguments after the script's name
+ * @param name the flag, such as `--minutes`
+ * @param fallback the value when the flag is absent
+ */
 function numberFlag(argv: readonly string[], name: string, fallback: number): number {
   const at = argv.indexOf(name);
   const value = at === -1 ? fallback : Number(argv[at + 1]);
@@ -82,6 +88,11 @@ function numberFlag(argv: readonly string[], name: string, fallback: number): nu
   return value;
 }
 
+/**
+ * The instance is the one this machine's host file names; `ATOMAUT_HOST` points it at another, such as one started from a branch.
+ * @param minutes how long to keep looking
+ * @param everyMs the pause between looks, in ms
+ */
 async function samplesOver(minutes: number, everyMs: number): Promise<Sample[]> {
   const settings = readTicketSettings();
   const key = readBoardKey(boardKeyPath(settings.stateDir));

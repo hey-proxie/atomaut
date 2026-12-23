@@ -1,16 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: prepareContext -- Telegram is a fake and the ledger a temp file, and nothing here calls it; `poll.ts` only carries it in through `acquireLock`'s `createAnswers` import (measured with `gh` and `herdr` stubbed first on PATH: neither was spawned; a11ign/a11ign#4743)
 // @ts-check
-// THE LONG POLL AND THE LISTENER (a11ign/a11ign#2907 done-whens 1-5), against a FAKE TELEGRAM that behaves the way the real one does where it
-// matters here: it REDELIVERS every update until a later `getUpdates` confirms it with an offset, so "a restart replays nothing" is something
-// the fake can contradict. The clock is injected (`sleep` records the wait and returns), so nothing waits, and no network is reached.
-//
-// POSITIVE CONTROLS, because each of these claims is also what a listener that does nothing would satisfy:
-//   * the offset: the first batch is HANDLED (three forwards) before the offset is read back, and a restart that asks from nothing is the
-//     counter-case (its first request has no `offset`),
-//   * exactly once: the same update is delivered twice by Telegram and forwarded once, in BOTH ways a restart can go (offset kept, offset lost),
-//   * the lock: a free lock is taken first, a stale one is taken over, and a live one is the only one refused;
-//   * the unit: the same check run over a deliberately bad unit finds what it looks for.
-// Ids are made-up integers, and the token is a made-up string shaped like one.
+/**
+ * The clock is injected and Telegram is a fake, so nothing waits and no network is reached.
+ * The offset is written only after its update is handled, so a crash in between makes Telegram hand the update over again.
+ * The lock's holder is the worker's parent, because rstest's worker throws when it signals its own pid.
+ * Field 22 of `/proc/<pid>/stat` counts clock ticks since boot: a neighbouring field would give another answer.
+ */
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -31,7 +27,10 @@ import {
   nextCursor, PollConflictError, runListener,
 } from "./poll.ts";
 
-/** The polling provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging` (A11-162). */
+/**
+ * The polling provider, given the core's `redactingFetch` that a plugin receives in `deps.messaging`.
+ * @param options the provider's options, without `redactingFetch`, which this supplies
+ */
 const createTelegramPollingProvider = (options: Omit<Parameters<typeof create>[0], "redactingFetch">) => create({ ...options, redactingFetch });
 
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
@@ -41,7 +40,7 @@ const GROUP_ID = -1001234;
 const CHANNEL_ID = -1005678;
 const MS = 1000;
 const PASSWORD_LINE = "password: hunter2";
-// The tool's OWN unit template (`host/` at this repository's root, `plugins/telegram` up two), not a project file.
+/** The tool's own unit template, not a project file. */
 const UNIT = fileURLToPath(new URL("../../host/chairman-listen.service.in", import.meta.url));
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-poll-"));
@@ -54,7 +53,13 @@ const freshDirectory = (): string => {
   return path;
 };
 
-/** @param id @param {{ from?: number, queryId?: string }} [who] a button press under one of the bot's messages */
+/**
+ * A button press under one of the bot's messages.
+ * @param id the update id
+ * @param options the press's sender and query id
+ * @param options.from the Telegram user who pressed, the chairman by default
+ * @param options.queryId the callback query id, `q` and the update id by default
+ */
 function press(id: number, { from = CHAIRMAN.userId, queryId = `q${id}` }: { from?: number; queryId?: string; } = {}) {
   return { update_id: id, callback_query: { id: queryId, from: { id: from }, data: "ans:A", message: { message_id: 5, chat: { id: CHAIRMAN.chatId, type: "private" } } } };
 }
@@ -62,7 +67,10 @@ function press(id: number, { from = CHAIRMAN.userId, queryId = `q${id}` }: { fro
 /** @typedef {{ method: string, body: Record<string, any>, url: string }} Request */
 /** @typedef {{ status: number, body: Record<string, any> } | Error | "ok"} Reply  `"ok"` is an ordinary answer in the middle of a script */
 
-/** @param status @param {Record<string, any>} body */
+/**
+ * @param status the HTTP status of the reply
+ * @param body the JSON the reply carries
+ */
 const reply = (status: number, body: Record<string, any>) => ({ ok: status >= 200 && status < 300, status, json: async () => body, headers: { get: () => null } });
 
 /** A fresh directory, a fake Telegram holding the update `id`, and a listener that has run once over them: the run before a restart. */
@@ -75,23 +83,22 @@ async function firstRun(id: number) {
 }
 
 /**
- * Telegram as far as the listener can tell. `pending` is redelivered by every `getUpdates` until a later one's `offset` is past it.
+ * Telegram as far as the listener can tell: `pending` is redelivered by every `getUpdates` until a later one's `offset` is past it, and an update of a type the request did not list is not sent, so a listener that stops asking for one stops seeing it.
  * `script` answers the first `getUpdates` calls instead (a failure, or a 409). After `stopAfter` calls the listener's signal is aborted, which is
  * how a test ends a loop that a real long poll would hold open; `arm(n)` does the same for the next `n` calls of a run after a restart.
- * @param [options]
- * @param options.updates the list
- * @param options.script `script` answers the first `getUpdates` calls instead (a failure, or a 409).
- * @param options.stopAfter After `stopAfter` calls the listener's signal is aborted, which is how a test ends a loop that a real long poll would hold open
+ * @param [options] the fake's settings, all optional
+ * @param options.updates the updates Telegram holds for the bot, in order
+ * @param options.script the answers to the first `getUpdates` calls, a failure or a 409 among them
+ * @param options.stopAfter the number of `getUpdates` calls after which the run's signal is aborted
  */
 function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: { updates?: any[]; script?: Reply[]; stopAfter?: number; } = {}) {
-  /** @type {Request[]} */
   const requests: Request[] = [];
   let pending = [...updates];
   let polls = 0;
   let nextMessageId = 700;
   let stop = new AbortController();
   let stopAt = stopAfter;
-  const fetchImpl = /** @type {typeof fetch} */ (/** @type {unknown} */ (async (/** @type {string} */ url: string, /** @type {{ body: string }} */ init: { body: string; }) => {
+  const fetchImpl = ((async (url: string, init: { body: string; }) => {
     const method = url.split("/").pop() ?? "";
     const body = JSON.parse(init.body);
     requests.push({ method, body, url });
@@ -102,7 +109,6 @@ function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: { updates?: 
     if (scripted instanceof Error) throw scripted;
     if (scripted !== undefined && scripted !== "ok") return reply(scripted.status, scripted.body);
     if (body.offset !== undefined) pending = pending.filter((each) => each.update_id >= body.offset);
-    // As the real one: an update of a type the request did not list is not sent, so a listener that stops asking for one stops seeing it.
     const asked: string[] | undefined = body.allowed_updates;
     const wanted = (each: Record<string, any>) => asked === undefined || Object.keys(each).some((key) => key !== "update_id" && asked.includes(key));
     return reply(200, { ok: true, result: pending.filter(wanted) });
@@ -110,32 +116,27 @@ function fakeTelegram({ updates = [], script = [], stopAfter = 1 }: { updates?: 
   return {
     fetch: fetchImpl, requests,
     get signal() { return stop.signal; },
-    /** @param calls ends the next run after this many more polls */
     arm(calls: number) { stop = new AbortController(); stopAt = polls + calls; },
-    /** @param method @returns {Request[]} */ calls: (method: string): Request[] => requests.filter((request) => request.method === method),
-    /** @param more Telegram delivers a further update to the bot */ deliver(...more: any[]) { pending.push(...more); },
+    calls: (method: string): Request[] => requests.filter((request) => request.method === method),
+    deliver(...more: any[]) { pending.push(...more); },
   };
 }
 
 /**
  * One listener over a state directory. `restart` is a NEW process over the SAME files: a fresh inbound, a fresh offset store.
+ * @param options the listener's state directory and fake Telegram
+ * @param options.directory the directory holding the ledger and the offset file
+ * @param options.telegram the fake Telegram it polls
  */
 function listener({ directory, telegram }: { directory: string; telegram: ReturnType<typeof fakeTelegram>; }) {
   const ledgerPath = join(directory, "ledger.jsonl");
   const offsetPath = join(directory, "offset.json");
   let clock = Date.parse("2026-10-02T10:00:00Z");
-  /** @type {number[]} */
   const sleeps: number[] = [];
-  /** @type {string[]} */
   const logs: string[] = [];
-  /** @type {any[]} */
   const forwarded: any[] = [];
   return {
     ledgerPath, offsetPath, sleeps, logs, forwarded,
-/**
- * @param [options]
- * @param options.signal the AbortSignal
- */
     run({ signal = telegram.signal }: { signal?: AbortSignal; } = {}) {
       const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {}, log: (line) => logs.push(line) });
       const inbound = createInbound({ ledger: createLedger({ path: ledgerPath, now: () => clock += MS }), chairman: CHAIRMAN });
@@ -147,13 +148,20 @@ function listener({ directory, telegram }: { directory: string; telegram: Return
   };
 }
 
-/** @param id @param {Record<string, any>} [more] a message from the chairman in their own private chat */
+/**
+ * A message from the chairman in their own private chat.
+ * @param id the update id, also used as the message id
+ * @param more the fields added to the message, overriding its defaults
+ */
 function update(id: number, more: Record<string, any> = {}) {
   return { update_id: id, message: { message_id: id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: `hello ${id}`, ...more } };
 }
 
-/** @param telegram @returns {(number | undefined)[]} the offset each `getUpdates` asked from */
-const offsetsAsked = (telegram: any): (number | undefined)[] => telegram.calls("getUpdates").map((/** @type {Request} */ call: Request) => call.body.offset);
+/**
+ * @param telegram the fake Telegram whose `getUpdates` requests are read
+ * @returns the offset each `getUpdates` asked from
+ */
+const offsetsAsked = (telegram: any): (number | undefined)[] => telegram.calls("getUpdates").map((call: Request) => call.body.offset);
 
 describe("the offset (done-when 1)", () => {
   test("after a batch of three is accepted the offset is persisted at the last id plus one, and a restart asks from there", async () => {
@@ -185,7 +193,6 @@ describe("the offset (done-when 1)", () => {
   test("a corrupt offset file is 'no offset', said in the log, and does not stop the listener", () => {
     const path = join(freshDirectory(), "offset.json");
     writeFileSync(path, "{not json");
-    /** @type {string[]} */
     const logs: string[] = [];
     assert.equal(createOffsetStore(path, { log: (line) => logs.push(line) }).read(), undefined);
     assert.match(logs.join("\n"), /unreadable/);
@@ -194,9 +201,7 @@ describe("the offset (done-when 1)", () => {
   test("a batch the core cannot record does not move the offset, and is backed off from rather than skipped", async () => {
     const telegram = fakeTelegram({ updates: [update(15), update(16)], stopAfter: 2 });
     const directory = freshDirectory();
-    /** @type {string[]} */
     const logs: string[] = [];
-    /** @type {number[]} */
     const sleeps: number[] = [];
     const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: telegram.fetch, sleep: async () => {} });
     const broken = { handle: () => { throw new Error("ledger: disk full"); } };
@@ -216,7 +221,6 @@ describe("the offset (done-when 1)", () => {
     await after.run();
     assert.equal(before.forwarded.length + after.forwarded.length, 1, "offset kept: Telegram does not redeliver it");
 
-    // The crash the ordering exists for: the update was handled and the offset never written, so Telegram hands it over again.
     const { telegram: lost, directory: lostDirectory, before: crashed } = await firstRun(21);
     rmSync(crashed.offsetPath);
     const resumed = listener({ directory: lostDirectory, telegram: lost });
@@ -249,7 +253,6 @@ describe("the 409 and the lock (done-when 2)", () => {
 
   test("a second instance fails the lock, naming the holder; the free lock and a stale one are taken, and release frees it", () => {
     const path = join(freshDirectory(), "listener.lock");
-    // THE HOLDER IS THE WORKER'S PARENT, NOT THE WORKER: asking whether a pid is alive is `process.kill(pid, 0)`, and rstest's worker throws on that call for its own pid.
     const first = acquireLock(path, { pid: process.ppid });
     assert.throws(() => acquireLock(path, { pid: process.ppid + 1 }), (error) => error instanceof ListenerLockHeld && error.holder === process.ppid && /one listener per bot/.test(error.message));
     first.release();
@@ -268,9 +271,6 @@ describe("the 409 and the lock (done-when 2)", () => {
     next.release();
   });
 
-  // EVERY TEST ABOVE INJECTS `startOf`, so none of them read the kernel: the real read was off by one field (23, the virtual size, for 22) and passed all of them.
-  // The oracle is not a second parse of the same line: field 22 counts clock ticks since boot, so for this very process it is a positive number whose
-  // age against /proc/uptime is small, where the virtual size beside it, in bytes, puts the start before the boot and a field before it is zero.
   test("processStart reads field 22 of the real /proc/<pid>/stat: this process started moments ago, by the kernel's own clock", { skip: !existsSync("/proc/self/stat") }, () => {
     const start = Number(processStart(process.pid));
     const ticksPerSecond = Number(execFileSync("getconf", ["CLK_TCK"], { encoding: "utf8" }));
@@ -399,8 +399,8 @@ describe("what the listener does about what the core said", () => {
 
   test("a failed step is logged and the next one still runs", async () => {
     const telegram = fakeTelegram({ updates: [update(61, { text: PASSWORD_LINE })] });
-    const original = /** @type {any} */ (telegram.fetch);
-    telegram.fetch = /** @type {typeof telegram.fetch} */ (async (/** @type {string} */ url: string, init: any) => (url.endsWith("/deleteMessage")
+    const original = (telegram.fetch);
+    telegram.fetch = (async (url: string, init: any) => (url.endsWith("/deleteMessage")
       ? reply(400, { ok: false, error_code: 400, description: "message can't be deleted" }) : original(url, init)));
     const run = listener({ directory: freshDirectory(), telegram });
     await run.run();
@@ -429,7 +429,7 @@ describe("the provider", () => {
 
   test("an abort while the long poll is open returns at once with nothing, and the cursor it was given", async () => {
     const stop = new AbortController();
-    const hanging = /** @type {typeof fetch} */ (/** @type {unknown} */ ((/** @type {string} */ _url: string, /** @type {{ signal: AbortSignal }} */ init: { signal: AbortSignal; }) => new Promise((_resolve, reject) => {
+    const hanging = (((_url: string, init: { signal: AbortSignal; }) => new Promise((_resolve, reject) => {
       init.signal.addEventListener("abort", () => reject(new Error("aborted")));
     })));
     const provider = createTelegramPollingProvider({ token: createSecret(TOKEN), chatId: CHAIRMAN.chatId, fetch: hanging, sleep: async () => {}, log: () => {} });
@@ -441,12 +441,13 @@ describe("the provider", () => {
 
 /**
  * `main` over a real project root, home, secret files and state directory, in a temp directory, with a fake Telegram.
- * @param [options]
- * @param options.script the list of Reply
- * @param options.stopAfter the number
- * @param options.updates the list
- * @param options.paired the boolean
- * @param options.withKey the boolean
+ * The run declares the unit's GitHub account unless a test says otherwise, and its `converse` is a stub, since the real one queues for `ceo` on this machine and a unit test must never do that.
+ * @param [options] the harness's settings, all optional
+ * @param options.script the answers to the first `getUpdates` calls, as Replies
+ * @param options.stopAfter the number of `getUpdates` calls after which the run's signal is aborted
+ * @param options.updates the updates Telegram holds for the bot
+ * @param options.paired whether the chairman is paired, so a chairman file exists
+ * @param options.withKey whether the project declares a messaging key
  */
 function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withKey = true }: { script?: Reply[]; stopAfter?: number; updates?: any[]; paired?: boolean; withKey?: boolean; } = {}) {
   const home = freshDirectory();
@@ -459,20 +460,12 @@ function mainHarness({ script, stopAfter = 1, updates = [], paired = true, withK
   writeFileSync(join(secrets, "token"), `${TOKEN}\n`, { mode: 0o600 });
   if (paired) writeFileSync(join(secrets, "chairman.json"), `${JSON.stringify(CHAIRMAN)}\n`, { mode: 0o600 });
   const telegram = fakeTelegram({ script, stopAfter, updates });
-  /** @type {string[]} */
   const errors: string[] = [];
-  /** @type {string[]} */
   const outputs: string[] = [];
   const state = join(home, ".local", "state", "atomaut", "messaging");
-  /** What `converse` was handed: the real one queues for `ceo` on this machine, which a unit test must never do. */
-  /** @type {number[]} */
   const consumed: number[] = [];
   return {
     home, state, telegram, errors, outputs, consumed,
-/**
- * @param [more] the environment the unit declares an account in, unless a test says otherwise
- * @param more.env the Record
- */
     run: ({ env = { GH_CONFIG_DIR: "/the/unit/gh" } }: { env?: Record<string, string | undefined>; } = {}) => main({
       root, home, env, converse: (accepted) => { consumed.push(accepted.updateId); }, fetch: telegram.fetch, signal: telegram.signal, sleep: async () => {}, out: (line) => outputs.push(line), err: (line) => errors.push(line),
     }),
@@ -512,7 +505,7 @@ describe("main", () => {
 
   test("a second instance refuses with the holder's pid and calls nothing", async () => {
     const harness = mainHarness();
-    acquireLock(join(harness.state, "listener.lock"), { pid: process.ppid }); // the worker's parent: see the lock test above
+    acquireLock(join(harness.state, "listener.lock"), { pid: process.ppid });
     assert.equal(await harness.run(), EXIT.refused);
     assert.match(harness.errors.join("\n"), new RegExp(`pid ${process.ppid}`));
     assert.equal(harness.telegram.requests.length, 0);
@@ -520,7 +513,6 @@ describe("main", () => {
 });
 
 describe("the unit (done-when 5)", () => {
-  /** @param unit @returns {string[]} what is wrong with it, by the rule it breaks */
   function problemsWith(unit: string): string[] {
     const active = unit.split("\n").filter((line) => !line.trimStart().startsWith("#"));
     const problems = [];

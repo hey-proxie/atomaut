@@ -35,20 +35,31 @@ import { ROADMAP_FIELD, ROADMAP_FLAG, TRACKER_FLAG, absentRegionTopDirReason, bl
 const FILE_ROW_CALL_MS = 600_000;
 
 /**
- * #4078: A TRACKER'S MILESTONES ARE THE HOME TRACKER'S ALONE (the declaration's first). The release the milestone names is the product's, and an org row's release is
- * `--label out-of-release` and nothing else: the atomaut tracker has no "Out of release" milestone, so asking `gh` for one fails the
- * filing. So the home tracker keeps the milestone rule exactly as it was and any other tracker NEITHER reads its milestones NOR writes one.
- * @param tracker @param {{ tracker: Tracker[] }} declaration @returns {boolean}
+ * Only the home tracker has milestones: another tracker has no "Out of release" milestone, so asking its `gh` for one would fail the filing.
+ * @param tracker the tracker the row is filed into
+ * @param declaration the declaration, whose first tracker is the home one
+ * @param declaration.tracker the declared trackers, the home tracker first
+ * @returns whether the row uses the home tracker's milestone rule
  */
 const usesMilestones = (tracker: Tracker, { tracker: trackers }: { tracker: Tracker[]; }): boolean => sameTracker(tracker, trackers[0]);
 
-/** @param argv @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {string[]} */
+/**
+ * Puts the out-of-release argument on the create call only for a tracker that uses milestones.
+ * @param argv the create call's arguments
+ * @param tracker the tracker the row is filed into
+ * @param declaration the declaration, which says whether the tracker uses milestones
+ * @param declaration.tracker the declared trackers, the home tracker first
+ * @returns the arguments the create call gets
+ */
 const releaseArgvFor = (argv: string[], tracker: Tracker, declaration: { tracker: Tracker[]; }): string[] => (usesMilestones(tracker, declaration) ? outOfReleaseArgv(argv) : argv);
 
 /**
- * `gh issue create` is told the tracker's repository unless the filing is in the home tracker, where it runs as it always did. Ours is
- * appended last, and `gh` takes the last `--repo`, so a filer's own `--repo` cannot send the row somewhere its labels and board are not.
- * @param argv @param {Tracker} tracker @param {{ tracker: Tracker[] }} declaration @returns {string[]}
+ * The home tracker runs `gh` as it always did. Any other tracker gets its own `--repo` appended last, because `gh` takes the last `--repo`, so a filer's own `--repo` cannot send the row somewhere its labels and board are not.
+ * @param argv the create call's arguments
+ * @param tracker the tracker the row is filed into
+ * @param declaration the declaration, which says whether the tracker uses milestones
+ * @param declaration.tracker the declared trackers, the home tracker first
+ * @returns the arguments the create call gets
  */
 const filedInTracker = (argv: string[], tracker: Tracker, declaration: { tracker: Tracker[]; }): string[] => (usesMilestones(tracker, declaration) ? argv : [...argv, "--repo", tracker.repo]);
 
@@ -61,6 +72,8 @@ const filedInTracker = (argv: string[], tracker: Tracker, declaration: { tracker
  * no labels at all. A row this cannot board is refused, not reported filed halfway: it prints exactly
  * which of the three did not stick and a distinct exit code, never a plain success for a row nothing
  * else can find.
+ *
+ * The tracker is chosen before anything reads a repository, because the blocker, the milestones, the labels and the board all live in it. A `--ready` row's directories are checked, and a backlog row's are not, since a backlog judgement can wait for pickup.
  *
  * Injectable `spawnGh`/`run`/`fetchBoardStatus`/`loadLanesConfig` so a test can prove every step -- the
  * label composed into argv, the lane derivation, the board-add call, the Status move, and the read-back
@@ -85,7 +98,7 @@ export function createIssue(argv: string[], deps: {
     fetchBoardStatus?: typeof fetchIssueBoardStatus; fetchLabels?: typeof fetchIssueLabels;
     moveStatus?: typeof moveTrackerStatus; ensureLabels?: typeof ensureLabelsOn;
     loadLanesConfig?: typeof loadLanes; declaration?: Parameters<typeof rowTracker>[1] & { tracker: Tracker[]; };
-    roadmapItems?: typeof roadmapItemsOf; roadmapField?: typeof roadmapFieldOf; // #516
+    roadmapItems?: typeof roadmapItemsOf; roadmapField?: typeof roadmapFieldOf;
 } = {}): number {
   const ctx = mergeIssueDeps(deps);
   const { declaration } = ctx;
@@ -101,19 +114,16 @@ export function createIssue(argv: string[], deps: {
     return 1;
   }
   const body = bodyFromArgv(argv);
-  const reason = fileRefusalReason(body) ?? roadmapWithoutParentRefusal(argv); // #516
+  const reason = fileRefusalReason(body) ?? roadmapWithoutParentRefusal(argv);
   if (reason) {
     process.stderr.write(`${reason}\n`);
     return 1;
   }
-  // #4078: THE TRACKER, chosen before anything reads a repository: the blocker below lives in it, and so do the milestone read, the
-  // labels and the board.
   const chosen = chooseTracker(argv, (body as string), declaration);
   if ("refusal" in chosen) {
     process.stderr.write(`${chosen.refusal}\n`);
     return 1;
   }
-  // #855: a `--ready` row names only directories its repository has. Backlog rows are not read: a judgement that can wait for pickup.
   if (boardingFor(argv).status === "Ready") {
     const absent = absentRegionTopDirReason(body as string, { code: declaration.code, trackerRepo: chosen.tracker.repo });
     if (absent) {
@@ -129,13 +139,12 @@ export function createIssue(argv: string[], deps: {
 }
 
 /**
- * #4078: THE TRACKER THIS ROW IS FILED IN -- `--tracker=<key>` when given, else the one `rowTracker` reads off its Region. A key the
- * project does not declare is refused before anything is filed, naming the keys it does.
- *
- * `note` is the one line printed when the Region COULD NOT BE READ and a choice was actually made: with one declared tracker there is no
- * choice and nothing to say, and an explicit `--tracker=` has not read the Region at all.
- * @param argv @param {string} body @param {Parameters<typeof rowTracker>[1] & { tracker: Tracker[] }} declaration
- * @returns
+ * The tracker this row is filed in: `--tracker=<key>` when given, else the one `rowTracker` reads off its Region. A key the project does not declare is refused before anything is filed, naming the keys it does.
+ * The `note` is the one line printed when the Region could not be read and a choice was made: with one declared tracker there is no choice, and an explicit `--tracker=` never reads the Region.
+ * @param argv the filing's arguments, from which `--tracker=` is read
+ * @param body the row's body, read for its `## Region` section
+ * @param declaration the project's declaration, whose trackers are the choices
+ * @returns the tracker with the note to print, or the refusal
  */
 export function chooseTracker(argv: string[], body: string, declaration: Parameters<typeof rowTracker>[1] & { tracker: Tracker[]; }): { tracker: Tracker; note: string | null; } | { refusal: string; } {
   const key = flagValue(argv, "tracker");
@@ -151,21 +160,22 @@ export function chooseTracker(argv: string[], body: string, declaration: Paramet
   return { tracker, note };
 }
 
-/** `--roadmap=` with no `--parent=` is refused: the value comes from the epic. Pure, so it is asked before anything is read. @param {string[]} argv @returns {string | null} */
+/**
+ * `--roadmap=` with no `--parent=` is refused: the value comes from the epic. Pure, so it is asked before anything is read.
+ * @param argv the command's arguments
+ * @returns the refusal, or `null` when the flags agree
+ */
 export function roadmapWithoutParentRefusal(argv: string[]): string | null {
   if (roadmapFromArgv(argv) === null || parentFromArgv(argv) !== null) return null;
   return `row-file: REFUSING to file -- \`${ROADMAP_FLAG}\` is given with no \`--parent=\`. The Roadmap value comes from the epic a row is filed under, so a row with no `
     + "epic has nothing to take it from. Pass `--parent=<epic>`, or drop the flag. Nothing was filed.";
 }
 
-/** The seams `createIssue` takes, each defaulted to its real one: a test replaces any of them, and nothing else reads them. */
+/**
+ * The seams `createIssue` takes, each defaulted to its real one: a test replaces any of them, and nothing else reads them. The defaults are one spread, not a default per property, because each default is its own branch for the complexity gate.
+ * @param deps the seams a test replaces, merged over the real ones
+ */
 function mergeIssueDeps(deps: NonNullable<Parameters<typeof createIssue>[1]>) {
-  // A single spread merge, not seven per-property default values -- each `x = defaultX` in a destructured
-  // parameter is its own branch for this repo's complexity gate, and `createIssue` already carries the
-  // real decision points (session/template/lane refusals, the `gh` try/catch, the two post-file checks).
-  // Injectable so a test can prove every step -- the label composed into argv, the lane derivation, the
-  // board-add call, the Status move, and the read-back -- without spawning a real `gh`, reaching GitHub,
-  // or reading a real `docs/lane-ownership.json`.
   return {
     spawnGh: spawnGhIssueCreate, run: defaultRun, fetchBoardStatus: fetchIssueBoardStatus,
     fetchLabels: fetchIssueLabels, moveStatus: moveTrackerStatus, ensureLabels: ensureLabelsOn,
@@ -176,7 +186,7 @@ function mergeIssueDeps(deps: NonNullable<Parameters<typeof createIssue>[1]>) {
 
 /**
  * #4378: THE TITLES OF THE TRACKER'S OPEN MILESTONES WHOSE DESCRIPTION CARRIES THE `Primary: yes` LINE -- the milestone is data `ceo` sets (#4231), never a title this file knows. `null` when the list
- * could not be read, which is "could not say" and not "none".
+ * could not be read, which is "could not say" and not "none". `primaryMilestoneRefusal` files on `null` rather than refusing on a read it could not make.
  * @param [deps] @returns {string[] | null}
  * @param deps.run the run
  * @param deps.repo the string
@@ -186,7 +196,7 @@ export function primaryMilestoneTitles({ run = defaultRun, repo = REPO }: { run?
     const code = rows();
     return primaryTitlesAmong(code.milestonesOf({ repo, run: code.argumentsRunOf(run) }));
   } catch {
-    return null; // CANNOT_ASK: `primaryMilestoneRefusal` says so and files, rather than refusing on a read it could not make
+    return null;
   }
 }
 
@@ -195,9 +205,8 @@ function primaryTitlesAmong(listed: ReturnType<ReturnType<typeof rows>["mileston
 }
 
 /**
- * Every argument, unchanged, straight to the real `gh issue create`. Captures stdout (the created issue's
- * URL) instead of inheriting the terminal -- #844: this file now reports its OWN verdict after boarding
- * and reading it back, not `gh`'s raw output, and needs the URL to do either.
+ * Every argument, unchanged, straight to the real `gh issue create`. Its stdout is captured rather than inherited, because the filing reads the created issue's URL to board and verify it.
+ * @param argv the create call's arguments, unchanged
  * @returns gh's own stdout, trimmed
  */
 function spawnGhIssueCreate(argv: string[]): string {
@@ -205,23 +214,26 @@ function spawnGhIssueCreate(argv: string[]): string {
   return code.fileRowFromArguments({ argv, run: code.ownRunWithin(FILE_ROW_CALL_MS) });
 }
 
-/** The refusals after the tracker is chosen, and the plan the filing is made from. Nothing is filed here, so a refusal leaves nothing behind. */
+/**
+ * The refusals after the tracker is chosen, and the plan the filing is made from. Nothing is filed here, so a refusal leaves nothing behind. The warnings are printed before anything is filed, while the author still has the body in front of them, and none of them stops the filing.
+ * The sweep check is here because only this filing path can read both the session and the sweep. A filer's own board or lane label is dropped from the create call, because a `ready` label with no Status is refused, and the labels are applied after the Status move.
+ * @param argv the filing's arguments
+ * @param ctx the seams `mergeIssueDeps` made
+ * @param filing the body, session and tracker chosen so far
+ * @param filing.body the row's body
+ * @param filing.session the session filing the row
+ * @param filing.tracker the tracker the row is filed into
+ */
 function planIssue(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, filing: { body: string; session: string; tracker: Tracker; }) {
   const { run, milestones, primaryMilestones, loadLanesConfig, roadmapItems, roadmapField, declaration } = ctx;
   const { body, session, tracker } = filing;
-  // #1158: AFTER the refusals and BEFORE anything is filed. None of these stops the filing -- see
-  // `unrecognisedRegionWarning` for why a warning rather than a refusal -- but the author sees them while they
-  // still have the body in front of them, which is the only moment each line is cheap to act on. They answer
-  // different questions about one body and a body can trip several: all are printed, never chosen between.
-  // #2035: the acceptance-side three (`regionClosureWarning`, `quotedTestCountWarning`,
-  // `malformedAcceptanceCommandWarning`) join the four Region/waiting ones in `filingWarnings`.
   const umbrella = blockedByRefusal((body as string), argv, { read: (number) => readBlocker(number, run, tracker.repo) })
-    ?? unsplitDoneWhenRefusal((body as string), { declared: { blockedBy: blockedByNumbers(argv), labels: labelValuesFromArgv(argv) } }); // #4640: a Done-when no engineer can finish
+    ?? unsplitDoneWhenRefusal((body as string), { declared: { blockedBy: blockedByNumbers(argv), labels: labelValuesFromArgv(argv) } });
   if (umbrella) {
     process.stderr.write(`${umbrella}\n`);
     return 1;
   }
-  const blast = blastRadiusOf((body as string), run, declaration); // #4601: before anything is filed, so a refusal leaves nothing behind
+  const blast = blastRadiusOf((body as string), run, declaration);
   if (blast.refusal) {
     process.stderr.write(`${blast.refusal}\n`);
     return 1;
@@ -230,34 +242,29 @@ function planIssue(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, filin
   for (const warning of filingWarnings((body as string), argv)) {
     process.stderr.write(`row-file: ${warning}\n`);
   }
-  // #883: THE LANE(S), DERIVED BEFORE ANYTHING IS FILED -- see `laneLabelsOrRefusal`'s own header for why
-  // a missing/malformed `docs/lane-ownership.json` refuses here rather than guessing.
   const laneResult = laneLabelsOrRefusal((body as string), loadLanesConfig, argv);
   if (!laneResult.ok) {
     process.stderr.write(`${laneResult.message}\n`);
     return 1;
   }
   const laneLabels = laneResult.laneLabels;
-  // #1011: BEFORE `gh issue create`, so a refusal leaves nothing behind. See `milestoneRefusal`.
   const releaseRefusal = declaresRelease(argv)
-    ? primaryMilestoneRefusal(argv, (body as string), tracker, declaration, { primaryMilestones, run }) // #4378
+    ? primaryMilestoneRefusal(argv, (body as string), tracker, declaration, { primaryMilestones, run })
     : undeclaredReleaseRefusal(tracker, declaration, { run, milestones });
   if (releaseRefusal) {
     process.stderr.write(`${releaseRefusal}\n`);
     return 1;
   }
-  const duplicate = duplicateTitleRefusal(argv, tracker, run); // #4294: before the create call, so a refusal leaves nothing behind
+  const duplicate = duplicateTitleRefusal(argv, tracker, run);
   if (duplicate) {
     process.stderr.write(`${duplicate}\n`);
     return 1;
   }
-  // #4603: A SESSION HOLDING A CLAIMED SWEEP FILES NO FOLLOW-UP INTO ITS AREA UNTIL THE MERGE, refused before the create call like the duplicate title above -- the one filing path that can read both the session and the sweep.
   const sweepHeld = sweepFilingAtFiling({ session, body: (body as string), reads: { run: rows().argumentsRunOf(run), repo: tracker.repo, repos: declaration.code } });
   if (sweepHeld) {
     process.stderr.write(`${sweepHeld}\n`);
     return 1;
   }
-  // #516: the epic's value is read and the flag judged BEFORE the create call, so a refusal leaves nothing behind.
   const roadmap = roadmapPlan(argv, tracker, { run, roadmapItems, roadmapField });
   if ("refusal" in roadmap) {
     process.stderr.write(`${roadmap.refusal}\n`);
@@ -265,21 +272,20 @@ function planIssue(argv: string[], ctx: ReturnType<typeof mergeIssueDeps>, filin
   }
   if (roadmap.warning !== null) process.stderr.write(`${roadmap.warning}\n`);
   const boarding = boardingFor(argv);
-  // #844: THE BOARD LABEL IS NOT ADDED HERE -- see `boardAndVerify`'s own header for why it has to wait
-  // until AFTER the Project Status is set, not merely after the issue exists. The lane label(s) travel
-  // with it for the identical reason and the same simplicity: one label-add step, not two.
-  // #1130: the label alone must not leave the row out of the milestone that says the same thing.
-  // #1322: the board and lane labels are this tool's to apply, after the Status move. A filer's copy of either is
-  // dropped from the create call rather than landing at creation beside them -- a `ready` there is #867's refusal.
   const filedArgv = filedInTracker(withFiledBy(withoutLabels(releaseArgvFor(withKindLabel(argv), tracker, declaration), [...BOARD_LABELS, ...laneLabels]), session,
     appendDistinctFrom((body as string), argv)), tracker, declaration);
   return { session, tracker, declaration, blast, laneLabels, roadmap, boarding, filedArgv };
 }
 
 /**
- * The refusal for a filing that declares no release: the milestone one, naming the home tracker's milestones, or for any other tracker
- * the label-only one, which reads nothing.
- * @param tracker @param {{ tracker: Tracker[] }} declaration @param {{ run: typeof defaultRun, milestones: typeof openMilestones }} deps @returns {string}
+ * The refusal for a filing that declares no release: the milestone one, naming the home tracker's milestones, or for any other tracker the label-only one, which reads nothing.
+ * @param tracker the tracker the row is filed into
+ * @param declaration the declaration, which says whether the tracker uses milestones
+ * @param declaration.tracker the declared trackers, the home tracker first
+ * @param deps the reads this refusal makes
+ * @param deps.run the `gh` call, the real one unless a test hands it another
+ * @param deps.milestones the reader of the tracker's open milestones
+ * @returns the refusal message
  */
 function undeclaredReleaseRefusal(tracker: Tracker, declaration: { tracker: Tracker[]; }, { run, milestones }: { run: typeof defaultRun; milestones: typeof openMilestones; }): string {
   if (usesMilestones(tracker, declaration)) return milestoneRefusal(milestones({ run, repo: tracker.repo }), tracker.repo);
@@ -318,19 +324,13 @@ export function primaryMilestoneRefusal(argv: string[], body: string, tracker: T
 }
 
 /**
- * #883: the lane label(s) for this row, or the refusal to print -- pulled out of `createIssue` to keep
- * that function's own complexity under this repo's gate, same shape as `boardAndVerify`'s own extraction:
- * one concept (derive from the file the merge guard reads, or refuse rather than guess) written out
- * rather than a genuinely separate responsibility. A missing or malformed `docs/lane-ownership.json` is
- * CANNOT_ASK, never "nothing has a lane" (the rule the retired `workflow-lane-check.mjs`'s `laneVerdict`
- * applies to the merge guard's side of the same file) -- refused BEFORE `gh issue create` runs, so
- * nothing is filed on a guess. `body` is assumed to already carry a `## Region` section: the only caller,
- * `createIssue`, checks that via `fileRefusalReason` first, so `declaredRegionFiles` cannot return `null`
- * here.
- * #1322: and the filer's own `--label` values are READ against the lanes it derives, before anything is filed --
- * see `labelRefusal`. Here rather than in `createIssue` because it is the same question: which labels this row gets.
- * @param body @param {typeof loadLanes} loadLanesConfig @param {string[]} argv
- * @returns
+ * The lane label(s) for this row, or the refusal to print. A missing or malformed lanes file refuses rather than guesses which lane the row belongs to, so nothing is filed on a guess.
+ * The caller checks that `body` carries a `## Region` section, so `declaredRegionFiles` cannot return `null` here. The filer's own `--label` values are read against the lanes derived here, before anything is filed.
+ * The acceptance is read too, because a row whose deliverable is not a commit carries no path lane, and a command that reaches the fleet or the lab names its owner directly.
+ * @param body the row's body, which carries its `## Region` section
+ * @param loadLanesConfig the reader of the lanes file
+ * @param argv the filing's arguments, whose `--label` values are read
+ * @returns the lane labels, or the refusal
  */
 function laneLabelsOrRefusal(body: string, loadLanesConfig: typeof loadLanes, argv: string[]): { ok: true; laneLabels: string[]; } | { ok: false; message: string; } {
   const lanes = loadLanesConfig();
@@ -340,14 +340,6 @@ function laneLabelsOrRefusal(body: string, loadLanesConfig: typeof loadLanes, ar
   }
   const regionFiles = (declaredRegionFiles(body) as string[]);
   const laneLabels = laneLabelsFor(regionFiles, lanes);
-  // #1241: THE ACCEPTANCE ANSWERS WHAT THE REGION CANNOT. `laneLabelsFor` derives a lane from PATHS, so a
-  // row whose deliverable is not a commit carries none -- #1042 and #1234 both reached `ready`/`lane:any`
-  // with an acceptance naming a specific session, and an engineer had to read the body to find out the
-  // row was not theirs. Twice. A command that reaches the fleet or the lab names its owner directly.
-  //
-  // ADDED, never substituted: a row can have BOTH paths and a fleet acceptance (a code half plus a run
-  // against real boxes), and dropping the path lane would route it away from the engineer who must write
-  // the code. The two lanes answer different questions and a row may need both answers.
   const fleetReason = fleetOrLabAcceptance(body);
   reportAcceptanceRouting(fleetReason, untrimmedFleetMention(body), declarationDisagreement(body));
   const routed = withAcceptanceLane(laneLabels, fleetReason);
@@ -356,16 +348,11 @@ function laneLabelsOrRefusal(body: string, loadLanesConfig: typeof loadLanes, ar
 }
 
 /**
- * #1912: SAY WHICH PATTERN ROUTED THE ROW, or which one a trim swallowed without routing it. #1911 came
- * out `lane:orchestrator` with nothing saying why, and the filer found the cause by reading this module.
- *
- * #1988: THE SECOND TRIM IS NAMED IN THE SAME LINE. A scope-disclaiming paragraph now stops a NAMED
- * pattern routing the row, and a second silent trim would have re-made exactly the defect #1912 closed --
- * so the line says which of the two it was, and what to do about each.
- *
- * #2175: THE ROW'S OWN ANSWER IS THE THIRD THING A LANE CAN BE DECIDED BY, and where it and a pattern
- * disagree the line says so -- it was resolved in the pattern's favour, silently, before. It comes first:
- * it says everything the two lines below would, and says which side won.
+ * Says which pattern routed the row, or which one a trim swallowed without routing it. A paragraph that disclaims scope is named as a trim of its own, with what to do about each.
+ * The row's own declared answer comes first, and where it disagrees with a pattern the line says which side won.
+ * @param fleetReason the reason the Acceptance reaches the fleet or the lab, or `null`
+ * @param untrimmed the pattern a trim swallowed, or `null`
+ * @param disagreement the row's declared answer where it disagrees with the patterns, or `null`
  */
 function reportAcceptanceRouting(fleetReason: string | null, untrimmed: { reason: string; form: "bullet" | "scope disclaimer"; } | null, disagreement: { declared: "no" | "yes"; routed: boolean; reason: string | null; } | null) {
   if (disagreement) {
@@ -385,9 +372,12 @@ function reportAcceptanceRouting(fleetReason: string | null, untrimmed: { reason
 }
 
 /**
- * #2175: the one stderr line for a declaration that disagrees with the patterns. Each shape names the
- * question it quotes, which side won, and the one thing the filer can do about it.
- * @returns
+ * The one stderr line for a declaration that disagrees with the patterns. Each shape names the question it quotes, which side won, and the one thing the filer can do about it.
+ * @param disagreement the row's declared answer and the routing it disagrees with
+ * @param disagreement.declared the answer the row declares, `yes` or `no`
+ * @param disagreement.routed whether a pattern routed the row
+ * @param disagreement.reason the pattern's reason, or `null`
+ * @returns the line to print
  */
 function disagreementLine({ declared, routed, reason }: { declared: "no" | "yes"; routed: boolean; reason: string | null; }): string {
   const question = `"${FLEET_QUESTION}?"`;
@@ -407,12 +397,11 @@ function disagreementLine({ declared, routed, reason }: { declared: "no" | "yes"
 }
 
 /**
- * #1912: the derived lanes plus `lane:orchestrator` when the Acceptance reaches the fleet or lab -- and
- * `lane:any` DROPPED when it does. `lane:any` means "no lane owns this"; beside `lane:orchestrator` it
- * contradicts it, and #1911 was filed carrying both. A path lane (`lane:ceo`) is kept: that pair is two
- * real answers (#1241), this one was an answer and its negation.
- * @param laneLabels from `laneLabelsFor` @param {string | null} fleetReason
- * @returns
+ * The derived lanes, plus `lane:orchestrator` when the Acceptance reaches the fleet or the lab, and `lane:any` dropped when it does. `lane:any` means no lane owns the row, so beside `lane:orchestrator` it contradicts it.
+ * A path lane (`lane:ceo`) is kept: that pair is two real answers, whereas `lane:any` was an answer and its negation.
+ * @param laneLabels the lanes derived from the paths, from `laneLabelsFor`
+ * @param fleetReason the reason the Acceptance reaches the fleet or the lab, or `null`
+ * @returns the lane labels to file with
  */
 export function withAcceptanceLane(laneLabels: readonly string[], fleetReason: string | null): string[] {
   if (!fleetReason) return [...laneLabels];
@@ -487,7 +476,12 @@ function differingValueWarning({ ref, epicValue }: RoadmapAsk, optionName: strin
     ? `row-file: WARNING -- \`${ROADMAP_FLAG}${optionName}\` differs from ${ref.repo}#${ref.number}'s \`${ROADMAP_FIELD}\` (\`${epicValue}\`); the row is given the one you named.` : null;
 }
 
-/** Files the planned row: the create call, then the read-back that confirms the board, the labels and the roadmap value landed. */
+/**
+ * Files the planned row: the create call, then the read-back that confirms the board, the labels and the roadmap value landed.
+ * @param planned the row planned by `planIssue`
+ * @param ctx the seams `mergeIssueDeps` made
+ * @returns the process exit code
+ */
 function fileIssue(planned: PlannedRow, ctx: ReturnType<typeof mergeIssueDeps>): number {
   const created = attempt(() => createPlannedIssue(planned, ctx));
   if (!created.ok) return reportNothingFiled(created.error);
@@ -501,9 +495,21 @@ function fileIssue(planned: PlannedRow, ctx: ReturnType<typeof mergeIssueDeps>):
 
 type PlannedRow = Exclude<ReturnType<typeof planIssue>, number>;
 
+/**
+ * Makes the labels the create call names exist first, because `gh issue create` refuses a label the repository lacks.
+ * @param planned the row planned by `planIssue`
+ * @param planned.tracker the tracker the row is filed into
+ * @param planned.declaration the declaration
+ * @param planned.filedArgv the arguments the create call carries
+ * @param ctx the create seams
+ * @param ctx.spawnGh the `gh` call that creates the issue
+ * @param ctx.run the `gh` call
+ * @param ctx.ensureLabels the label ensurement
+ * @returns the create call's stdout
+ */
 function createPlannedIssue({ tracker, declaration, filedArgv }: PlannedRow, { spawnGh, run, ensureLabels }: ReturnType<typeof mergeIssueDeps>): string {
   ensureReleaseLabel(filedArgv, tracker, declaration, { run, ensureLabels });
-  if (kindLabelOf(filedArgv) !== null) ensureLabels([DEFECT_LABEL], { run, repo: tracker.repo }); // #4123: `gh issue create` refuses a label the repository lacks
+  if (kindLabelOf(filedArgv) !== null) ensureLabels([DEFECT_LABEL], { run, repo: tracker.repo });
   return spawnGh(filedArgv);
 }
 
@@ -531,7 +537,17 @@ function boardOrExplain(created: { issueNumber: number; url: string }, planned: 
   return result.ok ? null : `row-file: ${result.message}\n`;
 }
 
-/** `#516`: a failed set of the value is a failure, not a warning. `issueNumber`, `planned` and `ctx` are the filed row's. */
+/**
+ * A failed set of the Roadmap value is a failure, not a warning, so the caller exits non-zero on it.
+ * @param issueNumber the filed row's issue number
+ * @param planned the row planned by `planIssue`
+ * @param planned.tracker the tracker the row is filed into
+ * @param planned.roadmap the Roadmap plan, which names the value to set
+ * @param ctx the seams `mergeIssueDeps` made
+ * @param ctx.run the `gh` call
+ * @param ctx.roadmapItems the reader of a row's board items
+ * @returns the message to print, or `null` when the value is set
+ */
 function setRoadmapOrExplain(issueNumber: number, { tracker, roadmap }: PlannedRow, { run, roadmapItems }: ReturnType<typeof mergeIssueDeps>): string | null {
   if (roadmap.set === null) return null;
   const failed = setRoadmapValue(issueNumber, tracker, roadmap.set, { run, roadmapItems });
@@ -607,8 +623,11 @@ function setItemValue(itemId: string, set: Parameters<typeof setRoadmapValue>[2]
 }
 
 /**
- * #4601: HOW MUCH OF THE TREE THIS REGION RESERVES, judged by `blast-radius.ts`. Over 20 files or 5 open rows and pull requests refuses
- * unless the body declares a sweep; the reads go through the injected `run`, so a test needs no network.
+ * How much of the tree this Region reserves, judged by `blast-radius.ts`. Over 20 files or 5 open rows and pull requests refuses unless the body declares a sweep. The reads go through `run`, so a test needs no network.
+ * @param body the row's body, read for its Region
+ * @param run the `gh` call, the real one unless a test hands it another
+ * @param declaration the declaration the reads are scoped by
+ * @returns the verdict
  */
 function blastRadiusOf(body: string, run: typeof defaultRun, declaration: Parameters<typeof ghBlastReads>[1]): BlastVerdict {
   return blastRadiusGate(body, ghBlastReads(run, declaration));
@@ -650,10 +669,11 @@ function unmovedStatus({ board }: Tracker, { issueNumber, statusName }: Paramete
 }
 
 /**
- * #4078: THE LABELS, ENSURED IN THE REPOSITORY THE ROW IS FILED IN. `ensureLabelsExist` creates them in the home repository only, so a row
- * filed elsewhere would be refused its `lane:*` and `ready`/`backlog` by `gh issue edit --add-label` (#749). The home repository keeps
- * `ensureLabelsExist` exactly as it was.
- * @param labels @param {{ run?: typeof defaultRun, repo?: string }} [deps]
+ * `ensureLabelsExist` creates labels in the home repository only, so a row filed in another repository would be refused its `lane:*`, `ready` and `backlog` labels by `gh issue edit --add-label`. The home repository keeps `ensureLabelsExist` as it was.
+ * @param labels the label names to ensure
+ * @param deps the `gh` call and the repository the labels are ensured in
+ * @param deps.run the `gh` call, the real one unless a test hands it another
+ * @param deps.repo the repository, the home one by default
  */
 export function ensureLabelsOn(labels: string[], { run = defaultRun, repo = REPO }: { run?: typeof defaultRun; repo?: string; } = {}) {
   if (repo === REPO) return ensureLabelsExist(labels);
@@ -662,25 +682,29 @@ export function ensureLabelsOn(labels: string[], { run = defaultRun, repo = REPO
 }
 
 /**
- * #844: board the freshly-created issue, set its Status, ONLY THEN add the board label, and finally
- * read all three records back -- pulled out of `createIssue` to keep that function's own complexity
- * under this repo's gate; it is the same one concept (board it, then prove it) written out, rather than
- * a genuinely separate responsibility.
- *
- * THE LABEL GOES ON LAST, AND THAT ORDER IS LOAD-BEARING, FOUND BY DOGFOODING THIS EXACT FIX (#867,
- * filed live with `--ready` while building this row): `moveStatus` snapshots the WHOLE board first
- * (#399's own rule), and #747's own floor inside that snapshot refuses if any OPEN `ready`-labelled
- * issue has no Status. A `ready` label added at CREATION time -- before the item is even on the board,
- * let alone has a Status -- makes the freshly-filed row itself the exact row that floor exists to catch,
- * refusing every `--ready` filing, always, on its own snapshot. Labelling AFTER the Status is set means
- * no reader (including this filing's own next step) ever sees `ready` without a Status: the row is
- * either not yet labelled `ready` at all (invisible to that floor, same as an ordinary unlabelled issue)
- * or fully consistent (labelled AND Statused) by the time anything could ask.
- * `--board=` (a row somebody else filed) calls this too: `session: null` skips the Filed-by read-back and
- * `lead` replaces the "FILED as #n" every refusal opens with, which would be false of a row that already existed.
- * #4078: `tracker` is the tracker the row lives in -- its repository for every label and read, its board for the item-add, the Status move and
- * the read-back, which asks the SAME board it wrote. The home tracker by default, which is what `--board=` and `--promote=` mean.
- * @returns
+ * Boards the freshly created issue: sets its Status, then adds the board and lane labels, and finally reads all three records back.
+ * The label goes on last, and that order is load-bearing: the Status move snapshots the whole board, and a `ready` label on a row with no Status would make the floor refuse every `--ready` filing on its own snapshot.
+ * `--board=` calls this too, with no session: that skips the Filed-by read-back, and `lead` replaces the "FILED as #n" every refusal opens with.
+ * @param filing the row's number, URL, boarding and the other facts the record carries
+ * @param filing.issueNumber the row's issue number
+ * @param filing.url the row's URL
+ * @param filing.boarding the label and Status the row is boarded with
+ * @param filing.boarding.label the label the row is boarded with
+ * @param filing.boarding.status the Status the row is boarded with
+ * @param filing.session the session that filed the row, or `null`
+ * @param filing.laneLabels the lane labels to add
+ * @param filing.milestone the milestone the row carries, or `null`
+ * @param filing.releaseLabel the release label, or `null`
+ * @param filing.kindLabel the kind label, or `null`
+ * @param filing.lead the opening words of a refusal
+ * @param filing.tracker the tracker the row lives in, the home one by default
+ * @param steps the `gh` calls and writes this boarding makes
+ * @param steps.run the `gh` call, the real one unless a test hands it another
+ * @param steps.fetchBoardStatus the reader of the row's board Status
+ * @param steps.fetchLabels the reader of the row's labels
+ * @param steps.moveStatus the Status move, as `moveTrackerStatus` says it
+ * @param steps.ensureLabels the label ensurement
+ * @returns whether every record is confirmed, or the refusal naming what is missing
  */
 export function boardAndVerify({ issueNumber, url, boarding, session, laneLabels, milestone,
   releaseLabel = null, kindLabel = null, lead = `FILED as #${issueNumber}`, tracker = homeTracker() }: {
@@ -696,7 +720,6 @@ export function boardAndVerify({ issueNumber, url, boarding, session, laneLabels
   const code = rows();
   const row: BoardedRow = {
     issueNumber, url, boarding, session, laneLabels, milestone, releaseLabel, kindLabel, lead, tracker,
-    // #1249: derived above the first step that can fail, so every refusal can name the labels it skipped.
     allLabels: [boarding.label, ...laneLabels],
     asked: code.argumentsRunOf(run),
   };
@@ -705,6 +728,9 @@ export function boardAndVerify({ issueNumber, url, boarding, session, laneLabels
   return message === null ? { ok: true } : { ok: false, message };
 }
 
+/**
+ * The row being boarded. `allLabels` is derived before the first step that can fail, so every refusal can name the labels it skipped.
+ */
 type BoardedRow = Required<Parameters<typeof boardAndVerify>[0]> & { allLabels: string[]; asked: ReturnType<ReturnType<typeof rows>["argumentsRunOf"]> };
 type BoardingSteps = Parameters<typeof boardAndVerify>[1];
 
@@ -712,11 +738,6 @@ function addToBoardOrExplain(row: BoardedRow): string | null {
   const { url, boarding, tracker, allLabels, lead, asked } = row;
   const added = attempt(() => rows().addRowToProject({ owner: tracker.board.owner, projectNumber: tracker.board.number, url, run: asked }));
   if (added.ok) return null;
-  // #1249, SECOND RUNG: this one skips TWO steps, not one. item-add is the first of three, and the
-  // Status and the labels below both sit behind it -- so an operator who follows this message exactly
-  // gets the row onto the board with no Status and no labels, which is the partial filing this whole
-  // ladder exists to refuse, one rung up. Reported by worker-capture on #1250, whose point was that
-  // the first fix reached the rung MY filing hit and not the rung THEIRS did.
   return boardAddRefusal({ url, boarding, tracker, allLabels, repairLabels: repairLabelsCommand(row), lead }, added.error);
 }
 
@@ -765,11 +786,18 @@ function addLabelsOrExplain(row: BoardedRow, steps: BoardingSteps): string | nul
     + `${(added.error as Error).message}`;
 }
 
+/**
+ * Creates the labels first, because `gh issue edit --add-label` refuses a label the repository lacks, and a lane label is made for each derivation. `ensureLabels` is `row-claim.ts`'s own `ensureLabelsExist`, reused rather than copied.
+ * @param row the row being boarded
+ * @param row.issueNumber the row's issue number
+ * @param row.tracker the tracker the row lives in
+ * @param row.allLabels the labels to add
+ * @param row.asked the `gh` call the row's reads make
+ * @param steps the `gh` calls and writes this boarding makes
+ * @param steps.run the `gh` call, the real one unless a test hands it another
+ * @param steps.ensureLabels the label ensurement
+ */
 function addBoardLabels({ issueNumber, tracker, allLabels, asked }: BoardedRow, { run, ensureLabels }: BoardingSteps): void {
-  // #883: `lane:<owner>` is a PER-DERIVATION label -- `lane:dispatcher`, `lane:any`, whatever the
-  // Region maps to -- and #749's own lesson applies identically here: `gh issue edit --add-label`
-  // refuses a label that does not already exist in the repository. `ensureLabels` (row-claim.ts's own
-  // `ensureLabelsExist`, reused rather than a second copy) creates it idempotently first.
   ensureLabels(allLabels, { run, repo: tracker.repo });
   rows().addLabelsToRowIn({ repo: tracker.repo, number: issueNumber, labels: allLabels, run: asked });
 }
@@ -784,25 +812,43 @@ function confirmByReadBack(row: BoardedRow, steps: BoardingSteps): string | null
     + `missing: ${missing.join(", ")}. Refusing to report success for a row it could not fully board.`;
 }
 
+/**
+ * Reads back what the filing must confirm. A read that fails is passed on as `null`, which `unverifiedFilingFields` names as not confirmed, rather than crashing the filing.
+ * @param row the row being read back
+ * @param row.issueNumber the row's issue number
+ * @param row.tracker the tracker the row lives in
+ * @param row.asked the `gh` call the row's reads make
+ * @param steps the `gh` calls and reads this boarding makes
+ * @param steps.run the `gh` call
+ * @param steps.fetchBoardStatus the reader of the row's board Status
+ * @param steps.fetchLabels the reader of the row's labels
+ */
 function readBackOf({ issueNumber, tracker, asked }: BoardedRow, { run, fetchBoardStatus, fetchLabels }: BoardingSteps) {
   const { repo } = tracker;
   const body = attempt(() => rows().bodyTextOfRowIn({ repo, number: issueNumber, run: asked }));
   const milestone = attempt(() => rows().milestoneTitleOfRow({ repo, number: issueNumber, run: asked }).trim() || null);
   return {
     labels: fetchLabels(issueNumber, { repo }).labels,
-    body: body.ok ? body.value : null, // read-back failure reads as "cannot confirm the Filed-by line", not a crash
+    body: body.ok ? body.value : null,
     boardStatus: fetchBoardStatus(issueNumber, { run, tracker }),
-    milestone: milestone.ok ? milestone.value : null, // unreadable reads as "cannot confirm", which `unverifiedFilingFields` names
+    milestone: milestone.ok ? milestone.value : null,
   };
 }
 
 /**
- * The item-add rung's refusal: what failed, what it SKIPPED, and the command for each.
- *
- * Extracted for `boardAndVerify`'s line budget, but it earns its own name: this is the rung that skips
- * TWO steps rather than one, so it is the only refusal in the ladder that has to describe a repair in
- * three parts. Reported by worker-capture on #1250 -- the first #1249 fix reached the Status rung, which
- * is the one the FILING author hit, and left this one, which is the rung the reviewer's own filing hit.
+ * The item-add rung's refusal: what failed, what it skipped, and the command for each. It is kept out of `boardAndVerify` for that function's line budget.
+ * This rung skips two steps rather than one, so it is the only refusal in the ladder that has to describe a repair in three parts.
+ * @param board the board add's facts
+ * @param board.url the row's URL
+ * @param board.boarding the Status and label the row is boarded with
+ * @param board.boarding.status the Status the row is boarded with
+ * @param board.boarding.label the label the row is boarded with
+ * @param board.tracker the tracker the row lives in
+ * @param board.allLabels the labels the repair must apply
+ * @param board.repairLabels the command that applies them
+ * @param board.lead the opening words of the refusal
+ * @param error the error the board add threw
+ * @returns the refusal message
  */
 function boardAddRefusal({ url, boarding, tracker, allLabels, repairLabels, lead }: {
         url: string; boarding: { status: string; label: string; }; tracker: Tracker;
@@ -819,27 +865,6 @@ function boardAddRefusal({ url, boarding, tracker, allLabels, repairLabels, lead
     + `--field Status --value "${boarding.status}"\n`
     + `    ${repairLabels}`;
 }
-
-// #2111: PROMOTION -- the SECOND act this file owns, and the one that was three separate hand writes.
-//
-// Filing gets a row's label and its board Status right in one act, and says so in this file's own header.
-// Promoting one did not exist here at all: `gh issue edit --add-label ready`, `gh issue edit
-// --remove-label backlog`, and a Status move to `Ready`, typed by hand, in any order, by whoever
-// remembered. Miss the second and the row carries `backlog` AND `ready`, which nothing reported --
-// measured 2026-09-23 on #2050 and #2110, both in that state for roughly 25 minutes, both found by a
-// person rather than by a check.
-//
-// WHAT THAT COSTS IS NOT WHAT IT LOOKS LIKE. `backlog` is not in `work-gate.ts`'s `NOT_PICKABLE`, so a
-// doubly-labelled row is still offered and still claimable -- nobody is hidden. The cost is DOUBLE-COUNTED
-// STOCK: `readPromotableRows` reads `--label backlog` SERVER-SIDE and then filters only on `NOT_STARTABLE`
-// and `waitingOn`, neither of which excludes `ready`. A promoted row that keeps `backlog` is counted as
-// promotable backlog WHILE ALSO BEING READY, which distorts exactly the two judgments keyed on those
-// populations (`ready-queue-empty`, `lane-backlog-unpromoted`) -- the same shape as #1899 and #1804's
-// `meta` case, both recorded in the comments around that very function.
-//
-// FIXED AT THE SOURCE, NOT IN EVERY READER (`ceo`'s direction, 2026-09-23). Teaching `readPromotableRows`
-// to ignore a row carrying `ready` would leave the row wrong on the board, in the Ready lane view, in the
-// WIP count and in the audit, and would fix only the one reader that happened to be measured.
 
 /** #2111: the one flag that makes this invocation a PROMOTE rather than a FILE. */
 export const PROMOTE_FLAG = "--promote=";
@@ -859,11 +884,6 @@ const TEST_FILE_NAME = /(?:\.(?:test|spec)\.[a-z]+$|(?:^|\/)test_[^/]+$|_test\.[
 /** A row that says it carries a spec: the fence's opening (a block never closed included, so it is refused as missing and not read as none), a `Spec` heading, or `Spec:`. */
 const SPEC_MARKER = /^[ \t]*(?:```spec\b|#{1,6}[ \t]*spec\b|(?:\*\*|__)?spec:)/im;
 
-// agent-org#1017: JEV'S READING OF A SPEC THAT WAS PROMOTED. A WARNING, NEVER A BLOCK.
-// Asked AFTER the promotion landed and its lint passed (`main` calls it on exit 0), so it cannot change what the promotion did. A score under
-// `SPEC_REVIEW_THRESHOLD` puts `spec:review` on the row and wakes `product-manager` the way every ruling is asked for: a comment that asks, then
-// `answer:product-manager`. No provider, the use switched off, a refusal or a fallback is no reading and adds nothing (`reviewSpec`).
-
 export type SpecReviewDeps = {
   /** `rows.specLint`. Absent, this checkout's declaration says. */
   enabled?: boolean;
@@ -877,9 +897,12 @@ export type SpecReviewDeps = {
 };
 
 /**
- * THE PROMOTE ACT, THEN JEV'S READING OF WHAT IT PROMOTED: the one call `main` makes for `--promote=`. The exit code is `promoteRow`'s, whatever Jev says: the warning
- * is printed and never changes it, and a promotion that refused (non-zero) is not read at all. The reading shares the act's `run`, `fetchLabels`, `ensureLabels` and
- * `specLint.enabled` unless `review` overrides them, so a caller's fakes reach both.
+ * The promote act, then Jev's reading of what it promoted: the one call `main` makes for `--promote=`. The exit code is `promoteRow`'s, whatever Jev says, and a promotion that refused is not read at all.
+ * The warning is printed and never changes the exit code. The reading shares the act's `run`, `fetchLabels`, `ensureLabels` and `specLint.enabled` unless `review` overrides them, so a caller's fakes reach both.
+ * @param argv the command's arguments
+ * @param deps the promote act's seams, with the reading's own under `review`
+ * @param deps.review the seams of Jev's reading, when a caller overrides them
+ * @returns the exit code
  */
 export async function promoteAndReviewRow(argv: string[], deps: Parameters<typeof promoteRow>[1] & { review?: SpecReviewDeps; } = {}): Promise<number> {
   const { review, ...promote } = deps;
@@ -892,8 +915,11 @@ export async function promoteAndReviewRow(argv: string[], deps: Parameters<typeo
 }
 
 /**
- * Jev's reading of #`issueNumber`'s `spec` block, after its promotion. `null` is nothing asked: the flag off, or a row with no block. NEVER THROWS and never
- * changes the promotion: a write that fails is said on stderr and the row stays Ready.
+ * Jev's reading of the `spec` block of `issueNumber`, after its promotion. `null` is nothing asked: the flag is off, or the row has no block.
+ * It never throws and never changes the promotion: a write that fails is said on stderr and the row stays Ready.
+ * @param issueNumber the promoted row's issue number
+ * @param deps the reading's seams, all optional
+ * @returns Jev's verdict, or `null`
  */
 export async function reviewPromotedSpec(issueNumber: number, deps: SpecReviewDeps = {}): Promise<ReviewVerdict | null> {
   const { enabled = readSpecLintFlag(), run = defaultRun, fetchLabels = fetchIssueLabels, ensureLabels = ensureLabelsOn } = deps;
@@ -914,7 +940,7 @@ async function reviewWithoutThrowing(issueNumber: number, writes: SpecReviewWrit
 
 async function reviewAndRaise(issueNumber: number, writes: SpecReviewWrites, { ask, decision }: Pick<SpecReviewDeps, "ask" | "decision">): Promise<ReviewVerdict | null> {
   const [specText] = specBlocksOf(rowBodyOf(issueNumber, writes.run));
-  if (specText === undefined) return null; // no block, nothing to read: a decomposition row
+  if (specText === undefined) return null;
   const verdict = await reviewSpec(specText, ask ?? providerAsk(issueNumber, decision));
   if (verdict.warn) raiseSpecReview(issueNumber, verdict, writes);
   return verdict;
@@ -926,18 +952,28 @@ export function readSpecLintFlag(settings: string = HOME_SETTINGS): boolean {
   try {
     return specLintFlagOf(readFileSync(declarationPath, "utf8"));
   } catch (cause) {
-    void cause; // no declaration at this checkout is a project that never declared the flag: OFF
+    void cause;
     return false;
   }
 }
 
-/** A row's body, as the code host prints it. THE ONE READ of it in this file's promotion path: the claimability check and Jev's reading of the spec both go through it. */
+/**
+ * A row's body, as the code host prints it. This is the one read of it on the promotion path: the claimability check and Jev's reading of the spec both go through it.
+ * @param issueNumber the row's issue number
+ * @param run the `gh` call, the real one unless a test hands it another
+ * @returns the body text
+ */
 function rowBodyOf(issueNumber: number, run: typeof defaultRun): string {
   const code = rows();
   return code.bodyTextOfRowIn({ repo: REPO, number: issueNumber, run: code.argumentsRunOf(run) });
 }
 
-/** `decide`, bound as `reviewSpec`'s `ask`. A host with no declaration throws here, which `reviewSpec` reads as no reading. */
+/**
+ * `decide`, bound as `reviewSpec`'s `ask`. A host with no declaration throws here, which `reviewSpec` reads as no reading.
+ * @param issueNumber the row's issue number
+ * @param given the decision seams, or none to use this host's
+ * @returns the answer, bound for `reviewSpec`
+ */
 function providerAsk(issueNumber: number, given?: DecisionDeps): Parameters<typeof reviewSpec>[1] {
   return async (question, specText) => {
     const deps = given ?? hostDecisionDeps();
@@ -947,16 +983,24 @@ function providerAsk(issueNumber: number, given?: DecisionDeps): Parameters<type
   };
 }
 
+/**
+ * This host's decision seams. `.agent-org/decisions.json` is in the primary project's settings, so the switches are read from there.
+ */
 function hostDecisionDeps(): DecisionDeps {
   const host = homeHostConfig();
-  const projectDir = primarySettingsOf(host) ?? process.cwd(); // `.agent-org/decisions.json` is the primary project's settings
+  const projectDir = primarySettingsOf(host) ?? process.cwd();
   return { host, switchesPath: decisionSwitchesPath(projectDir), logPath: decisionLogPathFrom(stateEntryPath("wake-ledger")) };
 }
 
 /**
- * The warning's two writes: the comment that ASKS (first, because `answerLabelRefusal` wants the newest comment to ask the session something), then ONE label
- * write carrying `spec:review` and `answer:product-manager`. A row that already carries `spec:review` was warned about once, and a second `--promote` of it
- * (the act is idempotent) does not comment or wake again. The comment goes through the ticket port, so this file gains no `gh` call.
+ * The warning's two writes. The comment that asks comes first, because `answerLabelRefusal` wants the newest comment to ask the session something; then one label write carries `spec:review` and the wake label.
+ * A row that already carries `spec:review` was warned about once, so a second `--promote` of it does not comment or wake again. The comment goes through the ticket port, so this file gains no `gh` call.
+ * @param issueNumber the promoted row's issue number
+ * @param verdict Jev's verdict, its score and reason
+ * @param verdict.reason why the spec scored low
+ * @param verdict.score the score out of 5
+ * @param deps the writes this warning makes
+ * @returns whether the warning was raised
  */
 function raiseSpecReview(issueNumber: number, verdict: { reason: string; score: number; }, deps: Required<Pick<SpecReviewDeps, "run" | "fetchLabels" | "ensureLabels">>): boolean {
   const { run, fetchLabels, ensureLabels } = deps;
@@ -974,21 +1018,22 @@ function raiseSpecReview(issueNumber: number, verdict: { reason: string; score: 
   return true;
 }
 
-/** THE ONE WRITE of a row's whole label list in this file: one request that SETS it (`setRowLabels`). The promotion and the spec review's warning both go through it. */
+/**
+ * The one write of a row's whole label list in this file: one request that sets it (`setRowLabels`). The promotion and the spec review's warning both go through it.
+ * @param run the `gh` call, the real one unless a test hands it another
+ * @param issueNumber the row's issue number
+ * @param labels the whole label list the row must carry
+ */
 function writeLabelSet(run: typeof defaultRun, issueNumber: number, labels: string[]): void {
   const code = rows();
   code.setRowLabels({ repo: REPO, number: issueNumber, labels, run: code.argumentsRunOf(run) });
 }
 
 /**
- * The row this invocation promotes, or `null` when `--promote=` is absent, empty, or names something
- * that is not a positive integer. Read through `flagValue`, the shared extractor `cli-flags.ts` owns,
- * rather than a sixteenth hand-rolled copy of the same three lines -- that file's own header records
- * what the one copy that drifted did.
- *
- * `null` for BOTH "absent" and "malformed" on purpose: `main` routes on the flag's PRESENCE, so by the
- * time this is asked the flag is known to be there and `null` can only mean the value is unusable.
- * @returns
+ * The row this invocation promotes, or `null` when `--promote=` is empty or names something that is not a positive integer. It is read through `flagValue`, the shared extractor, rather than a copy of its lines.
+ * `null` covers both "absent" and "malformed": `main` routes on the flag's presence, so by the time this is asked `null` can only mean the value is unusable.
+ * @param argv the command's arguments
+ * @returns the row number, or `null`
  */
 export function promoteFromArgv(argv: string[]): number | null {
   const value = (flagValue(argv, "promote") ?? "").trim();
@@ -1036,15 +1081,10 @@ export function promoteRow(argv: string[], deps: {
 }
 
 /**
- * #2111: EVERY OTHER ARGUMENT, REFUSED -- a promotion files nothing, so a `--title`, `--body`, `--label`
- * or `--milestone` beside it is a caller who thinks they are filing. `refuseUnknownFlags` cannot catch
- * these: they are flags this command genuinely knows, on the other of its two paths, and a flag silently
- * ignored on the path you are actually on is the exact defect that file exists to end.
- *
- * `--session=<name>` is the one exception, ACCEPTED AND ECHOED in the success line rather than ignored:
- * every other act in this org names its session, and a refusal there would put friction on the act whose
- * whole purpose is to be used instead of three hand writes.
- * @returns
+ * Every argument but `--promote=` and `--session=` is refused. A promotion files nothing, so a `--title`, `--body`, `--label` or `--milestone` beside it means a caller who thinks they are filing. `refuseUnknownFlags` cannot catch these, because this command knows them on its other path, and a flag silently ignored is the defect that check exists to end.
+ * `--session=<name>` is the one exception: it is accepted and echoed in the success line, because every other act in this org names its session.
+ * @param argv the command's arguments
+ * @returns the refusal, or `null` when only the allowed arguments are given
  */
 export function promoteArgvRefusal(argv: string[]): string | null {
   const stray = argv.filter((a) => !a.startsWith(PROMOTE_FLAG) && !a.startsWith("--session="));
@@ -1165,13 +1205,11 @@ function promotionVerdict(issueNumber: number, session: string | null, after: Pa
 }
 
 /**
- * #2111: what a FRESH read fails to confirm about a promotion -- named, never a boolean, for the reason
- * `unverifiedFilingFields` gives: a reader repairing a half-promoted row needs to know WHICH of the three
- * did not stick.
- *
- * THE MIDDLE CLAUSE IS AN ABSENCE, and it is the one the rest of this row is about. The other two ask
- * whether something landed; this asks whether something LEFT, and it is the only one of the three that
- * was never checked by anything before today.
+ * What a fresh read fails to confirm about a promotion, named rather than a boolean: a reader repairing a half-promoted row needs to know which of the three did not stick.
+ * The middle clause is an absence, and the only one of the three that nothing checked before: the other two ask whether something landed, and this asks whether something left.
+ * @param after the labels and the board Status, read back fresh
+ * @param after.labels the row's labels
+ * @param after.boardStatus the Status on the board, or `null` when the row is not on it
  * @returns empty when the promotion is confirmed
  */
 export function unverifiedPromotionFields(after: { labels: string[]; boardStatus: string | null; }): string[] {
@@ -1190,9 +1228,13 @@ export function unverifiedPromotionFields(after: { labels: string[]; boardStatus
 }
 
 /**
- * #2111: the label half -- read, decide, write ONCE. `null` when there is nothing left to report, which
- * is both "written" and "there was nothing to write".
- * @returns
+ * The label half of a promotion: read, decide, and write once. `null` when there is nothing left to report, which is both "written" and "there was nothing to write".
+ * @param issueNumber the row's issue number
+ * @param deps the reads and writes the label half makes
+ * @param deps.run the `gh` call
+ * @param deps.fetchLabels the reader of the row's labels
+ * @param deps.ensureLabels the label ensurement
+ * @returns the refusal to print, or `null`
  */
 function writePromotionLabels(issueNumber: number, deps: {
         run: typeof defaultRun; fetchLabels: typeof fetchIssueLabels;
@@ -1206,10 +1248,15 @@ function writePromotionLabels(issueNumber: number, deps: {
   return written.ok ? null : { ok: false, code: 2, message: failedLabelWrite(issueNumber, written.error) };
 }
 
+/**
+ * Ensures the label exists before the set write, because it is not known whether this endpoint mints a missing name, and that is not a question to answer live.
+ * @param issueNumber the row's issue number
+ * @param wanted the whole label list the row must carry
+ * @param deps the seams the label half got
+ * @param deps.run the `gh` call
+ * @param deps.ensureLabels the label ensurement
+ */
 function setPromotedLabels(issueNumber: number, wanted: string[], { run, ensureLabels }: Parameters<typeof writePromotionLabels>[1]): void {
-  // #749's lesson, the same one `boardAndVerify` pays: a label the repository does not have is a
-  // refusal, and `--force` makes the creation idempotent. Kept ahead of the set write because it is
-  // unknown whether this endpoint mints a missing name, and that is not a question to answer live.
   ensureLabels([READY_LABEL], { run });
   writeLabelSet(run, issueNumber, wanted);
 }
@@ -1226,19 +1273,12 @@ function failedLabelWrite(issueNumber: number, error: unknown): string {
 }
 
 /**
- * #2111: the labels READ AGAIN, immediately before the set write, and the claim question asked a SECOND
- * time.
- *
- * A set write carries every label the row holds, so it must be computed from the newest read there is --
- * never from `promoteGate`'s, which by then is a Project round trip (the Status move) older. The second
- * claim check is not defensive habit either: a claim landing in that window, written over by a set
- * computed from the older read, would ERASE `in-progress`, `session:*`, `branch:*` and `worktree:*` --
- * destroying a claim in order to add a label. The gate's own refusal says why promoting a claimed row is
- * wrong; this one exists because writing over one is worse than promoting it.
- *
- * Both refusals here carry code 2, not 1: the Status is already `Ready` by the time this is asked, so
- * something HAS been written and "nothing was changed" would be false.
- * @returns
+ * Reads the labels again immediately before the set write, and asks the claim question a second time. A set write carries every label the row holds, so it must be computed from the newest read: a claim landing in between, written over by a set from an older read, would erase the claim's own labels.
+ * The refusals carry code 2, not 1, because the Status is already Ready by the time this is asked, so something has been written.
+ * @param issueNumber the row's issue number
+ * @param deps the label reader
+ * @param deps.fetchLabels the reader of the row's labels
+ * @returns the labels to write from, or the refusal
  */
 function freshLabelsForWrite(issueNumber: number, { fetchLabels }: { fetchLabels: typeof fetchIssueLabels; }): { refusal: string; } | { refusal: null; labels: string[]; } {
   const read = attempt(() => fetchLabels(issueNumber).labels);
@@ -1262,11 +1302,10 @@ function unreadLabelsRefusal(issueNumber: number, error: unknown): string {
 }
 
 /**
- * #2111: whether the labels ALREADY say what a promotion would write, so nothing need be written at all.
- *
- * Asked because a set write that changes nothing is still a WRITE, and a write can still clobber: an
- * already-Ready row must cost no label request, and still have all three facts verified below. The
- * measured half-promoted state (both labels) is NOT settled and is repaired by the one write.
+ * Whether the labels already say what a promotion would write, so nothing need be written. A set write that changes nothing is still a write, and can still clobber, so an already-Ready row costs no label request and still has its three facts verified.
+ * The measured half-promoted state, with both labels, is not settled and is repaired by the one write.
+ * @param labels the row's labels, as read
+ * @returns true when there is nothing to write
  */
 export function promotionLabelsSettled(labels: string[]) {
   return labels.some((label) => sameLabel(label, READY_LABEL)) && !labels.some((label) => sameLabel(label, BACKLOG_LABEL));
@@ -1303,6 +1342,8 @@ export function promotionLabelsSettled(labels: string[]) {
  * delta write has no such window and is not atomic; between erasing a label on a row twice verified
  * unclaimed and silently double-counting a row for 25 minutes, this row's own measurement is what picks.
  *
+ * The backlog label goes too: a row that keeps `backlog` beside `ready` is counted as promotable stock while already ready, which distorts the ready-queue and lane-backlog judgements. It is fixed at this write and not in each reader, because a reader fix would leave the row wrong on the board.
+ *
  * @param labels the row's labels as read immediately before the write
  * @returns the whole list the row must carry after it: `ready` in, `backlog` out, all else kept
  */
@@ -1328,39 +1369,43 @@ function promoteGate(issueNumber: number, deps: { run: typeof defaultRun; fetchL
   return state.refusal === null ? { refusal: claimableBodyRefusal(issueNumber, deps.run, deps.specLint) } : { refusal: state.refusal };
 }
 
-/** #4456: the other half of `promoteGate` -- is the row's body one a session could claim? `null` is yes. */
+/**
+ * Whether the row's body is one a session could claim. `null` is yes. A promotion records what the spec lint refused; a bare call to `promoteRefusalReason` records nothing.
+ * @param issueNumber the row's issue number
+ * @param run the `gh` call
+ * @param specLint the spec lint's settings at promotion
+ * @returns the refusal, or `null` when the body is claimable
+ */
 function claimableBodyRefusal(issueNumber: number, run: typeof defaultRun, specLint: SpecLintAtPromotion = {}): string | null {
   const body = attempt(() => rowBodyOf(issueNumber, run));
   if (!body.ok) {
     return `row-file: REFUSING to promote -- #${issueNumber}'s body could not be read, so the `
       + `claimability check below could not be asked. ${(body.error as Error).message}`;
   }
-  // agent-org#1017: a promotion records what the spec lint refused; a bare `promoteRefusalReason` call records nothing.
   return promoteRefusalReason(body.value, issueNumber, {}, { record: recordSpecLintRefusals, ...specLint });
 }
 
-/** One ledger line per finding (row, field, rule). Never throws: `recordFailure` says an append it could not make on stderr, and the refusal is what it was. */
+/**
+ * One ledger line per finding (row, field, rule). Never throws: `recordFailure` says an append it could not make on stderr, and the refusal is what it was.
+ * @param issueNumber the row's issue number
+ * @param findings the lint's findings for the row
+ * @param given the ledger's path and clock, both optional
+ * @param given.logPath the failure ledger's path, the state directory's by default
+ * @param given.now the time of the record, now by default
+ */
 export function recordSpecLintRefusals(issueNumber: number, findings: readonly { field: string; rule: string; }[],
   { logPath = stateEntryPath(FAILURE_LEDGER_FILE), now = Date.now() }: { logPath?: string; now?: number; } = {}): void {
   for (const { field, rule } of findings) recordFailure({ logPath, classKey: SPEC_LINT_REFUSED_KIND, ref: `#${issueNumber} ${field} ${rule}`, now });
 }
 
 /**
- * #2111 clause 2: IS THE ROW STILL CLAIMABLE AS IT STANDS? Asked of the row's EXISTING body, through the
- * two rules that already own this question -- `templateFieldsReason` (the claim side's own refusal,
- * which names the issue number) and `fileRefusalReason` (the filing side's, this file's own) -- never a
- * third copy that could drift from either.
- *
- * NOT HYPOTHETICAL, and that is why this clause is in the row. #2050 needed an `## Open-check` written
- * and a duplicated `## Acceptance` heading demoted AT PROMOTION TIME: a promote act that skipped these
- * would have published an unclaimable Ready row, which is a worse state than the unpromoted one it came
- * from -- the gate offers it, a session claims it, and `row-claim` refuses after the round trip.
- *
- * `fileRefusalReason`'s own wording says "REFUSING to file". Kept verbatim rather than reworded, because
- * the alternative is a second set of strings saying the same thing, and the trailing line below says
- * plainly which body was asked and when.
- * @param body @param {number} issueNumber
- * @returns
+ * Asked of the row's existing body, through the two rules that already own this question: `templateFieldsReason` (the claim side's) and `fileRefusalReason` (the filing side's), never a third copy that could drift from either.
+ * A promote act that skipped these would publish an unclaimable Ready row, which is worse than the unpromoted one it came from: the gate offers it, a session claims it, and `row-claim` refuses after the round trip.
+ * @param body the row's existing body, or `null`
+ * @param issueNumber the row's issue number
+ * @param absentDeps the seams of the Region directory check
+ * @param specLint the spec lint's settings at promotion
+ * @returns the refusal, or `null` when the body is claimable
  */
 export function promoteRefusalReason(body: string | null, issueNumber: number,
   absentDeps: Parameters<typeof absentRegionTopDirReason>[1] = {}, specLint: SpecLintAtPromotion = {}): string | null {
@@ -1373,15 +1418,31 @@ export function promoteRefusalReason(body: string | null, issueNumber: number,
     + "is where a claimant meets it. Nothing was changed.";
 }
 
+/**
+ * The `--ready` filing refusal for a Region directory the repository lacks, which a backlog row promoted here never met. The lint runs last, so a row that fails the cheap rules is not also linted.
+ * @param body the row's existing body
+ * @param issueNumber the row's issue number
+ * @param deps the seams of the Region directory check and the lint
+ * @param deps.absentDeps the seams of the Region directory check
+ * @param deps.specLint the spec lint's settings at promotion
+ */
 function fileableBodyRefusal(body: string, issueNumber: number,
   { absentDeps, specLint }: { absentDeps: Parameters<typeof absentRegionTopDirReason>[1]; specLint: SpecLintAtPromotion }): string | null {
-  // #877: the `--ready` filing refusal for a Region directory the repository lacks (#855), which a backlog row promoted here never met.
   const absent = absentRegionTopDirReason(body, { ...absentDeps, act: "promote" });
   if (absent !== null) return `row-file: ${absent}\n  Asked of #${issueNumber}'s EXISTING body at promotion time. Nothing was changed.`;
-  return specLintPromotionReason(body, issueNumber, specLint); // agent-org#1017: last, so a row that fails the cheap rules above is not also linted
+  return specLintPromotionReason(body, issueNumber, specLint);
 }
 
-/** THE LINT'S VERDICT AT PROMOTION, `null` meaning proceed. Off, it is `null` without reading anything. */
+/**
+ * The lint's verdict at promotion, `null` meaning proceed. Off, it is `null` without reading anything.
+ * @param body the row's body
+ * @param issueNumber the row's issue number
+ * @param specLint the spec lint's settings at promotion
+ * @param specLint.enabled whether the lint runs, the declaration's answer by default
+ * @param specLint.deps the lint's machine questions, this machine's by default
+ * @param specLint.record told each refusal's findings
+ * @returns the refusal, or `null` to proceed
+ */
 function specLintPromotionReason(body: string, issueNumber: number, { enabled = readSpecLintFlag(), deps, record }: SpecLintAtPromotion): string | null {
   if (!enabled) return null;
   const lintDeps = deps ?? specLintDeps();
@@ -1391,8 +1452,9 @@ function specLintPromotionReason(body: string, issueNumber: number, { enabled = 
 }
 
 /**
- * IS THIS A BUILD ROW, which is the CALLER's question (`specLintRefusalReason` takes it as `requireBlock`)? A Region that names a source file, and a body that says
- * `Tests-first:` or carries a spec marker. A decomposition, investigation or fleet row names no source file or no marker, and is exempt by saying nothing (a11ign#5109).
+ * Whether this is a build row, which is the caller's question: `specLintRefusalReason` takes it as `requireBlock`. A Region that names a source file, with a body that says `Tests-first:` or carries a spec marker, is a build row. A decomposition, investigation or fleet row names no source file or no marker, and is exempt by saying nothing.
+ * @param body the row's body
+ * @returns whether the lint requires a spec block
  */
 function requiresSpecBlock(body: string): boolean {
   const names = regionPathTokens(body).map((token) => splitRegionEntry(token).path);
@@ -1401,14 +1463,13 @@ function requiresSpecBlock(body: string): boolean {
 }
 
 /**
- * The lint's three questions from this machine, with ONE change from `machineDeps`: a file is looked for on `origin/main` of the repository's checkout, as
- * `absentRegionTopDirReason` does, and not in its working tree, which lags `origin/main` on a host nobody pulls in. A refusal for a file that exists is the failure
- * this lint cannot afford. A repository with no checkout on this disk has no root, so its prefix is `null` (could not tell), never a refusal.
+ * The lint's three questions from this machine, with one change from `machineDeps`: a file is looked for on `origin/main` of the repository's checkout, as `absentRegionTopDirReason` does, and not in its working tree, which lags `origin/main` on a host nobody pulls in. A refusal for a file that exists is the failure this lint cannot afford. A repository with no checkout on this disk has no root, so its prefix is `null` (could not tell), never a refusal.
+ * `repoHasTopLevelDir` answers for any path, and `null` means git could not say.
+ * @param roots the checkout on this disk of each repository prefix
  */
 export function specLintDeps(roots: Record<string, string> = machineRoots()): LintDeps {
   return {
     ...machineDeps(roots),
-    // `repoHasTopLevelDir` is `git ls-tree origin/main -- <path>`, and answers for any path; `null` when git cannot say.
     fileExists: (entry) => {
       const { key, path } = splitRegionEntry(entry);
       const root = roots[key];
@@ -1427,16 +1488,24 @@ function machineRoots(): Record<string, string> {
   return roots;
 }
 
-/** The (field, rule) of each finding of a body the lint refused. A row refused for having no block has no finding of the lint's, and is `spec` / `no-block`. */
+/**
+ * The (field, rule) of each finding of a body the lint refused. A row refused for having no block has no finding of the lint's, and is `spec` / `no-block`.
+ * @param body the row's body
+ * @param deps the lint's machine questions
+ * @returns the findings
+ */
 function refusedFindings(body: string, deps: LintDeps): { field: string; rule: string; }[] {
   const linted = lintRowBody(body, deps);
   return linted.status === "linted" ? linted.findings.map(({ field, rule }) => ({ field, rule })) : [{ field: "spec", rule: "no-block" }];
 }
 
 /**
- * #4456: the half of `promoteGate` that is about the ROW'S STATE (readable, open, not claimed), split out so `--board=` can apply it to an
- * `epic` without the claimability body check an epic can never pass. `labels` is what the read saw, for the caller that routes on it.
- * @returns
+ * The half of `promoteGate` about the row's state (readable, open, not claimed), split out so `--board=` can apply it to an epic without the body check an epic can never pass. `labels` is what the read saw, for the caller that routes on it.
+ * A missing `state` is not verified closed, so a fixture that omits it reads as an open row.
+ * @param issueNumber the row's issue number
+ * @param deps the label reader
+ * @param deps.fetchLabels the reader of the row's labels
+ * @returns the refusal, or `null` when the row is open and unclaimed, with the labels read
  */
 function openUnclaimedGate(issueNumber: number, { fetchLabels }: { fetchLabels: typeof fetchIssueLabels; }): { refusal: string | null; labels: string[]; } {
   const read = attempt(() => fetchLabels(issueNumber));
@@ -1446,8 +1515,6 @@ function openUnclaimedGate(issueNumber: number, { fetchLabels }: { fetchLabels: 
       + `${(read.error as Error).message}` };
   }
   const before = read.value;
-  // `state` is OPTIONAL on `fetchLabels`' own contract (#752) -- absent reads as "not verified closed",
-  // never as closed, so a caller's fixture that omits it behaves exactly as an open row does.
   if (before.state === "CLOSED") {
     return { labels: before.labels, refusal: `row-file: REFUSING to promote -- #${issueNumber} is CLOSED. Ready means a session `
       + "may pick it up now, and nothing may pick up a closed row. Reopen it first if it is still work." };
@@ -1465,22 +1532,13 @@ function openUnclaimedGate(issueNumber: number, { fetchLabels }: { fetchLabels: 
   return { refusal: null, labels: before.labels };
 }
 
-// #3330: BOARDING -- the THIRD act this file owns, for a row that EXISTS and is on no board.
-//
-// `a11ign/a11ign#3328`'s host timer sweeps open `regression` rows the outsider job filed under
-// `github.token`, which cannot resolve Project 1: each exists with no Project item, no Status, no `ready`
-// and no lane label. Filing boards (`boardAndVerify`) but is reachable only from `gh issue create`;
-// `--promote` takes an existing number but only moves the Status, and `gh` answers "is not an item in
-// project" for an issue never added. This is `boardAndVerify` reached from an existing number.
-
 /** #3330: the flag that makes this invocation a BOARD of an existing row. */
 export const BOARD_FLAG = "--board=";
 
 /**
- * #3330: every argument but `--board=`, `--lane=` and `--session=` refused, for `promoteArgvRefusal`'s
- * reason: boarding files nothing, and a `--title` or `--label` silently ignored on the path you are on is
- * the defect `refuseUnknownFlags` exists to end.
- * @returns
+ * Every argument but `--board=`, `--lane=` and `--session=` is refused. Boarding files nothing, and a `--title` or `--label` silently ignored on this path is the defect `refuseUnknownFlags` exists to end.
+ * @param argv the command's arguments
+ * @returns the refusal, or `null` when only the allowed arguments are given
  */
 export function boardArgvRefusal(argv: string[]): string | null {
   const stray = argv.filter((a) => !["--board=", "--lane=", "--session="].some((f) => a.startsWith(f)));
@@ -1491,13 +1549,19 @@ export function boardArgvRefusal(argv: string[]): string | null {
 }
 
 /**
- * #3330: board an existing OPEN row as Ready, or leave it alone. The board is read FIRST, so a row already
- * on it in ANY Status (Backlog, Ready, In progress) costs one request and no write -- the sweep calls this
- * for every open `regression` row on every fire. An unreadable board REFUSES: absent and unreadable are
- * different states, and boarding on a guess could move a row that was already in flight.
- * Then `promoteGate`'s claimability rules (an `epic` skips the body half, #4456, and boards Backlog), then `boardAndVerify` (additive labels, never the full-set PUT:
- * this row is not being promoted from `backlog` and keeps `regression`, `out-of-release` and the rest).
- * @returns
+ * Boards an existing open row that is on no board, which filing cannot do: filing boards only the row it creates, and `--promote` only moves a Status, which `gh` refuses for an issue never added to the Project.
+ * The board is read first, so a row already on it in any Status costs one request and no write. An unreadable board refuses, because absent and unreadable are different states, and boarding on a guess could move a row that was already in flight.
+ * Then the claimability rules of `promoteGate` apply, except that an epic skips the body half and boards as Backlog, its Status. An epic's `epic` label is its state label and is already on it, so no label is added for it.
+ * `boardAndVerify` adds labels additively, never as the full-set write, because this row keeps the labels it already has.
+ * @param argv the command's arguments
+ * @param deps the seams of the board, the lanes and the writes
+ * @param deps.run the `gh` call
+ * @param deps.fetchBoardStatus the reader of the row's board Status
+ * @param deps.fetchLabels the reader of the row's labels
+ * @param deps.moveStatus the Status move
+ * @param deps.ensureLabels the label ensurement
+ * @param deps.loadLanesConfig the reader of the lanes file
+ * @returns the outcome and its message
  */
 export function boardExisting(argv: string[], deps: {
         run: typeof defaultRun; fetchBoardStatus: typeof fetchIssueBoardStatus;
@@ -1528,7 +1592,6 @@ export function boardExisting(argv: string[], deps: {
     return { ok: false, code: 1, message: `row-file: \`${BOARD_FLAG}${issueNumber}\` is refused by the same `
       + `claimability rules as \`${PROMOTE_FLAG}\`:\n${gate}` };
   }
-  // An epic's state label is `epic`, already on it (#3942: `epic` REPLACES `backlog`); Backlog is its Status, not a label to add.
   const boarding = isEpic ? { label: EPIC_LABEL, status: BACKLOG_STATUS } : { label: READY_LABEL, status: READY_STATUS };
   const result = boardAndVerify({ issueNumber, url: `https://github.com/${REPO}/issues/${issueNumber}`,
     boarding, session: null, laneLabels: [lane.label],
@@ -1539,10 +1602,10 @@ export function boardExisting(argv: string[], deps: {
 }
 
 /**
- * The `lane:<owner>` label `--lane=` names, or a refusal. Checked against the lanes file (`any` is always
- * a lane) because `ensureLabels` would otherwise MINT `lane:typo` and board the row under it.
- * @param argv @param {typeof loadLanes} loadLanesConfig
- * @returns
+ * The `lane:<owner>` label `--lane=` names, or a refusal. It is checked against the lanes file (`any` is always a lane), because `ensureLabels` would otherwise mint `lane:typo` and board the row under it.
+ * @param argv the command's arguments
+ * @param loadLanesConfig the reader of the lanes file
+ * @returns the lane label, or the refusal
  */
 function boardLane(argv: string[], loadLanesConfig: typeof loadLanes): { label: string; } | { refusal: string; } {
   const owner = (flagValue(argv, "lane") ?? "").trim();
@@ -1564,9 +1627,9 @@ function boardLane(argv: string[], loadLanesConfig: typeof loadLanes): { label: 
 }
 
 /**
- * The row to board, or `null` when `--board=` is empty or not a positive integer. `main` routes on the
- * flag's PRESENCE, so `null` can only mean the value is unusable -- and must refuse, never file.
- * @returns
+ * The row to board, or `null` when `--board=` is empty or not a positive integer. `main` routes on the flag's presence, so `null` can only mean the value is unusable, and must refuse, never file.
+ * @param argv the command's arguments
+ * @returns the row number, or `null`
  */
 export function boardFromArgv(argv: string[]): number | null {
   const value = (flagValue(argv, "board") ?? "").trim();

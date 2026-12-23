@@ -28,6 +28,12 @@ export { NO_CLEAR_NOTE, wakeIdOf } from "../ticket-mode/seat-prompt/seat-deliver
 
 /**
  * DROP THE EXPIRED FYIs, SAYING SO. `dropHandoffs` appends a retirement and the text stays in the log, so a drop loses nothing a person cannot read back.
+ * @param expired the FYIs past their age, to drop
+ * @param queuePath the queue file the drops are written to
+ * @param seams the seams a caller may replace
+ * @param seams.drop retires the FYIs from the queue
+ * @param seams.say writes each dropped FYI's line, on stderr by default
+ * @param seams.now the time, in milliseconds
  */
 export function dropExpiredFyis(expired: readonly { id: string; session: string; prompt: string; queuedAt?: number; }[], queuePath: string, { drop = dropHandoffs, say = (line) => { process.stderr.write(line); }, now = Date.now() }: { drop?: typeof dropHandoffs; say?: (line: string) => void; now?: number; } = {}) {
   if (expired.length === 0) return;
@@ -37,6 +43,12 @@ export function dropExpiredFyis(expired: readonly { id: string; session: string;
 
 /**
  * The line a tick prints for an FYI it dropped unread: which seat, how old, and the opening of what it said, so the author can put it on a row.
+ * @param fyi the FYI that was dropped
+ * @param fyi.id its id
+ * @param fyi.session the seat it was written for
+ * @param fyi.prompt its text
+ * @param fyi.queuedAt when it was queued, in milliseconds
+ * @param now the time the line is printed, in milliseconds
  */
 export function expiredFyiLine(fyi: { id: string; session: string; prompt: string; queuedAt?: number; }, now: number = Date.now()) {
   const first = fyi.prompt.replace(/\s+/g, " ").slice(0, 100);
@@ -47,6 +59,10 @@ export function expiredFyiLine(fyi: { id: string; session: string; prompt: strin
 /**
  * RETIRE THE FYIs A GATE ORDER CARRIED, once `deliver` has recorded that order as sent. A recipient that is not the addressed seat (`record`'s second
  * argument, #3568's re-route) did not receive what was written to the addressed one, so those FYIs stay held.
+ * @param ids the ids of the FYIs the order carried
+ * @param recipient the seat the order reached, when it was not the addressed seat
+ * @param queuePath the queue file the FYIs are retired from
+ * @param drop retires the FYIs from the queue
  */
 export function retireRiddenFyis(ids: readonly string[] | undefined, recipient: string | undefined, queuePath: string, drop: typeof dropHandoffs = dropHandoffs) {
   if (ids === undefined || recipient !== undefined) return;
@@ -60,6 +76,9 @@ const FYI_RIDE_BYTES = 16 * 1024;
  * LET THE HELD FYIs RIDE THE GATE'S OWN ORDERS (#3562): each order addressed to a seat that has some takes them, up to {@link FYI_RIDE_BYTES}, and the
  * ids come back keyed by the order's causeKey so the caller retires them only when `deliver` records that order as sent. An order that is refused,
  * deferred or re-routed to a different seat carries nothing away: its FYIs stay held for the next tick.
+ * @param orders the gate's orders, as they are delivered
+ * @param held the FYIs held for a later tick
+ * @param now the time, in milliseconds
  */
 export function ridingGateOrders<GateOrder extends {session: string, causeKey: string, prompt: string}, F extends {id: string, session: string, prompt: string, queuedAt?: number}>(orders: readonly GateOrder[], held: readonly F[], now: number = Date.now()): { orders: GateOrder[]; rides: Map<string, string[]>; } {
   const rides: Map<string, string[]> = new Map();
@@ -78,6 +97,8 @@ export function ridingGateOrders<GateOrder extends {session: string, causeKey: s
 /**
  * THE HELD FYIs, AS A SECTION OF THE ORDER THEY RIDE IN. It says they ask nothing and are readings at the moment they were sent, because that is
  * what separates luggage from the order the seat was woken for.
+ * @param fyis the FYIs riding the order
+ * @param now the time, in milliseconds
  */
 function fyiSection(fyis: readonly { prompt: string; queuedAt?: number; }[], now: number) {
   const items = fyis.map((f, i) => `FYI ${i + 1} (queued ${waitedFor(now - Number(f.queuedAt ?? now))} ago):\n${f.prompt}`);
@@ -93,6 +114,9 @@ function fyiSection(fyis: readonly { prompt: string; queuedAt?: number; }[], now
  * as *"still not delivered"* -- and with a batch retiring dozens of ids at once that is dozens of false
  * statements per tick, in the one output an operator is meant to trust. Extracted so the subtraction is
  * pinned rather than living in a `main` no test can call.
+ * @param handoffs the queued orders
+ * @param retired the ids this tick's deliveries carried
+ * @param now the time, in milliseconds
  */
 export function staleReport(handoffs: readonly { id: string; session: string; queuedAt?: number; }[], retired: readonly string[], now: number = Date.now()): string[] {
   const gone = new Set(retired);
@@ -115,6 +139,8 @@ export function staleReport(handoffs: readonly { id: string; session: string; qu
  * session has no workspace says so, and the stalled-inbox warning -- true only of a session that EXISTS -- is
  * replaced by what is true of one that does not. Without `agents` (herdr did not answer) nothing is known
  * about any target, and the report reads as it always did.
+ * @param backlog the backlog of each session, the worst first
+ * @param agents the live agents, or null when herdr did not answer
  */
 export function backlogReport(backlog: readonly {
         session: string; waiting: number; oldestMs: number; stale: number;
@@ -139,6 +165,9 @@ export function backlogReport(backlog: readonly {
  * here is dropped and nothing here is forced -- #1966's measurement is that forcing a delivery into a
  * working session wipes what it was doing -- so the only thing that clears a stalled inbox is that
  * session finishing a turn, or somebody noticing it never does.
+ * @param worst the session whose inbox has held an order the longest
+ * @param worst.session the session
+ * @param worst.oldestMs how long its oldest order has waited, in milliseconds
  */
 function stalledInboxAdvice(worst: { session: string; oldestMs: number; }): string {
   return `QUEUE BACKLOG: "${worst.session}" has held an order for ${waitedFor(worst.oldestMs)}. `
@@ -151,6 +180,9 @@ function stalledInboxAdvice(worst: { session: string; oldestMs: number; }): stri
 /**
  * WHAT IS TRUE OF A SESSION THAT IS NOT THERE: it has no inbox, so nobody is failing to read one. And the order is
  * KEPT, because absent is not ended -- see {@link targetState}.
+ * @param worst the session that is not there, and its order
+ * @param worst.session the session
+ * @param worst.oldestMs how long its order has waited, in milliseconds
  */
 function absentAdvice(worst: { session: string; oldestMs: number; }): string {
   return `QUEUE BACKLOG: no session is labelled "${worst.session}", so its order (waiting ${waitedFor(worst.oldestMs)}) `
@@ -160,21 +192,10 @@ function absentAdvice(worst: { session: string; oldestMs: number; }): string {
     + "a teardown. If it is neither, re-send the order to whoever holds the row it names.\n";
 }
 
-// --- #2459: AN ORDER TO A SESSION THAT HAS ENDED HAS NO ADDRESSEE, AND THE QUEUE USED TO KEEP IT FOR EVER ---
-//
-// Measured 2026-09-25 (#2459): an order for `worker-12` sat 7.1h and the tick said, every time, that a busy
-// session's inbox was not being read. `worker-12` had been TORN DOWN -- engineer instances are one per row
-// (#2323) -- so there was no inbox, and `route` refused it with `no workspace labelled` on every tick. Keeping
-// an order for a session that is busy is right (#1966: forcing a delivery wipes the work it interrupts); a
-// session that does not exist has nothing to wipe, and the same rule had been applied to it anyway.
-//
-// THREE TARGETS, THREE OUTCOMES ({@link targetState}): a session that exists is delivered to when it is between
-// tasks, as before; one that ENDED is re-addressed or dropped, with a record, on the first tick that sees it gone;
-// and one that is merely ABSENT stays queued, because absent is not ended.
-
 /**
  * The session that wrote an order, from the line `prompt-session` puts in front of every prompt
  * ({@link attributed} in that file), or `null` when the order names nobody.
+ * @param prompt the order's text, as the gate sent it
  */
 export function authorOf(prompt: string): string | null {
   const found = /^Sent to you by `([^`]+)`/.exec(prompt);
@@ -187,6 +208,8 @@ export function authorOf(prompt: string): string | null {
  * rule and for the opposite reason: that file counts failures, so an unreadable line must count against it; this
  * one is EVIDENCE OF AN ENDING, and an unreadable line cannot establish one -- an order is only ever dropped on
  * evidence that was read.
+ * @param path the file of endings
+ * @param read reads the file, `readFileSync` by default
  */
 export function readReviewerEndings(path: string, read: typeof readFileSync = readFileSync): { session: string; at: string; }[] {
   let text;
@@ -209,8 +232,6 @@ export function isAbsent(session: string, agents: readonly { label: string; }[])
   return session !== "engineers" && !agents.some((a) => a.label === session);
 }
 
-
-// --- #3546: A STARTED AGENT'S FIRST PROMPT IS CONFIRMED SUBMITTED, NOT ASSUMED ---
 
 /**
  * How long a process this tick STARTED may take to report `interactive_ready` before its order is held back, and how long after the
@@ -285,6 +306,11 @@ type DeliveryTail = { order: GateOrder; gateOrder: GateOrder; target: RoutedTarg
  * between the two re-wakes rather than losing the wake. Re-waking is visible and costs one turn; losing one
  * is invisible and costs however long until someone notices -- the 2026-09-08 shape.
  *
+ * A seat that ended, by release or by herdr's refusal, is left out of `live`, so no order is routed to it and herdr is not called about it again.
+ * Reviewer tokens are refreshed at the top of every tick, not only when an order is delivered, so a reviewer running through a quiet stretch does not reach its expiry.
+ * Only `agent start` is timed, and only the spawn paths use the timed run; the context and prompt calls keep the caller's.
+ * The outside verdicts are posted first, so a verdict is not held behind this tick's other orders.
+ *
  *
  *   `resume` (#2470) sends the prompt WITHOUT the `/clear` a standing seat is otherwise given first; `outageNow`
  *   (#2685) is `work-gate.ts`'s reading that GitHub itself refused several of THIS TICK's own reads together
@@ -314,6 +340,45 @@ type DeliveryTail = { order: GateOrder; gateOrder: GateOrder; target: RoutedTarg
  *   `outaged` (#2685) is `stuck`'s OWN shape -- capped at `MAX_DELIVERIES`, not retried -- for a causeKey work-gate
  *   marked `outageNow`: several of THIS TICK's own reads were refused together, so several causes reaching the cap
  *   in the same run share ONE reason and must not each reach `escalateStuck` as if they were N unrelated stuck rows.
+ * @param orders the orders this tick delivers
+ * @param agents the live agents, each with its label and status
+ * @param roster the sessions a pool order may be routed to
+ * @param seams the seams a caller may replace, on top of the reviewer's own
+ * @param seams.run runs a herdr command and returns what it printed, `defaultRun` by default
+ * @param seams.record records an order as sent under its cause key, with the recipient and the time
+ * @param seams.counts how many times each cause was delivered, so a cap can be applied
+ * @param seams.ineligibleReason says why a label may not be started, or null
+ * @param seams.env the environment a started process runs under
+ * @param seams.registerSpawn is told of every process this tick starts
+ * @param seams.drained the roles the drain holds back, which a spawn must not start into
+ * @param seams.claimable the spawn's precheck, for whether a row can be claimed
+ * @param seams.claimer claims the row for a spawn before its pane opens
+ * @param seams.memory the hold for a host short of memory, or null
+ * @param seams.hostLoad reads the host's load for the spawn decision
+ * @param seams.claimRefused the refusal of a claim, for a spawn
+ * @param seams.oneShot runs a ONE-SHOT orchestrator order
+ * @param seams.ceoOneShot runs a ONE-SHOT CEO order
+ * @param seams.launch the launch facts a standing session's worktree is judged by
+ * @param seams.reviewerEnv the environment of a reviewer's process
+ * @param seams.reviewerToken mints a reviewer's token for its checkout
+ * @param seams.registerReviewer is told of every reviewer instance this tick starts
+ * @param seams.checkout the reviewer checkout's git and filesystem seams
+ * @param seams.registry reads the reviewers this tick has started
+ * @param seams.unavailable says why a session cannot answer now, or null
+ * @param seams.sleep waits ms between polls of herdr, injected only by a test
+ * @param seams.contextRoot the transcript root the context is read from
+ * @param seams.codexConfig reads the reviewer's codex config
+ * @param seams.clock the standing seats' last-order record and the time
+ * @param seams.relane the clock and deferral record for re-laning a finishing order
+ * @param seams.goneSeats the seats the tick has found ended, by label, with the reason
+ * @param seams.claimOrders the claim-orders record
+ * @param seams.toolchain the toolchain gate for a spawn
+ * @param seams.reviewerRefresh keeps each live reviewer's token past its margin, and returns the failures, labelled
+ * @param seams.now the clock that mints each delivery's order id
+ * @param seams.serve serves an order by a run when one holds it, or null
+ * @param seams.accountPause the account's pause for this tick
+ * @param seams.endRun writes the reset that ends a capped cause's run
+ * @param seams.session the herdr session a standing seat is cleared and prompted in
  */
 export function deliver(orders: readonly GateOrder[], agents: { label: string; status: string; }[], roster: string[],
   { run = defaultRun, record, counts, ineligibleReason, env, registerSpawn, drained, claimable, claimer, memory, hostLoad, claimRefused, oneShot, ceoOneShot,
@@ -322,20 +387,13 @@ export function deliver(orders: readonly GateOrder[], agents: { label: string; s
   const sent: string[] = [];
   const refused: string[] = [];
   const settled: string[] = [];
-  // #3568: A SEAT THAT ENDED -- released earlier in this tick, or refused with `agent_not_found` by herdr -- IS NOT IN `live`, so no order is routed to it and
-  // herdr is not called about it again. Its pool orders go to a free engineer, and what is addressed to it BY NAME is settled by {@link endedSeatLine}.
   const gone = new Map(goneSeats ?? []);
   const stuck: string[] = [];
   const outaged: string[] = [];
   const live = agents.filter((a) => !gone.has(a.label)).map((a) => ({ ...a }));
-  // agent-org#1348: THE TICK KEEPS EACH LIVE REVIEWER'S TOKEN PAST ITS MARGIN, here at the top of every tick and not only when an order is delivered, so a
-  // reviewer that is running through a quiet stretch does not reach its expiry with nothing refreshing it.
   const tokenFailures = reviewerRefresh?.(agents) ?? [];
-  // agent-org#1025: ONLY `agent start` IS TIMED, and only the spawn paths below use this `run`; the context and prompt calls keep the caller's.
   const starts = startBudgetOf(now);
   const spawnRun = starts.timed(run);
-  // #1311: THE OUTSIDE VERDICTS ARE POSTED FIRST, from the panes their reviewers wrote, so a verdict is not held behind this tick's other orders. A
-  // failure to read them is one line, not a stopped tick: the verdict is posted on a later tick, since the block stays in the pane.
   settled.push(...outsideVerdictLines(registry, run));
   const state: DeliveryState = { sent, refused, settled, stuck, outaged, gone, live, spawned: 0, roster, agents, spawnRun, starts,
     run, record, counts, ineligibleReason, env, registerSpawn, drained, claimable, claimer, memory, hostLoad, claimRefused, oneShot, ceoOneShot,
@@ -480,6 +538,20 @@ function sentLineOf(tail: DeliveryTail): string {
  * WHAT A LANDED DELIVERY WRITES TO THE CLAIM-ORDERS RECORD (#4070): one `continuation` line for a numbered repeat order (claim, cause, number, and who
  * got it), and one `arm` line for a worker this delivery STARTED -- written at the spawn, once, so a report groups by arm without recomputing it. The line carries BOTH
  * arms (`arm`, the calm A/B's, and `tripsArm`, the round-trips A/B's, #4182), so the 2 by 2 is read from one record.
+ * The model is what the worker started on, so the escalation reads it from this record and never from the row's label, which a restart does not change.
+ * @param claimOrders the claim-orders record, when one is kept
+ * @param landed the delivery that landed
+ * @param landed.gateOrder the order as the gate held it
+ * @param landed.gateOrder.session the seat the order was addressed to
+ * @param landed.gateOrder.cause what the order is about
+ * @param landed.gateOrder.causeKey the order's cause key
+ * @param landed.target the seat the order landed on
+ * @param landed.target.label the seat's label
+ * @param landed.target.profile the profile of a process this delivery STARTED
+ * @param landed.target.profile.model the model the process started on
+ * @param landed.target.claimed the row the process claimed
+ * @param landed.continuation the numbered repeat order, or null
+ * @param landed.at the ledger line's own timestamp
  */
 function noteClaimOrders(claimOrders: ClaimOrders | undefined, { gateOrder, target, continuation, at }: {
         gateOrder: { session: string; cause?: string; causeKey: string; }; target: { label: string; profile?: { model?: string; }; claimed?: ClaimedRow; };
@@ -492,13 +564,17 @@ function noteClaimOrders(claimOrders: ClaimOrders | undefined, { gateOrder, targ
       session: gateOrder.session, to: target.label, causeKey: gateOrder.causeKey });
   }
   if (target.profile !== undefined && target.claimed !== undefined) {
-    // `model` (#4630) is what the worker STARTED on, so the escalation reads it from the record and never from the row's label, which a restart does not change.
     claimOrders.append({ kind: "arm", at, session: target.label, row: target.claimed.row, ...(target.claimed.key ? { key: target.claimed.key } : {}), arm: armOf(target.claimed.row),
       tripsArm: tripsArmOf(target.claimed.row), model: target.profile.model });
   }
 }
 
-/** The tick-log suffix of a numbered repeat order. */
+/**
+ * The tick-log suffix of a numbered repeat order.
+ * @param continuation the numbered repeat order, or null
+ * @param continuation.number the number of the repeat order
+ * @param continuation.escalated whether the repeat order is sent on to the escalation seat
+ */
 function continuationNote(continuation: { number: number; escalated: boolean; } | null) {
   if (continuation === null) return "";
   return ` [continuation ${continuation.number}${continuation.escalated ? ` -> ${CONTINUATION_ESCALATE_TO}` : ""}]`;
@@ -512,6 +588,8 @@ function continuationNote(continuation: { number: number; escalated: boolean; } 
  * is UNDELIVERED with the reason, never STARTED. A refused prompt keeps the old behaviour -- the process is left running for the next tick's
  * `route` -- because nothing was typed into it. A standing session or a live instance is prompted exactly as before: it is not new, and its
  * prompt is not the first thing its terminal has been asked.
+ * A started process is left running when its prompt is refused, and the causeKey is not recorded, because the next tick's `route` offers it the same order; closing it would throw away a working engineer.
+ * A ONE-SHOT order names its brief, which is absent on every other order, and `addressed`'s default is then the engineer's, byte for byte.
  *
  *
  *
@@ -550,12 +628,8 @@ export function promptTarget(order: { causeKey: string; session: string; prompt:
     run(["--session", session, "agent", "prompt", herdrAgentName(target.label),
       addressed(carriedOrder(order, target), target.label,
         { ...launch, spawned: target.claimed, followUp: isFollowUp(target, context), context, orderId, blocking: blocking(), model: (target.profile as { model?: string } | undefined)?.model,
-          // #832: the brief a ONE-SHOT order names; absent on every other order, and `addressed`'s default is then the engineer's, byte for byte.
           briefRole: order.briefRole })]);
   } catch (err) {
-    // A STARTED PROCESS IS LEFT RUNNING HERE, and the causeKey is NOT recorded. It is a healthy, idle
-    // session under a roster label, so the next tick's `route` offers it this same order by the ordinary
-    // path; closing it would throw away a working engineer to tidy up a failed prompt.
     return `herdr refused the prompt to "${target.label}" (${firstLine(err)})`;
   }
   const untaken = started ? untakenWhy(run, target.label, sleep) : null;
@@ -564,6 +638,12 @@ export function promptTarget(order: { causeKey: string; session: string; prompt:
 
 /**
  * The order as it is TYPED: a reviewer's carries the sentence naming its verified checkout ({@link withReviewCheckout}).
+ * @param order the gate order being typed
+ * @param order.session the session the order addresses
+ * @param order.prompt the order's text
+ * @param target the seat it is typed into, with the text it carries
+ * @param target.order the text the seat carries over the order's own prompt
+ * @param target.order.prompt the carried text itself
  */
 function carriedOrder(order: { session: string; prompt: string; }, target: { order?: { prompt: string; }; }) {
   return target.order === undefined ? order : { ...order, ...target.order };
@@ -573,6 +653,9 @@ function carriedOrder(order: { session: string; prompt: string; }, target: { ord
  * Has this STARTED agent reached the point where a prompt will be submitted, or why not (#3546, done-when 1)? `agent start` returning is
  * not it: a prompt sent before herdr reports `interactive_ready` can be typed and never submitted. Nothing is typed until it does.
  *
+ * @param run runs a herdr command and returns what it printed
+ * @param label the roster label of the started seat
+ * @param sleep waits ms between polls of herdr
  * @returns why the order is held back, or `null` when the agent is ready
  */
 function notReadyWhy(run: (args: string[]) => string, label: string, sleep: (ms: number) => void): string | null {
@@ -586,6 +669,12 @@ function notReadyWhy(run: (args: string[]) => string, label: string, sleep: (ms:
  * THE WAITS, injected like {@link clearContext}'s settle, so a test does not pay it and a real call is bounded to a little over it.
  *
  *
+ * @param run runs a herdr command and returns what it printed
+ * @param label the roster label of the seat
+ * @param watch what to wait for, and for how long
+ * @param watch.met whether herdr's reading is the one waited for
+ * @param watch.boundMs how long to wait, in milliseconds
+ * @param watch.sleep waits ms between polls of herdr
  * @returns `last` is the final reading, or why there was none
  */
 function pollAgent(run: (args: string[]) => string, label: string, { met, boundMs, sleep }: { met: (facts: { status: string; ready: boolean; }) => boolean; boundMs: number; sleep: (ms: number) => void; }): { met: true; } | { met: false; last: string; } {
@@ -606,6 +695,8 @@ function pollAgent(run: (args: string[]) => string, label: string, { met, boundM
 
 /**
  * Read one agent: `{status, ready}`. THROWS when herdr cannot answer, and the caller says what that cost.
+ * @param run runs a herdr command and returns what it printed
+ * @param label the roster label of the agent
  */
 export function readAgent(run: (args: string[]) => string, label: string): { status: string; ready: boolean; } {
   const agent = JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent;
@@ -618,6 +709,9 @@ export function readAgent(run: (args: string[]) => string, label: string): { sta
  * is in the box unsubmitted (a newline landed where the submit should have), so the gate sends ONE Enter and waits {@link ENTER_BOUND_MS}.
  * The Enter is sent only on that evidence: an agent that went `working` is never sent one, or it would submit an empty line into its first turn.
  *
+ * @param run runs a herdr command and returns what it printed
+ * @param label the roster label of the seat
+ * @param sleep waits ms between polls of herdr
  * @returns why the order is UNDELIVERED, or `null` when the agent took it
  */
 function untakenWhy(run: (args: string[]) => string, label: string, sleep: (ms: number) => void): string | null {
@@ -639,6 +733,14 @@ function untakenWhy(run: (args: string[]) => string, label: string, sleep: (ms: 
  * on top of the text already in this one's box. The same two undos {@link spawnWorker} makes when the start itself fails.
  *
  *
+ * @param target the seat whose start is undone, with its workspace and claimed row
+ * @param target.label the roster label of the seat
+ * @param target.workspace the workspace opened for the process, when there is one
+ * @param target.claimed the row the start claimed, when there is one
+ * @param seams the run, the claimer and the environment the undo is made with
+ * @param seams.run runs a herdr command and returns what it printed
+ * @param seams.claimer releases the row the start claimed
+ * @param seams.env the environment the claimed row is released under
  * @returns a clause to append to the refusal being reported
  */
 function abandonedStart(target: { label: string; workspace?: string; claimed?: ClaimedRow; }, { run, claimer, env }: { run: (args: string[]) => string; claimer?: SpawnClaimer; env?: Record<string, string>; }): string {
@@ -698,6 +800,9 @@ function contextBefore(order: { causeKey: string; resume?: boolean; }, { run, sl
 
 /**
  * #1311: THE OUTSIDE VERDICTS THIS TICK POSTS, or the one line that says they could not be read. The read is `registry`'s, so a throw from it is caught here too.
+ * A verdict that cannot be read is posted on a later tick, since the block stays in the pane.
+ * @param registry reads the reviewers this tick has started
+ * @param run runs a herdr command and returns what it printed
  */
 function outsideVerdictLines(registry: ReviewerDeps["registry"], run: (args: string[]) => string): string[] {
   try {
@@ -707,7 +812,11 @@ function outsideVerdictLines(registry: ReviewerDeps["registry"], run: (args: str
   }
 }
 
-/** A seat this tick woke is working NOW: it is set to `working` in `live`, or added to it when this tick started it. */
+/**
+ * A seat this tick woke is working NOW: it is set to `working` in `live`, or added to it when this tick started it.
+ * @param live the live seats, changed in place
+ * @param label the roster label of the seat that was woken
+ */
 function markWorking(live: { label: string; status: string; }[], label: string) {
   const entry = live.find((a) => a.label === label);
   if (entry) entry.status = "working";
@@ -718,7 +827,10 @@ function markWorking(live: { label: string; status: string; }[], label: string) 
  * #3568: A SEAT HERDR SAYS IS GONE IS LEFT OUT OF EVERY LATER ORDER OF THE TICK. `refusal` is herdr's own words, and only `agent_not_found` ({@link AGENT_ABSENT}) is
  * "gone": a busy or blocked seat still exists and keeps its place. One call that found the seat missing is the whole cost -- the tick of 2026-10-04T21:49Z asked herdr
  * about `worker-2702` seven times and every answer was the first one. A seat that DIES BETWEEN the roster read and the prompt still costs that one refusal, and says so.
- * @param live mutated: the seat leaves it @param gone mutated: the seat joins it
+ * @param live the live seats, which the seat leaves
+ * @param gone the seats that ended, with the reason, which the seat joins
+ * @param label the roster label of the seat that ended
+ * @param refusal herdr's words for the refusal
  */
 function noteGoneSeat(live: { label: string; status: string; }[], gone: Map<string, string>, label: string, refusal: string) {
   if (!AGENT_ABSENT.test(refusal)) return;
@@ -726,13 +838,3 @@ function noteGoneSeat(live: { label: string; status: string; }[], gone: Map<stri
   const at = live.findIndex((a) => a.label === label);
   if (at >= 0) live.splice(at, 1);
 }
-
-// --- #2405: A SPAWNED ENGINEER STARTS IN ITS ROW'S WORKTREE, BECAUSE THE SPAWNER CLAIMED THE ROW FIRST ---
-//
-// Measured by the chairman watching `worker-6` on 2026-09-24 and re-read at `a7a91408a`: the pane opened in the
-// primary checkout, which `launchGate` refuses, and its order named `role-worker-6`, which did not exist (six of
-// the eight engineer addresses have no such directory). The order also offered whichever linked worktree `git
-// worktree list` named, which makes a spawned engineer BORROW one -- possibly `role-worker-5` while `worker-5` works in it, two agents' git
-// commands in one tree. `ceo` accepted the pre-claim on the chairman's message: this section is the claim, run
-// by the spawner as the address it is about to start, from a linked worktree that address owns.
-

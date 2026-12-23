@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the process is spawned only through the `exec` a caller injects; nothing here imports child_process, reads a file or reaches the tracker.
-// agent-org#900 (Move 3 harness of a11ign/a11ign#4505): A DECISION RUN EXECUTES. A brief, a JSON schema and a tier go in; a parsed,
-// schema-checked decision or a NAMED failure comes out.
-//
-// `decisionRunArgv` is the headless `claude -p` call. The brief's `prefix` is the system prompt (the byte-stable part leads, which is what the
-// cache hits on) and its `dynamic` part is the prompt on STDIN, so it is never in argv. `runDecision` runs it through an injected `exec` under a
-// wall-clock timeout and NEVER THROWS and NEVER RETRIES: a retry is a second copy of a run, and what a failure means is the caller's to decide.
-//
-// The flags were checked against `claude --help` 2.1.296 and one real `--output-format json --json-schema` call (its result is read below as it
-// came: `structured_output`, `usage.cache_read_input_tokens`, `usage.cache_creation_input_tokens`, `total_cost_usd`, `session_id`, `subtype`,
-// `is_error`). `--max-turns` is accepted by 2.1.296 but is not listed by `--help`; the real call ran with it.
 import { checkAgainstSchema, type JsonSchema } from "../lib/json-schema-check.ts";
 import type { Brief } from "./brief.ts";
 
@@ -48,9 +39,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const failure = (reason: DecisionFailure): DecisionRunResult => ({ ok: false, reason });
 const count = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
 
-/** Runs one decision. Never throws, never retries. */
+/**
+ * Runs one decision. Never throws, never retries. A cap that is missing or not positive is refused before `exec` as over-budget: there is no budget to run inside.
+ * It never retries because a retry is a second copy of a run; what a failure means is the caller's to decide.
+ * @param input the brief, schema, tier and caps of the decision
+ * @param deps the injected `exec` and the working directory the run starts in
+ */
 export async function runDecision(input: DecisionRunInput, deps: DecisionRunDeps): Promise<DecisionRunResult> {
-  // A cap that is missing or not positive is refused BEFORE `exec`, and it is `over-budget`: there is no budget to run inside.
   if (!capsValid(input)) return failure("over-budget");
   return runWithinCaps(input, deps);
 }
@@ -60,7 +55,7 @@ async function runWithinCaps(input: DecisionRunInput, deps: DecisionRunDeps): Pr
     const got = await execBeforeDeadline(input, deps);
     return decisionResult(got, input.schema);
   } catch {
-    return failure("exit-nonzero"); // `exec` rejected: the process could not be run at all
+    return failure("exit-nonzero");
   }
 }
 
@@ -76,10 +71,14 @@ async function execBeforeDeadline(input: DecisionRunInput, deps: DecisionRunDeps
   }
 }
 
+/**
+ * Maps what the run returned to a decision or a named failure. `claude` reports a budget stop as a result whose `subtype` names it and exits non-zero, so the body is read before the exit code.
+ * @param got what the run returned, or "timeout" when the deadline won
+ * @param schema the JSON schema the decision must match
+ */
 function decisionResult(got: ExecResult | "timeout", schema: JsonSchema): DecisionRunResult {
   if (got === "timeout" || got.timedOut === true) return failure("timeout");
   const parsed = parsedJson(got.stdout);
-  // `claude` reports a budget stop as a result whose `subtype` names it, and exits non-zero; read the body first so that case keeps its name.
   if (isRecord(parsed) && parsed.subtype === "error_max_budget_usd") return failure("over-budget");
   if (got.exitCode !== 0) return failure("exit-nonzero");
   if (!isRecord(parsed)) return failure("unparseable");
@@ -107,7 +106,12 @@ function structuredDecision(parsed: Record<string, unknown>, schema: JsonSchema)
   };
 }
 
-/** The argv of the headless call, without the executable. Throws on a cap that is missing or not positive, as `headlessClaudeArgs` does. */
+/**
+ * The argv of the headless call, without the executable. Throws on a cap that is missing or not positive, as `headlessClaudeArgs` does.
+ * The system prompt's byte-stable prefix leads, since the cache hits on it; the dynamic part goes on STDIN, so it is never in argv.
+ * `--max-turns` is accepted by claude 2.1.296 but is not listed by its `--help`; a real call ran with it.
+ * @param input the brief, schema, tier and caps the argv is built from
+ */
 export function decisionRunArgv(input: DecisionRunInput): string[] {
   if (!capsValid(input)) throw new Error(`decision run caps must be positive (maxTurns a whole number): maxTurns=${input.maxTurns} maxBudgetUsd=${input.maxBudgetUsd} timeoutMs=${input.timeoutMs}`);
   return ["-p", "--model", input.tier,

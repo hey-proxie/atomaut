@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- parses JSON text and the checked-in sets; nothing here reaches `gh`, `git` or a model
 /** A11-431: an eval set is read from its JSON list and refused by name when it is malformed or holds more than ten tickets. */
 import { test } from "node:test";

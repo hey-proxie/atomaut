@@ -1,3 +1,6 @@
+/**
+ * The handoff queue is append-only on both sides: nothing rewrites the file, so no writer can drop a line another writer put there.
+ */
 import { readFileSync, writeFileSync } from "node:fs";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
@@ -33,6 +36,11 @@ const STANDING_REVIEWER_PANES = Object.freeze(["reviewer-1"]);
  * MAY THIS WORKSPACE BE CLOSED NOW. A registered instance is left until it is between turns (`WAKEABLE`). A RESTORED one is left only while it
  * reads as WORKING: the pane herdr restores sits at a prompt and reports neither idle nor done, so asking it to be "between turns" would leave
  * exactly the pane this exists for. Its pull request is closed, so there is no review for it to be in the middle of.
+ *
+ * @param agent the instance's pane
+ * @param agent.status the status the pane reports
+ * @param flags the restore flag
+ * @param flags.restored true when herdr restored the workspace after a restart
  */
 const mayBeEnded = (agent: { status: string; }, { restored }: { restored: boolean; }) => (restored ? agent.status !== "working" : WAKEABLE.includes(agent.status));
 
@@ -40,6 +48,10 @@ const mayBeEnded = (agent: { status: string; }, { restored }: { restored: boolea
  * The reviewer teardown with its real dependencies, called by `work-tick` on every tick beside {@link tearDownSpares}
  * and for the same reason: a merge produces no order, so a quiet gate is the tick a finished instance needs ending.
  * Reports and never throws.
+ *
+ * @param agents the labelled panes on the listing
+ * @param ledgerPath the seat's ledger, from which the reviewer registry and logs are located
+ * @param say where the progress lines go, stderr by default
  */
 export function tearDownReviewers(agents: { label: string; status: string; }[], ledgerPath: string, say: (line: string) => void = (line) => process.stderr.write(line)) {
   try {
@@ -63,6 +75,9 @@ export function tearDownReviewers(agents: { label: string; status: string; }[], 
  * `open`, `closed` (merged pulls are closed too) or `null` for anything GitHub would not say -- REST, so the
  * per-tick lookup spends the CORE pool and not the GRAPHQL one the gate already leans on. A pull request of another
  * repository is asked of THAT repository (`key`), and a key the declaration does not list is unreadable, not the primary's.
+ *
+ * @param pr the pull request's number
+ * @param key the repository the pull request is in, empty for the primary one
  */
 function pullRequestState(pr: number, key: string = ""): string | null {
   try {
@@ -79,6 +94,9 @@ function pullRequestState(pr: number, key: string = ""): string | null {
  * standing panes. An ending deletes its registry key, so a workspace that comes back AFTER one -- herdr restarted in the same second and
  * restored the closed workspaces (agent-org #35, #36, 2026-10-02) -- is invisible to a walk of the keys. It is not a pane nobody started:
  * its label says which pull request it was for, and that pull request answers whether it may stay.
+ *
+ * @param agents the labelled panes on the listing
+ * @param registry the registry, keyed by instance label
  */
 export function restoredReviewers(agents: { label: string; }[], registry: Record<string, unknown>): string[] {
   const labels = new Set(agents.map((a) => a.label));
@@ -104,12 +122,25 @@ export function restoredReviewers(agents: { label: string; }[], registry: Record
  * A registered instance whose pull request is still OPEN is not ended, but it is reconciled against the listing
  * ({@link reconcileOpenReviewer}): one that a COMPLETE listing keeps not showing is cleared, so a replacement can start. A restored one
  * under an OPEN pull request is left as it is: it has no key to reconcile.
+ *
+ * Ending an instance also ends the runs of its seat's causes, since a cap that outlived its seat would refuse for ever.
+ *
+ * @param agents the labelled panes on the listing
+ * @param deps the inputs an ending uses
+ * @param deps.registry the registry, keyed by instance label
+ * @param deps.now the clock, in milliseconds
+ * @param deps.run runs a command and returns its output
+ * @param deps.prState reads the state of a pull request, or null when it cannot
+ * @param deps.removeCheckout removes an instance's checkout, returning why it would not go, or null
+ * @param deps.record writes an ending to the ledger
+ * @param deps.warn writes a warning line
+ * @param deps.recordAbsence writes an absence to the ledger
+ * @param deps.endRuns ends the runs of a seat's causes
  */
 export function endFinishedReviewers(agents: { label: string; status: string; }[], deps: {
         registry: Record<string, ReviewerInstance>; now: number; run: (args: string[]) => string;
         prState: (pr: number, key: string) => string | null; removeCheckout: (session: string, pr: number, key: string) => string | null;
         record: (line: object) => void; warn: (line: string) => void; recordAbsence?: (line: object) => void;
-        /** agent-org#1392: ends the runs of the seat's causes, once the seat is gone -- a cap that outlived its seat would refuse for ever. */
         endRuns?: (session: string) => void;
     }): { ended: string[]; cleared: string[]; registry: Record<string, ReviewerInstance>; } {
   const registry = { ...deps.registry };
@@ -144,16 +175,26 @@ export function endFinishedReviewers(agents: { label: string; status: string; }[
  * exited and left the pane) is closed when the count says dead, and only then is the key cleared. Every
  * observation that changes what a reader would want to know is written to the absences ledger, so the refusal
  * {@link spawnableReviewer} keeps making is readable from an org read and not only from a tick's stderr.
+ * The workspace closes before its key goes, since the label is what blocks the next spawn: a key cleared over a workspace that will not close would only trade this refusal for the spawn's. A close that fails keeps the key one tick short of dead.
+ * The one that holds an agent speaks for the instance: a workspace with no agent under the same label must not make a live reviewer look dead.
+ *
+ * @param given the session and its open pull request, the labelled panes and the entry the registry holds
+ * @param given.session the registry key, which is the workspace label
+ * @param given.pr the open pull request the instance reviews
+ * @param given.agents the labelled panes on the listing
+ * @param given.before the registry entry as it stood before this tick
+ * @param deps the inputs this check uses
+ * @param deps.now the clock, in milliseconds
+ * @param deps.run runs a command and returns its output
+ * @param deps.warn writes a warning line
+ * @param deps.recordAbsence writes an absence to the ledger
  */
 function reconcileOpenReviewer({ session, pr, agents, before }: { session: string; pr: number; agents: { label: string; status: string; }[]; before: ReviewerInstance; }, deps: { now: number; run: (args: string[]) => string; warn: (line: string) => void; recordAbsence?: (line: object) => void; }): ReviewerInstance | null {
   const complete = listingIsComplete(agents);
   const holders = agents.filter((a) => a.label === session);
-  // the one that holds an agent speaks for the instance: a duplicate with none must not make a live reviewer look dead (#3482)
   const holder = holders.find((h) => !hasNoAgent(h)) ?? holders[0];
   const agentless = holder !== undefined && hasNoAgent(holder);
   const seen = observeOpenReviewer(before, { listed: holder !== undefined && !agentless, complete, agentless });
-  // CLOSED BEFORE THE KEY GOES (#2534): the label is what blocks the next spawn, so a key cleared over a workspace that
-  // will not close would only trade this refusal for the spawn's. A close that fails keeps the key one tick short of dead.
   const stuck = seen.entry === null && agentless && !closeReviewer(session, deps);
   const dead = seen.entry === null && !stuck;
   const kept = dead ? null : seen.entry ?? { ...before, absentTicks: REVIEWER_DEAD_AFTER_TICKS - 1, absentNoted: "close-failed" };
@@ -165,6 +206,18 @@ function reconcileOpenReviewer({ session, pr, agents, before }: { session: strin
 /**
  * Write one absence observation to the ledger and to the tick's stderr. `agentless` says which of the two it was: a
  * workspace that is not in the listing, or one that is and holds no agent (#2534).
+ *
+ * @param given the session, its open pull request, the observed event and the counts, and whether the listing is complete
+ * @param given.session the registry key, which is the workspace label
+ * @param given.pr the open pull request the instance reviews
+ * @param given.event what was observed, as the ledger names it
+ * @param given.ticks the absent ticks counted so far
+ * @param given.complete true when the listing was complete
+ * @param given.agentless true when the workspace is listed but holds no agent
+ * @param deps the inputs this write uses
+ * @param deps.now the clock, in milliseconds
+ * @param deps.warn writes a warning line
+ * @param deps.recordAbsence writes an absence to the ledger
  */
 function noteAbsence({ session, pr, event, ticks, complete, agentless }: { session: string; pr: number; event: string; ticks: number; complete: boolean; agentless: boolean; }, deps: { now: number; warn: (line: string) => void; recordAbsence?: (line: object) => void; }) {
   deps.recordAbsence?.({ session, pr, at: new Date(deps.now).toISOString(), event, absentTicks: ticks,
@@ -179,6 +232,16 @@ function noteAbsence({ session, pr, event, ticks, complete, agentless }: { sessi
  * duplicate is seen while the pull request is open and not only the day the teardown cannot end it. `duplicateNoted` on the registry
  * entry is what makes it once, and is dropped when the duplicate goes so a later one is reported again. Returns the entry with
  * `duplicateNoted` brought up to date; `entry` itself is not changed.
+ *
+ * @param given the session, its open pull request and the workspaces under its label
+ * @param given.session the registry key, which is the workspace label
+ * @param given.pr the open pull request the instance reviews
+ * @param given.holders the workspaces under the label, with their status
+ * @param entry the registry entry to bring up to date
+ * @param deps the inputs this check uses
+ * @param deps.now the clock, in milliseconds
+ * @param deps.warn writes a warning line
+ * @param deps.recordAbsence writes an absence to the ledger
  */
 function withDuplicatesNoted({ session, pr, holders }: { session: string; pr: number; holders: { status: string; }[]; }, entry: ReviewerInstance, deps: { now: number; warn: (line: string) => void; recordAbsence?: (line: object) => void; }): ReviewerInstance {
   const duplicates = holders.some((h) => !hasNoAgent(h)) ? holders.filter(hasNoAgent).length : 0;
@@ -203,6 +266,12 @@ function withDuplicatesNoted({ session, pr, holders }: { session: string; pr: nu
  *
  * `listed` is presence WITH an agent. A workspace that holds none (`agentless`, #2534) is `listed: false`: it is absent as
  * far as the count goes, and the caller closes it when the count says dead, since its label is what blocks a respawn.
+ *
+ * @param entry the registry entry as it stood before this tick
+ * @param given whether the instance was listed, whether the listing is complete, and whether its workspace is agentless
+ * @param given.listed true when the instance is listed with an agent
+ * @param given.complete true when the listing was complete
+ * @param given.agentless true when the workspace is listed but holds no agent, false by default
  */
 export function observeOpenReviewer(entry: ReviewerInstance, { listed, complete, agentless = false }: { listed: boolean; complete: boolean; agentless?: boolean; }): { entry: ReviewerInstance | null; event: string | null; absentTicks: number; } {
   const { absentTicks = 0, absentNoted, ...kept } = entry;
@@ -220,6 +289,12 @@ export function observeOpenReviewer(entry: ReviewerInstance, { listed, complete,
 /**
  * The state of the pull request a reviewer instance reviews -- asked of ITS repository -- or `null`, saying so, when it could
  * not be read (the instance is then left running: an unreadable state is never "closed").
+ *
+ * @param session the registry key, which is the workspace label
+ * @param instance the registry entry's pull request number and repository key, or null
+ * @param deps the inputs this read uses
+ * @param deps.prState reads the state of a pull request, or null when it cannot
+ * @param deps.warn writes a warning line
  */
 function reviewedPullRequestState(session: string, instance: { key: string; number: number; } | null, deps: { prState: (pr: number, key: string) => string | null; warn: (line: string) => void; }): string | null {
   if (instance === null) return null;
@@ -233,6 +308,19 @@ function reviewedPullRequestState(session: string, instance: { key: string; numb
 /**
  * END ONE FINISHED INSTANCE: its workspace, its checkout, then the ledger line -- in that order, and `false` with a warning at the first step that
  * would not. The registry's key is the CALLER's to drop on `true`, so a restored workspace (no key) and a registered one end the same way.
+ *
+ * @param given the session, its registry entry, the pull request's state, and whether herdr restored the workspace
+ * @param given.session the registry key, which is the workspace label
+ * @param given.instance the registry entry's pull request number and repository key, or null
+ * @param given.state the pull request's state as GitHub gives it, for example closed
+ * @param given.restored true when herdr restored the workspace and no key holds it
+ * @param agents the labelled panes on the listing
+ * @param deps the inputs an ending uses
+ * @param deps.now the clock, in milliseconds
+ * @param deps.run runs a command and returns its output
+ * @param deps.removeCheckout removes an instance's checkout, returning why it would not go, or null
+ * @param deps.record writes an ending to the ledger
+ * @param deps.warn writes a warning line
  */
 function endFinishedReviewer({ session, instance, state, restored }: { session: string; instance: { key: string; number: number; } | null; state: string; restored: boolean; }, agents: { label: string; status: string; }[], deps: {
         now: number; run: (args: string[]) => string; removeCheckout: (session: string, pr: number, key: string) => string | null;
@@ -258,6 +346,10 @@ function endFinishedReviewer({ session, instance, state, restored }: { session: 
  * MAY THE WORKSPACES UNDER ONE LABEL ALL BE CLOSED NOW (#3482). A duplicate that holds no agent is not a reviewer in the middle of a
  * turn, and its `unknown` status would otherwise stop the instance whose OTHER workspace is idle from ever being ended; it counts only
  * when it is all there is, which is the lone agentless workspace {@link mayBeEnded} has always judged.
+ *
+ * @param holders the workspaces under one label, with their status
+ * @param flags the restore flag
+ * @param flags.restored true when herdr restored the workspace after a restart
  */
 function holdersMayBeEnded(holders: { status: string; }[], { restored }: { restored: boolean; }) {
   const withAgent = holders.filter((h) => !hasNoAgent(h));
@@ -267,6 +359,9 @@ function holdersMayBeEnded(holders: { status: string; }[], { restored }: { resto
 /**
  * THE RUNS OF A RETIRED SEAT'S CAUSES END WITH IT (agent-org#1392): one RESET line for each cause the seat owns that has a run in the
  * ledger. The ledger stays append-only, so the six deliveries that capped the cause are still there, read before the reset.
+ *
+ * @param ledgerPath the ledger the runs are read from and appended to
+ * @param session the seat whose causes end
  */
 export function endSeatRuns(ledgerPath: string, session: string) {
   for (const key of seatRunKeys(session, deliveryCounts(ledgerPath))) writeFileSync(ledgerPath, `${Date.now()}\t${RESET}\t${key}\n`, { flag: "a" });
@@ -280,6 +375,11 @@ export function endSeatRuns(ledgerPath: string, session: string) {
  * every tick, so it wakes a reviewer ONCE and stays quiet until the head moves or the verdict lands. A
  * ledger keyed on anything this script chose -- a timestamp, a counter -- would re-wake on every tick and
  * reproduce the burn it exists to stop.
+ *
+ * An undelivered cause costs nothing to lose, since the next tick re-derives it from the same state. An author's prompt has no second copy, which is why `deliver`'s refusal path can afford to drop a cause and `prompt-session.ts`'s could not. The delivered line is the receipt: an order stays queued until herdr has accepted it, so a crash between delivering and retiring re-delivers rather than loses.
+ *
+ * @param orders the derived orders, each with its cause key
+ * @param delivered the cause keys already delivered
  */
 export function undelivered<T extends {causeKey: string}>(orders: T[], delivered: Set<string>): T[] {
   const seen: Set<string> = new Set();
@@ -292,6 +392,8 @@ export function undelivered<T extends {causeKey: string}>(orders: T[], delivered
 
 /**
  * One order per line, as `work-gate` writes them. A malformed line is a refusal, never a skipped order.
+ *
+ * @param text the orders file's content, one JSON order per line
  */
 export function parseOrders(text: string): { session: string; causeKey: string; prompt: string; }[] {
   return text.split("\n").filter((line) => line.trim() !== "").map((line) => {
@@ -304,42 +406,6 @@ export function parseOrders(text: string): { session: string; causeKey: string; 
   });
 }
 
-// HANDOFFS -- THE ORDERS AN AUTHOR WROTE AND `prompt-session.ts` COULD NOT DELIVER.
-//
-// EVERY ORDER ABOVE THIS LINE IS DERIVED; EVERY ORDER BELOW IT IS AUTHORED, AND THE DIFFERENCE DECIDES
-// EVERY DESIGN CHOICE HERE. A `causeKey` is a function of GitHub state, so an undelivered cause costs
-// nothing to lose -- the next tick re-derives it from the same unreviewed PR and offers it again. An
-// author's prompt is a function of nothing but the author: lose it and there is no second copy anywhere,
-// which is why `deliver`'s refusal path can afford to drop a cause on the floor and `prompt-session.ts`'s
-// could not.
-//
-// MEASURED 2026-09-22, `worker-tooling`, filing draft #1963 (#1966). `pnpm run prompt:session reviewer`
-// refused at 18:47:48Z, 18:49:19Z and 18:50:49Z -- `"reviewer" is working` -- and landed at 18:52:25Z only
-// because the author held a retry loop open inside its own turn. The three refusals left no trace on the
-// row, the PR, this ledger or any log. An author who calls the command ONCE, which is all
-// `.claude/rules/agent-practices.md` says to do, had a draft nobody had been told about while believing
-// they had told someone.
-//
-// THE RETRY LOOP IS NOT THE FIX, AND THE REFUSAL IT RACED IS LOAD-BEARING. `prompt-session` CLEARS its
-// target before delivering, so a retry that lands the instant a busy session goes idle does not merely
-// interleave -- it WIPES A REVIEW IN PROGRESS. `reviewer` was mid-review of #1963 in `/tmp/rv-1963`
-// during that exact window, so the three refusals protected it and a fourth success would have destroyed
-// it (true then; since #2483 a `reviewer-<n>` instance is never cleared, and the retry is a second copy). A queued order is therefore delivered when the GATE judges the target free, never by a caller
-// racing the same window; and a poll inside an author's session is the model turn the 2026-09-17 cron
-// ruling retired, wearing a different hat.
-//
-// SO THE ANSWER IS THE ONE `deliver` ALREADY GIVES ONE CALLER OVER: *"an order is written to the ledger
-// only once herdr has accepted it, so a crash between the two re-wakes rather than losing the wake."*
-// Here the queue IS the record and THE DELIVERED LINE IS THE RECEIPT, which is the same rule read
-// backwards -- an order stays queued until herdr has accepted it, so a crash between delivering and
-// retiring re-delivers rather than loses.
-//
-// AND THE QUEUE IS APPEND-ONLY ON BOTH SIDES (#2009). The author appends an order and the tick appends
-// that it delivered one; nothing ever rewrites the file, so no writer can drop a line another writer put
-// there. The first cut of this section retired an order by rewriting the file without it, and a reviewer
-// reproduced the obvious consequence: an author appending between that read and that write lost the
-// append, having already been told `QUEUED` and told not to retry. See {@link dropHandoffs}.
-
 /**
  * Is there nothing for this tick to deliver?
  *
@@ -348,6 +414,9 @@ export function parseOrders(text: string): { session: string; causeKey: string; 
  * a reviewer busy REVIEWING, which is very often a tick with nothing else outstanding. Reading an empty
  * stdin as an empty org would have held the order back precisely when it was the only work there was,
  * after `prompt-session` had already told its author that something would deliver it.
+ *
+ * @param orders the derived orders this tick would deliver
+ * @param handoffs the authored orders still queued
  */
 export function nothingToDeliver(orders: readonly unknown[], handoffs: readonly unknown[]): boolean {
   return orders.length === 0 && handoffs.length === 0;
@@ -389,10 +458,14 @@ export const JUDGMENT_TTL_MS = 2 * 60 * 60 * 1000;
  * Still not time-bounded WITHIN a run: the question is "is this cause stuck", and a row re-offered every
  * twenty minutes since yesterday is exactly the case worth seeing. Reading only the live window would
  * report 1 for a cause on its fortieth attempt.
+ *
+ * A quiet spell also ends a run, which needs the time each key was last delivered.
+ *
+ * @param path the ledger file
+ * @param read how the file is read, `readFileSync` by default
  */
 export function deliveryCounts(path: string, read: (p: any, enc: any) => any = readFileSync): Map<string, number> {
   const counts: Map<string, number> = new Map();
-  /** When each key was last delivered, so a quiet spell can end its run. */
   const lastAt: Map<string, number> = new Map();
   let raw;
   try {
@@ -408,7 +481,6 @@ export function deliveryCounts(path: string, read: (p: any, enc: any) => any = r
     const key = ledgerKeyOf(tab < 0 ? text : text.slice(tab + 1));
     if (!key) continue;
     if (countMarker(counts, key)) continue;
-    // A QUIET SPELL ALSO ENDS A RUN -- see `RUN_IDLE_RESET_MS`.
     const at = tab < 0 ? NaN : Number(text.slice(0, tab));
     counts.set(key, startsNewRun(at, lastAt.get(key)) ? 1 : (counts.get(key) ?? 0) + 1);
     if (Number.isFinite(at)) lastAt.set(key, at);
@@ -421,6 +493,9 @@ export function deliveryCounts(path: string, read: (p: any, enc: any) => any = r
  *
  * Extracted from `deliveryCounts`, which reached `complexity` 16 with it inline. An undated line (no
  * timestamp) can never start a run: unknown age is not evidence of silence.
+ *
+ * @param at when the delivery was made, NaN for a line with no timestamp
+ * @param previous when the key was last delivered, undefined if never
  */
 function startsNewRun(at: number, previous: number | undefined) {
   if (!Number.isFinite(at) || previous === undefined) return false;
@@ -434,6 +509,8 @@ function startsNewRun(at: number, previous: number | undefined) {
  * `<epochMs>\tESCALATED\t<causeKey>` or `<epochMs>\tVOIDED\t<causeKey>\t<deliveredAt>` (the three markers). The recipient is
  * evidence and never identity: a reader that took everything after the first tab as the key would count
  * `k\tworker-judge` and `k\tworker-tooling` as two causes, and the dedupe this ledger exists for would go.
+ *
+ * @param rest what follows a ledger line's timestamp
  */
 export function ledgerKeyOf(rest: string): string {
   const fields = rest.split("\t");
@@ -447,6 +524,9 @@ export function ledgerKeyOf(rest: string): string {
  * still readable -- six deliveries, a reset, then two more says something a bare `2` cannot. An ESCALATED line is an alarm, not a delivery
  * (see `escalatedKeys`). A VOIDED line is a delivery that DID NOT HAPPEN (#2470): the count goes back to where it was, so the re-send that
  * follows a restart replaces the killed delivery in the run instead of being a seventh of a six-delivery breaker.
+ *
+ * @param counts the delivery count of each key, changed in place
+ * @param key the ledger key of one line
  */
 function countMarker(counts: Map<string, number>, key: string): boolean {
   if (key.startsWith(`${RESET}\t`)) counts.set(key.slice(RESET.length + 1), 0);
@@ -523,11 +603,4 @@ export const ESCALATED = "ESCALATED";
  * escalates to `ceo`, and still costs at most three deliveries an hour.
  */
 export const RUN_IDLE_RESET_MS = 2 * JUDGMENT_TTL_MS;
-
-// --- #2324: THE STANDING ENGINEERS DRAIN, AND A SPAWN IS ONLY MADE FOR A ROW THAT WOULD PASS THE CLAIM ---
-//
-// DRAIN, DON'T RETIRE (`ceo`, #1950 ruling b). The three standing engineers keep their panes, their roles and
-// every order about a row they hold; they stop being OFFERED new rows, so every new row goes through spawn and
-// #1950's 20 clean cycles build at full throughput. `sessions.json`'s `drain` mark is the fact, and it lifts
-// itself: see {@link drainInForce}.
 

@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the reviewer port and the pull request's state are injected; nothing starts and nothing reaches GitHub or herdr.
-//
-// `ticket:review` WITH THE ATOMIC REVIEWER (A11-161): the start of a reviewer for a repository the host clones, and the claim on a head, driven through `reviewOnDemand` over the plugin's real port, which
-// core's own tests do not build. The gate's modules are loaded for real, and herdr and the code host are fakes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
@@ -16,7 +14,11 @@ import { answeredReviewDiff } from "./review-diff.test.support.ts";
 const PLUGIN = "https://github.com/a11ign/plugin/pull/7";
 const HEAD = "3aeaba9bd".padEnd(40, "0");
 
-/** The pull request as `readState` reads it at `head`, with `reviews` on it. */
+/**
+ * The pull request as `readState` reads it at `head`, with `reviews` on it.
+ * @param head the head commit the pull request is at
+ * @param reviews the reviews on the pull request
+ */
 const stateAt = (head: string, reviews: ReviewState["reviews"] = []) => ({ head, reviews, settled: true, trust: "INSIDE", view: {} }) as unknown as ReviewState;
 
 type PortOptions = Seams & Readonly<{ session: string; run: (args: string[]) => string; codeHost: CodeHost; heads?: Map<string, string>; clones?: Record<string, string>; instance: string }>;
@@ -30,7 +32,11 @@ test("ticket:review starts the reviewer for a repository the host clones and the
   assert.match(reviewed.out, /started reviewer-plugin-7 for .*a11ign\/plugin\/pull\/7 at 3aeaba9b/);
 });
 
-/** `ticket:review` for the plugin's pull request, with a claim by `instance` written `minutesOld` minutes ago on its head: what it answers, and what it started. */
+/**
+ * `ticket:review` for the plugin's pull request, with a claim by `instance` written `minutesOld` minutes ago on its head: what it answers, and what it started.
+ * @param instance the instance that holds the claim
+ * @param minutesOld how many minutes ago the claim was written
+ */
 async function reviewWithClaimBy(instance: string, minutesOld: number) {
   await loadReviewerGate();
   const spawned: string[] = [];
@@ -42,6 +48,8 @@ async function reviewWithClaimBy(instance: string, minutesOld: number) {
 /**
  * A port over a code host that holds `claims` on the head (the entries under the claim's context) and answers the pull request as `HEAD` with green checks, the way the tickets' reviewer reads it. A claim
  * written through it lands on the same head's entries.
+ * @param claims the claims the head holds
+ * @param spawned the session names of the reviewers started, appended as they start
  */
 function portHolding(claims: ReviewClaimEntry[], spawned: string[]) {
   const codeHost = pluginPull();
@@ -57,7 +65,18 @@ function pluginPull() {
   return host;
 }
 
-/** The port the board makes: over the real helpers of core, with the board's collaborators these options name. */
+/**
+ * The port the board makes: over the real helpers of core, with the board's collaborators these options name.
+ * Core's own tests do not build the plugin's real port, so the tests build it here, with the gate's modules loaded for real and herdr and the code host faked.
+ * @param given the board's collaborators and the seams the port takes
+ * @param given.session the session the reviewers run in
+ * @param given.run runs herdr with these arguments and returns its output
+ * @param given.codeHost the code host the port reads pull requests through
+ * @param given.heads the head each pull request is at, by key
+ * @param given.clones the paths of the repositories the host clones, by name
+ * @param given.instance the instance that holds the claims
+ * @param given.seams the rest of the port's seams
+ */
 function atomicReviewerPort({ session, run, codeHost, heads = new Map<string, string>(), clones = {}, instance, ...seams }: PortOptions): ReviewerPort {
   return portOver(reviewingHelpers({ session, run, runAsync: async (args) => run(args), codeHost: () => codeHost, clones, instance, heads }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
 }

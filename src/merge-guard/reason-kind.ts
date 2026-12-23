@@ -1,15 +1,9 @@
 #!/usr/bin/env node
 // @ts-check
-// WHICH reason a refusal is, not just that there was one -- shared classification, not a rule of its own.
-//
-// Kept as ONE list rather than distributed one pattern per rule module: "the guard refused for ancestry
-// and GitHub merged it" and "the guard refused for a missing check and GitHub merged it" are different
-// bugs, and `merge-guard.ts`'s `#188` reconciliation log needs to tell them apart from a bare verdict.
-// Scattering these regexes across eight rule files would recreate exactly the fact-stated-twice shape
-// CLAUDE.md warns against -- a rule's message text and its classification pattern are the SAME fact, and
-// they belong next to each other only if nothing else needs to compare across rules. `reasonKind` does.
-
-/** @type {[RegExp, string][]} */
+/**
+ * One list, not one pattern per rule module: the reasons look alike but are different bugs that `merge-guard.ts`'s reconciliation log must tell apart,
+ * and a pattern beside its rule would state each message twice. In a TESTS-FIRST reason `#<n>` is `#?` until the PR number is known, so the number is any non-space run.
+ */
 const REASON_KINDS: [RegExp, string][] = [
   [/^BASE IS NOT main/, "BASE_NOT_MAIN"],
   [/^NO CHECK RUNS EXIST/, "NO_RUNS"],
@@ -21,13 +15,12 @@ const REASON_KINDS: [RegExp, string][] = [
   [/^WOULD CLOSE #/, "CLAIMED_BY_ANOTHER_SESSION"],
   [/^GITHUB'S HEAD IS NOT THE BRANCH TIP/, "HEAD_MISMATCH"],
   [/^APPROVAL DOES NOT COVER THE HEAD/, "APPROVAL_NOT_COVERING_HEAD"],
-  // `#<n>` is `#?` when the PR number is not known yet (`merge-guard.ts` falls back to it), so the number is any non-space run.
   [/^TESTS-FIRST: #\S+ changes /, "TESTS_FIRST_TESTS_MOVED"],
   [/^TESTS-FIRST: the FIRST commit of /, "TESTS_FIRST_NOT_IN_FIRST_COMMIT"],
 ];
 
 /**
- * @returns
+ * @param reason the refusal's message, as the guard wrote it
  */
 export function reasonKind(reason: string): string {
   const hit = REASON_KINDS.find(([pattern]) => pattern.test(reason));

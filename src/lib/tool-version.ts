@@ -1,6 +1,6 @@
-// #3443: WHICH RELEASE THE TOOL IS RUNNING, READ OFF ITS CHECKOUT AND NEVER REMEMBERED. Its own file, and not in `update-tool.mjs`, because `work-tick.mjs` prints
-// it and `update-tool.mjs` imports the worktree pruner: a tick that imported THAT would put the git-history readers in the closure of every test that reaches the
-// tick (`work-gate.test.ts`'s #2174 population guard refused exactly that edge).
+/**
+ * Imports nothing from `update-tool.mjs` or the worktree pruner: a tick that did would put the git-history readers in the closure of every test that reaches the tick.
+ */
 import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +15,7 @@ const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));
 /**
  * The line a tick prints FIRST, so a journal read says which version made each decision: `atomaut vX.Y.Z`. A checkout at no release says so and
  * names its commit, and one whose version cannot be read says that; it never throws, because a tick must not fail on the line that reports on it.
+ * @param run git, in the checkout asked about; the tool's own checkout when left out
  */
 export function toolVersionLine(run?: (args: string[]) => string): string {
   const folder = run === undefined ? versionFolderOf(TOOL_SRC) : null;

@@ -5,16 +5,16 @@ import { attempt } from "../lib/attempt.ts";
 import { MANUAL_WAIT_HOURS, STALE_WAIT_GRACE_MINUTES, pastGrace } from "../wait-condition.ts";
 import { AUTO_OFF_MIRROR_PATH, AUTO_OFF_MIRROR_STALE_MINUTES, AUTO_OFF_RECORD_STALE_MINUTES, AUTO_OFF_REFUSAL_MINUTES, DEFAULT_ROOT, FLEET_IDLE_HOURS, HOURS_FROM_MINUTES, MAX_NAMED, MAX_QUOTED_CHARS, MAX_REASON_CHARS, MINUTES_PER_TICK, MS_PER_HOUR, MS_PER_MINUTE, ORDER_STALL_MINUTES, OVERDUE_PR_MINUTES, OVERDUE_ROW_MINUTES, PANE_PROMPT_MINUTES, PRIMARY_STALE_MINUTES, RED_PR_MINUTES, REFUSED_TICKS, SIGNALS, ageText, clear, hourOf, hoursOf, isoOf, type Reading, type RedPr, type ReviewGatedPr, unknown } from "./thresholds.ts";
 
-/** agent-org#1538: a review-gated red this long with no reviewer ordered at its head is unasked. The bound is the chairman's (2 hours, a11ign#5528). */
+/** A review-gated red PR open this long with no reviewer ordered at its head is unasked. */
 export const REVIEW_GATED_MINUTES = 120;
 
 /**
- * WHEN DID THIS PULL REQUEST'S BREAKAGE BEGIN, or `null` when it has none to date (#2956). RED IS DECIDED ONCE, BY `red-pr.ts`
- * (`isBrokenRed`, #2954), and the question is asked of it here and not re-answered: `pr-checks-failing` excuses a hold only when the
- * hold is its ADDRESSEE's own (#2400), so a PR a worker owns and `ceo` holds is still ordered, and a count built from those orders
- * alone offered `ceo` its own freeze every day of it (#2883). THE HOLD'S OWN TWO JOBS ARE LEFT OUT and every other red is dated by
- * ITSELF: a held PR with a real `ts / run` failure is red since THAT check finished, not since the hold's `gate` did.
- * `options.holdStands` is `red-pr.ts`'s: whether the hold still EXCUSES (#2996), so a hold whose reason is gone dates the red it caused.
+ * When a pull request's breakage began, or `null` when it has none to date. Red is decided once, by `red-pr.ts`, and asked here and not re-answered; the hold's own two checks are left out, so every other red is dated by its own check.
+ * @param pr the pull request, with its labels and check rollup
+ * @param pr.labels its labels
+ * @param pr.statusCheckRollup its checks
+ * @param options the options `red-pr.ts` takes
+ * @param options.holdStands whether the hold still excuses the red; a hold whose reason is gone dates the red it caused
  * @returns epoch ms of the earliest broken check, `null` for none or for a broken check GitHub gave no time
  */
 export function redSinceOf(pr: { labels?: any[]; statusCheckRollup?: any[]; }, options?: { holdStands?: (pr: any) => boolean; }): number | null {
@@ -23,8 +23,10 @@ export function redSinceOf(pr: { labels?: any[]; statusCheckRollup?: any[]; }, o
 }
 
 /**
- * SIGNAL 2: A RED PR NOBODY IS ON. `failingChecksOrder` woke the owner on the first red, and nothing asks whether that produced
- * a fix. `redPrs` is `null` for a refused PR read; one PR with no time makes the answer unknown unless another PR trips.
+ * A red PR nobody is on. `failingChecksOrder` woke the owner on the first red, and nothing else asks whether that produced a fix.
+ * @param given the time and the red pull requests read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.redPrs the red pull requests, or `null` when they could not be read
  */
 export function redPrReading({ now, redPrs }: { now: number; redPrs: RedPr[] | null; }): Reading {
   if (redPrs === null) return unknown(SIGNALS.RED_PR, "the open pull requests could not be read");
@@ -43,11 +45,9 @@ export function redPrReading({ now, redPrs }: { now: number; redPrs: RedPr[] | n
 }
 
 /**
- * Is this red PR UNATTENDED once `RED_PR_MINUTES` have passed?
- *
- * NO PUSH IS ASSUMED BY CONSTRUCTION, and the reason is a fact about this repo: the head is the one that went red, and a push
- * makes a new head with a new run, so a PR still red on its head has had none. THE OWNER'S COMMENT IS WHAT IS LEFT TO ASK. A PR WITH NO OWNER IS ALWAYS UNATTENDED: no
- * account is "its owner's", so a comment on it is not an owner's act and cannot excuse it (the 2026-10-01 case, #2941).
+ * No push is assumed: the head is the one that went red, and a push makes a new head with a new run, so a PR still red on its head has had none. A PR with no owner is always unattended, since no account is its owner's to comment as.
+ * @param pr the red pull request
+ * @param now the current time, epoch ms
  */
 function isUnattended(pr: RedPr, now: number) {
   if (pr.redSince === null || now - pr.redSince < RED_PR_MINUTES * MS_PER_MINUTE) return false;
@@ -57,9 +57,10 @@ function isUnattended(pr: RedPr, now: number) {
 }
 
 /**
- * SIGNAL: A REVIEW-GATED RED PR NOBODY WAS ASKED TO CLEAR (agent-org#1538, a11ign#5528). A check that names a review as its remedy is answered by a
- * reviewer, not by its author, so a red with no reviewer ordered at its head is the gate sitting on its own answer. `prs` is `null` for a refused
- * PR read (unknown, never clear); a PR with no check time cannot be dated and makes the answer unknown unless another PR trips.
+ * A check that names a review as its remedy is answered by a reviewer, not by its author, so a red with no reviewer ordered at its head is the gate sitting on its own answer.
+ * @param given the time and the review-gated pull requests read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.prs the review-gated pull requests, or `null` when they could not be read
  */
 export function reviewGatedUnaskedReading({ now, prs }: { now: number; prs: ReviewGatedPr[] | null; }): Reading {
   if (prs === null) return unknown(SIGNALS.REVIEW_GATED_UNASKED, "the open pull requests could not be read");
@@ -79,11 +80,9 @@ export function reviewGatedUnaskedReading({ now, prs }: { now: number; prs: Revi
 }
 
 /**
- * SIGNAL 3: A READY ROW THE CLAIM HAS REFUSED `REFUSED_TICKS` TICKS RUNNING. THE COUNTER IS #2845's, READ AND NOT RECOUNTED: it
- * is the streak `claimRefusalStreaksNow` already advanced this tick, and `product-manager` was told at 15 of them.
- *
- * KEYED ON THE ROW REFS, NOT AN HOUR, because the counter carries ticks and no time: an hour derived from `now` minus the ticks
- * drifts by a tick's jitter and would re-ask across an hour boundary. The set of refs changes only when a row enters or leaves.
+ * The counter is read, not recounted. It is keyed on the row refs, not an hour, because the counter carries ticks and no time: an hour derived from now minus the ticks drifts by a tick's jitter and would re-ask across an hour boundary.
+ * @param given the claim-refusal counter, read for this signal
+ * @param given.refusals the refused rows by ref, or `null` when the counter was not read
  */
 export function refusedRowReading({ refusals }: { refusals: Record<string, { reason: string; ticks: number; }> | null; }): Reading {
   if (refusals === null) return unknown(SIGNALS.REFUSED_ROW, "the claim-refusal counter was not read");
@@ -98,10 +97,11 @@ export function refusedRowReading({ refusals }: { refusals: Record<string, { rea
 }
 
 /**
- * SIGNAL 4: THE PRIMARY CHECKOUT HAS STOOD OFF `origin/main` FOR `PRIMARY_STALE_MINUTES`. `primary-stale` already tells `ceo` on
- * the tick it appears (#2781) and is CONSUMED here, not rebuilt: this adds the AGE, which is what says that the first telling did
- * not produce a fix. `drift` is `null` when the primary could not be asked (a linked worktree, CI, a git refusal), and `since` is
- * `null` when the drift carried nothing to date it by.
+ * `primary-stale` already tells `ceo` on the tick it appears, so this adds the age, which says whether that telling produced a fix.
+ * @param given the primary checkout's drift and when it was first seen
+ * @param given.now the current time, epoch ms
+ * @param given.drift commits behind and ahead of `origin/main` and the dirty tracked paths, or `null` when the primary could not be asked
+ * @param given.since when the drift was first seen, epoch ms, or `null` when nothing dates it
  */
 export function primaryReading({ now, drift, since }: { now: number; drift: { behind: number; ahead: number; dirty: string[]; } | null; since: number | null; }): Reading {
   if (drift === null) return unknown(SIGNALS.PRIMARY, "the primary checkout could not be asked (a linked worktree, CI, or git refused)");
@@ -124,13 +124,11 @@ export type FleetCaptures = { captures24h: number, lastCaptureAt: number | null 
 export type FleetWaiting = { rows: (number | string)[], labJobs: string[] };
 
 /**
- * SIGNAL 5: THE FLEET HAS CAPTURED NOTHING FOR `FLEET_IDLE_HOURS` WHILE SOMETHING IS WAITING FOR IT (#2937).
- *
- * AN IDLE FLEET NOBODY NEEDS IS HEALTHY, so the idleness alone is never a trip: it needs a `fleet-gated` row or a lab job to be
- * waiting. THE IDLENESS IS TESTED FIRST, as `noMergeReading` tests its gap: a capture inside the window is clear whatever the waiting
- * read says. `fleet === null` is a read that was refused or never made, and IT IS NEVER "IDLE": a fleet that could not be asked
- * says nothing about captures. A count of zero beside a last capture INSIDE the window contradicts itself, and is stated as unknown
- * rather than believed either way.
+ * An idle fleet nobody needs is healthy, so idleness alone is never a trip, and a fleet that could not be asked is never idle. A zero count beside a last capture inside the window contradicts itself, so it is stated as unknown.
+ * @param given the fleet's captures and what waits for it, read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.fleet the captures, or `null` when they could not be read
+ * @param given.waiting what waits for the fleet, or `null` when it was not read
  */
 export function fleetIdleReading({ now, fleet, waiting }: { now: number; fleet: FleetCaptures | null; waiting: FleetWaiting | null; }): Reading {
   if (fleet === null) return unknown(SIGNALS.FLEET_IDLE, "the fleet's captures could not be read, so it is not known to be idle");
@@ -155,23 +153,24 @@ export function fleetIdleReading({ now, fleet, waiting }: { now: number; fleet: 
  * One open item the outcome clock runs on. `since` is when it OPENED (epoch ms): a PR's `createdAt`, a row's newest claim record. It is `null` when nothing dates it, which is an unknown and never an age. `reason` is the gate's own label for the state (`stallReasonOf` for a PR) and is DISPLAYED, never a condition; `owner` is `null` when NOBODY could be named. `boundMinutes` is the item's OWN bound, set by the reader that measured one (an idle claimed row's 80 minutes, #3569) and absent for every other item, which keeps its kind's.
  */
 export type OverdueCandidate = { kind: "pr" | "row", number: number | string, reason: string, owner: string | null, since: number | null, boundMinutes?: number };
-
-/** @returns how long an item has been open: minutes under two hours, hours to one decimal after */
+/**
+ * @param minutes how long the item has been open, in minutes
+ * @returns how long an item has been open: minutes under two hours, hours to one decimal after
+ */
 export const openFor = (minutes: number): string => (minutes >= HOURS_FROM_MINUTES ? `${hoursOf(minutes)} h` : `${minutes} min`);
 
-/** @returns the minutes it may stay open before it is overdue: its own when it carries one, else its kind's */
+/**
+ * @param item the candidate whose bound is wanted
+ * @returns the minutes it may stay open before it is overdue: its own when it carries one, else its kind's
+ */
 const boundOf = (item: OverdueCandidate): number => item.boundMinutes ?? (item.kind === "pr" ? OVERDUE_PR_MINUTES : OVERDUE_ROW_MINUTES);
 
 /**
- * SIGNAL 7: THE OUTCOME CLOCK (#3486, replacing #2970's 180-minute "not progressing"). Every open PR and every claimed row has an age since it opened;
- * ONLY A MERGE OR A CLOSE STOPS IT, so a comment, a label, a hold, a draft and a push do not, and NO STATE EXEMPTS an item. `reason` rides on the
- * line as a label for whoever reads it. THE GATE UNDERSTANDING THE STATE IS NEVER A CONDITION FOR RAISING IT: that was the defect of the reasons
- * list this deleted, which is why a hold whose reason had gone (agent-org #149) and an approved draft with no stamp (#3406) were invisible.
- * `items` is `null` for a refused PR read. `unread` names the other reads the clock needed and was refused (the rows): an item with no
- * `since`, or an unread list, makes the answer unknown unless another item trips, and is never read as young.
- *
- * KEYED ON THE SET OF `kind#number:reason`, not an hour: a merge or a close takes an item out of the set, a new overdue item adds to it, and a reason
- * changing re-asks, because who owes the next move has changed.
+ * Only a merge or a close stops the clock, and no state exempts an item, because a gate's understanding of the state is never a condition for raising it. An item with no opening time, or an unread list, makes the answer unknown unless another item trips.
+ * @param given the open items and the reads that were refused, for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.items the open pull requests and claimed rows, or `null` for a refused pull request read
+ * @param given.unread the names of the reads that were refused, such as the rows
  */
 export function overdueReading({ now, items, unread = [] }: { now: number; items: OverdueCandidate[] | null; unread?: string[]; }): Reading {
   if (items === null) return unknown(SIGNALS.OVERDUE, "the open pull requests could not be read");
@@ -195,9 +194,10 @@ function noneOverdueReading(items: OverdueCandidate[], unread: string[]): Readin
 }
 
 /**
- * SIGNAL 8: A WAIT STANDS ALTHOUGH THE CONDITION IT NAMES IS TRUE (#2996). The setter was ordered by the gate on the first tick the condition
- * held (`staleWaitOrders`); this is the question of whether that produced a removal, asked `STALE_WAIT_GRACE_MINUTES` later. `stale` is
- * `null` for a refused read of the rows and PRs. A wait whose condition could not be dated makes the answer unknown unless another trips.
+ * The gate orders the setter once the named condition holds, and this asks whether that produced a removal after the grace.
+ * @param given the waits whose condition is true, read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.stale the waits whose condition is true, with when it became true, or `null` for a refused read of the rows and pull requests
  */
 export function staleWaitReading({ now, stale }: {
         now: number; stale: {
@@ -223,9 +223,11 @@ export function staleWaitReading({ now, stale }: {
 }
 
 /**
- * SIGNAL 9: A WAIT THAT NAMES NO REASON, QUIET FOR `MANUAL_WAIT_HOURS` (#2996). `hold:*`, `answer:*` and the blocked label do not clear themselves, so with
- * no readable `Waiting-for:` nothing can ever say they are over. THE AGE IS TIME SINCE THE ITEM'S LAST ACTIVITY (this signal's own; the outcome clock runs from the opening): an item somebody
- * is working on is not stalled, and the wait's own start is not on the list read. A wait on `manual` is not here -- it is COUNTED in the detail.
+ * `hold:*`, `answer:*` and the blocked label do not clear themselves, so with no readable `Waiting-for:` nothing can say they are over. The age is time since the item's last activity, not its opening, since an item somebody is working on is not stalled.
+ * @param given the waits that name no reason, read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.bare the waits that name no readable condition, with their last activity, or `null` for a refused read
+ * @param given.manual how many waits are `manual`, which are allowed and only counted
  */
 export function waitWithoutReasonReading({ now, bare, manual = 0 }: { now: number; bare: { item: { kind: string; number: number; repoKey?: string; }; fields: string[]; quietSince: number | null; atOnce?: boolean; }[] | null; manual?: number; }): Reading {
   if (bare === null) return unknown(SIGNALS.WAIT_WITHOUT_REASON, "the rows and pull requests carrying waits could not be read");
@@ -248,8 +250,12 @@ export function waitWithoutReasonReading({ now, bare, manual = 0 }: { now: numbe
 }
 
 /**
- * WHEN A BARE WAIT BECAME NAMEABLE, or `null` while it is not. A `parked` row with no reason is nameable at once (#4230): a park with no reason is the defect itself, so it does not wait
- * out the quiet hours a `hold:*` earns, and `now` stands in for an activity time nobody read. Every other bare wait is nameable `MANUAL_WAIT_HOURS` after the item's last activity.
+ * A parked row with no reason is the defect itself, so it is nameable at once rather than after the quiet hours a hold earns. Every other bare wait is nameable `MANUAL_WAIT_HOURS` after the item's last activity.
+ * @param given the bare wait's quiet time and whether it is nameable at once
+ * @param given.quietSince when the item last had activity, epoch ms, or `null` when nothing dated it
+ * @param given.atOnce whether the wait is nameable at once
+ * @param now the current time, epoch ms
+ * @returns when the bare wait became nameable, or `null` while it is not
  */
 function bareTrippedAt({ quietSince, atOnce }: { quietSince: number | null; atOnce?: boolean; }, now: number): number | null {
   if (atOnce === true) return quietSince ?? now;
@@ -262,12 +268,10 @@ function bareTrippedAt({ quietSince, atOnce }: { quietSince: number | null; atOn
 export type StalledOrder = { kind: "deferred" | "queue", name: string, since: number };
 
 /**
- * SIGNAL 10: AN ORDER HAS WAITED ON A BUSY SESSION FOR OVER `ORDER_STALL_MINUTES` (#3448). A deferral is not a fault -- it is what the queue is for -- and a
- * deferral that outlasts the bound is a stall nobody was told of: #3406 held a green, approved draft for forty minutes while the one session that could act
- * on it was on another row. `stalled` is `null` when the waker's record could not be read, which is a stated unknown and never a clear.
- *
- * STRICTLY OVER, as `refusalReport`'s `isOverdue` is, so the signal and the `UNDELIVERED` line it sits beside agree on the minute. Keyed on the SET of names,
- * not an hour: one order delivered or one more stalled changes it, and an unchanged set holds for the two hours the cause holds for.
+ * A deferral is not a fault, but one that outlasts the bound is a stall nobody was told of. It is strictly over the bound, as `refusalReport`'s `isOverdue` is, so the signal and the `UNDELIVERED` line agree on the minute.
+ * @param given the stalled orders and queues, read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.stalled the deferred orders and queued orders, or `null` when the waker's record could not be read
  */
 export function orderStallReading({ now, stalled }: { now: number; stalled: StalledOrder[] | null; }): Reading {
   if (stalled === null) return unknown(SIGNALS.ORDER_STALLED, "the waker's record of deferred orders and queued orders could not be read");
@@ -287,11 +291,10 @@ export function orderStallReading({ now, stalled }: { now: number; stalled: Stal
 export type PromptPane = { session: string, pane: string, prompt: string, since: number };
 
 /**
- * SIGNAL 12: A PANE HAS STOPPED AT AN INTERACTIVE PROMPT FOR OVER `PANE_PROMPT_MINUTES` (#3458). Codex's working-directory picker and a trust prompt wait for a
- * human at a terminal nobody reads, and the pane reports no failure: it is a session that never started. `panes` is `null` when herdr's panes could not be read,
- * which is a stated unknown and never a clear. A pane that reads as idle WITH NO PROMPT is not in `panes` at all, so it is never raised here.
- *
- * STRICTLY OVER, as {@link orderStallReading} is. Keyed on the set of sessions and panes, so one stuck pane is one signal however many ticks it lasts.
+ * Codex's working-directory picker and trust prompts wait for a human at a terminal nobody reads, and the pane reports no failure, so the session never started.
+ * @param given the panes read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.panes the panes at an interactive prompt, or `null` when herdr's panes could not be read
  */
 export function panePromptReading({ now, panes }: { now: number; panes: PromptPane[] | null; }): Reading {
   if (panes === null) return unknown(SIGNALS.PANE_AT_PROMPT, "herdr's panes could not be read");
@@ -315,15 +318,10 @@ export type AutoOffRefusal = { reason: string, detail: string, at: number, since
 export type AutoOffFact = { unreadable: string } | { refusal: AutoOffRefusal | null, readAt: number };
 
 /**
- * SIGNAL 15: `fleet-auto-off` HAS REFUSED TO POWER WORKERS OFF FOR OVER `AUTO_OFF_REFUSAL_MINUTES` (#3853). It is loud by design (it prints `refuse <reason>`, exits 1
- * and records the refusal), and on 2026-10-06 that was 2,569 refusals nobody acted on, because nothing that raises read the record. THE AGE IS `since`, NOT `at`:
- * `at` is the latest tick and is seconds old for as long as the refusal stands, so an age taken from it is never over. A record with no `since` is therefore an
- * UNKNOWN that says so, never a fallback to `at`, which would read every standing refusal as brand new.
- *
- * AN UNKNOWN, NEVER A CLEAR, for a mirror that could not be read, that does not parse, that was read longer ago than `AUTO_OFF_MIRROR_STALE_MINUTES` (a watcher
- * that did not look), whose last tick is older than `AUTO_OFF_RECORD_STALE_MINUTES` before `readAt` (the timer had stopped), or that is inconsistent (`since` after
- * `at`). STRICTLY OVER, as {@link orderStallReading} is. Keyed on `since`, so one unbroken refusal is one signal
- * however long it lasts and however often its reason changes; a tick that proceeds ends the run and the next refusal is a new one.
+ * The age is taken from `since`, not `at`, because `at` is the latest tick and is seconds old for as long as a refusal stands. A mirror that cannot be read, or that was read longer ago than its stale limit, is an unknown and never a clear, since a watcher that did not look proves nothing.
+ * @param given the refusal fact read for this signal
+ * @param given.now the current time, epoch ms
+ * @param given.autoOff what the mirror said, or why it could not be read
  */
 export function autoOffRefusalReading({ now, autoOff }: { now: number; autoOff: AutoOffFact; }): Reading {
   const signal = SIGNALS.AUTO_OFF_REFUSING;
@@ -348,9 +346,10 @@ const isObject = (value: unknown): value is Record<string, any> => value !== nul
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
 /**
- * THE FLEET'S REFUSAL RECORD, as `fleet-watch` mirrored it (`AUTO_OFF_MIRROR_PATH`) from the control plane. NEVER THROWS, and never ssh: the file is read off this
- * checkout like any other. A checkout `fleet-watch` does not run in holds no mirror, or one nobody keeps current, and the reading says so: that is the answer, not a
- * defect of the reader.
+ * The fleet's refusal record, as `fleet-watch` mirrored it (`AUTO_OFF_MIRROR_PATH`) from the control plane. Never throws and never ssh: the file is read off this checkout like any other. A checkout `fleet-watch` does not run in holds no mirror, and that absence is the answer.
+ * @param given the mirror's location and the reader for it
+ * @param given.root the checkout the mirror is read from
+ * @param given.read reads the mirror file's text, throwing when it cannot
  */
 export function readAutoOffRefusal({ root = DEFAULT_ROOT, read = (path) => readFileSync(path, "utf8") }: { root?: string; read?: (path: string) => string; } = {}): AutoOffFact {
   const path = resolve(root, AUTO_OFF_MIRROR_PATH);
@@ -358,10 +357,9 @@ export function readAutoOffRefusal({ root = DEFAULT_ROOT, read = (path) => readF
 }
 
 /**
- * THE REFUSAL RECORD, from the mirror file as text: `{ readAt, record }`, `record` being the control plane's state file verbatim (`{}` when it has none). Anything
- * that is not a mirror this reading can believe is `unreadable` with the reason, never a `null` refusal: absent and malformed are different from "refused nothing".
- * @param text `null` for a file that could not be read
- * @param path only for the sentence
+ * The refusal record, from the mirror file as text: `{ readAt, record }`, `record` being the control plane's state file verbatim (`{}` when it has none). Absent and malformed are not the same as refused nothing, so anything this reading cannot believe is unreadable, never a `null` refusal.
+ * @param text the mirror file's text, or `null` for a file that could not be read
+ * @param path the file's path, used only in the message
  */
 export function parseAutoOffMirror(text: string | null, path: string): AutoOffFact {
   if (text === null) return { unreadable: `\`${path}\` could not be read, so whether fleet auto-off is refusing is not known` };
@@ -382,15 +380,17 @@ function autoOffFactOf(mirror: unknown, path: string): AutoOffFact {
 }
 
 /**
- * MORE THAN THIS MANY CLAIM REFUSALS IN {@link CLAIM_REFUSAL_STORM_MINUTES} IS A STORM (a11ign/agent-org#885 class 2, agent-org#889, the chairman 2026-10-11): TEN, so eleven trips.
- * The case it is for: the stale-rule guard refused 163 claims between 08:09 and 09:15 on 2026-10-11 because `main` held an unreleased rule file, no worker started, and the
- * worker that would have fixed it was one of the refused. Nothing raised, because each refusal was an answer to one claim and the sum of them was nobody's reading.
+ * Refusals each answer one claim, so their sum is nobody's reading unless something counts them. Ten refusals in the window is a storm, so eleven trip.
  */
 export const CLAIM_REFUSAL_STORM_REFUSALS = 10;
 /** The window those refusals are counted in. */
 export const CLAIM_REFUSAL_STORM_MINUTES = 15;
 
-/** @returns the text, or `null` for a file that cannot be read: absent is not empty */
+/**
+ * @param read reads the file's text
+ * @param path the file to read
+ * @returns the text, or `null` for a file that cannot be read: absent is not empty
+ */
 export function readOrNull(read: (path: string) => string, path: string): string | null {
   try {
     return read(path);

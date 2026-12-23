@@ -1,12 +1,4 @@
 // @ts-check
-// module: a file the host install replaces is kept beside its replacement, and what changed is said (A11-354)
-//
-// `install-reviewer-bin.sh` has always kept the door it replaces as `<door>.bak-<stamp>`. The other files `host:install` writes (the units, the tmpfiles rules, the launcher, the workers
-// README, the `gh` wrapper) were overwritten without a trace, which was tolerable while a person ran it and read the diff first. The org now runs it itself after every update, so a file
-// that somebody edited on the host is not lost: the previous text stays beside the new one, and the lines that differ go to the log the update writes.
-//
-// ONCE PER DISTINCT CONTENT, as the door's installer does: a text that is already kept beside the target is not kept again, so an install that runs every ten minutes over a host file
-// that keeps coming back different cannot fill the directory.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -27,15 +19,20 @@ export type KeepDeps = Readonly<{
   out?: (line: string) => void;
 }>;
 
-/** `20261027T211500Z`: the stamp `install-reviewer-bin.sh` puts on its copies. */
+/**
+ * `20261027T211500Z`: the stamp `install-reviewer-bin.sh` puts on its copies.
+ * @param when the moment the copy is kept
+ */
 export const stampOf = (when: Date): string => when.toISOString().replace(/\.\d+Z$/, "Z").replace(/[-:]/g, "");
 
 /**
  * KEEP `previous`, the text `target` holds now, beside `target` before `next` replaces it, and say what changes. Nothing for a target that held nothing or already holds `next`.
+ * A file somebody edited on the host is not lost: the previous text stays beside the new one. A text already kept beside the target is not kept again, so an install
+ * that runs every ten minutes over a file that keeps coming back different cannot fill the directory.
  * @param target the file that is about to be replaced
- * @param change `previous` is what it holds now, read by the caller before it writes, and `next` what will replace it
- * @param change.previous `previous` is what it holds now, read by the caller before it writes, and `next` what will replace it
- * @param change.next `previous` is what it holds now, read by the caller before it writes, and `next` what will replace it
+ * @param change the text being replaced and the text replacing it
+ * @param change.previous what the target holds now, read before it is written, or null when nothing is there
+ * @param change.next the text that will replace it
  * @param [deps] the seams the copy is kept with; `mode` is the mode of the copy kept: the target's own, so a kept program is still one
  * @returns the path of the copy kept, or null when none was needed or one is already there
  */
@@ -54,14 +51,23 @@ export function keepPrevious(target: string, { previous, next }: { previous: str
   return kept;
 }
 
-/** `<target>.bak-<stamp>`, or with `-2`, `-3` ... when two different texts are kept within the same second: a copy kept is never overwritten. */
+/**
+ * `<target>.bak-<stamp>`, or with `-2`, `-3` ... when two different texts are kept within the same second: a copy kept is never overwritten.
+ * @param target the file the copy is kept beside
+ * @param stamp the stamp the copy's name carries
+ * @param taken the names beside the target that are already copies kept of it
+ */
 function uniqueName(target: string, stamp: string, taken: readonly string[]): string {
   const base = `${basename(target)}.bak-${stamp}`;
   const name = [base, ...Array.from({ length: taken.length + 1 }, (_, i) => `${base}-${i + 2}`)].find((candidate) => !taken.includes(candidate)) ?? base;
   return join(dirname(target), name);
 }
 
-/** The names beside `target` that are copies kept of it, `<target>.bak-<stamp>`; none when the directory cannot be listed. */
+/**
+ * The names beside `target` that are copies kept of it, `<target>.bak-<stamp>`; none when the directory cannot be listed.
+ * @param target the file the copies are kept beside
+ * @param readDir the directory lister
+ */
 function keptBeside(target: string, readDir: typeof readdirSync): string[] {
   try {
     return (readDir(dirname(target)) as unknown[]).map(String).filter((name) => name.startsWith(`${basename(target)}.bak-`));
@@ -70,7 +76,11 @@ function keptBeside(target: string, readDir: typeof readdirSync): string[] {
   }
 }
 
-/** The diff as the lines to say: the first {@link MAX_DIFF_LINES}, and a count of the rest. */
+/**
+ * The diff as the lines to say: the first {@link MAX_DIFF_LINES}, and a count of the rest.
+ * @param previous the text the file held
+ * @param next the text that replaces it
+ */
 function describeChange(previous: string, next: string): string[] {
   const lines = changedLines(previous, next).map((line) => line.replace(SECRET_ASSIGNMENT, "$1<not logged>"));
   return lines.length <= MAX_DIFF_LINES ? lines : [...lines.slice(0, MAX_DIFF_LINES), `(${lines.length - MAX_DIFF_LINES} more changed lines)`];
@@ -79,6 +89,8 @@ function describeChange(previous: string, next: string): string[] {
 /**
  * The lines that differ, `- ` for a line the previous text had and `+ ` for one the new text has, in order. The longest common subsequence is the unchanged part; a diff of a pair
  * too large to compare says how many lines each has instead.
+ * @param previous the text the file held
+ * @param next the text that replaces it
  */
 export function changedLines(previous: string, next: string): string[] {
   const [before, after] = [previous.split("\n"), next.split("\n")];
@@ -101,7 +113,11 @@ export function changedLines(previous: string, next: string): string[] {
   return lines;
 }
 
-/** The text of `path`, or null when it is not there or cannot be read. */
+/**
+ * The text of `path`, or null when it is not there or cannot be read.
+ * @param path the file to read
+ * @param read the file reader
+ */
 export function textIfThere(path: string, read: typeof readFileSync = readFileSync): string | null {
   try {
     return String(read(path, "utf8"));

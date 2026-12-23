@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; no process runs and nothing reaches Linear
-//
-// The Linear plugin's side of the new-ticket run (A11-135): the hook refuses and grants the tools the plugin's manifest names (`agentOrg.tooling.writer`), and records a creation by the
-// shape of Linear's answer. Core's own hook tests run the same cases on the fake tracker (`src/ticket-mode/hook.test.ts`); these are the ones that name Linear's tools.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

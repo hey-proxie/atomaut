@@ -12,8 +12,6 @@ import { topQueries, UNNAMED_QUERY, renderByQuery } from "./top-queries.ts";
 import { topSpender } from "./top-spender.ts";
 import { spawnSync } from "node:child_process";
 
-// ---- agent-org#1618: a ledger line names the read
-
 const ISSUE_CLOSERS = '{ repository(owner: "a11ign", name: "agent-org") { issue(number: 7) { closedByPullRequestsReferences(first: 20) { nodes { number state mergedAt } } } } }';
 const commandsOf = (ledger: string) => parseLedger(readFileSync(ledger, "utf8")).map((e) => e.command);
 

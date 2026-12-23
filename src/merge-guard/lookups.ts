@@ -1,19 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// EVERY NETWORK/PROCESS LOOKUP `merge-guard.ts`'s RULES READ -- kept separate from the rules themselves
-// because a rule is a pure function of facts already looked up, and mixing the two is what made this file
-// hard to read as eight decisions rather than one. `null` on failure, never an empty answer, throughout:
-// "could not ask" and "asked and got nothing" are different states and a rule needs to tell them apart
-// (`[]` reads as "nobody holds this row"; `null` reads as "I could not ask" -- collapsing them is this
-// repo's oldest defect).
-//
-// `lookupBranchTip`'s `git ls-remote` spawn runs under `sandboxGitEnv()` -- a leaked `GIT_DIR` redirects
-// a spawned git call onto the wrong repository (2026-09-06, "a closed row created the exposure"), and
-// `git-spawn-classification.test.ts` discovers every git-spawning FILE and requires it. #455's own split
-// found this gap: the original monolith's `lookupBranchTip` never used the helper either, and the check's
-// per-file granularity was blind to it because a SIBLING function in that same file (the #188
-// reconciliation log's `gitCommonDir`) happened to import and call it -- moving the two into separate
-// files made the omission visible rather than introducing it.
 import { execFileSync } from "node:child_process";
 import { REPO } from "../project-identity.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
@@ -23,21 +9,22 @@ import { approvalFactsOf, type ApprovalFacts } from "../ticket-port/approval-rea
 
 const reads = delegates("requiredContextsOf", "checkRunsOfCommit", "closingIssuesOf", "recentClosesPrsOf");
 
+/**
+ * Every importer reaches GitHub through this, so the leak guard sits here rather than at each call site.
+ * The code host runs it through its transitional `ownRun`, for importers that hold no runner of their own; that goes when the last of them moves.
+ * @param args the arguments of one `gh` call
+ */
 export const gh = (args: string[]) => {
-  // #1053: every importer reaches GitHub through this, so the leak guard sits here rather than at each call site.
   assertNoLeakInArgv(rows().command, args);
-  // A11-160: the code host runs it. This is the code host's TRANSITIONAL `ownRun`, for the importers that have not moved and hold no runner of their own (row claims, the sweeps, the nightly); it goes with the last of them.
   return rows().ownRun(args);
 };
 
 /**
  * The branch-protection required status-check contexts for `main`, or `null` if the lookup failed.
  *
- * READ FROM `branches/main`, NOT `branches/main/protection/required_status_checks` (#2331). The protection
- * endpoints are repository-ADMIN only and 404 for every agent credential, so reading them meant a session
- * either got `null` here or borrowed the chairman's account (#1950). `branches/main` answers with `pull`
- * permission and carries the same list under `.protection.required_status_checks`. A `protected` branch
- * that shows no such list yields `null` rather than `[]`: "could not read" is not "nothing is required".
+ * The protection endpoints are repository-admin only and 404 for an agent credential, so this reads `branches/main`,
+ * which answers with `pull` permission and carries the same list under `.protection.required_status_checks`.
+ * A `protected` branch that shows no such list yields `null` rather than `[]`, because "could not read" is not "nothing is required".
  */
 export function lookupRequiredContexts() {
   return lookup(() => reads.requiredContextsOf({ repo: REPO }));
@@ -45,8 +32,9 @@ export function lookupRequiredContexts() {
 
 /**
  * Each lookup returns null on failure rather than an empty answer -- the distinction every rule needs.
+ * `[]` reads as "nobody holds this row"; `null` reads as "I could not ask".
  * @template T
- * @returns
+ * @param fn the read to attempt
  */
 export function lookup<T>(fn: () => T): T | null {
   try {
@@ -58,11 +46,10 @@ export function lookup<T>(fn: () => T): T | null {
 }
 
 /**
- * The real, current tip of a branch on `origin` right now -- never GitHub's `headRefOid`, which is a
- * separate piece of bookkeeping that can lag a push (#294). `null` on failure, same as every lookup here;
- * an unparseable or empty `ls-remote` line is treated the same as a thrown error rather than as a real
- * empty-string sha, since neither means "the branch has no tip".
- * @returns
+ * The real, current tip of a branch on `origin` right now. Never GitHub's `headRefOid`, which can lag a push.
+ * An unparseable or empty `ls-remote` line is `null` too, since neither means "the branch has no tip".
+ * It runs git under `sandboxGitEnv()`, because a leaked `GIT_DIR` sends a spawned git call to the wrong repository, and `git-spawn-classification.test.ts` requires every git-spawning file to do the same.
+ * @param branchName the branch whose tip is read
  */
 export function lookupBranchTip(branchName: string): string | null {
   return lookup(() => {
@@ -75,21 +62,21 @@ export function lookupBranchTip(branchName: string): string | null {
 
 /**
  * Every check run recorded against a commit sha, or `null` if the lookup failed.
- * @returns
+ * Each run keeps its `id`, the ordering key `checkReasons` needs to take the newest run of a name. GitHub keeps every run for a head, so a superseded or cancelled attempt is in this list beside the one that decided.
+ * @param sha the commit whose check runs are read
  */
 export function lookupCheckRuns(sha: string): { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null {
-  // #902: `id` IS CARRIED, because `checkReasons` groups by name and takes the newest, and an ordering key it is never given is a rule it cannot apply. GitHub keeps EVERY check run for a head, so a
-  // superseded or cancelled attempt sits in this list beside the one that actually decided.
   return lookup(() => reads.checkRunsOfCommit({ repo: REPO, sha }));
 }
 
 /**
  * Which issues arming PR `number` would close, resolved by GitHub itself (never a `Closes #N` regex over
- * the PR body) -- #249. `null` on failure, same as every other lookup here.
- * #2995: `repo` is the PR's own repository, and each issue says which repository IT is in (a PR of another repository closes a row by the full form).
- * agent-org#1501: `run` is the caller's own `gh`, so the host gate asks it through the identity and the census it already has.
- * @param number @param {string} [repo] @param {(args: string[]) => string} [run] absent: the code host's own
- * @returns
+ * the PR body). `null` on failure, same as every other lookup here.
+ * Each issue says which repository IT is in, because a PR of another repository closes a row by the full form.
+ * The host gate asks through `run`, the caller's own `gh`, so it uses the identity and the census the caller already has.
+ * @param number the pull request whose closing issues are read
+ * @param repo the pull request's own repository, which defaults to `REPO`
+ * @param run the caller's own `gh` runner; absent, the code host's own
  */
 export function lookupClosingIssues(number: number, repo: string = REPO, run?: (args: string[]) => string): { number: number; repo?: string; title?: string; labels: string[]; }[] | null {
   return lookup(() => reads.closingIssuesOf({ repo, number, run }));
@@ -97,7 +84,8 @@ export function lookupClosingIssues(number: number, repo: string = REPO, run?: (
 
 /**
  * What `approvalHeadReasons` needs for PR `number`, or `null` if any read failed. The reads live in the port, which names no `gh`.
- * @param number @param {string} head
+ * @param number the pull request whose approval facts are read
+ * @param head the head the approval facts are read for
  */
 export function lookupApprovalFacts(number: number, head: string): ApprovalFacts | null {
   return approvalFactsOf({ repo: REPO, number, head });
@@ -105,11 +93,11 @@ export function lookupApprovalFacts(number: number, head: string): ApprovalFacts
 
 /**
  * The newest OPEN and MERGED PRs (drafts included), each with its body and the issue numbers GitHub resolved
- * as closing references -- ONE query, for `closes-mismatch-check`'s repo-wide diagnostic (#2810). MERGED is
+ * as closing references -- ONE query, for `closes-mismatch-check`'s repo-wide diagnostic. MERGED is
  * read too because a merged PR keeps its `closingIssuesReferences`, and an open pre-outage PR that still
- * resolves would otherwise sit in every newer PR's window and veto the repo-wide pass for good (#2830).
+ * resolves would otherwise sit in every newer PR's window and veto the repo-wide pass for good.
  * `null` on failure, same as every other lookup here: unread data is never evidence of a repo-wide fault.
- * @returns
+ * @param run the caller's own `gh` runner; absent, the code host's own
  */
 export function lookupRecentClosesPrs(run?: (args: string[]) => string): { number: number; body: string; resolved: number[]; }[] | null {
   return lookup(() => reads.recentClosesPrsOf({ repo: REPO, run }));

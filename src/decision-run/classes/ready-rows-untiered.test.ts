@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
 /**
  * agent-org#909 (Move 3 of a11ign/a11ign#4505): THE CLASS `ready-rows-untiered`.

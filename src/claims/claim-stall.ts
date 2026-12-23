@@ -1,25 +1,8 @@
 // @ts-check
-// A CLAIM THAT DOES NOT MOVE, AND NOTHING THAT SAID SO -- #2470.
-//
-// `ceo`'s ruling on #2407 (2026-09-25): a row carried `session:worker-7` while `../wt-2407` held 215 lines
-// uncommitted, unpushed, no pull request, last file change seven hours before -- and the session was BUSY the whole
-// time, on another row. A status check says "working" and is right; THE ROW is what had stalled. Nothing in the gate
-// read a claim going unmoved, and the one nudge that worked cost a `ceo` turn spent reading a pane.
-//
-// THIS FILE IS THE PURE HALF, AND A LEAF: it imports only `node:*`, the git-env scrubber, `claim-labels.ts` and the
-// shared `herdr-agents.ts` leaf, so `work-gate.ts` (which runs before any `pnpm install`) and `wake.ts` can both import
-// it without one importing the other. It DECIDES; the gate carries the decision as an order and `wake.ts` performs
-// the parts that need a pane.
-//
-// FIVE THINGS LIVE HERE, EACH THE ANSWER TO ONE DONE-WHEN (#2470's, or #2747's):
-//   1. THE READING (`claimReading`): nudge, then release, on no progress on THE ROW for `STALL_INTERVAL_MS`.
-//   2. THE RELEASES THAT ARE NOT A STALL: a claim whose row is BLOCKED and whose holder holds nothing (8), one whose
-//      pull request MERGED while the row stayed open (10), and one whose SESSION IS GONE (#2747, `goneReading`).
-//      Same predicate for "holds nothing" as the stall's keep-work.
-//   3. THE READINGS OF A HOST EVENT: the `herdr.service` restart (11) and an interrupted pane (9).
-//   4. THE STATE THE SECOND READING NEEDS: a released row carries no memory of the first nudge unless it is written
-//      down, and it is written down in `claim-stalls.json`, beside the wake ledger. The same file remembers when a
-//      holder was first found gone (#2747), so a transient partial listing cannot manufacture a release.
+/**
+ * A leaf: it imports only `node:*`, the git-env scrubber, `claim-labels.ts` and `herdr-agents.ts`, so `work-gate.ts` (which runs before any `pnpm install`)
+ * and `wake.ts` can both import it without one importing the other.
+ */
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, renameSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { ANSWER_PREFIX, SESSION_PREFIX } from "../project-vocabulary.ts";
@@ -33,7 +16,8 @@ import { CLAIM_STALLED, DONE_FOOTER, INTERRUPTED_TEXT, MINUTE_MS, RESTART_RESEND
 
 /**
  * The nudge memory, from `claim-stalls.json`.
- * @param path @param {typeof readFileSync} [read] @returns {StallState}
+ * @param path the memory file's path
+ * @param read reads the file's text, `readFileSync` unless a test passes its own
  */
 export function readStallState(path: string, read: typeof readFileSync = readFileSync): StallState {
   return readJsonObject(path, read);
@@ -111,7 +95,12 @@ function nudgesMarkOf(reading: MemoryMarks): { nudges: number } | {} {
   return reading.count !== undefined && reading.count > 1 ? { nudges: reading.count } : {};
 }
 
-/** @param path @param {StallState} state @param {(path: string, data: string) => void} [writer] */
+/**
+ * The memory is written through {@link writeJsonObject}.
+ * @param path the memory file's path
+ * @param state the memory to write
+ * @param writer writes the text, `writeFileSync` unless a test passes its own
+ */
 export function writeStallState(path: string, state: StallState, writer: (path: string, data: string) => void = writeFileSync) {
   writeJsonObject(path, state, writer);
 }
@@ -119,9 +108,9 @@ export function writeStallState(path: string, state: StallState, writer: (path: 
 /**
  * Write a memory ATOMICALLY (a temp file and a rename), because two processes read these files -- the gate and the tick -- and a
  * half-written one must read as the previous one, and never as an empty object.
- * @param path the string
- * @param state the state value
- * @param [writer] a seam, so a test writes nowhere
+ * @param path the file's path
+ * @param state the object written as JSON
+ * @param writer writes the text, so a test writes nowhere
  */
 export function writeJsonObject(path: string, state: object, writer: (path: string, data: string) => void = writeFileSync) {
   mkdirSync(dirname(path), { recursive: true });
@@ -129,7 +118,6 @@ export function writeJsonObject(path: string, state: object, writer: (path: stri
   renameSync(`${path}.tmp`, path);
 }
 
-// --- THE ORDERS
 
 const minutes = (ms: number) => Math.round(ms / MINUTE_MS);
 
@@ -165,21 +153,23 @@ export function nudgeDeliveredAt(raw: string, key: string): number | null {
 /**
  * The orders this tick's readings imply: a nudge for a row FIRST found stalled and for one still inside the offer window
  * of its nudge, and a release for a second reading, a blocked claim and a merged one. ONE ORDER PER ROW.
+ * An offer is made until its nudge is delivered and never after: the ledger keeps a delivered key for one wake window only, so a later offer would send it again.
+ * A release is held while the account is limited.
  *
- * @param readings @param {number} now
- * @returns
+ * @param readings the readings of this tick, one per open claim
+ * @param now the tick's time, epoch ms
+ * @param given the optional settings
+ * @param given.accountPaused whether the account is limited, so no release is ordered; by default read from the account at `now`
  */
 export function claimStalledOrders(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number, { accountPaused = pausedNow(now) !== null }: { accountPaused?: boolean; } = {}): StallOrder[] {
   const orders: StallOrder[] = [];
   for (const { facts, reading } of readings ?? []) {
     if (reading.kind === "nudge" && reading.idle) orders.push(idleNudgeOrder(facts, now, reading.idleMs, reading.count));
     else if (reading.kind === "nudge") orders.push(nudgeOrder(facts, now, reading.lastMoveAt));
-    // OFFERED UNTIL DELIVERED, and then never again: the ledger holds a delivered key for one wake window only, so an offer that outlived the
-    // delivery would send it a second time.
     else if (reading.kind === "nudged" && reading.deliveredAt === null) {
       const floor = idleLimitMs({ built: facts.nothing !== true, prs: withRedChecks(facts.ownPrs), ...(facts.declared !== undefined ? { declared: facts.declared } : {}) });
       orders.push(reading.idle ? idleNudgeOrder(facts, reading.nudgedAt, floor, reading.count) : nudgeOrder(facts, reading.nudgedAt, reading.lastMoveAt));
-    } else if (reading.kind === "release" && !accountPaused) orders.push(releaseOrder(facts, reading)); // agent-org#1307: a claim is kept while the account is limited
+    } else if (reading.kind === "release" && !accountPaused) orders.push(releaseOrder(facts, reading));
   }
   return orders;
 }
@@ -190,7 +180,8 @@ type ReleaseReading = Extract<Reading, { kind: "release"; }>;
 /**
  * The release, as an order `wake.ts` PERFORMS. It carries every fact the performer needs and the prompt is only what a
  * log line says: a release is not a question, and no session is asked anything.
- * @param facts @param {Extract<Reading, { kind: "release" }>} reading @returns {StallOrder}
+ * @param facts the row's facts
+ * @param reading the release reading, whose `why` says what was released and why
  */
 function releaseOrder(facts: Pick<ClaimFacts, "row" | "session" | "branch" | "worktree">, reading: ReleaseReading): StallOrder {
   const release = releaseRequestOf(facts, reading);
@@ -290,7 +281,10 @@ export function openPrMentions(release: { openPrs?: number[]; openPrRepoKeys?: (
  *
  * KEYED ON `nudgedAt`, so the key is one per stall episode: it is byte-identical on every tick of the offer window (the
  * ledger drops the repeats) and a row that stalls again later is a new question.
- * @param facts @param {number} nudgedAt @param {number} lastMoveAt @returns {StallOrder}
+ * A nudge is sent as a plain prompt, never behind a `/clear`: a seat wiped first would be asked what it has built by a context that has forgotten.
+ * @param facts the row's facts the nudge is about
+ * @param nudgedAt when the nudge was sent, epoch ms
+ * @param lastMoveAt the last time the row moved, epoch ms
  */
 function nudgeOrder(facts: ClaimFacts, nudgedAt: number, lastMoveAt: number): StallOrder {
   const idle = minutes(nudgedAt - lastMoveAt);
@@ -309,8 +303,6 @@ function nudgeOrder(facts: ClaimFacts, nudgedAt: number, lastMoveAt: number): St
       + "the pool again, or comes to `product-manager` if it was not Ready before you took it). Your worktree and everything unpushed in it "
       + "are KEPT, and the next instance starts in them: nothing you have built is lost, and nothing you have not built is held.",
     causeKey: nudgeKey(facts.session, facts.row, nudgedAt),
-    // A NUDGE IS SENT AS A PLAIN PROMPT, NEVER BEHIND A `/clear` (#2470): its whole subject is what the session has built, and a standing seat
-    // that was wiped first would be asked "what have you done" by a context that has forgotten.
     resume: true,
     ...(facts.title === undefined ? {} : { title: facts.title }),
   };
@@ -318,7 +310,10 @@ function nudgeOrder(facts: ClaimFacts, nudgedAt: number, lastMoveAt: number): St
 
 /**
  * The nudge's `causeKey`: one per stall episode. The gate derives it here and reads the wake ledger for it, and `wake.ts` records it on delivery,
- * so the key has ONE spelling. @param {string} session @param {number} row @param {number} nudgedAt
+ * so the key has ONE spelling.
+ * @param session the holder's session label
+ * @param row the claimed row's number
+ * @param nudgedAt the nudge's time, epoch ms
  */
 export function nudgeKey(session: string, row: number, nudgedAt: number) {
   return `${session}/${CLAIM_STALLED}/row-${row}/nudge-${nudgedAt}`;
@@ -328,18 +323,21 @@ export function nudgeKey(session: string, row: number, nudgedAt: number) {
  * The nudge to an IDLE holder (#2999): the same cause, key and delivery as {@link nudgeOrder}'s -- so the ledger, the offer window and the
  * second reading's release are ONE mechanism -- with the text that spells the wait fields. A holder re-offered the nudge (not yet delivered)
  * is told the floor, `IDLE_CLAIMANT_MINUTES`, because only the first reading knew how long it had been idle.
- * @param facts @param {number} nudgedAt @param {number} idleMs @returns {StallOrder}
+ * A holder the stopped clock applies to is told to continue, and the text is chosen from the same facts the reading was.
+ * The red-check text names the checks to fix; any other holder with an open pull request is told the count beside the text it always had, whose
+ * "nothing is released" sentence the count amends.
+ * @param facts the row's facts the nudge is about
+ * @param nudgedAt when the nudge was sent, epoch ms
+ * @param idleMs how long the row has been idle, in ms
+ * @param nudge the nudge's number in this stall, 1 for the first
  */
 function idleNudgeOrder(facts: ClaimFacts, nudgedAt: number, idleMs: number, nudge = 1): StallOrder {
   const what = { row: facts.row, branch: facts.branch, idleMinutes: minutes(idleMs), releaseMinutes: minutes(STALL_INTERVAL_MS), canRelease: facts.openPrs === 0 };
   const built = facts.nothing !== true;
-  // (agent-org#743) a holder idle on a RED pull request of its own is told which checks and to fix them, whatever it declared; any other holder with a pull request
-  // open is told the count beside the text it always had (those three are pinned, and their "nothing is released" sentence is the one the count amends)
   const red = built ? redOwnPrs(withRedChecks(facts.ownPrs)) : [];
   const counted = built && facts.openPrs > 0;
   return {
     session: facts.session, cause: "claim-stalled", subject: `row-${facts.row}`, discriminator: `idle-nudge-${nudgedAt}`,
-    // #458: a holder the stopped clock applies to is told to CONTINUE; the text is chosen from the same facts the reading was
     prompt: red.length > 0 ? redCheckNudgePrompt({ row: facts.row, branch: facts.branch, idleMinutes: what.idleMinutes, red, nudge })
       : (facts.declared !== undefined && built ? declareNudgePrompt({ ...what, declared: facts.declared })
         : isStoppedHolder({ built, prs: facts.ownPrs }) ? stoppedNudgePrompt(what) : idleNudgePrompt(what)) + (counted ? `\n${unansweredNudgeNote(nudge)}` : ""),
@@ -348,7 +346,6 @@ function idleNudgeOrder(facts: ClaimFacts, nudgedAt: number, idleMs: number, nud
   };
 }
 
-// --- THE LEDGER AND THE RESTART NOTICE (#458)
 
 /**
  * The failure ledger's class key for a claimed worker that stopped (epic #4437). It is a constant of this file and not an entry of the ledger's seeded
@@ -359,7 +356,12 @@ export const CLAIMED_WORKER_STALLED = "claimed-worker-stalled";
 /**
  * Append this tick's nudges to the failure ledger. NEVER THROWS INTO THE TICK (a recorder that stopped the tick would be the outage it records), and a
  * refused append is REPORTED by `recordFailures` and comes back as `refused`, never swallowed. `record` is the seam a test writes nowhere through.
- * @returns
+ * @param given the tick's readings, time, ledger path and seams
+ * @param given.readings the claim readings of this tick
+ * @param given.now the tick's time, epoch ms
+ * @param given.logPath the failure ledger's file
+ * @param given.record appends the events, `recordFailures` unless a test passes its own
+ * @param given.report says a line of text, on stderr unless a test passes its own
  */
 export function recordStalledNudges({ readings, now, logPath, record = recordFailures, report = (line) => process.stderr.write(`${line}\n`) }: {
         readings: { facts: ClaimFacts; reading: Reading; }[] | undefined; now: number; logPath: string; record?: typeof recordFailures; report?: (line: string) => void;
@@ -387,12 +389,13 @@ export function recordStalledNudges({ readings, now, logPath, record = recordFai
  * files an incident for, and it is read on the tick, because a holder that is never released (a `Claimed-nothing:` claim, #3407; an open pull request of its own,
  * #2999; a keyed row, agent-org#834) never reaches the release this writer used to wait for. The ref is the same, so the release that may follow is the same line.
  * A second row's unanswered nudge is a different ref, which is what `repeatsIn` counts as a repeat of the class.
- * @param readings @param {number} now @returns {FailureEvent[]}
+ * A release later than an `idleAgain` reading is the same episode, and `recordFailures` skips a (key, ref) already logged, so both carry the same ref.
+ * A nudge that supersedes an unanswered one carries that unanswered ref too.
+ * @param readings the claim readings of this tick
+ * @param now the tick's time, epoch ms
  */
 export function stalledNudgeEvents(readings: { facts: ClaimFacts; reading: Reading; }[] | undefined, now: number): FailureEvent[] {
   return (readings ?? []).flatMap(({ facts, reading }) => {
-    // the same ref in both cases: a release later than an `idleAgain` reading is the SAME episode, and `recordFailures` skips a (key, ref) already logged
-    // (agent-org#743) a NUDGE THAT SUPERSEDES AN UNANSWERED ONE carries it: the holder with a pull request open is nudged again where it used to read `nudged` and `idleAgain`
     const unanswered = reading.kind === "release" ? (reading.why === "stalled" ? reading.nudgedAt : null)
       : reading.kind === "nudged" && reading.idleAgain === true ? reading.nudgedAt : reading.kind === "nudge" ? (reading.unanswered ?? null) : null;
     return unanswered === null ? [] : [{ classKey: CLAIMED_WORKER_STALLED, ref: `${facts.session}/#${facts.row}/${unanswered}`, at: now }];
@@ -415,7 +418,11 @@ export const AGENT_SESSIONS_FILE = "agent-sessions.json";
  *
  * A row already being nudged or released this tick (`nudge`, `nudged`, `release`, `vacating`) is skipped, since that order already tells the holder to
  * continue. A `Claimed-nothing:` claim is never told (as the stopped clock is not its own). `after` carries only the rows still claimed, so it cannot grow.
- * @returns
+ * @param given the readings and the memory this tick reads
+ * @param given.readings the claim readings of this tick
+ * @param given.sessions herdr's agent session ids by agent name, or `null` when the listing failed
+ * @param given.acked the agent session id each slot was last told about
+ * @param given.delivered whether the wake ledger shows a key as delivered
  */
 export function restartNotices({ readings, sessions, acked, delivered }: {
         readings: { facts: ClaimFacts; reading: Reading; }[]; sessions: Map<string, string> | null; acked: Record<string, string>; delivered: (key: string) => boolean;
@@ -437,7 +444,12 @@ export function restartNotices({ readings, sessions, acked, delivered }: {
   return { orders, after };
 }
 
-/** `<session>/claim-stalled/row-<n>/restart-<id>`: one per restart of one holder's session, spelled like {@link nudgeKey} so the ledger reads it the same way. */
+/**
+ * `<session>/claim-stalled/row-<n>/restart-<id>`: one per restart of one holder's session, spelled like {@link nudgeKey} so the ledger reads it the same way.
+ * @param session the holder's session label
+ * @param row the claimed row's number
+ * @param agentSession the holder's agent session id after the restart
+ */
 export function restartNoticeKey(session: string, row: number, agentSession: string) {
   return `${session}/${CLAIM_STALLED}/row-${row}/restart-${agentSession}`;
 }
@@ -445,7 +457,8 @@ export function restartNoticeKey(session: string, row: number, agentSession: str
 /**
  * THE ORDER TO A HOLDER WHOSE SESSION RESTARTED: its background tasks went with the old process, so the completion notice it is waiting for will never
  * come. The `claim-stalled` cause, like every "go back to your work" order here, so it is delivered and counted by the machinery that already is.
- * @param facts @param {string} agentSession @returns {StallOrder}
+ * @param facts the row's facts the notice is about
+ * @param agentSession the agent session id after the restart
  */
 function restartNoticeOrder(facts: ClaimFacts, agentSession: string): StallOrder {
   return {
@@ -459,7 +472,6 @@ function restartNoticeOrder(facts: ClaimFacts, agentSession: string): StallOrder
   };
 }
 
-// --- A CLOSED ROW'S CLAIM (#3535)
 
 /** a pull request GitHub says closed the row: ANY of them, in any tracked repository */
 export type ClosingPr = { number: number, headRefName?: string, title?: string };
@@ -523,7 +535,14 @@ export type ClosedClaims = { orders: StallOrder[]; stands: Record<string, string
 
 /**
  * ONE closed row's release order, or `null` with the reason said on `log`, and `ownClose`: the row's key and the own-pull-request stand it said, or `null` when no pull request of the claimant closed it.
- * @returns
+ * @param row the closed row
+ * @param given the seams of this closed row
+ * @param given.agents herdr's agents and their states, or `null` when herdr could not be asked
+ * @param given.repo the host repository's root, which a worktree path is resolved against
+ * @param given.isInstance whether a session is a per-row instance
+ * @param given.log says why a row was not released
+ * @param given.trackerRepo the tracker's repository key, when it is not the home tracker
+ * @param given.said the own-pull-request memory of the last tick
  */
 function closedClaimOrder(row: ClosedClaimedRow, { agents, repo, isInstance, log, trackerRepo, said }: { agents: { label: string; status: string; }[] | null; repo: string; isInstance: (session: string) => boolean; log: (line: string) => void; trackerRepo?: string; said?: Record<string, string>; }): { order: StallOrder | null; ownClose: { key: string; stand: string } | null } {
   const session = sessionLabelOf(row, log);
@@ -586,7 +605,6 @@ function closedReleaseOrder(deps: ClosedReleaseDeps): StallOrder {
     ...(deps.isInstance(deps.session) && holder?.status === "working" ? { interrupt: true } : {}) });
 }
 
-// --- THE HOST EVENTS
 
 /**
  * When `herdr.service` last STARTED, as epoch ms -- or `null` for anything that is not a time (the unit is not active, the
@@ -657,7 +675,12 @@ export function paneThrashed(text: string | null | undefined): boolean {
  * moment of asking. `moved` is asked only of a delivery inside the window.
  *
  * @template {{ session: string, at: number }} D
- * @returns
+ * @param given the deliveries and the moments they are read at
+ * @param given.deliveries the deliveries to test
+ * @param given.at the restart or interruption moment, epoch ms
+ * @param given.until the last moment a move is read, `at` unless given
+ * @param given.moved whether the session moved between two moments
+ * @param given.windowMs how far before `at` a delivery counts
  */
 export function killedDeliveries<D extends { at: number; session: string }>({ deliveries, at, until = at, moved, windowMs = RESTART_RESEND_WINDOW_MS }: {
         deliveries: D[]; at: number; until?: number; moved: (session: string, from: number, to: number) => boolean;

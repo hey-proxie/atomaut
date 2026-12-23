@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `exec` is a stub; nothing here spawns a process or reaches a tracker.
-/**
- * agent-org#900: A DECISION RUN EXECUTES, AND EVERY FAILURE HAS A NAME.
- *
- * POSITIVE CONTROL: a well-formed result gives ok:true with the decision and the three usage numbers, and the argv carries every flag.
- * NEGATIVE CONTROL: non-zero exit, timeout, non-JSON, schema mismatch and bad caps are each ok:false with their reason, and none throws.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runDecision, decisionRunArgv } from "./run.ts";

@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or `git` is run; the rows, listings and clock are fixtures and the only files written are in a temporary directory (a11ign/agent-org#458)
-// #458: a restarted session is told ONCE that its background tasks are lost, never repeated. The signal is the holder's agent-session id CHANGING in herdr's
-// own `agent list`, not "the session started after its claim" (the row's wording): a dispatch claims FIRST and starts the process after, so every fresh start would
-// read as a restart. The measurement comment on the row says so.
-//
-// EVERY "NO NOTICE" ASSERTION HAS A TWIN: the same fixture with ONE thing changed that DOES produce one, so a notice that never fires turns the twins red and one that
-// always fires turns the controls red. The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,8 +18,6 @@ const MOVING: Reading = { kind: "moving", lastMoveAt: T0 } as Reading;
 const facts = (over: Partial<ClaimFacts> = {}) => ({ row: 4001, session: "worker-9", branch: "agent/x-4001", title: "row 4001", ...over }) as ClaimFacts;
 const seen = (over: Partial<ClaimFacts> = {}, reading: Reading = MOVING) => ({ facts: facts(over), reading });
 const none = () => false;
-
-// --- the decision, pure
 
 test("a first sighting is remembered and told nothing (a fresh start, or the first tick after this ships, is not a restart)", () => {
   const sessions = new Map([["worker-9", "aaa"]]);
@@ -85,8 +78,6 @@ test("the memory carries only the rows still claimed, so it cannot grow", () => 
   assert.deepEqual(after, { "worker-9/4001": "aaa" });
 });
 
-// --- through the tick: the memory is a file, the delivery is the wake ledger's
-
 const claimed = { number: 4001, comments: [{ body: claimRecordComment({ session: "worker-9", branch: "agent/x-4001", worktree: "../wt-4001" }),
   createdAt: new Date(T0 - 20 * MIN).toISOString(), author: { login: "a11ign-ai-workers" } }] };
 const row = { number: 4001, title: "row 4001", body: "", blockedBy: { nodes: [] }, labels: ["in-progress", "session:worker-9"].map((name) => ({ name })) };
@@ -94,7 +85,19 @@ const LISTING = (status: string) => [{ label: "ceo", status: "done" }, { label: 
 const noGit = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
 type Order = { cause: string; causeKey: string; prompt: string; release?: unknown };
-/** One tick `minutes` after T0 in `dir`, the holder's agent-session id `id` (`null`: herdr could not be asked), the wake ledger's text `wakeLedger`. */
+/**
+ * One tick `minutes` after T0 in `dir`, with the holder's agent-session id `id` (`null`: herdr could not be asked).
+ * The restart signal is the holder's agent-session id changing, not the session starting after its claim: a dispatch claims first and starts the process after, so every fresh start would read as a restart.
+ *
+ * @param dir the state directory
+ * @param minutes the minutes after T0 the tick runs at
+ * @param id the holder's agent-session id, or null when herdr could not be asked
+ * @param given the tick's options, all optional
+ * @param given.wakeLedger the wake ledger's text
+ * @param given.status herdr's status of the holder, `working` or `idle`
+ * @param given.nothing whether the claim is a nothing-claim
+ * @param given.memory the memory the tick reads back, as the state file holds it
+ */
 function tick(dir: string, minutes: number, id: string | null, { wakeLedger = "", status = "working", nothing = false, memory = {} as Record<string, unknown> } = {}): Order[] {
   const comments = nothing ? [{ ...claimed, comments: [{ ...claimed.comments[0], body: claimRecordComment({ session: "worker-9", nothing: "reading" }) }] }] : [claimed];
   return claimStallTick({ rows: [row], claimedComments: comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0 + minutes * MIN, restartAt: null,
@@ -157,8 +160,6 @@ test("a fixture tick with no state directory writes nowhere and makes no herdr c
     agents: LISTING("working"), stateDir: "/nonexistent-state-dir-458", ledger: () => "", log: () => undefined, read: () => ({}), write: () => undefined } as never);
   assert.deepEqual(orders, []);
 });
-
-// --- the reading of herdr's `agent list`
 
 test("readAgentSessions: name to session id, an agent without an id left out, and null (never an empty map) when herdr could not be asked", () => {
   const listing = JSON.stringify({ result: { agents: [

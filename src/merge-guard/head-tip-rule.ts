@@ -1,20 +1,11 @@
 #!/usr/bin/env node
 // @ts-check
-// RULE: DOES GITHUB'S RECORDED HEAD MATCH THE BRANCH'S REAL TIP? -- #294, found on #195: `gh pr checks`
-// and every check-run lookup are keyed on `pr.headRefOid`, which is GitHub's own bookkeeping and not the
-// branch itself. A push GitHub has not yet indexed (or any other cause) leaves `headRefOid` pointing at
-// the tip's PARENT, and every "green" belongs to that older commit -- including one whose own commit
-// message says a later commit refuted it.
-//
-// Deliberately its OWN rule rather than folded into ancestry (behind `main`) or staleness (runs older than
-// `main`'s current tip): those need opposite remedies from this one. Behind `main` -- update the branch.
-// Runs predate `main` -- re-run. GitHub's head is not the tip -- RE-PUSH, so GitHub picks up the commit
-// that is already there. This is also the ONE rule `mergeSafetyVerdict` (the self-reference-safe CI-gate
-// check, in `merge-guard.ts`) composes on its own -- see that function's own comment for why ancestry and
-// closing-claim are deliberately excluded from a required job asking about its own commit.
-
 /**
- * @returns
+ * A push GitHub has not yet indexed leaves the recorded head on the tip's parent, so every green may belong to an older commit.
+ * It is its own rule, not folded into ancestry or staleness, because its remedy is to re-push, where those ask for an update or a re-run.
+ * @param pr the pull request as GitHub records it, with its head commit
+ * @param pr.headRefOid the commit GitHub has recorded as the head
+ * @param branchTip the commit the branch really points at
  */
 export function headTipMismatchReason(pr: { headRefOid: string; }, branchTip: string): string[] {
   if (branchTip === pr.headRefOid) return [];

@@ -1,14 +1,6 @@
-// THE CENSUS OF EVERY PROCESS A TICK STARTS, BY COMMAND (a11ign/a11ign#3566). A tick is a `node` that starts a gate, which starts `gh`, `git` and
-// `herdr`; the tick's own CPU and wall say nothing about which of those it waited on, and a profile of the node process alone under-reads the tick
-// by exactly the children (the row's first paragraph). So every `node` the tick runs is preloaded with this file, and each synchronous spawn
-// leaves one line: what ran and how long it took.
-//
-// WHY A PATCH AND NOT A WRAPPER AT EACH CALL SITE. The tick path has about forty spawn sites across `work-gate.mjs`, `wake.mjs` and their helpers,
-// and a census that needs each of them edited is one a new site silently escapes. `syncBuiltinESMExports()` is what makes patching the builtin
-// reach modules that already imported `execFileSync` by name.
-//
-// NOTHING HERE MAY CHANGE WHAT A SPAWN DOES: the original runs, its result or its throw comes back untouched, and a line that cannot be written is
-// said once on stderr and never thrown into the caller.
+/**
+ * Nothing here may change what a spawn does: the original runs, and its result or its throw comes back untouched, and a line that cannot be written is said on stderr and never thrown into the caller.
+ */
 import childProcess from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
@@ -49,6 +41,7 @@ const INSTALLED = Symbol.for("agent-org.spawn-census.installed");
 /**
  * An argument is cut to its TAIL: a path's last segment (`work-gate.mjs`) says what ran, and an order's prompt, which is also an argument, has
  * its end cut off with the rest of it.
+ * @param arg the argument as the spawn was given it, of any type
  */
 const tail = (arg: unknown): string => String(arg).length > ARG_CHARS ? `…${String(arg).slice(-ARG_CHARS)}` : String(arg);
 
@@ -67,10 +60,14 @@ export function setCensusPhase(name: string | undefined) {
 /**
  * Patch the synchronous spawns (timed: the caller is blocked for exactly that long) and the asynchronous ones (counted, with no wall: the call
  * returns before the child does). Idempotent, so the tick can install in-process and its preload can install again.
+ * The default export is patched, not the namespace, since the namespace is frozen and `module.exports` is what `syncBuiltinESMExports` copies from.
+ * The mark is on `globalThis`, since this file can be loaded twice under two URLs. Each call site is patched here rather than wrapped, since a new spawn site
+ * would otherwise escape the census, and `syncBuiltinESMExports` makes the patch reach modules that already imported `execFileSync` by name.
+ * A timed spawn's `cpuMs` is inclusive of its descendants, as its `ms` is, and `null` when `/proc` was unreadable: an unknown CPU is not zero.
+ * `exec` is not wrapped: Node's `exec` starts its child through the patched `execFile`, which would record it twice.
+ * @param path the census file each spawn appends its line to
  */
 export function installSpawnCensus(path: string) {
-  // THE DEFAULT EXPORT, NOT THE NAMESPACE: the namespace object is frozen, and `module.exports` is what `syncBuiltinESMExports` copies from.
-  // The mark is on `globalThis`, since this file can be loaded twice under two URLs (the tick's own import and the preload's).
   const target = (childProcess as any);
   const marked = (globalThis as any);
   if (marked[INSTALLED]) return;
@@ -83,14 +80,11 @@ export function installSpawnCensus(path: string) {
       try {
         return original.apply(this, args);
       } finally {
-        // The caller is blocked until the child is reaped, so the move in `cutime + cstime` is that child's CPU and its descendants' -- a record's
-        // `cpuMs` is INCLUSIVE, as its `ms` is. `null` when `/proc` was unreadable: an unknown CPU is not zero.
         const cpuMs = Math.round(childrenCpuMs() - cpuBefore);
         appendRecord(path, { ...describeSpawn(args[0], args[1], args[2]), ...phaseField(), ms: Math.round(performance.now() - started), cpuMs: Number.isNaN(cpuMs) ? null : cpuMs, pid: process.pid });
       }
     };
   }
-  // NOT `exec`: Node's `exec` starts its child through `module.exports.execFile`, which is patched here, so wrapping it too records every `exec` twice.
   for (const name of ["spawn", "execFile"]) {
     const original = target[name];
     target[name] = countedWithPromisified(path, original);
@@ -137,6 +131,7 @@ export function describeSpawn(file: string, argv: unknown, options?: unknown): {
  * The repository a `gh` call was aimed at. The gate aims by `GH_REPO` in the spawn's `env` and not by an argument, so without it nine
  * `gh pr list --state open` lines look identical and the census cannot say whether they read nine repositories or one nine times
  * (the 2026-10-05 reading, a11ign/a11ign#3566). The options object is the last non-array object among the arguments.
+ * @param args the spawn's arguments, the options object among them
  */
 function aimedRepo(args: unknown[]): string | undefined {
   const options = (args.filter((arg) => arg !== null && typeof arg === "object" && !Array.isArray(arg)).at(-1) as any);
@@ -149,6 +144,8 @@ function aimedRepo(args: unknown[]): string | undefined {
  * A path segment that is only digits is `#` and a query string is dropped, so an issue number does not make every call its own name -- that is
  * what a count by subcommand is for, and the line's per-command total cannot say which of 66 `gh` calls took the 50 s (a11ign/a11ign#3566).
  * `undefined` for any other program, and for a call with only options.
+ * @param cmd the program's basename
+ * @param words the call's arguments, options included
  */
 function subcommandOf(cmd: string, words: unknown[]): string | undefined {
   const wanted = (SUBCOMMAND_WORDS as Record<string, number>)[cmd];
@@ -177,6 +174,8 @@ function countedWithPromisified(path: string, original: any) {
 
 /**
  * `original` wrapped so each call leaves one untimed line first. Untimed: the call returns before the child does.
+ * @param path the census file each call's line is appended to
+ * @param original the spawn function being wrapped
  */
 function countedBefore(path: string, original: Function) {
   return function (...args: any[]) {
@@ -193,6 +192,7 @@ function countedBefore(path: string, original: Function) {
  *
  * The command name is field 2 and may hold spaces and brackets, so the fields are counted from the LAST `)`. `NaN` (`null` in the line) when the
  * file is unreadable: an unknown CPU is not zero CPU.
+ * @param readStat reads the text of `/proc/self/stat`
  */
 export function childrenCpuMs(readStat: () => string = () => readFileSync("/proc/self/stat", "utf8")): number {
   try {
@@ -202,14 +202,19 @@ export function childrenCpuMs(readStat: () => string = () => readFileSync("/proc
   }
 }
 
+/**
+ * `cutime` and `cstime` are fields 16 and 17 of proc(5), and `afterName` starts at field 3, so they sit at 13 and 14.
+ * @param stat the text of `/proc/self/stat`
+ */
 function reapedCpuMs(stat: string): number {
   const afterName = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
-  const [cutimeAt, cstimeAt] = [13, 14]; // fields 16 and 17 of proc(5); `afterName` starts at field 3
+  const [cutimeAt, cstimeAt] = [13, 14];
   return (Number(afterName[cutimeAt]) + Number(afterName[cstimeAt])) * (MS_PER_SECOND / CLOCK_TICKS_PER_SECOND);
 }
 
 /**
  * The lines of a census file. A line that does not parse is skipped and counted, never fatal: a census must not stop the tick that wrote it.
+ * @param path the census file to read
  */
 export function readCensus(path: string): { cmd: string; line: string; ms: number | null; }[] {
   return censusText(path).split("\n").filter(Boolean).flatMap((line) => {
@@ -231,10 +236,20 @@ function censusText(path: string): string {
   }
 }
 
-/** `<program> <subcommand>`; a record with no `sub` (a `node`, or a record from before the field) is left out. */
+/**
+ * `<program> <subcommand>`; a record with no `sub` (a `node`, or a record from before the field) is left out.
+ * @param record the spawn record to name
+ * @param record.cmd the program
+ * @param record.sub its subcommand, when it has one
+ */
 const bySubcommand = ({ cmd, sub }: { cmd: string; sub?: string; }) => (sub === undefined ? undefined : `${cmd} ${sub}`);
 
-/** `<program> <subcommand>`, or the program alone when it has none (`systemctl`, `ps`): inside one phase every call is wanted. */
+/**
+ * `<program> <subcommand>`, or the program alone when it has none (`systemctl`, `ps`): inside one phase every call is wanted.
+ * @param record the spawn record to name
+ * @param record.cmd the program
+ * @param record.sub its subcommand, when it has one
+ */
 const bySubcommandOrProgram = ({ cmd, sub }: { cmd: string; sub?: string; }) => (sub === undefined ? cmd : `${cmd} ${sub}`);
 
 /**
@@ -245,6 +260,7 @@ const bySubcommandOrProgram = ({ cmd, sub }: { cmd: string; sub?: string; }) => 
  * `phaseCalls` is that split per tick phase (`tearDownSpares`, ...), for the calls the tick's OWN process started inside one: a child's calls are in no phase.
  * `hottest` is the same cut by CPU, the other half of the row's question (wall far above CPU is waiting, CPU near wall is work): a timed spawn's
  * `cpuMs` is inclusive of its descendants, so a `node` that starts `gh` is listed with the `gh`'s CPU in it.
+ * @param records the census records of one reading, each with its command, wall and CPU
  */
 export function summariseCensus(records: { cmd: string; line: string; ms: number | null; cpuMs?: number | null; repo?: string; sub?: string; }[]): {
     commands: Record<string, { n: number; wallMs: number; }>; ghRepos: Record<string, { n: number; wallMs: number; }>;
@@ -296,17 +312,12 @@ function addSpawn(totals: Map<string, { n: number; wallMs: number }>, name: stri
 
 /**
  * The same split, per phase, for the calls this process started while a phase was running: which of a phase's calls its wall went to.
+ * @param records the census records, each with its phase when it had one
  */
 function summarisePhases(records: { cmd: string; sub?: string; ms: number | null; phase?: string; }[]): Record<string, Record<string, { n: number; wallMs: number; }>> {
   const phases = [...new Set(records.flatMap(({ phase }) => (phase === undefined ? [] : [phase])))];
   return Object.fromEntries(phases.map((phase) => [phase, summariseNamed(records.filter((record) => record.phase === phase), bySubcommandOrProgram)]));
 }
-
-// ---- THE GATE'S OWN SPANS (agent-org#1050)
-// The census above names every process the gate starts and cannot say which of the gate's reads started it: 534 `gh` calls and 181 s of a 300 s gate
-// were `other`, and the read it was killed in was a `node -e` with no name. The gate says where it is instead. `main` ends a span at each step with
-// `endGateSpan(name, value)`, so the spans PARTITION the gate's wall from process start to the last step and sum to the call, and nothing between two
-// steps is unattributed.
 
 /** Where the tick names the file the gate appends its spans to, in the gate's environment only. Unset (the gate run by hand), the gate writes nothing. */
 export const GATE_SPANS_ENV = "ATOMAUT_GATE_SPANS";
@@ -323,12 +334,19 @@ export type GateSpan = { name: string; wallMs: number; cpuMs: number | null; ghC
  */
 const spanEnd: { wallMs: number; cpuMs: number | null; ghCalls: number | null } = { wallMs: 0, cpuMs: 0, ghCalls: process.env[GATE_SPANS_ENV] ? ghCallsSeen() : null };
 
-/** `later - earlier`, or `null` when either was not read: an unknown is never a difference of zero. */
+/**
+ * `later - earlier`, or `null` when either was not read: an unknown is never a difference of zero.
+ * @param later the later reading, or `null` when it was not read
+ * @param earlier the earlier reading, or `null` when it was not read
+ */
 const between = (later: number | null, earlier: number | null): number | null => (later === null || earlier === null ? null : later - earlier);
 
 /**
  * Ends the span that began where the last one ended and RETURNS `value` untouched, so it wraps an expression in place (or stands alone as a statement, where a test pins the text of the one before it). It appends one line to the
  * file `GATE_SPANS_ENV` names and does nothing when none is named. It never throws and never writes to stdout, which is the gate's orders.
+ * Each span starts where the last one ended and `main` ends one at each step, so the spans PARTITION the gate's wall from process start to the last step and nothing between two steps is unattributed.
+ * @param name the step that has just ended
+ * @param value the expression the span wraps, returned untouched
  */
 export function endGateSpan<T = undefined>(name: string, value?: T): T {
   const path = process.env[GATE_SPANS_ENV];
@@ -369,13 +387,14 @@ function ghCallsIn(path: string): number | null {
   try {
     return (readFileSync(path, "utf8").match(/"cmd":"gh"/g) ?? []).length;
   } catch (error) {
-    return (error as any)?.code === "ENOENT" ? 0 : null; // no file yet is no call yet; any other failure is not a count
+    return (error as any)?.code === "ENOENT" ? 0 : null;
   }
 }
 
 /**
  * The spans a gate left, in the order it ended them. A line that is not a span (a name and a wall in ms) is skipped, never fatal. `null` when the
  * file is missing, unreadable or holds no span: a gate that did not report is not a gate that was free, and `[]` would say it was.
+ * @param path the file the gate appended its spans to
  */
 export function readGateSpans(path: string): GateSpan[] | null {
   const text = textOrNull(path);
@@ -406,7 +425,10 @@ function spanOf({ name, wallMs, cpuMs, ghCalls }: Record<string, unknown>): Gate
   return [{ name, wallMs, cpuMs: count(cpuMs), ghCalls: count(ghCalls) }];
 }
 
-/** The `GATE_SPANS_KEPT` largest by wall (CPU breaks a tie, then the order the gate ended them in), which are what the cost line carries. */
+/**
+ * The `GATE_SPANS_KEPT` largest by wall (CPU breaks a tie, then the order the gate ended them in), which are what the cost line carries.
+ * @param spans every span the gate ended
+ */
 export function largestSpans(spans: GateSpan[]): GateSpan[] {
   return spans.map((span, at) => ({ span, at }))
     .sort((a, b) => b.span.wallMs - a.span.wallMs || (b.span.cpuMs ?? 0) - (a.span.cpuMs ?? 0) || a.at - b.at)

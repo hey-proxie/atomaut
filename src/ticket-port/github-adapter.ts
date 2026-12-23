@@ -1,5 +1,3 @@
-// THE GITHUB ADAPTER OF THE TICKET PORT (ADR 0046; agent-org#484). It lives in the GitHub plugin (`plugins/github/rows/adapter.ts`, A11-160) behind the code host's `rows`; this file is core's delegate, so a
-// caller's import does not change (`src/plugins/rows.ts`). `run` is still the caller's: the gate's `defaultRun`, with its timeout, its identity and its call census.
 import type { GithubAdapterOptions, GithubTicketAdapter } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/row-mode.ts";
 
@@ -11,7 +9,10 @@ export const TRACKER = "github";
 /** The query the adapter's open-items read sends, for a test that holds it to GitHub's GraphQL pool. */
 export const openItemsQuery = (): string => rows().openItemsQuery;
 
-/** The adapter. `TicketPort` is the four operations ADR 0046 rules; `OpenItemsReader` is the bulk read `port.ts` explains and keeps apart. */
+/**
+ * The adapter. `TicketPort` is the four operations ADR 0046 rules; `OpenItemsReader` is the bulk read `port.ts` explains and keeps apart. The GitHub plugin does the work behind the code host's rows, and this file is core's delegate, so a caller's import does not change. The caller's `run` is still used, with its timeout, identity and call census.
+ * @param options the adapter's options
+ */
 export function githubTicketAdapter(options: GithubAdapterOptions): GithubTicketAdapter {
   return rows().ticketAdapter(options);
 }

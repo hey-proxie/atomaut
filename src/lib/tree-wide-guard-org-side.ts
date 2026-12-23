@@ -1,11 +1,6 @@
-// agent-org#1503 (ADR 0045 cut c, receiving side of a11ign#5460): THE ORG SIDE OF a11ign's `guardSweep`, in a file of its own because `work-gate/tick.ts`
-// must load in a tree with NO node_modules (`work-gate.test.ts` #2174) and `./tree-wide-guard.ts` re-exports the toolchain's marker, a bare specifier.
-// The sweep ran every tracked `*.test.ts` that
-// IMPORTS the marker (`./tree-wide-guard.ts`) and CALLS it, on every pull request, whether or not `ts` ran. What is left marked in a project after its guards are sorted
-// (product invariants become plain tests or lint, dead ones go) is the population the org runs for an agent pull request; a guard "declares its own
-// membership" exactly as it did, so the tool names no project file. The discovery is the product's own `treeWideGuardFiles` read over a checkout that is
-// NOT the process's cwd, which the toolchain's `walkTree` cannot do (it walks cwd). Comments are blanked by `./blank-comments.ts`, which reads strings and regex
-// literals, so a `/*` inside one does not hide the marker's call from this discovery.
+/**
+ * This file is kept apart because `work-gate/tick.ts` must load in a tree with NO node_modules, and `./tree-wide-guard.ts` re-exports the toolchain's marker, a bare specifier.
+ */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,13 +15,25 @@ const MARKER_SPECIFIER = /\b(?:from|import)\s*\(?\s*['"](?:@hey-proxie\/toolchai
 /** Imported is not used: the call is what declares (the product's own distinction, for a canonical helper pulled in and never called). */
 const MARKER_CALL = /\bdeclareTreeWideGuard\(/;
 
-/** Every tracked `*.test.ts` of the checkout at `cwd` that declares itself a tree-wide guard, sorted. `lsFiles` and `readFile` are the seams. */
+/**
+ * Every tracked `*.test.ts` of the checkout at `cwd` that declares itself a tree-wide guard, sorted. What stays marked after a project sorts its guards is the population the org runs,
+ * and a guard declares its own membership, so the tool names no project file. Discovery reads a checkout that is not the process's cwd, because the toolchain's `walkTree` can only walk cwd.
+ * It runs on every pull request, whether or not `ts` ran.
+ * @param cwd the checkout to read
+ * @param given the git listing and the file read, both defaulted
+ * @param given.lsFiles the tracked `*.test.ts` paths, one per line, from `git ls-files` by default
+ * @param given.readFile how a path's text is read from the checkout by default
+ */
 export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync("git", ["ls-files", "*.test.ts"], { cwd, encoding: "utf8", env: sandboxGitEnv() }),
   readFile = (path: string) => readFileSync(join(cwd, path), "utf8") }: { lsFiles?: () => string; readFile?: (path: string) => string; } = {}): string[] {
   return lsFiles().split("\n").filter(Boolean).filter((path) => declaresTreeWideGuard(readFile(path))).sort();
 }
 
-/** Does this source import the marker AND call it. Pure, so the positive and the negative control are both a string. */
+/**
+ * Does this source import the marker AND call it. Pure, so the positive and the negative control are both a string.
+ * Comments are blanked by `./blank-comments.ts`, which reads strings and regex literals, so a `/*` inside one does not hide the marker's call.
+ * @param source the test file's text
+ */
 export function declaresTreeWideGuard(source: string): boolean {
   const code = blankComments(source);
   return MARKER_SPECIFIER.test(code) && MARKER_CALL.test(code);
@@ -54,6 +61,13 @@ type Spawn = (command: string, args: string[], options: object) => { status: num
  *   ran, so each file's own line is what is read.
  *
  * `spawn` and `exists` are the seams.
+ * @param files the guard files to run, relative to `cwd`
+ * @param cwd the checkout the guards run in
+ * @param given the environment, the timeout and the seams the run uses, all defaulted
+ * @param given.env the environment the run is given, filtered of the host's tokens
+ * @param given.timeoutMs how long the run may take before it is `not-run`
+ * @param given.spawn runs the command and answers its status and output
+ * @param given.exists whether a path exists, to choose the runner
  */
 export function runTreeWideGuards(files: string[], cwd: string, { env = process.env, timeoutMs = GUARD_RUN_TIMEOUT_MS, spawn = spawnSync as unknown as Spawn,
   exists = existsSync }: { env?: Record<string, string | undefined>; timeoutMs?: number; spawn?: Spawn; exists?: (path: string) => boolean; } = {}): GuardRun {
@@ -126,15 +140,21 @@ function nodeTestReading({ text, all, settled, files }: RunnerOutput): Reading {
 export const OUTSIDE_GUARDS_FLAG = "outside.guards";
 export const outsideGuardsOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_GUARDS_FLAG] === true;
 
-/** The a11ign `guardSweep` job's verdict on a head (see `namedJobOf`). */
+/**
+ * The a11ign `guardSweep` job's verdict on a head (see `namedJobOf`).
+ * @param rollup the head's check rollup, narrowed to the newest run per name
+ */
 export const guardSweepJobOf = (rollup: { name?: string; conclusion?: string | null; }[] | null | undefined): "pass" | "fail" | null => namedJobOf(rollup, "guardSweep");
 
 /** A named a11ign job's verdict on a head, read off the pull request's check rollup already narrowed to the newest run per name: `pass` on SUCCESS, `fail` when `isBrokenRed` says the check is red,
- *  and `null` for everything else (absent, still running, skipped, cancelled), which the comparison reads as not-compared, never as agreement. agent-org#1579: the one reader of a job's verdict, shared by the shadows. */
+ *  and `null` for everything else (absent, still running, skipped, cancelled), which the comparison reads as not-compared, never as agreement. agent-org#1579: the one reader of a job's verdict, shared by the shadows.
+ * Red is `isBrokenRed`'s to say, asked of this one check alone so another check's failure is not the job's.
+ * @param rollup the head's check rollup, narrowed to the newest run per name
+ * @param job the name of the job to read, matched as the last part of a check's name
+ */
 export function namedJobOf(rollup: { name?: string; conclusion?: string | null; }[] | null | undefined, job: string): "pass" | "fail" | null {
   const run = (rollup ?? []).find((check) => new RegExp(`(^|[\\s/])${job}$`).test(String(check?.name ?? "")));
   if (run === undefined) return null;
-  // red is `isBrokenRed`'s to say (#2956 ONE DECIDER), asked of this one check alone so another check's failure is not the job's
   if (isBrokenRed({ statusCheckRollup: [run] })) return "fail";
   return String(run.conclusion ?? "").toUpperCase() === "SUCCESS" ? "pass" : null;
 }

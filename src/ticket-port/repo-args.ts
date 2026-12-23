@@ -1,7 +1,17 @@
-// A11-145: the argument lists onboard and the conventions plugin's install give the GitHub CLI for one repository.
-// They are the code host's own (`repoViewArgs`, `repoCloneArgs`, contract 1.7), and not row mode's: a code host with no `rows` has them, and these two install paths run on a host that needs none. This file is core's delegate, so a
-// caller's import does not change; it asks for the code host without asking for `rows`, and so loads nothing of row mode.
+/**
+ * Imports only the code host slot, on purpose: importing the rows plugin would load row mode on a host that has none.
+ */
 import { loadedCodeHost } from "../plugins/code-host-slot.ts";
 
+/**
+ * The code host's arguments that view a repository, not row mode's: onboard runs on a host with no `rows`.
+ * @param repo the repository to view
+ */
 export const repoViewArgs = (repo: string): string[] => loadedCodeHost().repoViewArgs(repo);
+
+/**
+ * The code host's arguments that clone a repository, not row mode's: the conventions install runs on a host with no `rows`.
+ * @param remote the repository's remote address to clone from
+ * @param path the directory the clone is written to
+ */
 export const repoCloneArgs = (remote: string, path: string): string[] => loadedCodeHost().repoCloneArgs(remote, path);

@@ -1,12 +1,7 @@
 // @ts-check
-// module: the Linear plugin -- the tracker, behind the tracker contract (A11-159)
-//
-// A BUNDLED AGENT-ORG PLUGIN (`plugins/README.md`). `package.json`'s `agentOrg` field is the manifest's data half, which the registry reads without importing this file: the settings
-// the Settings page draws, the connector patterns, and what a new-ticket run files with. This is the code half, imported only when a host enables the plugin: `create` builds the
-// Linear source from the block's `key` setting and the deps core gives it, `doctorChecks` are the rows doctor shows, and `onboardSteps` are what onboard runs for it.
-//
-// IT IMPORTS CORE'S TYPES ONLY (ADR 0001). The key is read, and Linear is asked, through `deps` (`exec`, `readFile`, `fetch`), so core's tests and the contract suite run it
-// without the Keychain or the network.
+/**
+ * The registry reads `package.json` and never imports this file. IT IMPORTS CORE'S TYPES ONLY (ADR 0001): the key is read, and Linear asked, through `deps`, so core's tests and the contract suite run it without the Keychain or the network.
+ */
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import { callsCheck, keyCheck, keyOf, mcpCheck, ticketLabelOf, trackerRows } from "./checks.ts";
@@ -16,14 +11,20 @@ import { ONBOARD_STEPS } from "./onboard.ts";
 
 export { ticketLabelOf };
 
-/** The Linear source for a tracker block: the key is read once, from where `key` says, and sent only to Linear. REFUSES a `key` of the wrong shape, and a key that cannot be read, by name. */
+/**
+ * The Linear source for a tracker block: the key is read once, from where `key` says, and sent only to Linear. REFUSES a `key` of the wrong shape, and a key that cannot be read, by name.
+ * @param settings the plugin's block from the project's settings, with its `key`
+ * @param deps what core gives the plugin: fetch, log, pick, outside and the state dir, among others
+ */
 export const create = (settings: PluginSettings, deps: PluginDeps): TicketSource =>
   linearSource({ key: keyOf(keySource(settings.key), deps), fetch: deps.freshFetch ?? deps.fetch, ...(deps.outside === undefined ? {} : { outside: deps.outside }), pick: deps.pick, stateDir: deps.recordCalls === true ? deps.stateDir : "", log: deps.log,
     ticketLabel: ticketLabelOf(settings) });
 
 /**
  * The rows doctor shows for the plugin: the key is readable, Linear's MCP is connected, the board's calls to Linear mostly succeed, and the team a ticket is filed in has the states the settings name, the label
- * `file_ticket` files with (A11-500: on 2026-12-05 it was unset, `file_ticket` refused every call, and no row said so) and the epic of the board's own tickets (HEY-8).
+ * `file_ticket` files with and the epic of the board's own tickets. Without the label row, an unset label would make `file_ticket` refuse every call and nothing would say so.
+ * @param settings the plugin's block from the project's settings
+ * @param deps what core gives the plugin
  */
 export const doctorChecks = async (settings: PluginSettings, deps: PluginDeps): Promise<readonly PluginCheck[]> =>
   [keyCheck(settings, deps), mcpCheck(deps), callsCheck(deps), ...(await trackerRows(settings, deps))];

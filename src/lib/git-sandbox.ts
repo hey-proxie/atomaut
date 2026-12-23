@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a test helper over `@hey-proxie/toolchain/lib/git-sandbox`; it spawns `git` only through the sandbox that helper makes
 /**
  * (A11-301) `withGitSandbox` THAT WAITS OUT A LATE WRITER AND NEVER STARTS THE USUAL ONE.
@@ -52,6 +53,9 @@ const removeTree = (dir: string): void => rmSync(dir, { recursive: true, force: 
 /**
  * `withGitSandbox` from the toolchain, over a repository that never maintains itself and whose removal waits for a late writer.
  * `root` is the toolchain helper's own, and is left at its default unless a test points it at a decoy.
+ * @param fn the test's body, given the sandbox repository
+ * @param root the folder the sandbox is made in; the toolchain helper's own unless a test points it at a decoy
+ * @param plan how the removal runs, a seam for a test
  */
 export function withGitSandbox<T>(fn: (sandbox: GitSandbox) => T, root?: string, plan: RemovalPlan = {}): T {
   return toolchainWithGitSandbox(
@@ -68,6 +72,13 @@ export function withGitSandbox<T>(fn: (sandbox: GitSandbox) => T, root?: string,
 /**
  * Removes `dir`, running the whole removal again while it is not gone, and returns when it has been gone for `settleMs`. Throws the removal's own error when
  * that error is not transient; when the directory outlives every attempt it returns, so that the caller's own existence check is the one that refuses.
+ * @param dir the sandbox directory to remove
+ * @param plan the removal's seams: how it is removed, how often, how long a removal must hold, and where a survivor is reported
+ * @param plan.remove the removal of one attempt
+ * @param plan.attempts how many times the whole removal is run
+ * @param plan.pauseMs the pause between two runs
+ * @param plan.settleMs how long the directory must stay gone
+ * @param plan.report where the account of a survivor goes
  */
 export function removeUntilSettled(dir: string, {
   remove = removeTree,
@@ -106,7 +117,10 @@ function staysGone(dir: string, settleMs: number): boolean {
   return !existsSync(dir);
 }
 
-/** What is in a directory that would not go, so the red names its writer's work and not only the directory. */
+/**
+ * What is in a directory that would not go, so the red names its writer's work and not only the directory.
+ * @param dir the directory that survived its removal
+ */
 export function describeSurvivor(dir: string): string {
   try {
     const names = readdirSync(dir, { recursive: true }).map(String).toSorted();

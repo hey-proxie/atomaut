@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -130,7 +131,6 @@ test("A11-156: a re-review without a ticket says so, and a long reply is cut wit
   assert.ok(!words.includes("x".repeat(4001)), "no more than the limit is quoted");
 });
 
-// A11-175: the checks left red because they are not required are named, and a pull request that finishes one step of a plan is reviewed against that step.
 const SECTION = "### Step 3 of 9: Reviews, checks and the verdict door\n\nMove the reviewer's GitHub calls into `plugins/github`.\n\n- `atomaut:plugins/github/reviews.ts`";
 
 test("A11-175: the prompt names the unrequired red checks and says they did not hold the review, in a first review, a reprompt and a re-review", () => {
@@ -175,7 +175,6 @@ test("A11-175: with no step in the brief the prompt is the one it was: the whole
   assert.equal(words, `${GATE}\n\nThe ticket's Done-when, as the ticket states it:\n\n${DONE_WHEN}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${POST_MERGE_RULE}`);
 });
 
-// A11-213: an explicit decision in the ticket overrides a general direction the reviewer holds, and the reviewer is told so wherever it reads the ticket.
 const DECISION = "This step widens the policy's permissions by the chairman's decision on 2026-10-24.";
 const STEP = { step: 4, of: 8, section: SECTION };
 const REPLY = [{ author: "worker-bot", url: "https://github.com/o/r/pull/7#c1", text: "The ticket settles this." }];
@@ -246,8 +245,6 @@ test("A11-250: each unsupported claim is quoted with the sentence that it is uns
   assert.doesNotMatch(rereviewWords({ ...REREVIEW, replies: [reply] }), /Treat it as unsupported/);
 });
 
-// ---- A11-257: the plan's decisions bind the reviewer
-
 const PLAN_DECISIONS = "## Decisions made without a person\n\n- Product: the pill says Held. Reason: the board's word for it.";
 const ESCALATION = "Only these reach a person (the escalation list). Each has an id:\n\n- `outward`: anything outward-facing";
 
@@ -260,7 +257,11 @@ test("A11-257: a reviewer does not re-raise a planned decision: the first review
   assert.match(PLAN_DECISION_RULE, /in a first review, a reprompt and a re-review/);
 });
 
-/** Asserts that the prompt `words` of `which` quotes the plan's decisions and the rule, carries the escalation list, and puts them in the order of authority. */
+/**
+ * Asserts that the prompt quotes the plan's decisions and the rule, carries the escalation list, and puts them in the order of authority.
+ * @param which the name of the prompt in the failure messages, such as a first review
+ * @param words the prompt text under test
+ */
 function assertCarriesPlanDecisions(which: string, words: string): void {
   assert.ok(words.includes(`The plan's decisions, as the board read them:\n\n${PLAN_DECISIONS}`), `${which} quotes the plan's decisions`);
   assert.ok(words.includes(PLAN_DECISION_RULE), `${which} carries the rule`);
@@ -314,7 +315,6 @@ test("A11-290: a planner's amendment of a decision is an answer: the re-review i
   assert.ok(words.indexOf("by the planner's amendment") < words.indexOf("The plan's decisions, as the board read them"), "the change is told before the decisions themselves");
 });
 
-// A11-274: the word that names the ticket, as the board worked it out from the run's other pull requests, so eight siblings approved with `Refs` and the ninth blocked for it cannot happen again.
 const OPEN_SIBLING = "https://github.com/a11ign/one/pull/4";
 const MERGED_SIBLING = "https://github.com/a11ign/two/pull/5";
 const REFS = { key: "A11-253", word: "refs", open: [OPEN_SIBLING], merged: [MERGED_SIBLING] } as const;
@@ -326,7 +326,11 @@ test("A11-274: each word's sentence is in the first review's prompt and in the r
   for (const [closing, sentence] of [[REFS, REFS_SENTENCE], [CLOSES, CLOSES_SENTENCE]] as const) assertSentenceInBothPrompts(closing, sentence);
 });
 
-/** Asserts that `sentence`, the one for the closing word of `closing`, is in the first review's prompt and the re-review's, after the Done-when and before the CI cost rule. */
+/**
+ * Asserts that `sentence`, the one for the closing word of `closing`, is in the first review's prompt and the re-review's, after the Done-when and before the CI cost rule.
+ * @param closing the closing word being checked, with its ticket key and its open and merged sibling pull requests
+ * @param sentence the sentence the prompts must carry for that word
+ */
 function assertSentenceInBothPrompts(closing: typeof REFS | typeof CLOSES, sentence: string): void {
   const first = reviewWords(GATE, { doneWhen: DONE_WHEN, closing });
   const again = rereviewWords({ number: 7, head: "a1b2c3d4e5f6", pr: "u", roleFile: "r.md", replies: [], body: [{ kind: "added", text: "Closes A11-253" }], doneWhen: DONE_WHEN, closing });

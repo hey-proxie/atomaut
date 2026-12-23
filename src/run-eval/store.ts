@@ -1,12 +1,4 @@
 // @ts-check
-// module: the worker eval's stored runs (A11-431, step 2 of 2) -- one JSON file per set, sha and config-key setting, so two runs can be compared after both finish
-//
-// A RUN IS STORED BY ITS SET, ITS SHA AND ITS KEY: `<resultsDir>/<set>/<sha>.json`, or `<sha>@<key>=<on|off>.json` for a run with a config key set (`key.ts`). The sha is the
-// commit of the checkout the eval ran from, which holds the brief it measured. A run from a checkout with uncommitted changes is `<sha>-dirty`: the sha alone does not name its
-// code, so it is never stored in place of the clean run at that sha, nor read as it.
-//
-// A REF NAMES A STORED RUN as a person types it: a sha or its start, then `-dirty` for a run with uncommitted changes, then `@<key>=<on|off>` when the run set a key. A ref
-// that matches no run, or more than one, is refused naming what it found, so a compare never reads the wrong run.
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type KeySetting } from "./key.ts";
@@ -30,19 +22,42 @@ export type StoredRun = Readonly<{
   results: readonly TicketResult[];
 }>;
 
-/** A set's name as its results folder is named: a set given by path is named by its file, without `.json`. PURE. */
+/**
+ * A set's name as its results folder is named: a set given by path is named by its file, without `.json`. PURE.
+ *
+ * @param set the set, by name or by path
+ */
 export const setNameOf = (set: string): string => basename(set).replace(/\.json$/, "");
 
 /** The commit an eval runs from, which names its stored results, and whether its checkout had uncommitted changes, tracked or not. */
 export type Revision = Readonly<{ sha: string; dirty: boolean }>;
 
-/** The file name a run is stored under. PURE. */
+/**
+ * The file name a run is stored under. PURE. A dirty run keeps its own name, because the sha alone does not name the code it measured, so it is never stored over the clean run at that sha.
+ *
+ * @param revision the commit the eval ran from, and whether its checkout had uncommitted changes
+ * @param revision.sha the commit the eval ran from
+ * @param revision.dirty whether its checkout had uncommitted changes
+ * @param key the config key setting the run set, or null when none was set
+ */
 export const runFileName = ({ sha, dirty }: Revision, key: KeySetting | null): string => `${sha}${dirty ? "-dirty" : ""}${key === null ? "" : `@${key.name}=${key.on ? "on" : "off"}`}.json`;
 
-/** Where a run of `set` from `revision` with `key` is stored. PURE. */
+/**
+ * Where a run of `set` from `revision` with `key` is stored. PURE.
+ *
+ * @param resultsDir the folder that holds every stored run
+ * @param set the set the run was of, by name or by path
+ * @param revision the commit the run came from, and whether its checkout was dirty
+ * @param key the config key setting the run set, or null
+ */
 export const runPath = (resultsDir: string, set: string, revision: Revision, key: KeySetting | null): string => join(resultsDir, setNameOf(set), runFileName(revision, key));
 
-/** Store `run`, replacing a run stored under the same name. Returns the path written. The file is written whole, then moved into place, so a reader never sees half of it. */
+/**
+ * Store `run`, replacing a run stored under the same name. Returns the path written. The file is written whole, then moved into place, so a reader never sees half of it.
+ *
+ * @param resultsDir the folder that holds every stored run
+ * @param run the run to store, with its set, revision and key
+ */
 export function storeRun(resultsDir: string, run: StoredRun): string {
   const path = runPath(resultsDir, run.set, run, run.key);
   mkdirSync(join(resultsDir, setNameOf(run.set)), { recursive: true });
@@ -51,7 +66,13 @@ export function storeRun(resultsDir: string, run: StoredRun): string {
   return path;
 }
 
-/** The stored run `ref` names in `set`'s results. THROWS naming the ref when it is malformed, or matches no stored run or more than one. */
+/**
+ * The stored run `ref` names in `set`'s results. THROWS naming the ref when it is malformed, or matches no stored run or more than one. It refuses an ambiguous ref rather than guess, so a compare never reads the wrong run.
+ *
+ * @param resultsDir the folder that holds every stored run
+ * @param set the set the run was of, by name or by path
+ * @param ref the run as a person typed it: a sha or its start, then the dirty and key suffixes
+ */
 export function loadRun(resultsDir: string, set: string, ref: string): StoredRun {
   const parsed = parseRef(ref);
   if (parsed === null) throw new Error(`${ref} is not a run: give a sha or its start, then -dirty for a run with uncommitted changes, then @<key>=on or @<key>=off for a run that set a key`);
@@ -66,7 +87,10 @@ export function loadRun(resultsDir: string, set: string, ref: string): StoredRun
   return JSON.parse(readFileSync(join(folder, matches[0]), "utf8")) as StoredRun;
 }
 
-/** A ref or a stored file's name, read: a sha or its start, whether it is a dirty run, and the key setting after `@`, or null. Null when it is not that shape. PURE. */
+/** A ref or a stored file's name, read: a sha or its start, whether it is a dirty run, and the key setting after `@`, or null. Null when it is not that shape. PURE.
+ *
+ * @param ref the run as a person typed it, or a stored file's name without `.json`
+ */
 export function parseRef(ref: string): { sha: string; dirty: boolean; key: string | null } | null {
   const found = /^([0-9a-f]{4,40})(-dirty)?(?:@([A-Za-z0-9_.]+=(?:on|off)))?$/.exec(ref.replace(/^[0-9A-F]+/i, (sha) => sha.toLowerCase()));
   return found === null ? null : { sha: found[1], dirty: found[2] !== undefined, key: found[3] ?? null };

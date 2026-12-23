@@ -1,6 +1,6 @@
-// agent-org#1501: `mergeSafetyVerdict`, and the tests-first reads it composes, moved out of `merge-guard.ts` unchanged. `arm-pr` and `auto-arm-sweep` ask this
-// verdict now (a11ign's `deliberateRefusals` job asked it through `--ci-gate`), and `merge-guard.ts` reaches `claim-stall.ts`, which reaches `arm-pr.ts`: importing the
-// whole entry point from the arming door made a cycle that failed at load. This file imports only the rule leaves; `merge-guard.ts` re-exports every name below.
+/**
+ * Imports only the rule leaves, never the whole entry point: importing `merge-guard.ts` from the arming door made a cycle that failed at load.
+ */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO } from "../project-identity.ts";
@@ -15,17 +15,6 @@ import { holdersOf, HOLD_PREFIX } from "../pr-hold-state.ts";
 
 export const EXIT = { READY: 0, REFUSED: 1, CANNOT_ASK: 2 };
 
-// --- ROWS ARE HAIKU-READY (a11ign#5109): THE TESTS A ROW NAMES ARE THE ROW'S, NOT THE WORKER'S
-//
-// A row that says `Tests-first: <test file>` has its acceptance tests written BEFORE the worker starts. The claim checks the line
-// names a test file (`row-claim.ts`'s `testsFirstClaimReason`); THIS is the other half: the worker's first commit lands those tests
-// unchanged, and a PR that moves them afterwards is refused unless a reviewer who is not its author approves the change in so many
-// words. A worker that may edit its own oracle has no oracle (Haiku 3/12 one-shot, 11/12 with a suite it could not move).
-//
-// BEHIND `rows.testsFirst` in `.agent-org/project.json`, ABSENT MEANING OFF, so a project that never declared it makes exactly the
-// calls it always made. The facts come from REST only -- the required gate answers through a GraphQL outage (see `ciGateFacts`) -- so
-// the rows a PR closes are read from its own `Closes` line, which `pr:open` and CI already refuse a PR for omitting.
-
 /** The review-body line that lets a PR move its named tests. Explicit on purpose: an ordinary approval says nothing about the tests. */
 const TESTS_FIRST_APPROVAL = /^\s*Tests-first:\s*changes?\s+approved\b/im;
 const TESTS_FIRST_INLINE = /^\s*(?:\*\*|__)?Tests-first:(?:\*\*|__)?\s*(.*)$/i;
@@ -39,9 +28,17 @@ const CLOSING_LIST = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+((?:[\w.
 export type { TestsFirstFacts };
 
 /**
- * The facts for PR `number`, or `undefined` when there is nothing to ask (flag off, no closed row names a test) -- never `[]` for
- * that -- or `null` when a read failed, which is INCONCLUSIVE and never "the tests are where they were".
- * `repo` is the PR's own repository; each closed row is read in the repository it is in.
+ * The facts come from REST only, because the required gate answers through a GraphQL outage. The rows a PR closes are read from its own `Closes` line, which `pr:open` and CI already refuse a PR for omitting.
+ * @param pr the pull request: its number, head, author and body
+ * @param pr.number the pull request's number
+ * @param pr.head the head commit
+ * @param pr.author the author's login, or `null`
+ * @param pr.body the pull request's body, or `null`
+ * @param given the reader, the flag and the repository
+ * @param given.run reads the API's output, for tests
+ * @param given.enabled whether the tests-first flag is on; off by default is read from the project declaration
+ * @param given.repo the PR's own repository; each closed row is read in the repository it is in
+ * @returns the facts for PR `number`, or `undefined` when there is nothing to ask (flag off, no closed row names a test), never `[]` for that, or `null` when a read failed, which is inconclusive and never "the tests are where they were"
  */
 export function lookupTestsFirstFacts(
   pr: { number: number; head: string; author: string | null; body: string | null; },
@@ -56,7 +53,11 @@ export function lookupTestsFirstFacts(
   }, run));
 }
 
-/** The rows a PR body closes by its `Closes` line, each with the repository it is in (a bare `#n` is `repo`'s own). */
+/**
+ * The rows a PR body closes by its `Closes` line, each with the repository it is in.
+ * @param prBody the pull request's body
+ * @param repo the repository a bare `#n` is in
+ */
 export function closedRowsOf(prBody: string, repo: string = REPO): { number: number; repo: string; }[] {
   const seen = new Map<string, { number: number; repo: string; }>();
   for (const [, list] of prBody.matchAll(CLOSING_LIST)) {
@@ -67,7 +68,10 @@ export function closedRowsOf(prBody: string, repo: string = REPO): { number: num
   return [...seen.values()];
 }
 
-/** The flag as the declaration under `settings` (the project's settings root) says it. A root with no declaration is a project that never declared it: OFF. */
+/**
+ * The flag as the declaration under `settings` says it. A root with no declaration is a project that never declared it: OFF.
+ * @param settings the project's settings root
+ */
 export function readTestsFirstFlag(settings: string = HOME_SETTINGS): boolean {
   const declarationPath = join(projectRootOrRefuse(settings, "the tests-first flag (rows.testsFirst in .agent-org/project.json)"), PROJECT_DECLARATION_PATH);
   try {
@@ -78,19 +82,22 @@ export function readTestsFirstFlag(settings: string = HOME_SETTINGS): boolean {
   }
 }
 
-/** `rows.testsFirst` of a project declaration's TEXT: on only when exactly `true`, so absent, unreadable and mistyped are all OFF. */
+/**
+ * `rows.testsFirst` of a project declaration's TEXT: on only when exactly `true`, so absent, unreadable and mistyped are all OFF. Text that is not JSON is OFF here, and the declaration reader refuses it where it matters.
+ * @param declarationText the project declaration's text
+ */
 export function testsFirstFlagOf(declarationText: string): boolean {
   try {
     return JSON.parse(declarationText)?.rows?.testsFirst === true;
   } catch (cause) {
-    void cause; // not JSON is not a declaration that turned the flag on; the declaration reader refuses it where it matters
+    void cause;
     return false;
   }
 }
 
 /**
- * What a row's body says about `Tests-first:`. `marked` is whether it says it at all -- an UNMARKED row (decomposition,
- * investigation, fleet) is exempt by saying nothing -- and `paths` the test files it names, `[]` for a mark that names none.
+ * What a row's body says about `Tests-first:`. `marked` is whether it says it at all, and `paths` the test files it names, `[]` for a mark that names none. An unmarked row is exempt by saying nothing, as decomposition, investigation and fleet rows are.
+ * @param body the row's body
  */
 export function testsFirstOf(body: string): { marked: boolean; paths: string[]; } {
   const value = testsFirstValue(body);
@@ -122,41 +129,13 @@ function textBeforeNextHeading(lines: readonly string[]): string {
 }
 
 /**
- * THE SUBSET OF `mergeReadiness` THAT NEVER ASKS ABOUT THIS RUN'S OWN SIBLING CHECKS — #298 (unit 1).
- *
- * `mergeReadiness`'s `checkReasons`/`stalenessReason` inspect check-run CONCLUSIONS, which is exactly
- * what makes it unsafe to run as a REQUIRED job inside the very workflow run whose own sibling jobs are
- * still in flight: a job asking "did every required context conclude" about a commit it is itself
- * currently testing reads STILL_RUNNING on every ordinary push, forever, and would block every merge
- * permanently rather than only the unsafe ones. `gate` already answers "did CI pass" by construction
- * (branch protection requires it, and it is `if: always()` over every sibling's `result`) — this answers
- * the one question `strict=false` (#277) left nobody answering that does not depend on whether CI has
- * finished: does this head match what the platform thinks it is (`head-tip-rule.ts`, #294).
- *
- * TWO RULES ARE DELIBERATELY NOT COMPOSED HERE, and both cost a live near-miss to find before they
- * shipped — `dispatcher` drove this function against the real, moving queue and measured both refusing
- * the NORMAL case. See `ancestry-rule.ts` and `claimed-row-rule.ts` for the full account of each; in
- * short, ancestry refuses almost every open PR under `strict=false`'s normal throughput, and the claimed-
- * row rule needs a `session` identity a CI job does not have and would otherwise refuse its own PR's
- * merge as "closing a stranger's row".
- *
- * **What must NOT happen is a required job refusing the normal case** — `dispatcher`'s own words — because
- * the response to an unmergeable-by-default queue is to bypass the gate, and this repository's record on
- * that is `A11Y_SKIP_VERIFY` used six times in one evening.
- *
- * A HOLD IS NOW ENFORCED HERE, AND UNTIL 2026-09-09 IT WAS ENFORCED NOWHERE THAT COULD STOP A MERGE.
- *
- * `pr-hold` disarms auto-merge when it takes a hold, and `armabilityOf` stops anything re-arming — so the
- * hold worked, at ARM time. A hold placed on a PR that was ALREADY ARMED stopped nothing: GitHub's
- * auto-merge consults no label, and `gate` — the only required context — read head-vs-tip and nothing
- * else. Measured: eleven of the twelve PRs one session labelled on 2026-09-09 merged, labelled, armed.
- * #645 called that "a label that stops nothing"; it was the observed behaviour rather than a hypothesis.
- *
- * This is deliberately NOT the two rules below it. Ancestry and the claimed-row rule were both measured
- * refusing the NORMAL case from CI. A hold cannot: the normal case is a PR with no `hold:` label, and the
- * refusal is only ever the state somebody asked for by hand.
- *
- * @returns
+ * It never asks about this run's own sibling checks, which would read STILL_RUNNING on every push and block every merge. A hold is enforced here because auto-merge consults no label, so a hold placed on an armed PR used to stop nothing.
+ * @param given the pull request and the facts read for the verdict
+ * @param given.pr the pull request
+ * @param given.branchTip the branch's real tip, or `null` when it could not be read
+ * @param given.prLabels the PR's labels, or `null` when they could not be read
+ * @param given.approvals the approval facts, `undefined` when the caller did not ask, or `null` when they could not be read
+ * @param given.testsFirst the tests-first facts, `undefined` when there is nothing to ask, or `null` when they could not be read
  */
 export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, testsFirst }: {
         pr: VerdictPr; branchTip: string | null;
@@ -178,8 +157,7 @@ export function mergeSafetyVerdict({ pr, branchTip, prLabels = [], approvals, te
 type VerdictPr = { headRefOid: string; number?: number; state?: string; };
 
 /**
- * The verdict for a branch whose real tip could not be read. UNREADABLE REFUSES, AND SAYS SO IN ITS OWN WORDS: "could not read the branch's tip" and every fact below
- * are different facts needing different actions, and printing the same sentence for them is how a reader learns to ignore it.
+ * Unreadable refuses and says so in its own words, because different facts need different actions, and one shared sentence teaches a reader to ignore it.
  * @param pr the pull request the verdict is about
  */
 function unreadTipVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
@@ -202,13 +180,7 @@ function unreadLabelsVerdict(pr: VerdictPr): { code: number; reasons: string[]; 
 }
 
 /**
- * The sessions holding the PR, ONLY WHILE THE PR IS OPEN, and this is #690's rule reaching one field further. `labeled`/`unlabeled`
- * fire on a CLOSED PR too -- anything that strips a label after a merge re-triggers this workflow --
- * and `gate` is deliberately ungated (`if: always()`), so without this a merged PR that still carries
- * its `hold:` label would go permanently red on its own head. That red blocks nothing, lands in the
- * report of non-success checks on merged heads, and trains people to skip the section: exactly the
- * failure #690 was written to stop, and exactly how one real red sat on seven merged PRs for ninety
- * minutes. A closed PR cannot merge, so refusing it protects nothing.
+ * Only while the PR is open, because `labeled` and `unlabeled` also fire after a merge, and a merged PR still carrying its hold would go permanently red on its own head. A closed PR cannot merge, so refusing it protects nothing.
  * @param pr the pull request the verdict is about
  * @param prLabels the PR's labels, already known to have been read
  */
@@ -233,8 +205,7 @@ function heldVerdict(pr: VerdictPr, holders: string[]): { code: number; reasons:
 }
 
 /**
- * The verdict for approvals that were asked for and could not be read (`null` is "asked and could not read", never "covered";
- * `undefined` is "the caller did not ask", the pre-#5038 callers).
+ * The verdict for approvals that were asked for and could not be read: `null` is "asked and could not read", never "covered", and `undefined` is "the caller did not ask".
  * @param pr the pull request the verdict is about
  */
 function unreadApprovalsVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
@@ -245,8 +216,7 @@ function unreadApprovalsVerdict(pr: VerdictPr): { code: number; reasons: string[
 }
 
 /**
- * The verdict for tests-first facts that were asked for and could not be read (#5109: `undefined` is "nothing to ask" -- flag off, or no closed row names a test --
- * and `null` is "asked and could not read").
+ * The verdict for tests-first facts that were asked for and could not be read: `undefined` is nothing to ask, and `null` is asked and could not be read.
  * @param pr the pull request the verdict is about
  */
 function unreadTestsFirstVerdict(pr: VerdictPr): { code: number; reasons: string[]; } {
@@ -257,8 +227,10 @@ function unreadTestsFirstVerdict(pr: VerdictPr): { code: number; reasons: string
 }
 
 /**
- * THE VERDICT, PURE: reasons a PR moves the tests its rows name. An approval by a reviewer who read the head silences both, because
- * what a reviewer approves is the change; a first commit that lacks the tests is the other fault and is named first.
+ * An approval by a reviewer who read the head silences both, since a reviewer approves the change itself. The tests are the row's acceptance, and a worker that may edit its own oracle has none.
+ * @param number the pull request's number, for the message
+ * @param facts the tests-first facts: the rows' named tests, the first commit's files, the files changed since, and the approvals
+ * @returns the reasons a PR moves the tests its rows name, or none
  */
 export function testsFirstEditReasons(number: number | string, facts: TestsFirstFacts): string[] {
   if (facts.approvedBy.length > 0) return [];
