@@ -12,6 +12,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { createBoard } from "./server.ts";
 import { emptyQueue, saveQueue } from "./queue.ts";
 import { enqueue, type Queue, type WorkingNote } from "./queue/queue-entries-and-outcomes.ts";
+import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 import { MAX_RESULT_CHARS, loadAnswers, resultOf, sessionAnswersPath } from "./session-answers.ts";
 import { parseTicketSettings } from "./settings.ts";
 import type { Ticket } from "./source.ts";
@@ -83,7 +84,7 @@ test("A11-275: an empty, missing or too long result, and a missing ask, are refu
   await assert.rejects(async () => answer("A11-1", { ask: ASK, result: "  " }), /^Error: result must be one line or more saying what the session saw$/);
   await assert.rejects(async () => answer("A11-1", { ask: ASK }), /result must be/);
   await assert.rejects(async () => answer("A11-1", { ask: ASK, result: "x".repeat(MAX_RESULT_CHARS + 1) }), /^Error: result takes up to 4000 characters, you wrote 4001$/);
-  await assert.rejects(async () => answer("A11-1", { result: "ok" }), /^Error: ask must be the ask, exactly as GET \/api\/session-asks listed it$/);
+  await assert.rejects(async () => answer("A11-1", { result: "ok" }), /^Error: ask must be the ask: the ask field of the item in needs_attention \(detail: true\), as GET \/api\/session-asks lists it$/);
   assert.deepEqual(answers().answers, []);
   assert.equal((await answer("A11-1", { ask: ASK, result: "x".repeat(MAX_RESULT_CHARS) }))[0], 200, "4,000 characters is the longest");
 });
@@ -98,6 +99,27 @@ test("A11-275: the same answer again is accepted and changes nothing; a differen
   assert.equal(status, 409);
   assert.equal((body as { error: string }).error, "A11-1 was already answered for that ask");
   assert.equal(answers().answers[0].result, "installed 0.312.0");
+});
+
+test("HEY-282: an ask sent with needs_attention's words in front is recorded as declared, and the same answer again changes nothing", async () => {
+  const { answer, answers } = board(queueWith(["A11-1"], waiting()));
+  const sent = { ask: `${SESSION_ASK_PREFIX}${ASK}`, result: "ok" };
+  assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok" }]);
+  assert.deepEqual(await answer("A11-1", sent), [200, { key: "A11-1", ask: ASK, result: "ok" }]);
+  assert.deepEqual(answers().answers, [{ key: "A11-1", ask: ASK, at: AT, result: "ok", answeredAt: 9_000 }]);
+});
+
+test("HEY-282: an ask declared with those words is matched as it is", async () => {
+  const own = `${SESSION_ASK_PREFIX}${ASK}`;
+  const declared = board(queueWith(["A11-1"], waiting({ waits: [{ kind: "session", ask: own }] })));
+  assert.deepEqual(await declared.answer("A11-1", { ask: own, result: "ok" }), [200, { key: "A11-1", ask: own, result: "ok" }]);
+});
+
+test("HEY-282: the words in front of an unknown ask are still refused, naming the item's ask field", async () => {
+  const { answer, answers } = board(queueWith(["A11-1"], waiting()));
+  assert.deepEqual(await answer("A11-1", { ask: `${SESSION_ASK_PREFIX}another`, result: "ok" }),
+    [409, { error: "A11-1 is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it" }]);
+  assert.deepEqual(answers().answers, []);
 });
 
 test("A11-275: an answer given by any ticket of a batch finishes the batch's wait", async () => {

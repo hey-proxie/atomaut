@@ -58,7 +58,7 @@ const RUN_ACTIONS = [
 export function actionTools(deps: ActionDeps): Tool[] {
   return [
     actionTool({ name: "answer_session_ask", title: "Answer a session ask", annotations: CHANGES,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, result: { type: "string", description: "what the session saw when it ran the ask" }, ask: { type: "string", description: "the ask, exactly as needs_attention listed it; needed only when the run has more than one" } }, ["key", "result"]),
+      inputSchema: objectSchema({ key: KEY_SCHEMA, result: { type: "string", description: "what the session saw when it ran the ask" }, ask: { type: "string", description: "the ask field of the item in needs_attention with detail: true; needed only when the run has more than one" } }, ["key", "result"]),
       description: "Post the result of something only the person's session can do (a session ask needs_attention lists) back to the run waiting on it. The board refuses an ask the run is not waiting on." }, (args) => answerSessionAsk(deps, args)),
     actionTool({ name: "queue", title: "Queue tickets", annotations: CHANGES,
       inputSchema: objectSchema({ keys: { type: "array", items: KEY_SCHEMA, minItems: 1 }, model: { type: "string", description: "the model; the person's saved choice when left out" },
@@ -308,8 +308,8 @@ async function answerSessionAsk(deps: ActionDeps, args: Args): Promise<ToolAnswe
   const named = optionalText(args, "ask");
   const chosen = named === undefined ? await onlyListedAsk(deps.board, key) : { ask: named };
   if ("text" in chosen) return chosen;
-  await deps.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result });
-  return { text: `answered ${key}'s session ask "${oneLine(chosen.ask, 120)}": the board wakes the run with the result` };
+  const { ask } = (await deps.board.send(`/api/session-asks/${encodeURIComponent(key)}/answer`, { ask: chosen.ask, result })) as Readonly<{ ask: string }>;
+  return { text: `answered ${key}'s session ask "${oneLine(ask, 120)}": the board wakes the run with the result` };
 }
 
 /** The one session ask the board lists for `key`, or the refusal when `board` lists none or several. */

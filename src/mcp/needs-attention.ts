@@ -18,6 +18,7 @@ import { remainingStepOf, stalledAfterMerge, type PlanStep } from "../ticket-mod
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { HealthRead, QueueRead } from "./board-reads.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks.ts";
+import { SESSION_ASK_PREFIX } from "../ticket-mode/session-ask-words.ts";
 import { NO_START_MS, noStartForMs } from "../ticket-mode/no-start.ts";
 import { isDefectSentence } from "../ticket-mode/trust-defect.ts";
 import { queueHeldItems } from "./attention/queue-held.ts";
@@ -49,9 +50,9 @@ export type AttentionKind = (typeof ATTENTION_KINDS)[number];
 /**
  * One thing to act on: what kind, which ticket (null for the board itself), why in the board's words, since when (ms, or null when the board does not say), and the tool that acts on it or who does. `target` (A11-552) is what a board signal says
  * it is about, a pull request's address or a run's ticket key, which a stall is deduped against and which A11-554 files on. `lane` (HEY-160) is where it is listed: set when a source places an item itself (a group of held filings),
- * and by {@link attentionItems} for every item it answers.
+ * and by {@link attentionItems} for every item it answers. `ask` (HEY-282), on a `session-ask` item alone, is the ask as the run declared it: what `answer_session_ask` takes.
  */
-export type AttentionItem = Readonly<{ kind: AttentionKind; key: string | null; reason: string; since: number | null; act: string; target?: string; lane?: AttentionLane }>;
+export type AttentionItem = Readonly<{ kind: AttentionKind; key: string | null; reason: string; since: number | null; act: string; ask?: string; target?: string; lane?: AttentionLane }>;
 
 /** An item as {@link attentionItems} answers it: in a lane. */
 export type LanedItem = AttentionItem & Readonly<{ lane: AttentionLane }>;
@@ -67,7 +68,13 @@ const ENDED_TICKET: ReadonlySet<string> = new Set(["completed", "canceled", "dup
 
 /** Each session ask the board lists: a run waits on something only the person's session can do. PURE. */
 const askItems = (asks: readonly SessionAsk[]): AttentionItem[] =>
-  asks.map((ask) => ({ kind: "session-ask", key: ask.key, reason: `waits on your session: ${ask.ask}`, since: ask.sentAt, act: `answer_session_ask(key: "${ask.key}", result: "<what you saw>") once you have run it` }));
+  asks.map(({ key, ask, sentAt }) => ({ kind: "session-ask", key, ask, reason: `${SESSION_ASK_PREFIX}${ask}`, since: sentAt, act: answerAct(key, asks.filter((other) => other.key === key).length) }));
+
+/** The call that answers an ask of the run `key`, which has `open` asks listed: with more than one, the tool needs to be told which. PURE. */
+const answerAct = (key: string, open: number): string => {
+  const which = open > 1 ? `ask: "<this item's ask field, from detail: true>", ` : "";
+  return `answer_session_ask(key: "${key}", ${which}result: "<what you saw>") once you have run it`;
+};
 
 /** Where a run that is not finished shows its dialog: `; pane <pane> in workspace <workspace>` when the board names both (A11-479), else nothing. PURE. */
 const paneWords = (entry: ViewEntry): string =>

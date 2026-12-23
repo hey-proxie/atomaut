@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import type { Json } from "./local-http.ts";
 import type { Entry, Queue, WorkingNote } from "./queue/queue-entries-and-outcomes.ts";
+import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 
 /** The file the answers are kept in: beside the queue, in the board's tickets directory. */
 export const SESSION_ANSWERS_FILE = "session-answers.json";
@@ -99,22 +100,27 @@ const ROUTE = /^\/api\/session-asks\/([A-Za-z0-9_-]+)\/answer$/;
 export type SessionAnswersBoard = Readonly<{ stateDir: string; now: () => number; queue: () => Queue }>;
 
 /** Whether a note declares a wait on exactly this ask. */
-const declaresAsk = (note: WorkingNote | undefined, ask: string): note is WorkingNote => note?.waits?.some((wait) => wait.kind === "session" && wait.ask === ask) === true;
+const declaresAsk = (note: WorkingNote | undefined, ask: string): boolean => note?.waits?.some((wait) => wait.kind === "session" && wait.ask === ask) === true;
+
+/** The ask `note` declares that `sent` names: `sent` itself, else `sent` without the words `needs_attention` puts in front of it; undefined for neither. PURE. */
+const declaredAskOf = (note: WorkingNote | undefined, sent: string): string | undefined =>
+  [sent, sent.startsWith(SESSION_ASK_PREFIX) ? sent.slice(SESSION_ASK_PREFIX.length) : sent].find((ask) => declaresAsk(note, ask));
 
 /**
- * `POST /api/session-asks/<KEY>/answer` with `{ ask, result }`: records what the session saw for the run `<KEY>` that waits on that ask. 404 when the board has no run `<KEY>`; 409 when the run is not waiting on exactly that ask
- * (it was never declared, or its wait has ended). The same answer again is accepted and changes nothing; a different result for an ask already answered is a 409. The key the request carries is checked before this is reached,
+ * `POST /api/session-asks/<KEY>/answer` with `{ ask, result }`: records what the session saw for the run `<KEY>` that waits on that ask. 404 when the board has no run `<KEY>`; 409 when the run is not waiting on exactly that ask, with or without
+ * `needs_attention`'s words in front of it (it was never declared, or its wait has ended). The record and the reply carry the ask as declared. The same answer again is accepted and changes nothing; a different result for an ask already answered is a 409. The key the request carries is checked before this is reached,
  * as for every route. Undefined when the request names another route. A file that cannot be read THROWS.
  */
 export function sessionAnswerRoute(board: SessionAnswersBoard, method: string, path: string, body: Json): [number, unknown] | undefined {
   const named = ROUTE.exec(path);
   if (method !== "POST" || named === null) return undefined;
   const key = named[1];
-  const { ask, result } = answerOf(body);
+  const { ask: sent, result } = answerOf(body);
   const run = board.queue().entries.find((entry) => entry.ticket.key === key);
   if (run === undefined) return [404, { error: `the board has no run ${key}` }];
   const note = run.working;
-  if (!declaresAsk(note, ask)) return [409, { error: `${key} is not waiting on that ask: send it exactly as GET /api/session-asks listed it` }];
+  const ask = declaredAskOf(note, sent);
+  if (note === undefined || ask === undefined) return [409, { error: `${key} is not waiting on that ask: send the ask field of its item in needs_attention (detail: true), as GET /api/session-asks lists it` }];
   const file = sessionAnswersPath(board.stateDir);
   const held = loadAnswers(file);
   const earlier = resultOf(held, [key], ask, note.at);
@@ -126,7 +132,7 @@ export function sessionAnswerRoute(board: SessionAnswersBoard, method: string, p
 
 /** The answer a request names. A malformed one THROWS, which the board answers with 400 and the sentence. */
 function answerOf(body: Json): { ask: string; result: string } {
-  if (typeof body.ask !== "string" || body.ask.trim() === "") throw new Error("ask must be the ask, exactly as GET /api/session-asks listed it");
+  if (typeof body.ask !== "string" || body.ask.trim() === "") throw new Error("ask must be the ask: the ask field of the item in needs_attention (detail: true), as GET /api/session-asks lists it");
   if (typeof body.result !== "string" || body.result.trim() === "") throw new Error("result must be one line or more saying what the session saw");
   if (body.result.length > MAX_RESULT_CHARS) throw new Error(`result takes up to ${MAX_RESULT_CHARS} characters, you wrote ${body.result.length}`);
   return { ask: body.ask, result: body.result.trim() };
