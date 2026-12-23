@@ -1,8 +1,8 @@
-The board reads a person's hold on a pull request (a draft or a manual dequeue), says so on the run's card, keeps `hold:board` on it and asks the arm bot for nothing until it lifts, and `auto-arm.yml`'s `arm-approved` job skips it (HEY-305, step 2 of 3).
+A round that is queued or running holds its pull requests out of the merge queue (`hold:board`, auto-merge off, dequeued), and the work gate and `arm-pr` leave a pull request a person drafted or took out of the queue (HEY-305, step 1 of 3).
 
-`merge-holds/person.test.ts` replays #2603 as it stood at 23:28 on 2026-12-22. `auto-arm-person-hold.test.ts` runs the workflow's own step against the same table of cases as `person-hold.ts`.
+`outside-arm-person-hold.test.ts` and `merge-holds/sweep.test.ts` replay #2603's timeline of 2026-12-22 on the fake code host. `merge-queue.test.ts` pins the order of label, auto-merge and dequeue.
 
 Acceptance:
 ```bash
-npx rstest run --config scripts/rstest/rstest.config.ts src/person-hold.test.ts src/ticket-mode/merge-holds/person.test.ts src/ticket-mode/merge-holds/sweep.test.ts src/packaging/auto-arm-person-hold.test.ts plugins/github/pull-record.test.ts
+npx rstest run --config scripts/rstest/rstest.config.ts src/person-hold.test.ts src/pr-armed-state.test.ts src/packaging/outside-arm-person-hold.test.ts src/ticket-mode/merge-holds/sweep.test.ts plugins/github/merge-queue.test.ts plugins/github/rows/armed-state.test.ts
 ```
