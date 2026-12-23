@@ -30,6 +30,89 @@ const agents = [{ label: "reviewer-2376", status: "idle" }, { label: "reviewer-2
 
 const ORDER = "PR #2376 head is now b7fd42fe (was 4bacba26). Please re-review.";
 
+/**
+ * Asserts that the wrapper does not read the host's transcript under HOME, and that the default root would.
+ * @param home the directory standing in for HOME, holding an over-threshold transcript
+ */
+function assertWrapperIgnoresHostTranscript(home: string): void {
+  withHomeAt(home, () => {
+    assert.equal(wasCompacted(promptOrQueue, {}), false, "the wrapper's empty root: nothing to compact");
+    assert.equal(wasCompacted(settlingPromptOrQueue, {}), true,
+      "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
+  });
+}
+
+/**
+ * Whether a send with `extra` options runs `/compact` in the agent session.
+ * @param send the entry point under test
+ * @param extra the options merged into the send
+ */
+function wasCompacted(send: typeof settlingPromptOrQueue, extra: object): boolean {
+  const calls: string[][] = [];
+  inLedgerDir((queue) => {
+    quietly(() => send({ run: (args) => { calls.push(args); return ""; }, label: "reviewer-2376", text: ORDER, agents, path: queue,
+      stance: STANCE.UNDECLARED, sender: "worker-tooling", checkout: FAKE_CHECKOUT, sleep: noSettle, ...extra }));
+  });
+  return calls.some((call) => call.includes("/compact"));
+}
+
+/**
+ * Runs `body` with HOME set to `home`, and puts the real HOME back afterwards.
+ * @param home the directory to use as HOME
+ * @param body what to run while HOME is `home`
+ */
+function withHomeAt<T>(home: string, body: () => T): T {
+  const realHome = process.env.HOME;
+  try {
+    process.env.HOME = home;
+    return body();
+  } finally {
+    process.env.HOME = realHome;
+  }
+}
+
+/**
+ * Writes an over-threshold transcript for a `reviewer-2376` session under `home/.claude/projects`.
+ * @param home the directory standing in for HOME
+ */
+function writeHostTranscript(home: string): void {
+  mkdirSync(join(home, ".claude", "projects", "p"), { recursive: true });
+  writeFileSync(join(home, ".claude", "projects", "p", "t.jsonl"), `${[
+    JSON.stringify({ type: "user", message: { role: "user", content: "You are `reviewer-2376`, an org session in this repository." } }),
+    JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
+      usage: { input_tokens: 5, cache_read_input_tokens: COMPACT_THRESHOLD_TOKENS + 1, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
+  ].join("\n")}\n`);
+}
+
+/** Run `body` with stdout and stderr captured, so a CLI-shaped function does not bury the suite's output. */
+function quietly<T>(body: () => T): { value: T; err: string } {
+  const streams = muteStreams();
+  try {
+    return { value: body(), err: streams.captured() };
+  } finally {
+    streams.restore();
+  }
+}
+
+/**
+ * Silences stdout, and collects what is written to stderr; `restore` puts both streams back.
+ */
+function muteStreams(): { captured: () => string; restore: () => void } {
+  const out = process.stdout.write.bind(process.stdout);
+  const err = process.stderr.write.bind(process.stderr);
+  let captured = "";
+  const writableProcess = process as unknown as { stdout: { write: unknown }; stderr: { write: unknown } };
+  writableProcess.stdout.write = () => true;
+  writableProcess.stderr.write = (s: string) => { captured += s; return true; };
+  return {
+    captured: () => captured,
+    restore: () => {
+      writableProcess.stdout.write = out;
+      writableProcess.stderr.write = err;
+    },
+  };
+}
+
 /** A real directory holding the queue's parent, removed afterwards whatever `body` does. */
 function inLedgerDir(body: (queue: string, direct: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "prompt-session-direct-"));
@@ -38,22 +121,6 @@ function inLedgerDir(body: (queue: string, direct: string) => void): void {
     body(queue, directRecordPath(queue));
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-/** Run `body` with stdout and stderr captured, so a CLI-shaped function does not bury the suite's output. */
-function quietly<T>(body: () => T): { value: T; err: string } {
-  const out = process.stdout.write.bind(process.stdout);
-  const err = process.stderr.write.bind(process.stderr);
-  let captured = "";
-  const writableProcess = process as unknown as { stdout: { write: unknown }; stderr: { write: unknown } };
-  writableProcess.stdout.write = () => true;
-  writableProcess.stderr.write = (s: string) => { captured += s; return true; };
-  try {
-    return { value: body(), err: captured };
-  } finally {
-    writableProcess.stdout.write = out;
-    writableProcess.stderr.write = err;
   }
 }
 
@@ -107,28 +174,10 @@ test("the prompt is cut at 300 characters", () => {
 
 test("#3549 THE WRAPPER DOES NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS when the root is the default", () => {
   const home = mkdtempSync(join(tmpdir(), "prompt-session-home-"));
-  const realHome = process.env.HOME;
   try {
-    mkdirSync(join(home, ".claude", "projects", "p"), { recursive: true });
-    writeFileSync(join(home, ".claude", "projects", "p", "t.jsonl"), `${[
-      JSON.stringify({ type: "user", message: { role: "user", content: "You are `reviewer-2376`, an org session in this repository." } }),
-      JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
-        usage: { input_tokens: 5, cache_read_input_tokens: COMPACT_THRESHOLD_TOKENS + 1, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
-    ].join("\n")}\n`);
-    process.env.HOME = home;
-    const compacted = (send: typeof settlingPromptOrQueue, extra: object) => {
-      const calls: string[][] = [];
-      inLedgerDir((queue) => {
-        quietly(() => send({ run: (args) => { calls.push(args); return ""; }, label: "reviewer-2376", text: ORDER, agents, path: queue,
-          stance: STANCE.UNDECLARED, sender: "worker-tooling", checkout: FAKE_CHECKOUT, sleep: noSettle, ...extra }));
-      });
-      return calls.some((call) => call.includes("/compact"));
-    };
-    assert.equal(compacted(promptOrQueue, {}), false, "the wrapper's empty root: nothing to compact");
-    assert.equal(compacted(settlingPromptOrQueue, {}), true,
-      "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
+    writeHostTranscript(home);
+    assertWrapperIgnoresHostTranscript(home);
   } finally {
-    process.env.HOME = realHome;
     rmSync(home, { recursive: true, force: true });
   }
 });

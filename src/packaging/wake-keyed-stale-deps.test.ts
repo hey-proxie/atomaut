@@ -60,11 +60,13 @@ function stale({ lockfile = false, cloneManifest = false } = {}) {
  */
 function installDeclared(cwd: string) {
   const manifest = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-  for (const name of Object.keys({ ...manifest.devDependencies, ...manifest.dependencies })) {
-    mkdirSync(join(cwd, "node_modules", ".pnpm", `${name}@1`, "node_modules", name), { recursive: true });
-    writeFileSync(join(cwd, "node_modules", ".pnpm", `${name}@1`, "node_modules", name, "index.js"), "");
-    execFileSync("ln", ["-s", `.pnpm/${name}@1/node_modules/${name}`, join(cwd, "node_modules", name)]);
-  }
+  for (const name of Object.keys({ ...manifest.devDependencies, ...manifest.dependencies })) installPackage(cwd, name);
+}
+
+function installPackage(cwd: string, name: string): void {
+  mkdirSync(join(cwd, "node_modules", ".pnpm", `${name}@1`, "node_modules", name), { recursive: true });
+  writeFileSync(join(cwd, "node_modules", ".pnpm", `${name}@1`, "node_modules", name, "index.js"), "");
+  execFileSync("ln", ["-s", `.pnpm/${name}@1/node_modules/${name}`, join(cwd, "node_modules", name)]);
 }
 
 /**
@@ -96,15 +98,20 @@ for (const name of Object.keys({ ...m.devDependencies, ...m.dependencies })) {
  * @param body the code to run while the shim is on PATH
  */
 function withPath<T>(dir: string, body: () => T): T {
-  const before = { PATH: process.env.PATH, npm_execpath: process.env.npm_execpath };
-  process.env.PATH = `${dir}${delimiter}${before.PATH}`;
-  delete process.env.npm_execpath;
+  const before = putShimFirst(dir);
   try {
     return body();
   } finally {
     process.env.PATH = before.PATH;
     if (before.npm_execpath !== undefined) process.env.npm_execpath = before.npm_execpath;
   }
+}
+
+function putShimFirst(dir: string): { PATH: string | undefined; npm_execpath: string | undefined } {
+  const before = { PATH: process.env.PATH, npm_execpath: process.env.npm_execpath };
+  process.env.PATH = `${dir}${delimiter}${before.PATH}`;
+  delete process.env.npm_execpath;
+  return before;
 }
 
 /**

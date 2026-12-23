@@ -90,16 +90,74 @@ function currentBranch(sandbox: GitSandbox): string {
 }
 
 /**
- * A linked worktree off `sandbox`, on its own branch — torn down by the caller. The directory is removed first, because `git worktree add` must create the directory itself.
+ * A marked primary with one commit, and a linked worktree off it on `branch`, torn down by the caller.
+ *
+ * @param sandbox the repository to arrange
+ * @param branch the new branch the worktree is on
+ */
+function markedPrimaryWithWorktree(sandbox: GitSandbox, branch: string): string {
+  sandbox.commit("init", ["--allow-empty"]);
+  markPrimary(sandbox);
+  return addWorktree(sandbox, branch);
+}
+
+/**
+ * A linked worktree off `sandbox`, on its own branch — torn down by the caller.
  *
  * @param sandbox the repository to branch from
  * @param branch the new branch the worktree is on
  */
 function addWorktree(sandbox: GitSandbox, branch: string): string {
-  const dir = realpathSync(tmpDir("a11y-git-sandbox-wt-"));
-  rmSync(dir, { recursive: true, force: true });
+  const dir = freshWorktreeDir();
   sandbox.run(["worktree", "add", "-b", branch, dir]);
   return dir;
+}
+
+/**
+ * A directory for a linked worktree that does not exist yet, because `git worktree add` must create the directory itself.
+ */
+function freshWorktreeDir(): string {
+  const dir = realpathSync(tmpDir("a11y-git-sandbox-wt-"));
+  rmSync(dir, { recursive: true, force: true });
+  return dir;
+}
+
+/**
+ * The branch a linked worktree has checked out, read the way the hook script reads it.
+ *
+ * @param wt the linked worktree to read
+ */
+function linkedWorktreeBranch(wt: string): string {
+  return execFileSync("git", ["symbolic-ref", "--short", "-q", "HEAD"],
+    { cwd: wt, encoding: "utf8", env: sandboxGitEnv() }).trim();
+}
+
+/**
+ * Asserts that the pre-commit hook exits 0 in a linked worktree, then removes the worktree.
+ *
+ * @param sandbox the primary the worktree belongs to
+ * @param wt the linked worktree to commit in
+ */
+function assertPreCommitIgnoresWorktree(sandbox: GitSandbox, wt: string): void {
+  try {
+    addFeatureWorktree(sandbox, wt);
+    assert.doesNotThrow(() => execFileSync("bash", [PRE_COMMIT], { cwd: wt, encoding: "utf8", env: sandboxGitEnv() }),
+      "the hook must exit 0 and never reach the primary-only refusal");
+  } finally {
+    sandbox.run(["worktree", "remove", "--force", wt]).toString();
+  }
+}
+
+/**
+ * Commits a file in a linked worktree on the `feature` branch, which `git worktree add` creates.
+ *
+ * @param sandbox the repository the worktree is branched from
+ * @param wt the linked worktree to add
+ */
+function addFeatureWorktree(sandbox: GitSandbox, wt: string): void {
+  sandbox.run(["worktree", "add", "-b", "feature", wt]);
+  writeFileSync(join(wt, "g.txt"), "content\n");
+  execFileSync("git", ["add", "g.txt"], { cwd: wt, env: sandboxGitEnv() });
 }
 
 test("pre-commit REFUSES a commit in the primary (marked, and .git is a directory)", () => {
@@ -124,17 +182,8 @@ test("pre-commit does NOT fire in a linked worktree (.git is a file there)", () 
   withGitSandbox((sandbox) => {
     sandbox.commit("init", ["--allow-empty"]);
     markPrimary(sandbox);
-    const wt = realpathSync(tmpDir("a11y-git-sandbox-wt-"));
-    rmSync(wt, { recursive: true, force: true });
-    try {
-      sandbox.run(["worktree", "add", "-b", "feature", wt]);
-      writeFileSync(join(wt, "g.txt"), "content\n");
-      execFileSync("git", ["add", "g.txt"], { cwd: wt, env: sandboxGitEnv() });
-      assert.doesNotThrow(() => execFileSync("bash", [PRE_COMMIT], { cwd: wt, encoding: "utf8", env: sandboxGitEnv() }),
-        "the hook must exit 0 and never reach the primary-only refusal");
-    } finally {
-      sandbox.run(["worktree", "remove", "--force", wt]).toString();
-    }
+    const wt = freshWorktreeDir();
+    assertPreCommitIgnoresWorktree(sandbox, wt);
   });
 });
 
@@ -213,9 +262,7 @@ test("post-checkout does NOT fire in a linked worktree (.git is a file there)", 
     try {
       execFileSync("bash", [POST_CHECKOUT, mainSha, mainSha, "1"],
         { cwd: wt, encoding: "utf8", env: sandboxGitEnv() });
-      const branch = execFileSync("git", ["symbolic-ref", "--short", "-q", "HEAD"],
-        { cwd: wt, encoding: "utf8", env: sandboxGitEnv() }).trim();
-      assert.equal(branch, "wt-branch");
+      assert.equal(linkedWorktreeBranch(wt), "wt-branch");
     } finally {
       sandbox.run(["worktree", "remove", "--force", wt]);
     }
@@ -235,9 +282,7 @@ test("post-checkout is silent before any fetch has ever populated origin/main", 
 
 test("updatePrimary refuses outside the primary (a linked worktree)", () => {
   withGitSandbox((sandbox) => {
-    sandbox.commit("init", ["--allow-empty"]);
-    markPrimary(sandbox);
-    const wt = addWorktree(sandbox, "feature");
+    const wt = markedPrimaryWithWorktree(sandbox, "feature");
     try {
       assert.throws(() => updatePrimary(wt), /not the primary checkout/);
     } finally {

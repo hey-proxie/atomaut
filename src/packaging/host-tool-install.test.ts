@@ -21,7 +21,7 @@ import { keptClaimsPath } from "../wake/ci-class-and-spares.ts";
 import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { updateTool } from "../update-tool.ts";
-import { sandboxGitEnv, withGitSandbox } from "../lib/git-sandbox.ts";
+import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -54,13 +54,19 @@ const parse = (host: Record<string, unknown>) => parseHostConfig(JSON.stringify(
 const ACME_UNITS = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [] as string[] };
 
 function refusal(fn: () => unknown): HostConfigRefusal {
+  const found = refusalOrNull(fn);
+  if (found === null) throw new assert.AssertionError({ message: "expected a refusal, and nothing was refused" });
+  return found;
+}
+
+function refusalOrNull(fn: () => unknown): HostConfigRefusal | null {
   try {
     fn();
+    return null;
   } catch (error) {
     assert.ok(error instanceof HostConfigRefusal, `expected a HostConfigRefusal, got ${String(error)}`);
     return error;
   }
-  throw new assert.AssertionError({ message: "expected a refusal, and nothing was refused" });
 }
 
 /** The fixture's `units.prefix` is `fixture-`, so no `a11ign-*` unit is shipped there and the rendered text is empty. */
@@ -125,15 +131,19 @@ test("#2793: a project's `beforeTick` is read, ABSENT is null, and a malformed o
 function withProjects<T>(fn: (dirs: { widgets: string; gadgets: string; tool: string }) => T): T {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "a11y-host-tool-")));
   try {
-    const dirs = { widgets: join(root, "repos/widgets"), gadgets: join(root, "repos/gadgets"), tool: join(root, "tools/agent-org") };
-    for (const [name, beforeTick] of [["widgets", 'npm run widgets:update'], ["gadgets", undefined]] as const) {
-      mkdirSync(join(dirs[name], ".agent-org"), { recursive: true });
-      writeFileSync(join(dirs[name], ".agent-org/project.json"), JSON.stringify({ schema: 1, ...(beforeTick ? { beforeTick } : {}) }));
-    }
-    return fn(dirs);
+    return fn(declareProjects(root));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+function declareProjects(root: string) {
+  const dirs = { widgets: join(root, "repos/widgets"), gadgets: join(root, "repos/gadgets"), tool: join(root, "tools/agent-org") };
+  for (const [name, beforeTick] of [["widgets", 'npm run widgets:update'], ["gadgets", undefined]] as const) {
+    mkdirSync(join(dirs[name], ".agent-org"), { recursive: true });
+    writeFileSync(join(dirs[name], ".agent-org/project.json"), JSON.stringify({ schema: 1, ...(beforeTick ? { beforeTick } : {}) }));
+  }
+  return dirs;
 }
 
 const hostAt = (dirs: { widgets: string; gadgets: string; tool: string }, extra: Record<string, unknown>) => parse(acmeHost({
@@ -250,20 +260,24 @@ const TOOL_SERVICES = ["work-tick", "worktree-prune", "board-report", "shadow-wi
 const serviceOf = (host: ReturnType<typeof parse>, name: string) => shippedUnitText(`acme-${name}.service`, { host, units: ACME_UNITS }) ?? "";
 const nonComment = (text: string) => text.split("\n").filter((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
 
+type ProjectDirs = Parameters<typeof hostAt>[0];
+
+function assertServiceRunsFromTool({ name, dirs, plainHost, toolHost }: { name: string; dirs: ProjectDirs; plainHost: ReturnType<typeof parse>; toolHost: ReturnType<typeof parse> }) {
+  const plain = nonComment(serviceOf(plainHost, name));
+  const installed = nonComment(serviceOf(toolHost, name));
+  assert.notDeepEqual(installed, plain, `POSITIVE CONTROL: ${name} renders differently under a tool, so the checks below are of the tool form`);
+  assert.ok(installed.includes(`WorkingDirectory=${dirs.tool}`), `${name} runs from the tool: ${installed.join(" | ")}`);
+  assert.deepEqual(installed.filter((line) => line.includes("packages/agent-org")), [], `${name} names a path inside the monorepo copy`);
+  assert.doesNotMatch(serviceOf(toolHost, name), /packages\/agent-org/, `${name}: not even in a comment, because \`systemctl cat\` shows comments and #2974's done-when 1 reads it`);
+  assert.ok(installed.includes(`Environment=ATOMAUT_HOST=${dirs.widgets}/.agent-org/host.json`),
+    `${name} must say where the host's declaration is: a tool run from its own checkout refuses without it`);
+}
+
 test("#2974: with `tool` set, every shipped service runs from the tool's checkout and names no `packages/agent-org` path", () => {
   withProjects((dirs) => {
     const plainHost = hostAt(dirs, {});
     const toolHost = hostAt(dirs, { tool: dirs.tool });
-    for (const name of TOOL_SERVICES) {
-      const plain = nonComment(serviceOf(plainHost, name));
-      const installed = nonComment(serviceOf(toolHost, name));
-      assert.notDeepEqual(installed, plain, `POSITIVE CONTROL: ${name} renders differently under a tool, so the checks below are of the tool form`);
-      assert.ok(installed.includes(`WorkingDirectory=${dirs.tool}`), `${name} runs from the tool: ${installed.join(" | ")}`);
-      assert.deepEqual(installed.filter((line) => line.includes("packages/agent-org")), [], `${name} names a path inside the monorepo copy`);
-      assert.doesNotMatch(serviceOf(toolHost, name), /packages\/agent-org/, `${name}: not even in a comment, because \`systemctl cat\` shows comments and #2974's done-when 1 reads it`);
-      assert.ok(installed.includes(`Environment=ATOMAUT_HOST=${dirs.widgets}/.agent-org/host.json`),
-        `${name} must say where the host's declaration is: a tool run from its own checkout refuses without it`);
-    }
+    for (const name of TOOL_SERVICES) assertServiceRunsFromTool({ name, dirs, plainHost, toolHost });
     assert.ok(nonComment(serviceOf(plainHost, "work-tick")).some((line) => line.includes("packages/agent-org")),
       "POSITIVE CONTROL: the plain work-tick DOES name the path, so an empty filter above means the tool form removed it");
   });
@@ -371,22 +385,28 @@ function withUpstreamAndClones<T>(fn: (ctx: { upstream: ReturnType<typeof gitAt>
   return withGitSandbox((sandbox) => {
     const scratch = realpathSync(mkdtempSync(join(tmpdir(), "a11y-update-tool-")));
     try {
-      sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-      const commit = (name: string) => {
-        writeFileSync(join(sandbox.dir, "file.txt"), `${name}\n`);
-        sandbox.run(["add", "file.txt"]);
-        sandbox.commit(name);
-        return sandbox.run(["rev-parse", "HEAD"]).trim();
-      };
-      commit("first");
-      const tool = join(scratch, "tool");
-      const project = join(scratch, "project");
-      for (const clone of [tool, project]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnv(), encoding: "utf8" });
-      return fn({ upstream: sandbox.run, commit, tool, project, at: gitAt });
+      return fn(cloneUpstreamInto(sandbox, scratch));
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
   });
+}
+
+function cloneUpstreamInto(sandbox: GitSandbox, scratch: string) {
+  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
+  const commit = (name: string) => commitFile(sandbox, name);
+  commit("first");
+  const tool = join(scratch, "tool");
+  const project = join(scratch, "project");
+  for (const clone of [tool, project]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnv(), encoding: "utf8" });
+  return { upstream: sandbox.run, commit, tool, project, at: gitAt };
+}
+
+function commitFile(sandbox: GitSandbox, name: string) {
+  writeFileSync(join(sandbox.dir, "file.txt"), `${name}\n`);
+  sandbox.run(["add", "file.txt"]);
+  sandbox.commit(name);
+  return sandbox.run(["rev-parse", "HEAD"]).trim();
 }
 
 test("#2793: `update-tool` REFUSES a tree with a modified tracked file, naming it, and moves nothing", () => {

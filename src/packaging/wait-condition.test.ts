@@ -63,12 +63,16 @@ const heldPr = (comments: unknown[], extra: Record<string, unknown> = {}) => ({
 });
 const ROWS = [{ number: 11, labels: [{ name: "in-progress" }, { name: "session:worker-11" }] }];
 
+function assertRoundTrips(text: string): void {
+  const [wait] = parseWaits(`Waiting-for: ${text}`);
+  assert.equal(wait.text, text);
+  assert.ok(WAIT_STATES.includes(wait.state), `${text} is read as ${wait.state}`);
+}
+
 test("the grammar's item states are the four #2996 names, and each round-trips through parseWaits (the release states are #4005's, in wait-release-states.test.ts)", () => {
   assert.deepEqual([...WAIT_STATES].slice(0, 4), ["closed", "merged", "labelled", "unlabelled"]);
   for (const text of ["closed #2867", "merged owner/repo#40", "labelled hold:ceo #12", "unlabelled needs:chairman a/b#7"]) {
-    const [wait] = parseWaits(`Waiting-for: ${text}`);
-    assert.equal(wait.text, text);
-    assert.ok(WAIT_STATES.includes(wait.state), `${text} is read as ${wait.state}`);
+    assertRoundTrips(text);
   }
   assert.deepEqual(parseWaits("## Waiting-for: merged a/b#5").map((w) => [w.state, (w as { repo: string }).repo, (w as { number: number }).number]), [["merged", "a/b", 5]]);
 });

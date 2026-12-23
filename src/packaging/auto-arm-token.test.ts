@@ -50,23 +50,27 @@ const MINTING_JOBS = ["arm", "sweep"] as const;
 const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
   : "the fixture's auto-arm.yml is a stub with no #4198 arm or sweep jobs: this asserts a11ign's own arming workflow, which only the a11ign checkout carries";
 
+function assertMintsAutoArmIdentity(jobName: string): void {
+  const mint = jobs()[jobName]?.steps.find((s) => s.uses?.startsWith("octo-sts/action@"));
+  assert.ok(mint, `${jobName} must mint with octo-sts/action`);
+  assert.equal(mint.with?.identity, "auto-arm", `${jobName} must ask for the auto-arm identity`);
+  assert.match(mint.uses ?? "", /^octo-sts\/action@[0-9a-f]{40}$/, `${jobName}: pin the commit, not the movable tag`);
+}
+
 test("#4198: arm and sweep mint the arming token with octo-sts/action, pinned to its commit, for the auto-arm identity", { skip: SKIP_FIXTURE }, () => {
-  for (const jobName of MINTING_JOBS) {
-    const mint = jobs()[jobName]?.steps.find((s) => s.uses?.startsWith("octo-sts/action@"));
-    assert.ok(mint, `${jobName} must mint with octo-sts/action`);
-    assert.equal(mint.with?.identity, "auto-arm", `${jobName} must ask for the auto-arm identity`);
-    assert.match(mint.uses ?? "", /^octo-sts\/action@[0-9a-f]{40}$/, `${jobName}: pin the commit, not the movable tag`);
-  }
+  for (const jobName of MINTING_JOBS) assertMintsAutoArmIdentity(jobName);
 });
 
+function assertTokenReaderAfterMint(jobName: string): void {
+  const steps = jobs()[jobName]?.steps ?? [];
+  const mint = steps.findIndex((s) => s.uses?.startsWith("octo-sts/action@"));
+  assert.ok(mint >= 0 && steps[mint]?.id, `${jobName}: the mint step needs an id for a later step to read its output`);
+  const user = steps.findIndex((s) => s.env?.GH_TOKEN === `\${{ steps.${steps[mint]?.id}.outputs.token }}`);
+  assert.ok(user > mint, `${jobName}: a step must read GH_TOKEN from steps.<mint>.outputs.token, after the mint (mint ${mint}, reader ${user})`);
+}
+
 test("MUTATION TARGET (#4198): the step that reads the minted token comes AFTER the step that mints it, in both jobs", { skip: SKIP_FIXTURE }, () => {
-  for (const jobName of MINTING_JOBS) {
-    const steps = jobs()[jobName]?.steps ?? [];
-    const mint = steps.findIndex((s) => s.uses?.startsWith("octo-sts/action@"));
-    assert.ok(mint >= 0 && steps[mint]?.id, `${jobName}: the mint step needs an id for a later step to read its output`);
-    const user = steps.findIndex((s) => s.env?.GH_TOKEN === `\${{ steps.${steps[mint]?.id}.outputs.token }}`);
-    assert.ok(user > mint, `${jobName}: a step must read GH_TOKEN from steps.<mint>.outputs.token, after the mint (mint ${mint}, reader ${user})`);
-  }
+  for (const jobName of MINTING_JOBS) assertTokenReaderAfterMint(jobName);
 });
 
 test("#4198: arm and sweep hold contents: read and id-token: write and nothing else -- the writes come from the minted token", { skip: SKIP_FIXTURE }, () => {
@@ -150,6 +154,12 @@ test("#2358: trunk.yml no longer reads the arming secret -- the auto-revert path
     "the reader must find a secret where one is named");
 });
 
+function assertNothingArmedOrLabelled({ calls, armed }: ReturnType<typeof driveRefusal>): void {
+  assert.equal(armed, false, "nothing was armed on either path: `Unreadable is not unheld` (#645) is untouched by this row");
+  assert.equal(calls.filter((c) => c.startsWith("armPullAuto ")).length, 0, "no arm was attempted");
+  assert.equal(calls.filter((c) => c.startsWith("addLabelsToPull ")).length, 0, "and nothing labelled");
+}
+
 /**
  * Drives runArmPr with the pull request's read refused with message, and captures what it said.
  * The pool a refused read names is the code host's (graphqlPoolOf).
@@ -211,11 +221,7 @@ test("#1969 MUTATION TARGET: the BEHAVIOUR is byte-identical across the two mess
   assert.equal(pool.code, EXIT.CANNOT_ASK);
   assert.equal(onePr.code, EXIT.CANNOT_ASK,
     "`labels === null` refuses and exits 2 EITHER WAY -- the match may only choose the sentence");
-  for (const { calls, armed } of [pool, onePr]) {
-    assert.equal(armed, false, "nothing was armed on either path: `Unreadable is not unheld` (#645) is untouched by this row");
-    assert.equal(calls.filter((c) => c.startsWith("armPullAuto ")).length, 0, "no arm was attempted");
-    assert.equal(calls.filter((c) => c.startsWith("addLabelsToPull ")).length, 0, "and nothing labelled");
-  }
+  for (const outcome of [pool, onePr]) assertNothingArmedOrLabelled(outcome);
 });
 
 test("#1969: the reset is UNREADABLE rather than guessed when the probe brings no headers back", () => {

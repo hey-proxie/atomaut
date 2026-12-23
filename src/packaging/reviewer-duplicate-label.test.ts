@@ -28,6 +28,19 @@ const listing = (...held: Workspace[]) => ({
   json: JSON.stringify({ result: { workspaces: held.map((w) => ({ label: w.label, agent_status: w.status, workspace_id: w.id })) } }),
 });
 
+function passKeepingOpenPullRequest(held: Workspace[], registry: Record<string, object>, seen: Line[]): Record<string, object> {
+  const got = pass(held, { prState: "open", registry });
+  seen.push(...got.absences);
+  assert.deepEqual(got.closed, [], "an OPEN pull request's workspaces are never closed");
+  return got.got.registry;
+}
+
+function passRecordingAbsences(held: Workspace[], registry: Record<string, object>, lines: Line[]): Record<string, object> {
+  const got = pass(held, { prState: "open", registry });
+  lines.push(...got.absences);
+  return got.got.registry;
+}
+
 /**
  * One teardown pass; `prState` says whether the pull request is open, `failing` names ids whose close throws.
  * @param held the workspaces the listing shows under the label
@@ -108,10 +121,7 @@ test("#3482 (2): an agentless duplicate beside an agent-holding workspace, PR op
   let registry: Record<string, object> = { [LABEL]: { spawnedAt: T0 } };
   const seen: Line[] = [];
   for (let tick = 0; tick < 5; tick++) {
-    const got = pass(held, { prState: "open", registry });
-    registry = got.got.registry;
-    seen.push(...got.absences);
-    assert.deepEqual(got.closed, [], "an OPEN pull request's workspaces are never closed");
+    registry = passKeepingOpenPullRequest(held, registry, seen);
   }
   assert.deepEqual(Object.keys(registry), [LABEL], "the instance is still registered after five ticks");
   assert.equal(seen.length, 1, "one line, not one per tick");
@@ -122,9 +132,7 @@ test("#3482 (2): the duplicate is reported again if it goes and comes back, and 
   let registry: Record<string, object> = { [LABEL]: { spawnedAt: T0 } };
   const lines: Line[] = [];
   for (const held of [[idle("w1")], [idle("w1"), bare("w2")], [idle("w1")], [idle("w1"), bare("w3")]]) {
-    const got = pass(held, { prState: "open", registry });
-    registry = got.got.registry;
-    lines.push(...got.absences);
+    registry = passRecordingAbsences(held, registry, lines);
   }
   assert.deepEqual(lines.map((entry) => entry.event), ["duplicate-agentless", "duplicate-agentless"]);
   assert.deepEqual(registry, { [LABEL]: { spawnedAt: T0, duplicateNoted: 1 } });

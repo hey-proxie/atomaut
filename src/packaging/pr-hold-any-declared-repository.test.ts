@@ -32,6 +32,14 @@ const heldPr = (): FakePr => ({ labels: ["hold:ceo", "rearm-on-release"], commen
 const BOTH_HELD = (): Repos => ({ [FIRST]: { prs: { [PR]: heldPr() } }, [KEYED]: { prs: { [PR]: heldPr() } } });
 const BOTH_FREE = (): Repos => ({ [FIRST]: { prs: { [PR]: { labels: [], comments: [], armed: true } } }, [KEYED]: { prs: { [PR]: { labels: [], comments: [], armed: true } } } });
 
+function assertRefusedWritesNothing(name: string, argv: string[]): void {
+  const refused = hold(BOTH_FREE(), ...argv);
+  assert.equal(refused.status, 2, `${name}: ${refused.stdout}${refused.stderr}`);
+  assert.match(refused.stderr, /REFUSING/, name);
+  assert.deepEqual(refused.asked, [], `${name}: nothing was asked of the code host`);
+  assert.deepEqual(refused.repos, BOTH_FREE(), `${name}: nothing was written`);
+}
+
 /**
  * Runs `pr-hold.ts` over the fake code host holding `repos` (a call that names no repository is aimed at the first), and returns what it said, the operations it asked and what the repositories hold afterwards.
  * @param repos the repositories, each with its pull requests, as the fake holds them before the run
@@ -106,13 +114,7 @@ test("(3) REFUSAL: a key or a repository the project does not declare is refused
   ];
   const control = hold(BOTH_FREE(), PR, "--repo-key=agent-org", "--session=ceo");
   assert.equal(control.status, 0, "the same line with a declared key writes, so the refusals below are not a command that cannot write");
-  for (const [name, argv] of refusals) {
-    const refused = hold(BOTH_FREE(), ...argv);
-    assert.equal(refused.status, 2, `${name}: ${refused.stdout}${refused.stderr}`);
-    assert.match(refused.stderr, /REFUSING/, name);
-    assert.deepEqual(refused.asked, [], `${name}: nothing was asked of the code host`);
-    assert.deepEqual(refused.repos, BOTH_FREE(), `${name}: nothing was written`);
-  }
+  for (const [name, argv] of refusals) assertRefusedWritesNothing(name, argv);
   const unknown = hold(BOTH_FREE(), PR, "--repo-key=nowhere", "--session=ceo");
   assert.match(unknown.stderr, /Declared: \(none: the first\) = a11ign\/a11ign, agent-org = a11ign\/agent-org\./, "it names the declared keys");
 });
@@ -263,21 +265,26 @@ save();
 
 type FakeState = { repos: Repos; calls: string[][] };
 
+function releaseThroughFakeGh(dir: string): FakeState {
+  const state = join(dir, "state.json");
+  writeFileSync(state, JSON.stringify({ repos: BOTH_HELD(), calls: [] }));
+  writeFileSync(join(dir, "gh"), FAKE_GH);
+  chmodSync(join(dir, "gh"), EXECUTABLE);
+  process.env.PATH = `${dir}:${process.env.PATH}`;
+  process.env.FAKE_GH_STATE = state;
+  assert.equal(releaseHoldViaModule(Number(PR), "ceo", "agent-org"), true);
+  const after = JSON.parse(readFileSync(state, "utf8")) as FakeState;
+  assert.deepEqual(after.repos[FIRST].prs[PR], heldPr(), "the first repository's pull request of the same number is untouched");
+  assert.ok(existsSync(state));
+  return after;
+}
+
 test("THROUGH THE REAL RELEASE: `releaseHoldViaModule` given the key releases and re-arms `a11ign/agent-org`'s pull request and not the first's", () => {
   const dir = mkdtempSync(join(tmpdir(), "pr-hold-3479-lift-"));
   const previous = { PATH: process.env.PATH, FAKE_GH_STATE: process.env.FAKE_GH_STATE };
   try {
-    const state = join(dir, "state.json");
-    writeFileSync(state, JSON.stringify({ repos: BOTH_HELD(), calls: [] }));
-    writeFileSync(join(dir, "gh"), FAKE_GH);
-    chmodSync(join(dir, "gh"), EXECUTABLE);
-    process.env.PATH = `${dir}:${process.env.PATH}`;
-    process.env.FAKE_GH_STATE = state;
-    assert.equal(releaseHoldViaModule(Number(PR), "ceo", "agent-org"), true);
-    const after = JSON.parse(readFileSync(state, "utf8")) as FakeState;
+    const after = releaseThroughFakeGh(dir);
     assert.deepEqual(after.repos[KEYED].prs[PR], { labels: [], comments: [], armed: true });
-    assert.deepEqual(after.repos[FIRST].prs[PR], heldPr(), "the first repository's pull request of the same number is untouched");
-    assert.ok(existsSync(state));
   } finally {
     Object.entries(previous).forEach(([key, value]) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; });
     rmSync(dir, { recursive: true, force: true });

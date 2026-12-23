@@ -105,6 +105,12 @@ test("#3254 (3), THE ABSENCE OF AN OVERRIDE IS ASSERTED: no spelling of one chan
 
 afterEach(() => forgetActivation());
 
+function assertArmRefusedWithoutOverride(body: string): void {
+  const out = driveArm({ author: LEADS, files: [WORKFLOW], body, labels: ["lane:any", "lane-exception", "override"] });
+  assert.equal(out.code, EXIT.REFUSED, body);
+  assert.equal(out.merged, false, body);
+}
+
 /**
  * Drives `runArmPr` for pull request 7 by `given.author` touching `given.files`, on the fake code host's world, with the one row it closes.
  * The deliberate verdict stands in for a11ign's `deliberateRefusals` job, the head-against-tip rule that both unattended doors ask.
@@ -150,20 +156,18 @@ test("#3254 (2): arm-pr REFUSES a leads-login PR touching the pipeline -- exit R
 test("#3254 (3): arm-pr takes NO override -- a Lane-exception line, an Outside-Region line and every label leave it refused", () => {
   const bodies = ["Closes #1\n\nLane-exception: pipeline -- ceo assigned this", "Closes #1\nOutside-Region: .github/workflows/ci.yml — deliberate",
     "Closes #1\n\nOverride: yes"];
-  for (const body of bodies) {
-    const out = driveArm({ author: LEADS, files: [WORKFLOW], body, labels: ["lane:any", "lane-exception", "override"] });
-    assert.equal(out.code, EXIT.REFUSED, body);
-    assert.equal(out.merged, false, body);
-  }
+  for (const body of bodies) assertArmRefusedWithoutOverride(body);
 });
+
+function assertArmedAsControl(control: { author: string; files: string[] }): void {
+  const out = driveArm(control);
+  assert.equal(out.merged, true, `armed: ${JSON.stringify(control)}\n${out.said}`);
+  assert.notEqual(out.code, EXIT.REFUSED, JSON.stringify(control));
+}
 
 test("#3254 (3) POSITIVE CONTROLS at arm-pr: the workers login, a consumer-gate-only PR and a non-lane PR from the leads login ARE armed", () => {
   for (const control of [{ author: WORKERS, files: [WORKFLOW] }, { author: LEADS, files: [CARVED_OUT] },
-    { author: LEADS, files: ["README.md"] }]) {
-    const out = driveArm(control);
-    assert.equal(out.merged, true, `armed: ${JSON.stringify(control)}\n${out.said}`);
-    assert.notEqual(out.code, EXIT.REFUSED, JSON.stringify(control));
-  }
+    { author: LEADS, files: ["README.md"] }]) assertArmedAsControl(control);
 });
 
 test("#3254: a file list that cannot be read is CANNOT_ASK for the leads login -- never 'clear' -- and costs every OTHER author no call", () => {
@@ -193,6 +197,14 @@ test("#3254: a HELD PR is not armed and is not refused -- the refusal speaks onl
 });
 
 const ARGS = ["--head", "agent/x", "--body", "Acceptance:\n```bash\ntrue\n```\nCloses: none — a test"];
+
+function assertManagerLoginRefusedAtPrOpen(login: string): void {
+  asLogin(login);
+  const out = drivePrOpen([WORKFLOW], () => loginThrough(NO_PROGRAM));
+  assert.equal(out.code, EXIT_NOTHING_SENT, login);
+  assert.deepEqual(out.sent, []);
+  assert.match(out.said, /#1756 Ruling item 7/, login);
+}
 
 /**
  * `main` for `create` over a diff of `files`, as `login`, reporting the exit code and whether anything was SENT.
@@ -311,13 +323,7 @@ const MANAGERS_BOT = "a11ign-managers[bot]";
 const MANAGERS_BARE = "a11ign-managers";
 
 test("#816 (1): the managers App's login, in each spelling, authoring into .github/workflows/ is refused at pr:open", () => {
-  for (const login of [MANAGERS_BOT, MANAGERS_BARE]) {
-    asLogin(login);
-    const out = drivePrOpen([WORKFLOW], () => loginThrough(NO_PROGRAM));
-    assert.equal(out.code, EXIT_NOTHING_SENT, login);
-    assert.deepEqual(out.sent, []);
-    assert.match(out.said, /#1756 Ruling item 7/, login);
-  }
+  for (const login of [MANAGERS_BOT, MANAGERS_BARE]) assertManagerLoginRefusedAtPrOpen(login);
 });
 
 test("#816 (2): the same spellings are refused by the predicate and the workers' bot is not", () => {
@@ -330,14 +336,16 @@ test("#816 (2): the same spellings are refused by the predicate and the workers'
   }
 });
 
+function assertRoleOwnsItsBotLogin(role: string, owner: (typeof APP_ROLE_LANE_OWNER)[keyof typeof APP_ROLE_LANE_OWNER]): void {
+  const bot = `a11ign-${role}[bot]`;
+  const owned = Object.values(ROLE_LOGIN).some((logins) => logins.includes(bot));
+  assert.equal(owned, owner !== null, `${role}: ${bot}`);
+  if (owner !== null) assert.ok(ROLE_LOGIN[owner].includes(bot), `${role} -> ${owner}`);
+}
+
 test("#816 (3): every App role is accounted for -- its bot login owns a role in ROLE_LOGIN, or is declared not to", () => {
   assert.deepEqual([...Object.keys(APP_ROLE_LANE_OWNER)].sort(), [...GITHUB_ROLES].sort(), "a new App role must be listed");
-  for (const [role, owner] of Object.entries(APP_ROLE_LANE_OWNER)) {
-    const bot = `a11ign-${role}[bot]`;
-    const owned = Object.values(ROLE_LOGIN).some((logins) => logins.includes(bot));
-    assert.equal(owned, owner !== null, `${role}: ${bot}`);
-    if (owner !== null) assert.ok(ROLE_LOGIN[owner].includes(bot), `${role} -> ${owner}`);
-  }
+  for (const [role, owner] of Object.entries(APP_ROLE_LANE_OWNER)) assertRoleOwnsItsBotLogin(role, owner);
 });
 
 /** The managers App's login in the spelling `gh pr list --json author` gives it. */
@@ -364,13 +372,15 @@ test("#796 (2): a login NEITHER read answers, with a role the wrapper declares, 
   }
 });
 
+function assertNoIdentityRefusedWhenUnreadable(role: string | undefined): void {
+  unreadable(ACCESS_403, "the GraphQL `viewer` read: gh: Resource not accessible by integration (HTTP 403)");
+  assert.throws(() => loginThrough(NO_PROGRAM, role), /`gh api user`: .*403\); the GraphQL `viewer` read: .*403/, String(role));
+  const out = drivePrOpen([WORKFLOW], () => loginThrough(NO_PROGRAM, role));
+  assert.match(out.said, /could not say who is opening it/, String(role));
+}
+
 test("#796 (3): no role, or a role the wrapper does not declare, is no identity -- unreadable still REFUSES, naming both failures", () => {
-  for (const role of [undefined, "", "root", "constructor", "app:managers"]) {
-    unreadable(ACCESS_403, "the GraphQL `viewer` read: gh: Resource not accessible by integration (HTTP 403)");
-    assert.throws(() => loginThrough(NO_PROGRAM, role), /`gh api user`: .*403\); the GraphQL `viewer` read: .*403/, String(role));
-    const out = drivePrOpen([WORKFLOW], () => loginThrough(NO_PROGRAM, role));
-    assert.match(out.said, /could not say who is opening it/, String(role));
-  }
+  for (const role of [undefined, "", "root", "constructor", "app:managers"]) assertNoIdentityRefusedWhenUnreadable(role);
 });
 
 test("#796 (4): a read that DOES answer outranks the role -- the role is asked only when both reads failed", () => {
@@ -383,12 +393,14 @@ test("#796 (5): `app:<role>` owns only the lane its role's App is declared to; a
     .map((a) => ownsReviewOnlyLane(a, LANES)), [true, false, false, false, false, false, false]);
 });
 
+function assertManagerAuthorArmRefused(author: string): void {
+  const out = driveArm({ author, files: [WORKFLOW] });
+  assert.equal(out.code, EXIT.REFUSED, author);
+  assert.equal(out.merged, false, author);
+}
+
 test("#816: arm-pr refuses the managers App's login in both spellings, and arms the workers' bot", () => {
-  for (const author of [MANAGERS_BOT, MANAGERS_BARE]) {
-    const out = driveArm({ author, files: [WORKFLOW] });
-    assert.equal(out.code, EXIT.REFUSED, author);
-    assert.equal(out.merged, false, author);
-  }
+  for (const author of [MANAGERS_BOT, MANAGERS_BARE]) assertManagerAuthorArmRefused(author);
   assert.equal(driveArm({ author: BOT, files: [WORKFLOW] }).merged, true);
 });
 

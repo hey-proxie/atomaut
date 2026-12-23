@@ -103,13 +103,21 @@ type Case = (door: string) => void;
  * @param door the door script the case runs against
  */
 const namedIsHead: Case = (door) => {
-  for (const named of [MOVED_ON, short(MOVED_ON)]) {
-    const { status, calls, stderr } = runDoor(door, { head: MOVED_ON, opener: openerNaming(named) });
-    assert.equal(status, 0, `${named}: ${stderr}`);
-    assert.equal(posted(calls).length, 1, `${named}: the review posted`);
-    assert.deepEqual(compares(calls), [], `${named}: the same commit is not compared with itself`);
-  }
+  for (const named of [MOVED_ON, short(MOVED_ON)]) assertVerdictNamingHeadPosts(door, named);
 };
+
+/**
+ * A verdict naming the head, in the full sha or in its short form, posts and compares nothing.
+ *
+ * @param door the door script the case runs against
+ * @param named the commit the verdict names, in full or short form
+ */
+function assertVerdictNamingHeadPosts(door: string, named: string): void {
+  const { status, calls, stderr } = runDoor(door, { head: MOVED_ON, opener: openerNaming(named) });
+  assert.equal(status, 0, `${named}: ${stderr}`);
+  assert.equal(posted(calls).length, 1, `${named}: the review posted`);
+  assert.deepEqual(compares(calls), [], `${named}: the same commit is not compared with itself`);
+}
 
 /**
  * Runs the door once against a stub `gh` that answers from files in a temporary directory.
@@ -120,13 +128,27 @@ const namedIsHead: Case = (door) => {
 function runDoor(door: string, scenario: Scenario): Run {
   const dir = mkdtempSync(join(tmpdir(), "door-stale-"));
   try {
-    writeFileSync(join(dir, "verdict.md"), `${scenario.opener}\n\nbody\n`);
-    writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: scenario.head }, base: { ref: "main" } }));
-    writeFileSync(join(dir, "reviews.json"), JSON.stringify((scenario.reviews ?? []).map((r) => ({
-      submitted_at: r.when, state: r.state, commit_id: r.commit, html_url: `https://example/pull/7#review-${r.when}`, body: r.body }))));
-    for (const [sha, diff] of Object.entries(DIFFS)) writeFileSync(join(dir, `diff-${sha}`), diff);
-    if (scenario.compareFails) writeFileSync(join(dir, "fail-compare"), "");
-    writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
+    writeStubFixtures(dir, scenario);
+    return runStubbedDoor(dir, door);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Writes the verdict, the pull request, the reviews, the diffs and the stand-in `gh` into `dir`.
+ *
+ * @param dir the empty temporary directory the fixtures go in
+ * @param scenario the head, the verdict's opener, the reviews and whether the compare read fails
+ */
+function writeStubFixtures(dir: string, scenario: Scenario): void {
+  writeFileSync(join(dir, "verdict.md"), `${scenario.opener}\n\nbody\n`);
+  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: scenario.head }, base: { ref: "main" } }));
+  writeFileSync(join(dir, "reviews.json"), JSON.stringify((scenario.reviews ?? []).map((r) => ({
+    submitted_at: r.when, state: r.state, commit_id: r.commit, html_url: `https://example/pull/7#review-${r.when}`, body: r.body }))));
+  for (const [sha, diff] of Object.entries(DIFFS)) writeFileSync(join(dir, `diff-${sha}`), diff);
+  if (scenario.compareFails) writeFileSync(join(dir, "fail-compare"), "");
+  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
 D="${dir}"
 a="$*"; printf '%s\\n' "\${a//$'\\n'/ }" >> "$D/log"
 jq_arg=""; prev=""
@@ -142,14 +164,20 @@ case "$a" in
   *"/pulls/7 "*) jq -r "$jq_arg" "$D/pr.json" ;;
 esac
 `, { mode: 0o755 });
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
-    delete env.GH_REPO;
-    const run = spawnSync("bash", [door, "7", "convinced", join(dir, "verdict.md")], { env, encoding: "utf8" });
-    const log = join(dir, "log");
-    return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+}
+
+/**
+ * Runs the door once against the stand-in `gh` written by `writeStubFixtures`, and reads back the calls it made.
+ *
+ * @param dir the directory holding the fixtures and the stand-in `gh`
+ * @param door the door script to run
+ */
+function runStubbedDoor(dir: string, door: string): Run {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
+  delete env.GH_REPO;
+  const run = spawnSync("bash", [door, "7", "convinced", join(dir, "verdict.md")], { env, encoding: "utf8" });
+  const log = join(dir, "log");
+  return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr };
 }
 
 /**
@@ -247,14 +275,23 @@ const DECLARED_FIXTURE = "fixture-owner/declared-repo";
 const postsToTheDeclaredRepository: Case = (door) => {
   const { copy, dir } = doorBeside(door, DECLARED_FIXTURE);
   try {
-    const { status, calls, stderr } = runDoor(copy, { head: MOVED_ON, opener: openerNaming(MOVED_ON) });
-    assert.equal(status, 0, stderr);
-    assert.equal(posted(calls).length, 1, "the review posted");
-    assert.match(posted(calls)[0], new RegExp(`^pr review 7 --repo ${DECLARED_FIXTURE} `), "to the repository the declaration names");
+    assertPostsToDeclaredRepository(copy);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+
+/**
+ * With `GH_REPO` unset, the review posts to the repository the copied door's declaration names.
+ *
+ * @param copy the door script copied beside the declaration
+ */
+function assertPostsToDeclaredRepository(copy: string): void {
+  const { status, calls, stderr } = runDoor(copy, { head: MOVED_ON, opener: openerNaming(MOVED_ON) });
+  assert.equal(status, 0, stderr);
+  assert.equal(posted(calls).length, 1, "the review posted");
+  assert.match(posted(calls)[0], new RegExp(`^pr review 7 --repo ${DECLARED_FIXTURE} `), "to the repository the declaration names");
+}
 
 /**
  * Copies the door under `<tmp>/reviewer/`, beside a `project-config.ts` that names `declared` (and no such file when `declared` is undefined).
@@ -273,14 +310,23 @@ function doorBeside(door: string, declared: string | undefined): { copy: string;
 const refusesWithoutADeclaration: Case = (door) => {
   const { copy, dir } = doorBeside(door, undefined);
   try {
-    const { status, calls, stderr } = runDoor(copy, { head: MOVED_ON, opener: openerNaming(MOVED_ON) });
-    assert.equal(status, EXIT_MALFORMED, stderr);
-    assert.match(stderr, /the project declaration cannot be read/);
-    assert.deepEqual(calls, [], "nothing was sent to `gh`");
+    assertRefusesWithoutDeclaration(copy);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
+
+/**
+ * With no declaration beside the copied door, it refuses before sending anything to `gh`.
+ *
+ * @param copy the door script copied beside no declaration
+ */
+function assertRefusesWithoutDeclaration(copy: string): void {
+  const { status, calls, stderr } = runDoor(copy, { head: MOVED_ON, opener: openerNaming(MOVED_ON) });
+  assert.equal(status, EXIT_MALFORMED, stderr);
+  assert.match(stderr, /the project declaration cannot be read/);
+  assert.deepEqual(calls, [], "nothing was sent to `gh`");
+}
 
 const CASES: Record<string, Case> = {
   "(a) the named sha equals the head, so the review posts": namedIsHead,
@@ -335,21 +381,39 @@ test("every mutant's marker is in the door exactly once, so none mutates nothing
   for (const { name, from } of MUTANTS) assert.equal(source.split(from).length - 1, 1, `${name}: marker not found exactly once`);
 });
 
+/**
+ * Links the declaration and the library beside a copy of the door, under `dir/reviewer`.
+ *
+ * @param dir the empty temporary directory the copy is made in
+ */
+function linkDoorFixtures(dir: string): void {
+  mkdirSync(join(dir, "reviewer"));
+  symlinkSync(PROJECT_CONFIG, join(dir, "project-config.ts"));
+  symlinkSync(PROJECT_LIB, join(dir, "lib"));
+}
+
+/**
+ * Writes the door with one mutation and checks that exactly the cases which guard that place fail.
+ *
+ * @param dir the directory holding the copy of the door
+ * @param source the text of the real door
+ * @param mutant the mutation and the case names it must break
+ */
+function assertMutantBreaksItsCases(dir: string, source: string, mutant: Mutant): void {
+  const mutated = join(dir, "reviewer", "pr-review-verdict.sh");
+  writeFileSync(mutated, source.replace(mutant.from, () => mutant.to));
+  const failing = Object.entries(CASES).filter(([, run]) => {
+    try { run(mutated); return false; } catch { return true; }
+  }).map(([caseName]) => caseName).sort();
+  assert.deepEqual(failing, [...new Set(mutant.breaks)].sort(), `mutant "${mutant.name}"`);
+}
+
 test("each mutant breaks exactly the cases that guard its place, and the cases pass on the real door", { skip: NEEDS_JQ }, () => {
   const source = readFileSync(DOOR, "utf8");
   const dir = mkdtempSync(join(tmpdir(), "door-mutant-"));
   try {
-    mkdirSync(join(dir, "reviewer"));
-    symlinkSync(PROJECT_CONFIG, join(dir, "project-config.ts"));
-    symlinkSync(PROJECT_LIB, join(dir, "lib"));
-    for (const { name, from, to, breaks } of MUTANTS) {
-      const mutated = join(dir, "reviewer", "pr-review-verdict.sh");
-      writeFileSync(mutated, source.replace(from, () => to));
-      const failing = Object.entries(CASES).filter(([, run]) => {
-        try { run(mutated); return false; } catch { return true; }
-      }).map(([caseName]) => caseName).sort();
-      assert.deepEqual(failing, [...new Set(breaks)].sort(), `mutant "${name}"`);
-    }
+    linkDoorFixtures(dir);
+    for (const mutant of MUTANTS) assertMutantBreaksItsCases(dir, source, mutant);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

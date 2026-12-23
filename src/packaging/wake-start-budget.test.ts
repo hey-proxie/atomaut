@@ -20,7 +20,10 @@ import { describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
 import { startedPanes } from "./started-pane.ts";
 import { INSIDE } from "../review/review-trust.ts";
 
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
+const deliver: typeof settlingDeliver = (...args) => {
+  const [orders, agents, roster, deps] = args;
+  return settlingDeliver(orders, agents, roster, { ...deps, sleep: () => {} });
+};
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const BUSY = agents({ ceo: "working" });
 
@@ -50,14 +53,15 @@ function clockedHerdr(startsTake: number[], { timeouts = false }: { timeouts?: b
   const calls: string[] = [];
   const pane = startedPanes();
   let starts = 0;
+  const attemptAgentStart = (): string => {
+    clock += startsTake[starts] ?? 0;
+    starts += 1;
+    if (timeouts) throw Object.assign(new Error("Command failed: herdr agent start: spawnSync herdr ETIMEDOUT"), { stderr: "" });
+    return "{}";
+  };
   const run = (args: string[]) => {
     calls.push(args.join(" "));
-    if (args.includes("agent") && args[args.indexOf("agent") + 1] === "start") {
-      clock += startsTake[starts] ?? 0;
-      starts += 1;
-      if (timeouts) throw Object.assign(new Error("Command failed: herdr agent start: spawnSync herdr ETIMEDOUT"), { stderr: "" });
-      return "{}";
-    }
+    if (args.includes("agent") && args[args.indexOf("agent") + 1] === "start") return attemptAgentStart();
     const answered = pane(args);
     if (answered !== null) return answered;
     if (args.includes("workspace") && args.includes("create")) {

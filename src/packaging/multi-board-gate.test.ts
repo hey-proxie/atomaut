@@ -79,27 +79,18 @@ function ordersOf(scope: ReturnType<typeof scopesOf>[number], gh: ReturnType<typ
   return { lanes, tick: scopeTick(scope, { drain: false }, lanes, NO_READINGS, DECLARED) };
 }
 
+type RepoAnswers = { prs?: unknown[] | Error, ready?: { number: number; title: string }[], open?: { number: number; title: string }[] };
+
 /**
  * The world of each repository: the rows a tracker holds (Ready ones, and the open list's) in a fake code host of its own, and the open pull requests the gate's executor is told when it reads that repository's
  * list. A scope reads the tracker it is of, so `activate(scope)` installs the host of THAT tracker's repository before the lanes are read (the Ready rows are the world's, whatever the aim of the `run`);
  * the open pull request list is still the executor's own read: the code host builds its arguments (a stand-in line in the fake) and `run` answers the repository it was AIMED at, which `calls` records.
  * @param byRepo each repository's open pull requests (or an error to throw) and its Ready and open rows
  */
-function fakeWorlds(byRepo: Record<string, { prs?: unknown[] | Error, ready?: { number: number; title: string }[], open?: { number: number; title: string }[] }>) {
+function fakeWorlds(byRepo: Record<string, RepoAnswers>) {
   const calls: { args: string[], repo: string | undefined }[] = [];
   const hosts = new Map<string, ReturnType<typeof createFakeCodeHost>>();
-  for (const [repo, answers] of Object.entries(byRepo)) {
-    const host = createFakeCodeHost();
-    host.rowsWorld.repo = repo;
-    for (const [labels, list] of [[["ready"], answers.ready ?? []], [[], answers.open ?? []]] as const) {
-      list.forEach(({ number, title }) => {
-        const held = host.rowsWorld.rows.get(number);
-        if (held !== undefined) { held.labels = [...new Set([...held.labels, ...labels])]; return; }
-        host.rowsWorld.rows.set(number, { number, title, body: COMPLETE_BODY, state: "OPEN", labels: [...labels], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
-      });
-    }
-    hosts.set(repo, host);
-  }
+  for (const [repo, answers] of Object.entries(byRepo)) hosts.set(repo, hostHolding(repo, answers));
   const run = (args: string[], repo?: string) => {
     calls.push({ args, repo });
     const value = byRepo[repo ?? "acme/main"].prs;
@@ -109,6 +100,19 @@ function fakeWorlds(byRepo: Record<string, { prs?: unknown[] | Error, ready?: { 
   };
   const activate = (scope: ReturnType<typeof scopesOf>[number]) => substituteCodeHost(hosts.get(scope.tracker?.repo ?? scope.code?.repo ?? "acme/main")!);
   return { run, calls, activate };
+}
+
+function hostHolding(repo: string, answers: RepoAnswers) {
+  const host = createFakeCodeHost();
+  host.rowsWorld.repo = repo;
+  for (const [labels, list] of [[["ready"], answers.ready ?? []], [[], answers.open ?? []]] as const) {
+    list.forEach(({ number, title }) => {
+      const held = host.rowsWorld.rows.get(number);
+      if (held !== undefined) { held.labels = [...new Set([...held.labels, ...labels])]; return; }
+      host.rowsWorld.rows.set(number, { number, title, body: COMPLETE_BODY, state: "OPEN", labels: [...labels], createdAt: "2026-10-01T00:00:00Z", closedAt: null, comments: [], blockedBy: [], onBoard: false, boardStatus: null });
+    });
+  }
+  return host;
 }
 
 test("the scopes: one per KEY, the primary's (empty) key FIRST, and a key declared twice REFUSES naming it", () => {
@@ -210,10 +214,7 @@ test("DONE-WHEN 4: today's ledger lines are READ by the new code unchanged, and 
   const text = LEDGER_SAMPLE.join("");
   let read = 0;
   for (const line of LEDGER_SAMPLE) {
-    const [at, first, second] = line.trimEnd().split("\t");
-    if (first === "RESET" || first === "ESCALATED") continue;
-    assert.ok(readLedger("ledger", () => line, Number(at) + 1000).has(first), `the ledger reader keeps \`${first}\` exactly as written (${second ?? "no recipient"})`);
-    read += 1;
+    if (assertDeliveryLineKept(line)) read += 1;
   }
   assert.equal(read, 5, "five delivery lines were read, of eight (three are markers, which `endedRuns` and the escalation writer own)");
   const deliveries = readLedgerDeliveries("ledger", reads(text));
@@ -231,6 +232,13 @@ test("DONE-WHEN 4: today's ledger lines are READ by the new code unchanged, and 
   assert.equal(readLedger("l", () => `${ledgerLine(Date.now(), keyed)}${ledgerLine(Date.now(), "engineers/ready-row-unclaimed/2620")}`, Date.now()).size, 2,
     "the primary's row 2620 and the other's are TWO live keys, so neither's delivery silences the other");
 });
+
+function assertDeliveryLineKept(line: string): boolean {
+  const [at, first, second] = line.trimEnd().split("\t");
+  if (first === "RESET" || first === "ESCALATED") return false;
+  assert.ok(readLedger("ledger", () => line, Number(at) + 1000).has(first), `the ledger reader keeps \`${first}\` exactly as written (${second ?? "no recipient"})`);
+  return true;
+}
 
 /** The inputs `RECORDED_*` was recorded from; the shapes `work-gate.test.ts` uses. */
 function fixtures() {

@@ -36,6 +36,35 @@ const REMEMBERED = [pr(30), pr(20), pr(12), pr(5)];
 const memory = (prs: PrEntry[] = REMEMBERED, readAtMs = READ_AT): PrListRead => ({ ok: true, readAtMs, prs });
 const prScope = (number: number, repo = REPO): Scope => ({ repo, kind: "pr", number });
 
+function assertWholeWithUnnamedScope(scope: Scope): void {
+  const { calls, view } = recorder();
+  const result = narrowedPrList({ repo: REPO, memory: memory(), scopes: [prScope(12), scope], view });
+  assert.equal(result.mode, "whole");
+  assert.equal(result.mode === "whole" && result.reason, "unnamed-scope");
+  assert.deepEqual(calls, [], "it is decided before any view, so a whole read is not preceded by calls it will discard");
+}
+
+function assertPrefixUnreadable(path: string, prefix: Buffer, length: number): void {
+  writeFileSync(path, prefix);
+  const read = readPrList({ path, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE });
+  assert.equal(read.ok, false, `prefix of ${length} bytes`);
+}
+
+function assertWrittenTextUnreadable(path: string, text: string): void {
+  writeFileSync(path, text);
+  const read = readPrList({ path, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE });
+  assert.equal(read.ok === false && read.reason, "unreadable", text);
+}
+
+function assertRoundPatchesOrAgesOut(path: string, nowMs: number, patchRound: number): boolean {
+  const read = readPrList({ path, repo: REPO, nowMs, maxAgeMs: MAX_AGE });
+  if (patchRound === 1) { assert.equal(read.ok === false && read.reason, "too-old"); return true; }
+  const result = narrowedPrList({ repo: REPO, memory: read, scopes: [prScope(12)], view: recorder().view });
+  assert.equal(result.mode, "narrowed");
+  if (result.mode === "narrowed") writePrList({ path, repo: REPO, prs: result.prs, readAtMs: result.readAtMs });
+  return false;
+}
+
 /** A `view` that records every number it is asked for and answers from `states` (default OPEN, with the title changed so a replace is visible). */
 function recorder(states: Record<number, "OPEN" | "MERGED" | "CLOSED"> = {}) {
   const calls: number[] = [];
@@ -93,13 +122,7 @@ test("a pull request named three ways is viewed once; an issue scope that IS a r
 test("a sha that names no remembered pull request, and a merge-group, are whole with the reason `unnamed-scope`", () => {
   // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: skipping the whole answer for either narrows past a commit nobody can place. The sha matches no remembered head.
-  for (const scope of [{ repo: REPO, kind: "sha", sha: "main-commit" }, { repo: REPO, kind: "merge-group", sha: "sha12" }] as Scope[]) {
-    const { calls, view } = recorder();
-    const result = narrowedPrList({ repo: REPO, memory: memory(), scopes: [prScope(12), scope], view });
-    assert.equal(result.mode, "whole");
-    assert.equal(result.mode === "whole" && result.reason, "unnamed-scope");
-    assert.deepEqual(calls, [], "it is decided before any view, so a whole read is not preceded by calls it will discard");
-  }
+  for (const scope of [{ repo: REPO, kind: "sha", sha: "main-commit" }, { repo: REPO, kind: "merge-group", sha: "sha12" }] as Scope[]) assertWholeWithUnnamedScope(scope);
   const { view } = recorder();
   assert.equal(narrowedPrList({ repo: REPO, memory: memory(), scopes: [{ repo: OTHER, kind: "sha", sha: "x" }], view }).mode, "narrowed");
 });
@@ -162,18 +185,10 @@ test("a half-written file reads as unreadable, never as an empty list, for the r
   const path = file();
   writePrList({ path, repo: REPO, prs: REMEMBERED, readAtMs: READ_AT });
   const whole = readFileSync(path);
-  for (let length = 0; length < whole.length - 1; length += 7) {
-    writeFileSync(path, whole.subarray(0, length));
-    const read = readPrList({ path, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE });
-    assert.equal(read.ok, false, `prefix of ${length} bytes`);
-  }
+  for (let length = 0; length < whole.length - 1; length += 7) assertPrefixUnreadable(path, whole.subarray(0, length), length);
   const wellFormedButWrong = [`{"version":1,"repos":{"${REPO}":{"readAtMs":${READ_AT},"prs":"none"}}}`, `{"version":1,"repos":{"${REPO}":{"prs":[]}}}`,
     `{"version":2,"repos":{}}`, `[]`, `null`, `{"version":1,"repos":{"${REPO}":{"readAtMs":${READ_AT},"prs":[{"title":"no number"}]}}}`];
-  for (const text of wellFormedButWrong) {
-    writeFileSync(path, text);
-    const read = readPrList({ path, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE });
-    assert.equal(read.ok === false && read.reason, "unreadable", text);
-  }
+  for (const text of wellFormedButWrong) assertWrittenTextUnreadable(path, text);
 });
 
 test("the age limit: exactly the limit is young, one more millisecond is too old, and an instant after now is unreadable", () => {
@@ -197,11 +212,7 @@ test("a patched list written back with the whole read's instant ages out; one st
   let tick = NOW;
   for (let patchRound = 0; patchRound < 3; patchRound++) {
     tick += 400_000;
-    const read = readPrList({ path, repo: REPO, nowMs: tick, maxAgeMs: MAX_AGE });
-    if (patchRound === 1) { assert.equal(read.ok === false && read.reason, "too-old"); return; }
-    const result = narrowedPrList({ repo: REPO, memory: read, scopes: [prScope(12)], view: recorder().view });
-    assert.equal(result.mode, "narrowed");
-    if (result.mode === "narrowed") writePrList({ path, repo: REPO, prs: result.prs, readAtMs: result.readAtMs });
+    if (assertRoundPatchesOrAgesOut(path, tick, patchRound)) return;
   }
   assert.fail("the list never aged out");
 });

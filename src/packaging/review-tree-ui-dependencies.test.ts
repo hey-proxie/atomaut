@@ -31,11 +31,15 @@ function world({ ui = true, lock = true } = {}) {
   mkdirSync(join(primary, "packages"), { recursive: true });
   mkdirSync(join(tree, "packages"), { recursive: true });
   if (ui) {
-    mkdirSync(join(tree, "ui"), { recursive: true });
-    writeFileSync(join(tree, "ui", "package.json"), JSON.stringify({ name: "atomaut-ui", devDependencies: { "playwright-core": "1.0.0" } }));
+    writeUiManifest(tree);
     if (lock) writeFileSync(join(tree, "ui", "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
   }
   return { primary, tree };
+}
+
+function writeUiManifest(tree: string) {
+  mkdirSync(join(tree, "ui"), { recursive: true });
+  writeFileSync(join(tree, "ui", "package.json"), JSON.stringify({ name: "atomaut-ui", devDependencies: { "playwright-core": "1.0.0" } }));
 }
 
 /**

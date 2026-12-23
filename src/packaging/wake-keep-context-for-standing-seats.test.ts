@@ -163,24 +163,31 @@ test("#3440 a prompt that was refused records no time: the next order cannot be 
   assert.deepEqual(clock.recorded, []);
 });
 
-test("#3440 (7) the batched-wake header states what THIS delivery did, and the sentence true only of a clear is gone", () => {
+function assertBatchedHeaderLine(scenario: Scenario): void {
+  const text = batchedHeaderOf(scenario);
+  assert.doesNotMatch(text, /each delivery clears your context/, `${scenario.name}: the sentence that was true only of a clear`);
+  assert.match(text, /2 ORDERS WERE QUEUED FOR YOU/, `${scenario.name}: it is the batched header, so the absence above is not an absent header`);
+  assert.doesNotMatch(text, /@@CONTEXT@@/, `${scenario.name}: the placeholder was filled`);
+}
+
+/**
+ * The last line typed into the window of a batch of two handoffs to LEAD, for a scenario.
+ * @param scenario the scenario whose window is read
+ */
+function batchedHeaderOf(scenario: Scenario): string {
   const handoff = [{ id: `handoff/${LEAD}/0001`, session: LEAD, prompt: "the check failed", queuedAt: NOW - 60_000 },
     { id: `handoff/${LEAD}/0002`, session: LEAD, prompt: "and another", queuedAt: NOW - 30_000 }];
-  const header = (scenario: Scenario) => {
-    const recording = recorder();
-    deliverHandoffs(handoff, agents([LEAD]), ROSTER,
-      { run: recording.run, now: NOW, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
-    return recording.typed().at(-1) ?? "";
-  };
-  assert.match(header(SCENARIOS[0]), /THIS DELIVERY KEPT YOUR CONTEXT/);
-  assert.match(header(SCENARIOS[2]), /THIS DELIVERY COMPACTED YOUR CONTEXT/);
-  assert.match(header(SCENARIOS[1]), /THIS DELIVERY CLEARED YOUR CONTEXT/);
-  for (const scenario of SCENARIOS) {
-    const text = header(scenario);
-    assert.doesNotMatch(text, /each delivery clears your context/, `${scenario.name}: the sentence that was true only of a clear`);
-    assert.match(text, /2 ORDERS WERE QUEUED FOR YOU/, `${scenario.name}: it is the batched header, so the absence above is not an absent header`);
-    assert.doesNotMatch(text, /@@CONTEXT@@/, `${scenario.name}: the placeholder was filled`);
-  }
+  const recording = recorder();
+  deliverHandoffs(handoff, agents([LEAD]), ROSTER,
+    { run: recording.run, now: NOW, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
+  return recording.typed().at(-1) ?? "";
+}
+
+test("#3440 (7) the batched-wake header states what THIS delivery did, and the sentence true only of a clear is gone", () => {
+  assert.match(batchedHeaderOf(SCENARIOS[0]), /THIS DELIVERY KEPT YOUR CONTEXT/);
+  assert.match(batchedHeaderOf(SCENARIOS[2]), /THIS DELIVERY COMPACTED YOUR CONTEXT/);
+  assert.match(batchedHeaderOf(SCENARIOS[1]), /THIS DELIVERY CLEARED YOUR CONTEXT/);
+  for (const scenario of SCENARIOS) assertBatchedHeaderLine(scenario);
 });
 
 /**
@@ -190,12 +197,25 @@ test("#3440 (7) the batched-wake header states what THIS delivery did, and the s
 function captured(fn: () => unknown) {
   const out: string[] = [];
   const err: string[] = [];
+  withRedirectedOutput(out, err, fn);
+  return { out: out.join(""), err: err.join("") };
+}
+
+function withRedirectedOutput(out: string[], err: string[], fn: () => unknown): void {
+  const restore = redirectOutput(out, err);
+  try {
+    fn();
+  } finally {
+    restore();
+  }
+}
+
+function redirectOutput(out: string[], err: string[]): () => void {
   const realStdoutWrite = process.stdout.write.bind(process.stdout);
   const realStderrWrite = process.stderr.write.bind(process.stderr);
   process.stdout.write = ((chunk: string) => { out.push(String(chunk)); return true; }) as never;
   process.stderr.write = ((chunk: string) => { err.push(String(chunk)); return true; }) as never;
-  try { fn(); } finally { process.stdout.write = realStdoutWrite; process.stderr.write = realStderrWrite; }
-  return { out: out.join(""), err: err.join("") };
+  return () => { process.stdout.write = realStdoutWrite; process.stderr.write = realStderrWrite; };
 }
 
 test("#3440 (7) prompt:session tells its sender what THIS delivery did: kept, compacted or cleared", () => {
@@ -218,15 +238,18 @@ test("#3440 (7) the queued-order refusal no longer says a standing seat is alway
   assert.match(err, /under 30 minutes ago is kept or compacted, not cleared/);
 });
 
+const THROWING_CLOCK = { now: () => { throw new Error("clock read"); }, lastOrderAt: () => { throw new Error("record read"); },
+  recordOrder: () => {} };
+
+function assertPerRowNotCleared(label: string): void {
+  const recording = recorder();
+  assert.deepEqual(clearBeforeOrder(recording.run, label, noSettle, NO_TRANSCRIPTS, undefined, THROWING_CLOCK), { sent: false, refusal: null });
+  assert.deepEqual(recording.calls, [], `${label}: nothing sent`);
+}
+
 test("#3440 (8) a per-row instance never reaches the clock: it is kept whatever the record says, and a throwing clock proves it", () => {
-  const throwing = { now: () => { throw new Error("clock read"); }, lastOrderAt: () => { throw new Error("record read"); },
-    recordOrder: () => {} };
-  for (const label of ["worker-4", "reviewer-2456"]) {
-    const recording = recorder();
-    assert.deepEqual(clearBeforeOrder(recording.run, label, noSettle, NO_TRANSCRIPTS, undefined, throwing), { sent: false, refusal: null });
-    assert.deepEqual(recording.calls, [], `${label}: nothing sent`);
-  }
-  assert.throws(() => clearBeforeOrder(recorder().run, LEAD, noSettle, NO_TRANSCRIPTS, undefined, throwing), /record read/);
+  for (const label of ["worker-4", "reviewer-2456"]) assertPerRowNotCleared(label);
+  assert.throws(() => clearBeforeOrder(recorder().run, LEAD, noSettle, NO_TRANSCRIPTS, undefined, THROWING_CLOCK), /record read/);
 });
 
 test("#3440 a persistent seat never reaches the clock either: the fact is read first, the clock second", () => {

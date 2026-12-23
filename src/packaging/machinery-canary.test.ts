@@ -42,14 +42,45 @@ const facts = (over: Partial<CanaryFacts> & { refusalsAt?: number[] } = {}): Can
 });
 
 /**
+ * One tick `minutes` after T0 that honours the held or shelved suppressions given.
+ * @param options the memory, the minute, the facts and the suppressions of the tick
+ * @param options.h the memory the tick writes to, from `memoryIo`
+ * @param options.minutes the minutes after T0 the tick runs at
+ * @param options.f the facts the tick reads
+ * @param options.suppressed the held or shelved suppressions the tick honours
+ */
+const tickSuppressedAt = ({ h, minutes, f, suppressed }: { h: ReturnType<typeof memoryIo>; minutes: number; f: CanaryFacts; suppressed: Suppression[] }) =>
+  machineryCanaryTick({ now: T0 + minutes * MINUTE, facts: f, suppressed, dir: "/state", options: OPTIONS, io: h.io });
+
+/**
  * One tick `minutes` after T0.
  * @param h the memory the tick writes to, from `memoryIo`
  * @param minutes the minutes after T0 the tick runs at
  * @param f the facts the tick reads
- * @param suppressed the held or shelved suppressions the tick honours, none by default
  */
-const tickAt = (h: ReturnType<typeof memoryIo>, minutes: number, f: CanaryFacts, suppressed: Suppression[] = []) =>
-  machineryCanaryTick({ now: T0 + minutes * MINUTE, facts: f, suppressed, dir: "/state", options: OPTIONS, io: h.io });
+const tickAt = (h: ReturnType<typeof memoryIo>, minutes: number, f: CanaryFacts) => tickSuppressedAt({ h, minutes, f, suppressed: [] });
+
+/**
+ * Adds four refusals at `minute` - 5 to `after`, then runs the tick at `minute` on them.
+ * @param options the memory, the refusals so far and the minute of the tick
+ * @param options.memory the memory the tick writes to, from `memoryIo`
+ * @param options.after the refusal times so far, extended in place
+ * @param options.minute the minutes after T0 the tick runs at
+ */
+function tickAfterRefusals({ memory, after, minute }: { memory: ReturnType<typeof memoryIo>; after: number[]; minute: number }) {
+  for (let i = 0; i < 4; i += 1) after.push(T0 + (minute - 5) * MINUTE);
+  return tickAt(memory, minute, facts({ refusalsAt: [...after] }));
+}
+
+/**
+ * Asserts that a mistyped `machineryCanary` option is a problem and leaves the defaults standing.
+ * @param bad the mistyped option object
+ */
+function assertMistypedOptionRefused(bad: object): void {
+  const read = parseCanaryOptions(JSON.stringify({ machineryCanary: bad }));
+  assert.notEqual(read.problem, null, JSON.stringify(bad));
+  assert.deepEqual(read.options, DEFAULT_CANARY_OPTIONS, "the defaults stand");
+}
 
 /**
  * The IO of a tick on a state held in memory; `filed` collects incidents, `logs` what it said.
@@ -96,8 +127,7 @@ test("#5100 (1) DOUBLED CLAIMS REFUSED: a flagged change whose hour doubles `cla
   const after = [...refusals];
   let orders: Record<string, any>[] = [];
   for (let minute = 10; minute <= 40; minute += 10) {
-    for (let i = 0; i < 4; i += 1) after.push(T0 + (minute - 5) * MINUTE);
-    orders = tickAt(memory, minute, facts({ refusalsAt: [...after] }));
+    orders = tickAfterRefusals({ memory, after, minute });
     if (!machineryFlagOn(memory.state(), FLAG)) break;
   }
 
@@ -244,9 +274,9 @@ test("#5100 (3) A HELD ORDER OLDER THAN 15 MINUTES IS DELIVERED, with the reason
   const held: Suppression = { key: original.causeKey, kind: "hold", holder: "worker-4401", reason: "GitHub reports an incident and the runner never started", order: original, claimedRow: null };
   const memory = memoryIo();
 
-  assert.deepEqual(tickAt(memory, 0, facts(), [held]).filter((order) => order.cause === "pr-checks-failing"), [], "first seen: kept back, the hold has not run its 15 minutes");
-  assert.deepEqual(tickAt(memory, 14, facts(), [held]).filter((order) => order.cause === "pr-checks-failing"), [], "14 minutes: still kept");
-  const delivered = tickAt(memory, 15, facts(), [held]).filter((order) => order.cause === "pr-checks-failing");
+  assert.deepEqual(tickSuppressedAt({ h: memory, minutes: 0, f: facts(), suppressed: [held] }).filter((order) => order.cause === "pr-checks-failing"), [], "first seen: kept back, the hold has not run its 15 minutes");
+  assert.deepEqual(tickSuppressedAt({ h: memory, minutes: 14, f: facts(), suppressed: [held] }).filter((order) => order.cause === "pr-checks-failing"), [], "14 minutes: still kept");
+  const delivered = tickSuppressedAt({ h: memory, minutes: 15, f: facts(), suppressed: [held] }).filter((order) => order.cause === "pr-checks-failing");
   assert.equal(delivered.length, 1, "15 minutes: DELIVERED");
   assert.equal(delivered[0].session, "worker-4401", "to its holder");
   assert.equal(delivered[0].causeKey, original.causeKey, "as the original order, so the waker's dedupe sees the same cause");
@@ -303,9 +333,7 @@ test("#5100 (5) THE OPTIONS: on by default, set by `machineryCanary` in host.jso
   assert.deepEqual(set.options, { enabled: true, windowMinutes: 30, degradeFactor: 3, minRise: 5, suppressionMinutes: 10 });
   assert.equal(parseCanaryOptions(JSON.stringify({ machineryCanary: { enabled: false } })).options.enabled, false, "and it can be turned off");
   for (const bad of [{ windowMinutes: "60" }, { windowMinutes: 1 }, { degradeFactor: 0 }, { thresold: 2 }, { enabled: "no" }]) {
-    const read = parseCanaryOptions(JSON.stringify({ machineryCanary: bad }));
-    assert.notEqual(read.problem, null, JSON.stringify(bad));
-    assert.deepEqual(read.options, DEFAULT_CANARY_OPTIONS, "the defaults stand");
+    assertMistypedOptionRefused(bad);
   }
   assert.notEqual(parseCanaryOptions("{not json").problem, null);
 });
@@ -415,11 +443,11 @@ test("#1332 (1b) `main` TAKES THE EXIT BEFORE IT READS THE REST (a SOURCE pin on
 test("#1332 (2) THE HELD-ORDER CLOCKS SURVIVE A TICK THAT ASKED NO SUPPRESSORS: a suppression first seen before a blind tick is delivered at fifteen minutes, not twenty", () => {
   const held: Suppression = { key: "k-1332", kind: "hold", holder: "worker-1332", reason: "GitHub reports an incident", order: null, claimedRow: null };
   const memory = memoryIo();
-  tickAt(memory, 0, facts(), [held]);
+  tickSuppressedAt({ h: memory, minutes: 0, f: facts(), suppressed: [held] });
   blindTick(memory, T0 + 5 * MINUTE);
   assert.equal(memory.state().memo[`held:${held.key}`], T0, "the clock is still there after the blind tick, and still reads from minute 0");
 
-  const delivered = tickAt(memory, 15, facts(), [held]).filter((order) => order.subject === "suppression-expired");
+  const delivered = tickSuppressedAt({ h: memory, minutes: 15, f: facts(), suppressed: [held] }).filter((order) => order.subject === "suppression-expired");
   assert.equal(delivered.length, 1, "DELIVERED at fifteen minutes");
 });
 

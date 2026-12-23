@@ -61,6 +61,27 @@ function seededHost(run: ReturnType<typeof gating> | null, logs: Record<number, 
 }
 const logReadsOf = (host: ReturnType<typeof createFakeCodeHost>) => host.rowsWorld.calls.filter((call) => call.startsWith("ciRunLogOf")).length;
 
+function withStubOnPath(bin: string, check: () => void): void {
+  const before = prependToPath(bin);
+  try {
+    check();
+  } finally {
+    process.env.PATH = before;
+  }
+}
+
+function prependToPath(bin: string): string | undefined {
+  const before = process.env.PATH;
+  process.env.PATH = `${bin}:${before}`;
+  return before;
+}
+
+function assertNewestRead(memo: ReturnType<typeof memoFile>): void {
+  const fact = readLastCiRun(WHERE, io({ memo })) as { version: string; resolvesNewest?: boolean };
+  assert.equal(fact.version, "v0.54.2");
+  assert.equal(fact.resolvesNewest, true);
+}
+
 afterEach(() => forgetActivation());
 
 test("the reader reads the run the code host names as the one that gates `main` today -- the merge_group run -- and the version its resolver printed", () => {
@@ -121,11 +142,7 @@ test("a finished run's log is read once, and the memo keeps what the notice mean
   const host = seededHost(GATING, LOGS);
   const memoPath = join(SCRATCH, "memo.json");
   const memo = memoFile(memoPath);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const fact = readLastCiRun(WHERE, io({ memo })) as { version: string; resolvesNewest?: boolean };
-    assert.equal(fact.version, "v0.54.2");
-    assert.equal(fact.resolvesNewest, true);
-  }
+  for (let attempt = 0; attempt < 3; attempt += 1) assertNewestRead(memo);
   assert.equal(logReadsOf(host), 1);
   assert.match(readFileSync(memoPath, "utf8"), /"37389463315":"v0\.54\.2 newest"/);
   writeFileSync(memoPath, JSON.stringify({ 37389463315: "v0.54.2" }));
@@ -148,13 +165,9 @@ test("a real merge_group log is megabytes: the default `gh` reads one whole, wit
   const stub = `#!/bin/sh\nif [ "$1" = api ]; then cat '${runs}'; else head -c 3000000 /dev/zero | tr '\\0' 'x'; echo; echo '${RESOLVED_NEWEST}'; fi\n`;
   writeFileSync(join(bin, "gh"), stub);
   chmodSync(join(bin, "gh"), 0o755);
-  const before = process.env.PATH;
-  process.env.PATH = `${bin}:${before}`;
-  try {
+  withStubOnPath(bin, () => {
     const fact = readLastCiRun(WHERE, { git: noLock, toolGit: noLock }) as { version?: string | null; unreadable?: string };
     assert.equal(fact.unreadable, undefined);
     assert.equal(fact.version, "v0.54.2");
-  } finally {
-    process.env.PATH = before;
-  }
+  });
 });

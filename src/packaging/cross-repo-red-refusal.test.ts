@@ -46,19 +46,6 @@ const NO_RUN = (): string => { throw new Error("the fake code host answers from 
 /** Operations of the code host's rows the verdict reads (CI), so a case can say "and nothing else was asked". */
 const CI_READS = ["headOfChange", "checkRunsOfHead", "workflowRunsOf", "jobsOfRun", "failedLogOfRun"];
 
-/**
- * Lab#81 on the fake code host's world, its rows WATCHED, for one `crossRepoRedVerdict`. `calls` are the operations of the code host's rows the verdict asked, with the request each was given;
- * a read that cannot be made is the world's (`LabOptions`: an `Error` for a log, `refuse` for an operation).
- * @param options the world's faults for this case, as `LabOptions` describes them
- * @param prBody the pull request's body, or null when it was not read
- * @param repo the repository the pull request is in, the lab by default
- */
-function ask(options: LabOptions = {}, prBody: string | null = BODY, repo = LAB) {
-  const { host } = labWorld({ prLog: LAB81_LEG_LOG, ...options });
-  const watched = watchedRows(host);
-  substituteCodeHost(watched.host);
-  return { calls: watched.calls, verdict: crossRepoRedVerdict({ number: 81, repo, prBody, run: NO_RUN, codeRepositories: DECLARED }) };
-}
 const why = (verdict: { kind: string }) => ("why" in verdict ? String(verdict.why) : "");
 const filesOf = (verdict: { kind: string }) => ("files" in verdict ? verdict.files : null);
 
@@ -91,22 +78,40 @@ test("#992 the leg-name rule agrees with `readTrunkRed`'s, name by name (the cop
   const names = ["cross-repo", "checks (cross-repo)", "ci / cross-repo", "cross-repo-copies", "checks (cross-repo-copies)", "gate", "not-cross-repo", "xcross-repo"];
   const stateDir = mkdtempSync(join(tmpdir(), "cross-repo-red-parity-"));
   try {
-    const verdicts = names.map((name) => {
-      const host = createFakeCodeHost();
-      const lab = trunkOfCodeRepository("lab", LAB);
-      const green = { id: 1, head_sha: "a", status: "completed", conclusion: "success", html_url: "u", created_at: "2026-10-11T15:00:00Z", event: "push" };
-      for (const filter of lab.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(LAB, lab.workflow, filter), [green]);
-      host.rowsWorld.ci.jobs.set("1", [{ name, conclusion: "failure" }]);
-      substituteCodeHost(host);
-      const red = readTrunkRed(() => { throw new Error("the fake code host acts on its own state: no run is made"); }, lab, { stateDir, report: () => {} });
-      return { name, theirs: red?.leg === name, ours: CROSS_REPO_LEG.test(name) };
-    });
-    assert.ok(verdicts.some((v) => v.theirs) && verdicts.some((v) => !v.theirs), "both answers occur, so agreement is not two silences");
-    for (const v of verdicts) assert.equal(v.ours, v.theirs, v.name);
+    assertLegNameAgreement(legNameVerdicts(names, stateDir));
   } finally {
     rmSync(stateDir, { recursive: true, force: true });
   }
 });
+
+/**
+ * Asks the trunk reader and the leg-name rule about each name, under `stateDir`.
+ *
+ * @param names the job names to try as the cross-repo leg
+ * @param stateDir the directory the trunk reader keeps its state in
+ */
+function legNameVerdicts(names: string[], stateDir: string): { name: string; theirs: boolean; ours: boolean }[] {
+  return names.map((name) => {
+    const host = createFakeCodeHost();
+    const lab = trunkOfCodeRepository("lab", LAB);
+    const green = { id: 1, head_sha: "a", status: "completed", conclusion: "success", html_url: "u", created_at: "2026-10-11T15:00:00Z", event: "push" };
+    for (const filter of lab.eventFilters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(LAB, lab.workflow, filter), [green]);
+    host.rowsWorld.ci.jobs.set("1", [{ name, conclusion: "failure" }]);
+    substituteCodeHost(host);
+    const red = readTrunkRed(() => { throw new Error("the fake code host acts on its own state: no run is made"); }, lab, { stateDir, report: () => {} });
+    return { name, theirs: red?.leg === name, ours: CROSS_REPO_LEG.test(name) };
+  });
+}
+
+/**
+ * Both answers occur, and the rule agrees with the trunk reader name by name.
+ *
+ * @param verdicts each name with the trunk reader's answer and the rule's
+ */
+function assertLegNameAgreement(verdicts: { name: string; theirs: boolean; ours: boolean }[]): void {
+  assert.ok(verdicts.some((v) => v.theirs) && verdicts.some((v) => !v.theirs), "both answers occur, so agreement is not two silences");
+  for (const v of verdicts) assert.equal(v.ours, v.theirs, v.name);
+}
 
 test("#992 (1) POSITIVE CONTROL: the lab#81 reading -- two files failing on the PR leg and green on the newest trunk run -- is `cross-repo-red`, naming both, the run and the line to add", () => {
   const { verdict } = ask();
@@ -119,20 +124,47 @@ test("#992 (1) POSITIVE CONTROL: the lab#81 reading -- two files failing on the 
 });
 
 test("A11-127 the declaration: a ticket key is `clear`, read by its shape, with no call to any tracker", () => {
-  for (const key of ["A11-123", "NBF-7", "a11-1"]) {
-    const declared = ask({}, `${BODY}\nCross-repo-red: ${key}\n`);
-    assert.deepEqual(declared.verdict, { kind: "clear" }, key);
-    assert.deepEqual(declared.calls.filter((call) => call.op === "stateOfRow"), [], `${key} is not looked up: CI holds no tracker credential`);
-  }
+  for (const key of ["A11-123", "NBF-7", "a11-1"]) assertDeclaredTicketClears(key);
 });
 
+/**
+ * A declared ticket key clears the leg, and no tracker row is looked up for it.
+ *
+ * @param key the ticket key the PR body declares
+ */
+function assertDeclaredTicketClears(key: string): void {
+  const declared = ask({}, `${BODY}\nCross-repo-red: ${key}\n`);
+  assert.deepEqual(declared.verdict, { kind: "clear" }, key);
+  assert.deepEqual(declared.calls.filter((call) => call.op === "stateOfRow"), [], `${key} is not looked up: CI holds no tracker credential`);
+}
+
+/**
+ * Lab#81 on the fake code host's world, its rows WATCHED, for one `crossRepoRedVerdict`. `calls` are the operations of the code host's rows the verdict asked, with the request each was given;
+ * a read that cannot be made is the world's (`LabOptions`: an `Error` for a log, `refuse` for an operation).
+ * @param options the world's faults for this case, as `LabOptions` describes them
+ * @param prBody the pull request's body, or null when it was not read
+ * @param repo the repository the pull request is in, the lab by default
+ */
+function ask(options: LabOptions = {}, prBody: string | null = BODY, repo = LAB) {
+  const { host } = labWorld({ prLog: LAB81_LEG_LOG, ...options });
+  const watched = watchedRows(host);
+  substituteCodeHost(watched.host);
+  return { calls: watched.calls, verdict: crossRepoRedVerdict({ number: 81, repo, prBody, run: NO_RUN, codeRepositories: DECLARED }) };
+}
+/**
+ * A GitHub row named as the declaration is refused, with a `why` that says the form is not a ticket key.
+ *
+ * @param row the GitHub row the PR body declares
+ */
+function assertGitHubRowRefused(row: string): void {
+  const verdict = ask({}, `${BODY}\nCross-repo-red: ${row}\n`).verdict;
+  assert.equal(verdict.kind, "cross-repo-red", `${row} is a GitHub row, and the old gate's rows are closed`);
+  assert.match(why(verdict), /is not a ticket key such as `A11-123`/);
+  assert.deepEqual(filesOf(verdict), FILES);
+}
+
 test("A11-127 each way a declaration can fail is refused with a `why` that says WHICH: a GitHub row's form, `soon`, a missing line", () => {
-  for (const row of ["#5080", "a11ign/a11ign#5080", "#7"]) {
-    const verdict = ask({}, `${BODY}\nCross-repo-red: ${row}\n`).verdict;
-    assert.equal(verdict.kind, "cross-repo-red", `${row} is a GitHub row, and the old gate's rows are closed`);
-    assert.match(why(verdict), /is not a ticket key such as `A11-123`/);
-    assert.deepEqual(filesOf(verdict), FILES);
-  }
+  for (const row of ["#5080", "a11ign/a11ign#5080", "#7"]) assertGitHubRowRefused(row);
   const soon = ask({}, `${BODY}\nCross-repo-red: soon\n`);
   assert.equal(soon.verdict.kind, "cross-repo-red");
   assert.match(why(soon.verdict), /its `Cross-repo-red:` line is malformed \(`soon` is not a ticket key such as `A11-123`\)/);
@@ -147,12 +179,19 @@ test("A11-127 each way a declaration can fail is refused with a `why` that says 
 });
 
 test("#992 (2) NEGATIVE CONTROL: a leg that PASSED, a PR with no leg at all, and a leg that was cancelled are `clear` (and the trunk is not even asked)", () => {
-  for (const prLeg of ["success", "cancelled", "skipped", null]) {
-    const { verdict, calls } = ask({ prLeg });
-    assert.deepEqual(verdict, { kind: "clear" }, String(prLeg));
-    assert.ok(!calls.some((call) => call.op === "workflowRunsOf" || call.op === "jobsOfRun"), `${prLeg}: a leg that is not red asks nothing of the trunk`);
-  }
+  for (const prLeg of ["success", "cancelled", "skipped", null]) assertNotRedLegIsClear(prLeg);
 });
+
+/**
+ * A PR leg that is not red is cleared, and the trunk is not asked about it.
+ *
+ * @param prLeg the conclusion of the PR's cross-repo leg
+ */
+function assertNotRedLegIsClear(prLeg: LabOptions["prLeg"]): void {
+  const { verdict, calls } = ask({ prLeg });
+  assert.deepEqual(verdict, { kind: "clear" }, String(prLeg));
+  assert.ok(!calls.some((call) => call.op === "workflowRunsOf" || call.op === "jobsOfRun"), `${prLeg}: a leg that is not red asks nothing of the trunk`);
+}
 
 test("#992 (2) NEGATIVE CONTROL: an INHERITED red is not the PR's -- the same two files failing on the newest trunk run too are `clear`", () => {
   const inherited = ask({ trunkLeg: "failure", trunkLog: logOf(...FILES) });
@@ -171,14 +210,33 @@ test("#992 (2) NEGATIVE CONTROL: a PR touching only SOME of trunk's failing file
   assert.deepEqual(filesOf(plusOne.verdict), ["packages/lab/src/new/c.test.ts"], "the control: one file of its own is the whole refusal");
 });
 
+/**
+ * A PR in `repo`, which is not a repository with a cross-repo leg, is cleared with no read of the code host's rows.
+ *
+ * @param repo the primary project, or a repository that is not declared
+ */
+function assertNoCodeHostReadFor(repo: string): void {
+  const { verdict, calls } = ask({}, BODY, repo);
+  assert.deepEqual(verdict, { kind: "clear" }, repo);
+  assert.deepEqual(calls, [], `${repo}: the code host's rows recorded no call`);
+}
+
 test("#992 (2) NEGATIVE CONTROL: a primary-project PR and an undeclared repository are `clear` with ZERO reads of the code host", () => {
-  for (const repo of [PRIMARY, "someone/else"]) {
-    const { verdict, calls } = ask({}, BODY, repo);
-    assert.deepEqual(verdict, { kind: "clear" }, repo);
-    assert.deepEqual(calls, [], `${repo}: the code host's rows recorded no call`);
-  }
+  for (const repo of [PRIMARY, "someone/else"]) assertNoCodeHostReadFor(repo);
   assert.equal(ask({}, BODY, LAB).verdict.kind, "cross-repo-red", "the control: the same world, asked of the lab, is refused");
 });
+
+/**
+ * A read that cannot be made is `cannot-ask`, with a `why` that says what was not read.
+ *
+ * @param name what could not be read, for the failure message
+ * @param options the world's fault for this case
+ */
+function assertUnreadableCannotAsk(name: string, options: LabOptions): void {
+  const { verdict } = ask(options);
+  assert.equal(verdict.kind, "cannot-ask", `${name}: ${why(verdict)}`);
+  assert.ok(why(verdict).length > 20, name);
+}
 
 test("#992 (3) every read that cannot be made is `cannot-ask` -- a read that THROWS, or a log that names no file, never arms", () => {
   const unreadable: Record<string, LabOptions> = {
@@ -195,11 +253,7 @@ test("#992 (3) every read that cannot be made is `cannot-ask` -- a read that THR
     "a page of check runs that was not read": { prLeg: null, totalCount: 250 },
   };
   assert.ok(Object.keys(unreadable).length >= 11, "the cases exist, so the loop below cannot pass by being empty");
-  for (const [name, options] of Object.entries(unreadable)) {
-    const { verdict } = ask(options);
-    assert.equal(verdict.kind, "cannot-ask", `${name}: ${why(verdict)}`);
-    assert.ok(why(verdict).length > 20, name);
-  }
+  for (const [name, options] of Object.entries(unreadable)) assertUnreadableCannotAsk(name, options);
   assert.equal(ask({ refuse: CI_READS }).verdict.kind, "cannot-ask", "every read of CI refused at once");
   assert.equal(ask({}, null).verdict.kind, "cannot-ask", "a body that was not read, over a red leg");
   assert.equal(ask({ prLeg: "success" }, null).verdict.kind, "clear", "and over a green one nothing was needed of it");

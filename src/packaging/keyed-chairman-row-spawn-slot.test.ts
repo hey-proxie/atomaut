@@ -66,11 +66,23 @@ test("a keyed tracker's chairman row is offered FIRST, and its order carries sta
 });
 
 test("control: the same row labelled by a bot is NOT the chairman's, so the plain row 10 is first and nothing starts fresh", () => {
-  const quiet = process.stderr.write; process.stderr.write = (() => true) as typeof quiet;
-  try {
+  withStderrMuted(() => {
     const offered = offeredBy(() => BOT);
     assert.equal(offered.length, 2);
     assert.match(offered[0].prompt, /#?10\b/, "the plain row with the lower number is first");
     assert.equal(offered.some((order) => order.startFresh === true), false);
-  } finally { process.stderr.write = quiet; }
+  });
 });
+
+function withStderrMuted(act: () => void) {
+  const quiet = muteStderr();
+  try {
+    act();
+  } finally { process.stderr.write = quiet; }
+}
+
+function muteStderr() {
+  const loud = process.stderr.write;
+  process.stderr.write = (() => true) as typeof loud;
+  return loud;
+}

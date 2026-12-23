@@ -59,26 +59,38 @@ function inDir<T>(body: (dir: string, queue: string) => T): T {
   }
 }
 
+type SavedWrites = { out: typeof process.stdout.write; err: typeof process.stderr.write };
+
 const quietly = <T>(body: () => T): T => {
-  const out = process.stdout.write.bind(process.stdout);
-  const err = process.stderr.write.bind(process.stderr);
-  process.stdout.write = (() => true) as never;
-  process.stderr.write = (() => true) as never;
+  const saved = muteStdio();
   try {
     return body();
   } finally {
-    process.stdout.write = out;
-    process.stderr.write = err;
+    restoreStdio(saved);
   }
 };
 
-const send = (label: string, stance: string, queue: string, run: (args: string[]) => string, labels = [label]) => quietly(() => promptOrQueue({
+function muteStdio(): SavedWrites {
+  const saved = { out: process.stdout.write.bind(process.stdout), err: process.stderr.write.bind(process.stderr) };
+  process.stdout.write = (() => true) as never;
+  process.stderr.write = (() => true) as never;
+  return saved;
+}
+
+function restoreStdio(saved: SavedWrites): void {
+  process.stdout.write = saved.out;
+  process.stderr.write = saved.err;
+}
+
+const send = ({ label, stance, queue, run, labels = [label] }: {
+  label: string; stance: string; queue: string; run: (args: string[]) => string; labels?: string[];
+}) => quietly(() => promptOrQueue({
   run, label, text: FYI_TEXT, agents: agents(labels), path: queue, stance: stance as never, sender: "liaison", sleep: noSettle, contextRoot: NO_TRANSCRIPTS }));
 
 test("#3562 (b) an UNDECLARED order to an IDLE lead seat is queued and nothing is typed: no wake, no /clear", () => {
   inDir((dir, queue) => {
     const recording = recorder();
-    assert.equal(send("ceo", STANCE.UNDECLARED, queue, recording.run), EXIT.QUEUED);
+    assert.equal(send({ label: "ceo", stance: STANCE.UNDECLARED, queue, run: recording.run }), EXIT.QUEUED);
     assert.deepEqual(recording.prompts(), [], "not a single `agent prompt`: the seat was neither woken nor cleared");
     const held = readHandoffs(queue);
     assert.equal(held.length, 1, "the order is HELD, not lost");
@@ -91,7 +103,7 @@ test("#3562 (b) an UNDECLARED order to an IDLE lead seat is queued and nothing i
 test("#3562 (b) a DECLARED --fyi to an idle lead seat is held the same way", () => {
   inDir((_dir, queue) => {
     const recording = recorder();
-    assert.equal(send("product-manager", STANCE.FYI, queue, recording.run), EXIT.QUEUED);
+    assert.equal(send({ label: "product-manager", stance: STANCE.FYI, queue, run: recording.run }), EXIT.QUEUED);
     assert.deepEqual(recording.prompts(), []);
     assert.equal(readHandoffs(queue).length, 1);
   });
@@ -100,7 +112,7 @@ test("#3562 (b) a DECLARED --fyi to an idle lead seat is held the same way", () 
 test("#3562 (d) the positive control: a --decision order to the same idle seat WAKES it at once, behind a /clear", () => {
   inDir((_dir, queue) => {
     const recording = recorder();
-    assert.equal(send("ceo", STANCE.DECISION, queue, recording.run), EXIT.OK);
+    assert.equal(send({ label: "ceo", stance: STANCE.DECISION, queue, run: recording.run }), EXIT.OK);
     assert.deepEqual(recording.cleared(), ["ceo"], "a real order clears a seat that is not recent: this is what an FYI no longer pays for");
     assert.equal(recording.ordered("ceo").length, 1);
     assert.deepEqual(readHandoffs(queue), [], "a delivered order leaves no queue entry");
@@ -112,7 +124,7 @@ test("#3562 (d) the positive control: a --decision order to the same idle seat W
 test("#3562 the chairman's path: STANCE.ORDER wakes an idle lead seat at once, and for a BUSY one queues a real order the tick delivers, never holds", () => {
   inDir((_dir, queue) => {
     const recording = recorder();
-    assert.equal(send("liaison", STANCE.ORDER, queue, recording.run), EXIT.OK);
+    assert.equal(send({ label: "liaison", stance: STANCE.ORDER, queue, run: recording.run }), EXIT.OK);
     assert.equal(recording.ordered("liaison").length, 1, "the chairman's message is not an FYI");
     const busy = quietly(() => promptOrQueue({ run: recording.run, label: "liaison", text: FYI_TEXT, agents: [{ label: "liaison", status: "working" }], path: queue,
       stance: STANCE.ORDER as never, sender: "chairman via Telegram", sleep: noSettle, contextRoot: NO_TRANSCRIPTS }));
@@ -126,7 +138,7 @@ test("#3562 the chairman's path: STANCE.ORDER wakes an idle lead seat at once, a
 test("#3562 a reviewer instance still gets an UNDECLARED order at once: it is the re-review request, not an FYI", () => {
   inDir((_dir, queue) => {
     const recording = recorder();
-    assert.equal(send("reviewer-4321", STANCE.UNDECLARED, queue, recording.run), EXIT.OK);
+    assert.equal(send({ label: "reviewer-4321", stance: STANCE.UNDECLARED, queue, run: recording.run }), EXIT.OK);
     assert.equal(recording.ordered("reviewer-4321").length, 1, "holding this would stall the one order that seat exists to receive");
     assert.deepEqual(readHandoffs(queue), []);
     assert.equal(JSON.parse(readFileSync(directRecordPath(queue), "utf8").trim()).decision, false, "and the record says it was NOT declared a decision");
@@ -136,7 +148,7 @@ test("#3562 a reviewer instance still gets an UNDECLARED order at once: it is th
 test("#3562 an unknown seat name is still refused, not held: a typo is not a seat that will have a next order", () => {
   inDir((_dir, queue) => {
     const recording = recorder();
-    assert.equal(send("ceo", STANCE.UNDECLARED, queue, recording.run, ["liaison"]), EXIT.REFUSED);
+    assert.equal(send({ label: "ceo", stance: STANCE.UNDECLARED, queue, run: recording.run, labels: ["liaison"] }), EXIT.REFUSED);
     assert.deepEqual(readHandoffs(queue), []);
   });
 });
@@ -198,20 +210,24 @@ const entry = (id: string, ageMs: number, { decision, prompt = FYI_TEXT }: { dec
 function tick({ queued, stdin = "" }: { queued: Queued[]; stdin?: string }) {
   const dir = mkdtempSync(join(tmpdir(), "a11y-3562-tick-"));
   try {
-    const ledger = join(dir, "wake-ledger");
-    const stub = join(dir, "herdr");
-    writeFileSync(stub, HERDR);
-    chmodSync(stub, STUB_MODE);
-    writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + (queued.length ? "\n" : ""));
-    const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], { input: stdin, encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
-    const log = existsSync(`${stub}.log`) ? readFileSync(`${stub}.log`, "utf8") : "";
-    const calls = log.split("\x1e").filter(Boolean).map((record) => record.split("\x1f").filter((word, at, all) => at < all.length - 1 || word !== ""));
-    const typed = calls.filter((c) => c[2] === "agent" && c[3] === "prompt").map((c) => c.slice(5).join(" "));
-    return { ran, typed, left: readHandoffs(handoffQueuePath(ledger)).map((h: { id: string }) => h.id) };
+    return runTick(dir, { queued, stdin });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runTick(dir: string, { queued, stdin }: { queued: Queued[]; stdin: string }) {
+  const ledger = join(dir, "wake-ledger");
+  const stub = join(dir, "herdr");
+  writeFileSync(stub, HERDR);
+  chmodSync(stub, STUB_MODE);
+  writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + (queued.length ? "\n" : ""));
+  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], { input: stdin, encoding: "utf8",
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+  const log = existsSync(`${stub}.log`) ? readFileSync(`${stub}.log`, "utf8") : "";
+  const calls = log.split("\x1e").filter(Boolean).map((record) => record.split("\x1f").filter((word, at, all) => at < all.length - 1 || word !== ""));
+  const typed = calls.filter((c) => c[2] === "agent" && c[3] === "prompt").map((c) => c.slice(5).join(" "));
+  return { ran, typed, left: readHandoffs(handoffQueuePath(ledger)).map((h: { id: string }) => h.id) };
 }
 
 const gateOrder = JSON.stringify({ session: "ceo", cause: "pr-ready", causeKey: "ceo/pr-ready/1", prompt: GATE_TEXT });

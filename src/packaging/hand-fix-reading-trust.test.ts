@@ -33,6 +33,29 @@ const PREVIOUS_DAY = "2026-09-12T12:00:00Z";
 
 interface Fixture { examined: number; unread: number; human?: number; at?: string }
 
+function assertBothSidesOfBound(examined: number) {
+  assertUnknownAboveBound(examined);
+  assertReadAtBound(examined);
+}
+
+function assertUnknownAboveBound(examined: number) {
+  const tooMany = atBound(examined) + 1;
+  const refused = readLedger({ read: () => window({ examined, unread: tooMany, human: 1 }), now: NOW });
+  assert.equal(refused.status, "unknown", `${tooMany} of ${examined}`);
+  assert.equal(refused.count, null);
+  assert.equal(refused.trend, "unknown");
+  assert.match(refused.why ?? "", new RegExp(`${tooMany} of ${examined} changes \\(${(100 * tooMany / examined).toFixed(1)}%\\)`));
+  assert.match(ledgerLine(refused), /^HAND FIXES \(last 14d, target 0\): UNKNOWN -- .*This is not zero\./);
+  assert.doesNotMatch(ledgerLine(refused), /: \d+ \(/, "no count is printed");
+}
+
+function assertReadAtBound(examined: number) {
+  const held = readLedger({ read: () => window({ examined, unread: atBound(examined), human: 1 }), now: NOW });
+  assert.equal(held.status, "read", `${atBound(examined)} of ${examined}`);
+  assert.equal(held.count, 1);
+  assert.match(ledgerLine(held), /^HAND FIXES \(last 14d, target 0\): 1 \(1 derived/);
+}
+
 /**
  * `examined` changes in one window: `unread` whose commit author GitHub resolves to nobody, `human` hand fixes, the rest clean.
  *
@@ -64,19 +87,8 @@ const EXAMINED = [7, 33, 305, 647];
 test("#3096 (1) GRID: a window whose unread share exceeds the bound is `unknown` with the share in `why`; at the bound it is read", () => {
   let over = 0;
   for (const examined of EXAMINED) {
-    const tooMany = atBound(examined) + 1;
-    const refused = readLedger({ read: () => window({ examined, unread: tooMany, human: 1 }), now: NOW });
-    assert.equal(refused.status, "unknown", `${tooMany} of ${examined}`);
-    assert.equal(refused.count, null);
-    assert.equal(refused.trend, "unknown");
-    assert.match(refused.why ?? "", new RegExp(`${tooMany} of ${examined} changes \\(${(100 * tooMany / examined).toFixed(1)}%\\)`));
-    assert.match(ledgerLine(refused), /^HAND FIXES \(last 14d, target 0\): UNKNOWN -- .*This is not zero\./);
-    assert.doesNotMatch(ledgerLine(refused), /: \d+ \(/, "no count is printed");
+    assertBothSidesOfBound(examined);
     over += 1;
-    const held = readLedger({ read: () => window({ examined, unread: atBound(examined), human: 1 }), now: NOW });
-    assert.equal(held.status, "read", `${atBound(examined)} of ${examined}`);
-    assert.equal(held.count, 1);
-    assert.match(ledgerLine(held), /^HAND FIXES \(last 14d, target 0\): 1 \(1 derived/);
   }
   assert.equal(over, EXAMINED.length, "the grid ran every population");
 });
@@ -138,17 +150,19 @@ test("#3096 (2) POSITIVE CONTROL: a base that IS the live head reads, an empty w
 
 const noOtherReads = { merged: null, openPrs: null, journal: null, ledger: null, turns: null };
 
+function assertHandFixesUnknown(name: string, handFixes: ReturnType<typeof readLedger>, yesterday: { status: "read"; numbers: { handFixes: number } }) {
+  const numbers = readingNumbers(buildReport({ ...noOtherReads, handFixes }, NOW.getTime()));
+  assert.equal(numbers.handFixes, null, name);
+  const row = compareReadings(numbers, yesterday as never).find((r) => r.id === "handFixes");
+  assert.equal(row?.verdict, "unknown", `${name}: not better, not worse`);
+  assert.equal(row?.delta, null);
+}
+
 test("#3096 (3) the retro's `handFixes` is null, and its verdict `unknown`, for an unread-heavy read AND a stale base", () => {
   const yesterday = { status: "read" as const, numbers: { handFixes: 100 } };
   const unreadHeavy = readLedger({ read: () => window({ examined: 305, unread: 280, human: 25 }), now: NOW });
   const stale = readLedger({ read: gatherChanges(seams(LIVE)), now: NOW });
-  for (const [name, handFixes] of [["unread-heavy", unreadHeavy], ["stale base", stale]] as const) {
-    const numbers = readingNumbers(buildReport({ ...noOtherReads, handFixes }, NOW.getTime()));
-    assert.equal(numbers.handFixes, null, name);
-    const row = compareReadings(numbers, yesterday as never).find((r) => r.id === "handFixes");
-    assert.equal(row?.verdict, "unknown", `${name}: not better, not worse`);
-    assert.equal(row?.delta, null);
-  }
+  for (const [name, handFixes] of [["unread-heavy", unreadHeavy], ["stale base", stale]] as const) assertHandFixesUnknown(name, handFixes, yesterday);
   const trusted = readLedger({ read: () => window({ examined: 650, unread: 18, human: 169 }), now: NOW });
   const numbers = readingNumbers(buildReport({ ...noOtherReads, handFixes: trusted }, NOW.getTime()));
   assert.equal(numbers.handFixes, 169);

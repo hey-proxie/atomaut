@@ -62,11 +62,15 @@ test("#2542: a Region naming the SHIM still collides with a PR on the shim, and 
 const FAMILIES = ["pr-orders", "lab-job-orders", "org-health", "pr-owners", "row-call-count-orders", "claim-stall-tick"]
   .map((name) => `packages/agent-org/src/work-gate/${name}.ts`);
 
+function assertFamilyExistsAndNamesItself(family: string) {
+  const inTool = new URL(`../${family.replace(/^packages\/agent-org\/src\//, "")}`, import.meta.url);
+  assert.ok(existsSync(inTool), `${family} must exist or the Regions below name nothing`);
+  assert.deepEqual(regionOf(family), [family], `the fenced Region parses to ${family}'s own path`);
+}
+
 test("#2898: every family module exists, and a Region names it as itself", () => {
   for (const family of FAMILIES) {
-    const inTool = new URL(`../${family.replace(/^packages\/agent-org\/src\//, "")}`, import.meta.url);
-    assert.ok(existsSync(inTool), `${family} must exist or the Regions below name nothing`);
-    assert.deepEqual(regionOf(family), [family], `the fenced Region parses to ${family}'s own path`);
+    assertFamilyExistsAndNamesItself(family);
   }
 });
 
@@ -84,11 +88,15 @@ test("#2898 DONE-WHEN 2, THE NEGATIVE: Regions naming two DIFFERENT family modul
   assert.ok(FAMILIES.length >= 6, "the split has at least the five families #2542 and #2898 moved, plus the lab-job orders");
 });
 
+function assertSameFamilyCollides(family: string) {
+  const { reason } = fileOverlapReason(regionOf(family), [pr(2950, regionOf(family))]);
+  assert.ok(reason, `two fixes to ${family} must still serialise: the control is not a function that never refuses`);
+  assert.match(reason as string, new RegExp(family.split("/").at(-1)!.replace(".", "\\.")));
+}
+
 test("#2898, POSITIVE CONTROL for the negative above: the SAME family module on both sides collides, for each family", () => {
   for (const family of FAMILIES) {
-    const { reason } = fileOverlapReason(regionOf(family), [pr(2950, regionOf(family))]);
-    assert.ok(reason, `two fixes to ${family} must still serialise: the control is not a function that never refuses`);
-    assert.match(reason as string, new RegExp(family.split("/").at(-1)!.replace(".", "\\.")));
+    assertSameFamilyCollides(family);
   }
 });
 

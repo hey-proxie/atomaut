@@ -40,6 +40,12 @@ const ROSTER = rosterFile("sessions.json", [
 
 const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]];
 
+function assertPresentSeatGetsNoWrite(status: string): void {
+  const herdr = fakeHerdr([...STANDING, ["liaison", status]]);
+  assert.deepEqual(start(herdr.run), [], status);
+  assert.deepEqual(herdr.writes(), [], `${status}: no create, no start, no prompt, no clear`);
+}
+
 /**
  * A herdr that remembers: `workspace list` answers what was created, so the read-back is a real one.
  * @param labels the workspaces and their statuses that herdr lists at the start
@@ -56,27 +62,33 @@ function fakeHerdr(labels: [string, string][], { refuseStart = false } = {}) {
     if (group === "workspace" && verb === "list") {
       return JSON.stringify({ result: { workspaces: [...live].map(([label, agent_status]) => ({ label, agent_status })) } });
     }
-    if (group === "workspace" && verb === "create") {
-      const label = args[args.indexOf("--label") + 1];
-      const id = `w${opened.size + 100}`;
-      opened.set(id, label);
-      live.set(label, "unknown");
-      return JSON.stringify({ result: { workspace: { workspace_id: id }, root_pane: { pane_id: `${id}:p1` } } });
-    }
+    if (group === "workspace" && verb === "create") return createdWorkspace(args, live, opened);
     if (group === "workspace" && verb === "close") {
       live.delete(opened.get(args[4]) ?? "");
       return "{}";
     }
     if (group === "agent" && verb === "start") {
       if (refuseStart) throw new Error("herdr: refused to start");
-      live.set(args[4], "idle");
-      return "{}";
+      return startedAgent(args, live);
     }
     throw new Error(`unexpected herdr call ${args.join(" ")}`);
   };
   const writes = () => calls.filter((c) => !(c[2] === "workspace" && c[3] === "list"));
   const of = (group: string, verb: string) => calls.filter((c) => c[2] === group && c[3] === verb);
   return { run, calls, writes, of };
+}
+
+function createdWorkspace(args: string[], live: Map<string, string>, opened: Map<string, string>): string {
+  const label = args[args.indexOf("--label") + 1];
+  const id = `w${opened.size + 100}`;
+  opened.set(id, label);
+  live.set(label, "unknown");
+  return JSON.stringify({ result: { workspace: { workspace_id: id }, root_pane: { pane_id: `${id}:p1` } } });
+}
+
+function startedAgent(args: string[], live: Map<string, string>): string {
+  live.set(args[4], "idle");
+  return "{}";
 }
 
 const start = (run: (args: string[]) => string, sessionsPath: string | URL = ROSTER) =>
@@ -195,11 +207,7 @@ test("3: an absent seat gets exactly one workspace create and one agent start, w
 });
 
 test("3: a present seat gets no write at all, in ANY status", () => {
-  for (const status of ["idle", "working", "blocked", "unknown", "done"]) {
-    const herdr = fakeHerdr([...STANDING, ["liaison", status]]);
-    assert.deepEqual(start(herdr.run), [], status);
-    assert.deepEqual(herdr.writes(), [], `${status}: no create, no start, no prompt, no clear`);
-  }
+  for (const status of ["idle", "working", "blocked", "unknown", "done"]) assertPresentSeatGetsNoWrite(status);
 });
 
 test("3: a start herdr refuses is a line that repeats next tick, and the workspace it opened is closed", () => {

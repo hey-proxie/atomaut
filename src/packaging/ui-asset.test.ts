@@ -38,9 +38,9 @@ const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/d
 test("released-tag finds the release tag cut on top of the push, whether the tag is lightweight or annotated, and nothing for a push that released nothing", () => {
   const repo = repository();
   const first = repo.commit("first merge");
-  releaseOnTopOf(repo, first, "v0.1.0");
+  releaseOnTopOf({ repo, merge: first, tag: "v0.1.0" });
   const second = repo.commit("second merge");
-  releaseOnTopOf(repo, second, "v0.2.0", { annotated: true });
+  releaseOnTopOf({ repo, merge: second, tag: "v0.2.0", annotated: true });
   const third = repo.commit("a merge that releases nothing");
   assert.equal(releasedTag(first, repo.dir), "v0.1.0");
   assert.equal(releasedTag(second, repo.dir), "v0.2.0");
@@ -52,7 +52,7 @@ test("released-tag takes no tag that is not a release cut on this exact merge: n
   const repo = repository();
   const merge = repo.commit("the merge");
   const other = repo.commit("another merge");
-  releaseOnTopOf(repo, other, "v7.0.0");
+  releaseOnTopOf({ repo, merge: other, tag: "v7.0.0" });
   repo.git("tag", "v1.0.0", merge);
   repo.git("checkout", "--quiet", "--detach", merge);
   repo.commit("release-shaped");
@@ -68,7 +68,7 @@ test("released-tag takes no tag that is not a release cut on this exact merge: n
 function mergeReleasedAsV010() {
   const repo = repository();
   const merge = repo.commit("the merge");
-  releaseOnTopOf(repo, merge, "v0.1.0");
+  releaseOnTopOf({ repo, merge, tag: "v0.1.0" });
   return { repo, merge };
 }
 
@@ -90,13 +90,13 @@ function repository() {
 
 /**
  * The shape the shared workflow leaves: a merge on main, a release commit on top of it that is on no branch, and the tag on the release commit.
- * @param repo the repository the fixture builds in
- * @param merge the sha of the merge the release is cut on top of
- * @param tag the release tag to put on the release commit
- * @param options the kind of tag to make
- * @param options.annotated whether the tag is annotated rather than lightweight
+ * @param cut the release to cut
+ * @param cut.repo the repository the fixture builds in
+ * @param cut.merge the sha of the merge the release is cut on top of
+ * @param cut.tag the release tag to put on the release commit
+ * @param cut.annotated whether the tag is annotated rather than lightweight
  */
-function releaseOnTopOf(repo: ReturnType<typeof repository>, merge: string, tag: string, { annotated = false } = {}): string {
+function releaseOnTopOf({ repo, merge, tag, annotated = false }: { repo: ReturnType<typeof repository>; merge: string; tag: string; annotated?: boolean }): string {
   repo.git("checkout", "--quiet", "--detach", merge);
   const release = repo.commit(`release ${tag}`);
   if (annotated) repo.git("tag", "-a", tag, "-m", tag);
@@ -107,7 +107,7 @@ function releaseOnTopOf(repo: ReturnType<typeof repository>, merge: string, tag:
 
 test("released-tag refuses two release tags on top of one push: the Release the build belongs to would be a guess", () => {
   const { repo, merge } = mergeReleasedAsV010();
-  releaseOnTopOf(repo, merge, "v0.1.1");
+  releaseOnTopOf({ repo, merge, tag: "v0.1.1" });
   assert.throws(() => releasedTag(merge, repo.dir), /more than one release tag on top of it \(v0\.1\.0, v0\.1\.1\)/);
 });
 
@@ -186,6 +186,12 @@ const runs = (job: Job): string[] => (job.steps ?? []).flatMap((step) => (step.r
 const INSTALL = "pnpm --dir ui install --frozen-lockfile --ignore-scripts";
 const BUILD = "pnpm ui:build";
 const PACK = 'node scripts/ui-asset.ts pack ui/dist "$ASSET_TAG" "$RUNNER_TEMP/ui-asset"';
+
+function assertDryRunRefuses(what: string, broken: "ci" | "release", mutate: (w: Workflow) => Workflow) {
+  const ci = broken === "ci" ? mutate(structuredClone(CI)) : structuredClone(CI);
+  const release = broken === "release" ? mutate(structuredClone(RELEASE)) : structuredClone(RELEASE);
+  assert.notDeepEqual(dryRunProblems(ci, release), [], `${what}: not refused`);
+}
 
 /**
  * The release's `ui-build` job and the pull request's `ui` job run the same install, build and pack, in that order, with the same pnpm and Node, and the dry run uploads only a run artifact.
@@ -282,9 +288,7 @@ test("positive control: each copy with ONE thing broken is refused by the dry-ru
     ["an upload to a Release from the pull request", "ci", (ci) => withSteps(ci, "ui", (steps) => [...steps, { run: 'gh release upload v1 "$RUNNER_TEMP/ui-asset/x"' }])],
   ];
   for (const [what, broken, mutate] of mutants) {
-    const ci = broken === "ci" ? mutate(structuredClone(CI)) : structuredClone(CI);
-    const release = broken === "release" ? mutate(structuredClone(RELEASE)) : structuredClone(RELEASE);
-    assert.notDeepEqual(dryRunProblems(ci, release), [], `${what}: not refused`);
+    assertDryRunRefuses(what, broken, mutate);
   }
 });
 

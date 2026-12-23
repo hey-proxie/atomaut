@@ -95,22 +95,29 @@ test("#3465: what is not re-laned -- an engineer the tick may not offer the orde
   assert.equal(relaneTarget({ ...DECLARED, session: "engineers" }, { ...since(16), live: agents(BUSY_PM), roster: ROSTER }), null, "an order already for the pool has nowhere further to go");
 });
 
+function assertRecordReadFrom(dir: string): void {
+  process.chdir(dir);
+  const lines: string[] = [];
+  const log = (line: string) => { lines.push(line); };
+  const ledger = "ledger";
+  assertMissingRecordIsNoHistory(relaneFacts(ledger, log), lines);
+  writeFileSync(join(dir, "wake-deferred"), `${KEY}\tnot-a-number\n`);
+  assert.equal(relaneFacts(ledger, log), undefined, "a malformed one is NOT no history: a wrong age would hand an owner's order away");
+  assert.match(lines.join(""), /re-laning UNKNOWN -- .*not "<causeKey>\\t<ms>".*nothing is re-laned this tick/);
+  writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0 - 16 * MINUTE}\n`);
+  assert.equal(relaneFacts(ledger, log)?.deferredSince.get(KEY), T0 - 16 * MINUTE, "and a well-formed one is read as written");
+}
+
+function assertMissingRecordIsNoHistory(missing: ReturnType<typeof relaneFacts>, lines: string[]): void {
+  assert.equal(missing?.deferredSince.size, 0, "POSITIVE CONTROL: a MISSING record is no history, not a fault (ENOENT), and the facts are returned");
+  assert.deepEqual(lines, []);
+}
+
 test("#3465: an unreadable deferral record re-lanes nothing and SAYS SO, rather than guessing an age", () => {
   const dir = mkdtempSync(join(tmpdir(), "relane-"));
   const origin = process.cwd();
-  process.chdir(dir);
   try {
-    const lines: string[] = [];
-    const log = (line: string) => { lines.push(line); };
-    const ledger = "ledger";
-    const missing = relaneFacts(ledger, log);
-    assert.equal(missing?.deferredSince.size, 0, "POSITIVE CONTROL: a MISSING record is no history, not a fault (ENOENT), and the facts are returned");
-    assert.deepEqual(lines, []);
-    writeFileSync(join(dir, "wake-deferred"), `${KEY}\tnot-a-number\n`);
-    assert.equal(relaneFacts(ledger, log), undefined, "a malformed one is NOT no history: a wrong age would hand an owner's order away");
-    assert.match(lines.join(""), /re-laning UNKNOWN -- .*not "<causeKey>\\t<ms>".*nothing is re-laned this tick/);
-    writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0 - 16 * MINUTE}\n`);
-    assert.equal(relaneFacts(ledger, log)?.deferredSince.get(KEY), T0 - 16 * MINUTE, "and a well-formed one is read as written");
+    assertRecordReadFrom(dir);
   } finally {
     process.chdir(origin);
     rmSync(dir, { recursive: true, force: true });

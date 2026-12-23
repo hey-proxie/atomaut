@@ -51,14 +51,20 @@ test("A11-127: a row beside a ticket still passes as the row it is, and a null b
   assert.equal(ciClosesReport(undefined).ok, false);
 });
 
+function ciVerdictOf(body: string): { ok: boolean, line: string } {
+  const ci = ciClosesReport(body);
+  return { ok: ci.ok, line: ci.line };
+}
+
+function ticketVerdictOf(body: string): { ok: boolean, line: string } {
+  const ticket = ticketClosesReport(body, "A11-127", DEFAULT_KEYWORDS);
+  return { ok: ticket.ok, line: ticket.lines.join(" ") };
+}
+
 test("A11-127: CI's report and `pr:open`'s are one grammar -- they agree on every body, for the ticket the body names", () => {
   const bodies = ["Closes A11-127", "Closes A11-127 -- done", "**Closes** A11-127", "- Closes A11-127", "Refs A11-127\nPartial: step 1 of 3", "Refs A11-127\nPartial: <what remains>",
     "Refs A11-127\nPartial:", "Refs A11-127", "Closes A11-127\nPartial: x", "Closes A11-127\nRefs A11-9", "Closes A11-127, A11-9", "Closes (A11-127)."];
-  for (const body of bodies) {
-    const ci = ciClosesReport(body);
-    const ticket = ticketClosesReport(body, "A11-127", DEFAULT_KEYWORDS);
-    assert.deepEqual({ ok: ci.ok, line: ci.line }, { ok: ticket.ok, line: ticket.lines.join(" ") }, JSON.stringify(body));
-  }
+  for (const body of bodies) assert.deepEqual(ciVerdictOf(body), ticketVerdictOf(body), JSON.stringify(body));
 });
 
 test("A11-127: the ticket is the one the closing keyword names, else the first the non-closing keyword does; another ticket's `Closes` is still refused", () => {
@@ -76,12 +82,14 @@ test("A11-127: a name that is not a ticket's key is no ticket (a word, a bare nu
   }
 });
 
+function assertRowReportStillRefuses(body: string): void {
+  const report = ciClosesReport(body);
+  assert.equal(report.ok, false, JSON.stringify(body));
+  assert.deepEqual(report, closesDeclarationReport(body), JSON.stringify(body));
+}
+
 test("A11-127: a row that was tried and got wrong is not read past by a `Refs <ticket>` and `Partial:` beside it", () => {
-  for (const body of ["Closes a11ign/a11ign#5, owner#8\nRefs A11-1\nPartial: later", "Closes owner#5\nCloses A11-7", "Closes A11-7\nCloses owner#5", "Refs A11-1\nCloses a11ign/a11ign#5, owner#8\nPartial: later", "Closes: none\nRefs A11-1\nPartial: later"]) {
-    const report = ciClosesReport(body);
-    assert.equal(report.ok, false, JSON.stringify(body));
-    assert.deepEqual(report, closesDeclarationReport(body), JSON.stringify(body));
-  }
+  for (const body of ["Closes a11ign/a11ign#5, owner#8\nRefs A11-1\nPartial: later", "Closes owner#5\nCloses A11-7", "Closes A11-7\nCloses owner#5", "Refs A11-1\nCloses a11ign/a11ign#5, owner#8\nPartial: later", "Closes: none\nRefs A11-1\nPartial: later"]) assertRowReportStillRefuses(body);
 });
 
 test("A11-127: `extractClosesDeclaration` is NOT changed -- the readers of GitHub rows still see a ticket's name as no row", () => {
@@ -111,9 +119,5 @@ test("A11-178: CI refuses a partial body that quotes a closing word next to its 
 
 test("A11-178: CI and `pr:open` agree on bodies that carry a closing word anywhere", () => {
   const bodies = ["Refs A11-127\nPartial: x\n`Closes A11-127`", "Closes A11-127\nand fixes A11-9", "Refs A11-127\nPartial: x\nimplements A11-127", "Closes A11-127\nIt fixes the UTF-8 bug."];
-  for (const body of bodies) {
-    const ci = ciClosesReport(body);
-    const ticket = ticketClosesReport(body, "A11-127", DEFAULT_KEYWORDS);
-    assert.deepEqual({ ok: ci.ok, line: ci.line }, { ok: ticket.ok, line: ticket.lines.join(" ") }, JSON.stringify(body));
-  }
+  for (const body of bodies) assert.deepEqual(ciVerdictOf(body), ticketVerdictOf(body), JSON.stringify(body));
 });

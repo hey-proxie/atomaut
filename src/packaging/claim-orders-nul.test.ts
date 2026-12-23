@@ -18,13 +18,17 @@ function record(raw: string) {
   const dir = mkdtempSync(join(tmpdir(), "claim-orders-nul-"));
   const path = join(dir, "claim-orders");
   try {
-    writeFileSync(path, raw);
-    const warned: string[] = [];
-    const read = claimOrdersIn(path, { warn: (line) => warned.push(line) });
-    return { counts: read.counts, warned };
+    return countsOfWritten(path, raw);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function countsOfWritten(path: string, raw: string) {
+  writeFileSync(path, raw);
+  const warned: string[] = [];
+  const read = claimOrdersIn(path, { warn: (line) => warned.push(line) });
+  return { counts: read.counts, warned };
 }
 
 test("a complete entry in front of a NUL run is read and counted, silently: the record is intact, only its padding is not", () => {

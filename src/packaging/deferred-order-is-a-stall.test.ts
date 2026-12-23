@@ -63,24 +63,36 @@ test("#3448: what is NOT a stall -- a key the gate no longer emits, an `org-heal
   assert.deepEqual(stalledOrdersOf({ ...facts, emitted: new Set() }), [], "an order delivered since is not still waiting on the strength of an old file");
 });
 
+function assertOneOrderFromRecord(dir: string): void {
+  const { tick, lines } = recordedTick(dir);
+  assertOrderForCeo(tick(16));
+  assert.deepEqual(tick(14), [], "the same record 2 minutes younger raises nothing");
+  assert.deepEqual(tick(16), tick(16), "byte-identical across ticks, so the waker's ledger delivers it once");
+
+  assert.deepEqual(tick(16, { standingSeats: () => { throw new Error("sessions.json: unreadable"); } }), [], "an unreadable roster raises nothing...");
+  assert.match(lines.join(""), /order-deferred-too-long UNKNOWN -- sessions\.json: unreadable; it is not read as clear/, "...and says so");
+}
+
+function recordedTick(dir: string) {
+  const ledgerPath = join(dir, "wake-ledger");
+  deferralAges(join(dir, "wake-deferred"), [KEY], T0);
+  const lines: string[] = [];
+  const tick = (minutes: number, over: Record<string, unknown> = {}) => orderStallOrdersNow({ ledgerPath, emitted: new Set([KEY]), backlog: [], now: T0 + minutes * MINUTE,
+    log: (line: string) => lines.push(line), standingSeats: () => ["ceo"], ...over });
+  return { tick, lines };
+}
+
+function assertOrderForCeo([order]: ReturnType<typeof orderStallOrdersNow>): void {
+  assert.equal(order.session, "ceo");
+  assert.equal(order.cause, "org-health");
+  assert.equal(order.subject, SIGNALS.ORDER_STALLED);
+  assert.match(order.prompt, /order-deferred-too-long/);
+}
+
 test("#3448: the tick builds ONE org-health order for `ceo` from the waker's own record, and says so when the record cannot be read", () => {
   const dir = mkdtempSync(join(tmpdir(), "order-stall-"));
   try {
-    const ledgerPath = join(dir, "wake-ledger");
-    deferralAges(join(dir, "wake-deferred"), [KEY], T0);
-    const lines: string[] = [];
-    const tick = (minutes: number, over: Record<string, unknown> = {}) => orderStallOrdersNow({ ledgerPath, emitted: new Set([KEY]), backlog: [], now: T0 + minutes * MINUTE,
-      log: (line: string) => lines.push(line), standingSeats: () => ["ceo"], ...over });
-    const [order] = tick(16);
-    assert.equal(order.session, "ceo");
-    assert.equal(order.cause, "org-health");
-    assert.equal(order.subject, SIGNALS.ORDER_STALLED);
-    assert.match(order.prompt, /order-deferred-too-long/);
-    assert.deepEqual(tick(14), [], "the same record 2 minutes younger raises nothing");
-    assert.deepEqual(tick(16), tick(16), "byte-identical across ticks, so the waker's ledger delivers it once");
-
-    assert.deepEqual(tick(16, { standingSeats: () => { throw new Error("sessions.json: unreadable"); } }), [], "an unreadable roster raises nothing...");
-    assert.match(lines.join(""), /order-deferred-too-long UNKNOWN -- sessions\.json: unreadable; it is not read as clear/, "...and says so");
+    assertOneOrderFromRecord(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

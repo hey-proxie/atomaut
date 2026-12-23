@@ -49,22 +49,6 @@ const orderFor = (row: number) => ({
 /** The standing three working and nothing else: the real roster lists no spare, so any spawn is a family spawn. */
 const STANDING_BUSY = agents(Object.fromEntries(STANDING.map((r) => [r, "working"])));
 
-/** A `herdr` that records every call and answers `workspace create` as the live org did on 2026-09-23. */
-function recordingHerdr() {
-  const calls: string[][] = [];
-  const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
-    if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
-      return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
-    }
-    return "{}";
-  };
-  return { run, said: (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb)) };
-}
-
 test("#2469 ACCEPTANCE (1): spawning for two different rows names two instances worker-<row>, and the names differ", () => {
   const names = [2469, 2470].map((row) => {
     const herdr = recordingHerdr();
@@ -120,11 +104,15 @@ test("#2469 ACCEPTANCE (5b): every reader of a family name gives the same answer
   assert.deepEqual(withSpareInstances([], agents({ "worker-9": "idle", [big]: "idle", "worker-10": "idle" })),
     ["worker-9", "worker-10", big], "withSpareInstances orders NUMERICALLY, so a four-digit name sorts last, not first");
   for (const outside of ["worker-3", "worker-02407", "worker-2407x", "worker-capture-2407"]) {
-    assert.equal(isLiveSession(outside), false, outside);
-    assert.equal(isSpareRole(outside), false, outside);
-    assert.equal(familyNumber(outside), null, outside);
+    assertOutsideTheFamily(outside);
   }
 });
+
+function assertOutsideTheFamily(name: string) {
+  assert.equal(isLiveSession(name), false, name);
+  assert.equal(isSpareRole(name), false, name);
+  assert.equal(familyNumber(name), null, name);
+}
 
 test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and an order naming it is still delivered", () => {
   const running = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "idle" });
@@ -145,6 +133,37 @@ test("#2469 ACCEPTANCE (2): an instance running as worker-4 is not renamed, and 
 
 const T0 = Date.UTC(2026, 8, 25, 12, 0, 0);
 const HOUR = 3_600_000;
+
+test("#2469 ACCEPTANCE (3): the ledger line's role is worker-<row>, and consecutiveClean counts lines, not names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
+  try {
+    assertEndedCycleNamesRow(dir);
+    assertConsecutiveCleanCountsLines(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function assertEndedCycleNamesRow(dir: string) {
+  const ledger = join(dir, "spare-cycles");
+  const got = endedCycle("worker-2469", 2469, ledger);
+  assert.deepEqual(got.ended.map((c) => c.role), ["worker-2469"]);
+  const [line] = readSpareCycles(ledger);
+  assert.equal(line.role, "worker-2469");
+  assert.deepEqual([line.row, line.rows, line.clean], [2469, [2469], true]);
+  assert.match(line.why, /session:worker-2469/, "and the reason names the address too");
+}
+
+function assertConsecutiveCleanCountsLines(dir: string) {
+  const ledger = join(dir, "spare-cycles");
+  assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 1, empty: false });
+  endedCycle("worker-4", 2400, ledger);
+  assert.deepEqual(readSpareCycles(ledger).map((c) => c.role), ["worker-2469", "worker-4"]);
+  assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 2, empty: false });
+  writeFileSync(ledger, `${JSON.stringify({ role: "worker-9", row: 1, at: T0, clean: false, rows: [1, 2], why: "x" })}\n`,
+    { flag: "a" });
+  assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 0, empty: false });
+}
 
 /**
  * One instance that finished its row, ended as `wake-spare-family.test.ts` ends one.
@@ -168,46 +187,50 @@ function endedCycle(label: string, row: number, ledger: string) {
   } as never);
 }
 
-test("#2469 ACCEPTANCE (3): the ledger line's role is worker-<row>, and consecutiveClean counts lines, not names", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
-  try {
-    const ledger = join(dir, "spare-cycles");
-    const got = endedCycle("worker-2469", 2469, ledger);
-    assert.deepEqual(got.ended.map((c) => c.role), ["worker-2469"]);
-    const [line] = readSpareCycles(ledger);
-    assert.equal(line.role, "worker-2469");
-    assert.deepEqual([line.row, line.rows, line.clean], [2469, [2469], true]);
-    assert.match(line.why, /session:worker-2469/, "and the reason names the address too");
-    assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 1, empty: false });
-    endedCycle("worker-4", 2400, ledger);
-    assert.deepEqual(readSpareCycles(ledger).map((c) => c.role), ["worker-2469", "worker-4"]);
-    assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 2, empty: false });
-    writeFileSync(ledger, `${JSON.stringify({ role: "worker-9", row: 1, at: T0, clean: false, rows: [1, 2], why: "x" })}\n`,
-      { flag: "a" });
-    assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 0, empty: false });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
 
 test("#2469 ACCEPTANCE (4): a taken address is refused with the reason, for every status but the one route already offers", () => {
   for (const status of ["working", "blocked", "unknown"]) {
-    const taken = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2469": status });
-    const got = spawnableRole(orderFor(2469), taken, REAL_ROSTER) as { refusal?: string; role?: string };
-    assert.equal(got.role, undefined, `a ${status} worker-2469 is not spawned into`);
-    assert.match(String(got.refusal), /"worker-2469" is the address row #2469 would be named/);
-    assert.ok(String(got.refusal).includes(`already holds a process (${status})`), "and it says which status holds it");
-    assert.ok(String(got.refusal).includes("B2"), "and why one address is one process");
-    const herdr = recordingHerdr();
-    const sent = deliver([orderFor(2469)], taken, REAL_ROSTER, { run: herdr.run });
-    assert.deepEqual(herdr.said("workspace create"), [], `no second workspace under one label (${status})`);
-    assert.deepEqual(sent.sent, []);
-    assert.match(sent.refused[0], /already holds a process/);
+    assertTakenAddressRefuses(status);
   }
   const counterBusy = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-4": "working" });
   assert.deepEqual(spawnableRole(orderFor(2469), counterBusy, REAL_ROSTER), { role: "worker-2469" });
   assert.deepEqual(spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER), { role: "worker-2469" });
 });
+
+function assertTakenAddressRefuses(status: string) {
+  const taken = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2469": status });
+  const got = spawnableRole(orderFor(2469), taken, REAL_ROSTER) as { refusal?: string; role?: string };
+  assert.equal(got.role, undefined, `a ${status} worker-2469 is not spawned into`);
+  assert.match(String(got.refusal), /"worker-2469" is the address row #2469 would be named/);
+  assert.ok(String(got.refusal).includes(`already holds a process (${status})`), "and it says which status holds it");
+  assert.ok(String(got.refusal).includes("B2"), "and why one address is one process");
+  assertTakenAddressStartsNothing(taken, status);
+}
+
+function assertTakenAddressStartsNothing(taken: { label: string; status: string }[], status: string) {
+  const herdr = recordingHerdr();
+  const sent = deliver([orderFor(2469)], taken, REAL_ROSTER, { run: herdr.run });
+  assert.deepEqual(herdr.said("workspace create"), [], `no second workspace under one label (${status})`);
+  assert.deepEqual(sent.sent, []);
+  assert.match(sent.refused[0], /already holds a process/);
+}
+
+/** A `herdr` that records every call and answers `workspace create` as the live org did on 2026-09-23. */
+function recordingHerdr() {
+  const calls: string[][] = [];
+  const pane = startedPanes();
+  const run = (args: string[]) => {
+    calls.push(args);
+    const answered = pane(args);
+    if (answered !== null) return answered;
+    if (args.join(" ").includes("workspace create")) {
+      return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
+    }
+    return "{}";
+  };
+  return { run, said: (verb: string) => calls.map((c) => c.join(" ")).filter((s) => s.includes(verb)) };
+}
+
 
 test("#2469 (4b): a drained address is not spawned into either, and an IDLE holder is offered the order instead", () => {
   const got = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER, ["worker-2469"]) as { refusal?: string };
@@ -222,18 +245,28 @@ test("#2469 (4b): a drained address is not spawned into either, and an IDLE hold
 test("#2469 ACCEPTANCE (7): a row reopened after its instance ended is given worker-<row> again, with a fresh registry entry", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
   try {
-    const paths = sparePathsFrom(join(dir, "ledger"));
-    const first = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER) as { role: string };
-    registerSpawn(paths, first.role, T0);
-    assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0, rows: [] });
-    writeFileSync(paths.registry, "{}\n");
-    const second = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER) as { role: string };
-    assert.equal(second.role, first.role);
-    registerSpawn(paths, second.role, T0 + HOUR);
-    assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0 + HOUR, rows: [] },
-      "a clean start: no rows carried over from the first life");
-    assert.ok(!existsSync(paths.cycles), "and a clean teardown left nothing on the ledger to settle");
+    const firstRole = assertFirstLifeRegistersRow(dir);
+    assertSecondLifeStartsClean(dir, firstRole);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertFirstLifeRegistersRow(dir: string) {
+  const paths = sparePathsFrom(join(dir, "ledger"));
+  const first = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER) as { role: string };
+  registerSpawn(paths, first.role, T0);
+  assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0, rows: [] });
+  writeFileSync(paths.registry, "{}\n");
+  return first.role;
+}
+
+function assertSecondLifeStartsClean(dir: string, firstRole: string) {
+  const paths = sparePathsFrom(join(dir, "ledger"));
+  const second = spawnableRole(orderFor(2469), STANDING_BUSY, REAL_ROSTER) as { role: string };
+  assert.equal(second.role, firstRole);
+  registerSpawn(paths, second.role, T0 + HOUR);
+  assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0 + HOUR, rows: [] },
+    "a clean start: no rows carried over from the first life");
+  assert.ok(!existsSync(paths.cycles), "and a clean teardown left nothing on the ledger to settle");
+}

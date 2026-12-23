@@ -66,13 +66,21 @@ function assertRefusedFor(text: string, field: string): void {
 
 /** Run `text` through the reader and return the refusal it must produce. */
 function refusalOf(text: string): ProjectDeclarationRefusal {
+  const outcome = thrownByReader(text);
+  if (outcome === null) return assert.fail("the declaration was ACCEPTED where a refusal was required");
+  const { error } = outcome;
+  assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
+  return error;
+}
+
+/** Run `text` through the reader: the error it throws, or null when it accepts the declaration. */
+function thrownByReader(text: string): { error: unknown } | null {
   try {
     parseProjectDeclaration(text, "fixture/project.json");
+    return null;
   } catch (error) {
-    assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
-    return error;
+    return { error };
   }
-  return assert.fail("the declaration was ACCEPTED where a refusal was required");
 }
 
 /** A declaration shaped like a11ign's (two code repositories, one tracker with a board) and owned by this file, so no other repository's change can move it. */
@@ -90,14 +98,24 @@ const A11IGN_SHAPED = {
 function withFixtureProject<T>(declaration: unknown, run: (project: { dir: string; hostPath: string }) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "project-config-fixture-"));
   try {
-    mkdirSync(join(dir, ".agent-org"));
-    writeFileSync(join(dir, PROJECT_DECLARATION_PATH), JSON.stringify(declaration));
-    const hostPath = join(dir, ".agent-org/host.json");
-    writeFileSync(hostPath, JSON.stringify({ primary: "fixture", projects: [{ id: "fixture", checkout: dir }] }));
+    const hostPath = writeFixtureProject(dir, declaration);
     return run({ dir, hostPath });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/**
+ * Writes the declaration and the host file that names `dir` as the primary project; returns the host file's path.
+ * @param dir the project directory to write into
+ * @param declaration the declaration written into the project
+ */
+function writeFixtureProject(dir: string, declaration: unknown): string {
+  mkdirSync(join(dir, ".agent-org"));
+  writeFileSync(join(dir, PROJECT_DECLARATION_PATH), JSON.stringify(declaration));
+  const hostPath = join(dir, ".agent-org/host.json");
+  writeFileSync(hostPath, JSON.stringify({ primary: "fixture", projects: [{ id: "fixture", checkout: dir }] }));
+  return hostPath;
 }
 
 testEach("the reader gives the declaration's values", [
@@ -288,11 +306,19 @@ function namesTheRepository(text: string): boolean {
  */
 const DECLARED_CARRIERS: Declaration[] = [];
 
+/**
+ * A bare literal in one file and a row reference to it in another: the scan must count only the first.
+ * @param dir the directory to write the two files into
+ */
+function writeCarrierFixtures(dir: string): void {
+  writeFileSync(join(dir, "bare.ts"), `const home = "${A11IGN_LITERAL}";\n`);
+  writeFileSync(join(dir, "reference.ts"), `// history: ${A11IGN_LITERAL}#1607\n`);
+}
+
 test("#1607 POSITIVE CONTROL: the carrier scan counts a bare literal and not a row reference", () => {
   const dir = mkdtempSync(join(tmpdir(), "carrier-scan-"));
   try {
-    writeFileSync(join(dir, "bare.ts"), `const home = "${A11IGN_LITERAL}";\n`);
-    writeFileSync(join(dir, "reference.ts"), `// history: ${A11IGN_LITERAL}#1607\n`);
+    writeCarrierFixtures(dir);
     assert.deepEqual(filesCarryingTheLiteral(dir), ["bare.ts"]);
   } finally {
     rmSync(dir, { recursive: true, force: true });

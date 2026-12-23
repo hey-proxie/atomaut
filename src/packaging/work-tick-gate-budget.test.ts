@@ -40,31 +40,35 @@ test("#1080 (a): the gate's budget leaves the unit's TimeoutStartSec room for th
 function tickWith({ gate, wake, budgetMs = GATE_BUDGET_MS }: { gate: string; wake: string; budgetMs?: number; }) {
   const dir = mkdtempSync(join(tmpdir(), "tick-budget-"));
   try {
-    const src = join(dir, "src");
-    mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}');
-    const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-    for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-    const tick = readFileSync(join(SRC, "work-tick.ts"), "utf8");
-    const budgeted = tick.replace("export const GATE_BUDGET_MS = 300_000;", `export const GATE_BUDGET_MS = ${budgetMs};`);
-    assert.notEqual(budgeted, tick, "the budget constant is where this test expects it");
-    writeFileSync(join(src, "work-tick.ts"), budgeted);
-    writeFileSync(join(src, "work-gate.ts"), gate);
-    const marker = join(dir, "wake-ran");
-    writeFileSync(join(src, "wake.ts"),
-      `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
-      + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
-      + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);
-    mkdirSync(join(dir, "empty"));
-    const ledger = join(dir, "ledger.jsonl");
-    const ran = spawnSync(process.execPath, [join(src, "work-tick.ts"), `--ledger=${ledger}`], {
-      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
-    });
-    const recordPath = completionPath(ledger);
-    return { ran, wakeRan: existsSync(marker), record: existsSync(recordPath) ? readFileSync(recordPath, "utf8") : undefined };
+    return runCopiedTick(dir, { gate, wake, budgetMs });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runCopiedTick(dir: string, { gate, wake, budgetMs }: { gate: string; wake: string; budgetMs: number }) {
+  const src = join(dir, "src");
+  mkdirSync(src);
+  writeFileSync(join(src, "package.json"), '{"type":"module"}');
+  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
+  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
+  const tick = readFileSync(join(SRC, "work-tick.ts"), "utf8");
+  const budgeted = tick.replace("export const GATE_BUDGET_MS = 300_000;", `export const GATE_BUDGET_MS = ${budgetMs};`);
+  assert.notEqual(budgeted, tick, "the budget constant is where this test expects it");
+  writeFileSync(join(src, "work-tick.ts"), budgeted);
+  writeFileSync(join(src, "work-gate.ts"), gate);
+  const marker = join(dir, "wake-ran");
+  writeFileSync(join(src, "wake.ts"),
+    `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
+    + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
+    + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);
+  mkdirSync(join(dir, "empty"));
+  const ledger = join(dir, "ledger.jsonl");
+  const ran = spawnSync(process.execPath, [join(src, "work-tick.ts"), `--ledger=${ledger}`], {
+    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
+  });
+  const recordPath = completionPath(ledger);
+  return { ran, wakeRan: existsSync(marker), record: existsSync(recordPath) ? readFileSync(recordPath, "utf8") : undefined };
 }
 
 /** The wake stub reads what the tick handed it on stdin and returns it on stdout, where the tick copies it to its own stdout. */
@@ -116,20 +120,24 @@ test("#1080: wholeOrderLines keeps the JSON lines and drops the segment after th
   assert.deepEqual(wholeOrderLines('{"a":1}\nnot json\n{"b":2}\n{"c'), ['{"a":1}', '{"b":2}']);
 });
 
+function assertBudgetLinesFromCensus(dir: string) {
+  const census = join(dir, "tick-census.1.jsonl");
+  assert.equal(gateBudgetLine(census, 0), `GATE OUT OF BUDGET after ${GATE_BUDGET_MS / 1000} s: no census file. no whole order printed, so CANNOT ASK and nothing was woken.`);
+  writeFileSync(census, [
+    { cmd: "git", line: "git rev-list --count HEAD", ms: 4, pid: 2 },
+    { cmd: "gh", line: "gh pr list", ms: null, pid: 3 },
+    { cmd: "git", line: "git rev-parse HEAD", ms: 2, pid: 4, phase: "snapshot" },
+  ].map((record) => `${JSON.stringify(record)}\n`).join(""));
+  assert.equal(gateBudgetLine(census, 2), `GATE OUT OF BUDGET after ${GATE_BUDGET_MS / 1000} s: in gh pr list, 1 reads finished. 2 whole order(s) handed on to wake.`,
+    "the phase-tagged read is the tick's own and is not counted as a gate read");
+  writeFileSync(census, `${JSON.stringify({ cmd: "git", line: "git rev-list", ms: 4, pid: 2 })}\n`);
+  assert.match(gateBudgetLine(census, 0), /: no unfinished read on record \(a synchronous read killed mid-call writes none\), 1 reads finished\./);
+}
+
 test("#1080: gateBudgetLine says what it can see, and says so when it can see nothing", () => {
   const dir = mkdtempSync(join(tmpdir(), "budget-line-"));
   try {
-    const census = join(dir, "tick-census.1.jsonl");
-    assert.equal(gateBudgetLine(census, 0), `GATE OUT OF BUDGET after ${GATE_BUDGET_MS / 1000} s: no census file. no whole order printed, so CANNOT ASK and nothing was woken.`);
-    writeFileSync(census, [
-      { cmd: "git", line: "git rev-list --count HEAD", ms: 4, pid: 2 },
-      { cmd: "gh", line: "gh pr list", ms: null, pid: 3 },
-      { cmd: "git", line: "git rev-parse HEAD", ms: 2, pid: 4, phase: "snapshot" },
-    ].map((record) => `${JSON.stringify(record)}\n`).join(""));
-    assert.equal(gateBudgetLine(census, 2), `GATE OUT OF BUDGET after ${GATE_BUDGET_MS / 1000} s: in gh pr list, 1 reads finished. 2 whole order(s) handed on to wake.`,
-      "the phase-tagged read is the tick's own and is not counted as a gate read");
-    writeFileSync(census, `${JSON.stringify({ cmd: "git", line: "git rev-list", ms: 4, pid: 2 })}\n`);
-    assert.match(gateBudgetLine(census, 0), /: no unfinished read on record \(a synchronous read killed mid-call writes none\), 1 reads finished\./);
+    assertBudgetLinesFromCensus(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -60,6 +60,13 @@ test("#3544 (2) CONTROLS: the same row with its blocker CLOSED, with no edges at
   assert.equal(armPr.blockerVerdict({ repo: REPO, prBody: BODY }).kind, "open-blocker", "a blocker with no state reads as OPEN, as `waitingOn` reads it");
 });
 
+const assertEdgeReadRefused = (name: string, arrange: () => void) => {
+  arrange();
+  const verdict = armPr.blockerVerdict({ repo: REPO, prBody: BODY });
+  assert.equal(verdict.kind, "cannot-ask", name);
+  assert.match(why(verdict), /could not read closing row #3422's blocked-by edges/, name);
+};
+
 test("#3544 (3) an unreadable edge list is `cannot-ask`, naming the read that failed -- never clear", () => {
   const unreadable: Record<string, () => void> = {
     "the read throws": () => { worldOf({ 3422: EDGES_3422 }).world.failures.set("openBlockersOfRow", new Error("HTTP 502")); },
@@ -68,10 +75,7 @@ test("#3544 (3) an unreadable edge list is `cannot-ask`, naming the read that fa
   };
   assert.ok(Object.keys(unreadable).length >= 3, "the cases exist, so the loop below cannot pass by being empty");
   for (const [name, arrange] of Object.entries(unreadable)) {
-    arrange();
-    const verdict = armPr.blockerVerdict({ repo: REPO, prBody: BODY });
-    assert.equal(verdict.kind, "cannot-ask", name);
-    assert.match(why(verdict), /could not read closing row #3422's blocked-by edges/, name);
+    assertEdgeReadRefused(name, arrange);
   }
   worldOf({});
   assert.equal(armPr.blockerVerdict({ repo: REPO, prBody: null }).kind, "cannot-ask", "a body that was not read");
@@ -184,6 +188,14 @@ test("#470 a closing blocker's OWN open blockers still count, and an unreadable 
   assert.match(why(unread), /could not read closing row #6's blocked-by edges/);
 });
 
+const assertUnreadEdgesArmNothing = (rows: Record<number, RowSpec>) => {
+  const out = driveArm({ rows });
+  assert.equal(out.merged, false, out.said);
+  assert.equal(out.code, EXIT.CANNOT_ASK);
+  assert.match(out.said, /could not read closing row #3422's blocked-by edges/);
+  assert.equal(out.commented.length, 0, "nothing is known, so nothing is announced");
+};
+
 type Fixture = { rows: Record<number, RowSpec>; comments?: string[]; refuse?: "commentOnPull" | "readPullComments"; body?: string };
 
 function driveArm({ rows, comments = [], refuse, body = BODY }: Fixture) {
@@ -236,11 +248,7 @@ test("#3544 (2) arm-pr CONTROL: the same PR with the blocker CLOSED ARMS, so the
 
 test("#3544 (3) arm-pr: an unreadable edge list arms nothing and exits CANNOT_ASK, the code an unreadable label list already gets", () => {
   for (const rows of [{ 3422: "unread" }, {}] as Record<number, RowSpec>[]) {
-    const out = driveArm({ rows });
-    assert.equal(out.merged, false, out.said);
-    assert.equal(out.code, EXIT.CANNOT_ASK);
-    assert.match(out.said, /could not read closing row #3422's blocked-by edges/);
-    assert.equal(out.commented.length, 0, "nothing is known, so nothing is announced");
+    assertUnreadEdgesArmNothing(rows);
   }
 });
 
@@ -281,12 +289,16 @@ test("#3544 (6) arm-pr: the refusal is COMMENTED on the PR once -- the marker is
   assert.equal(changed.commented.length, 1, "a comment about a different blocker does not stand in for this one");
 });
 
+const assertCommentFailureIsSaid = (refuse: "commentOnPull" | "readPullComments") => {
+  const out = driveArm({ rows: { 3422: EDGES_3422 }, refuse });
+  assert.equal(out.merged, false, out.said);
+  assert.equal(out.code, EXIT.DONE);
+  assert.match(out.said, /could not tell #3507 why it is not armed/);
+};
+
 test("#3544 (6) arm-pr: a comment that cannot be read or posted is SAID and changes neither the refusal nor the exit code", () => {
   for (const refuse of ["commentOnPull", "readPullComments"] as const) {
-    const out = driveArm({ rows: { 3422: EDGES_3422 }, refuse });
-    assert.equal(out.merged, false, out.said);
-    assert.equal(out.code, EXIT.DONE);
-    assert.match(out.said, /could not tell #3507 why it is not armed/);
+    assertCommentFailureIsSaid(refuse);
   }
 });
 

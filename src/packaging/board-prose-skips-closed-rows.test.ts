@@ -60,15 +60,17 @@ const day = ({ comments, issues }: { comments: { number: number; body: string }[
     host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number, { title: `row ${number}`, state: state === "closed" ? "CLOSED" : "OPEN", closedAt: state === "closed" ? new Date(AT).toISOString() : null,
       createdAt: new Date(AT - 60 * MINUTE).toISOString(), openedBy: "a11ign-ai-workers" }));
   }
-  for (const { number, body } of comments) {
-    const held = host.rowsWorld.rows.get(number) ?? fakeRow(host.rowsWorld, number, { createdAt: new Date(AT - 60 * MINUTE).toISOString(), updatedAt: listedNumbers.includes(number) ? undefined : new Date(NOW - 3 * 24 * 60 * MINUTE).toISOString() });
-    host.rowsWorld.rows.set(number, held);
-    held.comments.push({ id: number * 10 + held.comments.length, body, createdAt: new Date(AT).toISOString(), author: AUTHOR });
-  }
+  for (const comment of comments) postComment(host, listedNumbers, comment);
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
   return { world: host.rowsWorld, calls: watched.calls, count: (op: string) => watched.calls.filter((call) => call.op === op).length };
 };
+
+function postComment(host: ReturnType<typeof createFakeCodeHost>, listedNumbers: number[], { number, body }: { number: number; body: string }) {
+  const held = host.rowsWorld.rows.get(number) ?? fakeRow(host.rowsWorld, number, { createdAt: new Date(AT - 60 * MINUTE).toISOString(), updatedAt: listedNumbers.includes(number) ? undefined : new Date(NOW - 3 * 24 * 60 * MINUTE).toISOString() });
+  host.rowsWorld.rows.set(number, held);
+  held.comments.push({ id: number * 10 + held.comments.length, body, createdAt: new Date(AT).toISOString(), author: AUTHOR });
+}
 const posted = (number: number, body: string) => ({ number, body });
 const listed = (number: number, state: "open" | "closed") => ({ number, state });
 const readQuestions = () => proseAudit(readProseFacts({ repo: REPO, run: () => assert.fail("the code host's rows are asked, not a runner"), now: NOW })!).findings.map((f) => `${f.number} ${f.question}`);

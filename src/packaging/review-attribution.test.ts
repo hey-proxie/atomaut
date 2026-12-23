@@ -177,6 +177,14 @@ test("#2127: a status that is not an attribution is not read as one", () => {
     "an unrostered name is still a fact about who reviewed");
 });
 
+function assertPostedUnattributed(cwd: string): void {
+  const { result, calls } = runDoor(null, TSV, { cwd });
+  assert.equal(result.status, 0, `${cwd}: ${result.stderr}`);
+  assert.ok(calls.some((c) => c.startsWith("pr review 2105 ")), `${cwd}: the review must still post`);
+  assert.equal(statusOf(calls), undefined, `${cwd}: derived a name it had no proof of`);
+  assert.match(result.stderr, /UNATTRIBUTED/, cwd);
+}
+
 /**
  * `cwd` is a path under the run's own temp dir, made if absent; the default is a directory no reviewer tree could be. A name is derived only from `reviews/reviewer-<n>` for this pull request's own number, never from a prefix of it, a longer name, or a tree outside `reviews/`.
  * @param session the session the tick gave the pane, or null for none
@@ -325,11 +333,7 @@ test("#2528 (1): NOT derivable -> the #2127 behaviour is unchanged: posts, no st
     "work/reviewer-2105",
     "reviews/reviewer-2105-old/x",
   ]) {
-    const { result, calls } = runDoor(null, TSV, { cwd });
-    assert.equal(result.status, 0, `${cwd}: ${result.stderr}`);
-    assert.ok(calls.some((c) => c.startsWith("pr review 2105 ")), `${cwd}: the review must still post`);
-    assert.equal(statusOf(calls), undefined, `${cwd}: derived a name it had no proof of`);
-    assert.match(result.stderr, /UNATTRIBUTED/, cwd);
+    assertPostedUnattributed(cwd);
   }
 });
 

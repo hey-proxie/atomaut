@@ -105,17 +105,39 @@ test("(3) a row whose wait CLEARED is counted from the clearing: 300 calls durin
     [{ row: 1, session: SESSION, calls: OVER }], "101 after the clearing signal, and the 300 before it are not added");
 });
 
+/**
+ * Runs `body` with console.error captured into `lines`, and puts console.error back even when `body` throws.
+ * @param body what to run while console.error is captured
+ * @param lines the array the messages are pushed into
+ */
+function runCollectingErrors(body: () => void, lines: string[]): void {
+  const restore = captureConsoleError(lines);
+  try {
+    body();
+  } finally {
+    restore();
+  }
+}
+
+/**
+ * Sends console.error's messages into `lines`; returns the function that puts the original back.
+ * @param lines the array the messages are pushed into
+ */
+function captureConsoleError(lines: string[]): () => void {
+  const original = console.error;
+  console.error = (m: string) => { lines.push(String(m)); };
+  return () => { console.error = original; };
+}
+
 test("a clearing that cannot be read keeps today's whole window, and says so on stderr", () => {
   const turns = turnsFrom(CLAIMED_AT + 1, MANY);
   assert.deepEqual(rowCallCountSignals([claimedRow(1)], turns, [claimRecord(1)], { waitClearedAt: () => null }),
     [{ row: 1, session: SESSION, calls: MANY }]);
   const lines: string[] = [];
-  const original = console.error;
-  console.error = (m: string) => { lines.push(String(m)); };
-  try {
+  runCollectingErrors(() => {
     historyOf(7).gate.events.set(7, new Error("HTTP 403"));
     assert.equal(readWaitClearedAt(claimedRow(7)), null);
-  } finally { console.error = original; }
+  }, lines);
   assert.match(lines.join("\n"), /#7.*HTTP 403.*counting from the claim/);
 });
 

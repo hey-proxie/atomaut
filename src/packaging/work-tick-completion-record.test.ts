@@ -40,31 +40,51 @@ type Tick = { gate: string; wake?: string; tickPrefix?: string; recordIsADirecto
 function runTick({ gate, wake = "process.exit(0);", tickPrefix = "", recordIsADirectory = false }: Tick) {
   const dir = mkdtempSync(join(tmpdir(), "tick-record-"));
   try {
-    const src = join(dir, "src");
-    mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}');
-    const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-    for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-    writeFileSync(join(src, "work-tick.ts"), tickPrefix + readFileSync(join(SRC, "work-tick.ts"), "utf8"));
-    writeFileSync(join(src, "work-gate.ts"), gate);
-    writeFileSync(join(src, "wake.ts"),
-      `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
-      + `import { fileURLToPath } from "node:url";\n`
-      + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  ${wake}\n}\n`);
-    mkdirSync(join(dir, "empty"));
-    const ledger = join(dir, "ledger.jsonl");
-    const record = completionPath(ledger);
-    if (recordIsADirectory) mkdirSync(record);
-    const before = Date.now();
-    const ran = spawnSync(process.execPath, [`--import=${PRELOAD}`, join(src, "work-tick.ts"), `--ledger=${ledger}`], {
-      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
-    });
-    const after = Date.now();
-    const written = !recordIsADirectory && existsSync(record) ? readCompletion(record) : null;
-    return { ran, record: written, window: { before, after } };
+    return runTickIn(dir, { gate, wake, tickPrefix, recordIsADirectory });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runTickIn(dir: string, tick: Required<Tick>) {
+  writeTickTree(dir, tick);
+  const ledger = join(dir, "ledger.jsonl");
+  const record = completionPath(ledger);
+  if (tick.recordIsADirectory) mkdirSync(record);
+  const before = Date.now();
+  const ran = runTickProcess(dir, ledger);
+  const after = Date.now();
+  const written = !tick.recordIsADirectory && existsSync(record) ? readCompletion(record) : null;
+  return { ran, record: written, window: { before, after } };
+}
+
+function writeTickTree(dir: string, tick: Required<Tick>) {
+  const src = join(dir, "src");
+  mkdirSync(src);
+  writeFileSync(join(src, "package.json"), '{"type":"module"}');
+  linkSrcEntries(src);
+  writeFileSync(join(src, "work-tick.ts"), tick.tickPrefix + readFileSync(join(SRC, "work-tick.ts"), "utf8"));
+  writeFileSync(join(src, "work-gate.ts"), tick.gate);
+  writeWakeStub(src, tick.wake);
+  mkdirSync(join(dir, "empty"));
+}
+
+function linkSrcEntries(src: string) {
+  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
+  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
+}
+
+function writeWakeStub(src: string, wake: string) {
+  writeFileSync(join(src, "wake.ts"),
+    `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
+    + `import { fileURLToPath } from "node:url";\n`
+    + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  ${wake}\n}\n`);
+}
+
+function runTickProcess(dir: string, ledger: string) {
+  return spawnSync(process.execPath, [`--import=${PRELOAD}`, join(dir, "src", "work-tick.ts"), `--ledger=${ledger}`], {
+    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
+  });
 }
 
 const GATE_THROWS = 'throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n';
@@ -111,19 +131,26 @@ test("#3040: a record that cannot be WRITTEN is said on stderr and does not turn
   assert.match(ran.stderr, /COMPLETION NOT RECORDED at .*work-tick-completion\.json/);
 });
 
-test("#3040: the record sits beside the ledger, and an absent or unreadable one is a TypeError", () => {
-  assert.equal(completionPath("/state/agent-org/wake-ledger"), `/state/agent-org/${COMPLETION_FILE}`);
+function assertRecordReadsBackInTempDir() {
   const dir = mkdtempSync(join(tmpdir(), "tick-record-read-"));
   try {
-    const path = join(dir, COMPLETION_FILE);
-    assert.throws(() => readCompletion(path), TypeError);
-    writeCompletion(path, { at: 1790950909000, exit: 0 });
-    assert.deepEqual(readCompletion(path), { at: 1790950909000, exit: 0 });
-    writeFileSync(path, "{");
-    assert.throws(() => readCompletion(path), TypeError);
+    assertRecordReadsBack(join(dir, COMPLETION_FILE));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function assertRecordReadsBack(path: string) {
+  assert.throws(() => readCompletion(path), TypeError);
+  writeCompletion(path, { at: 1790950909000, exit: 0 });
+  assert.deepEqual(readCompletion(path), { at: 1790950909000, exit: 0 });
+  writeFileSync(path, "{");
+  assert.throws(() => readCompletion(path), TypeError);
+}
+
+test("#3040: the record sits beside the ledger, and an absent or unreadable one is a TypeError", () => {
+  assert.equal(completionPath("/state/agent-org/wake-ledger"), `/state/agent-org/${COMPLETION_FILE}`);
+  assertRecordReadsBackInTempDir();
 });
 
 test("#3040 end to end: after a real completed tick, 63 intervals in which the unit keeps RUNNING and no record is written are the incident, and it names that tick", () => {
@@ -140,13 +167,17 @@ test("#3040 end to end: after a real completed tick, 63 intervals in which the u
   assert.match(String(outcomes[TICKS - 1].text), /ticks are still starting/);
 });
 
+function assertIntervalResolves(recordAt: number, index: number) {
+  const finished = recordAt + index * TICK_INTERVAL_MS;
+  const [event] = gateCrashEvents({ failed: false, lastRunAt: finished, lastRecordAt: finished }, finished + 1000, DEFAULT_INCIDENT_CONFIG);
+  assert.equal(event.resolved, true, `interval ${index}`);
+}
+
 test("#3040 POSITIVE CONTROL: 63 consecutive intervals in which each tick completes and records are never an incident", () => {
   const { record } = runTick({ gate: "process.exit(0);" });
   assert.ok(record !== null);
   for (let index = 1; index <= TICKS; index += 1) {
-    const finished = record.at + index * TICK_INTERVAL_MS;
-    const [event] = gateCrashEvents({ failed: false, lastRunAt: finished, lastRecordAt: finished }, finished + 1000, DEFAULT_INCIDENT_CONFIG);
-    assert.equal(event.resolved, true, `interval ${index}`);
+    assertIntervalResolves(record.at, index);
   }
 });
 

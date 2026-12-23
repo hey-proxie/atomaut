@@ -152,11 +152,7 @@ const UNITS = [
  */
 function preFixTool(entry: string): string {
   const tool = join(scratch(), "tool");
-  for (const file of closureOf(join(TOOL_ROOT, entry))) {
-    const target = join(tool, relative(TOOL_ROOT, file));
-    mkdirSync(dirname(target), { recursive: true });
-    copyFileSync(file, target);
-  }
+  for (const file of closureOf(join(TOOL_ROOT, entry))) copyIntoTool(file, tool);
   writeFileSync(join(tool, "package.json"), '{"type":"module"}');
   symlinkSync(toolNodeModules(), join(tool, "node_modules"));
   const copied = join(tool, entry);
@@ -165,6 +161,12 @@ function preFixTool(entry: string): string {
   assert.notEqual(mutated, fixed, `the copy of ${entry} must carry the line this row changed, or the mutant is not the pre-fix tool`);
   writeFileSync(copied, mutated);
   return tool;
+}
+
+function copyIntoTool(file: string, tool: string) {
+  const target = join(tool, relative(TOOL_ROOT, file));
+  mkdirSync(dirname(target), { recursive: true });
+  copyFileSync(file, target);
 }
 
 /**

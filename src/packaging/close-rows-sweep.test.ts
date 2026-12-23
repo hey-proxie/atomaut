@@ -85,22 +85,29 @@ test("ACCEPTANCE (#394, criterion 2): the sweep is idempotent -- a second closur
   assert.deepEqual(secondPass, { close: [], already: [{ number: 10, labels: [] }], skip: [], none: false, owed: [] });
 });
 
+function sweepRefusalOf(invocation: { argv: readonly string[], unset: readonly string[] }): { status?: number, stderr?: string } | undefined {
+  try {
+    execFileSync("node", [SCRIPT, ...invocation.argv], { encoding: "utf8", stdio: "pipe", env: envWithout(invocation.unset) });
+    return undefined;
+  } catch (cause) {
+    return cause as { status?: number, stderr?: string };
+  }
+}
+
+function envWithout(unset: readonly string[]) {
+  const env = { ...process.env };
+  for (const name of unset) delete env[name];
+  return env;
+}
+
 testEach("close-rows-sweep.ts refuses what it cannot run", [
   { name: "an unknown flag rather than silently ignoring it", argv: ["--bogus"], unset: [], stderr: /unknown flag --bogus/, message: "an unknown flag must exit non-zero, not silently run the default window" },
   { name: "without GITHUB_REPOSITORY -- CANNOT ASK, never a guessed repo", argv: [], unset: ["GITHUB_REPOSITORY"], stderr: /GITHUB_REPOSITORY is unset/, message: "with no repo to sweep, the script must refuse rather than guess one" },
 ] as const, (invocation) => {
-  let threw = false;
-  try {
-    const env = { ...process.env };
-    for (const name of invocation.unset) delete env[name];
-    execFileSync("node", [SCRIPT, ...invocation.argv], { encoding: "utf8", stdio: "pipe", env });
-  } catch (cause) {
-    threw = true;
-    const err = cause as { status?: number, stderr?: string };
-    assert.equal(err.status, 2);
-    assert.match(String(err.stderr), invocation.stderr);
-  }
-  assert.ok(threw, invocation.message);
+  const err = sweepRefusalOf(invocation);
+  assert.ok(err !== undefined, invocation.message);
+  assert.equal(err.status, 2);
+  assert.match(String(err.stderr), invocation.stderr);
 });
 
 /**

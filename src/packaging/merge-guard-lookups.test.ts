@@ -35,9 +35,8 @@ test("lookup returns the function's real result on success, including a falsy on
 });
 
 test("lookupRequiredContexts hands the rule the contexts the code host answered, null for a branch that shows no list, and null for a refused read -- #2331's control", () => {
-  const host = createFakeCodeHost();
-  substituteCodeHost(host);
-  try {
+  const host = substitutedFakeCodeHost();
+  forgettingActivationAfter(() => {
     host.rowsWorld.requiredContexts = ["gate"];
     assert.deepEqual(lookupRequiredContexts(), ["gate"]);
     host.rowsWorld.requiredContexts = null;
@@ -45,7 +44,19 @@ test("lookupRequiredContexts hands the rule the contexts the code host answered,
     host.rowsWorld.requiredContexts = ["gate"];
     host.rowsWorld.failures.set("requiredContextsOf", new Error("HTTP 404"));
     assert.equal(lookupRequiredContexts(), null);
+  });
+});
+
+function forgettingActivationAfter(use: () => void) {
+  try {
+    use();
   } finally {
     forgetActivation();
   }
-});
+}
+
+function substitutedFakeCodeHost() {
+  const host = createFakeCodeHost();
+  substituteCodeHost(host);
+  return host;
+}

@@ -57,6 +57,12 @@ test("a declaration that cannot be used is off and says so once, naming the file
   assert.ok(lines[0].includes(path) && !lines[0].includes("SECRET-TEXT"));
 });
 
+function assertLeftWithReason({ what, pr, armed, why }: { what: string; pr: OutsideArmPr; armed: boolean | null; why: RegExp }): void {
+  const verdict = outsideArmVerdict(pr, armed);
+  assert.equal(verdict.act, "leave", what);
+  assert.match(verdict.why, why, what);
+}
+
 test("the verdict leaves alone what the project's jobs refuse, and arms the one case they arm (a positive control beside every refusal)", () => {
   assert.deepEqual(outsideArmVerdict(OPEN, false).act, "arm", "CONTROL: an ordinary open pull request is armed");
   const refused: Array<[string, OutsideArmPr, boolean | null, RegExp]> = [
@@ -69,15 +75,23 @@ test("the verdict leaves alone what the project's jobs refuse, and arms the one 
     ["an armed pull request", OPEN, true, /already armed/],
     ["an armed state that was not read", OPEN, null, /not read/],
   ];
-  for (const [what, pr, armed, why] of refused) {
-    const verdict = outsideArmVerdict(pr, armed);
-    assert.equal(verdict.act, "leave", what);
-    assert.match(verdict.why, why, what);
-  }
+  for (const [what, pr, armed, why] of refused) assertLeftWithReason({ what, pr, armed, why });
   assert.equal(outsideArmVerdict({ ...OPEN, labels: [{ name: "on-hold" }, { name: "holdout" }] }, false).act, "arm", "CONTROL: a hold is a PREFIX, as in the job");
   assert.equal(outsideArmVerdict({ ...OPEN, isDraft: true, reviewDecision: "APPROVED" }, false).act, "ready-and-arm", "an approved draft is readied, then armed (`arm-approved`)");
   assert.equal(outsideArmVerdict({ ...OPEN, isDraft: true, reviewDecision: "APPROVED", labels: ["hold:x"] }, false).act, "leave", "an approved draft that is held is still held");
 });
+
+function assertReadBackAfterExit(code: number, line: string): void {
+  const exitScene = world([OPEN]);
+  const lines: string[] = [];
+  const arm = (number: number, say: (message: string) => void): number => { exitScene.rowsWorld.calls.push(`arm ${number}`); exitScene.markArmed(number); say(`arm-pr: armed #${number} -- open`); say(line); return code; };
+  const result = outsideArmPass({ repo: REPO, switchesPath: on, arm, log: (message) => lines.push(message) });
+  assert.deepEqual(result.armed, [7], `exit ${code}: GitHub says armed`);
+  assert.deepEqual(result.failed, [], `exit ${code}: not reported as a failure to arm`);
+  const out = lines.join("\n");
+  assert.match(out, new RegExp(`OUTSIDE-ARM: #7 armed -- read back: .*BUT arm-pr exited ${code} \\(${line}\\)`), `exit ${code}: the exit is named beside the read-back`);
+  assert.doesNotMatch(out, /COULD NOT ARM/, `exit ${code}`);
+}
 
 /**
  * The fake code host holding `prs` as its open pull requests (`armed` of them already armed). `writes` is what the pass did, in order: the arm the test injects records `arm <n>` and sets the pull
@@ -160,17 +174,7 @@ test("a read that fails is COULD NOT ASK and arms nothing; an arm that fails is 
 });
 
 test("agent-org#1626: an `arm-pr` that writes the arm and then exits nonzero is READ BACK, and the pass reports what GitHub says, not COULD NOT ARM alone", () => {
-  for (const [code, line] of [[1, "arm-pr: retired session label"], [3, "arm-pr: labelling failed AFTER the arm step. #7 IS ARMED"], [4, "arm-pr: the jump is not confirmed"]] as const) {
-    const exitScene = world([OPEN]);
-    const lines: string[] = [];
-    const arm = (number: number, say: (message: string) => void): number => { exitScene.rowsWorld.calls.push(`arm ${number}`); exitScene.markArmed(number); say(`arm-pr: armed #${number} -- open`); say(line); return code; };
-    const result = outsideArmPass({ repo: REPO, switchesPath: on, arm, log: (message) => lines.push(message) });
-    assert.deepEqual(result.armed, [7], `exit ${code}: GitHub says armed`);
-    assert.deepEqual(result.failed, [], `exit ${code}: not reported as a failure to arm`);
-    const out = lines.join("\n");
-    assert.match(out, new RegExp(`OUTSIDE-ARM: #7 armed -- read back: .*BUT arm-pr exited ${code} \\(${line}\\)`), `exit ${code}: the exit is named beside the read-back`);
-    assert.doesNotMatch(out, /COULD NOT ARM/, `exit ${code}`);
-  }
+  for (const [code, line] of [[1, "arm-pr: retired session label"], [3, "arm-pr: labelling failed AFTER the arm step. #7 IS ARMED"], [4, "arm-pr: the jump is not confirmed"]] as const) assertReadBackAfterExit(code, line);
   const scene = world([OPEN]);
   const lines: string[] = [];
   const refused = outsideArmPass({ repo: REPO, switchesPath: on, arm: (n, say) => { say(`arm-pr: NOT arming #${n} -- authored into a review-only lane`); return 1; }, log: (line) => lines.push(line) });
@@ -198,14 +202,16 @@ test("the gate's half takes the tick's list as it is (label objects, no `state`)
   assert.deepEqual(scene.writes(), [], "the tick's list was the list: `readOutsideArmListed` was refused above and not reached, and nothing was written");
 });
 
+function assertOffSaysSoForScript(script: string): void {
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), `--outside-switches=${off}`], {
+    cwd: HOME_CHECKOUT, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO, PATH: "/nonexistent" },
+  });
+  assert.equal(result.status, 0, `${script}: ${result.stderr}`);
+  assert.match(result.stdout, /outside\.arm is off/, script);
+}
+
 test("the sweep and the stalled report, given an OFF declaration, say so and run nothing (no `gh` is on the PATH, so any read would fail the run)", () => {
-  for (const script of ["auto-arm-sweep.ts", "queue-stalled.ts"]) {
-    const result = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), `--outside-switches=${off}`], {
-      cwd: HOME_CHECKOUT, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO, PATH: "/nonexistent" },
-    });
-    assert.equal(result.status, 0, `${script}: ${result.stderr}`);
-    assert.match(result.stdout, /outside\.arm is off/, script);
-  }
+  for (const script of ["auto-arm-sweep.ts", "queue-stalled.ts"]) assertOffSaysSoForScript(script);
   const ranOn = spawnSync(process.execPath, [fileURLToPath(new URL("../auto-arm-sweep.ts", import.meta.url)), `--outside-switches=${on}`], {
     cwd: HOME_CHECKOUT, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO, PATH: "/nonexistent" },
   });

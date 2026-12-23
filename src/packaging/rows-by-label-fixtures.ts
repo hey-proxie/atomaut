@@ -84,17 +84,23 @@ export function selectedFieldsOf(args: readonly string[]): string[] | null {
   const query = args.find((arg) => arg.startsWith("query=")) ?? "";
   const selection = /pageInfo\{hasNextPage endCursor\} nodes\{(.*)\}\}\}\}$/.exec(query)?.[1];
   if (selection === undefined) return null;
-  const names: string[] = [];
-  let depth = 0;
-  let word = "";
-  for (const char of `${selection} `) {
-    if (depth === 0 && /\w/.test(char)) { word += char; continue; }
-    if (word !== "") names.push(word);
-    word = "";
-    if (char === "(" || char === "{") depth += 1;
-    else if (char === ")" || char === "}") depth -= 1;
-  }
-  return names;
+  return topLevelNamesOf(selection);
+}
+
+type SelectionScan = { names: string[]; depth: number; word: string };
+
+function topLevelNamesOf(selection: string): string[] {
+  return [...`${selection} `].reduce(scanSelectionChar, { names: [], depth: 0, word: "" }).names;
+}
+
+function scanSelectionChar({ names, depth, word }: SelectionScan, char: string): SelectionScan {
+  if (depth === 0 && /\w/.test(char)) return { names, depth, word: word + char };
+  return { names: word === "" ? names : [...names, word], depth: depth + nestingChangeOf(char), word: "" };
+}
+
+function nestingChangeOf(char: string): number {
+  if (char === "(" || char === "{") return 1;
+  return char === ")" || char === "}" ? -1 : 0;
 }
 
 /** The connection's answer for `rows`, one page unless `hasNextPage` says there is another. */

@@ -320,20 +320,28 @@ type HoldStubState = { labels: string[], failAdd?: boolean, failRemoveOf?: strin
 function withStubbedHold(state: HoldStubState, ...argv: string[]) {
   const dir = mkdtempSync(join(tmpdir(), "pr-hold-1481-"));
   try {
-    writeFileSync(join(dir, "state.json"), JSON.stringify(state));
-    writeFileSync(join(dir, "gh"), STUB_GH);
-    chmodSync(join(dir, "gh"), EXECUTABLE);
-    const spawned = spawnSync(process.execPath, [PR_HOLD_CLI, PR, ...argv],
-      { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "",
-        ...(process.env.ATOMAUT_HOST && { ATOMAUT_HOST: process.env.ATOMAUT_HOST }) } });
-    const after = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as
-      { labels: string[]; comments?: string[]; repoLabels?: string[]; descriptions?: Record<string, string> };
-    const calls = readFileSync(join(dir, "argv.log"), "utf8").split("\n").filter(Boolean);
-    return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr, labels: after.labels, comments: after.comments ?? [], calls,
-      repoLabels: after.repoLabels ?? [], descriptions: after.descriptions ?? {} };
+    writeStubFiles(dir, state);
+    return runHoldCli(dir, argv);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeStubFiles(dir: string, state: HoldStubState) {
+  writeFileSync(join(dir, "state.json"), JSON.stringify(state));
+  writeFileSync(join(dir, "gh"), STUB_GH);
+  chmodSync(join(dir, "gh"), EXECUTABLE);
+}
+
+function runHoldCli(dir: string, argv: string[]) {
+  const spawned = spawnSync(process.execPath, [PR_HOLD_CLI, PR, ...argv],
+    { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: process.env.HOME ?? "",
+      ...(process.env.ATOMAUT_HOST && { ATOMAUT_HOST: process.env.ATOMAUT_HOST }) } });
+  const after = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as
+    { labels: string[]; comments?: string[]; repoLabels?: string[]; descriptions?: Record<string, string> };
+  const calls = readFileSync(join(dir, "argv.log"), "utf8").split("\n").filter(Boolean);
+  return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr, labels: after.labels, comments: after.comments ?? [], calls,
+    repoLabels: after.repoLabels ?? [], descriptions: after.descriptions ?? {} };
 }
 
 test("END TO END (#1481): over `gh`, a --steal removes the other hold, then the ADD fails -- exit 3, the removal landed, and the argument lists were the plugin's", () => {

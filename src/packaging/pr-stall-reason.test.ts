@@ -78,22 +78,26 @@ test("#2968 the population is the whole cross product, and it is not empty", () 
 test("#2968 EVERY cell returns exactly one reason, and every stall has an order to its owner", () => {
   const seen = new Set<string>();
   for (const { pr: pullRequest } of CELLS) {
-    const reason = stallReasonOf(pullRequest, REQUIRED);
-    assert.ok(REASONS.includes(reason), `#${pullRequest.number} returned ${JSON.stringify(reason)}, not one of the answers`);
-    seen.add(reason);
-    const order = stallOrderOf(pullRequest, REQUIRED);
-    if (NOT_STALLS.includes(reason)) {
-      assert.equal(order, null, `#${pullRequest.number} is ${reason}, which is not a stall`);
-      continue;
-    }
-    assert.ok(order, `#${pullRequest.number} is ${reason} and nobody was told`);
-    assert.equal(order.session, ownerOfPr(pullRequest).session, `#${pullRequest.number} (${reason}) goes to its owner, never to a fallback`);
-    assert.ok(CAUSES.includes(order.cause), `${order.cause} is not a declared cause`);
-    assert.match(order.prompt, new RegExp(`#${pullRequest.number}\\b`), "an order a session is woken with names the pull request");
+    seen.add(assertOneStallAnswer(pullRequest));
   }
   assert.deepEqual([...seen].sort(), [...REASONS_OF_THE_CELLS].sort(),
     "THE POSITIVE CONTROL for the loop above: every reason a cell can reach occurs, so no answer is vacuously absent");
 });
+
+function assertOneStallAnswer(pullRequest: Record<string, unknown>): string {
+  const reason = stallReasonOf(pullRequest, REQUIRED);
+  assert.ok(REASONS.includes(reason), `#${pullRequest.number} returned ${JSON.stringify(reason)}, not one of the answers`);
+  const order = stallOrderOf(pullRequest, REQUIRED);
+  if (NOT_STALLS.includes(reason)) {
+    assert.equal(order, null, `#${pullRequest.number} is ${reason}, which is not a stall`);
+    return reason;
+  }
+  assert.ok(order, `#${pullRequest.number} is ${reason} and nobody was told`);
+  assert.equal(order.session, ownerOfPr(pullRequest).session, `#${pullRequest.number} (${reason}) goes to its owner, never to a fallback`);
+  assert.ok(CAUSES.includes(order.cause), `${order.cause} is not a declared cause`);
+  assert.match(order.prompt, new RegExp(`#${pullRequest.number}\\b`), "an order a session is woken with names the pull request");
+  return reason;
+}
 
 test("#2968 the reasons follow the domain, cell by cell (an oracle written from the row, not from the code)", () => {
   for (const cell of CELLS) {
@@ -231,11 +235,15 @@ test("#3120 (5e, NEGATIVE) a DRAFT with the same hung check, and a held or await
   assert.equal(stallReasonOf(draft, REQUIRED, HUNG_NOW), STALL_REASON.PROGRESSING, "a hung check on a draft is its author's work in progress");
   assert.equal(stallOrderOf(draft, REQUIRED, HUNG_NOW), null);
   for (const label of ["hold:ceo", "awaiting-evidence"]) {
-    const held = { ...PR_83, labels: [{ name: label }] };
-    assert.equal(stallReasonOf(held, REQUIRED, HUNG_NOW), STALL_REASON.HELD_ON_PURPOSE, label);
-    assert.equal(stallOrderOf(held, REQUIRED, HUNG_NOW), null, label);
+    assertHeldWithoutOrder(label);
   }
 });
+
+function assertHeldWithoutOrder(label: string) {
+  const held = { ...PR_83, labels: [{ name: label }] };
+  assert.equal(stallReasonOf(held, REQUIRED, HUNG_NOW), STALL_REASON.HELD_ON_PURPOSE, label);
+  assert.equal(stallOrderOf(held, REQUIRED, HUNG_NOW), null, label);
+}
 
 test("#3120 a check with no readable `startedAt`, or a NON-blocking one, is never accused", () => {
   for (const startedAt of [undefined, "", "not a date"]) {

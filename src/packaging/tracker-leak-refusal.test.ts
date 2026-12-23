@@ -56,12 +56,13 @@ const NEVER_RUN = () => { throw new Error("must never RUN a command for a body t
 
 /**
  * See this file's own header: never write a matching four-octet literal directly.
- * @param a the first octet
- * @param b the second octet
- * @param c the third octet
- * @param d the fourth octet
+ * @param octets the four octets
+ * @param octets.a the first octet
+ * @param octets.b the second octet
+ * @param octets.c the third octet
+ * @param octets.d the fourth octet
  */
-const ipv4 = (a: number, b: number, c: number, d: number): string => [a, b, c, d].join(".");
+const ipv4 = ({ a, b, c, d }: { a: number; b: number; c: number; d: number }): string => [a, b, c, d].join(".");
 
 const COMPLETE_ROW_BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
@@ -69,7 +70,7 @@ const COMPLETE_ROW_BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n"
 
 /** A synthetic sample of each `leakPatterns()` shape, one leaking line each. */
 const SAMPLE_LINE: Record<string, string> = {
-  "private LAN IPv4 address": `reach the page server at ${ipv4(10, 20, 30, 40)}`,
+  "private LAN IPv4 address": `reach the page server at ${ipv4({ a: 10, b: 20, c: 30, d: 40 })}`,
   "a named SSH private key file": "load ~/.ssh/a11y-fixture_ed25519 first",
   "a named credential file on a fleet host": "write it to ~/.config/a11y-witness/fixture-token first",
   "a live pct exec container-hop command": "run pct exec 121 -- bash -lc 'echo hi'",
@@ -81,17 +82,21 @@ test("#891 MUTATION: each of leakPatterns() fires through leakRefusalReason on a
   assert.ok(patterns.length >= GENERIC_LEAK_PATTERNS.length,
     "CONTROL: the tool's generic patterns are always held, so an empty list cannot pass this loop for a covered one");
   for (const { name } of patterns) {
-    const sample = SAMPLE_LINE[name];
-    assert.ok(sample, `no synthetic sample defined for "${name}" -- add one so this stays proven`);
-    const reason = leakRefusalReason(`some body text\n${sample}\nmore text`);
-    assert.ok(reason, `leakRefusalReason did not fire on "${name}"'s own shape`);
-    assert.match(reason!, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-      `the refusal for "${name}" must name the pattern that fired`);
+    assertLeakFiresOnItsShape(name);
   }
 });
 
+function assertLeakFiresOnItsShape(name: string) {
+  const sample = SAMPLE_LINE[name];
+  assert.ok(sample, `no synthetic sample defined for "${name}" -- add one so this stays proven`);
+  const reason = leakRefusalReason(`some body text\n${sample}\nmore text`);
+  assert.ok(reason, `leakRefusalReason did not fire on "${name}"'s own shape`);
+  assert.match(reason!, new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+    `the refusal for "${name}" must name the pattern that fired`);
+}
+
 test("#891 leakRefusalReason: names the offending line and the matched value", () => {
-  const address = ipv4(10, 20, 30, 40);
+  const address = ipv4({ a: 10, b: 20, c: 30, d: 40 });
   const body = "Intro paragraph, nothing wrong here.\n\n"
     + `The worker answered at ${address} during the run.\n\nMore prose after it.`;
   const reason = leakRefusalReason(body);
@@ -108,14 +113,14 @@ test("#891 leakRefusalReason: a clean body is null -- nothing to refuse", () => 
 
 test("#891: the documentation ranges stay silent, exactly as `allLeaksIn` already guarantees -- "
   + "a TEST-NET-1 address must never fire, or the documentation ranges have been broken", () => {
-  const docExample = ipv4(192, 0, 2, 10);
+  const docExample = ipv4({ a: 192, b: 0, c: 2, d: 10 });
   assert.equal(leakRefusalReason(`see ${docExample} here`), null);
   assert.deepEqual(allLeaksIn(docExample), []);
 });
 
 test("#891 ACCEPTANCE: ceo's ruling -- the local VM bridge (UTM's own, CLAUDE.md's documented command) "
   + "is silent through leakRefusalReason", () => {
-  const bridge = ipv4(192, 168, 64, 4);
+  const bridge = ipv4({ a: 192, b: 168, c: 64, d: 4 });
   const body = `Run \`npm run capture:check -- --worker=http://${bridge}:8765\` to verify.`;
   assert.equal(leakRefusalReason(body), null,
     "the tracker's value-class exemption must cover this exact address, or every row quoting CLAUDE.md's "
@@ -124,14 +129,14 @@ test("#891 ACCEPTANCE: ceo's ruling -- the local VM bridge (UTM's own, CLAUDE.md
 
 test("#891 ACCEPTANCE, MUTATION TARGET: the exemption is applied ONLY inside leakRefusalReason -- "
   + "allLeaksIn itself, which the tree-wide guards drive unfiltered, still flags the SAME address", () => {
-  const bridge = ipv4(192, 168, 64, 4);
+  const bridge = ipv4({ a: 192, b: 168, c: 64, d: 4 });
   assert.deepEqual(allLeaksIn(bridge), [{ name: "private LAN IPv4 address", value: bridge }],
     "allLeaksIn must stay exactly as the tree-wide guards need it -- a tracker-only exemption filtered "
     + "in here, rather than into the shared predicate, would silently widen what the tree itself accepts");
 });
 
 test("#891: the exemption is the narrowest unit that buys it -- one /24, not the wider 192.168/16", () => {
-  const justOutside = ipv4(192, 168, 65, 4);
+  const justOutside = ipv4({ a: 192, b: 168, c: 65, d: 4 });
   const reason = leakRefusalReason(`reach it at ${justOutside}`);
   assert.ok(reason, "the neighbouring /24 is NOT the exempt bridge and must still be flagged");
   assert.match(reason!, new RegExp(justOutside.replace(/\./g, "\\.")));
@@ -140,14 +145,14 @@ test("#891: the exemption is the narrowest unit that buys it -- one /24, not the
 test("#891: the positive control from the row's own history -- the broadcast address of 10/8, "
   + "address-shaped but never a real host -- is still refused (it is outside the exempt /24 by "
   + "construction: only the UTM bridge's own /24 is exempt)", () => {
-  const broadcast = ipv4(10, 255, 255, 255);
+  const broadcast = ipv4({ a: 10, b: 255, c: 255, d: 255 });
   const reason = leakRefusalReason(`the control value is ${broadcast}`);
   assert.ok(reason, "a positive control must be shaped like the thing and cannot be exempted as if it "
     + "were the documented VM bridge -- proving the exemption is scoped to that one /24 alone");
 });
 
 test("#891 ACCEPTANCE: row-file's fileRefusalReason names the SAME matched value allLeaksIn produces", () => {
-  const body = `${COMPLETE_ROW_BODY}\nSeen at ${ipv4(10, 20, 30, 40)} in the run output.\n`;
+  const body = `${COMPLETE_ROW_BODY}\nSeen at ${ipv4({ a: 10, b: 20, c: 30, d: 40 })} in the run output.\n`;
   const [leak] = allLeaksIn(body.replace(/\s+/g, " "));
   const reason = fileRefusalReason(body);
   assert.ok(reason);
@@ -158,7 +163,7 @@ test("#891 ACCEPTANCE: row-file's fileRefusalReason names the SAME matched value
 test("#891 ACCEPTANCE: no issue is ever created for a leaking body, even with --session= present and "
   + "every template section complete -- spawnGh is NEVER called", () => {
   const argv = ["--title", "a real row", "--body",
-    `${COMPLETE_ROW_BODY}\nSeen at ${ipv4(10, 20, 30, 40)} in the run output.\n`, "--session=worker-config"];
+    `${COMPLETE_ROW_BODY}\nSeen at ${ipv4({ a: 10, b: 20, c: 30, d: 40 })} in the run output.\n`, "--session=worker-config"];
   let called = false;
   const code = createIssue(argv, { spawnGh: () => { called = true; return "https://x/issues/1"; } });
   assert.equal(code, 1);
@@ -200,22 +205,33 @@ test("#891 ACCEPTANCE: no comment is ever replaced for a leaking replacement, ev
  * @param body the check to run while every pattern is emptied
  */
 function withEveryPatternNeutered<T>(body: () => T): T {
+  const restore = blankEveryPattern();
+  return runThenRestore(body, restore);
+}
+
+function runThenRestore<T>(body: () => T, restore: () => void): T {
+  try {
+    return body();
+  } finally {
+    restore();
+  }
+}
+
+function blankEveryPattern(): () => void {
   const never = /(?!)/;
   const generic = GENERIC_LEAK_PATTERNS.map((entry) => ({ entry, pattern: entry.pattern }));
   const own = homeProjectDeclaration().leakPatterns;
   const savedOwn = own.splice(0, own.length);
   for (const { entry } of generic) (entry as { pattern: RegExp }).pattern = never;
-  try {
-    return body();
-  } finally {
+  return () => {
     for (const { entry, pattern } of generic) (entry as { pattern: RegExp }).pattern = pattern;
     own.splice(0, own.length, ...savedOwn);
-  }
+  };
 }
 
 test("#891 MUTATION TARGET: with every pattern emptied, leakRefusalReason goes silent on a REAL leak -- "
   + "proving it has no second, independent check of its own", () => {
-  const address = ipv4(10, 20, 30, 40);
+  const address = ipv4({ a: 10, b: 20, c: 30, d: 40 });
   const silent = withEveryPatternNeutered(() => leakRefusalReason(
     `the page server is at ${address}, and ~/.ssh/a11y-fixture_ed25519 too`));
   assert.equal(silent, null, "with the shared predicate neutered, every leak must go undetected here as well");

@@ -90,18 +90,31 @@ test("#3209 (3): the CLI entry and `checkBody` run ONE exported list, and it hol
   assert.deepEqual(CI_BODY_REPORTS.map((entry) => entry.name), ["acceptance", "closes", "class", "mutation", "measured", "first-flow"]);
 });
 
-test("#3209 (3): a report added to the list is run by `checkBody` with no second edit", () => {
+function addSeventhReport() {
   const added = { name: "seventh", report: () => ({ ok: false, lines: ["SEVENTH: REFUSED -- added to the one list"] }) };
   CI_BODY_REPORTS.push(added);
+  return added;
+}
+
+function withReportRemovedAfter(added: (typeof CI_BODY_REPORTS)[number], scene: () => void): void {
   try {
-    const result = check(body(), noTests);
-    assert.equal(result.ok, false);
-    assert.ok(result.lines.includes("SEVENTH: REFUSED -- added to the one list"));
-    assert.deepEqual(runCiBodyReports({ body: body(), ...viaFile(body(), noTests) }), result,
-      "the function the CLI entry calls gives the same answer as the one `pr:open` calls");
+    scene();
   } finally {
     CI_BODY_REPORTS.splice(CI_BODY_REPORTS.indexOf(added), 1);
   }
+}
+
+function assertSeventhReportRuns(): void {
+  const result = check(body(), noTests);
+  assert.equal(result.ok, false);
+  assert.ok(result.lines.includes("SEVENTH: REFUSED -- added to the one list"));
+  assert.deepEqual(runCiBodyReports({ body: body(), ...viaFile(body(), noTests) }), result,
+    "the function the CLI entry calls gives the same answer as the one `pr:open` calls");
+}
+
+test("#3209 (3): a report added to the list is run by `checkBody` with no second edit", () => {
+  const added = addSeventhReport();
+  withReportRemovedAfter(added, assertSeventhReportRuns);
   assert.equal(CI_BODY_REPORTS.length, 6, "the list is restored, so no other test sees the seventh");
 });
 
@@ -122,6 +135,24 @@ test("#3209 (3): neither `checkBody` nor the CLI entry spells its own list of re
   assert.ok(main.includes("runCiBodyReports("), "the positive control: main() does run the list");
 });
 
+function assertMainSendsExactlyWhenBodyPasses(mode: "edit" | "create", text: string, expected: number): void {
+  const sent: string[][] = [];
+  const err: string[] = [];
+  const code = main([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/x"]), "--body", text], {
+    run: (args) => { sent.push(args); },
+    git: (args) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : args.includes("--abbrev-ref") ? "agent/x" : "deadbeef"),
+    readFile: () => text,
+    prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
+    runAcceptance: () => 0,
+    runMutation: () => 0,
+    owner: () => null,
+    out: () => {},
+    err: (line) => { err.push(line); },
+  });
+  assert.equal(code, expected, `${mode}: ${err.join("")}`);
+  assert.equal(sent.length > 0, expected === 0, `${mode}: sends exactly when the body passes`);
+}
+
 test("#3209 (4): `pr:edit` is `pr-open.ts edit`, and `main` runs the same `checkBody` for it", () => {
   assert.equal(COMMANDS["pr:edit"], COMMANDS["pr:open"], "the same file");
   assert.deepEqual(FIXED_ARGS["pr:edit"], ["edit"]);
@@ -129,21 +160,5 @@ test("#3209 (4): `pr:edit` is `pr-open.ts edit`, and `main` runs the same `check
 
   const malformed = body("## Measured\n\nA claim with no command.");
   for (const [mode, text, expected] of [["edit", malformed, EXIT_NOTHING_SENT], ["create", malformed, EXIT_NOTHING_SENT],
-    ["edit", body("Mutation: none -- the example only renames a fixture"), 0], ["edit", body(), 0]] as const) {
-    const sent: string[][] = [];
-    const err: string[] = [];
-    const code = main([mode, ...(mode === "edit" ? ["7"] : ["--head", "agent/x"]), "--body", text], {
-      run: (args) => { sent.push(args); },
-      git: (args) => (args[0] === "diff" ? (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : [...withTest.files, ACCEPTANCE_FILE]).join("\0") : args.includes("--abbrev-ref") ? "agent/x" : "deadbeef"),
-      readFile: () => text,
-      prHead: () => ({ ref: "agent/x", oid: "deadbeef" }),
-      runAcceptance: () => 0,
-      runMutation: () => 0,
-      owner: () => null,
-      out: () => {},
-      err: (line) => { err.push(line); },
-    });
-    assert.equal(code, expected, `${mode}: ${err.join("")}`);
-    assert.equal(sent.length > 0, expected === 0, `${mode}: sends exactly when the body passes`);
-  }
+    ["edit", body("Mutation: none -- the example only renames a fixture"), 0], ["edit", body(), 0]] as const) assertMainSendsExactlyWhenBodyPasses(mode, text, expected);
 });

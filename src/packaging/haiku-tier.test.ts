@@ -80,21 +80,28 @@ test("the same row WITHOUT the label carries the ordinary Sonnet profile byte fo
   assert.ok(haiku.args.includes(HAIKU_MODEL_ID) && !haiku.args.includes(String(AUTOCOMPACT_WINDOW_TOKENS)));
 });
 
+function assertFailsSafe(name: string, got: { profile: TierProfile | null; logs: string[] }) {
+  assert.equal(got.profile, null, `${name} must fail safe to the ordinary profile`);
+  assert.equal(got.logs.length, 1, `${name} must log exactly one reason`);
+  assert.match(got.logs[0], /#4999 is tier:haiku but gets the ordinary profile/);
+}
+
 test("enabled:false, a missing file and a malformed file each give the ordinary profile and log a reason", () => {
   const off = tiered(ROW, switchFile("off.json", '{ "enabled": false }'));
   const missing = tiered(ROW, switchFile("absent.json", null));
   const malformed = tiered(ROW, switchFile("bad.json", "{ enabled: "));
   const untyped = tiered(ROW, switchFile("untyped.json", '{ "enabled": "yes" }'));
-  for (const [name, got] of Object.entries({ off, missing, malformed, untyped })) {
-    assert.equal(got.profile, null, `${name} must fail safe to the ordinary profile`);
-    assert.equal(got.logs.length, 1, `${name} must log exactly one reason`);
-    assert.match(got.logs[0], /#4999 is tier:haiku but gets the ordinary profile/);
-  }
+  for (const [name, got] of Object.entries({ off, missing, malformed, untyped })) assertFailsSafe(name, got);
   assert.match(off.logs[0], /switch is off/);
   assert.match(missing.logs[0], /missing or unreadable/);
   assert.match(malformed.logs[0], /not valid JSON/);
   assert.match(untyped.logs[0], /no boolean "enabled"/);
 });
+
+function assertTierRefused(name: string, got: { profile: TierProfile | null; logs: string[] }) {
+  assert.equal(got.profile, null, `${name} must not get the Haiku profile`);
+  assert.equal(got.logs.length, 1, `${name} must log its reason`);
+}
 
 test("a tier label never lowers what a row may touch: lane:ceo, needs:chairman, .github/workflows/ and no Acceptance each get the ordinary profile", () => {
   const refused = {
@@ -104,11 +111,7 @@ test("a tier label never lowers what a row may touch: lane:ceo, needs:chairman, 
     "no acceptance": { ...ROW, body: "## Region\n\n```\nsrc/a.ts\n```\n" },
     "acceptance none": { ...ROW, body: BODY.replace(/## Acceptance[\s\S]*$/, "Acceptance: none -- a docs row\n") },
   };
-  for (const [name, row] of Object.entries(refused)) {
-    const got = tiered(row);
-    assert.equal(got.profile, null, `${name} must not get the Haiku profile`);
-    assert.equal(got.logs.length, 1, `${name} must log its reason`);
-  }
+  for (const [name, row] of Object.entries(refused)) assertTierRefused(name, tiered(row));
   assert.match(tiered(refused["lane:ceo"]).logs[0], /lane:ceo/);
   assert.match(tiered(refused["needs:chairman"]).logs[0], /needs:chairman/);
   assert.match(tiered(refused.workflows).logs[0], /\.github\/workflows\//);

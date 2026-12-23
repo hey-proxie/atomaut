@@ -35,22 +35,36 @@ test("#1345: with no day stated, or an \"HH:MM\" now, the age is within one day,
   assert.equal(statedWritingTime("We are on the date.", new Date("2026-09-13T07:13:00Z")), null);
 });
 
-test("#1345 CALLER: requireSummaryIsFresh ages a summary from its ONE injected instant -- 23:50 rendered at 00:30 London "
-  + "publishes, and 22:00 at the same instant still refuses", () => {
-  const exits: (string | number | null | undefined)[] = [];
-  const errors: string[] = [];
+type Captured = { exits: (string | number | null | undefined)[], errors: string[] };
+
+function withCapturedExit(body: (captured: Captured) => void): void {
+  const captured: Captured = { exits: [], errors: [] };
+  const restore = stubExitAndConsoleError(captured);
+  try {
+    body(captured);
+  } finally {
+    restore();
+  }
+}
+
+function stubExitAndConsoleError(captured: Captured): () => void {
   const realExit = process.exit;
   const realError = console.error;
-  process.exit = ((code?: string | number | null) => { exits.push(code); throw new Error(`exit ${code}`); }) as typeof process.exit;
-  console.error = (...args: unknown[]) => { errors.push(args.join(" ")); };
-  try {
+  process.exit = ((code?: string | number | null) => { captured.exits.push(code); throw new Error(`exit ${code}`); }) as typeof process.exit;
+  console.error = (...args: unknown[]) => { captured.errors.push(args.join(" ")); };
+  return () => {
+    process.exit = realExit;
+    console.error = realError;
+  };
+}
+
+test("#1345 CALLER: requireSummaryIsFresh ages a summary from its ONE injected instant -- 23:50 rendered at 00:30 London "
+  + "publishes, and 22:00 at the same instant still refuses", () => {
+  withCapturedExit(({ exits, errors }) => {
     const at = new Date("2026-09-13T23:30:00Z");
     requireSummaryIsFresh({ text: "Written at 23:50 on 13 September." }, "2026-09-14", at);
     assert.deepEqual(exits, [], `a 40-minute-old summary must render; it was refused with: ${errors.join(" | ")}`);
     assert.throws(() => requireSummaryIsFresh({ text: "Written at 22:00 on 13 September." }, "2026-09-14", at), /exit 5/);
     assert.match(errors.join("\n"), /written at 22:00 and London now reads 00:30 -- 150 minutes later/);
-  } finally {
-    process.exit = realExit;
-    console.error = realError;
-  }
+  });
 });

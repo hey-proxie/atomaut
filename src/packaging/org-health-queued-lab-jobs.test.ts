@@ -33,6 +33,25 @@ const PS_AFTER_IT_ENDED = ["/sbin/init", "-zsh", "ps -eo args="].join("\n");
 
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 
+function tickWithStderrCaptured(stderr: string[]) {
+  const write = captureStderr(stderr);
+  try {
+    return tickOver(() => { throw new Error("ps: cannot read /proc"); });
+  } finally {
+    restoreStderr(write);
+  }
+}
+
+function captureStderr(stderr: string[]) {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { stderr.push(String(chunk)); return true; }) as never;
+  return write;
+}
+
+function restoreStderr(write: typeof process.stderr.write) {
+  process.stderr.write = write;
+}
+
 /**
  * One org-health tick as `main` runs it, the lab-job read going through the REAL `readDispatchedLabJobs` over a given `ps` listing.
  * `readRefusals` and `readCopies` are stubbed because unset they read the failure ledger and the declared checkout copies, so a busy or drifted host would trip the tick. `teamAccess` is stubbed because a project that declares it would make a live `gh api` read.
@@ -71,14 +90,7 @@ test("the same tick once the job has ended offers nothing", () => {
 
 test("a REFUSED queued-job read says UNKNOWN on stderr and offers nothing", () => {
   const stderr: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { stderr.push(String(chunk)); return true; }) as never;
-  let result;
-  try {
-    result = tickOver(() => { throw new Error("ps: cannot read /proc"); });
-  } finally {
-    process.stderr.write = write;
-  }
+  const result = tickWithStderrCaptured(stderr);
   assert.deepEqual(result.orders, []);
   assert.ok(result.said.some((line) => /fleet-idle-while-work-waits UNKNOWN -- .*what waits for it was not read/.test(line)), result.said.join(""));
   assert.ok(stderr.some((line) => /COULD NOT READ dispatched lab jobs: ps: cannot read \/proc/.test(line)), stderr.join(""));

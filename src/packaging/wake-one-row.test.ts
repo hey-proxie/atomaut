@@ -203,21 +203,25 @@ test("#2407 (4): `spawn:cycles` says how many legacy lines were counted for noth
   assert.match(cyclesReport([legacy, legacy], STANDING).stdout, /clean cycles in the current run: 0 of 20\n/);
 });
 
+function assertSettleOfAbsentInstance(dir: string) {
+  const paths = sparePathsFrom(join(dir, "wake-ledger"));
+  writeFileSync(paths.registry, `${JSON.stringify({ "worker-4": { spawnedAt: T0, rows: [2378] }, "worker-5": { spawnedAt: T0, rows: [] } })}\n`);
+  const left = settleAbsentInstance(paths, "worker-4", T0 + 1);
+  assert.deepEqual(Object.keys(left), ["worker-5"], "only the settled role's entry goes");
+  const [line, ...rest] = readSpareCycles(paths.cycles);
+  assert.deepEqual(rest, []);
+  assert.deepEqual([line.role, line.rows, line.clean], ["worker-4", [2378], false]);
+  settleAbsentInstance(paths, "worker-4", T0 + 2);
+  assert.equal(readSpareCycles(paths.cycles).length, 1, "the second call finds nothing, so no second failure is written");
+  registerSpawn(paths, "worker-4", T0 + 3);
+  assert.equal(readSpareCycles(paths.cycles).length, 1, "and the registration after the claim adds none either");
+  assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-4"], { spawnedAt: T0 + 3, rows: [] });
+}
+
 test("#2407: settling an absent instance writes ONE failed line carrying its rows, drops the entry, and is idempotent", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-settle-"));
   try {
-    const paths = sparePathsFrom(join(dir, "wake-ledger"));
-    writeFileSync(paths.registry, `${JSON.stringify({ "worker-4": { spawnedAt: T0, rows: [2378] }, "worker-5": { spawnedAt: T0, rows: [] } })}\n`);
-    const left = settleAbsentInstance(paths, "worker-4", T0 + 1);
-    assert.deepEqual(Object.keys(left), ["worker-5"], "only the settled role's entry goes");
-    const [line, ...rest] = readSpareCycles(paths.cycles);
-    assert.deepEqual(rest, []);
-    assert.deepEqual([line.role, line.rows, line.clean], ["worker-4", [2378], false]);
-    settleAbsentInstance(paths, "worker-4", T0 + 2);
-    assert.equal(readSpareCycles(paths.cycles).length, 1, "the second call finds nothing, so no second failure is written");
-    registerSpawn(paths, "worker-4", T0 + 3);
-    assert.equal(readSpareCycles(paths.cycles).length, 1, "and the registration after the claim adds none either");
-    assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-4"], { spawnedAt: T0 + 3, rows: [] });
+    assertSettleOfAbsentInstance(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -251,27 +255,31 @@ test("#2407: the spawner settles the role BEFORE its claim runs, and a claimer w
 function tickWith(registry: Record<string, unknown> | null, listed: string) {
   const dir = mkdtempSync(join(tmpdir(), "wake-one-row-"));
   try {
-    const ledger = join(dir, "wake-ledger");
-    mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
-    const seen = join(dir, "registry-at-claim");
-    writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '{"result":{"workspaces":[${listed}]}}' ;;\n`
-      + "  *'workspace create'*) printf '%s' '{\"result\":{\"root_pane\":{\"pane_id\":\"wB:p1\"},\"workspace\":{\"workspace_id\":\"wB\"}}}' ;;\n"
-      + STUB_STARTED_PANE
-      + "  *) : ;;\nesac\n");
-    writeFileSync(join(dir, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
-    writeFileSync(join(dir, "git"), "#!/bin/sh\ncase \"$1\" in\n  worktree) mkdir -p \"$4\" ;;\n  *) : ;;\nesac\n");
-    writeFileSync(join(dir, "node"), `#!/bin/sh\ncat '${sparePathsFrom(ledger).registry}' >> '${seen}' 2>/dev/null\nmkdir -p ../wt-2407\necho 'STARTED -- #2407 fixture'\n`);
-    for (const name of ["herdr", "gh", "git", "node"]) chmodSync(join(dir, name), STUB_MODE);
-    if (registry !== null) writeFileSync(sparePathsFrom(ledger).registry, `${JSON.stringify(registry)}\n`);
-    const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, `--worktrees-dir=${join(dir, "repos")}`], {
-      input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
-    const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
-    return { ran, atClaim: read(seen), cycles: readSpareCycles(sparePathsFrom(ledger).cycles),
-      registry: JSON.parse(read(sparePathsFrom(ledger).registry) || "{}") as Record<string, { rows: number[] }> };
+    return runTickIn(dir, registry, listed);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runTickIn(dir: string, registry: Record<string, unknown> | null, listed: string) {
+  const ledger = join(dir, "wake-ledger");
+  mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
+  const seen = join(dir, "registry-at-claim");
+  writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '{"result":{"workspaces":[${listed}]}}' ;;\n`
+    + "  *'workspace create'*) printf '%s' '{\"result\":{\"root_pane\":{\"pane_id\":\"wB:p1\"},\"workspace\":{\"workspace_id\":\"wB\"}}}' ;;\n"
+    + STUB_STARTED_PANE
+    + "  *) : ;;\nesac\n");
+  writeFileSync(join(dir, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
+  writeFileSync(join(dir, "git"), "#!/bin/sh\ncase \"$1\" in\n  worktree) mkdir -p \"$4\" ;;\n  *) : ;;\nesac\n");
+  writeFileSync(join(dir, "node"), `#!/bin/sh\ncat '${sparePathsFrom(ledger).registry}' >> '${seen}' 2>/dev/null\nmkdir -p ../wt-2407\necho 'STARTED -- #2407 fixture'\n`);
+  for (const name of ["herdr", "gh", "git", "node"]) chmodSync(join(dir, name), STUB_MODE);
+  if (registry !== null) writeFileSync(sparePathsFrom(ledger).registry, `${JSON.stringify(registry)}\n`);
+  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, `--worktrees-dir=${join(dir, "repos")}`], {
+    input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
+  const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
+  return { ran, atClaim: read(seen), cycles: readSpareCycles(sparePathsFrom(ledger).cycles),
+    registry: JSON.parse(read(sparePathsFrom(ledger).registry) || "{}") as Record<string, { rows: number[] }> };
 }
 const IDLE_SPARE_WORKER_4 = '{"label":"worker-4","workspace_id":"wD","agent_status":"idle"}';
 const IDLE_ROW_SPARE = '{"label":"worker-2407","workspace_id":"wD","agent_status":"idle"}';

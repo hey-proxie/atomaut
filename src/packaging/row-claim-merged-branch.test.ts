@@ -28,6 +28,19 @@ const CELLS = {
 
 interface Probe { clone: string; dir: string; run: (cmd: string, args: string[]) => string; git: (...args: string[]) => string; heldTrees: string[] }
 
+/**
+ * Runs `body` on a fresh probe, and removes the probe's directory afterwards whatever `body` does.
+ * @param body the checks to run on the probe
+ */
+function withProbe(body: (probe: Probe) => void): void {
+  const probe = makeProbe();
+  try {
+    body(probe);
+  } finally {
+    rmSync(probe.dir, { recursive: true, force: true });
+  }
+}
+
 /** A bare origin holding main (two commits), and a clone with the four branches, its own checkout detached so `main` is not a fifth branch. */
 function makeProbe(): Probe {
   codeHostHoldingTheRow();
@@ -50,11 +63,12 @@ function makeProbe(): Probe {
   sh(clone, "branch", CELLS.mergedHeld);
   commit("second");
   sh(clone, "push", "--quiet", "origin", "main");
-  for (const unmerged of [CELLS.unmergedFree, CELLS.unmergedHeld]) {
-    sh(clone, "switch", "--quiet", "-c", unmerged);
-    commit(`work on ${unmerged}`);
+  const commitOnNewBranch = (branch: string) => {
+    sh(clone, "switch", "--quiet", "-c", branch);
+    commit(`work on ${branch}`);
     sh(clone, "switch", "--quiet", "main");
-  }
+  };
+  for (const unmerged of [CELLS.unmergedFree, CELLS.unmergedHeld]) commitOnNewBranch(unmerged);
   const heldTrees = [CELLS.mergedHeld, CELLS.unmergedHeld].map((branch) => {
     const tree = join(dir, `tree-${branch.split("/")[1]}`);
     sh(clone, "worktree", "add", "--quiet", tree, branch);
@@ -80,8 +94,7 @@ const target = (branch: string) => ({ branch, worktree: "../wt-9", issueNumber: 
 const reasonFor = (probe: Probe, branch: string) => worktreeTargetReason(target(branch), { run: probe.run as never, exists: () => false });
 
 test("#3745 CONTROL: the probe holds exactly four local branches, one per cell, and the cells are what they claim to be", () => {
-  const probe = makeProbe();
-  try {
+  withProbe((probe) => {
     const branches = probe.git("for-each-ref", "--format=%(refname:short)", "refs/heads").trim().split("\n");
     assert.deepEqual(branches.sort(), Object.values(CELLS).sort(), "the population is DERIVED from git, and it is four");
     assert.equal(branches.length, 4);
@@ -90,14 +103,11 @@ test("#3745 CONTROL: the probe holds exactly four local branches, one per cell, 
     const held = probe.git("worktree", "list", "--porcelain");
     for (const branch of [CELLS.mergedHeld, CELLS.unmergedHeld]) assert.match(held, new RegExp(`branch refs/heads/${branch}\\n`));
     for (const branch of [CELLS.mergedFree, CELLS.unmergedFree]) assert.doesNotMatch(held, new RegExp(`branch refs/heads/${branch}\\n`));
-  } finally {
-    rmSync(probe.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#3745 ACCEPTANCE: exactly the merged-and-free branch lets the claim go ahead; the other three are refused, saying why", () => {
-  const probe = makeProbe();
-  try {
+  withProbe((probe) => {
     assert.equal(reasonFor(probe, CELLS.mergedFree), null, "merged into origin/main and held by no worktree: nothing to lose");
     const unmergedFree = String(reasonFor(probe, CELLS.unmergedFree));
     assert.match(unmergedFree, /ALREADY EXISTS locally .*NOT merged into origin\/main, 1 commit\(s\) ahead\. Refusing before any write\./);
@@ -108,14 +118,11 @@ test("#3745 ACCEPTANCE: exactly the merged-and-free branch lets the claim go ahe
     const unmergedHeld = String(reasonFor(probe, CELLS.unmergedHeld));
     assert.match(unmergedHeld, /NOT merged into origin\/main, 1 commit\(s\) ahead, and held by the worktree .*tree-unmerged-held-9\./);
     assert.equal(reasonFor(probe, `agent/no-such-branch-${ROW}`), null, "CONTROL: a name nobody holds is not refused by this rule either");
-  } finally {
-    rmSync(probe.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#3745 a merge state git cannot read is a refusal, never a free branch", () => {
-  const probe = makeProbe();
-  try {
+  withProbe((probe) => {
     const noMain = (cmd: string, args: string[]) => {
       if (args[0] === "merge-base" || args[0] === "rev-list") throw Object.assign(new Error("fatal: Not a valid object name origin/main"), { status: 128 });
       return probe.run(cmd, args);
@@ -128,14 +135,11 @@ test("#3745 a merge state git cannot read is a refusal, never a free branch", ()
     };
     assert.match(String(worktreeTargetReason(target(CELLS.mergedFree), { run: noList as never, exists: () => false })),
       /held by the worktree \(git could not list the worktrees: fatal: worktree list refused\)/);
-  } finally {
-    rmSync(probe.dir, { recursive: true, force: true });
-  }
+  });
 });
 
 test("#3745 THE CLAIM recreates the merged-and-free name at origin/main, keeps the old tip reachable, and says what it replaced", () => {
-  const probe = makeProbe();
-  try {
+  withProbe((probe) => {
     const oldTip = probe.git("rev-parse", CELLS.mergedFree).trim();
     const main = probe.git("rev-parse", "origin/main").trim();
     assert.notEqual(oldTip, main, "CONTROL: the leftover is behind main, so recreating it is visible");
@@ -150,26 +154,28 @@ test("#3745 THE CLAIM recreates the merged-and-free name at origin/main, keeps t
     probe.git("merge-base", "--is-ancestor", oldTip, "origin/main");
     assert.match(claimLineFor("claim", ROW, "worker-9", { branch: CELLS.mergedFree, worktree, replacedTip: oldTip }), new RegExp(`old tip ${oldTip}`));
     assert.doesNotMatch(claimLineFor("claim", ROW, "worker-9", { branch: CELLS.mergedFree, worktree }), /old tip/);
-  } finally {
-    rmSync(probe.dir, { recursive: true, force: true });
-  }
+  });
 });
 
+/**
+ * Asserts that a claim over `branch` is refused, and that the refusal happens before any stamp or claim is written.
+ * @param probe the probe repository
+ * @param branch the branch the claim is made over
+ */
+function assertClaimRefusedBeforeWrite(probe: Probe, branch: string): void {
+  const worktree = join(probe.dir, `wt-${branch.split("/")[1]}`);
+  const got = claimWithWorktree(ROW, "worker-9", {
+    branch, worktree, run: probe.run as never, stamp: () => assert.fail("a refused claim stamps nothing"),
+    claim: (() => assert.fail("a refused claim claims nothing")) as never,
+  });
+  assert.equal(got.claimed, false, branch);
+  assert.match((got as { reason: string }).reason, /ALREADY EXISTS locally/);
+}
+
 test("#3745 THE CLAIM over each of the other three refuses before any write and moves no branch", () => {
-  const probe = makeProbe();
-  try {
+  withProbe((probe) => {
     const before = probe.git("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads");
-    for (const branch of [CELLS.mergedHeld, CELLS.unmergedFree, CELLS.unmergedHeld]) {
-      const worktree = join(probe.dir, `wt-${branch.split("/")[1]}`);
-      const got = claimWithWorktree(ROW, "worker-9", {
-        branch, worktree, run: probe.run as never, stamp: () => assert.fail("a refused claim stamps nothing"),
-        claim: (() => assert.fail("a refused claim claims nothing")) as never,
-      });
-      assert.equal(got.claimed, false, branch);
-      assert.match((got as { reason: string }).reason, /ALREADY EXISTS locally/);
-    }
+    for (const branch of [CELLS.mergedHeld, CELLS.unmergedFree, CELLS.unmergedHeld]) assertClaimRefusedBeforeWrite(probe, branch);
     assert.equal(probe.git("for-each-ref", "--format=%(refname) %(objectname)", "refs/heads"), before);
-  } finally {
-    rmSync(probe.dir, { recursive: true, force: true });
-  }
+  });
 });

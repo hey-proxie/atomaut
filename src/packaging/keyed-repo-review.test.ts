@@ -135,6 +135,12 @@ test("(2) the checkout is fetched from the DECLARED CLONE into a keyed ref, neve
   assert.deepEqual(none.calls, [], "nothing is fetched for the wrong repository");
 });
 
+function assertNothingToLink(files: Parameters<typeof keyedFs>[0]) {
+  const { fs, made } = keyedFs(files, []);
+  assert.equal(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs }), null);
+  assert.deepEqual(made, [], "nothing to link");
+}
+
 /**
  * The filesystem `linkKeyedDependencies` reads, as a map of file contents and a list of directories; `made` records every symlink.
  * @param files the contents of each file, by path
@@ -165,11 +171,7 @@ test("(2) a keyed tree links no `packages/`: a clone with every declared depende
 });
 
 test("(2) a repository that declares nothing still yields a tree: no `node_modules` and no manifest, or a manifest with only peers, need nothing", () => {
-  for (const files of [{}, manifest({}), manifest({ peerDependencies: { typescript: "^6.0.3" } })]) {
-    const { fs, made } = keyedFs(files, []);
-    assert.equal(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs }), null);
-    assert.deepEqual(made, [], "nothing to link");
-  }
+  for (const files of [{}, manifest({}), manifest({ peerDependencies: { typescript: "^6.0.3" } })]) assertNothingToLink(files);
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: keyedFs(manifest({ dependencies: { yaml: "^2.9.0" } }), []).fs })), /yaml/);
 });
 
@@ -189,26 +191,30 @@ test("(2) a declared dependency missing from the clone's `node_modules` is a REF
   assert.match(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: broken.fs })), /\/t\/package\.json cannot be read as a manifest/);
 });
 
+function assertNoTreeWhenCloneLacksDependency(dir: string) {
+  const clone = join(dir, "clone");
+  mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
+  const base = fakeGit();
+  const git = (cmd: string, args: string[]) => {
+    if (args.join(" ").includes("worktree add")) {
+      mkdirSync(args[args.length - 2], { recursive: true });
+      writeFileSync(join(args[args.length - 2], "package.json"), JSON.stringify({ devDependencies: { yaml: "^2.9.0", tsx: "^4.22.4" } }));
+    }
+    return base.seams.git(cmd, args);
+  };
+  const link = (args: { path: string; repoRoot: string }) => linkKeyedDependencies({ ...args, install: () => { throw new Error("registry unreachable"); } });
+  const refused = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link });
+  assert.match(String((refused as { refusal: string }).refusal), /no review dependencies for PR #6 .*`tsx`/);
+  mkdirSync(join(clone, "node_modules", "tsx"));
+  base.trees.clear();
+  const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link: undefined });
+  assert.deepEqual(made, { path: join(dir, "reviews", SESSION), head: HEAD });
+}
+
 test("(2) `prepareReviewCheckout` hands a keyed reviewer no tree when the clone lacks a dependency the pull request's head declares", () => {
   const dir = mkdtempSync(join(tmpdir(), "keyed-deps-"));
   try {
-    const clone = join(dir, "clone");
-    mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
-    const base = fakeGit();
-    const git = (cmd: string, args: string[]) => {
-      if (args.join(" ").includes("worktree add")) {
-        mkdirSync(args[args.length - 2], { recursive: true });
-        writeFileSync(join(args[args.length - 2], "package.json"), JSON.stringify({ devDependencies: { yaml: "^2.9.0", tsx: "^4.22.4" } }));
-      }
-      return base.seams.git(cmd, args);
-    };
-    const link = (args: { path: string; repoRoot: string }) => linkKeyedDependencies({ ...args, install: () => { throw new Error("registry unreachable"); } });
-    const refused = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link });
-    assert.match(String((refused as { refusal: string }).refusal), /no review dependencies for PR #6 .*`tsx`/);
-    mkdirSync(join(clone, "node_modules", "tsx"));
-    base.trees.clear();
-    const made = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root: join(dir, "reviews"), repoRoot: clone, link: undefined });
-    assert.deepEqual(made, { path: join(dir, "reviews", SESSION), head: HEAD });
+    assertNoTreeWhenCloneLacksDependency(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -225,24 +231,28 @@ const PNPM_404 = Object.assign(new Error("Command failed: pnpm install --no-lock
 function reviewWithInstall(install: ({ cwd }: { cwd: string }) => void) {
   const dir = mkdtempSync(join(tmpdir(), "keyed-404-"));
   try {
-    const clone = join(dir, "clone");
-    mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
-    const base = fakeGit();
-    const git = (cmd: string, args: string[]) => {
-      if (args.join(" ").includes("worktree add")) {
-        mkdirSync(args[args.length - 2], { recursive: true });
-        writeFileSync(join(args[args.length - 2], "package.json"), JSON.stringify({ dependencies: { "@a11ign/control": "0.1.0", yaml: "^2.9.0" } }));
-      }
-      return base.seams.git(cmd, args);
-    };
-    const link = (args: { path: string; repoRoot: string }) => linkKeyedDependencies({ ...args, install });
-    const root = join(dir, "reviews");
-    const checkout = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root, repoRoot: clone, link });
-    const linkedYaml = existsSync(join(root, SESSION, "node_modules", "yaml"));
-    return { checkout, linkedYaml, root };
+    return reviewInto(dir, install);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function reviewInto(dir: string, install: ({ cwd }: { cwd: string }) => void) {
+  const clone = join(dir, "clone");
+  mkdirSync(join(clone, "node_modules", "yaml"), { recursive: true });
+  const base = fakeGit();
+  const git = (cmd: string, args: string[]) => {
+    if (args.join(" ").includes("worktree add")) {
+      mkdirSync(args[args.length - 2], { recursive: true });
+      writeFileSync(join(args[args.length - 2], "package.json"), JSON.stringify({ dependencies: { "@a11ign/control": "0.1.0", yaml: "^2.9.0" } }));
+    }
+    return base.seams.git(cmd, args);
+  };
+  const link = (args: { path: string; repoRoot: string }) => linkKeyedDependencies({ ...args, install });
+  const root = join(dir, "reviews");
+  const checkout = prepareReviewCheckout({ pr: 6, session: SESSION, ...base.seams, git, root, repoRoot: clone, link });
+  const linkedYaml = existsSync(join(root, SESSION, "node_modules", "yaml"));
+  return { checkout, linkedYaml, root };
 }
 
 /** A `git` that records every call, and answers as a repository whose pull request 6 is at `HEAD`. */
@@ -375,6 +385,22 @@ test("a consequence of declaring it: a claim's file-overlap lookup reads the ope
   assert.deepEqual(asked, declared, "and every declared code repository after them, once, in declaration order");
 });
 
+function assertDanglingLinksClearedFirst({ clone, tree, install }: ReturnType<typeof pruneFixture>) {
+  assert.equal(linkKeyedDependencies({ path: tree, repoRoot: clone, install }), null);
+  assert.ok(existsSync(join(tree, "node_modules", "@scope", "pkg")), "the install ran and laid what the clone lacks");
+  assert.ok(lstatSync(join(tree, "node_modules", "@scope")).isDirectory(), "into a directory of the tree's own, not through a link");
+  assert.equal(lstatSync(join(tree, "node_modules", "tsx"), { throwIfNoEntry: false }), undefined, "a dangling link the install did not need is gone too");
+  assert.ok(!existsSync(join(clone, "node_modules", "@scope")), "and the clone was never written");
+}
+
+function assertOnlyDanglingLinksRemoved({ clone, tree, install }: ReturnType<typeof pruneFixture>) {
+  linkKeyedDependencies({ path: tree, repoRoot: clone, install });
+  const yaml = join(tree, "node_modules", "yaml");
+  assert.ok(lstatSync(yaml).isSymbolicLink() && existsSync(yaml), "a link that resolves is kept, still a link");
+  assert.ok(lstatSync(join(tree, "node_modules", "own")).isDirectory(), "a directory the tree owns is kept");
+  assert.deepEqual(readdirSync(join(tree, "node_modules")).sort(), ["@scope", "own", "yaml"]);
+}
+
 /**
  * #808: a tree laid before the clone was pruned of its devDependencies holds links that no longer resolve, and pnpm `mkdir`s through one. The install
  * here needs its parent to be a directory, as pnpm does, so a surviving dangling `@scope` link fails it exactly as the real one did.
@@ -400,27 +426,19 @@ function pruneFixture() {
 }
 
 test("#808 (positive) a tree whose links dangle after a prune is installed into: the dangling links are cleared first", () => {
-  const { root, clone, tree, install } = pruneFixture();
+  const fixture = pruneFixture();
   try {
-    assert.equal(linkKeyedDependencies({ path: tree, repoRoot: clone, install }), null);
-    assert.ok(existsSync(join(tree, "node_modules", "@scope", "pkg")), "the install ran and laid what the clone lacks");
-    assert.ok(lstatSync(join(tree, "node_modules", "@scope")).isDirectory(), "into a directory of the tree's own, not through a link");
-    assert.equal(lstatSync(join(tree, "node_modules", "tsx"), { throwIfNoEntry: false }), undefined, "a dangling link the install did not need is gone too");
-    assert.ok(!existsSync(join(clone, "node_modules", "@scope")), "and the clone was never written");
+    assertDanglingLinksClearedFirst(fixture);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(fixture.root, { recursive: true, force: true });
   }
 });
 
 test("#808 (control) only dangling links are removed: a link that resolves, and what is not a link, are kept", () => {
-  const { root, clone, tree, install } = pruneFixture();
+  const fixture = pruneFixture();
   try {
-    linkKeyedDependencies({ path: tree, repoRoot: clone, install });
-    const yaml = join(tree, "node_modules", "yaml");
-    assert.ok(lstatSync(yaml).isSymbolicLink() && existsSync(yaml), "a link that resolves is kept, still a link");
-    assert.ok(lstatSync(join(tree, "node_modules", "own")).isDirectory(), "a directory the tree owns is kept");
-    assert.deepEqual(readdirSync(join(tree, "node_modules")).sort(), ["@scope", "own", "yaml"]);
+    assertOnlyDanglingLinksRemoved(fixture);
   } finally {
-    rmSync(root, { recursive: true, force: true });
+    rmSync(fixture.root, { recursive: true, force: true });
   }
 });

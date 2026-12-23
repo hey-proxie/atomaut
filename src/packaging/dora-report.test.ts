@@ -44,8 +44,8 @@ function readersOf(worlds: Record<string, World>) {
   };
 }
 
-const release = (id: string, publishedAt: string, commit: string, { deprecated = false }: { deprecated?: boolean } = {}) => ({ id, publishedAt: at(publishedAt), commit, deprecated });
-const pr = (number: number, mergedAt: string, mergeCommit: string, ...paths: string[]) => ({ number, mergedAt: at(mergedAt), mergeCommit, paths });
+const release = ({ id, publishedAt, commit, deprecated = false }: { id: string; publishedAt: string; commit: string; deprecated?: boolean }) => ({ id, publishedAt: at(publishedAt), commit, deprecated });
+const pr = ({ number, mergedAt, mergeCommit, paths }: { number: number; mergedAt: string; mergeCommit: string; paths: string[] }) => ({ number, mergedAt: at(mergedAt), mergeCommit, paths });
 
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 const TOOL = { repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["lib/"] };
@@ -60,22 +60,22 @@ const FRESH = { repo: "acme/fresh", release: { kind: "tag" }, releasablePaths: [
 const WIDGETS_WORLD: World = {
   history: ["m1", "m2", "m8", "m3", "m5", "m6", "m7", "m4"],
   releases: [
-    release("1.0.0", "09-25T18:00", "m2", { deprecated: true }),
-    release("1.0.1", "09-28T12:00", "m3"),
-    release("1.0.2", "09-29T09:00", "m5"),
-    release("0.9.9", "09-30T12:00", "m3"),
-    release("1.0.3", "10-01T10:00", "m6"),
-    release("1.0.4", "10-02T09:00", "m7"),
+    release({ id: "1.0.0", publishedAt: "09-25T18:00", commit: "m2", deprecated: true }),
+    release({ id: "1.0.1", publishedAt: "09-28T12:00", commit: "m3" }),
+    release({ id: "1.0.2", publishedAt: "09-29T09:00", commit: "m5" }),
+    release({ id: "0.9.9", publishedAt: "09-30T12:00", commit: "m3" }),
+    release({ id: "1.0.3", publishedAt: "10-01T10:00", commit: "m6" }),
+    release({ id: "1.0.4", publishedAt: "10-02T09:00", commit: "m7" }),
   ],
   prs: [
-    pr(10, "09-25T10:00", "m1", "src/a.ts"),
-    pr(11, "09-25T15:00", "m2", "docs/readme.md"),
-    pr(17, "09-27T10:00", "m8", "src/b.ts"),
-    pr(12, "09-28T09:00", "m3", "src/c.ts"),
-    pr(14, "09-28T20:00", "m5", "src/d.ts"),
-    pr(15, "09-30T08:00", "m6", "src/e.ts"),
-    pr(16, "10-02T07:00", "m7", "src/f.ts"),
-    pr(13, "10-03T08:00", "m4", "src/g.ts"),
+    pr({ number: 10, mergedAt: "09-25T10:00", mergeCommit: "m1", paths: ["src/a.ts"] }),
+    pr({ number: 11, mergedAt: "09-25T15:00", mergeCommit: "m2", paths: ["docs/readme.md"] }),
+    pr({ number: 17, mergedAt: "09-27T10:00", mergeCommit: "m8", paths: ["src/b.ts"] }),
+    pr({ number: 12, mergedAt: "09-28T09:00", mergeCommit: "m3", paths: ["src/c.ts"] }),
+    pr({ number: 14, mergedAt: "09-28T20:00", mergeCommit: "m5", paths: ["src/d.ts"] }),
+    pr({ number: 15, mergedAt: "09-30T08:00", mergeCommit: "m6", paths: ["src/e.ts"] }),
+    pr({ number: 16, mergedAt: "10-02T07:00", mergeCommit: "m7", paths: ["src/f.ts"] }),
+    pr({ number: 13, mergedAt: "10-03T08:00", mergeCommit: "m4", paths: ["src/g.ts"] }),
   ],
   regressions: [
     { number: 20, openedAt: at("09-28T13:00"), closedAt: at("09-28T21:00"), fixCommit: "m5", fixMergedAt: at("09-28T20:00") },
@@ -88,8 +88,8 @@ const WIDGETS_WORLD: World = {
 /** tag-only: one release, and a change that merged AFTER it. */
 const TOOL_WORLD: World = {
   history: ["t1", "t2", "t3"],
-  releases: [release("v1.0.0", "09-29T12:00", "t2")],
-  prs: [pr(30, "09-29T08:00", "t1", "lib/x.ts"), pr(31, "09-29T09:00", "t2", "README.md"), pr(32, "09-29T13:00", "t3", "lib/y.ts")],
+  releases: [release({ id: "v1.0.0", publishedAt: "09-29T12:00", commit: "t2" })],
+  prs: [pr({ number: 30, mergedAt: "09-29T08:00", mergeCommit: "t1", paths: ["lib/x.ts"] }), pr({ number: 31, mergedAt: "09-29T09:00", mergeCommit: "t2", paths: ["README.md"] }), pr({ number: 32, mergedAt: "09-29T13:00", mergeCommit: "t3", paths: ["lib/y.ts"] })],
   regressions: [],
 };
 
@@ -97,7 +97,7 @@ const TOOL_WORLD: World = {
 const FRESH_WORLD: World = {
   history: ["f1", "f2"],
   releases: [],
-  prs: [pr(40, "10-01T12:00", "f1", "lib/z.ts"), pr(41, "10-03T06:00", "f2", "lib/w.ts")],
+  prs: [pr({ number: 40, mergedAt: "10-01T12:00", mergeCommit: "f1", paths: ["lib/z.ts"] }), pr({ number: 41, mergedAt: "10-03T06:00", mergeCommit: "f2", paths: ["lib/w.ts"] })],
   regressions: [],
 };
 
@@ -144,8 +144,8 @@ test("ancestry is asked once per RELEASE, never once per change (a call per chan
 test("MUTATION CONTROL: a change the only (older-commit) release does not contain is unreleased, where a publish-time reading would say 4h", () => {
   const onlyTheBackport: World = {
     history: ["m3", "m6"],
-    releases: [release("0.9.9", "09-30T12:00", "m3")],
-    prs: [pr(15, "09-30T08:00", "m6", "src/e.ts")],
+    releases: [release({ id: "0.9.9", publishedAt: "09-30T12:00", commit: "m3" })],
+    prs: [pr({ number: 15, mergedAt: "09-30T08:00", mergeCommit: "m6", paths: ["src/e.ts"] })],
     regressions: [],
   };
   const lead = measureRepository(WIDGETS as Any, readersOf({ "acme/widgets": onlyTheBackport }) as Any, NOW).leadTime as Any;
@@ -230,11 +230,29 @@ test("an npm package the registry answers 404 for is `no release yet`, with the 
   assert.match(renderDora({ date: "2026-10-03", now: NOW, repositories: [measured] } as Any).join("\n"), /- acme\/unpublished: no release yet; oldest unreleased merge is 2d00h old/);
 });
 
+function assertNoReleaseYet(measured: Any, repo: string): void {
+  assert.equal(measured.status, "no release yet", repo);
+  assert.equal(measured.oldestUnreleasedMinutes, null);
+}
+
+function assertDailyReadCache(dir: string): void {
+  let reads = 0;
+  const read = () => { reads += 1; return REPORT; };
+  assert.deepEqual(cachedDora({ stateDir: dir, now: NOW, read }), JSON.parse(JSON.stringify(REPORT)));
+  cachedDora({ stateDir: dir, now: NOW + 60_000, read });
+  assert.equal(reads, 1, "the second tick of the same date did not read again");
+  cachedDora({ stateDir: dir, now: NOW + 24 * 3_600_000, read });
+  assert.equal(reads, 2, "the next UTC date reads again");
+  writeFileSync(join(dir, DORA_CACHE_FILE), "{ not json");
+  assert.ok(cachedDora({ stateDir: dir, now: NOW, read }));
+  assert.equal(reads, 3, "a corrupt cache is a miss, not an error and not a reading");
+  assert.equal(cachedDora({ stateDir: dir, now: NOW + 48 * 3_600_000, read: () => null }), null, "a refused read is not cached as a reading");
+  assert.equal(JSON.parse(readFileSync(join(dir, DORA_CACHE_FILE), "utf8")).date, "2026-10-03");
+}
+
 test("a repository with no release and no merged pull request is `no release yet`, not `unknown` (#3171)", () => {
   for (const repository of [FRESH, WIDGETS, UNPUBLISHED]) {
-    const measured = fresh(repository, readersOf({ [repository.repo]: EMPTY_WORLD }));
-    assert.equal(measured.status, "no release yet", repository.repo);
-    assert.equal(measured.oldestUnreleasedMinutes, null);
+    assertNoReleaseYet(fresh(repository, readersOf({ [repository.repo]: EMPTY_WORLD })), repository.repo);
   }
   const printed = renderDora(dora({ repositories: [FRESH] as Any, readers: readersOf({ "acme/fresh": EMPTY_WORLD }) as Any, now: NOW })).join("\n");
   assert.match(printed, /acme\/fresh: no release yet/);
@@ -251,7 +269,7 @@ test("POSITIVE CONTROL for the above: a refused read is still `unknown`, so the 
   const noMerges = fresh(UNPUBLISHED, { ...empty, releases: neverPublished, mergedPrs: boom });
   assert.match(noMerges.reason ?? "", /merged pull requests could not be read/, "never published, and the merges unreadable: nothing to measure from");
   assert.equal(noMerges.status, "unknown");
-  const oneMerge = fresh(FRESH, readersOf({ "acme/fresh": { ...EMPTY_WORLD, prs: [pr(40, "10-01T12:00", "f1", "lib/z.ts")], history: ["f1"] } }));
+  const oneMerge = fresh(FRESH, readersOf({ "acme/fresh": { ...EMPTY_WORLD, prs: [pr({ number: 40, mergedAt: "10-01T12:00", mergeCommit: "f1", paths: ["lib/z.ts"] })], history: ["f1"] } }));
   assert.equal(oneMerge.status, "no release yet");
 });
 
@@ -296,18 +314,7 @@ test("the retrospective carries the dora block, trends it against the previous r
 test("the day's reading is read ONCE: a second tick on the same UTC date reuses it, the next date reads again, and a corrupt cache is a miss", () => {
   const dir = mkdtempSync(join(tmpdir(), "dora-cache-"));
   try {
-    let reads = 0;
-    const read = () => { reads += 1; return REPORT; };
-    assert.deepEqual(cachedDora({ stateDir: dir, now: NOW, read }), JSON.parse(JSON.stringify(REPORT)));
-    cachedDora({ stateDir: dir, now: NOW + 60_000, read });
-    assert.equal(reads, 1, "the second tick of the same date did not read again");
-    cachedDora({ stateDir: dir, now: NOW + 24 * 3_600_000, read });
-    assert.equal(reads, 2, "the next UTC date reads again");
-    writeFileSync(join(dir, DORA_CACHE_FILE), "{ not json");
-    assert.ok(cachedDora({ stateDir: dir, now: NOW, read }));
-    assert.equal(reads, 3, "a corrupt cache is a miss, not an error and not a reading");
-    assert.equal(cachedDora({ stateDir: dir, now: NOW + 48 * 3_600_000, read: () => null }), null, "a refused read is not cached as a reading");
-    assert.equal(JSON.parse(readFileSync(join(dir, DORA_CACHE_FILE), "utf8")).date, "2026-10-03");
+    assertDailyReadCache(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

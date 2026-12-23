@@ -43,12 +43,16 @@ function skipString(text: string, at: number): number {
   const quote = text[at];
   let cursor = at + 1;
   while (cursor < text.length) {
-    if (text[cursor] === "\\") { cursor += 2; continue; }
-    if (quote === "`" && text[cursor] === "$" && text[cursor + 1] === "{") { cursor = skipBalanced(text, cursor + 1, "{", "}"); continue; }
     if (text[cursor] === quote) return cursor + 1;
-    cursor += 1;
+    cursor = cursorPastCharacter({ text, cursor, quote });
   }
   throw new Error(`unterminated string at ${at}`);
+}
+
+function cursorPastCharacter({ text, cursor, quote }: { text: string; cursor: number; quote: string }): number {
+  if (text[cursor] === "\\") return cursor + 2;
+  if (quote === "`" && text[cursor] === "$" && text[cursor + 1] === "{") return skipBalanced({ text, at: cursor + 1, open: "{", close: "}" });
+  return cursor + 1;
 }
 
 /** `<identifier>("git", ...)`: matched by shape and not by function name, because a local `run()` or `git()` seam is how a spawn slips a list of names. */
@@ -64,29 +68,36 @@ export function gitCallSites({ path, text }: ToolFile): CallSite[] {
   const code = stripComments(text);
   return [...code.matchAll(GIT_CALL)].map((match) => {
     const open = (match.index ?? 0) + match[0].indexOf("(");
-    const call = code.slice(match.index, skipBalanced(code, open, "(", ")"));
+    const call = code.slice(match.index, skipBalanced({ text: code, at: open, open: "(", close: ")" }));
     return { file: path, line: code.slice(0, match.index).split("\n").length, call };
   });
 }
 
+/** The state of a bracket scan: the index being read, the depth of open brackets, and the index past the closing bracket once it has closed. */
+interface BalanceScan { cursor: number; depth: number; closedAt: number | null }
+
 /**
  * Index just past the bracket pair opening at `at`, strings skipped. Throws when it never closes: a parse that fails must be loud.
- * @param text the source being scanned
- * @param at the index of the opening bracket
- * @param open the opening bracket character
- * @param close the closing bracket character
+ * @param options the source, the index of the opening bracket and the brackets
+ * @param options.text the source being scanned
+ * @param options.at the index of the opening bracket
+ * @param options.open the opening bracket character
+ * @param options.close the closing bracket character
  */
-function skipBalanced(text: string, at: number, open: string, close: string): number {
-  let depth = 0;
-  let cursor = at;
-  while (cursor < text.length) {
-    const char = text[cursor];
-    if (char === '"' || char === "'" || char === "`") { cursor = skipString(text, cursor); continue; }
-    if (char === open) depth += 1;
-    if (char === close && (depth -= 1) === 0) return cursor + 1;
-    cursor += 1;
-  }
-  throw new Error(`unbalanced ${open}${close} at ${at}`);
+function skipBalanced({ text, at, open, close }: { text: string; at: number; open: string; close: string }): number {
+  let scan: BalanceScan = { cursor: at, depth: 0, closedAt: null };
+  while (scan.closedAt === null && scan.cursor < text.length) scan = stepBalanced({ text, scan, open, close });
+  if (scan.closedAt === null) throw new Error(`unbalanced ${open}${close} at ${at}`);
+  return scan.closedAt;
+}
+
+function stepBalanced({ text, scan, open, close }: { text: string; scan: BalanceScan; open: string; close: string }): BalanceScan {
+  const char = text[scan.cursor];
+  if (char === '"' || char === "'" || char === "`") return { ...scan, cursor: skipString(text, scan.cursor) };
+  const opened = char === open ? scan.depth + 1 : scan.depth;
+  const depth = char === close ? opened - 1 : opened;
+  if (char === close && depth === 0) return { ...scan, depth, closedAt: scan.cursor + 1 };
+  return { ...scan, depth, cursor: scan.cursor + 1 };
 }
 
 /**
@@ -246,7 +257,16 @@ function hostFor(liveHead: string, shas: string[], login = "a11ign-ai-workers"):
 function inDirectory<T>(dir: string, body: () => T): T {
   const before = process.cwd();
   process.chdir(dir);
-  try { return body(); } finally { process.chdir(before); }
+  return runThenRestoreCwd(body, before);
+}
+
+/**
+ * Runs `body` and then returns the process working directory to `dir`, whether `body` returns or throws.
+ * @param body the work to run
+ * @param dir the working directory to restore
+ */
+function runThenRestoreCwd<T>(body: () => T, dir: string): T {
+  try { return body(); } finally { process.chdir(dir); }
 }
 
 test("#3363 (1) BEHAVIOUR: the process is in the TOOL's repository and `gatherChanges` returns the PROJECT's changes", () => {

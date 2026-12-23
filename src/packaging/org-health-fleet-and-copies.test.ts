@@ -226,6 +226,13 @@ test("moved original: a copy naming an installed package's module is read WHERE 
   assert.equal(copyDriftReading({ pairs: [pair] }).status, "clear");
 });
 
+function assertUnreadCopyNamed(name: string, project: Record<string, string>, comparedIn: string): void {
+  const [pair] = movedPairs(movedHeader(comparedIn === "" ? null : comparedIn), project);
+  const reading = copyDriftReading({ pairs: [pair] });
+  assert.equal(reading.status, "unknown", `${name}: ${reading.detail}`);
+  assert.match(reading.detail, /src\/lib\/moved\.ts/, `${name}: the unread copy is named`);
+}
+
 test("control: a moved original that is truly gone, or a comparison that is not there, still reads UNKNOWN -- never clear", () => {
   const cases: Array<[string, Record<string, string>, string]> = [
     ["the package is not installed", { ...COMPARING_TEST }, COMPARER],
@@ -236,12 +243,7 @@ test("control: a moved original that is truly gone, or a comparison that is not 
     ["the named test is gone", { ...INSTALLED_MOVED }, COMPARER],
     ["the named test no longer probes this stem", { ...INSTALLED_MOVED, [`/tool/${COMPARER}`]: 'const PROBE_TABLES = {\n  "other": () => ({}),\n};\n' }, COMPARER],
   ];
-  for (const [name, project, comparedIn] of cases) {
-    const [pair] = movedPairs(movedHeader(comparedIn === "" ? null : comparedIn), project);
-    const reading = copyDriftReading({ pairs: [pair] });
-    assert.equal(reading.status, "unknown", `${name}: ${reading.detail}`);
-    assert.match(reading.detail, /src\/lib\/moved\.ts/, `${name}: the unread copy is named`);
-  }
+  for (const [name, project, comparedIn] of cases) assertUnreadCopyNamed(name, project, comparedIn);
   assert.equal(copyDriftReading({ pairs: movedPairs(movedHeader(COMPARER), { ...INSTALLED_MOVED, ...COMPARING_TEST }) }).status, "clear");
 });
 
@@ -251,6 +253,12 @@ test("control: one gone original makes the whole reading unknown beside a clear 
   assert.equal(copyDriftReading({ pairs: [moved, gone] }).status, "unknown");
   assert.equal(copyDriftReading({ pairs: [moved, gone, pairOf({ originalText: "one\nTWO\nthree\n" })] }).status, "tripped");
 });
+
+function assertRealCopyHealthy(pair: Pair): void {
+  assert.match(pair.original, /^@hey-proxie\/toolchain\/lib\//, `${pair.copy} names an original that exists`);
+  assert.notEqual(pair.originalText, null, `${pair.copy}: read where it is installed`);
+  assert.equal(pair.comparedIn, COMPARER, `${pair.copy}: its header names a test that still probes it`);
+}
 
 test("the two real copies a11ign#4718 moved name the toolchain's module, and are compared by the test their headers name", () => {
   const stems = ["local-import-closure", "worktree-resolution"];
@@ -265,11 +273,7 @@ test("the two real copies a11ign#4718 moved name the toolchain's module, and are
   const real = (reader: (path: string) => string) => (readDeclaredCopies({ root: "/r", read: reader }) as Pair[]).filter((pair) => stems.some((stem) => pair.copy === `src/lib/${stem}.ts`));
   const pairs = real(read);
   assert.equal(pairs.length, 2, "both copies are still discovered");
-  for (const pair of pairs) {
-    assert.match(pair.original, /^@hey-proxie\/toolchain\/lib\//, `${pair.copy} names an original that exists`);
-    assert.notEqual(pair.originalText, null, `${pair.copy}: read where it is installed`);
-    assert.equal(pair.comparedIn, COMPARER, `${pair.copy}: its header names a test that still probes it`);
-  }
+  for (const pair of pairs) assertRealCopyHealthy(pair);
   assert.equal(copyDriftReading({ pairs }).status, "clear");
   const absent = real((path) => { if (path.startsWith("/r/")) throw new Error(`ENOENT ${path}`); return readFileSync(path, "utf8"); });
   assert.equal(copyDriftReading({ pairs: absent }).status, "unknown", "with the toolchain not installed the same two copies are unknown, not clear");

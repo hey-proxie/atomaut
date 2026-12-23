@@ -38,11 +38,19 @@ function buildProject(): string {
   cpSync(join(FIXTURE_DIR, "scripts"), join(root, "scripts"), { recursive: true });
   cpSync(join(FIXTURE_DIR, "package.json"), join(root, "package.json"));
   cpSync(join(FIXTURE_DIR, "project.json"), join(declaration, "project.json"));
+  writeHostDeclaration(declaration, root);
+  linkToolAsPackage(root);
+  return root;
+}
+
+function writeHostDeclaration(declaration: string, root: string): void {
   writeFileSync(join(declaration, "host.json"),
     readFileSync(join(FIXTURE_DIR, "host.json"), "utf8").replace(CHECKOUT_PLACEHOLDER, root));
+}
+
+function linkToolAsPackage(root: string): void {
   mkdirSync(join(root, "packages"));
   symlinkSync(TOOL_ROOT, join(root, "packages/agent-org"), "dir");
-  return root;
 }
 
 /** The fixture project's root, and the process's `$ATOMAUT_HOST` for as long as this file runs. */

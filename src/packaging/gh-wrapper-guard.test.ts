@@ -167,20 +167,24 @@ test("A11-84 REFUSAL 3 IS NOT A TEST RUN'S: under a test run a fixture's checkou
     /a test run may not write the real home's bin directory/, "the machine's own wrapper is still refused under a test run");
 });
 
+function assertRealBinRefusedWithHomeMoved({ host, text, realTarget, root }: { host: Host; text: string; realTarget: string; root: string }) {
+  const saved = process.env.HOME;
+  try {
+    process.env.HOME = root;
+    assert.throws(() => writeGhWrapper({ target: realTarget, mode: 0o755, text, host, under: true, ...noWrites }),
+      /a test run may not write the real home's bin directory/, "the real bin directory is refused even with $HOME moved");
+  } finally {
+    process.env.HOME = saved;
+  }
+}
+
 test("A11-84 TRIPWIRE: under a test run, the real home's bin directory is refused, found by the account and not by $HOME; a fixture's bin directory is allowed", () => {
   const root = tmpDir("gh-wrapper-guard-tripwire-");
   const host = hostOf(root, ["workers"]);
   const text = shippedCheckout(rendered(root, ["workers"]));
   const realTarget = join(userInfo().homedir, ".local", "bin", "gh");
   const realBefore = existsSync(realTarget) ? readFileSync(realTarget, "utf8") : null;
-  const saved = process.env.HOME;
-  process.env.HOME = root;
-  try {
-    assert.throws(() => writeGhWrapper({ target: realTarget, mode: 0o755, text, host, under: true, ...noWrites }),
-      /a test run may not write the real home's bin directory/, "the real bin directory is refused even with $HOME moved");
-  } finally {
-    process.env.HOME = saved;
-  }
+  assertRealBinRefusedWithHomeMoved({ host, text, realTarget, root });
   assert.equal(existsSync(realTarget) ? readFileSync(realTarget, "utf8") : null, realBefore, "the real wrapper, if there is one, is as it was");
   const fixtureBin = join(root, "realbin");
   writeGhWrapper({ target: join(fixtureBin, "gh"), mode: 0o755, text, host, realBin: fixtureBin, under: false });

@@ -26,9 +26,15 @@ const HOST = {
   gh: { workers: "/home/h/workers", leads: "/home/h/leads", leadsHeader: [], leadsWorkspaces: [] },
 };
 const parse = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...HOST, ...extra }), "host.json");
+/** The error the host reader throws for `extra`, or null when it accepts the host. */
+const thrownByParse = (extra: Record<string, unknown>): { error: unknown } | null => {
+  try { parse(extra); return null; } catch (error) { return { error }; }
+};
 const refusalField = (extra: Record<string, unknown>) => {
-  try { parse(extra); } catch (error) { return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`; }
-  return "not refused";
+  const outcome = thrownByParse(extra);
+  if (outcome === null) return "not refused";
+  const { error } = outcome;
+  return error instanceof HostConfigRefusal ? error.field : `not a refusal: ${error}`;
 };
 /**
  * The wrapper as the GitHub plugin renders it for a host (A11-160: the renderer is the plugin's).
@@ -51,6 +57,19 @@ test("#955: `reviewer` is a role `github.identity` accepts, `user-accounts` unle
   assert.deepEqual(wrapperRoles(renderedFor(parse({}))), [], "NEGATIVE CONTROL: nothing declared renders no app role, so the wrapper takes none of the app paths");
 });
 
+/**
+ * Asserts that the reader refuses `extra`, and that the refusal's text names all four roles.
+ * @param extra the github.identity entries to parse
+ */
+function assertRefusalNamesRoles(extra: Record<string, unknown>): void {
+  try {
+    parse(extra);
+    assert.fail("the typo was accepted");
+  } catch (error) {
+    assert.match((error as Error).message, /scheduler, workers, managers, reviewer\b/, "the refusal's text names all four roles");
+  }
+}
+
 test("#955: a typo of the role is still refused by FIELD NAME, and a half-flipped reviewer is refused as any role's is", () => {
   const role = (value: unknown, name: string) => ({ github: { identity: { [name]: value } } });
   assert.equal(refusalField(role(REVIEWER_APP, "reviewers")), "github.identity.reviewers", "a typo would leave the reviewer on the account while looking migrated");
@@ -58,12 +77,7 @@ test("#955: a typo of the role is still refused by FIELD NAME, and a half-flippe
   assert.equal(refusalField(role({ mode: "user-accounts", appId: "1" }, "reviewer")), "github.identity.reviewer.appId");
   assert.equal(refusalField(role({ mode: "github-apps", appId: "1" }, "reviewer")), "github.identity.reviewer.keyPath");
   assert.equal(refusalField(role(REVIEWER_APP, "reviewer")), "not refused", "POSITIVE CONTROL: the valid form is not refused by any of the above");
-  try {
-    parse(role(REVIEWER_APP, "reviewers"));
-    assert.fail("the typo was accepted");
-  } catch (error) {
-    assert.match((error as Error).message, /scheduler, workers, managers, reviewer\b/, "the refusal's text names all four roles");
-  }
+  assertRefusalNamesRoles(role(REVIEWER_APP, "reviewers"));
 });
 
 test("#955: the reviewer App owns no review-only lane, and its token is cached in a file of its own beside the other roles'", () => {
@@ -86,6 +100,16 @@ const UNDECLARED = () => wrapperFor({});
 const WORKERS_ONLY = () => wrapperFor({ workers: { mode: "github-apps", appId: "id-workers", keyPath: "/nonexistent-955/workers.pem" } });
 const LEDGER_NOW = "2026-10-11T12:00:00Z";
 const BOT = "a11ign-bot";
+
+/**
+ * Asserts that a value of the switch other than `1` leaves the call on the reviewer's own account.
+ * @param value the value of ATOMAUT_REVIEWER_REFUSAL to try
+ */
+function assertValueIsNotTheSwitch(value: string): void {
+  const declaredHost = host(DECLARED());
+  const call = declaredHost.run({ ...asReviewer, ATOMAUT_REVIEWER_REFUSAL: value, MINT_FAIL: MINT_401 }, "pr", "view", "955");
+  assert.deepEqual([call.status, call.stdout], [0, "token=none args=pr view 955\n"], `ATOMAUT_REVIEWER_REFUSAL=${JSON.stringify(value)} is not the switch`);
+}
 
 /**
  * A host: the workers' and leads' config directories, the REVIEWER's own (`/home/agent/reviewer/gh`, whose account is `a11ign-bot`), a stub `gh-real`
@@ -209,9 +233,5 @@ test("#1399: with the switch OFF (the default) a mint that fails falls back: the
 });
 
 test("#1399: only the value `1` turns the switch on: any other value, or an empty one, falls back as the default does", () => {
-  for (const value of ["0", "true", "yes", ""]) {
-    const declaredHost = host(DECLARED());
-    const call = declaredHost.run({ ...asReviewer, ATOMAUT_REVIEWER_REFUSAL: value, MINT_FAIL: MINT_401 }, "pr", "view", "955");
-    assert.deepEqual([call.status, call.stdout], [0, "token=none args=pr view 955\n"], `ATOMAUT_REVIEWER_REFUSAL=${JSON.stringify(value)} is not the switch`);
-  }
+  for (const value of ["0", "true", "yes", ""]) assertValueIsNotTheSwitch(value);
 });

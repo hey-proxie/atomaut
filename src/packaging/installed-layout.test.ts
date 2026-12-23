@@ -131,12 +131,14 @@ function projectRepository(): string {
   return dir;
 }
 
-if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") {
+function writeSeededHostFile(): string {
   const seeded = projectRepository();
   const hostFile = join(scratch(), "host.json");
   writeFileSync(hostFile, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: seeded }] }));
-  process.env[HOST_ENV] = hostFile;
+  return hostFile;
 }
+
+if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") process.env[HOST_ENV] = writeSeededHostFile();
 /**
  * `project-config.ts` resolves its checkout when it is imported, so a tree with no project cannot import it; the host seeded above is for this import alone.
  * The seeding must stay above any `test(` call: a top-level `await` after one lets the first tests finish, and `test.after` deletes the seeded host mid-import.

@@ -65,6 +65,16 @@ const pr = (number: number, body: string) => ({ number, isDraft: false, headRefO
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 const QUIET_FLEET = { captures24h: 3, lastCaptureAt: ago(10) };
 
+type StateCase = [string, Row, RegExp, RegExp];
+
+function assertOldestRowSaid([name, oldest, state, owes]: StateCase) {
+  const { clock } = tick({ rows: [oldest, row(202, { labels: ["backlog"], createdMinutesAgo: 130 })] });
+  assert.equal(clock.length, 1, name);
+  assert.match(clock[0].prompt, /#201\b/, name);
+  assert.match(clock[0].prompt, state, `${name}: state`);
+  assert.match(clock[0].prompt, new RegExp(`owed by[^\\n]*${owes.source}`), `${name}: who owes the next move`);
+}
+
 /**
  * One org-health tick as `main` runs it. `lastMerge` is minutes ago, or `null` for a refused read of it.
  * @param given the tick's inputs: the rows, the pull requests and the last merge
@@ -130,7 +140,7 @@ test("the clock starts at the NEWEST row opening: rows older than 120 minutes bu
 
 
 test("the oldest row's state is said: parked, date-held, backlog, blocked by #n, ready-unclaimed, and who owes the next move", () => {
-  const cases: [string, Row, RegExp, RegExp][] = [
+  const cases: StateCase[] = [
     ["parked", row(201, { labels: ["parked", "lane:any"], createdMinutesAgo: 500 }), /parked/i, /product-manager/],
     ["date-held", row(201, { labels: ["ready", "lane:any"], createdMinutesAgo: 500, body: "Not-before: 2026-10-20" }), /date-held/i, /product-manager/],
     ["backlog", row(201, { labels: ["backlog", "lane:any"], createdMinutesAgo: 500 }), /backlog/i, /product-manager/],
@@ -138,13 +148,7 @@ test("the oldest row's state is said: parked, date-held, backlog, blocked by #n,
     ["ready", row(201, { labels: ["ready", "lane:any"], createdMinutesAgo: 500 }), /ready, unclaimed/i, /engineer|product-manager/],
     ["lane", row(201, { labels: ["parked", "lane:ceo"], createdMinutesAgo: 500 }), /parked/i, /\bceo\b/],
   ];
-  for (const [name, oldest, state, owes] of cases) {
-    const { clock } = tick({ rows: [oldest, row(202, { labels: ["backlog"], createdMinutesAgo: 130 })] });
-    assert.equal(clock.length, 1, name);
-    assert.match(clock[0].prompt, /#201\b/, name);
-    assert.match(clock[0].prompt, state, `${name}: state`);
-    assert.match(clock[0].prompt, new RegExp(`owed by[^\\n]*${owes.source}`), `${name}: who owes the next move`);
-  }
+  for (const stateCase of cases) assertOldestRowSaid(stateCase);
 });
 
 test("an EPIC is not named while any other row is open: the oldest non-epic row is (#4084 is the live case), and the oldest epic only when every open row is one", () => {

@@ -57,11 +57,15 @@ test("CONTROL: the same PR with its closing row OPEN and claimed keeps closing-r
 
 test("the row open but UNCLAIMED (a released label with no `in-progress` is one too) is owner-gone, where it used to fall to ceo and be recorded", () => {
   for (const unclaimed of [row(4624), row(4624, "session:worker-4624"), row(4624, "in-progress")]) {
-    const pr = owned(endedOwnerPr(), [...OPEN, unclaimed]);
-    assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" }, JSON.stringify(unclaimed));
-    assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+    assertOwnerGoneWhenUnclaimed(unclaimed);
   }
 });
+
+function assertOwnerGoneWhenUnclaimed(unclaimed: ReturnType<typeof row>) {
+  const pr = owned(endedOwnerPr(), [...OPEN, unclaimed]);
+  assert.deepEqual(ownerOfPr(pr), { session: "product-manager", source: "owner-gone" }, JSON.stringify(unclaimed));
+  assert.deepEqual(unresolvedOwnerEvents([pr], ownerOfPr, "a11ign/a11ign"), []);
+}
 
 test("CONTROL: a PR naming one row held by a live session and one open and UNCLAIMED keeps closing-row; two live holders stay a split and fall to ceo", () => {
   const held = owned(endedOwnerPr({ closingIssuesReferences: [{ number: 4624 }, { number: 4625 }] }), [...OPEN, row(4624), row(4625, "in-progress", "session:worker-9")]);

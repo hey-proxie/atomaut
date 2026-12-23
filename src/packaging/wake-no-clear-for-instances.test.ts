@@ -42,12 +42,28 @@ const NO_TRANSCRIPTS = join(tmpdir(), "a11y-2688-no-transcripts");
  * `~/reviews` and the primary's refs. A test that is not about the checkout injects this instead: every git call answers one head. */
 const FAKE_HEAD = "d".repeat(40);
 const FAKE_CHECKOUT = { git: () => `${FAKE_HEAD}\n`, exists: () => true, link: () => null, root: "/fake-reviews", repoRoot: "/fake-primary" };
-const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
-  settlingDeliver(orders, agents, roster, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps, sleep: noSettle });
-const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, agents, roster, deps) =>
-  settlingDeliverHandoffs(handoffs, agents, roster, { contextRoot: NO_TRANSCRIPTS, ...deps, sleep: noSettle });
-const clearThenPrompt: typeof settlingClearThenPrompt = (run, label, text, options) =>
-  settlingClearThenPrompt(run, label, text, { contextRoot: NO_TRANSCRIPTS, ...options, sleep: noSettle });
+const deliver: typeof settlingDeliver = (...args) => {
+  const [orders, agents, roster, deps] = args;
+  return settlingDeliver(orders, agents, roster, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps, sleep: noSettle });
+};
+const deliverHandoffs: typeof settlingDeliverHandoffs = (...args) => {
+  const [handoffs, agents, roster, deps] = args;
+  return settlingDeliverHandoffs(handoffs, agents, roster, { contextRoot: NO_TRANSCRIPTS, ...deps, sleep: noSettle });
+};
+const clearThenPrompt: typeof settlingClearThenPrompt = (...args) => {
+  const [run, label, text, options] = args;
+  return settlingClearThenPrompt(run, label, text, { contextRoot: NO_TRANSCRIPTS, ...options, sleep: noSettle });
+};
+
+function assertCacheReadFromTranscript(): void {
+  const dir = transcriptRootFor("worker-11", 130_321);
+  try {
+    assert.equal(instanceCacheRead("worker-11", dir), 130_321);
+    assert.equal(instanceCacheRead("worker-4", dir), null, "a different session's transcript says nothing about this one");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /**
  * #2688: a transcript root with ONE file naming `label`, whose last (and only) turn read `cacheRead`
@@ -71,6 +87,20 @@ const STANDING = ["ceo", "product-manager", "orchestrator", "worker-tooling"];
 const INSTANCES = ["worker-4", "worker-11", "reviewer-2456"];
 const ROSTER = ["ceo", "product-manager", "orchestrator", "worker-capture", "worker-judge", "worker-tooling"];
 const agents = (labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
+
+function assertPromptedWithoutClear(label: string): void {
+  const recording = recorder();
+  assert.equal(clearThenPrompt(recording.run, label, "the check failed", { sender: "worker-5" }), null);
+  assert.deepEqual(recording.cleared(), [], `${label} was not cleared`);
+  assert.equal(recording.typed().length, 1, `${label}: the text was typed`);
+}
+
+function assertClearedFirstWhenPrompted(label: string): void {
+  const recording = recorder();
+  assert.equal(clearThenPrompt(recording.run, label, "a ruling", { sender: "worker-5" }), null);
+  assert.deepEqual(recording.cleared(), [label], `${label} was cleared`);
+  assert.equal(recording.typed()[0], `${label}: /clear`, `${label}: first`);
+}
 
 /** A `run` that records every herdr call. */
 function recorder() {
@@ -101,6 +131,12 @@ test("#2483 deliver: an order to a spawned worker or a reviewer instance sends n
   assert.deepEqual(got.sent, INSTANCES.map((s) => `${s} <- ${s}/changes-requested/pr-2456/k${NO_CLEAR_NOTE}`));
 });
 
+function assertClearedBeforeOrder(typed: string[], label: string): void {
+  const mine = typed.filter((t) => t.startsWith(`${label}: `));
+  assert.equal(mine[0], `${label}: /clear`, `${label}: the clear is the FIRST thing typed`);
+  assert.equal(mine.length, 2, `${label}: and the order follows it`);
+}
+
 test("#2483 deliver CONTROL: ceo, product-manager, orchestrator and worker-tooling are still cleared, before their order", () => {
   const recording = recorder();
   const ledgerRecords: (boolean | undefined)[] = [];
@@ -109,11 +145,7 @@ test("#2483 deliver CONTROL: ceo, product-manager, orchestrator and worker-tooli
   assert.deepEqual(got.refused, []);
   assert.deepEqual(ledgerRecords, STANDING.map(() => false), "and the ledger is told a clear WAS sent");
   assert.deepEqual(recording.cleared(), STANDING, "each was cleared");
-  for (const label of STANDING) {
-    const mine = recording.typed().filter((t) => t.startsWith(`${label}: `));
-    assert.equal(mine[0], `${label}: /clear`, `${label}: the clear is the FIRST thing typed`);
-    assert.equal(mine.length, 2, `${label}: and the order follows it`);
-  }
+  for (const label of STANDING) assertClearedBeforeOrder(recording.typed(), label);
   assert.ok(got.sent.every((line) => !line.includes(NO_CLEAR_NOTE)), "a standing seat's line is not marked no-clear");
 });
 
@@ -132,21 +164,11 @@ test("#2483 a queued handoff to a spawned worker is delivered without a clear; o
 });
 
 test("#2483 clearThenPrompt: an instance gets its text and no /clear", () => {
-  for (const label of INSTANCES) {
-    const recording = recorder();
-    assert.equal(clearThenPrompt(recording.run, label, "the check failed", { sender: "worker-5" }), null);
-    assert.deepEqual(recording.cleared(), [], `${label} was not cleared`);
-    assert.equal(recording.typed().length, 1, `${label}: the text was typed`);
-  }
+  for (const label of INSTANCES) assertPromptedWithoutClear(label);
 });
 
 test("#2483 clearThenPrompt CONTROL: the standing seats are still cleared first", () => {
-  for (const label of STANDING) {
-    const recording = recorder();
-    assert.equal(clearThenPrompt(recording.run, label, "a ruling", { sender: "worker-5" }), null);
-    assert.deepEqual(recording.cleared(), [label], `${label} was cleared`);
-    assert.equal(recording.typed()[0], `${label}: /clear`, `${label}: first`);
-  }
+  for (const label of STANDING) assertClearedFirstWhenPrompted(label);
 });
 
 test("#2483 clearBeforeOrder says whether a clear was sent, and passes a refusal through for a standing seat", () => {
@@ -166,22 +188,31 @@ test("#2483 clearBeforeOrder says whether a clear was sent, and passes a refusal
 function cli(label: string) {
   const dir = mkdtempSync(join(tmpdir(), "no-clear-"));
   try {
-    const log = join(dir, "calls");
-    const herdr = join(dir, "herdr");
-    const workspaces = JSON.stringify({ result: { workspaces: [{ label, agent_status: "idle" }] } });
-    writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
-    chmodSync(herdr, STUB_MODE);
-    const git = join(dir, "git");
-    writeFileSync(git, "#!/bin/sh\nexit 1\n");
-    chmodSync(git, STUB_MODE);
-    const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
-      encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
-    });
-    return { out: res.stdout, err: res.stderr, status: res.status,
-      calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
+    return runPromptSession(dir, label);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runPromptSession(dir: string, label: string) {
+  const log = join(dir, "calls");
+  installStubs(dir, label);
+  const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
+    encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
+  });
+  return { out: res.stdout, err: res.stderr, status: res.status,
+    calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
+}
+
+function installStubs(dir: string, label: string): void {
+  const log = join(dir, "calls");
+  const herdr = join(dir, "herdr");
+  const workspaces = JSON.stringify({ result: { workspaces: [{ label, agent_status: "idle" }] } });
+  writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
+  chmodSync(herdr, STUB_MODE);
+  const git = join(dir, "git");
+  writeFileSync(git, "#!/bin/sh\nexit 1\n");
+  chmodSync(git, STUB_MODE);
 }
 
 test("#2483 prompt:session to a reviewer instance sends no /clear and does not claim one", () => {
@@ -205,15 +236,19 @@ test("#2483 the ledger line records no-clear after the recipient, and the key an
 });
 
 test("#2688 instanceCacheRead: the live proxy read straight from the instance's own transcript, null when none names it", () => {
-  const dir = transcriptRootFor("worker-11", 130_321);
-  try {
-    assert.equal(instanceCacheRead("worker-11", dir), 130_321);
-    assert.equal(instanceCacheRead("worker-4", dir), null, "a different session's transcript says nothing about this one");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  assertCacheReadFromTranscript();
   assert.equal(instanceCacheRead("worker-11", NO_TRANSCRIPTS), null, "no transcript at all is CANNOT TELL, never zero");
 });
+
+function assertNewerTranscriptWins(dir: string): void {
+  const older = join(dir, "a.jsonl");
+  const newer = join(dir, "b.jsonl");
+  writeTranscript(older, "worker-11", 500_000);
+  writeTranscript(newer, "worker-11", 1_000);
+  const past = new Date(Date.now() - 60_000);
+  utimesSync(older, past, past);
+  assert.equal(instanceCacheRead("worker-11", dir), 1_000, "the newer, smaller figure wins over the older, larger one");
+}
 
 /** One transcript file naming `label`, reading `cacheRead`, written to `path` directly (no fresh temp dir). */
 function writeTranscript(path: string, label: string, cacheRead: number): void {
@@ -226,13 +261,7 @@ function writeTranscript(path: string, label: string, cacheRead: number): void {
 test("#2688 instanceCacheRead: the MOST RECENTLY WRITTEN transcript naming this session wins", () => {
   const dir = mkdtempSync(join(tmpdir(), "compact-2688-multi-"));
   try {
-    const older = join(dir, "a.jsonl");
-    const newer = join(dir, "b.jsonl");
-    writeTranscript(older, "worker-11", 500_000);
-    writeTranscript(newer, "worker-11", 1_000);
-    const past = new Date(Date.now() - 60_000);
-    utimesSync(older, past, past);
-    assert.equal(instanceCacheRead("worker-11", dir), 1_000, "the newer, smaller figure wins over the older, larger one");
+    assertNewerTranscriptWins(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -246,70 +275,102 @@ test("#2688 compactContext: submits /compact, waits, and reports a refusal the s
   assert.match(String(compactContext(refusing, "worker-11", noSettle)), /worker-11: \/compact refused \(gone\)/);
 });
 
+function assertCompactNotCleared(dir: string): void {
+  const recording = recorder();
+  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, dir), { sent: false, refusal: null });
+  assert.deepEqual(recording.typed(), ["worker-11: /compact"]);
+  assert.deepEqual(recording.cleared(), [], "never a /clear -- #2483 stands");
+}
+
 test("#2688 clearBeforeOrder: an instance over the threshold is sent /compact, never /clear", () => {
   const dir = transcriptRootFor("worker-11", COMPACT_THRESHOLD_TOKENS + 1);
   try {
-    const recording = recorder();
-    assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, dir), { sent: false, refusal: null });
-    assert.deepEqual(recording.typed(), ["worker-11: /compact"]);
-    assert.deepEqual(recording.cleared(), [], "never a /clear -- #2483 stands");
+    assertCompactNotCleared(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("#2688 clearBeforeOrder CONTROL: AT the threshold (not over it), and no transcript at all, sends nothing", () => {
+function assertNothingSentAtThreshold(): void {
   const dir = transcriptRootFor("worker-11", COMPACT_THRESHOLD_TOKENS);
   try {
-    const recording = recorder();
-    assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, dir), { sent: false, refusal: null });
-    assert.deepEqual(recording.calls, [], "AT the threshold is not OVER it");
+    assertNothingSentAt(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  const r2 = recorder();
-  assert.deepEqual(clearBeforeOrder(r2.run, "worker-11", noSettle, NO_TRANSCRIPTS), { sent: false, refusal: null });
-  assert.deepEqual(r2.calls, [], "cannot tell is never assumed large enough to compact");
+}
+
+function assertNothingSentAt(dir: string): void {
+  const recording = recorder();
+  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, dir), { sent: false, refusal: null });
+  assert.deepEqual(recording.calls, [], "AT the threshold is not OVER it");
+}
+
+function assertNothingSentWithoutTranscript(): void {
+  const recording = recorder();
+  assert.deepEqual(clearBeforeOrder(recording.run, "worker-11", noSettle, NO_TRANSCRIPTS), { sent: false, refusal: null });
+  assert.deepEqual(recording.calls, [], "cannot tell is never assumed large enough to compact");
+}
+
+test("#2688 clearBeforeOrder CONTROL: AT the threshold (not over it), and no transcript at all, sends nothing", () => {
+  assertNothingSentAtThreshold();
+  assertNothingSentWithoutTranscript();
 });
+
+function assertCompactRefusalPassesThrough(dir: string): void {
+  const got = clearBeforeOrder(refusing, "worker-11", noSettle, dir);
+  assert.equal(got.sent, false);
+  assert.match(String(got.refusal), /worker-11: \/compact refused/);
+}
 
 test("#2688 clearBeforeOrder passes a refused /compact through, and the caller still sends the order (mirrors #2483's clear refusal)", () => {
   const dir = transcriptRootFor("worker-11", COMPACT_THRESHOLD_TOKENS + 1);
   try {
-    const got = clearBeforeOrder(refusing, "worker-11", noSettle, dir);
-    assert.equal(got.sent, false);
-    assert.match(String(got.refusal), /worker-11: \/compact refused/);
+    assertCompactRefusalPassesThrough(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function assertCompactedBeforeOrder(dir: string): void {
+  const recording = recorder();
+  const ledgerRecords: [string, boolean | undefined][] = [];
+  const record = (key: string, _who?: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push([key, noClear]);
+  const got = deliver([order("worker-11")], agents(["worker-11"]), ROSTER, { run: recording.run, record, contextRoot: dir });
+  assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
+  assertCompactThenOrder(recording.typed());
+  assert.deepEqual(recording.cleared(), [], "never a /clear");
+  assert.deepEqual(ledgerRecords, [["worker-11/changes-requested/pr-2456/k", true]], "still recorded no-clear, exactly as an untouched instance would be");
+  assert.deepEqual(got.sent, [`worker-11 <- worker-11/changes-requested/pr-2456/k${NO_CLEAR_NOTE}`]);
+}
+
+function assertCompactThenOrder(typed: string[]): void {
+  const mine = typed.filter((t) => t.startsWith("worker-11: "));
+  assert.equal(mine[0], "worker-11: /compact", "compact is the FIRST thing typed");
+  assert.equal(mine.length, 2, "and the order follows it");
+}
 
 test("#2688 deliver: an over-threshold instance is compacted before its order; a standing seat is untouched by the check", () => {
   const dir = transcriptRootFor("worker-11", COMPACT_THRESHOLD_TOKENS + 500);
   try {
-    const recording = recorder();
-    const ledgerRecords: [string, boolean | undefined][] = [];
-    const record = (key: string, _who?: string, { noClear }: { noClear?: boolean; } = {}) => ledgerRecords.push([key, noClear]);
-    const got = deliver([order("worker-11")], agents(["worker-11"]), ROSTER, { run: recording.run, record, contextRoot: dir });
-    assert.deepEqual(got.refused, [], `delivered: ${JSON.stringify(got)}`);
-    const mine = recording.typed().filter((t) => t.startsWith("worker-11: "));
-    assert.equal(mine[0], "worker-11: /compact", "compact is the FIRST thing typed");
-    assert.equal(mine.length, 2, "and the order follows it");
-    assert.deepEqual(recording.cleared(), [], "never a /clear");
-    assert.deepEqual(ledgerRecords, [["worker-11/changes-requested/pr-2456/k", true]], "still recorded no-clear, exactly as an untouched instance would be");
-    assert.deepEqual(got.sent, [`worker-11 <- worker-11/changes-requested/pr-2456/k${NO_CLEAR_NOTE}`]);
+    assertCompactedBeforeOrder(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
+function assertCompactedNotClearedBeforeText(dir: string): void {
+  const recording = recorder();
+  assert.equal(clearThenPrompt(recording.run, "reviewer-2456", "the check failed", { sender: "worker-5", contextRoot: dir }), null);
+  assert.deepEqual(recording.cleared(), []);
+  assert.equal(recording.typed()[0], "reviewer-2456: /compact");
+  assert.equal(recording.typed().length, 2, "the compact, then the text");
+}
+
 test("#2688 clearThenPrompt: an over-threshold instance is compacted, not cleared, before its text", () => {
   const dir = transcriptRootFor("reviewer-2456", COMPACT_THRESHOLD_TOKENS + 1);
   try {
-    const recording = recorder();
-    assert.equal(clearThenPrompt(recording.run, "reviewer-2456", "the check failed", { sender: "worker-5", contextRoot: dir }), null);
-    assert.deepEqual(recording.cleared(), []);
-    assert.equal(recording.typed()[0], "reviewer-2456: /compact");
-    assert.equal(recording.typed().length, 2, "the compact, then the text");
+    assertCompactedNotClearedBeforeText(dir);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

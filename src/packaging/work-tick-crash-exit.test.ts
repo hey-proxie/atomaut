@@ -32,12 +32,17 @@ const PRELOAD = join(SRC, "lib", "crash-exit.ts");
 function runEntry(body: string, { preload }: { preload: boolean }) {
   const dir = mkdtempSync(join(tmpdir(), "crash-exit-"));
   try {
-    const entry = join(dir, "entry.mjs");
-    writeFileSync(entry, body);
+    const entry = writeEntryModule(dir, body);
     return spawnSync(process.execPath, [...(preload ? [`--import=${PRELOAD}`] : []), entry], { encoding: "utf8" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function writeEntryModule(dir: string, body: string) {
+  const entry = join(dir, "entry.mjs");
+  writeFileSync(entry, body);
+  return entry;
 }
 
 test("#3038 layer 1: an entry that throws at IMPORT exits with the crash code under the preload, and with 1 without it", () => {
@@ -73,13 +78,17 @@ function renderedUnits() {
 
 const directive = (unit: string, name: string) => unit.split("\n").filter((line) => line.startsWith(`${name}=`));
 
+function assertCrashIsNotSuccess(form: string, unit: string) {
+  const [line] = directive(unit, "SuccessExitStatus");
+  const codes = line.slice("SuccessExitStatus=".length).split(/\s+/).map(Number);
+  assert.deepEqual(codes, [EXIT.QUIET, EXIT.ATTENTION, EXIT.CANNOT_ASK], `${form}: the ATTENTION contract is unchanged`);
+  assert.ok(!codes.includes(EXIT.CRASH), `${form}: a crash must end the unit failed`);
+}
+
 test("#3038 layer 1: the crash code is in NEITHER form's SuccessExitStatus, and the contract's 0 1 2 still are", () => {
   const { shipped, tool } = renderedUnits();
   for (const [form, unit] of Object.entries({ shipped, tool })) {
-    const [line] = directive(unit, "SuccessExitStatus");
-    const codes = line.slice("SuccessExitStatus=".length).split(/\s+/).map(Number);
-    assert.deepEqual(codes, [EXIT.QUIET, EXIT.ATTENTION, EXIT.CANNOT_ASK], `${form}: the ATTENTION contract is unchanged`);
-    assert.ok(!codes.includes(EXIT.CRASH), `${form}: a crash must end the unit failed`);
+    assertCrashIsNotSuccess(form, unit);
   }
 });
 
@@ -113,30 +122,46 @@ test("#3038: a unit's script is still found behind node's own leading options, a
 function tickWith({ gate, wake }: { gate: string; wake: string }) {
   const dir = mkdtempSync(join(tmpdir(), "tick-crash-"));
   try {
-    const src = join(dir, "src");
-    mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}');
-    const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-    for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-    copyFileSync(join(SRC, "work-tick.ts"), join(src, "work-tick.ts"));
-    writeFileSync(join(src, "work-gate.ts"), gate);
-    const marker = join(dir, "wake-ran");
-    writeFileSync(join(src, "wake.ts"),
-      `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
-      + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
-      + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);
-    mkdirSync(join(dir, "empty"));
-    const ran = spawnSync(process.execPath, [join(src, "work-tick.ts"), `--ledger=${join(dir, "ledger.jsonl")}`], {
-      encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
-
-    });
-    return { ran, wakeRan: existsSync(marker) };
+    const marker = writeTickTree(dir, gate, wake);
+    return { ran: runTick(dir), wakeRan: existsSync(marker) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-const GATE_THROWS = 'throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n';
+function writeTickTree(dir: string, gate: string, wake: string) {
+  const src = join(dir, "src");
+  mkdirSync(src);
+  writeFileSync(join(src, "package.json"), '{"type":"module"}');
+  linkTickSources(src);
+  writeFileSync(join(src, "work-gate.ts"), gate);
+  const marker = join(dir, "wake-ran");
+  writeWakeStub(src, marker, wake);
+  mkdirSync(join(dir, "empty"));
+  return marker;
+}
+
+function linkTickSources(src: string) {
+  const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
+  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
+  copyFileSync(join(SRC, "work-tick.ts"), join(src, "work-tick.ts"));
+}
+
+function writeWakeStub(src: string, marker: string, wake: string) {
+  writeFileSync(join(src, "wake.ts"),
+    `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
+    + `import { writeFileSync } from "node:fs";\nimport { fileURLToPath } from "node:url";\n`
+    + `if (process.argv[1] === fileURLToPath(import.meta.url)) {\n  writeFileSync(${JSON.stringify(marker)}, "ran");\n  ${wake}\n}\n`);
+}
+
+function runTick(dir: string) {
+  return spawnSync(process.execPath, [join(dir, "src", "work-tick.ts"), `--ledger=${join(dir, "ledger.jsonl")}`], {
+    encoding: "utf8", cwd: dir, env: { ...process.env, PATH: join(dir, "empty"), GH_CONFIG_DIR: "" },
+
+  });
+}
+
+const GATE_THROWS ='throw new Error("ENOENT: open /home/agent/.agent-org/project.json");\n';
 
 test("#3038 layer 2: a work-gate that crashes ends the tick with the crash code, names the gate, and does NOT take the GATE.WORK branch", () => {
   const { ran, wakeRan } = tickWith({ gate: GATE_THROWS, wake: "process.exit(0);" });

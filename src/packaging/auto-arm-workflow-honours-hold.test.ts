@@ -49,29 +49,33 @@ printf '%s\\n' "$*" >> "$GH_RECORD"
 function runArmStep(labels: string[]): Outcome {
   const dir = mkdtempSync(join(tmpdir(), "auto-arm-hold-"));
   try {
-    const record = join(dir, "gh-calls");
-    writeFileSync(join(dir, "gh"), GH_STUB);
-    chmodSync(join(dir, "gh"), 0o755);
-    const step = armStep();
-    const pr = { state: "OPEN", baseRefName: "main", isCrossRepository: false, reviewDecision: "APPROVED", isDraft: false, labels: labels.map((name) => ({ name })), headRefOid: "abc" };
-    const result = spawnSync("bash", ["-e", "-c", step.run ?? ""], {
-      cwd: dir,
-      encoding: "utf8",
-      env: {
-        PATH: `${dir}:${process.env.PATH}`,
-        ...Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !String(v).includes("${{"))),
-        GH_TOKEN: "minted",
-        PULL_REQUEST: "311",
-        REPOSITORY: "a11ign/agent-org",
-        PR_JSON: JSON.stringify(pr),
-        GH_RECORD: record,
-      },
-    });
-    const writes = existsSync(record) ? readFileSync(record, "utf8").split("\n").filter(Boolean) : [];
-    return { status: result.status, stdout: result.stdout + result.stderr, writes };
+    return runArmStepIn(dir, labels);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+function runArmStepIn(dir: string, labels: string[]): Outcome {
+  const record = join(dir, "gh-calls");
+  writeFileSync(join(dir, "gh"), GH_STUB);
+  chmodSync(join(dir, "gh"), 0o755);
+  const step = armStep();
+  const pr = { state: "OPEN", baseRefName: "main", isCrossRepository: false, reviewDecision: "APPROVED", isDraft: false, labels: labels.map((name) => ({ name })), headRefOid: "abc" };
+  const result = spawnSync("bash", ["-e", "-c", step.run ?? ""], {
+    cwd: dir,
+    encoding: "utf8",
+    env: {
+      PATH: `${dir}:${process.env.PATH}`,
+      ...Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !String(v).includes("${{"))),
+      GH_TOKEN: "minted",
+      PULL_REQUEST: "311",
+      REPOSITORY: "a11ign/agent-org",
+      PR_JSON: JSON.stringify(pr),
+      GH_RECORD: record,
+    },
+  });
+  const writes = existsSync(record) ? readFileSync(record, "utf8").split("\n").filter(Boolean) : [];
+  return { status: result.status, stdout: result.stdout + result.stderr, writes };
 }
 
 function armStep(): Step {

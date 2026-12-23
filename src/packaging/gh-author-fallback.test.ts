@@ -46,6 +46,12 @@ const WRAPPER = (() => {
   return rendered;
 })();
 
+function assertRefused(sandbox: ReturnType<typeof canaryHost>, args: string[]): void {
+  const call = sandbox.run({}, ...args);
+  assert.deepEqual([call.status, call.stdout], [1, ""], `${args.join(" ")} is refused, and nothing was sent`);
+  assert.match(call.stderr, /^gh: refused: the workers call is NOT sent as the account/);
+}
+
 /** A host with the author-fallback switch ON, which every case below that exercises the refusal starts from. */
 function canaryHost() {
   const sandbox = host();
@@ -133,11 +139,7 @@ test("#1666 POSITIVE CONTROL: switch ON and a mint that keeps failing REFUSES `p
 
 test("#1666: switch ON refuses `pr merge` and `pr review` the same way (the review is the approval), and a read still goes out as the account", () => {
   const sandbox = canaryHost();
-  for (const args of [["pr", "merge", "955", "--squash"], ["pr", "review", "955", "--approve"]]) {
-    const call = sandbox.run({}, ...args);
-    assert.deepEqual([call.status, call.stdout], [1, ""], `${args.join(" ")} is refused, and nothing was sent`);
-    assert.match(call.stderr, /^gh: refused: the workers call is NOT sent as the account/);
-  }
+  for (const args of [["pr", "merge", "955", "--squash"], ["pr", "review", "955", "--approve"]]) assertRefused(sandbox, args);
   const read = sandbox.run({}, "pr", "view", "955");
   assert.equal(read.status, 0, "NOT REFUSED: a read authors nothing");
   assert.equal(read.stdout, `token=none args=pr view 955\n`, "POSITIVE CONTROL: the read went out as the account, as before");
