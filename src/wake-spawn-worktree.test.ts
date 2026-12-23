@@ -71,6 +71,51 @@ const NOBODY: { label: string; status: string }[] = [];
 
 type Call = { command: string; args: string[]; cwd: string; env: Record<string, string> };
 
+function assertRefusedClaimIsAnAnswer({ host, herdr, paths, recorded, got }: ReturnType<typeof spawnRefusedClaim>) {
+  assert.deepEqual(got.sent, []);
+  assert.match(got.refused.join("\n"), /the claim of #2405 as worker-4 did not hold \(NOT CLAIMED: #2405 is held by worker-5\)/);
+  assert.deepEqual(herdr.said("workspace create"), [], "no pane is opened for a row somebody else holds");
+  assert.deepEqual(herdr.calls, []);
+  assert.deepEqual(recorded, [], "nothing is recorded delivered, so the next tick offers the next row");
+  assert.equal(existsSync(paths.registry), false, "no instance exists");
+  assert.deepEqual(readSpareCycles(paths.cycles), [], "and no spare-cycles line is written");
+  assert.equal(host.events.some((e) => e.startsWith("row-claim decline")), false, "a claim that never landed has nothing to release");
+}
+
+function spawnRefusedClaim(dir: string) {
+  const host = fakeHost({ claimExit: 1 });
+  const herdr = fakeHerdr(host.events);
+  const paths = sparePathsFrom(join(dir, "wake-ledger"));
+  const recorded: string[] = [];
+  const got = deliver([ORDER], NOBODY, [ROLE], { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
+    registerSpawn: (role: string) => registerSpawn(paths, role), record: (k: string) => { recorded.push(k); } });
+  return { host, herdr, paths, recorded, got };
+}
+
+function assertExitLeavesNothingToRelease(claimExit: number) {
+  const clean = fakeHost({ claimExit, claimOutput: "row-claim: REFUSED -- launched from x\n" });
+  spawn(clean, fakeHerdr(clean.events));
+  assert.equal(clean.events.some((e) => e.startsWith("row-claim decline")), false, `exit ${claimExit} landed nothing`);
+}
+
+function assertFailedGitOpensNoPane(gitFails: string) {
+  const host = fakeHost({ gitFails });
+  const herdr = fakeHerdr(host.events);
+  const got = spawn(host, herdr);
+  assert.deepEqual(got.sent, []);
+  assert.match(got.refused.join("\n"), /git fetch origin failed|could not create/);
+  assert.deepEqual(herdr.calls, []);
+  assert.equal(host.events.some((e) => e.startsWith("row-claim")), false);
+}
+
+function assertReusedTree({ name, over, moved }: { name: string; over: Parameters<typeof fakeHost>[0]; moved: boolean; }) {
+  const host = fakeHost({ existing: [ROLE_DIR], ...over });
+  spawn(host, fakeHerdr(host.events));
+  assert.equal(host.events.some((e) => e.startsWith("git worktree add")), false, `${name}: not created again`);
+  assert.equal(host.events.includes("git checkout --quiet --detach origin/main"), moved, name);
+  assert.ok(host.calls.find((c) => c.args[1] === "claim")?.cwd === ROLE_DIR, `${name}: the claim launches from it`);
+}
+
 function spawn(host: ReturnType<typeof fakeHost>, herdr: ReturnType<typeof fakeHerdr>,
   extra: { registered?: string[]; recorded?: string[] } = {}) {
   return deliver([ORDER], NOBODY, [ROLE], {
@@ -208,26 +253,8 @@ test("#2405 the prompt delivered to a spawn: in the worktree, claimed already, n
 test("#2405 REFUSED CLAIM: an answer, not a failure -- no pane, nothing registered, no spare-cycles line", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-refused-claim-"));
   try {
-    const host = fakeHost({ claimExit: 1 });
-    const herdr = fakeHerdr(host.events);
-    const paths = sparePathsFrom(join(dir, "wake-ledger"));
-    const recorded: string[] = [];
-    const got = deliver([ORDER], NOBODY, [ROLE], { run: herdr.run,
-      claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
-      registerSpawn: (role: string) => registerSpawn(paths, role), record: (k: string) => { recorded.push(k); } });
-
-    assert.deepEqual(got.sent, []);
-    assert.match(got.refused.join("\n"), /the claim of #2405 as worker-4 did not hold \(NOT CLAIMED: #2405 is held by worker-5\)/);
-    assert.deepEqual(herdr.said("workspace create"), [], "no pane is opened for a row somebody else holds");
-    assert.deepEqual(herdr.calls, []);
-    assert.deepEqual(recorded, [], "nothing is recorded delivered, so the next tick offers the next row");
-    assert.equal(existsSync(paths.registry), false, "no instance exists");
-    assert.deepEqual(readSpareCycles(paths.cycles), [], "and no spare-cycles line is written");
-    assert.equal(host.events.some((e) => e.startsWith("row-claim decline")), false,
-      "a claim that never landed has nothing to release");
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+    assertRefusedClaimIsAnAnswer(spawnRefusedClaim(dir));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("#2405 WORKSPACE WILL NOT OPEN: the claim is released and the row is UNCLAIMED again", () => {
@@ -279,11 +306,7 @@ test("#2405 A PARTIALLY WRITTEN CLAIM (exit 4) is released; a refusal (exit 1) a
   assert.match(got.refused.join("\n"), /PARTIALLY WRITTEN.*the claim on #2405 was released/s);
   assert.equal(partial.board.held, false);
 
-  for (const claimExit of [1, 2]) {
-    const clean = fakeHost({ claimExit, claimOutput: "row-claim: REFUSED -- launched from x\n" });
-    spawn(clean, fakeHerdr(clean.events));
-    assert.equal(clean.events.some((e) => e.startsWith("row-claim decline")), false, `exit ${claimExit} landed nothing`);
-  }
+  for (const claimExit of [1, 2]) assertExitLeavesNothingToRelease(claimExit);
 });
 
 test("#2405 a STATUS-NOT-MOVED claim (exit 3) still holds the row, so it is used", () => {
@@ -293,15 +316,7 @@ test("#2405 a STATUS-NOT-MOVED claim (exit 3) still holds the row, so it is used
 });
 
 test("#2405 a failed fetch or worktree creation is a refusal that opens no pane and claims nothing", () => {
-  for (const gitFails of ["fetch", "worktree"]) {
-    const host = fakeHost({ gitFails });
-    const herdr = fakeHerdr(host.events);
-    const got = spawn(host, herdr);
-    assert.deepEqual(got.sent, []);
-    assert.match(got.refused.join("\n"), /git fetch origin failed|could not create/);
-    assert.deepEqual(herdr.calls, []);
-    assert.equal(host.events.some((e) => e.startsWith("row-claim")), false);
-  }
+  for (const gitFails of ["fetch", "worktree"]) assertFailedGitOpensNoPane(gitFails);
 });
 
 test("#2405 an EXISTING role worktree is reused, and brought to origin/main only when detached and clean", () => {
@@ -310,13 +325,7 @@ test("#2405 an EXISTING role worktree is reused, and brought to origin/main only
     ["on a branch", { branchOf: { [ROLE_DIR]: true } }, false],
     ["dirty", { dirty: true }, false],
   ];
-  for (const [name, over, moved] of cases) {
-    const host = fakeHost({ existing: [ROLE_DIR], ...over });
-    spawn(host, fakeHerdr(host.events));
-    assert.equal(host.events.some((e) => e.startsWith("git worktree add")), false, `${name}: not created again`);
-    assert.equal(host.events.includes("git checkout --quiet --detach origin/main"), moved, name);
-    assert.ok(host.calls.find((c) => c.args[1] === "claim")?.cwd === ROLE_DIR, `${name}: the claim launches from it`);
-  }
+  for (const [name, over, moved] of cases) assertReusedTree({ name, over, moved });
 });
 
 test("#2405 with no claimer a spawn is the pre-#2405 one: nothing claimed, no --cwd -- the seam is what turns it on", () => {

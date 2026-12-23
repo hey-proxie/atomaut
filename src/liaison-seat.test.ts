@@ -166,18 +166,10 @@ describe("the seat is never offered a row, and cannot claim one", () => {
   });
 
   test("(4) row-claim refuses it, naming `persistent`, before a single write", () => {
-    const fake = createFakeCodeHost();
-    fake.rowsWorld.repo = REPO;
-    fake.rowsWorld.rows.set(3415, fakeRow(fake.rowsWorld, 3415, { title: "t", labels: ["ready"] }));
-    const watched = watchedRows(fake);
-    substituteCodeHost(watched.host);
+    const watch = watchRowClaim(3415);
     try {
       const got = claimRow(3415, SEAT, { persistent: true });
-      assert.equal(got.claimed, false);
-      assert.match(String((got as any).reason), /persistent/);
-      assert.deepEqual(watched.calls.map((c) => c.op), ["readRestRow"], "one read of the row and nothing written");
-      assert.equal(watched.calls[0].request.number, 3415, "the read is REST, of the row being claimed");
-      assert.deepEqual(fake.rowsWorld.rows.get(3415)!.labels, ["ready"], "and the row is as it was");
+      assertPersistentClaimRefused(got, watch);
     } finally {
       forgetActivation();
     }
@@ -197,3 +189,20 @@ describe("the threshold follows the seat's model", () => {
     assert.equal(overThreshold(SEAT, transcriptRootFor(SEAT, 110_000, "claude-haiku-5")), CONTEXT_ACTION.KEPT);
   });
 });
+
+function assertPersistentClaimRefused(got: ReturnType<typeof claimRow>, { fake, watched }: ReturnType<typeof watchRowClaim>) {
+  assert.equal(got.claimed, false);
+  assert.match(String((got as any).reason), /persistent/);
+  assert.deepEqual(watched.calls.map((c) => c.op), ["readRestRow"], "one read of the row and nothing written");
+  assert.equal(watched.calls[0].request.number, 3415, "the read is REST, of the row being claimed");
+  assert.deepEqual(fake.rowsWorld.rows.get(3415)!.labels, ["ready"], "and the row is as it was");
+}
+
+function watchRowClaim(number: number) {
+  const fake = createFakeCodeHost();
+  fake.rowsWorld.repo = REPO;
+  fake.rowsWorld.rows.set(number, fakeRow(fake.rowsWorld, number, { title: "t", labels: ["ready"] }));
+  const watched = watchedRows(fake);
+  substituteCodeHost(watched.host);
+  return { fake, watched };
+}

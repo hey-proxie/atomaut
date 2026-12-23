@@ -127,16 +127,7 @@ function bySession(events: TraceEvent[], kind: TraceEvent["kind"]): Map<string, 
 }
 
 function seatReport({ seat, sessions, wakes, turns, compactions, window }: { seat: string; sessions: string[]; wakes: TraceEvent[]; turns: Map<string, TraceEvent[]>; compactions: Map<string, TraceEvent[]>; window: { from: number; to: number; }; }) {
-  const firstTurns: FirstTurn[] = [];
-  let noTurn = 0;
-  for (const session of sessions) {
-    const firsts = firstTurnsOf(turns.get(session) ?? []);
-    wakes.filter((candidate) => candidate.session === session).forEach((wake) => {
-      const read = readWake({ wake, firsts, compactions: compactions.get(session) ?? [] });
-      if (read === null) noTurn += 1;
-      else firstTurns.push(read);
-    });
-  }
+  const { firstTurns, noTurn } = readSeatWakes({ sessions, wakes, turns, compactions });
   const own = sessions.flatMap((session) => turns.get(session) ?? []).filter((turn) => turn.at >= window.from && turn.at <= window.to);
   const written = own.reduce((sum, turn) => sum + writeOf(turn), 0);
   const first = firstTurns.reduce((sum, turn) => sum + turn.write, 0);
@@ -146,6 +137,19 @@ function seatReport({ seat, sessions, wakes, turns, compactions, window }: { sea
     writesByTtl: writesByTtl(own), cold: coldFigures(firstTurns),
     actions: ACTIONS.map((action) => actionFigures({ action, firstTurns, placed })),
   };
+}
+
+function readSeatWakes({ sessions, wakes, turns, compactions }: { sessions: string[]; wakes: TraceEvent[]; turns: Map<string, TraceEvent[]>; compactions: Map<string, TraceEvent[]>; }): { firstTurns: FirstTurn[]; noTurn: number; } {
+  const firstTurns: FirstTurn[] = [];
+  let noTurn = 0;
+  for (const session of sessions) {
+    const firsts = firstTurnsOf(turns.get(session) ?? []);
+    wakes.filter((candidate) => candidate.session === session).forEach((wake) => {
+      const read = readWake({ wake, firsts, compactions: compactions.get(session) ?? [] });
+      if (read === null) noTurn += 1; else firstTurns.push(read);
+    });
+  }
+  return { firstTurns, noTurn };
 }
 
 /**
@@ -172,8 +176,7 @@ function figures(firstTurns: FirstTurn[]): { write: { p50: number | null; p90: n
     write: { p50: nearestRank(writes, MEDIAN), p90: nearestRank(writes, NINETIETH), total: writes.reduce((sum, value) => sum + value, 0) },
     read: { p50: nearestRank(firstTurns.map((turn) => turn.read), MEDIAN) },
     cold: coldFigures(firstTurns),
-    dollars: priced.length === 0 ? NOT_DERIVABLE : priced.reduce((sum, turn) => sum + (turn.costUsd ?? 0), 0),
-    floor: priced.length < firstTurns.length,
+    dollars: priced.length === 0 ? NOT_DERIVABLE : priced.reduce((sum, turn) => sum + (turn.costUsd ?? 0), 0), floor: priced.length < firstTurns.length,
     wake: { p50: nearestRank(wholeWakes, MEDIAN) ?? NOT_DERIVABLE, priced: wholeWakes.length },
   };
 }
@@ -256,11 +259,14 @@ function seatLines(seat: ReturnType<typeof seatReport>) {
     `  first-turn cache write ${count(seat.firstWrite)} of ${count(seat.allWrite)} written by the seat's turns in the window: share ${share}`,
     `  cache writes of the seat's turns in the window: 5m ${count(seat.writesByTtl.fiveMinute)}  1h ${count(seat.writesByTtl.oneHour)}`,
     `  cold-wake rate over all first requests (write over half the context): ${typeof seat.cold.rate === "number" ? coldText(seat.cold) : `${NOT_DERIVABLE}: the seat has no first request in the window`}`];
-  for (const action of seat.actions) {
-    lines.push(`  ${action.action.padEnd(14)} ${figureLine(action)}`);
-    if (typeof action.wakes === "number" && action.wakes > 0) {
-      action.byGap.filter((entry) => entry.wakes !== 0).forEach((gap) => lines.push(`      ${gap.gap.padEnd(28)} ${figureLine(gap)}`));
-    }
+  for (const action of seat.actions) lines.push(...actionLines(action));
+  return lines;
+}
+
+function actionLines(action: ReturnType<typeof actionFigures>): string[] {
+  const lines = [`  ${action.action.padEnd(14)} ${figureLine(action)}`];
+  if (typeof action.wakes === "number" && action.wakes > 0) {
+    action.byGap.filter((entry) => entry.wakes !== 0).forEach((gap) => lines.push(`      ${gap.gap.padEnd(28)} ${figureLine(gap)}`));
   }
   return lines;
 }

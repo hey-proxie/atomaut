@@ -15,7 +15,6 @@ const pullByHead = (world: FakeRowsWorld, head: string): FakeRowPull | undefined
 
 const entryOf = (world: FakeRowsWorld, number: number): QueueEntry | undefined => (world.queue.entries instanceof Error ? undefined : world.queue.entries.find((entry) => entry.pull === number));
 
-
 /** Whether `value`, a field of the API's answer, is there: GraphQL answers `null` for an absent object, and a hand-made node may leave the field out. */
 const isSet = (value: unknown): boolean => value !== undefined && value !== null;
 
@@ -80,7 +79,6 @@ const openBlockersOf = (row: { blockedBy?: { nodes?: unknown; totalCount?: unkno
  */
 const settledReason = (state: string | null): string | null => (state === "MERGED" || state === "CLOSED" ? `it is already ${state.toLowerCase()}` : null);
 
-
 const queuePullOf = (pull: FakeRowPull): QueuePull => ({ number: pull.number, title: pull.title ?? `Pull ${pull.number}`, headRefName: pull.headRefName, mergeable: pull.mergeable ?? "MERGEABLE",
   mergeStateStatus: pull.mergeStateStatus ?? "CLEAN", isDraft: pull.isDraft, statusCheckRollup: pull.rollup ?? [] });
 
@@ -109,50 +107,90 @@ const callOf = (world: FakeRowsWorld) => (line: string): void => { world.calls.p
  * @param world the seeded world the operations read and write
  */
 function armingOperations(world: FakeRowsWorld): Armed {
-  const call = callOf(world);
-  const armPullAuto = armPullAutoOf(world);
   return {
     ...pullThreadOperations(world),
+    ...armedRuleOperations(),
+    ...armedStateOperations(world),
+    ...openBlockerOperations(world),
+    ...pullArmingOperations(world),
+    ...armMergeOperation(world),
+    ...queueSeatOperations(world),
+    ...jumpOperation(world),
+  };
+}
+
+function armedRuleOperations(): Pick<CodeHostRows, "ownRun" | "armedQueryArgs" | "armedFromApi" | "armedReason" | "ejectionQueryArgs" | "queueEjectionOf" | "openBlockersOf" | "settledReason"> {
+  return {
     ownRun: () => { throw new Error("the fake code host has no gh: a test of code that reaches GitHub through the code host's own runner runs against the GitHub plugin"); },
     armedQueryArgs: ({ number, repo }) => ["fake-armed-query", repo, String(number)],
     armedFromApi,
     armedReason,
-    armedNodeOf: ({ number }) => armedNodeOf(world, number),
-    armedReasonOf: ({ repo, number }) => { call(`armedReasonOf ${repo}#${number}`); return armedReason(armedNodeOf(world, number)); },
     ejectionQueryArgs: ({ number, repo }) => ["fake-ejection-query", repo, String(number)],
     queueEjectionOf,
-    readQueueEjection: ({ repo, number }) => {
-      call(`readQueueEjection ${repo}#${number}`);
-      const pull = pullOf(world, number);
-      if (pull.ejectionUnread === true) return null;
-      const ejectedAt = pull.ejectedAt ?? null;
-      const ejected = entryOf(world, pull.number) === undefined && ejectedAt !== null;
-      const holdEvents = pull.holdEvents === undefined ? {} : { holdEvents: { head: pull.headRefOid ?? `head-${pull.number}`, events: pull.holdEvents } };
-      return { ejected, removedAt: ejected ? ejectedAt : null, ...holdEvents };
-    },
     openBlockersOf,
+    settledReason,
+  };
+}
+
+function armedStateOperations(world: FakeRowsWorld): Pick<CodeHostRows, "armedNodeOf" | "armedReasonOf" | "readQueueEjection"> {
+  return {
+    armedNodeOf: ({ number }) => armedNodeOf(world, number),
+    armedReasonOf: ({ repo, number }) => { callOf(world)(`armedReasonOf ${repo}#${number}`); return armedReason(armedNodeOf(world, number)); },
+    readQueueEjection: ({ repo, number }) => {
+      callOf(world)(`readQueueEjection ${repo}#${number}`);
+      return queueEjectionRead(world, number);
+    },
+  };
+}
+
+function queueEjectionRead(world: FakeRowsWorld, number: number | string): ReturnType<CodeHostRows["readQueueEjection"]> {
+  const pull = pullOf(world, number);
+  if (pull.ejectionUnread === true) return null;
+  const ejectedAt = pull.ejectedAt ?? null;
+  const ejected = entryOf(world, pull.number) === undefined && ejectedAt !== null;
+  const holdEvents = pull.holdEvents === undefined ? {} : { holdEvents: { head: pull.headRefOid ?? `head-${pull.number}`, events: pull.holdEvents } };
+  return { ejected, removedAt: ejected ? ejectedAt : null, ...holdEvents };
+}
+
+function openBlockerOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openBlockersOfRow" | "labelsOfRow"> {
+  return {
     openBlockersOfRow: ({ repo, number }) => {
-      call(`openBlockersOfRow ${repo}#${number}`);
+      callOf(world)(`openBlockersOfRow ${repo}#${number}`);
       const row = rowOf(world, repo, number);
       if (row.blockedByUnread === true) return null;
       return row.blockedBy.filter((blocker) => (world.rows.get(blocker)?.state ?? "OPEN") === "OPEN");
     },
-    labelsOfRow: ({ repo, number }) => { call(`labelsOfRow ${repo}#${number}`); return [...rowOf(world, repo, number).labels]; },
+    labelsOfRow: ({ repo, number }) => { callOf(world)(`labelsOfRow ${repo}#${number}`); return [...rowOf(world, repo, number).labels]; },
+  };
+}
+
+function pullArmingOperations(world: FakeRowsWorld): Pick<CodeHostRows, "readPullForArming" | "pullStateOf" | "armPullAuto" | "graphqlPoolOf"> {
+  return {
     readPullForArming: ({ number }) => {
       const pull = pullOf(world, number);
       return { labels: [...pull.labels], body: pull.body, state: stateOf(pull), author: pull.author ?? null };
     },
     pullStateOf: ({ number }) => stateOf(pullOf(world, number)),
-    armPullAuto,
-    settledReason,
+    armPullAuto: armPullAutoOf(world),
+    graphqlPoolOf: () => { callOf(world)("graphqlPoolOf"); return world.pool; },
+  };
+}
+
+function armMergeOperation(world: FakeRowsWorld): Pick<CodeHostRows, "armMergeOf"> {
+  return {
     armMergeOf: ({ repo, number }) => {
       try {
-        armPullAuto({ repo, number });
+        armPullAutoOf(world)({ repo, number });
         return { armed: true, reason: "auto-merge enabled" };
       } catch (cause) {
         return nothingLeftToArm(world, number, cause);
       }
     },
+  };
+}
+
+function queueSeatOperations(world: FakeRowsWorld): Pick<CodeHostRows, "trunkRunsPage" | "readQueueSeat" | "dequeueByHandCommand"> {
+  return {
     trunkRunsPage: ({ page, perPage }) => world.trunkRuns.slice((page - 1) * perPage, page * perPage),
     readQueueSeat: ({ number }) => {
       const pull = pullOf(world, number);
@@ -160,16 +198,20 @@ function armingOperations(world: FakeRowsWorld): Armed {
       return { id: `PR_fake_${pull.number}`, headRefOid: pull.headRefOid ?? `head-${pull.number}`, mergeStateStatus: pull.mergeStateStatus ?? "CLEAN",
         mergeQueueEntry: entry === undefined ? null : { position: entry.position, state: entry.state } } satisfies QueueSeat;
     },
+    dequeueByHandCommand: (id) => `fake: dequeue ${id} by hand`,
+  };
+}
+
+function jumpOperation(world: FakeRowsWorld): Pick<CodeHostRows, "jumpToFront"> {
+  return {
     jumpToFront: ({ id, headOid }) => {
-      call(`jumpToFront ${id} ${headOid}`);
+      callOf(world)(`jumpToFront ${id} ${headOid}`);
       if (world.jumpRefusal !== null) throw new Error(world.jumpRefusal);
       const pull = [...world.pulls.values()].find((candidate) => `PR_fake_${candidate.number}` === id);
       const headMoved = pull === undefined || pull.headRefOid !== headOid && pull.headRefOid !== undefined;
       if (headMoved) throw new Error("the head moved: the jump was refused");
       world.queueAtFront({ state: "QUEUED", enqueuedAt: "2026-01-01T00:00:00Z", position: 1, headSha: headOid, pull: pull.number, pullId: id });
     },
-    dequeueByHandCommand: (id) => `fake: dequeue ${id} by hand`,
-    graphqlPoolOf: () => { call("graphqlPoolOf"); return world.pool; },
   };
 }
 
@@ -240,20 +282,31 @@ function armedNodeOf(world: FakeRowsWorld, number: number | string): NonNullable
  * @param world the seeded world the reads answer from
  */
 function sweepOperations(world: FakeRowsWorld): Sweep {
-  const call = callOf(world);
+  return {
+    ...sweepReadOperations(world),
+    ...sweepFactsOperation(world),
+  };
+}
+
+function sweepReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullRequestsQueryArgs" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "isCrossRepositoryPull" | "readOutsideArmListed"> {
   return {
     openPullRequestsQueryArgs: (repo) => ["fake-open-pull-nodes", repo],
     readOpenPullNodes: () => openPulls(world).filter((pull) => (pull.baseRefName ?? "main") === "main").map((pull): OpenPullNode => armedNodeOf(world, pull.number)),
     isMergedPull: ({ number }) => pullOf(world, number).merged,
     isArmedPull: ({ number }) => armedFromApi(armedNodeOf(world, number)),
-    readSweepFacts: ({ repo, number }) => {
-      call(`readSweepFacts ${repo}#${number}`);
-      const pull = pullOf(world, number);
-      return { labels: [...pull.labels], author: pull.author ?? "", prBody: pull.body, head: pull.headRefOid ?? `head-${pull.number}`, checkRunCount: pull.checkRuns?.length ?? 0 };
-    },
     isCrossRepositoryPull: ({ number }) => pullOf(world, number).isCrossRepository ?? false,
     readOutsideArmListed: () => openPulls(world).map((pull) => ({ number: pull.number, state: "OPEN", isDraft: pull.isDraft, baseRefName: pull.baseRefName ?? "main", isCrossRepository: pull.isCrossRepository ?? false,
       reviewDecision: pull.reviewDecision ?? "", labels: pull.labels.map((name) => ({ name })) })),
+  };
+}
+
+function sweepFactsOperation(world: FakeRowsWorld): Pick<CodeHostRows, "readSweepFacts"> {
+  return {
+    readSweepFacts: ({ repo, number }) => {
+      callOf(world)(`readSweepFacts ${repo}#${number}`);
+      const pull = pullOf(world, number);
+      return { labels: [...pull.labels], author: pull.author ?? "", prBody: pull.body, head: pull.headRefOid ?? `head-${pull.number}`, checkRunCount: pull.checkRuns?.length ?? 0 };
+    },
   };
 }
 
@@ -263,11 +316,25 @@ function sweepOperations(world: FakeRowsWorld): Sweep {
  */
 function guardOperations(world: FakeRowsWorld): Guard {
   return {
+    ...guardRecordOperations(world),
+    ...guardPullOperations(world),
+  };
+}
+
+function guardRecordOperations(world: FakeRowsWorld): Pick<CodeHostRows, "requiredContextsOf" | "checkRunsOfCommit" | "mainTipDateOf" | "behindByOf" | "closingIssuesOf" | "openPullsOfBranch"> {
+  return {
     requiredContextsOf: () => world.requiredContexts,
     checkRunsOfCommit: ({ sha }) => [...(pullByHead(world, sha)?.checkRuns ?? [])],
     mainTipDateOf: () => world.mainTip,
     behindByOf: ({ head }) => pullByHead(world, head)?.behindBy ?? 0,
     closingIssuesOf: ({ number }) => [...(pullOf(world, number).closes ?? [])],
+    openPullsOfBranch: ({ branch }) => openPulls(world).filter((pull) => pull.headRefName === branch)
+      .map((pull): BranchPull => ({ number: pull.number, armed: pull.armed, headRefOid: pull.headRefOid ?? `head-${pull.number}`, reviewDecision: pull.reviewDecision === undefined ? null : (pull.reviewDecision ?? "") })),
+  };
+}
+
+function guardPullOperations(world: FakeRowsWorld): Pick<CodeHostRows, "recentClosesPrsOf" | "pullForGuard" | "pullForCiGate" | "pullOutcomeOf"> {
+  return {
     recentClosesPrsOf: () => [...world.pulls.values()].filter((pull) => stateOf(pull) !== "CLOSED").sort((a, b) => b.number - a.number).slice(0, 30)
       .map((pull) => ({ number: pull.number, body: pull.body, resolved: (pull.closes ?? []).map((issue) => issue.number) })),
     pullForGuard: ({ number }) => guardRead(world, number, (state) => state),
@@ -276,8 +343,6 @@ function guardOperations(world: FakeRowsWorld): Guard {
       const pull = pullOf(world, number);
       return { state: stateOf(pull), mergedAt: pull.mergedAt, closedAt: pull.closedAt ?? null };
     },
-    openPullsOfBranch: ({ branch }) => openPulls(world).filter((pull) => pull.headRefName === branch)
-      .map((pull): BranchPull => ({ number: pull.number, armed: pull.armed, headRefOid: pull.headRefOid ?? `head-${pull.number}`, reviewDecision: pull.reviewDecision === undefined ? null : (pull.reviewDecision ?? "") })),
   };
 }
 
@@ -299,7 +364,13 @@ function guardRead(world: FakeRowsWorld, number: number, spell: (state: string) 
  */
 function dispatcherOperations(world: FakeRowsWorld): Dispatcher {
   return {
-    openPullsForQueue: () => openPulls(world).map(queuePullOf),
+    ...mergeQueuedPullOperation(world),
+    ...queueBranchOperations(world),
+  };
+}
+
+function mergeQueuedPullOperation(world: FakeRowsWorld): Pick<CodeHostRows, "mergeQueuedPull"> {
+  return {
     mergeQueuedPull: ({ number }) => {
       callOf(world)(`mergeQueuedPull #${number}`);
       const pull = pullOf(world, number);
@@ -308,6 +379,12 @@ function dispatcherOperations(world: FakeRowsWorld): Dispatcher {
       pull.armed = false;
       return `merged #${number}\n`;
     },
+  };
+}
+
+function queueBranchOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullsForQueue" | "compareWithMain" | "deleteBranchOf"> {
+  return {
+    openPullsForQueue: () => openPulls(world).map(queuePullOf),
     compareWithMain: ({ branch }) => {
       const answer = world.compare.get(branch) ?? { ahead_by: 0, commits: [] };
       if (answer instanceof Error) throw answer;

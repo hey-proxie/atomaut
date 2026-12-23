@@ -54,13 +54,17 @@ function fakeProvider(route: Triage["route"], confidence = 0.95) {
 }
 const keys = (orders: readonly GateOrder[]) => orders.map((o) => o.causeKey);
 
+async function assertHeldUnderRoute(route: Triage["route"]) {
+  const path = digestFile();
+  const { triage } = fakeProvider(route);
+  const out = await routeOrders([order(1), order(2)], deps(path, { triage }));
+  assert.deepEqual(out.deliver, []);
+  assert.deepEqual(readDigest(path).map((h) => [h.causeKey, h.prompt, h.triage.route]), [["product-manager/org-health/1", "prompt 1", route], ["product-manager/org-health/2", "prompt 2", route]]);
+}
+
 test("a digest answer holds the order, and a drop answer does the same: nothing is undelivered or deleted", async () => {
   for (const route of ["digest", "drop"] as const) {
-    const path = digestFile();
-    const { triage } = fakeProvider(route);
-    const out = await routeOrders([order(1), order(2)], deps(path, { triage }));
-    assert.deepEqual(out.deliver, []);
-    assert.deepEqual(readDigest(path).map((h) => [h.causeKey, h.prompt, h.triage.route]), [["product-manager/org-health/1", "prompt 1", route], ["product-manager/org-health/2", "prompt 2", route]]);
+    await assertHeldUnderRoute(route);
   }
 });
 
@@ -140,6 +144,12 @@ test("each case the row names, composed in code over a fake provider, with its n
   assert.deepEqual(await route({ ...INFORMATIONAL, "names-chairman-direction": "yes" }), { route: "wake", asked: 1 });
 });
 
+async function assertDeliveredUnheld(name: string, fixture: readonly GateOrder[], extra: Partial<RouteDeps>) {
+  const path = digestFile();
+  const out = await routeOrders(fixture, deps(path, extra));
+  assert.deepEqual([name, keys(out.deliver), out.held.length], [name, keys(fixture), 0]);
+}
+
 test("with the use switched off, the key unreadable or no provider declared, every order is delivered, asks nobody and holds nothing", async () => {
   const fixture = [order(1), order(2, "ceo"), order(3, "orchestrator")];
   const cases: [string, Partial<RouteDeps>][] = [];
@@ -148,9 +158,7 @@ test("with the use switched off, the key unreadable or no provider declared, eve
   const keyless = realProvider(() => ok(answersFor(INFORMATIONAL, 0.99)));
   cases.push(["key missing", { triage: undefined, triageDeps: { ...keyless.triageDeps, readKey: () => { throw new Error("ENOENT /fake/key"); } } }]);
   for (const [name, extra] of cases) {
-    const path = digestFile();
-    const out = await routeOrders(fixture, deps(path, extra));
-    assert.deepEqual([name, keys(out.deliver), out.held.length], [name, keys(fixture), 0]);
+    await assertDeliveredUnheld(name, fixture, extra);
   }
   assert.equal(real.bodies.length + keyless.bodies.length, 0, "neither case reached the network");
   const control = realProvider(() => ok(answersFor(INFORMATIONAL, 0.99)));
@@ -180,8 +188,17 @@ test("a digested order that comes back inside a day leaves ONE needed-action lin
   assert.deepEqual(readDigest(path), [], "an outcome line is not a held order");
 });
 
+const outcomesOf = (path: string) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((line) => line.includes('"outcome"')).length : 0);
+
+async function assertOutcomeLineAt(past: number, lines: number) {
+  const path = digestFile();
+  await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
+  settleRidden("c", [order(1).causeKey], { digestPath: path, ledgerAppend: () => {}, now: () => T0 + MINUTE });
+  await routeOrders([order(1)], deps(path, { triage: fakeProvider("wake").triage, now: () => T0 + MINUTE + OUTCOME_WINDOW_MS + past }));
+  assert.equal(outcomesOf(path), lines, `${past} ms past 24 hours`);
+}
+
 test("no outcome line for what did not need one: not delivered yet, delivered outright, another seat, or more than a day later", async () => {
-  const outcomesOf = (path: string) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((line) => line.includes('"outcome"')).length : 0);
   const stillHeld = await offeredTwice("digest");
   assert.equal(outcomesOf(stillHeld), 0);
   const woken = await offeredTwice("wake");
@@ -192,11 +209,7 @@ test("no outcome line for what did not need one: not delivered yet, delivered ou
   await routeOrders([{ ...order(1), session: "ceo" }], deps(otherSeat, { triage: fakeProvider("wake").triage, now: () => T0 + 2 * HOUR }));
   assert.equal(outcomesOf(otherSeat), 0);
   for (const [past, lines] of [[0, 1], [1, 0]] as const) {
-    const path = digestFile();
-    await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
-    settleRidden("c", [order(1).causeKey], { digestPath: path, ledgerAppend: () => {}, now: () => T0 + MINUTE });
-    await routeOrders([order(1)], deps(path, { triage: fakeProvider("wake").triage, now: () => T0 + MINUTE + OUTCOME_WINDOW_MS + past }));
-    assert.equal(outcomesOf(path), lines, `${past} ms past 24 hours`);
+    await assertOutcomeLineAt(past, lines);
   }
 });
 
@@ -245,14 +258,18 @@ test("a worker's order, a reviewer's, a no-cause order, a needs-decision order, 
   assert.equal(routable(order(1), new Set([order(1).causeKey])), false, "an order the tick wrote itself is excluded");
 });
 
+async function assertProviderNoneDeliversAll(fixture: readonly GateOrder[], triage: unknown) {
+  const path = digestFile();
+  const spy = fakeProvider("digest");
+  const out = await routeOrders(fixture, deps(path, { host: hostWith(triage), triage: spy.triage }));
+  assert.equal(JSON.stringify(out.deliver), JSON.stringify(fixture));
+  assert.deepEqual([spy.asked, out.held, existsSync(path)], [[], [], false]);
+}
+
 test("provider none (or no block) gives a byte-identical delivery list over 100 orders, asks nobody and writes nothing", async () => {
   const fixture = Array.from({ length: 100 }, (_, n) => order(n, ["ceo", "product-manager", "orchestrator", "worker-1"][n % 4]));
   for (const triage of [undefined, { provider: "none" }]) {
-    const path = digestFile();
-    const spy = fakeProvider("digest");
-    const out = await routeOrders(fixture, deps(path, { host: hostWith(triage), triage: spy.triage }));
-    assert.equal(JSON.stringify(out.deliver), JSON.stringify(fixture));
-    assert.deepEqual([spy.asked, out.held, existsSync(path)], [[], [], false]);
+    await assertProviderNoneDeliversAll(fixture, triage);
   }
 });
 

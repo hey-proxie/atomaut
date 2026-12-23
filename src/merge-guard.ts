@@ -54,58 +54,52 @@ import {
 export { testsFirstOf, testsFirstFlagOf, readTestsFirstFlag, closedRowsOf, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict };
 export type { TestsFirstFacts };
 
+const USAGE = "Usage: node packages/agent-org/src/merge-guard.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]\n"
+    + "       node packages/agent-org/src/merge-guard.ts --reconcile <pr-number>\n"
+    + "       node packages/agent-org/src/merge-guard.ts --ci-gate <pr-number>\n"
+    + "       node packages/agent-org/src/merge-guard.ts --armed-check=<branch>\n"
+    + "Answers whether that PR has actually been tested, by reading its check RUNS rather than\n"
+    + "`mergeStateStatus` -- which reports CLEAN for a PR that has never run a check. `--reconcile`\n"
+    + "compares the last recorded verdict against the PR's real, terminal outcome (#188). `--ci-gate` is\n"
+    + "the narrower, self-reference-safe check a required CI job runs against its own commit (#298).\n"
+    + "`--armed-check` asks whether pushing to this branch right now would race an already-green,\n"
+    + "already-armed merge (#386).";
+
 /**
  * Exit 0 is READY, 1 REFUSED and 2 CANNOT ASK. CANNOT ASK is inconclusive, never fine: reporting an unaskable question as clean is how "verified" comes to mean "unexamined".
  */
 function main() {
   refuseUnknownFlags(["--reconcile", "--session", "--allow-claimed-close", "--ci-gate", "--armed-check"],
     { entry: import.meta.url, command: "node packages/agent-org/src/merge-guard.ts" });
-
-  if (flagValue(process.argv, "armed-check") !== undefined) {
-    armedCheckCommand((flagValue(process.argv, "armed-check") as string));
-    return;
-  }
-
+  const armedBranch = flagValue(process.argv, "armed-check");
+  if (armedBranch !== undefined) return armedCheckCommand(armedBranch);
   const number = process.argv.slice(2).find((arg) => /^\d+$/.test(arg));
-  if (!number) {
-    console.error("Usage: node packages/agent-org/src/merge-guard.ts <pr-number> [--session=<name>] [--allow-claimed-close=<name>]\n"
-      + "       node packages/agent-org/src/merge-guard.ts --reconcile <pr-number>\n"
-      + "       node packages/agent-org/src/merge-guard.ts --ci-gate <pr-number>\n"
-      + "       node packages/agent-org/src/merge-guard.ts --armed-check=<branch>\n"
-      + "Answers whether that PR has actually been tested, by reading its check RUNS rather than\n"
-      + "`mergeStateStatus` -- which reports CLEAN for a PR that has never run a check. `--reconcile`\n"
-      + "compares the last recorded verdict against the PR's real, terminal outcome (#188). `--ci-gate` is\n"
-      + "the narrower, self-reference-safe check a required CI job runs against its own commit (#298).\n"
-      + "`--armed-check` asks whether pushing to this branch right now would race an already-green,\n"
-      + "already-armed merge (#386).");
-    process.exit(EXIT.CANNOT_ASK);
-  }
+  if (!number) refuseMissingNumber();
+  if (process.argv.includes("--reconcile")) return reconcileCommand(Number(number));
+  if (process.argv.includes("--ci-gate")) return ciGateCommand(Number(number));
+  mergeCommand(Number(number));
+}
 
-  if (process.argv.includes("--reconcile")) {
-    reconcileCommand(Number(number));
-    return;
-  }
+function refuseMissingNumber(): never {
+  console.error(USAGE);
+  process.exit(EXIT.CANNOT_ASK);
+}
 
-  if (process.argv.includes("--ci-gate")) {
-    ciGateCommand(Number(number));
-    return;
-  }
-
+function mergeCommand(number: number) {
   const session = flagValue(process.argv, "session") ?? null;
   const allowClaimedClose = readAllowClaimedClose();
-
-  const factsResult = facts(Number(number));
+  const factsResult = facts(number);
   const verdict = mergeReadiness({ ...factsResult, session });
-  recordVerdict(verdictLogPath(), Number(number), verdict);
+  recordVerdict(verdictLogPath(), number, verdict);
   for (const note of verdict.notes) console.error(note);
-
   const { overridden, remaining } = applyAllowClaimedClose(verdict, factsResult.closes ?? [], allowClaimedClose);
-  for (const reason of overridden) {
-    console.error(`OVERRIDDEN by --allow-claimed-close=${allowClaimedClose}: ${reason}`);
-  }
-  const code = verdict.code === EXIT.CANNOT_ASK ? EXIT.CANNOT_ASK
-    : (remaining.length > 0 ? EXIT.REFUSED : EXIT.READY);
+  reportMergeOutcome({ number, verdictCode: verdict.code, overridden, remaining, allowClaimedClose });
+}
 
+function reportMergeOutcome({ number, verdictCode, overridden, remaining, allowClaimedClose }: { number: number; verdictCode: number; overridden: string[]; remaining: string[]; allowClaimedClose: string | null }) {
+  for (const reason of overridden) { console.error(`OVERRIDDEN by --allow-claimed-close=${allowClaimedClose}: ${reason}`); }
+  const code = verdictCode === EXIT.CANNOT_ASK ? EXIT.CANNOT_ASK
+    : (remaining.length > 0 ? EXIT.REFUSED : EXIT.READY);
   if (code === EXIT.READY) {
     console.log(`#${number} is tested: based on main, every required context present and concluded, and `
       + "this head CONTAINS main's tip -- so what ran, ran against the code it is about to join.");
@@ -145,18 +139,20 @@ function readAllowClaimedClose(): string | null {
  */
 function armedCheckCommand(branch: string) {
   const status = lookupArmedPrStatus(branch);
-  if (racesAnArmedMerge(status)) {
-    console.error(`REFUSING: #${(status as {number: number}).number} is armed and its gate `
-      + "is already green -- pushing now risks racing a merge that can complete before this push "
-      + "finishes (#386), stranding the commit on a branch nothing can find afterward. Wait a moment "
-      + "and push again once the merge has landed, or if this is deliberate:\n"
-      + '  A11Y_ALLOW_ARMED_PUSH="<why>" git push ...');
-    process.exit(EXIT.REFUSED);
-  }
+  if (racesAnArmedMerge(status)) refuseArmedRace(status);
   if (status === null) {
     console.log("could not ask GitHub about this branch's PR -- allowing (a race guard fails open).");
   }
   process.exit(EXIT.READY);
+}
+
+function refuseArmedRace(status: ReturnType<typeof lookupArmedPrStatus>): never {
+  console.error(`REFUSING: #${(status as {number: number}).number} is armed and its gate `
+    + "is already green -- pushing now risks racing a merge that can complete before this push "
+    + "finishes (#386), stranding the commit on a branch nothing can find afterward. Wait a moment "
+    + "and push again once the merge has landed, or if this is deliberate:\n"
+    + '  A11Y_ALLOW_ARMED_PUSH="<why>" git push ...');
+  process.exit(EXIT.REFUSED);
 }
 
 /**
@@ -166,9 +162,7 @@ function armedCheckCommand(branch: string) {
 function reconcileCommand(number: number) {
   const recordedVerdict = latestVerdictFor(verdictLogPath(), number);
   const pr = reads.pullOutcomeOf({ repo: REPO, number });
-  const realOutcome = realOutcomeFor(pr.state);
-  const resolvedAt = pr.mergedAt ?? pr.closedAt ?? null;
-  const result = reconcile({ prNumber: number, recordedVerdict, realOutcome, resolvedAt });
+  const result = reconcile({ prNumber: number, recordedVerdict, realOutcome: realOutcomeFor(pr.state), resolvedAt: pr.mergedAt ?? pr.closedAt ?? null });
   if (result.record === null) {
     console.error(`CANNOT RECONCILE #${number}: ${result.reason}`);
     process.exit(result.code);
@@ -219,6 +213,34 @@ function ciGateFacts(number: number) {
   return { pr, branchTip, prLabels, approvals, testsFirst };
 }
 
+type MergeFacts = {
+  pr: { number: number; state: string; baseRefName: string; headRefOid: string; };
+  required: string[] | null;
+  runs: { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null;
+  mainTipIso: string | null;
+  behindBy: number | null;
+  branchTip: string | null;
+  closes?: { number: number; title?: string; labels: string[]; }[] | null;
+  prLabels?: string[] | null;
+  session?: string | null;
+  approvals?: ApprovalFacts | null;
+  testsFirst?: TestsFirstFacts | null;
+};
+
+type ReadinessFacts = {
+  pr: MergeFacts["pr"];
+  session: string | null;
+  behindBy: number | null;
+  approvals: ApprovalFacts | null | undefined;
+  testsFirst: TestsFirstFacts | null | undefined;
+  knownRequired: string[];
+  knownRuns: NonNullable<MergeFacts["runs"]>;
+  knownMainTipIso: string;
+  knownBranchTip: string;
+  knownCloses: NonNullable<MergeFacts["closes"]>;
+  knownPrLabels: string[];
+};
+
 /**
  * THE VERDICT, PURE — composes all eight rules so every state can be exercised without a network,
  * including the one no fixture gives you for free (a real run against a base that has since moved).
@@ -244,44 +266,33 @@ function ciGateFacts(number: number) {
  * @param facts.approvals the reviews and the commits since each approval
  * @param facts.testsFirst the tests its rows name, its first commit and its reviews
  */
-export function mergeReadiness({ pr, required, runs, mainTipIso, behindBy, branchTip, closes = [],
-  prLabels = [],
-  session = null, approvals = undefined, testsFirst = undefined }: {
-        pr: { number: number; state: string; baseRefName: string; headRefOid: string; };
-        required: string[] | null;
-        runs: { name: string; status: string; conclusion: string | null; completedAt: string | null; }[] | null;
-        mainTipIso: string | null;
-        behindBy: number | null;
-        branchTip: string | null;
-        closes?: { number: number; title?: string; labels: string[]; }[] | null;
-        prLabels?: string[] | null;
-        session?: string | null;
-        approvals?: ApprovalFacts | null;
-        testsFirst?: TestsFirstFacts | null;
-    }): { code: number; reasons: string[]; notes: string[]; } {
+export function mergeReadiness(facts: MergeFacts): { code: number; reasons: string[]; notes: string[]; } {
+  const { pr, required, runs, mainTipIso, behindBy, branchTip, closes = [], prLabels = [], session = null, approvals = undefined, testsFirst = undefined } = facts;
   const missingLookups = missingLookupsOf({ pr, required, runs, mainTipIso, behindBy, branchTip, closes, prLabels, approvals, testsFirst });
-  if (missingLookups.length > 0) {
-    return { code: EXIT.CANNOT_ASK, notes: [], reasons: [
-      `CANNOT SAY whether #${pr.number} is tested: could not read ${missingLookups.join("; ")}.\n`
-      + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential.",
-    ] };
-  }
-
+  if (missingLookups.length > 0) return cannotSayReadiness(pr.number, missingLookups);
   const notes = pr.state === "OPEN" ? []
     : [`note: #${pr.number} is ${pr.state}, so this is a post-mortem rather than a merge decision.`];
-  const knownRequired = (required as string[]);
-  const knownRuns = (runs as {name: string, status: string, conclusion: string | null, completedAt: string | null}[]);
-  const knownMainTipIso = (mainTipIso as string);
-  const knownBranchTip = (branchTip as string);
-  const knownCloses = (closes as {number: number, title?: string, labels: string[]}[]);
-  const knownPrLabels = (prLabels as string[]);
-  const reasons = [...baseReason(pr), ...headTipMismatchReason(pr, knownBranchTip),
+  const reasons = readinessReasons({ pr, session, behindBy, approvals, testsFirst,
+    knownRequired: required as string[], knownRuns: runs as NonNullable<MergeFacts["runs"]>, knownMainTipIso: mainTipIso as string,
+    knownBranchTip: branchTip as string, knownCloses: closes as NonNullable<MergeFacts["closes"]>, knownPrLabels: prLabels as string[] });
+  return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons, notes };
+}
+
+function cannotSayReadiness(number: number, missingLookups: (string | false)[]): { code: number; reasons: string[]; notes: string[] } {
+  return { code: EXIT.CANNOT_ASK, notes: [], reasons: [
+    `CANNOT SAY whether #${number} is tested: could not read ${missingLookups.join("; ")}.\n`
+    + "  This is INCONCLUSIVE, not clear. Re-run with a network and a `gh` credential.",
+  ] };
+}
+
+function readinessReasons(facts: ReadinessFacts): string[] {
+  const { pr, session, behindBy, approvals, testsFirst, knownRequired, knownRuns, knownMainTipIso, knownBranchTip, knownCloses, knownPrLabels } = facts;
+  return [...baseReason(pr), ...headTipMismatchReason(pr, knownBranchTip),
     ...checkReasons(pr, knownRequired, knownRuns),
     ...ancestryReason(behindBy), ...stalenessReason(knownRuns, knownMainTipIso),
     ...closingClaimReasons(knownCloses, session), ...prHoldReasons(pr, knownPrLabels, session),
     ...(approvals ? approvalHeadReasons(pr.headRefOid, approvals) : []),
     ...(testsFirst ? testsFirstEditReasons(pr.number, testsFirst) : [])];
-  return { code: reasons.length > 0 ? EXIT.REFUSED : EXIT.READY, reasons, notes };
 }
 
 /**

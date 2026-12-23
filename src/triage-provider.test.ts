@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHostConfig } from "./host-config.ts";
-import { compose, DIGEST_MAX_P_ASKS, DIGEST_MAX_P_GUARD, DIGEST_MIN_P_INFORMATIONAL, DIGEST_MIN_P_REPEAT, freshState, QUESTIONS, RED_MAIN_CAUSE, REPEAT_WINDOW_MINUTES, triageOrder, type QuestionName, type Readings } from "./triage-provider.ts";
+import { compose, DIGEST_MAX_P_ASKS, DIGEST_MAX_P_GUARD, DIGEST_MIN_P_INFORMATIONAL, DIGEST_MIN_P_REPEAT, freshState, QUESTIONS, RED_MAIN_CAUSE, REPEAT_WINDOW_MINUTES, triageOrder, type QuestionName, type Readings, type TriageOrder } from "./triage-provider.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";
@@ -54,6 +54,12 @@ const mixed = (say: Partial<Record<QuestionName, readonly [string, number]>>, ba
 });
 /** The probabilities `compose` reads: P(yes) per question, `say` overriding a quiet reading (asks the seat, nothing else). */
 const QUIET_P: Readings = { "asks-this-seat": 0.95, repeat: 0.05, "names-red-main": 0.05, "names-chairman-direction": 0.05, "informational-only": 0.05 };
+
+async function assertNoCauseWakesWithoutCalls(noCause: TriageOrder) {
+  const none = rig(JEV, { body: digestible(0.99) });
+  assert.equal((await triageOrder(noCause, none.deps)).route, "wake");
+  assert.equal(none.net.calls.length, 0);
+}
 
 /**
  * Everything one run can leak through, collected so the key's text can be searched for in ALL of it.
@@ -135,9 +141,7 @@ test("Jev enabled: an informational order digests at p = 0.95 and at p = 0.75, w
   const unsure = rig(JEV, { body: mixed({ "informational-only": ["yes", 0.6] }, { "asks-this-seat": "no" }) });
   assert.equal((await triageOrder(ORDER, unsure.deps)).route, "wake", "p(informational) 0.6 is under 0.65");
   for (const noCause of [{ ...ORDER, cause: undefined }, { ...ORDER, cause: "" }, { ...ORDER, cause: "(no cause)" }]) {
-    const none = rig(JEV, { body: digestible(0.99) });
-    assert.equal((await triageOrder(noCause, none.deps)).route, "wake");
-    assert.equal(none.net.calls.length, 0);
+    await assertNoCauseWakesWithoutCalls(noCause);
   }
   const exactlyAt = rig(JEV, { body: mixed({ "informational-only": ["yes", DIGEST_MIN_P_INFORMATIONAL] }, { "asks-this-seat": "no" }) });
   assert.equal((await triageOrder(ORDER, exactlyAt.deps)).route, "digest", "the informational threshold is inclusive");
@@ -176,6 +180,13 @@ test("a field the caller does not know is absent from the state, and a delivery 
   assert.deepEqual(JSON.parse(net.calls[1].init.body).state.lastDeliveredMinutesAgo, null);
 });
 
+async function assertFailureWakes(name: string, reply: Reply) {
+  const { deps, net } = rig(JEV, reply);
+  const result = await triageOrder(ORDER, deps);
+  assert.deepEqual([result.route, result.via], ["wake", "none"], name);
+  assert.equal(net.calls.length, 1, `${name}: CONTROL, the call was made`);
+}
+
 test("a failing API wakes: HTTP 500, a timeout, a thrown fetch, and bodies with no usable answers", async () => {
   const failures: [string, Reply][] = [
     ["HTTP 500", { status: 500, body: {} }],
@@ -188,10 +199,7 @@ test("a failing API wakes: HTTP 500, a timeout, a thrown fetch, and bodies with 
     ["null body", { body: null }],
   ];
   for (const [name, reply] of failures) {
-    const { deps, net } = rig(JEV, reply);
-    const result = await triageOrder(ORDER, deps);
-    assert.deepEqual([result.route, result.via], ["wake", "none"], name);
-    assert.equal(net.calls.length, 1, `${name}: CONTROL, the call was made`);
+    await assertFailureWakes(name, reply);
   }
 });
 
@@ -209,12 +217,16 @@ test("haiku, an unknown provider and a minConfidence of 1.5 are REFUSED, each na
   assert.ok(Object.isFrozen(withTriage(JEV).triage));
 });
 
+async function recordRunOutputs(triage: unknown, reply: Reply, everything: unknown[]) {
+  const { deps, lines } = rig(triage, reply);
+  for (const order of orders(3)) everything.push(await triageOrder(order, deps));
+  everything.push(lines, deps.host);
+}
+
 test("the fake key's text appears in nothing the run printed or returned", async () => {
   const everything: unknown[] = [];
   for (const [triage, reply] of [[JEV, { body: digestible() }], [JEV, { status: 500 }], [JEV, { throws: true }]] as [unknown, Reply][]) {
-    const { deps, lines } = rig(triage, reply);
-    for (const order of orders(3)) everything.push(await triageOrder(order, deps));
-    everything.push(lines, deps.host);
+    await recordRunOutputs(triage, reply, everything);
   }
   const unreadable = rig(JEV, undefined, () => { throw new Error(`cannot read ${FAKE_KEY}`); });
   everything.push(await triageOrder(ORDER, unreadable.deps), unreadable.lines);
@@ -236,11 +248,15 @@ test("compose: an informational order at p = 0.75 digests, and the same readings
   assert.equal(ask({ ...INFORMATIONAL, "names-chairman-direction": DIGEST_MAX_P_GUARD - 0.01 }).route, "digest");
 });
 
+function assertRedMainWakesAtAnyP(probability: number) {
+  assert.equal(ask({ ...INFORMATIONAL, "names-red-main": probability }).route, "wake", `informational at 0.75 with P(red main) ${probability}`);
+  assert.equal(ask({ ...INFORMATIONAL, "informational-only": 1, "names-red-main": probability }).route, "wake", `informational at 1 with P(red main) ${probability}`);
+  assert.equal(ask({ repeat: 1, "names-red-main": probability }, 5).route, "wake", `a repeat with P(red main) ${probability}`);
+}
+
 test("compose: a red main wakes at any p, whatever else is confident", () => {
   for (const probability of [0.2, 0.5, 0.9, 1]) {
-    assert.equal(ask({ ...INFORMATIONAL, "names-red-main": probability }).route, "wake", `informational at 0.75 with P(red main) ${probability}`);
-    assert.equal(ask({ ...INFORMATIONAL, "informational-only": 1, "names-red-main": probability }).route, "wake", `informational at 1 with P(red main) ${probability}`);
-    assert.equal(ask({ repeat: 1, "names-red-main": probability }, 5).route, "wake", `a repeat with P(red main) ${probability}`);
+    assertRedMainWakesAtAnyP(probability);
   }
 });
 
@@ -280,12 +296,16 @@ test("the fallback of every question wakes, so no question left unanswered can h
   assert.deepEqual(fallbacks, { "asks-this-seat": "yes", repeat: "no", "names-red-main": "yes", "names-chairman-direction": "yes", "informational-only": "no" });
 });
 
+async function assertFlaggedWakesBeforeAsking(flagged: TriageOrder) {
+  const { deps, net } = rig(JEV, { body: digestible(0.99) });
+  const result = await triageOrder({ ...ORDER, ...flagged }, deps);
+  assert.deepEqual([result.route, result.via, net.calls.length], ["wake", "none", 0], JSON.stringify(flagged));
+}
+
 test("the red main's OWN order and a chairman direction wake BEFORE anything is asked; the trunk being red does not skip the question for any other order (#4887)", async () => {
   const own = { cause: RED_MAIN_CAUSE, causeKey: "engineers/trunk-red/pr-4/abcd1234" };
   for (const flagged of [{ ...own, mainRed: true }, own, { chairmanDirection: true }]) {
-    const { deps, net } = rig(JEV, { body: digestible(0.99) });
-    const result = await triageOrder({ ...ORDER, ...flagged }, deps);
-    assert.deepEqual([result.route, result.via, net.calls.length], ["wake", "none", 0], JSON.stringify(flagged));
+    await assertFlaggedWakesBeforeAsking(flagged);
   }
   const red = rig(JEV, { body: digestible(0.99) });
   const other = await triageOrder({ ...ORDER, mainRed: true }, red.deps);

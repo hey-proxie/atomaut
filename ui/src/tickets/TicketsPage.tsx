@@ -18,14 +18,15 @@ import { TicketsSkeleton } from "./TicketsSkeleton.tsx";
 import { countText, planPatternOf, queueOptionsOf, type QueueOptions } from "./tickets-model.ts";
 import { useFolding } from "./use-folding.ts";
 import { useQueueNow } from "./use-queue-now.ts";
-import { useBatch, useSelection } from "./use-queue-state.ts";
+import { useBatch, useSelection, type BatchState, type Selection } from "./use-queue-state.ts";
 import { useSuggestion } from "./use-suggestion.ts";
 import { useReadiness } from "./use-readiness.ts";
 import { ImproveDialog, type Improving } from "./ImproveDialog.tsx";
 import { isParentTicket } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { useTicketActions } from "./use-ticket-actions.ts";
 import { useFilters, useList } from "./use-tickets-page.ts";
-import { useWorkspaceSearch } from "./use-workspace-search.ts";
+import { useWorkspaceSearch, type WorkspaceSearch } from "./use-workspace-search.ts";
+import type { RowContext } from "./TicketRow.tsx";
 
 const NO_OPTIONS: QueueOptions = { planOffered: false, batch: { model: "", effort: "", plan: false }, custom: false, customLabel: "" };
 
@@ -62,12 +63,32 @@ function Pending() {
 function TicketsContent() {
   const shell = useShell();
   const page = usePage(shell);
+  const [newTicketOpen, setNewTicketOpen] = useState(false);
+  const openNewTicket = shell.config?.writer === true && shell.unreachable === null ? () => setNewTicketOpen(true) : undefined;
+  return (
+    <>
+      <PageChrome shell={shell} page={page} newTicketOpen={newTicketOpen} setNewTicketOpen={setNewTicketOpen} openNewTicket={openNewTicket} />
+      <PageBody shell={shell} page={page} openNewTicket={openNewTicket} />
+    </>
+  );
+}
+
+function PageChrome({ shell, page, newTicketOpen, setNewTicketOpen, openNewTicket }: Readonly<{ shell: ShellValue; page: Page; newTicketOpen: boolean; setNewTicketOpen: (open: boolean) => void; openNewTicket?: () => void }>) {
+  const writing = shell.config?.writer === true;
+  return (
+    <>
+      {headerOf({ shell, page, openNewTicket })}
+      <ScopeChips />
+      {writing && shell.config !== null ? <NewTicket config={shell.config} paused={pausedNameOf(shell.unreachable, shell.connection)} open={newTicketOpen} onClose={() => setNewTicketOpen(false)} /> : null}
+      {improveDialogOf({ writing, config: shell.config, page })}
+    </>
+  );
+}
+
+function headerOf({ shell, page, openNewTicket }: Readonly<{ shell: ShellValue; page: Page; openNewTicket?: () => void }>) {
   const { tickets, connection, config, unreachable } = shell;
   const loaded = tickets.state !== "loading" && page.list.source !== null;
-  const [newTicketOpen, setNewTicketOpen] = useState(false);
-  const writing = config?.writer === true;
-  const openNewTicket = writing && unreachable === null ? () => setNewTicketOpen(true) : undefined;
-  const header = (
+  return (
     <TicketsHeader
       count={headerCountOf({ loaded, shell, page })}
       allOpen={page.folding.allOpen} foldable={page.list.sections.length > 0} onFold={page.folding.foldAll} writer={config?.writer !== false}
@@ -75,18 +96,14 @@ function TicketsContent() {
       pausedFor={pausedNameOf(unreachable, connection)} lastKnown={unreachable !== null && tickets.data !== null}
     />
   );
-  const body = <Body page={page} shell={shell} {...(openNewTicket === undefined ? {} : { onNewTicket: openNewTicket })} />;
+}
+
+function PageBody({ shell, page, openNewTicket }: Readonly<{ shell: ShellValue; page: Page; openNewTicket?: () => void }>) {
   return (
-    <>
-      {header}
-      <ScopeChips />
-      {writing && config !== null ? <NewTicket config={config} paused={pausedNameOf(unreachable, connection)} open={newTicketOpen} onClose={() => setNewTicketOpen(false)} /> : null}
-      {improveDialogOf({ writing, config, page })}
-      <TicketsUnreachable>
-        <FailureBanner refusal={page.actions.refusal} clearRefusal={page.actions.clearRefusal} />
-        {body}
-      </TicketsUnreachable>
-    </>
+    <TicketsUnreachable>
+      <FailureBanner refusal={page.actions.refusal} clearRefusal={page.actions.clearRefusal} />
+      <Body page={page} shell={shell} {...(openNewTicket === undefined ? {} : { onNewTicket: openNewTicket })} />
+    </TicketsUnreachable>
   );
 }
 
@@ -138,6 +155,12 @@ function usePage(shell: ShellValue) {
   const folding = useFolding(list);
   const selection = useSelection();
   const batch = useBatch();
+  const { options, suggestion, actions, queue, fromSearch, readiness } = usePageActions({ shell, search, selection, batch });
+  const [improving, setImproving] = useState<Improving | null>(null);
+  return { filters, list, search, folding, selection, batch, options, suggestion, actions, queue, fromSearch, readiness, improving, setImproving };
+}
+
+function usePageActions({ shell, search, selection, batch }: Readonly<{ shell: ShellValue; search: WorkspaceSearch; selection: Selection; batch: BatchState }>) {
   const selected = mergedTickets(shell.allTickets, search.results).filter(({ key }) => selection.selected.has(key));
   const options = shell.config === null ? NO_OPTIONS : queueOptionsOf(shell.config, selected, batch);
   const suggestion = useSuggestion(shell.client, [...selection.selected]);
@@ -146,8 +169,7 @@ function usePage(shell: ShellValue) {
   const fromSearch = useFromSearch(shell, selection, batch);
   const scored = shell.config?.readiness === true ? shell.projectTickets.filter((ticket) => !isParentTicket(ticket)).map(({ key }) => key) : [];
   const readiness = useReadiness(shell.client, scored);
-  const [improving, setImproving] = useState<Improving | null>(null);
-  return { filters, list, search, folding, selection, batch, options, suggestion, actions, queue, fromSearch, readiness, improving, setImproving };
+  return { options, suggestion, actions, queue, fromSearch, readiness };
 }
 
 /**
@@ -164,13 +186,21 @@ function Body({ page, shell, onNewTicket }: Readonly<{ page: Page; shell: ShellV
   return (
     <>
       {restarting}
+      <ListTop page={page} shell={shell} />
+      <ListByState page={page} shell={shell} {...(onNewTicket === undefined ? {} : { onNewTicket })} />
+    </>
+  );
+}
+
+function ListTop({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
+  return (
+    <>
       <FilterRow filters={page.filters} list={page.list} />
       {page.fromSearch.banner === null ? null : <FromSearchBanner view={page.fromSearch.banner} />}
       {page.fromSearch.unreadable === null ? null : <StatusBanner>The ticket opened from search could not be read: {page.fromSearch.unreadable}. Open it from search again.</StatusBanner>}
       <HeldBanner held={shell.queue.data?.held} />
       {shell.queue.data?.paused === true ? <PausedBanner /> : null}
       {page.actions.notice === null ? null : <StatusBanner>{page.actions.notice}</StatusBanner>}
-      <ListByState page={page} shell={shell} {...(onNewTicket === undefined ? {} : { onNewTicket })} />
     </>
   );
 }
@@ -197,18 +227,22 @@ function ListByState({ page, shell, onNewTicket }: Readonly<{ page: Page; shell:
  * @param props.shell the shell's read values
  */
 function Listing({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
-  const { list, selection, actions, batch, options, suggestion } = page;
-  const held = shell.tickets.cached || shell.queue.cached;
+  const { list } = page;
   const context = contextOf(page, shell);
   return (
     <>
       <Sections sections={list.sections} context={context} />
       <SearchResults search={page.search} listed={shell.projectTickets} context={context} />
-      {selection.selected.size > 0 && shell.config !== null ? (
-        <QueueBar config={shell.config} count={selection.selected.size} options={options} batch={batch} busy={actions.busy || held} paused={shell.unreachable !== null} suggestion={suggestion} onClear={() => { selection.clear(); batch.reset(); }} onQueue={actions.queueSelected} />
-      ) : null}
+      <SelectionBar page={page} shell={shell} />
     </>
   );
+}
+
+function SelectionBar({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
+  const { selection, actions, batch, options, suggestion } = page;
+  const held = shell.tickets.cached || shell.queue.cached;
+  if (selection.selected.size === 0 || shell.config === null) return null;
+  return <QueueBar config={shell.config} count={selection.selected.size} options={options} batch={batch} busy={actions.busy || held} paused={shell.unreachable !== null} suggestion={suggestion} onClear={() => { selection.clear(); batch.reset(); }} onQueue={actions.queueSelected} />;
 }
 
 /**
@@ -217,16 +251,20 @@ function Listing({ page, shell }: Readonly<{ page: Page; shell: ShellValue }>) {
  * @param shell the shell's read values
  */
 function contextOf(page: Page, shell: ShellValue): SectionsContext {
+  return {
+    open: page.folding.open, toggleSection: page.folding.toggleSection, queue: page.queue,
+    row: rowOf(page, shell),
+  };
+}
+
+function rowOf(page: Page, shell: ShellValue): RowContext {
   const { list, folding, selection, actions } = page;
   const held = shell.tickets.cached || shell.queue.cached;
   return {
-    open: folding.open, toggleSection: folding.toggleSection, queue: page.queue,
-    row: {
-      queue: page.queue, selected: selection.selected, openParents: folding.openParents, showsOwner: list.showsOwner, grillReason: grillReasonOf(shell),
-      plan: planPatternOf(shell.config), planUniverse: [...shell.allTickets, ...shell.contextParents],
-      readiness: page.readiness, improveReason: improveReasonOf(shell), improve: (ticket, view) => page.setImproving({ ticket, view }),
-      pick: selection.pick, unpick: selection.unpick, toggleParent: folding.toggleParent, queueChildren: actions.queueChildren, grill: actions.grill, paused: shell.unreachable !== null, held,
-    },
+    queue: page.queue, selected: selection.selected, openParents: folding.openParents, showsOwner: list.showsOwner, grillReason: grillReasonOf(shell),
+    plan: planPatternOf(shell.config), planUniverse: [...shell.allTickets, ...shell.contextParents],
+    readiness: page.readiness, improveReason: improveReasonOf(shell), improve: (ticket, view) => page.setImproving({ ticket, view }),
+    pick: selection.pick, unpick: selection.unpick, toggleParent: folding.toggleParent, queueChildren: actions.queueChildren, grill: actions.grill, paused: shell.unreachable !== null, held,
   };
 }
 

@@ -340,17 +340,22 @@ function isEmptyDirectory(path: string, deps: PickerDeps): boolean {
  * @returns the repositories ticked, or null when the code host could not list them
  */
 async function pickListed(context: HostStep): Promise<HostRepository[] | null> {
-  const { shown, picked, held, deps, surroundings } = context;
+  const { picked, held, deps, surroundings } = context;
   const heldRepos = heldRepositories(held, surroundings);
   const interesting = [...picked.flatMap(({ fullName }) => (fullName === null ? [] : [ownerOf(fullName)])), ...heldRepos.flatMap(({ repository }) => (repository === null ? [] : [ownerOf(repository.fullName)]))];
-  const listed = await listedRepositories(interesting, deps);
-  if (listed === null) return null;
-  const options = listed.filter((repository) => !shown.some((checkout) => same(checkout.repository.fullName, repository.fullName)));
+  const options = await optionsToAdd(interesting, context);
+  if (options === null) return null;
   if (options.length === 0) {
     deps.out.note("There are no other repositories to add.");
     return [];
   }
   return chooseAddable(options, { picked, held, heldRepos, deps, surroundings });
+}
+
+async function optionsToAdd(interesting: readonly string[], { shown, deps }: HostStep): Promise<HostRepository[] | null> {
+  const listed = await listedRepositories(interesting, deps);
+  if (listed === null) return null;
+  return listed.filter((repository) => !shown.some((checkout) => same(checkout.repository.fullName, repository.fullName)));
 }
 
 async function listedRepositories(interesting: readonly string[], deps: PickerDeps): Promise<HostRepository[] | null> {

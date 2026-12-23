@@ -103,14 +103,7 @@ export function parseArgs(argv: string[]): { port: number; store: string; } {
  */
 export async function createReceiver({ storePath, log = (line) => process.stderr.write(`${line}\n`), maxBodyBytes = DEFAULT_MAX_BODY_BYTES }: { storePath: string; log?: (line: string) => void; maxBodyBytes?: number; }): Promise<Server> {
   const seen = await loadSeenIds(storePath);
-  const append = (events: OtelEvent[]): number => {
-    const fresh = [...new Map(events.filter((event) => !seen.has(event.id)).map((event) => [event.id, event])).values()];
-    if (fresh.length === 0) return 0;
-    mkdirSync(dirname(storePath), { recursive: true });
-    appendFileSync(storePath, fresh.map((event) => `${JSON.stringify(event)}\n`).join(""));
-    for (const event of fresh) seen.add(event.id);
-    return fresh.length;
-  };
+  const append = (events: OtelEvent[]): number => appendFreshEvents(storePath, seen, events);
   return createServer(async (request, response) => {
     const reply = (status: number, body: object) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     try {
@@ -119,6 +112,15 @@ export async function createReceiver({ storePath, log = (line) => process.stderr
       replyFailure(error, { reply, log });
     }
   });
+}
+
+function appendFreshEvents(storePath: string, seen: Set<string>, events: OtelEvent[]): number {
+  const fresh = [...new Map(events.filter((event) => !seen.has(event.id)).map((event) => [event.id, event])).values()];
+  if (fresh.length === 0) return 0;
+  mkdirSync(dirname(storePath), { recursive: true });
+  appendFileSync(storePath, fresh.map((event) => `${JSON.stringify(event)}\n`).join(""));
+  for (const event of fresh) seen.add(event.id);
+  return fresh.length;
 }
 
 async function acceptExport(request: IncomingMessage, { append, log, maxBodyBytes }: { append: (events: OtelEvent[]) => number; log: (line: string) => void; maxBodyBytes: number; }): Promise<object> {
@@ -163,11 +165,9 @@ export function eventsOfOtlpLogs(payload: any): { events: OtelEvent[]; rejected:
   const events: OtelEvent[] = [];
   const rejected: string[] = [];
   for (const resourceLog of payload.resourceLogs) {
-    const resource = attributesOf(resourceLog?.resource?.attributes);
     apiRequestsOf(resourceLog).forEach((record) => {
-      const made = eventOf(record, resource);
-      if ("event" in made) events.push(made.event);
-      else rejected.push(made.rejected);
+      const made = eventOf(record, attributesOf(resourceLog?.resource?.attributes));
+      if ("event" in made) events.push(made.event); else rejected.push(made.rejected);
     });
   }
   return { events, rejected };
@@ -190,15 +190,19 @@ function eventOf(record: any, resource: Record<string, any>): { event: OtelEvent
   if (requestId === null) return { rejected: "api_request with no request_id" };
   const at = timeOf(record, attributes);
   if (at === null) return { rejected: `api_request ${requestId} with no time` };
+  return { event: apiRequestEventOf(requestId, at, attributes) };
+}
+
+function apiRequestEventOf(requestId: string, at: number, attributes: Record<string, unknown>): OtelEvent {
   const role = textOrNull(attributes["org.role"]) ?? UNATTRIBUTED;
-  return { event: {
+  return {
     id: `otel:${requestId}`, kind: "api_request", source: "otel", at, session: role, role, pane: textOrNull(attributes["org.pane"]),
     row: null, pr: null, repo: null, cause: null, causeKey: null, wakeId: null,
     requestId, promptId: textOrNull(attributes["prompt.id"]), sessionId: textOrNull(attributes["session.id"]), model: textOrNull(attributes.model),
     usage: { input: numberOrNull(attributes.input_tokens), output: numberOrNull(attributes.output_tokens), cacheRead: numberOrNull(attributes.cache_read_tokens), cacheCreation: numberOrNull(attributes.cache_creation_tokens) },
     clientCostUsd: numberOrNull(attributes.cost_usd), durationMs: numberOrNull(attributes.duration_ms), effort: textOrNull(attributes.effort),
     querySource: textOrNull(attributes.query_source),
-  } };
+  };
 }
 
 /**
