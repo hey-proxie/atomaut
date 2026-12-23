@@ -1,0 +1,174 @@
+// @ts-check
+
+/**
+ * The work brief's sections on what a run is stacked on or waits for: the blockers, the stack of branches it builds on, the plan steps already merged, and the tickets whose work merged before it.
+ */
+
+import { neverFinishes } from "../board-view/waits-on.ts";
+import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
+import { passOfRun, type MergedStep, type StepBase } from "../board-view/plan-steps.ts";
+import { isStackedOnOpenStep } from "../board-view/step-stack.ts";
+import type { StackBase } from "../board-view/pull-status-and-notes.ts";
+import { stackedStepText } from "../stacked-step-text.ts";
+import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
+import type { Blocker } from "../source.ts";
+import type { Finding } from "../brief-ticket-text.ts";
+import { repeatingPassText } from "../repeating-pass-text.ts";
+
+/** How a run recorded as stacked opens its pull request, on a machine that keeps drafts and on one that does not (A11-116): with no `--base`, since a pull request is based on the default branch (HEY-184). */
+export const STACK_OPENED_AS_DRAFT = "`gh pr create --draft`";
+export const STACK_OPENED_READY = "`gh pr create`, ready";
+
+/**
+ * One stacked base as the brief lists it: its pull request when it has one, or its pushed branch when it has none yet. PURE.
+ * @param base one blocker the run is stacked on
+ * @param base.key the blocker's ticket key
+ * @param base.url the blocker's pull request, or null when it has none yet
+ * @param base.repo the repository its branch is pushed in
+ * @param base.branch the branch the run builds on
+ */
+const stackLine = ({ key, url, repo, branch }: StackBase): string => (url === null
+  ? `- ${key}: its branch \`${branch}\` is pushed in \`${repo}\`; there is no pull request yet`
+  : `- ${key}: ${url}, on branch \`${branch}\``);
+
+/**
+ * The section naming the work that merged before a run a person's Queue started for what remains of a merged partial run, when no numbered step names it (HEY-225), or nothing for any other run: `continues` is what merged and what remains, and `key` is the ticket's. The worker builds only what the last run declared remained. A pass of a repeating step (HEY-301) is told how to end instead, with `closing`, the word that completes the ticket.
+ */
+export function continuesText(continues: Continues | undefined, key: string, closing: string): string {
+  if (continues === undefined) return "";
+  const pass = passOfRun({ continues });
+  if (pass !== null) return repeatingPassText(pass, continues.prs, { key, closing });
+  const merged = continues.prs.map((url) => `- ${url}`).join("\n") || "- no pull request recorded";
+  return `
+## What already merged
+
+The pull requests of an earlier run of this ticket merged. A person queued this run for what remains:
+
+${merged}
+
+What remains, as the last run declared: ${continues.remains}. Build only that. If it is a numbered step of the plan, name it \`step <N> of <M>\` in your \`Partial:\` line, or say \`Closes ${key}\` when it finishes the ticket.
+`;
+}
+
+/**
+ * The section naming the plan steps already merged, or nothing for a run that is not a later step (A11-168). The board queued this run when a `Partial` pull request of the
+ * ticket merged: its worktree is the earlier step's branch, whose pull request is merged, so the worker brings the default branch into it and opens a NEW pull request. A run stacked on the open pull request of the step before it (`stack`, A11-557) is given {@link stackedStepText} instead.
+ * @param steps the plan steps already merged
+ * @param stack the stacked base the run builds on, when it is stacked, with the command and the opening text the brief gives
+ */
+export function stepsText(steps: readonly MergedStep[], stack: Readonly<{ base: StepBase | undefined; worktreeCommand: string; opening: string }>): string {
+  const last = steps.at(-1);
+  if (last === undefined) return "";
+  if (stack.base !== undefined && isStackedOnOpenStep({ stepBase: stack.base })) return stackedStepText({ steps, base: stack.base, worktreeCommand: stack.worktreeCommand, opening: stack.opening });
+  return mergedStepsText(steps, last);
+}
+
+function mergedStepsText(steps: readonly MergedStep[], last: MergedStep): string {
+  const merged = steps.map(({ step, of, prs, counted }) => `- step ${step} of ${of}: ${prs.join(", ") || "no pull request recorded"}${counted ? " (counted by the board: the Partial line named no step)" : ""}`).join("\n");
+  return `
+## Steps already merged
+
+This ticket's plan has numbered steps, one pull request each. The board queued you when the pull request of an earlier step merged. These steps are merged already:
+
+${merged}
+
+This run does step ${last.step + 1} of ${last.of}, and only that step. The worktree \`ticket:worktree\` gives you is the earlier step's branch, whose pull request merged: before you start, bring it up to date with \`git fetch origin && git merge origin/<the repository's default branch>\`, then open a NEW pull request from it for your step. Do not push to the merged pull request.
+${countingText(last)}`;
+}
+
+function countingText(last: MergedStep): string {
+  if (!last.counted) return "";
+  return `\nThe Partial line of step ${last.step}'s pull request named no step, so the board counted it as step ${last.step} of ${last.of}. Check the merged pull requests above against the plan before you start, do the first step none of them did, and name it \`step <N> of <M>\` in your \`Partial:\` line.\n`;
+}
+
+/**
+ * The section naming the blockers this run is stacked on, or nothing for a run stacked on none. Each has its branch pushed in the repository where the run's
+ * plan puts its work (A11-116), and an open pull request there when it has one: the worker branches from the branch, and bases its own pull request on it,
+ * with or without that one. The branch is the tracker's, which a person may not have used, so the worker checks it.
+ * @param given the section's inputs, as one object
+ * @param given.bases the blockers the run is stacked on, each with its branch
+ * @param given.worktreeCommand the command that makes a worktree, short of the repository's name
+ * @param given.opening the pull request step's opening words, for a draft or a ready pull request
+ * @param given.overlap the run this one is stacked on for the files they share, when it is
+ */
+export function stackText({ bases, worktreeCommand, opening, overlap }: { bases: readonly StackBase[]; worktreeCommand: string; opening: string; overlap?: OverlapStackRecord }): string {
+  const [first] = bases;
+  if (first === undefined) return "";
+  const { repo } = first;
+  return `${stackListText({ bases, repo, overlap })}${stackRulesText({ repo, worktreeCommand, opening, overlap })}`;
+}
+
+function stackListText({ bases, repo, overlap }: { bases: readonly StackBase[]; repo: string; overlap?: OverlapStackRecord }): string {
+  return `
+## Stack on the work you wait for
+
+These tickets${overlap === undefined ? " block this one and" : ""} are not merged yet. Each has its branch pushed to \`${repo}\`, where your plan puts this ticket's work:
+
+${bases.map(stackLine).join("\n")}
+`;
+}
+
+function stackRulesText({ repo, worktreeCommand, opening, overlap }: { repo: string; worktreeCommand: string; opening: string; overlap?: OverlapStackRecord }): string {
+  return `
+1. Build on the one your plan says this ticket builds on, or on the last one listed when the plan does not say. Make your worktree from its branch: \`${worktreeCommand} ${repo} --from <branch>\`. Check the branch first: with its pull request, \`gh pr view <its pull request url> --json headRefName\`, and use that one where it differs from the branch above; with none, \`git ls-remote origin <branch>\`.
+2. Open your pull request in place of the pull request step below: ${opening}, with no \`--base\`. A pull request is based on the default branch (HEY-184): GitHub will not auto-merge a stacked one, and the hook refuses \`--base\`. Its diff carries the branch you build on until that merges, so list that branch's files in \`Outside-Region:\` lines.
+3. Run no \`gh stack\` command: the hook refuses them all.
+4. Say in your pull request body which branch, and which pull request if there is one, yours builds on.
+5. The branch you build on may move while you work. Never rebase it, merge it in, or force-push while you work: atomaut merges that branch into yours for you after you stop. If that merge conflicts, a round after that starts with the conflict, and that round merges the branch in by hand. If \`git fetch\` shows that branch rewritten, that is expected: finish your work.
+6. Once the pull request yours is stacked on has merged, atomaut retargets yours to the default branch itself. It then merges the default branch into yours. If that conflicts, you get a conflict round that names the pull request that merged: merge the default branch in, keep both changes, re-run the checks and push. Until it retargets, or when that pull request's branch was merged without being deleted, your pull request's base can be a stale branch. That is expected, not a failure: do not retarget, rebase, push or merge to fix it.
+7. A stacked step needs no person to merge: once your pull request is approved, its required checks are green and the ones below it have merged, the arm bot merges it with GitHub's stack merge, up to yours and no further, and the board hands it back to the arm bot when needed. Never unstack a stack, since another ticket builds on it: \`gh stack unstack\` is the person's, and the hook refuses it.
+${overlapText(overlap)}`;
+}
+
+/**
+ * What the brief says when the run is stacked on a run whose files overlap its own and not on a blocker (A11-374): that run does not block this ticket, the board stacked this one on it so the two do not conflict when they merge, and the other runs it overlaps
+ * that it could have stacked on instead, with their branches, which the worker brings in only if its work needs them. PURE.
+ * @param overlap the run this one is stacked on for the files they share, or undefined for none
+ */
+function overlapText(overlap: OverlapStackRecord | undefined): string {
+  if (overlap === undefined) return "";
+  const files = overlap.shared === null ? "files in the same repository, not known yet" : `\`${overlap.shared}\`, which this ticket changes too`;
+  const others = overlap.others.map(({ key, branch }) => `\n${key} also touches files you will change, on branch \`${branch}\`. Merge it into your branch only if your work needs it; otherwise leave it, and the board restacks you as the stack below merges.`).join("");
+  return `\n${overlap.key} does not block this ticket. It changes ${files}, so the board stacked this one on it: the two merge in order, and each conflict is resolved once.${others}\n`;
+}
+
+/**
+ * The section naming the tickets that blocked this one, or nothing for a ticket that had none. A blocker's merge can come minutes before the
+ * release it feeds, such as a package version, so the worker checks the release is out rather than finding it missing. A blocker that will never
+ * finish (canceled, a duplicate) was not waited for (A11-497): it is named apart, so the worker does not rely on its work.
+ * @param blockers the tickets this one waited on
+ * @param findings the saved files of what the blockers' merged pull requests found
+ */
+export function blockersText(blockers: readonly Blocker[], findings: readonly Finding[] = []): string {
+  if (blockers.length === 0) return "";
+  const waited = blockers.filter(({ state }) => !neverFinishes(state));
+  const gone = blockers.filter(({ state }) => neverFinishes(state));
+  return `
+## Tickets that blocked this one
+${waitedBlockersText(waited)}${goneBlockersText(gone)}${findings.length === 0 ? "" : `\nWhat their merged pull requests found is saved in these files. Read each: it may change how this ticket is worked.\n\n${findings.map(({ key, number, file }) => `- \`${file}\` (${key}, #${number})`).join("\n")}\n`}`;
+}
+
+
+function waitedBlockersText(waited: readonly Blocker[]): string {
+  if (waited.length === 0) return "";
+  return `
+This ticket waited until each of these was done:
+
+${waited.map((blocker) => `- ${blocker.key}, ${blocker.status}: ${blockerPullsText(blocker)}`).join("\n")}
+
+If your work depends on something one of them releases, such as a new package version, check that the release is out before you rely on it, for example with \`gh release list --repo <owner>/<repo>\` or the package registry. A release can follow its merge by some minutes: wait for it rather than fail.
+`;
+}
+
+function blockerPullsText(blocker: Blocker): string {
+  return Object.entries(blocker.pulls).map(([url, state]) => `${url} (${state})`).join(", ") || "no pull request linked";
+}
+
+function goneBlockersText(gone: readonly Blocker[]): string {
+  if (gone.length === 0) return "";
+  return `
+This ticket did not wait for these, because they will never finish. Do not rely on their work:
+
+${gone.map((blocker) => `- ${blocker.key}, ${blocker.status}`).join("\n")}
+`;
+}

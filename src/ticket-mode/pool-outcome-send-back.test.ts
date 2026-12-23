@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { outcomeExamples, type OutcomeKind } from "./outcome.ts";
 import { herdrName } from "./pool.ts";
@@ -152,12 +152,16 @@ test("A11-489: the kinds a work run, on a machine that keeps drafts and one that
   assert.deepEqual(offered, [true, true, true]);
 });
 
+const workerFilesText = (): string => ["./worker-files.ts", ...readdirSync(new URL("./worker-files/", import.meta.url)).map((name) => `./worker-files/${name}`)].map((file) => readFileSync(new URL(file, import.meta.url), "utf8")).join("\n");
+
+const textOf = (file: string): string => (file === "worker-files.ts" ? workerFilesText() : readFileSync(new URL(`./${file}`, import.meta.url), "utf8"));
+
 test("A11-489: the kinds a review round, a round-cap or stand-off planner and a wait-cycle planner are told are the kinds their briefs offer", () => {
   const made = poolFixture({ keys: [KEY] });
   const ctx = { settings: made.settings } as Parameters<typeof outcomeKindsOf>[0];
   const review = { ...made.entry(KEY), review: [PR] };
   const cases: readonly (readonly [string, Entry])[] = [["worker-files.ts", review], ["cap-brief.ts", review], ["standoff-brief.ts", review], ["cycle-brief.ts", { ...made.entry(KEY), cycleRound: {} as Entry["cycleRound"] }]];
-  const offered = cases.map(([file, shaped]) => readFileSync(new URL(`./${file}`, import.meta.url), "utf8").includes(listedIn(outcomeKindsOf(ctx, shaped) ?? [])));
+  const offered = cases.map(([file, shaped]) => textOf(file).includes(listedIn(outcomeKindsOf(ctx, shaped) ?? [])));
   assert.deepEqual(offered, [true, true, true, true]);
 });
 
@@ -167,7 +171,7 @@ test("HEY-83: a round that answers a review is told it may also wait, as its bri
   const answering = { ...made.entry(KEY), review: [PR], feedback: "a review asks for changes" };
   const kinds = outcomeKindsOf(ctx, answering) ?? [];
   assert.deepEqual(kinds, ["reviewed", "working", "needs-human"]);
-  assert.ok(readFileSync(new URL("./worker-files.ts", import.meta.url), "utf8").includes(listedIn(kinds)));
+  assert.ok(workerFilesText().includes(listedIn(kinds)));
   assert.deepEqual(outcomeKindsOf(ctx, { ...answering, standoff: { stage: "planner" } as Entry["standoff"] }), ["reviewed", "needs-human"]);
 });
 
