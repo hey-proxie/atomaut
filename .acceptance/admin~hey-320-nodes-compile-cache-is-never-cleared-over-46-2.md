@@ -9,6 +9,6 @@ npm run lint
 
 Mutation: drop the `INTERRUPTIBLE_SERVICE` clause in `whatHolds` and the HEY-320 case of `host-kernel.test.ts` fails; drop the `ATOMAUT_HOME` line of the tool form and `shipped.test.ts` fails; drop `complete=true` from the panel's query and `shipped.test.ts` fails.
 
-`src/packaging/host-units.test.ts` (the timer partition) is left out of the block because it needs git history; CI runs it.
+`src/packaging/host-units.test.ts` (the timer partition) and `src/compile-cache/shipped-gh.test.ts` (the unit reaches no `gh`) are left out of the block because they need git history; CI runs them.
 
 Consumer-declaration: none -- `GET /api/host` gains an optional `compileCache`; no host file key changes.

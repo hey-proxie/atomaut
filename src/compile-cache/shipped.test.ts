@@ -4,7 +4,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
-import { unitsSpendingGh } from "../host-units/host-drift-findings-and-notes.ts";
 import { parseHostConfig, parseUnitsDeclaration } from "../host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../monitoring/journal.ts";
@@ -21,13 +20,12 @@ const DEPS = { host: HOST, units: parseUnitsDeclaration(JSON.stringify({ units: 
 
 const unit = (name: string): string => shippedUnitText(name, DEPS) ?? "";
 
-test("the service runs the janitor's pass, niced and idle, with a backstop past its own 40 minutes, and reaches no gh", () => {
+test("the service runs the janitor's pass, niced and idle, with a backstop past its own 40 minutes", () => {
   const service = unit("acme-compile-cache-prune.service");
   assert.match(service, /^ExecStart=.*compile-cache\/command\.ts --timer$/m);
   assert.match(service, /^Nice=19$/m);
   assert.match(service, /^IOSchedulingClass=idle$/m);
   assert.match(service, /^TimeoutStartSec=45min$/m);
-  assert.equal(unitsSpendingGh(DEPS).some((spending) => spending.unit === "acme-compile-cache-prune.service"), false);
 });
 
 test("run from the installed tool, the service is told the atomaut home its installer had, where the permission and the figures are", () => {
