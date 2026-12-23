@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf, type ClaimEntry } from "./review-claim.ts";
+import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf, type ClaimEntry } from "./review-claim.ts";
 import { ghWith } from "../lib/tool-version-agreement.ts";
 
 const LEASE = REVIEW_LEASE_MINUTES * 60_000;
@@ -357,4 +357,17 @@ test("HEY-337: with no `wait` given, the next read-back is made after a real wai
   const started = performance.now();
   assert.equal((await claimHead({ ...claimAs("work", NOW), read: head.read, write: head.write })).outcome, "won");
   assert.ok(performance.now() - started >= 450, "the half second was waited");
+});
+
+test("HEY-337: reads that hang are not made five times: none begins once the limit has passed", async () => {
+  let elapsed = 0;
+  let reads = 0;
+  const read = async () => {
+    if (reads++ === 0) return [];
+    elapsed += READBACK_LIMIT_MS / 2;
+    throw new Error("gh: timed out");
+  };
+  const answer = await claimHead({ ...claimAs("work", NOW), read, write: async () => {}, wait: instantWait().wait, clock: () => elapsed });
+  assert.deepEqual(answer, { outcome: "unclaimed", reason: "gh: timed out", step: "readback" });
+  assert.equal(reads, 3, "the read before the write, then two that used up the limit");
 });
