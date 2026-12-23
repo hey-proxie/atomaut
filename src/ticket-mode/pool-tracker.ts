@@ -72,6 +72,8 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   // A parked needs-human run whose pull requests merged lets go of its workspace, which the next-step and plan-count sweeps below require (A11-258).
   await releaseMergedBlockers(ctx);
   await readPlanSteps(ctx);
+  // A pull request closed without merging holds work no branch has: it is listed, kept and posted on its ticket (A11-249). Ahead of the next steps, since the next pass of a repeating step replaces the run that holds it (HEY-301).
+  await recordClosedWork(ctx);
   await queueSteps(ctx);
   await completeMerged(ctx);
   await noteAfterMerge(ctx);
@@ -84,8 +86,6 @@ export async function refreshTracker(ctx: PoolContext): Promise<void> {
   }
   // Last, so a restore the tracker is slow to answer delays none of the reads above.
   await restoreStranded(ctx);
-  // A pull request closed without merging holds work no branch has: it is listed, kept and posted on its ticket (A11-249). After the reads above, since each one costs a code host read and a comment.
-  await recordClosedWork(ctx);
   // The heads of the queued runs' stacked blockers come after the tracker's own reads: a git read per branch must not delay them.
   const queued = store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key);
   if (headsToRead(ctx, queued)) await readHeads(ctx, queued);

@@ -21299,7 +21299,7 @@
   },
   "src/ticket-mode/queue/queue-transitions.ts": {
     "clean-code-book/ai-no-inline-comments": {
-      "count": 13
+      "count": 12
     },
     "clean-code-book/jsdoc-names-every-parameter": {
       "count": 151

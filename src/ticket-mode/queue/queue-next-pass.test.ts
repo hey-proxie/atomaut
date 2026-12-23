@@ -12,6 +12,7 @@ import { checkedRuns } from "../checked-runs/detect.ts";
 import { runPullUrls } from "./queue-declarations.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { passesDue, queueNextPass } from "./queue-next-pass.ts";
+import { recordPullStates } from "./queue-transitions.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
@@ -118,7 +119,7 @@ function assertLimit(ended: Entry, why: string): void {
   assert.deepEqual(passesDue(third), [], "nothing more is done with it");
   assert.deepEqual(checkedRuns(third), [], "and the checked runs list it no second time");
   const items = attentionItems({ asks: [], queue: third, health: null as never }, 100).filter(({ key }) => key === "HEY-1");
-  assert.deepEqual(items.map(({ kind }) => kind), ["needs-you"]);
+  assert.deepEqual(items.map(({ kind, act }) => [kind, act]), [["needs-you", 'queue(keys: ["HEY-1"]) starts the next pass; or close the ticket if the loop is done']]);
 }
 
 test("HEY-301: the third `checked` pass in a row asks a person", () => {
@@ -167,4 +168,16 @@ test("HEY-301: queue refuses a parked or canceled pass with no progress", () => 
 
 test("HEY-301: an earlier pass's merged pull request the tracker still links is no pull request of the new pass", () => {
   assert.deepEqual(runPullUrls(merged({ pullStates: { [EARLIER]: "merged", [OWN]: "merged" } })), [OWN]);
+});
+
+test("HEY-301: an earlier pass's merge the log no longer holds is not logged as new, so it does not start the count again", () => {
+  const entry = checked();
+  const recorded = recordPullStates(queueOf(entry), new Map([["HEY-1", { [EARLIER]: "merged" }]]), 9);
+  assert.deepEqual(logOf(recorded, "HEY-1"), [QUEUED]);
+});
+
+test("HEY-301: a `checked` pass that left a pull request open is left as it is", () => {
+  const entry = checked({ opened: [pull(8)], pullStates: { [OWN]: "open" } });
+  assert.deepEqual(passesDue(queueOf(entry)), []);
+  assert.equal(continuationOf(entry), null);
 });
