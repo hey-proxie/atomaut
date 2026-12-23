@@ -31,14 +31,14 @@ function clausesOf(entry: ViewEntry, url: string): string[] {
   const notOurs = record?.step === "not-ours" && record.head === head.head ? Object.keys(record.notOurs ?? {}) : [];
   const named = (name: string): string => (notOurs.includes(name) ? `${name} (${NOT_THIS_RUNS})` : name);
   return [
-    ...(head.review === "approved" ? [] : [reviewClause(head, at)]),
+    ...(head.review === "approved" ? [] : [entry.rereviewing?.includes(url) === true ? `the reviewer is looking again at ${at}` : reviewClause(head, at)]),
     ...(head.red.length === 0 ? [] : [`checks red: ${head.red.map(named).join(", ")}`]),
     ...(head.pending.length === 0 ? [] : [`checks not passed: ${head.pending.join(", ")}`]),
   ];
 }
 
 /**
- * The clause for a head no review approves: changes requested, a review comment the code host named there (`tickets.reviewComments`), which is said and NEVER counted as an approval (the clause stays, so the head is not
+ * The clause for a head no review approves and no re-review is under way on (one that is says so instead, HEY-325): changes requested, a review comment the code host named there (`tickets.reviewComments`), which is said and NEVER counted as an approval (the clause stays, so the head is not
  * ready), or no review at all. No "; " in it: that separates the card's clauses. PURE.
  */
 function reviewClause(head: PullHead, at: string): string {

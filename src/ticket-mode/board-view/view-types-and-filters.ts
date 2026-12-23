@@ -55,7 +55,7 @@ export type ViewEntry = Readonly<{
   blockersFailure?: Readonly<{ error: string; retryAt: number }>;
   /** Set on a queued run whose repository the board holds (HEY-109): the clone key and the hold's sentence. The board sends it with the list; it is not kept on the run. The run reads Blocked, with the sentence as its note. */
   repoHold?: Readonly<{ repo: string; reason: string }>;
-  /** Set on a run that stopped on a reviewer's block while the reviewer looks at it again (HEY-277): the pull requests. The board sends it with the run; it is not kept on the run. The run reads Awaiting review. */
+  /** Set on a finished run, one that stopped on a reviewer's block (HEY-277) or one awaiting review (HEY-325), while the reviewer looks at a pull request again: those pull requests. The board sends it with the run; it is not kept on the run. The run reads Awaiting review. */
   rereviewing?: readonly string[];
   /** Its place in the start order (HEY-276), on a queued run that can start or keeps its planner's slot. The server works it out as it serves the queue (`start-order/start-place.ts`) and never stores it. */
   startPlace?: StartPlace;

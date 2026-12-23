@@ -47,7 +47,7 @@ export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[numb
   ci?: CiView;
   /** Set on a queued run whose repository the board holds (HEY-109): see `ViewEntry.repoHold`. */
   repoHold?: Readonly<{ repo: string; reason: string }>;
-  /** Set on a run whose block the reviewer is looking at again (HEY-277): see `ViewEntry.rereviewing`. */
+  /** Set on a run with a pull request the reviewer is looking at again (HEY-277, HEY-325): see `ViewEntry.rereviewing`. */
   rereviewing?: readonly string[];
   /** Set on a queued run that can start or keeps its planner's slot (HEY-276): see `ViewEntry.startPlace`. */
   startPlace?: StartPlace;
@@ -113,7 +113,7 @@ function repoHoldField(entry: Entry, queue: Queue): { repoHold?: { repo: string;
 }
 
 /**
- * The pull requests of a run whose block the reviewer is looking at again, as the run is sent them (HEY-277): `{ rereviewing }`, or nothing for any other run. PURE.
+ * The pull requests of a run that the reviewer is looking at again, as the run is sent them (HEY-277, HEY-325): `{ rereviewing }`, or nothing for any other run. PURE.
  *
  * @param entry the run
  * @param pulls the review line of each open pull request, by its address
