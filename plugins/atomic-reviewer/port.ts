@@ -91,7 +91,7 @@ export type Seams = Readonly<{
   /** Runs the verdict door with the reviewer's environment: rejects on a non-zero exit, with the door's stderr. */
   door?: DoorRunAsync;
   now?: () => number;
-  /** Waits between the looks a continue takes at an interrupted turn. */
+  /** Waits between the looks a continue takes at an interrupted turn, and between the reads for a claim just written (HEY-337). */
   sleep?: (ms: number) => Promise<void>;
   /**
    * Makes Codex trust the repository a review checkout belongs to, before the reviewer starts (A11-221): `rootOf` finds the checkout's clone root (the one Codex resolves a worktree's trust to),
@@ -463,7 +463,7 @@ async function claimOf(context: Context, seat: Seat, { pr, head, tree, rereview 
     instance: board.instance, now: nowOf(context),
     read: () => claimEntriesOf(context, { repo: repository, sha: head }),
     write: claimWriterOf(context, seat, { repo: repository, sha: head, tree }),
-    rereview,
+    rereview, wait: context.seams.sleep,
     otherSeen: () => otherSeenOf(context),
   });
   switch (answer.outcome) {
