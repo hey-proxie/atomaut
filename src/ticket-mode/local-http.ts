@@ -79,17 +79,24 @@ export async function readJson(request: IncomingMessage, limit: number): Promise
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
-    size += (chunk as Buffer).length;
-    if (size > limit) throw new Error(`a request body over ${limit} bytes`);
+    size = checkedBodySize(size + (chunk as Buffer).length, limit);
     chunks.push(chunk as Buffer);
   }
   if (chunks.length === 0) return {};
-  let value: unknown;
+  const value = jsonBodyOf(chunks);
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("a request body must be a JSON object");
+  return value as Json;
+}
+
+function checkedBodySize(size: number, limit: number): number {
+  if (size > limit) throw new Error(`a request body over ${limit} bytes`);
+  return size;
+}
+
+function jsonBodyOf(chunks: readonly Buffer[]): unknown {
   try {
-    value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     throw new Error("a request body must be valid JSON");
   }
-  if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("a request body must be a JSON object");
-  return value as Json;
 }

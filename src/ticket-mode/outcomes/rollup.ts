@@ -101,17 +101,21 @@ function groupsBy(runs: readonly OutcomeRunView[], keysOf: (run: OutcomeRunView)
  * @param runs the group's runs
  */
 function groupOf(key: string, runs: readonly OutcomeRunView[]): OutcomeGroup {
-  const opened = runs.filter(({ prs }) => prs.length > 0);
-  const rounds = opened.reduce((sum, { rounds: each }) => sum + each, 0);
-  const prs = opened.reduce((sum, { prs: each }) => sum + each.length, 0);
   return {
     key, runs: ids(runs),
     cost: runs.reduce((sum, { cost }) => plus(sum, cost), NO_DOLLARS),
     reviewerCost: runs.reduce((sum, { reviewerCost }) => plus(sum, reviewerCost), NO_DOLLARS),
-    roundsPerPr: { value: prs === 0 ? null : rounds / prs, rounds, prs, runs: ids(opened) },
+    roundsPerPr: roundsPerPrOf(runs),
     firstPass: rateOf(runs.filter(({ firstPass }) => firstPass !== null), ({ firstPass }) => firstPass === true),
     needsYou: rateOf(runs, ({ needsYou }) => needsYou > 0),
   };
+}
+
+function roundsPerPrOf(runs: readonly OutcomeRunView[]): OutcomeGroup["roundsPerPr"] {
+  const opened = runs.filter(({ prs }) => prs.length > 0);
+  const rounds = opened.reduce((sum, { rounds: each }) => sum + each, 0);
+  const prs = opened.reduce((sum, { prs: each }) => sum + each.length, 0);
+  return { value: prs === 0 ? null : rounds / prs, rounds, prs, runs: ids(opened) };
 }
 
 /** A rate over `of`, made by the runs `holds` accepts. PURE. */

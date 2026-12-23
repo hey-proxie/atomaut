@@ -28,12 +28,16 @@ const originsOf = (clones: Clones, codeHost: CodeHost): ReadonlyMap<string, Host
  */
 function originOf(path: string, codeHost: CodeHost): HostRepository | null {
   try {
-    const config = readFileSync(join(path, ".git", "config"), "utf8");
-    const url = /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(config)?.[1];
-    return url === undefined ? null : codeHost.repositories?.repositoryOfRemote(url) ?? null;
+    return repositoryAtFolder(path, codeHost);
   } catch {
     return null;
   }
+}
+
+function repositoryAtFolder(path: string, codeHost: CodeHost): HostRepository | null {
+  const config = readFileSync(join(path, ".git", "config"), "utf8");
+  const url = /\[remote "origin"\][^[]*?\burl\s*=\s*(\S+)/.exec(config)?.[1];
+  return url === undefined ? null : codeHost.repositories?.repositoryOfRemote(url) ?? null;
 }
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
@@ -145,17 +149,18 @@ export function namedIn(text: string, live: readonly HostRepository[], clones: C
   if (fullName !== undefined) return live.find((repository) => same(repository.fullName, fullName)) ?? null;
   const bare = /^([\w.-]+)\s*(?::|$)/.exec(text.trim())?.[1];
   if (bare === undefined) return null;
-  return live.find((repository) => repository.name === bare) ?? live.find((repository) => same(repository.name, bare)) ?? liveCloneKeyed(bare, live, clones, codeHost);
+  return live.find((repository) => repository.name === bare) ?? live.find((repository) => same(repository.name, bare)) ?? liveCloneKeyed({ key: bare, live, clones, codeHost });
 }
 
 /**
  * The live repository the clone held under `key` (in any case) is of, or null: the key is no clone's, or its origin is not in the list.
- * @param key the host file's key of the clone, in any case
- * @param live the live repositories of the organisation
- * @param clones the machine's clones, by the host file's key
- * @param codeHost the code host that names the repositories
+ * @param found the key and the lists it is read against
+ * @param found.key the host file's key of the clone, in any case
+ * @param found.live the live repositories of the organisation
+ * @param found.clones the machine's clones, by the host file's key
+ * @param found.codeHost the code host that names the repositories
  */
-function liveCloneKeyed(key: string, live: readonly HostRepository[], clones: Clones, codeHost: CodeHost): HostRepository | null {
+function liveCloneKeyed({ key, live, clones, codeHost }: Readonly<{ key: string; live: readonly HostRepository[]; clones: Clones; codeHost: CodeHost }>): HostRepository | null {
   const held = Object.keys(clones).find((candidate) => same(candidate, key));
   const origin = held === undefined ? undefined : originsOf(clones, codeHost).get(held);
   return origin === undefined ? null : live.find((repository) => same(repository.fullName, origin.fullName)) ?? null;
@@ -197,21 +202,29 @@ const cloningNow = new Set<string>();
 export async function ensureCloned(repository: HostRepository, { clones, recordClone, hostFile, codeHost, git, timeoutMs = CLONE_TIMEOUT_MS }: CloneSeams): Promise<string> {
   const held = cloneKeyOf(repository, clones, codeHost);
   if (held !== null) return held;
+  const slot = cloneSlotOf(repository, clones, hostFile);
+  await cloneIfAbsent(repository, slot, { codeHost, git, timeoutMs });
+  addCloneToHostFile(slot.hostFile, repository.name, slot.path);
+  recordClone(repository.name, slot.path);
+  return repository.name;
+}
+
+function cloneSlotOf(repository: HostRepository, clones: Clones, hostFile: string | undefined): Readonly<{ root: string; folder: string; path: string; hostFile: string }> {
   const folder = repository.name.replace(/^\.+/, "");
   const root = cloneRoot(clones);
   if (!FOLDER.test(folder) || basename(folder) !== folder) throw new Error(`${repository.fullName} cannot be cloned: ${JSON.stringify(repository.name)} is not a name a folder can be made from`);
   if (root === null) throw new Error(`${repository.fullName} cannot be cloned: the host file holds no clone to say where this machine keeps them`);
   if (hostFile === undefined) throw new Error(`${repository.fullName} cannot be cloned: the board does not know its host file, so it could not record the clone`);
-  const path = join(root, folder);
-  if (existsSync(path)) {
-    const origin = originOf(path, codeHost);
-    if (origin === null || !same(origin.fullName, repository.fullName)) throw new Error(`${repository.fullName} cannot be cloned: ${path} exists and is not a clone of it`);
+  return { root, folder, path: join(root, folder), hostFile };
+}
+
+async function cloneIfAbsent(repository: HostRepository, slot: Readonly<{ root: string; folder: string; path: string }>, { codeHost, git, timeoutMs }: Readonly<{ codeHost: CodeHost; git: Git; timeoutMs: number }>): Promise<void> {
+  if (existsSync(slot.path)) {
+    const origin = originOf(slot.path, codeHost);
+    if (origin === null || !same(origin.fullName, repository.fullName)) throw new Error(`${repository.fullName} cannot be cloned: ${slot.path} exists and is not a clone of it`);
   } else {
-    await cloneIntoStaging(repository, { root, staging: join(root, `.${folder}.cloning`), path, git, timeoutMs });
+    await cloneIntoStaging(repository, { root: slot.root, staging: join(slot.root, `.${slot.folder}.cloning`), path: slot.path, git, timeoutMs });
   }
-  addCloneToHostFile(hostFile, repository.name, path);
-  recordClone(repository.name, path);
-  return repository.name;
 }
 
 /**
@@ -227,20 +240,29 @@ export async function ensureCloned(repository: HostRepository, { clones, recordC
  * @param plan.timeoutMs how long the clone may take
  */
 async function cloneIntoStaging(repository: HostRepository, { root, staging, path, git, timeoutMs }: Readonly<{ root: string; staging: string; path: string; git: Git; timeoutMs: number }>): Promise<void> {
+  const attempt = { abandoned: false };
+  const work = startCloning(repository, { root, staging, git, attempt });
+  await awaitClone(repository, { work, staging, path, timeoutMs, abandon: () => { attempt.abandoned = true; } });
+}
+
+function startCloning(repository: HostRepository, { root, staging, git, attempt }: Readonly<{ root: string; staging: string; git: Git; attempt: { abandoned: boolean } }>): Promise<string> {
   if (cloningNow.has(staging)) throw new Error(`${repository.fullName} cannot be cloned: an earlier clone of it is still running`);
   cloningNow.add(staging);
   rmSync(staging, { recursive: true, force: true });
-  let abandoned = false;
   const work = git(root, ["clone", "--quiet", remoteOf(repository), staging]);
   void work.then(() => undefined, () => undefined).then(() => {
-    if (abandoned) rmSync(staging, { recursive: true, force: true });
+    if (attempt.abandoned) rmSync(staging, { recursive: true, force: true });
     cloningNow.delete(staging);
   });
+  return work;
+}
+
+async function awaitClone(repository: HostRepository, { work, staging, path, timeoutMs, abandon }: Readonly<{ work: Promise<string>; staging: string; path: string; timeoutMs: number; abandon: () => void }>): Promise<void> {
   try {
     await within(work, timeoutMs, `the clone of ${repository.fullName}`);
     renameSync(staging, path);
   } catch (err) {
-    abandoned = true;
+    abandon();
     throw err;
   }
 }
