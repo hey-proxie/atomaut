@@ -1,16 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: #2968 -- nothing here runs `gh`; every pull request is a literal object handed to the pure classifier.
-/**
- * #2968: A PULL REQUEST THAT CANNOT MERGE FOR ANY REASON BUT RED HAS AN OWNER SIGNAL.
- *
- * #2950 sat a DRAFT, `DIRTY`, with an EMPTY `statusCheckRollup` for 7.5 hours and no order reached its owner: the
- * conflict order was fed by "not a draft, settled GREEN", and a branch that conflicts gets no `pull_request` run.
- * The class is a state no population could see, so the population here is the CROSS PRODUCT of the domain, not a list
- * of the cases somebody thought of -- the case nobody thought of is what #2950 was.
- *
- * THE EMPTINESS CONTROL: `CELLS.length` is asserted equal to the product of the dimensions' sizes, and every one of
- * the seven reasons is asserted to OCCUR in the population, so "every cell returns one reason" cannot pass on an
- * empty or a one-answer classifier.
- */
+/** `stalledPrFacts` takes `{ now }` and nothing else, so it cannot call `gh`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stallReasonOf, stallOrderOf, stalledPrOrders, ownerOfPr, STALL_REASON, STALL_REASONS_WITHOUT_A_CAUSE } from "../work-gate/pr-orders/pr-gate-readings.ts";
@@ -40,17 +30,25 @@ const ROLLUPS = {
 type Cell = { pr: Record<string, unknown>; isDraft: boolean; mergeState: string | undefined;
   checks: (typeof CHECKS)[number]; review: string | undefined; held: boolean; armed: boolean; labelled: boolean };
 
+/**
+ * Builds a pull request for one cell of the cross product.
+ * An undefined `mergeStateStatus` or `reviewDecision` is left unwritten: `reviewStateOf` keys on `Object.hasOwn`, and `conflictStateOf` on the type.
+ * @param cell the cell's dimensions
+ * @param prNumber the pull request number, also the number in its head branch name
+ */
 function pr(cell: Omit<Cell, "pr">, prNumber: number): Record<string, unknown> {
   const out: Record<string, unknown> = { number: prNumber, isDraft: cell.isDraft, headRefOid: HEAD, headRefName: `agent/x-${prNumber}`,
     statusCheckRollup: ROLLUPS[cell.checks], armed: cell.armed,
     labels: [...(cell.labelled ? OWNERS[0] : OWNERS[1]), ...(cell.held ? HOLDS[1] : HOLDS[0])].map((name) => ({ name })) };
-  // ABSENT MEANS THE KEY IS NOT WRITTEN: `reviewStateOf` keys on `Object.hasOwn`, and `conflictStateOf` on the type.
   if (cell.mergeState !== undefined) out.mergeStateStatus = cell.mergeState;
   if (cell.review !== undefined) out.reviewDecision = cell.review;
   return out;
 }
 
-/** The cross product of the dimensions, flattened one dimension at a time so no loop nests past `max-depth`. */
+/**
+ * The cross product of the dimensions, flattened one dimension at a time so no loop nests past `max-depth`.
+ * @param dimensions the value lists, one per dimension
+ */
 function crossProduct(dimensions: unknown[][]): unknown[][] {
   return dimensions.reduce<unknown[][]>((rows, values) => rows.flatMap((row) => values.map((v) => [...row, v])), [[]]);
 }
@@ -63,11 +61,10 @@ const CELLS: Cell[] = crossProduct([DRAFT, MERGE_STATES, CHECKS as unknown as un
 
 const REASONS: string[] = Object.values(STALL_REASON);
 const NOT_STALLS: string[] = [STALL_REASON.PROGRESSING, STALL_REASON.HELD_ON_PURPOSE];
-// #3019: `ejected` IS NOT A CELL OF THE CROSS PRODUCT. It is decided by `pr.ejection`, which the gate stamps from a queue-timeline
-// read and which none of the seven dimensions above models, so the cells can never reach it. ITS POSITIVE CONTROL IS
-// `queue-stalled.test.ts`'s #16 fixture, which classifies a PR as `ejected` and the same PR without the events as `unarmed`.
-// #3120: `hung-check` IS NOT A CELL EITHER: no cell's rollup carries a `startedAt`, so none can be aged. ITS POSITIVE CONTROL IS THE
-// `#83` test at the foot of this file, which asserts the shape occurs and is classified `hung-check`.
+/**
+ * `ejected` is not a cell of the cross product: it comes from a queue-timeline read that the seven dimensions do not model.
+ * `hung-check` is not a cell either: no cell's rollup carries a `startedAt`, so none can be aged.
+ */
 const REASONS_OF_THE_CELLS: string[] = REASONS.filter((r) => r !== STALL_REASON.EJECTED && r !== STALL_REASON.HUNG_CHECK);
 
 test("#2968 the population is the whole cross product, and it is not empty", () => {
@@ -111,7 +108,6 @@ test("#2968 the reasons follow the domain, cell by cell (an oracle written from 
   }
 });
 
-/** The instance that started it, as the row records it at `244b573aa`. */
 const INSTANCE = { number: 2950, isDraft: true, mergeStateStatus: "DIRTY", mergeable: "CONFLICTING", statusCheckRollup: [],
   headRefOid: HEAD, labels: [{ name: "session:worker-2936" }] };
 
@@ -167,15 +163,17 @@ test("#2968 `decide` sends only the reason that has no cause of its own, so no s
   assert.deepEqual(orders.map((o) => o.cause), ["pr-checks-failing"], "the red order is the existing one, once");
 });
 
-// #3120: A CHECK THAT HAS RUN FOR HOURS ON A NON-DRAFT PULL REQUEST HELD FOR REVIEW IS NOT `progressing` (a11ign/agent-org#83 sat 4 h).
-// Every `now` here is an ARGUMENT: the classifier is pure, so no case depends on the wall clock.
 const STARTED = "2026-10-03T01:14:06Z";
 const AT = (iso: string) => Date.parse(iso);
+/** The clock every hung-check case passes in as `now`, because the classifier is pure and no case reads the wall clock. */
 const HUNG_NOW = AT("2026-10-03T05:15:00Z");
 const gate = (over: Record<string, unknown> = {}) => ({ name: "gate", status: "IN_PROGRESS", conclusion: "", startedAt: STARTED,
   detailsUrl: "https://github.com/a11ign/agent-org/actions/runs/37085299585/job/1", ...over });
 const arm = { name: "arm", status: "COMPLETED", conclusion: "SUCCESS", startedAt: STARTED };
-/** #83's shape: non-draft, no labels, `REVIEW_REQUIRED`, `gate` still running, `arm` settled. */
+/**
+ * #83's shape: non-draft, no labels, `REVIEW_REQUIRED`, `gate` still running, `arm` settled.
+ * A check running for hours on such a PR is `hung-check`, not `progressing`.
+ */
 const PR_83 = { number: 83, isDraft: false, reviewDecision: "REVIEW_REQUIRED", headRefOid: HEAD, labels: [], statusCheckRollup: [gate(), arm] };
 
 type Order = { session: string, cause: string, prompt: string, causeKey: string };
@@ -259,8 +257,6 @@ test("#3120 (3) a RE-RUN fires again; the same hang on a later tick does not", (
 });
 
 test("#3120 (4) the hung PR is read from the tick's own facts, and the order is filed under an existing declared cause", () => {
-  // `stalledPrFacts` takes `{ now }` and nothing else (#3486 made the age free), so it has no seam through which to call `gh`; this once recorded the calls and asserted none, which
-  // could no longer fail. The PR is hung, so the case is in the population and not an empty one.
   const recent = { ...PR_83, createdAt: new Date(HUNG_NOW - 60_000).toISOString() };
   const facts = stalledPrFacts([recent], REQUIRED, { now: HUNG_NOW });
   assert.deepEqual(facts.map((f: { reason: string }) => f.reason), [STALL_REASON.HUNG_CHECK]);

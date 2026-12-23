@@ -4,6 +4,7 @@
  * the PR's diff) and `#N` is confirmed open. See `packages/agent-org/src/row-claim/blocked-by-rule.ts` for the full
  * account and why every lookup here FAILS CLOSED -- the opposite of `own-pr-health-rule.ts`'s own
  * fail-open convention, because this is the override path itself.
+ * A missing own PR is the common case after #989: a row in build has no PR by definition, so the refusal names the door that exists, the one B2's own refusal names.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,10 +16,12 @@ import {
   lookupIssueOpenState, resolveBlockedByOverride, blockedByExceptionNote,
 } from "../row-claim/blocked-by-rule.ts";
 
-// THE LOOKUPS ASK THE CODE HOST'S ROWS (A11-160, step 7; they were a stubbed `gh` before). The fake code host answers from a world the test seeds and ignores the `run` it is handed, so the `run` below is one that fails
-// the test if anything reaches it. What the lookups SEND to GitHub (the argument lists) is asserted by `plugins/github/rows/` and the claim's route table, not here.
 afterEach(() => forgetActivation());
 
+/**
+ * The lookups ask the code host's rows, not a `gh`: the fake answers from the seeded world and ignores `run`, so this one fails the test if anything reaches it.
+ * What the lookups send to GitHub (the argument lists) is asserted in `plugins/github/rows/` and the claim's route table, not here.
+ */
 const unreached = (): string => { throw new Error("a run was made: the code host's rows answer from the world, not from a `gh`"); };
 
 const ownPullAt = (number: number, comments: string[]): FakeRowPull => ({ number, body: "", headRefName: `branch-${number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments });
@@ -32,8 +35,6 @@ function fakeHost({ comments = [] as string[], state = "OPEN" as "OPEN" | "CLOSE
   substituteCodeHost(host);
   return { world, deps: { run: unreached, repo: world.repo } };
 }
-
-// --- parseBlockedByFlag: pure ---
 
 test("parseBlockedByFlag reads #731 as 731", () => {
   assert.equal(parseBlockedByFlag("#731"), 731);
@@ -49,8 +50,6 @@ test("parseBlockedByFlag refuses garbage, never NaN or 0", () => {
   assert.equal(parseBlockedByFlag("#0"), null);
   assert.equal(parseBlockedByFlag(undefined), null);
 });
-
-// --- findMeasurementComment: pure -- SHAPE ONLY, never judges the claim's truth ---
 
 const QUALIFYING_COMMENT = `${MEASUREMENT_MARKER} #722 is red only on assertions introduced by #718's `
   + "merge, outside this PR's diff.\n\n"
@@ -86,8 +85,6 @@ test("the FIRST qualifying comment wins when more than one exists", () => {
   assert.equal(findMeasurementComment([QUALIFYING_COMMENT, second]), QUALIFYING_COMMENT);
 });
 
-// --- lookupOwnPrComments / lookupIssueOpenState: fail CLOSED (null) on any lookup trouble ---
-
 test("lookupOwnPrComments reads comment bodies off the pull request", () => {
   const { deps } = fakeHost({ comments: ["one", "two"] });
   assert.deepEqual(lookupOwnPrComments(900, deps), ["one", "two"]);
@@ -109,8 +106,6 @@ test("lookupIssueOpenState returns null, never a guessed state, on a failed look
   world.failures.set("stateOfRow", new Error("network error"));
   assert.equal(lookupIssueOpenState(731, deps), null);
 });
-
-// --- resolveBlockedByOverride: THE COMPOSED VERDICT ---
 
 const OWN_PR = { number: 900, state: "OPEN" as const, reasons: ["FAILING: ts (failure)."] };
 
@@ -168,9 +163,6 @@ test("MUTATION TARGET: FAILS CLOSED on a failed blocker-state lookup too", () =>
 });
 
 test("no own PR at all is refused rather than crashing -- and the refusal is FOLLOWABLE (#989)", () => {
-  // After #989 this is the COMMON case, not an edge: B2's only remaining refusal is a row IN BUILD, which
-  // has no PR by definition. Naming the missing PR alone would point at an action the claimant cannot
-  // take, so it names the door that exists -- the same one B2's own refusal names.
   const { deps } = fakeHost();
   const result = resolveBlockedByOverride(null, "#731", deps);
   assert.equal(result.ok, false);
@@ -178,8 +170,6 @@ test("no own PR at all is refused rather than crashing -- and the refusal is FOL
   assert.match(reason, /no PR of this session's own to attach a measurement comment to/);
   assert.match(reason, /decline/, "following a refusal exactly must pass; this one must name how");
 });
-
-// --- blockedByExceptionNote: what actually lands in the claim comment ---
 
 test("#741's own acceptance shape: the exception note names both the blocker and the claimant's own PR", () => {
   const note = blockedByExceptionNote({ blockedByIssueNumber: 731, ownPrNumber: 900 });

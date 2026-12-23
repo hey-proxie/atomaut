@@ -1,8 +1,8 @@
-// agent-org#487 (Move 0 of a11ign/a11ign#4505): a wake event in the trace store says what the wake did, `wrote`, `no-op` or `escalated`, and which run did it, or `null` when the store cannot tell.
+/**
+ * A hole in the ledger cannot undo a write that was seen.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every source is an injected fixture; nothing here reads `~/.claude`, `~/.cache/atomaut` or GitHub
-//
-// THE FIXTURE is one hour of one ledger (`2026-10-10T12`) and a handful of wakes of `ceo` in it, each with the turns the store would hold. A wake's window is from the second of its order to its
-// last turn, so the `gh` calls and sends are placed by minute inside that span and one just outside it (a call of the NEXT wake's window, which must not count for this one).
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,8 +22,20 @@ const NOW = minute(600);
 const everyHour = () => true;
 const noHour = () => false;
 
+/**
+ * A wake's window runs from its order to its last turn, so a call counts for it only inside that span.
+ * @param id the wake's id, which its turns and outcome name
+ * @param at the minute the wake was ordered, counted from the fixture's start
+ * @param session the seat that was woken
+ * @param cause the reason the wake was ordered
+ */
 const wake = (id: string, at: number, session = "ceo", cause = "pr-green-unarmed"): TraceEvent => ({ id, kind: "wake", source: "wake-ledger", at: minute(at), session, row: null, pr: null, repo: null, cause, causeKey: null, wakeId: id });
-/** A turn of a wake; `repoWrite` false and `ghCommands` 0 are a turn the current reader built that did neither, `undefined` one stored before it. */
+/**
+ * A turn of a wake; `repoWrite` false and `ghCommands` 0 are a turn the current reader built that did neither, `undefined` one stored before it.
+ * @param wakeId the wake the turn belongs to
+ * @param at the minute of the turn, counted from the fixture's start
+ * @param extra the fields that differ from a turn that did nothing
+ */
 const turn = (wakeId: string, at: number, extra: Partial<TraceEvent> = {}): TraceEvent => ({ id: `turn:${wakeId}:${at}`, kind: "turn", source: "transcript", at: minute(at), session: "ceo", row: null, pr: null, repo: null, cause: null,
   causeKey: null, wakeId, transcript: `run-${wakeId}`, repoWrite: false, ghCommands: 0, ...extra });
 const call = (wakeId: string, at: number, command: string, exit = 0): TraceEvent => ({ id: `gh-call:${wakeId}:${at}:${command}`, kind: "gh_call", source: "gh-ledger", at: minute(at), session: "gh-ledger", row: null, pr: null, repo: null, cause: null,
@@ -72,7 +84,6 @@ test("a wake whose ledger cannot be read is `null`, not `no-op`", () => {
   assert.equal(outcomeOf(events, "w", { readable: noHour })?.outcome, null, "an hour the store does not hold whole");
   const sends = sendsOfLogs([`${JSON.stringify({ session: "orchestrator", sender: "ceo", sentAt: minute(1) })}\n`]);
   assert.equal(outcomeOf(events, "w", { readable: noHour, sends })?.outcome, null, "a send is no proof it did not also write, in a ledger with a hole");
-  // a hole cannot undo a write that was seen
   assert.equal(outcomeOf([...events, call("w", 1, "pr review")], "w", { readable: noHour })?.outcome, "wrote");
   assert.equal(outcomeOf([wake("w", 0), call("w", 1, "issue view"), closer], "w")?.outcome, undefined, "a wake with no turn in the store has no window to read: left absent");
 });
@@ -104,7 +115,6 @@ test("a turn's `ghCommands`: a `gh` at the start of a command, in a pipeline, in
 });
 
 test("a call outside the wake's own span is not its call", () => {
-  // w1's last turn is at minute 3; the write at minute 100 is in w2's window (91 to 101), which has its own turns, and w1 is quiet between its last turn and w2.
   const events = [wake("w1", 0), turn("w1", 1), turn("w1", 3), wake("w2", 90), turn("w2", 91), turn("w2", 101), call("w2", 100, "issue comment"), closer];
   assert.equal(outcomeOf(events, "w1")?.outcome, "no-op");
   assert.equal(outcomeOf(events, "w2")?.outcome, "wrote");
@@ -127,7 +137,6 @@ test("the run id is the session id of the wake's first turn, and a settled wake 
 test("an hour is whole only when, for each account with a call in it, the ledger has a count and the store holds every call it counted", () => {
   const account = (event: TraceEvent, name: string) => ({ ...event, account: name });
   const stored = [account(call("a", 1, "issue view"), "leads"), account(call("a", 2, "issue view"), "leads"), account(call("b", 61, "issue view"), "leads"),
-    // 14:00: the store holds a call of an account the ledger has no count for (a trim before the rollup existed): a different account's lines must not vouch for it
     account(call("c", 121, "issue view"), "workers"), account(call("c", 122, "issue view"), "leads")];
   const ledgerCalls = new Map([[`${hourOf(minute(0))}\tleads`, 2], [`${hourOf(minute(60))}\tleads`, 3], [`${hourOf(minute(120))}\tleads`, 1], [`${hourOf(minute(180))}\tleads`, 1]]);
   const whole = countedHours({ ledgerCalls, events: stored });
@@ -178,7 +187,6 @@ test("trace prints the split per cause, `null` on its own line; the same events 
   assert.match(printed, /^escalated\s+1\s+16\.7%$/m);
   assert.match(printed, /^null\s+2\s+33\.3%$/m);
 
-  // negative control: the same events with the field removed
   const stripped = settled.map((event) => withoutKeys(event, "outcome", "runId"));
   const bare = renderOutcomeSplit(outcomeSplit({ events: stripped, window }));
   assert.match(bare, /^wrote\s+0\s+0\.0%$/m);
@@ -205,7 +213,6 @@ function host() {
     { ...wake("b", 0, "ceo"), at: at("2026-10-10T13:00:05Z") }, { ...turn("b", 0, { transcript: "run-b" }), at: at("2026-10-10T13:03:00Z") },
     { ...wake("b2", 0, "ceo"), at: at("2026-10-10T13:30:00Z") },
     { ...call("a", 0, "issue view"), at: at("2026-10-10T12:01:00Z"), account: "a11ign-ai-leads" },
-    // hour 13: the ledger counted two calls, the store ingested one
     { ...call("b", 0, "issue view"), at: at("2026-10-10T13:01:00Z"), account: "a11ign-ai-leads" },
   ] as TraceEvent[];
   appendToStore(store, events);
@@ -237,7 +244,6 @@ test("settling: a batch is written once the oldest wake is old enough, a wake in
 test("settling: the production readability scan ends for the final wake of a session (no wake after it) and a wake with no readable start is `null`, not whole", () => {
   const hostFiles = host();
   const at = (time: string) => Date.parse(time);
-  // `a` closes on `a2`, `b` on `b2`; `z` is a session's LAST wake with a turn, so nothing bounds its window but its own last turn. Its hour (12) is whole in the ledger.
   appendToStore(hostFiles.store, [
     { ...wake("z", 0, "pm"), at: at("2026-10-10T12:10:00Z") }, { ...turn("z", 0, { transcript: "run-z", session: "pm" }), at: at("2026-10-10T12:11:00Z") },
     { ...wake("n", 0, "qa"), at: Number.NaN }, { ...turn("n", 0, { transcript: "run-n", session: "qa" }), at: at("2026-10-10T12:12:00Z") },

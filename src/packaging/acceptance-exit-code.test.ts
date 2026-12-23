@@ -1,31 +1,16 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// The `pr:open` test below imports `pr-open.ts`, whose `defaultGh` spawns `gh` -- a path none of these tests take: `checkBody` is handed
-// the body and an injected `run`, and nothing here calls `gh(` or spawns it.
-//
-// DECLARED AND THEN PROVED, because the mechanism's own check is shallow (this file must not call `gh(`). Run with `GH_TOKEN`/`GITHUB_TOKEN`
-// unset and a fake `gh` first on `PATH` that logs and exits 97: 23 pass / 0 fail / 0 skipped, and the log was never written. Without the
-// declaration the capability gate refuses any Acceptance that runs this file, the row's own included.
-
 /**
- * #438: A GUARD CAN ONLY BE SHOWN TO BITE BY A COMMAND WHOSE SUCCESS IS A NON-ZERO EXIT, and
- * `acceptanceReport` hardcoded `passed = code === 0` -- so #418's own `Acceptance:` line, demonstrating
- * `trunk-revert-guard.ts` correctly REFUSING a known-bad merge, was reported as this job's own failure
- * for doing exactly what the PR set out to prove.
- *
- * ceo's ruling: a separate `Refutation:` section, sharing `Acceptance:`'s own parser rather than a second
- * dialect (this repo's own reason: that parser has already been fixed five times for forms authors keep
- * writing -- #419, #424, #432 -- and a second one would need every fix again, silently). Every command in
- * it must exit non-zero to pass, and -- the rule that matters most -- a `Refutation:` command that exits 0
- * FAILS the job, because a guard shown NOT to bite is the finding. `npm run mutate` already encodes the
- * identical idea for a mutation check; this is the same verdict applied to a PR body.
- *
- * #516: THAT LAST SENTENCE IS THE TRAP, NOT JUST AN ANALOGY. `npm run mutate`'s own contract is exit 0 =
- * the guard bites -- the OPPOSITE of `Refutation:`'s success-is-non-zero convention this file tests. Naming
- * `mutate` on a `Refutation:` line inverts the verdict, and the dangerous half is silent: a guard that did
- * NOT bite exits 1, which `Refutation:` reads as REFUSED -- the passing state. `classifyCommand` now refuses
- * (parse time, never runs it) rather than misreading it; see `MUTATE_PATTERN` there and the tests below.
+ * Nothing here calls `gh(` or spawns it, since `checkBody` is handed an injected `run`.
+ * Without the `no-token` line above, the capability gate refuses any Acceptance that runs this file.
+ * A Refutation command must exit non-zero to pass, and one that exits 0 fails the job, because a guard shown not to bite is the finding.
+ * `npm run mutate` exits 0 when a guard bites, the opposite convention, so naming it on a Refutation line would invert the verdict and is refused at parse time.
+ * A guard that does not bite exits 1, which Refutation reads as REFUSED, the passing state, so the mistake is silent.
+ * The tests in this file use `node -e` rather than `npm test`, because the capability gate refuses a whole-suite command in a job without the corpus or a token.
+ * Refutation shares Acceptance's parser rather than a second dialect, because a second parser would need every fix again, silently.
+ * `pr:open` fails a body at open time through the same `acceptanceReport` CI runs, so the rule cannot drift into a second copy.
  */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -40,7 +25,6 @@ import { RESOURCES } from "../project-vocabulary.ts";
 const SKIP_NO_RESOURCES = RESOURCES.length > 0 ? false
   : "the project declares no vocabulary.resources (the acceptance fixture has none by design), so there is no fleet/lab/corpus refusal to assert";
 
-// --- extractRefutationSection: same parser, a different field name ---
 
 test("extractRefutationSection: no Refutation: line anywhere is MISSING -- and that is fine, it is optional", () => {
   assert.deepEqual(extractRefutationSection("Acceptance:\nnpm test\n"), { kind: "missing" });
@@ -68,7 +52,6 @@ test("extractRefutationSection: a bare Refutation: line ends an in-progress Acce
   assert.deepEqual(extractRefutationSection(body), { kind: "commands", commands: ["node script.mjs --bad-input"] });
 });
 
-// --- #540: DUPLICATE applies to Refutation: too, sharing the one parser with Acceptance: (#438's rule) ---
 
 test("#540 extractRefutationSection: two Refutation: sections are DUPLICATE, not silently the first", () => {
   const body = "Refutation: node a.mjs\n\ntext\n\nRefutation: node b.mjs";
@@ -83,9 +66,6 @@ test("#540 extractRefutationSection: two Refutation: sections are DUPLICATE, not
 
 test("#540 acceptanceReport: a DUPLICATE Refutation: fails the job even though Refutation: is otherwise "
   + "optional -- an ambiguous body is not the same as an absent one", () => {
-  // NOT `npm test`, since 2026-09-09: a whole-suite command is now REFUSED by the capability gate in a
-  // job without the corpus or a token, so it would report REFUSED rather than RAN and this test would be
-  // asserting about the capability gate instead of about Refutation:'s ambiguity, which is its subject.
   const body = 'Acceptance: node -e "process.exit(0)"\n\nRefutation: node a.mjs\n\ntext\n\nRefutation: node b.mjs';
   const report = acceptanceReport(body, () => 0);
   assert.equal(report.ok, false);
@@ -94,16 +74,12 @@ test("#540 acceptanceReport: a DUPLICATE Refutation: fails the job even though R
 
 test("#540 acceptanceReport: a DUPLICATE Refutation: still reports the Acceptance: result, "
   + "since the two sections are independent facts about the same body", () => {
-  // NOT `npm test`, since 2026-09-09: a whole-suite command is now REFUSED by the capability gate in a
-  // job without the corpus or a token, so it would report REFUSED rather than RAN and this test would be
-  // asserting about the capability gate instead of about Refutation:'s ambiguity, which is its subject.
   const body = 'Acceptance: node -e "process.exit(0)"\n\nRefutation: node a.mjs\n\ntext\n\nRefutation: node b.mjs';
   const report = acceptanceReport(body, () => 0);
   assert.ok(report.lines.some((line) => line.startsWith("ACCEPTANCE: RAN")),
     "the valid Acceptance: section must still run and report, independent of Refutation:'s ambiguity");
 });
 
-// --- acceptanceReport: the composed verdict, with Refutation: in the mix ---
 
 test("acceptanceReport: no Refutation: section at all -- no REFUTATION line, ok unaffected", () => {
   const report = acceptanceReport('Acceptance: node -e "process.exit(0)"', () => 0);
@@ -172,7 +148,6 @@ test("acceptanceReport: multiple Refutation: commands, one refused and one not -
   assert.match(report.lines[2], /-> fail \(did not refuse\) \(exit 0\)$/);
 });
 
-// --- #516: `mutate` on a `Refutation:` line inverts the verdict -- classifyCommand must refuse it ---
 
 test("classifyCommand: MUTATION TARGET -- `npm run mutate` on a Refutation: section is REFUSED, named, "
   + "never treated as a runnable command whose exit code Refutation: could misread (#516's own stated "
@@ -180,7 +155,7 @@ test("classifyCommand: MUTATION TARGET -- `npm run mutate` on a Refutation: sect
   const result = classifyCommand("npm run mutate -- --file=x --mutate='...' --test='...'",
     { section: "REFUTATION" });
   assert.equal(result.verdict, "refused");
-  assert.match((/** @type {{reason:string}} */(result)).reason, /inverts the Refutation: verdict/);
+  assert.match(((result)).reason, /inverts the Refutation: verdict/);
 });
 
 test("classifyCommand: the identical `mutate` command is untouched on Acceptance: (or with no section at "
@@ -230,18 +205,11 @@ test("acceptanceReport: MUTATION TARGET -- a Refutation: line naming `npm run mu
 });
 
 /**
- * AND `pr:open` MEETS THE AUTHOR BEFORE CI DOES, with NO SECOND PARSER: `checkBody` already calls
- * `acceptanceReport`, and `jobCapabilities` already describes the JOB (`token`/`fleet`/`corpus` false
- * unconditionally) rather than the machine the author is typing on. So the same body that fails in CI
- * fails at open time, by construction rather than by a second copy of the rule that could drift.
- *
- * This test exists because "by construction" is exactly the kind of claim that stops being true silently.
- */
-/**
- * Run `body` in a project whose `test` script names a glob that holds one test needing a token. `npm test` is read from
- * the working directory's `package.json` and expanded against its files, and the tool's own checkout has no `test` script
- * (the project it serves does), so the premise is built here rather than assumed from wherever this file happens to run.
+ * Run `body` in a project whose `test` script names a glob that holds one test needing a token.
+ * `npm test` is read from the working directory's `package.json` and expanded against its files, and the tool's own checkout has no `test` script, so the premise is built here rather than assumed from wherever this file runs.
  * An EMPTY population would pass the capability gate, which is the opposite of what the test below proves.
+ *
+ * @param body the code to run inside that project
  */
 function inProjectWithTestScript<T>(body: () => T): T {
   const project = mkdtempSync(join(tmpdir(), "whole-suite-project-"));
@@ -258,7 +226,11 @@ function inProjectWithTestScript<T>(body: () => T): T {
   }
 }
 
-// agent-org#519: the body is no longer an acceptance source, so `checkBody` is handed the body as the file its diff adds under `.acceptance/`.
+/**
+ * The body is not an acceptance source any more, so `checkBody` is handed it as the file its diff adds under `.acceptance/`.
+ *
+ * @param body the text of the added acceptance file
+ */
 const asAddedFile = (body: string) => {
   const file = ".acceptance/agent~example-1.md";
   return { diff: { ok: true as const, files: [file], added: [file] }, readFile: () => body };

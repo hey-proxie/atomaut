@@ -1,5 +1,5 @@
-// no-token: gh
-// a11ign/a11ign#3965 (earlier #3134, #3187, #3958): this file parses release.yml as YAML and reads the CALL it makes; nothing here spawns a process or needs the network.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh a11ign/a11ign#3965 (earlier #3134, #3187, #3958): this file parses release.yml as YAML and reads the CALL it makes; nothing here spawns a process or needs the network.
 /**
  * THE MERGE THAT CARRIES A CHANGESET IS TAGGED BY A CALL OF THE SHARED WORKFLOW, AND THE CALL'S PIN AND INPUTS ARE PINNED HERE (a11ign/a11ign#3965; chairman, #928, 2026-10-07).
  *
@@ -56,6 +56,8 @@ const scriptChangesets = (): string | undefined => /@changesets\/cli@(\d+\.\d+\.
  * Beside `consumer-check` (a11ign/a11ign#4412; its own pin is `release-consumer-check.test.ts`) and the two jobs that follow it to build and attach the board UI (A11-191; `ui-build` and `ui-attach`,
  * pinned by `release-triggers-itself.test.ts` and `ui-asset.test.ts`), one job named `release` that is a call, pinned by full sha, with no steps of its own, a `needs`
  * of that one job and nothing else, and no secrets passed to it.
+ *
+ * @param workflow the parsed release.yml, or a copy of it that a mutant has broken
  */
 function callProblems(workflow: Workflow): string[] {
   const names = Object.keys(workflow.jobs);
@@ -69,7 +71,11 @@ function callProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** What the call asks for: tags only, ci.yml's required check as the gate, the node this file always ran, and the two versions the call names (pnpm-version is read here; changesets-version only where there is no lockfile, see `lockfileProblems`). */
+/**
+ * What the call asks for: tags only, ci.yml's required check as the gate, the node this file always ran, and the two versions the call names (pnpm-version is read here; changesets-version only where there is no lockfile, see `lockfileProblems`).
+ *
+ * @param workflow the parsed workflow file whose call job's inputs are checked
+ */
 function inputProblems(workflow: Workflow): string[] {
   const inputs = inputsOf(workflow);
   const problems: string[] = [];
@@ -82,7 +88,11 @@ function inputProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** The gate the call waits for is a job ci.yml has: an absent one would be waited for until the 45 minutes were out. */
+/**
+ * The gate the call waits for is a job ci.yml has: an absent one would be waited for until the 45 minutes were out.
+ *
+ * @param w the parsed workflow file whose gate input is checked
+ */
 const gateProblems = (w: Workflow): string[] => (CI.jobs[String(inputsOf(w)["gate-check"])] ? [] : [`ci.yml has no job named '${inputsOf(w)["gate-check"]}', and the called workflow would wait out its time for a check that never comes`]);
 
 interface PackageJson { packageManager?: string; scripts: Record<string, string>; dependencies?: Record<string, string>; devDependencies?: Record<string, string> }
@@ -92,7 +102,10 @@ interface PackageJson { packageManager?: string; scripts: Record<string, string>
  *   - `pnpm-version` is read ONLY where package.json has no `packageManager`, and a repository with neither is refused. atomaut has a lockfile and still no `packageManager`, so the input is live;
  *   - `changesets-version` is read ONLY where there is no lockfile (`pnpm dlx @changesets/cli@<it>`). With a lockfile the workflow runs `pnpm install --frozen-lockfile` and the repository's own `pnpm exec changeset`, so
  *     the input is a fallback that does nothing today, and what must be true instead is that the CLI it would fetch is the one the repository installs: a dependency, at that version, in the lockfile.
- * `lockfile` is the text of pnpm-lock.yaml, or undefined where there is none.
+ *
+ * @param workflow the parsed workflow file whose call's inputs are checked
+ * @param pkg the parsed package.json
+ * @param lockfile the text of pnpm-lock.yaml, or undefined where there is none
  */
 function lockfileProblems(workflow: Workflow, pkg: PackageJson, lockfile: string | undefined): string[] {
   const inputs = inputsOf(workflow);

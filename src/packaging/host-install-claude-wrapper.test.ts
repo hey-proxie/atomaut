@@ -1,5 +1,5 @@
-// no-token: gh -- nothing here reaches a real `claude`, `herdr`, `gh` or the network: the wrapper is RUN against a stub `claude` (`A11Y_CLAUDE_REAL`) and a
-// stub `herdr` (`HERDR_BIN_PATH`) this file writes into temp directories it deletes.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- nothing here reaches a real `claude`, `herdr`, `gh` or the network: the wrapper is RUN against a stub `claude` (`A11Y_CLAUDE_REAL`) and a stub `herdr` (`HERDR_BIN_PATH`) this file writes into temp directories it deletes.
 /**
  * a11ign#4823 (follow-up of a11ign#3663): A STANDING SEAT'S LAUNCH FLAG SURVIVES A HERDR RESTORE.
  *
@@ -35,6 +35,7 @@ test.after(() => {
 /**
  * A scratch world for `host/claude`: a stub `claude` that records its arguments NUL-terminated, and a stub `herdr` that answers `workspace get <id>`
  * with the label the call chose (`STUB_LABEL`), another workspace's id (`STUB_ID`) or a failure (`STUB_HERDR_STATUS`), and leaves a marker when asked.
+ * The received arguments are null when the stub claude never ran, which is not the same as receiving no arguments.
  */
 function world() {
   const root = scratch();
@@ -54,7 +55,6 @@ function world() {
     const ran = spawnSync("bash", [WRAPPER, ...args], { encoding: "utf8", env: full });
     return { status: ran.status, stderr: ran.stderr };
   };
-  /** The arguments the stub claude received, or NULL when it never ran (which is not "no arguments"). */
   const received = (): string[] | null => (existsSync(join(root, "args")) ? readFileSync(join(root, "args"), "utf8").split("\0").slice(0, -1) : null);
   const herdrAsked = () => existsSync(join(root, "herdr-asked"));
   return { run, received, herdrAsked, real };
@@ -64,8 +64,6 @@ function scratch(): string {
   scratchDirs.push(dir);
   return dir;
 }
-
-// --- 1. running it
 
 test("1. a standing seat other than ceo is resumed with exactly one --settings, and it holds autoMemoryEnabled:false", () => {
   const scene = world();
@@ -98,8 +96,6 @@ test("1. a workspace labelled worker-<n> is not a seat, so the flag is never add
   scene.run({ STUB_LABEL: "worker-4823", HERDR_WORKSPACE_ID: "w373" }, "--model", "sonnet");
   assert.deepEqual(scene.received(), ["--model", "sonnet"]);
 });
-
-// --- 2. what it leaves alone
 
 test("2. a call that does not open with a flag, or holds `--`, is exec'd unchanged and herdr is not asked", () => {
   const scene = world();

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: REPO
-// This file imports board-data.ts, whose closure reads REPO. Every test here reads the issues through the fake code host's rows; nothing here calls or spawns `gh` (#2435).
 /**
  * #2435: `issues()` pages to exhaustion. It refused a listing of exactly its 1000-row limit, and the tracker passed
  * 1000, so `npm run board:report`, `board-document.ts` and `collect()` all failed together. Raising the number only
@@ -22,8 +22,8 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 afterEach(() => forgetActivation());
 
 const REPO_UNDER_TEST = "x/y";
-const OLD_LIMIT = 1000; // the `--limit` the read used to refuse at
-const TRACKER = OLD_LIMIT + 201; // what the live tracker held when #2435 was filed
+const OLD_LIMIT = 1000;
+const TRACKER = OLD_LIMIT + 201;
 
 /**
  * The fake code host holding `total` rows (odd ones open, even ones closed), and every page the board asked for (`pages`: the cursor of each). `fault` changes the page the code host answers, to say what the fake's honest
@@ -42,6 +42,9 @@ function trackerOf(total: number, fault: (page: any, after: string | null) => an
   substituteCodeHost(watched.host);
   return { pages };
 }
+/**
+ * Reads through `issues` in board-data.ts, whose closure reads REPO. Every test here reads through the fake code host, so nothing here calls or spawns `gh`.
+ */
 const read = () => issues({ repo: REPO_UNDER_TEST });
 /** A copy of `page` whose `issues` connection has `fields` in place of its own. */
 const withIssues = (page: any, fields: Record<string, unknown>) =>
@@ -115,7 +118,6 @@ test("#2435: an unexpected response shape refuses rather than reporting an empty
 });
 
 test("#2435: a page with no pageInfo refuses as a shape error, even when its row count matches totalCount", () => {
-  // The count check alone would pass this one-row page, so only the shape guard can refuse it.
   const onePage = (pageInfo?: unknown) => () => ({ data: { repository: { issues: { totalCount: 1, ...(pageInfo === undefined ? {} : { pageInfo }), nodes: [row1()] } } } });
   trackerOf(1, onePage());
   assert.throws(() => read(), /could not be proved complete.*unexpected response shape/);

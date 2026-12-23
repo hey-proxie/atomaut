@@ -1,13 +1,5 @@
-// no-token: gh -- the wrapper is RUN here, against a stub `gh-real` (`A11Y_GH_REAL`) and a stub `herdr` (`HERDR_BIN_PATH`) the test writes; no real
-// `gh` or herdr starts and nothing reaches the network or any account's config.
-//
-// agent-org#486 (Move 0 of a11ign/a11ign#4505): A DECISION COMMENT, A REVIEW AND A CLAIM REPORT POSTED THROUGH `gh` CARRY THE ROLE AND RUN THAT POSTED
-// THEM. `ceo`, `product-manager` and `orchestrator` post as one account, so a comment cannot say which of them decided; the wrapper (`plugins/github/wrapper/gh`) is the
-// one place every post passes, and it appends `<!-- decided-by: <role> run: <id> -->` to the body of `issue comment`, `pr comment` and `pr review`.
-//
-// THE POSITIVE CONTROL for every "reached the stub unchanged" assertion is the stub's own record of its arguments: a wrapper that never ran the stub
-// records nothing, and every case below first asserts that the record exists. THE NEGATIVE CONTROL is the herdr stub's own marker: `issue list`
-// and `pr view` must reach gh-real unchanged AND never ask herdr, so the attribution cannot have cost a call the wrapper did not need to make.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here, against a stub `gh-real` (`A11Y_GH_REAL`) and a stub `herdr` (`HERDR_BIN_PATH`) the test writes; no real `gh` or herdr starts and nothing reaches the network or any account's config.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,9 +14,15 @@ const SESSION = "593792d3-21f4-4deb-baa9-12403b79ecfe";
 const WORKSPACE = "w6";
 const ROLE = "product-manager";
 const MARK = `<!-- decided-by: ${ROLE} run: ${SESSION} -->`;
-const STUB_EXIT = 7; // a status nothing else here returns, so it can only have come from the stub
+/** A status nothing else here returns, so a result carrying it can only have come from the stub. */
+const STUB_EXIT = 7;
 
-/** The wrapper's own text with its `@@name@@` placeholders filled by paths nothing here uses (every one is overridden by an environment variable below). */
+/**
+ * The wrapper's own text with its `@@name@@` placeholders filled by paths nothing here uses (every one is overridden by an environment variable below).
+ * Several roles post as one account, so a comment cannot say which of them decided; the wrapper is the one place every post passes, and it appends the `decided-by` line to the body of `issue comment`, `pr comment` and `pr review`.
+ * A body already ending in that line gets no second one, and the role is never guessed: a herdr label that is not a plain name leaves the body unchanged.
+ * A body file that cannot be read or copied is handed to gh as given.
+ */
 const WRAPPER = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
   const rendered = join(tmpDirForFile("gh-attribution-render-"), "gh");
@@ -32,6 +30,10 @@ const WRAPPER = (() => {
   return rendered;
 })();
 
+/**
+ * `run` makes a call from a known seat unless `extra` removes it.
+ * `received` is NULL when the stub was never run, which is not "no arguments".
+ */
 const host = () => {
   const root = mkdtempSync(join(tmpdir(), "gh-attribution-486-"));
   const cfg = join(root, "cfg");
@@ -39,7 +41,6 @@ const host = () => {
   mkdirSync(cfg);
   mkdirSync(scratch);
   writeFileSync(join(cfg, "hosts.yml"), "github.com:\n    user: a11ign-ai-leads\n    oauth_token: not-a-token\n");
-  // gh-real: each argument NUL-terminated into `args`, the content of the file named by a body-file flag into `bodyfile`, its stdin into `stdin`.
   const stub = join(root, "gh-real");
   writeFileSync(stub, [
     "#!/bin/sh",
@@ -56,7 +57,6 @@ const host = () => {
     `cat > "${root}/stdin"`,
     `echo "stderr-line" >&2`,
     `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
-  // herdr: answers `workspace get <id>` with the label and workspace id the test chose, and leaves a marker when it is asked at all.
   const herdr = join(root, "herdr");
   writeFileSync(herdr, [
     "#!/bin/sh",
@@ -67,14 +67,12 @@ const host = () => {
   const env = (extra: Record<string, string>) => ({
     PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, HERDR_BIN_PATH: herdr, TMPDIR: scratch,
     A11Y_GH_LEDGER: "off", A11Y_GH_READ_CACHE: "off", ...extra });
-  /** A call from a known seat unless `extra` removes it (an empty string unsets nothing, so a test passes a different environment through `bare`). */
   const run = (extra: Record<string, string>, input: string, ...args: string[]) => {
     const environment: Record<string, string> = { HERDR_WORKSPACE_ID: WORKSPACE, CLAUDE_CODE_SESSION_ID: SESSION, ...extra };
     for (const k of Object.keys(environment)) if (environment[k] === "") delete environment[k];
     const result = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env: env(environment), input });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
-  /** The arguments the stub received. NULL when it was never run, which is not "no arguments". */
   const received = (): string[] | null => (existsSync(join(root, "args")) ? readFileSync(join(root, "args"), "utf8").split("\0").slice(0, -1) : null);
   const bodyfile = () => (existsSync(join(root, "bodyfile")) ? readFileSync(join(root, "bodyfile"), "utf8") : null);
   const herdrAsked = () => existsSync(join(root, "herdr-asked"));
@@ -143,18 +141,14 @@ test("#486: every spelling of the body flag is rewritten: `--body=X`, `-bX`, `-b
 
 test("#486: a call with no known session reaches gh-real with the body UNCHANGED, whichever way it is unknown", withHost((sandbox) => {
   const body = ["issue", "comment", "12", "--body", "x"];
-  // no workspace id at all: a unit or script outside any seat
   sandbox.run({ HERDR_WORKSPACE_ID: "" }, "", ...body);
   assert.deepEqual(sandbox.received(), body, "no workspace id");
   assert.equal(sandbox.herdrAsked(), false, "and herdr was not asked");
-  // herdr does not answer
   sandbox.run({ STUB_HERDR_STATUS: "1" }, "", ...body);
   assert.deepEqual(sandbox.received(), body, "herdr failed");
   assert.equal(sandbox.herdrAsked(), true, "POSITIVE CONTROL: herdr was asked, so the unchanged body is its failure and not a wrapper that never looked");
-  // herdr answers for another workspace
   sandbox.run({ STUB_HERDR_ID: "w99" }, "", ...body);
   assert.deepEqual(sandbox.received(), body, "an answer for another workspace");
-  // a label that is not a name: guessing a role from `a b` would be a guess
   sandbox.run({ STUB_LABEL: "a b" }, "", ...body);
   assert.deepEqual(sandbox.received(), body, "a label with a space");
   sandbox.run({ STUB_LABEL: "x-->y" }, "", ...body);
@@ -174,25 +168,20 @@ test("#486: NEGATIVE CONTROL: `issue list` and `pr view` reach gh-real with thei
     assert.deepEqual(sandbox.received(), args);
   }
   assert.equal(sandbox.herdrAsked(), false);
-  // the same for a write the row does not name: a body flag on `issue create` is not a decision comment
   sandbox.run({}, "", "issue", "create", "--title", "t", "--body", "b");
   assert.deepEqual(sandbox.received(), ["issue", "create", "--title", "t", "--body", "b"]);
   assert.equal(sandbox.herdrAsked(), false);
 }));
 
 test("#486: a body that cannot be rewritten is posted UNCHANGED and never refused", withHost((sandbox) => {
-  // already ends in a line: a nested call does not stack a second one
   const marked = `done\n\n<!-- decided-by: ceo run: abc -->`;
   sandbox.run({}, "", "issue", "comment", "12", "--body", marked);
   assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--body", marked]);
-  // an unreadable file: gh-real is handed the path as given and reports it itself
   const missing = join(sandbox.root, "no-such-file.md");
   sandbox.run({}, "", "issue", "comment", "12", "--body-file", missing);
   assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--body-file", missing]);
-  // no body named at all
   sandbox.run({}, "", "issue", "comment", "12", "--edit-last");
   assert.deepEqual(sandbox.received(), ["issue", "comment", "12", "--edit-last"]);
-  // no scratch directory to put a file body in: the stub is handed the path as given
   const path = join(sandbox.root, "body.md");
   writeFileSync(path, "x");
   sandbox.run({ TMPDIR: join(sandbox.root, "no-such-dir") }, "", "issue", "comment", "12", "--body-file", path);

@@ -1,9 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every input is injected; the TESTS-FIRST reasons are asked about facts, and no lookup reaches GitHub.
 /**
  * WHICH reason a refusal is, not just that there was one -- #455's split into
  * `packages/agent-org/src/merge-guard/reason-kind.ts`. Kept as ONE list rather than distributed per rule: "the guard
  * refused for ancestry and GitHub merged it" and "the guard refused for a missing check and GitHub merged
  * it" are different bugs, and #188's reconciliation log needs to tell them apart from a bare verdict.
+ * PR-hold reasons have no kind: prHoldReasons refuses a push, and recordVerdict never logs it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,9 +15,6 @@ import { testsFirstEditReasons } from "../merge-guard.ts";
 const TEST_PATH = "src/packaging/merge-guard-reason-kind.test.ts";
 
 test("reasonKind classifies every reason shape the rule modules actually produce", () => {
-  // A reason this cannot classify is worth knowing about immediately, not discovering later in a log
-  // full of UNCLASSIFIED entries -- the count-based-check shape this repo keeps finding, arriving here
-  // through a label instead of a number.
   const cases: [string, string][] = [
     ["BASE IS NOT main — it is `x`.", "BASE_NOT_MAIN"],
     ["NO CHECK RUNS EXIST for head abc — not one, ever.", "NO_RUNS"],
@@ -47,8 +46,5 @@ test("an unrecognised reason is UNCLASSIFIED, never silently matched to the wron
 });
 
 test("PR-HOLD REASONS (#266) DELIBERATELY HAVE NO KIND: they never enter the #188 reconciliation log", () => {
-  // `prHoldReasons` refuses a PUSH, not an arming decision -- it is never composed into the verdict
-  // `recordVerdict` logs, so it needs no entry here. Documented as a test rather than left implicit, so a
-  // future reader does not add one "for completeness" and wonder why it never matches anything real.
   assert.equal(reasonKind("#258 IS HELD by dispatcher, and you are worker-capture."), "UNCLASSIFIED");
 });

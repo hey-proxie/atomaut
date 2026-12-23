@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gatherChanges` and `assertBaseIsLive` call below runs on the fake code host (A11-160, step 9), so nothing here reaches the real `gh`.
 /**
  * #3363: A `git` READ THAT NAMES NO CHECKOUT ASKS WHICHEVER REPOSITORY THE PROCESS HAPPENS TO BE IN. The tick's `WorkingDirectory` is the
@@ -31,11 +32,13 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 afterEach(() => forgetActivation());
 
-// --- the parser
-
 interface CallSite { file: string; line: number; call: string }
 
-/** Index just past the string literal starting at `at`, an interpolation of a template included. Throws on an unterminated one. */
+/**
+ * Index just past the string literal starting at `at`, an interpolation of a template included. Throws on an unterminated one.
+ * @param text the source being scanned
+ * @param at the index of the literal's opening quote
+ */
 function skipString(text: string, at: number): number {
   const quote = text[at];
   let cursor = at + 1;
@@ -51,7 +54,12 @@ function skipString(text: string, at: number): number {
 /** `<identifier>("git", ...)`: matched by shape and not by function name, because a local `run()` or `git()` seam is how a spawn slips a list of names. */
 const GIT_CALL = /\b[A-Za-z_$][\w$]*\(\s*(["'])git\1/g;
 
-/** Every `git` call in `file`, comments stripped, a call that wraps over several lines read as ONE call (its text is the whole of it). */
+/**
+ * Every `git` call in `file`, comments stripped, a call that wraps over several lines read as ONE call (its text is the whole of it).
+ * @param file the tool source to scan
+ * @param file.path the file's path in the repository
+ * @param file.text the file's source, as written
+ */
 export function gitCallSites({ path, text }: ToolFile): CallSite[] {
   const code = stripComments(text);
   return [...code.matchAll(GIT_CALL)].map((match) => {
@@ -61,7 +69,13 @@ export function gitCallSites({ path, text }: ToolFile): CallSite[] {
   });
 }
 
-/** Index just past the bracket pair opening at `at`, strings skipped. Throws when it never closes: a parse that fails must be loud. */
+/**
+ * Index just past the bracket pair opening at `at`, strings skipped. Throws when it never closes: a parse that fails must be loud.
+ * @param text the source being scanned
+ * @param at the index of the opening bracket
+ * @param open the opening bracket character
+ * @param close the closing bracket character
+ */
 function skipBalanced(text: string, at: number, open: string, close: string): number {
   let depth = 0;
   let cursor = at;
@@ -75,13 +89,15 @@ function skipBalanced(text: string, at: number, open: string, close: string): nu
   throw new Error(`unbalanced ${open}${close} at ${at}`);
 }
 
-/** A call names its checkout when its text carries a `cwd`, a `-C` or the tick's `PROJECT_GIT`/`gitInvocation` -- and the name is not `process.cwd()`. */
+/**
+ * A call names its checkout when its text carries a `cwd`, a `-C` or the tick's `PROJECT_GIT`/`gitInvocation` -- and the name is not `process.cwd()`.
+ * @param site the call site to check
+ * @param site.call the call's text, as written
+ */
 export function namesItsCheckout({ call }: CallSite): boolean {
   const named = /\bcwd\b|["']-C["']|\bPROJECT_GIT\b|\bgitInvocation\(/.test(call);
   return named && !/process\.cwd\(\)/.test(call);
 }
-
-// --- (2) the population
 
 /**
  * `session`: a CLI, hook or test library an author runs from THEIR OWN worktree of the project, so the working directory IS the checkout
@@ -151,7 +167,10 @@ test("#3363 (4) CONTROL: every table entry still names a call site that exists, 
   assert.deepEqual(filedWithoutRow(UNNAMED_CALLS), [], "a DEFECT held in this table names the row that fixes it, so it is a ratchet and not an exemption");
 });
 
-/** The files whose `filed` entry names no row (`#<n>:` first): a defect held without its fix is an exemption. */
+/**
+ * The files whose `filed` entry names no row (`#<n>:` first): a defect held without its fix is an exemption.
+ * @param table the reason entries to check
+ */
 const filedWithoutRow = (table: Reason[]) => table.filter((r) => r.kind === "filed" && !/^#\d+:/.test(r.reason)).map((r) => r.file);
 
 test("#3366 (4) CONTROL: the filed-row check flags a `filed` entry with no row and passes one with a row (the table itself holds none once the defects land)", () => {
@@ -193,13 +212,18 @@ test("#3366 (2) the `ls-files` of `trackedTopLevelDirs` is IN the population and
   assert.equal(namesItsCheckout(own[0]), true);
 });
 
-// --- (1) behaviour
-
 const DAY_MS = 86_400_000;
 const REPO_URL = `https://github.com/${REPO}.git`;
 const TOOL_URL = "https://github.com/a11ign/agent-org.git";
 
-/** A repository with `origin` set to `url`, a commit whose subject is `subject`, and `origin/main` at it; returns its head. */
+/**
+ * A repository with `origin` set to `url`, a commit whose subject is `subject`, and `origin/main` at it; returns its head.
+ * @param box the sandboxed repository to seed
+ * @param box.run runs a git command in the repository and returns its output
+ * @param box.commit makes a commit with the subject and any extra arguments
+ * @param url the URL `origin` is set to
+ * @param subject the subject line of the one commit
+ */
 function seedRepository(box: { run(args: string[]): string; commit(message: string, extraArgs?: string[]): string }, url: string, subject: string): string {
   box.run(["remote", "add", "origin", url]);
   box.commit(subject, ["--allow-empty"]);
@@ -241,13 +265,11 @@ test("#3363 (1) CONTROL: the same process with git run WITHOUT a checkout reads 
     const toolHead = seedRepository(tool, TOOL_URL, "only the tool has this (#11)");
     const projectHead = seedRepository(project, REPO_URL, "only the project has this (#22)");
     hostFor(projectHead, [projectHead]);
-    const unnamedGit = (args: string[]) => tool.run(args); // what `defaultGit` was: whichever repository the process is in
+    const unnamedGit = (args: string[]) => tool.run(args);
     assert.notEqual(toolHead, projectHead);
     assert.throws(() => inDirectory(tool.dir, () => gatherChanges({ git: unnamedGit })(WINDOW())), /not .*wrong checkout|wrong checkout/);
   }));
 });
-
-// --- (3) the refusal tells the two causes apart
 
 test("#3363 (3) a base whose repository is NOT the project's is refused as the wrong checkout, naming the origin, and not as stale", () => {
   withGitSandbox((tool) => {

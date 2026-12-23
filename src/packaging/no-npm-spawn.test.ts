@@ -51,7 +51,11 @@ const SPAWN_SHAPES: ReadonlyArray<{ name: string; pattern: RegExp }> = [
 
 type Hit = { line: number; spelling: string; shape: string };
 
-/** `file:line: shape` for every spawn in a file that is not allowlisted. */
+/**
+ * `file:line: shape` for every spawn in a file that is not allowlisted.
+ * @param sources the tool's source text, keyed by path
+ * @param exempt the paths allowed to spawn, by default the named ones
+ */
 function refusals(
   sources: Record<string, string>,
   exempt: readonly string[] = Object.keys(ALLOWED),
@@ -71,8 +75,6 @@ function spawnsOf(source: string): Hit[] {
       shape: name,
     })));
 }
-
-// ---- the detector, on fixtures
 
 test("a fixture spawnSync(\"npm\", ...) is REFUSED, naming the file and the line", () => {
   const source = 'import { spawnSync } from "node:child_process";\n\nspawnSync("npm", ["run", "build"]);\n';
@@ -115,8 +117,6 @@ test("prose and messages that merely name npm are not spawns", () => {
   ].join("\n");
   assert.deepEqual(refusals({ "src/g.mjs": source }), []);
 });
-
-// ---- the real tree
 
 /** The tool's own non-test source, keyed by path (`tool-source.ts` says what that leaves out). */
 const scannedSources = (): Record<string, string> =>

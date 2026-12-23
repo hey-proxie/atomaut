@@ -1,10 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; nothing here reaches gh or a real session
-// A DIRECT DELIVERY LEAVES A RECORD (#2500).
-//
-// MEASURED 2026-09-25 on #2494: `worker-tooling` sent `reviewer-2` an order at 16:53:12Z on 2026-09-24 and
-// the ledger had no line for it, because only the QUEUED path wrote one. `grep -c 2376` over the ledger
-// gave 0, and 0 was read as "nobody prompted it". The record is a SEPARATE file: a line shaped like a
-// queue entry would be read back by `readHandoffs` as an order still waiting and delivered again.
+/**
+ * The direct record is a separate file from the queue: a line shaped like a queue entry would be read back by `readHandoffs` as an order still waiting and delivered again.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, existsSync, writeFileSync, readFileSync } from "node:fs";
@@ -173,7 +171,6 @@ test("TWIN CONTROL: a prompt refused at the last moment queues it and leaves NO 
 
 test("a failed append does not fail the delivery, and says so on stderr", () => {
   inLedgerDir((queue) => {
-    // The ledger directory's would-be parent is a FILE, so `mkdir` fails for real, with no injected fault.
     const blocker = join(queue, "..", "blocker");
     writeFileSync(blocker, "");
     const path = join(blocker, "prompt-session-handoffs");

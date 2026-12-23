@@ -1,8 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN here, against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
-//
-// #4148: THE SAME READ, ASKED AGAIN, IS ANSWERED FROM DISK. `plugins/github/wrapper/gh` keeps an entry for an identical read for N seconds (20, never more than 30), and for a process the TICK started
-// it stays good while the repository's generation has not moved. THE POSITIVE CONTROL for every "answered from the cache" assertion is the stub's own call log: a hit is a call the
-// log does not have, and a cache that never stored anything is caught by the first test's second call reading the first call's counter.
+/**
+ * The plain cache keeps an entry 20 s, so the tick test ages its entry 120 s to show the snapshot still serves it.
+ * A read that names no repository could be another's (gh takes it from the directory's remote), so a write to a named repository drops it too.
+ * A call that names no repository may have changed any repository, so a write like that drops every read.
+ * A method that is not GET, or a body flag with no method (gh sends a POST), is still a write.
+ */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -47,7 +50,6 @@ const host = () => {
   };
   const calls = () => (existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
   const ledgerLines = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean) : []);
-  /** Rewrite an entry's stored time, to age it without waiting. */
   const age = (seconds: number) => {
     for (const name of readdirSync(join(rc, "e"))) {
       const path = join(rc, "e", name);
@@ -90,7 +92,7 @@ test("#4148: ANY write by this account drops the cache: the read after it goes t
   const after = sandbox.call({}, "issue", "view", "7");
   assert.equal(after.stdout, `${HIT}3\n`, "the read after the write is a new call");
   for (const write of [["pr", "merge", "1"], ["api", "-X", "PATCH", "repos/o/r/issues/1"], ["api", "repos/o/r/issues", "-f", "title=x"], ["auth", "login"], ["some-unknown-verb"]]) {
-    sandbox.call({}, "issue", "view", "7"); // fill
+    sandbox.call({}, "issue", "view", "7");
     const before = sandbox.calls().length;
     sandbox.call({}, ...write);
     sandbox.call({}, "issue", "view", "7");
@@ -139,7 +141,13 @@ const writeGeneration = (rc: string, slug: string, counter: number, verifiedSeco
   writeFileSync(join(rc, "gen", slug), `${counter} ${Math.floor(Date.now() / 1000) - verifiedSecondsAgo}\n`);
 };
 
-/** A tick call stores its entry under generation 1; 200 s later the repository sits at generation `next`. */
+/**
+ * A tick call stores its entry under generation 1; 200 s later the repository sits at generation `next`.
+ *
+ * @param sandbox the host the calls run on
+ * @param tick the environment that makes the call a tick child
+ * @param next the generation the repository moves to
+ */
 const storedThenAged = (sandbox: ReturnType<typeof host>, tick: Record<string, string>, next: number) => {
   writeGeneration(sandbox.rc, "a11ign_agent-org", 1, 5);
   sandbox.call(tick, "pr", "list");
@@ -151,7 +159,7 @@ test("#4148: the TICK's snapshot: an old entry is served to a tick process while
   const stored = (sandbox: ReturnType<typeof host>) => {
     writeGeneration(sandbox.rc, "a11ign_agent-org", 1, 5);
     sandbox.call({ A11Y_TICK_SNAPSHOT: "1", GH_REPO: "a11ign/agent-org" }, "pr", "list", "--json", "number");
-    sandbox.age(120); // far past the 20 s of the plain cache
+    sandbox.age(120);
   };
   const session = host();
   stored(session);
@@ -180,9 +188,6 @@ test("#4148: the generation decides: unchanged is served, moved is read again, a
   assert.equal(other.call({ ...tick, GH_REPO: "a11ign/lab" }, "pr", "list").stdout, `${HIT}2\n`, "no generation file for the repository: no snapshot, only the 20 s");
 });
 
-// #4148 part 6: a11ign#4616 measured 561 store-dropping calls in 41.9 minutes, a median of 1 s apart, so the cache the tick's snapshot vouches for was empty when the next reader arrived.
-// Two causes are pinned here: calls CLASSED as writes that write nothing, and a write that dropped every repository's entries. The first test is the classification, the second the scope.
-
 const readOf = (h: ReturnType<typeof host>, repo: string) => h.call({}, "issue", "view", "7", "-R", repo);
 const countOf = (h: ReturnType<typeof host>, repo: string) => h.calls().filter((c) => c === `issue view 7 -R ${repo}`).length;
 
@@ -201,7 +206,6 @@ test("#4148 part 6: a call that writes nothing to GitHub does not drop the cache
     assert.equal(readOf(sandbox, "o/x").stdout, `${HIT}1\n`, `${name}: the second identical read is a cache hit`);
     assert.equal(countOf(sandbox, "o/x"), 1, `${name}: the read reached the stub once`);
   }
-  // THE CONTROL, pointed the other way: a method that is not GET, or a body flag with no method (gh sends a POST), is still a write.
   const stillWrites = [["api", "-X", "PATCH", "repos/o/x/issues/1"], ["api", "--method", "POST", "-f", "k=v", "repos/o/x/issues"], ["api", "repos/o/x/issues", "-f", "k=v"],
     ["api", "-X", "GET", "--input", "-", "repos/o/x/issues"], ["auth", "login"]];
   for (const args of stillWrites) {
@@ -231,13 +235,11 @@ test("#4148 part 6: a write to repository X drops X's reads and leaves Y's; a wr
     readOf(sandbox, "o/x");
     assert.equal(countOf(sandbox, "o/x"), 2, `${name}: repository X's read was dropped and went to GitHub`);
   }
-  // A read that named no repository could be X's (gh takes it from the directory's remote), so a write to X drops it too.
   const unknown = host();
   unknown.call({}, "issue", "view", "7");
   unknown.call({}, "issue", "edit", "7", "-R", "o/x", "--add-label", "l");
   unknown.call({}, "issue", "view", "7");
   assert.equal(unknown.calls().filter((c) => c === "issue view 7").length, 2, "a read naming no repository is dropped by a write to a named one");
-  // THE CONTROL (the fail-safe): a write that names no repository may have changed any of them.
   for (const args of [["issue", "edit", "7", "--add-label", "l"], ["api", "-X", "PATCH", "user"], ["api", "graphql", "-f", "query=mutation { x }"], ["some-unknown-verb"]]) {
     const sandbox = host();
     readOf(sandbox, "o/x");
@@ -249,8 +251,11 @@ test("#4148 part 6: a write to repository X drops X's reads and leaves Y's; a wr
   }
 });
 
-// agent-org#742 (a11ign#4148 residual): THE LEDGER'S 10th FIELD NAMES WHY A READ MISSED. Without it the three polling callers' misses (93% of their reads, measured 2026-10-11) could not be told
-// apart as "the same question asked again" or "a different one every tick", because the ledger holds the subcommand and never the arguments.
+/**
+ * The ledger's tenth field names why a read missed: the ledger holds the subcommand and never the arguments, so a repeated question and a different one each tick could not be told apart.
+ *
+ * @param h the host whose ledger is read
+ */
 const verdictOf = (h: ReturnType<typeof host>) => h.ledgerLines().map((line) => line.split("\t")[9]);
 /** the verdict's `:`-separated parts: `<verdict>:<argument digest>:<key digest>:<repository slug>` */
 const DIGEST_ARGV = 1;

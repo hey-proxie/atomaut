@@ -1,15 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the CLI cases run the real command over the fake code host (no `gh` on the child's PATH), and the one case that cannot (`releaseHoldViaModule` starts its own process) runs over a fake `gh` first on PATH that keeps its state in a JSON file; no test lets the real one run.
 /**
- * `pr-hold.ts` AND THE GATE'S HOLD-LIFT FOR A PULL REQUEST OF ANY REPOSITORY THE PROJECT DECLARES, #3479.
- *
- * THE INCIDENT (2026-10-04): `a11ign/agent-org` #149 and #150 had to wait for #148, and the remedy that clears itself, a hold, did not exist for them. `pr-hold.ts`
- * built every `gh` call from the first repository, so `pr:hold 149` held `a11ign/a11ign#149`; `ceo` created `hold:ceo` in `agent-org` and wrote the marker comment
- * by hand, and the gate, which refused any keyed pull request, would have ordered `ceo` to remove it again once #148 merged.
- *
- * THE POSITIVE CONTROLS are the non-empty cases every refusal below is read against: a take and a release that DO land on `a11ign/agent-org` (and, in the same
- * run, leave the same-numbered pull request of `a11ign/a11ign` untouched), and a keyed lift that DOES release. Without them every "nothing was written"
- * would pass for a command that writes nothing anywhere. The CLI half runs over the fake code host (A11-160, step 9) in a fixture project so its declared keys are exact; the lift half reads the
- * host's declaration like its sibling `gate-lifts-resolved-holds.test.ts`, and asserts first that it declares `agent-org`.
+ * Calls that name no repository, such as the merge and the auto-merge read, are aimed at the checkout's own repository, so the expected list writes them as (own).
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,8 +23,6 @@ const FIRST = "a11ign/a11ign";
 const KEYED = "a11ign/agent-org";
 const PR = "149";
 
-// --- the CLI, over the fake code host: one pull request PER REPOSITORY under the same number, and the operations the command asked, each with the repository it named
-
 type FakePr = { labels: string[]; comments: string[]; armed: boolean };
 /** The repositories' pull requests number 149, as the fake holds them before the command runs and as it holds them after. */
 type Repos = Record<string, { prs: Record<string, FakePr> }>;
@@ -42,7 +32,11 @@ const heldPr = (): FakePr => ({ labels: ["hold:ceo", "rearm-on-release"], commen
 const BOTH_HELD = (): Repos => ({ [FIRST]: { prs: { [PR]: heldPr() } }, [KEYED]: { prs: { [PR]: heldPr() } } });
 const BOTH_FREE = (): Repos => ({ [FIRST]: { prs: { [PR]: { labels: [], comments: [], armed: true } } }, [KEYED]: { prs: { [PR]: { labels: [], comments: [], armed: true } } } });
 
-/** Runs `pr-hold.ts` over the fake code host holding `repos` (a call that names no repository is aimed at the first), and returns what it said, the operations it asked and what the repositories hold afterwards. */
+/**
+ * Runs `pr-hold.ts` over the fake code host holding `repos` (a call that names no repository is aimed at the first), and returns what it said, the operations it asked and what the repositories hold afterwards.
+ * @param repos the repositories, each with its pull requests, as the fake holds them before the run
+ * @param argv the command's arguments, as the operator typed them
+ */
 function hold(repos: Repos, ...argv: string[]) {
   const run = holdOverFake(PROJECT, { home: FIRST, repos: Object.fromEntries(Object.entries(repos).map(([repo, { prs }]) => [repo, { pulls: prs }])) }, ...argv);
   return { status: run.status, stdout: run.stdout, stderr: run.stderr, asked: run.asked,
@@ -77,7 +71,6 @@ test("`owner/repo#n` names the same pull request as the key, and a report with n
 
 test("(2) THE FIRST REPOSITORY IS UNCHANGED: no key writes on `a11ign/a11ign` with exactly the calls it made before", () => {
   const expected = [
-    // #4661: a `closed #N` take first asks who is working #N. This world knows no such row, so the read fails and the hold is taken as it always was.
     `holdTargetRowOf ${FIRST}#148`,
     `heldPullLabelsOf ${FIRST}#${PR}`,
     `editHeldPullLabel add hold:ceo ${MADE_WITH} ${FIRST}#${PR}`,
@@ -85,7 +78,6 @@ test("(2) THE FIRST REPOSITORY IS UNCHANGED: no key writes on `a11ign/a11ign` wi
     `commentOnPull ${FIRST}#${PR}`,
     `readPullComments ${FIRST}#${PR}`,
     `autoMergeOfHeldPull ${FIRST}#${PR}`,
-    // The calls of the first repository that never carried `--repo` stay as they were: the merge and the auto-merge read name none, and are aimed at the checkout's own repository.
     `disarmHeldPull (own)#${PR}`,
     `autoMergeRequestOfHeldPull (own)#${PR}`,
     `editHeldPullLabel add rearm-on-release ${FIRST}#${PR}`,
@@ -134,22 +126,31 @@ test("(4) RELEASE with the key removes the label and re-arms in `a11ign/agent-or
   assert.ok(released.asked.some((call) => call.startsWith("armHeldPull")), "and the re-arm ran, so the line above is not vacuous");
 });
 
-// --- the gate's lift
-
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-04T16:00:00Z");
 type Fact = { state: "open" | "closed" | "merged"; labels: string[]; resolvedAt: number | null; changedAt: number | null };
 const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
 const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS };
 
-/** A held pull request of `agent-org`, as the gate tags it, declaring `waits` in its hold marker. */
+/**
+ * A held pull request of `agent-org`, as the gate tags it, declaring `waits` in its hold marker.
+ * @param labels the names of the pull request's labels
+ * @param waits the conditions written after `Waiting-for:` in its hold marker
+ * @param extra fields that replace the defaults
+ */
 function keyedPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
   return { number: 149, repoKey: "agent-org", repo: KEYED, labels: labels.map((name) => ({ name })), body: "", updatedAt: new Date(NOW - 2 * HOUR_MS).toISOString(),
     comments: waits.length ? [{ createdAt: new Date(NOW - 3 * HOUR_MS).toISOString(), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${waits.map((w) => `Waiting-for: ${w}`).join("\n")}` }] : [],
     ...extra };
 }
 
-/** What the gate lifts over `raw`, recording each release with the key it was given. */
+/**
+ * What the gate lifts over `raw`, recording each release with the key it was given.
+ * @param raw the pull request or item as the gate reads it
+ * @param facts the resolved facts about each referenced item, by reference
+ * @param options the switches for the release
+ * @param options.ok whether the release reports success, true by default
+ */
 function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { ok = true }: { ok?: boolean } = {}) {
   const asked: [number, string, string | undefined][] = [];
   const said: string[] = [];
@@ -216,7 +217,6 @@ test("(7) A BARE `#148` ON A KEYED PULL REQUEST IS `agent-org#148`, and a cross-
 test("an open pull request of `agent-org` does not answer for the first repository's same-numbered reference", () => {
   const items = [waitItemOf({ number: 3000, labels: [{ name: "hold:ceo" }], comments: [], body: "Waiting-for: closed #148" }, "pr")];
   const open = [{ number: 148, repoKey: "agent-org", repo: KEYED, labels: [], updatedAt: new Date(NOW).toISOString() }];
-  // The fake code host holds the first repository's #148, closed. The run handed to the read is the executor core gives the code host; the fake acts on its own state, so none is made.
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = homeProjectDeclaration().repo;
@@ -231,9 +231,9 @@ test("an open pull request of `agent-org` does not answer for the first reposito
   assert.equal(world.calls.length, 1, "without a read");
 });
 
-// A11-160, step 9: `releaseHoldViaModule` starts `pr-hold.ts` as a process of its own, so no fake code host can reach it: this one case runs the release END TO END through the real plugin over a `gh` first on PATH.
-// What the release decides is the case (4) above, over the fake code host.
-/** Answers `pr-hold.ts`'s calls for the repository `--repo` names, or the first's when a call carries none (a real `gh` would use the working directory's). */
+/**
+ * Answers `pr-hold.ts`'s calls for the repository `--repo` names, or the first's when a call carries none (a real `gh` would use the working directory's). No fake code host can reach `releaseHoldViaModule`, which starts `pr-hold.ts` as a process of its own, so this gh runs the release through the real plugin.
+ */
 const FAKE_GH = `#!/usr/bin/env node
 const fs = require("node:fs");
 const file = process.env.FAKE_GH_STATE;

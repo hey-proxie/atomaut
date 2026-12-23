@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `work-gate.ts` and `wake.ts`, whose default readers spawn `gh`; the gate's executor is an injected `run` that answers the open list under the arguments the fake code host builds for it, every per-tick read is a stub, and `git` and `herdr` are fakes, so nothing is spawned (#3264)
 /**
  * #3264: A KEYED REPOSITORY'S FIRST REVIEW CANNOT FOLLOW THE TICK'S OWN REMEDY, and a second host act the tick never names stands behind it.
@@ -14,6 +15,7 @@
  * THE FAILING CONTROL (3a) is a run against the OLD code, recorded on the row: a clone with no manifest and a tree declaring `tsx` printed
  * `cd <clone> && pnpm install --no-lockfile`. The assertions that follow cannot pass on that text (`doesNotMatch`), and the positive control (3b) holds
  * the old text where it is still right. POSITIVE CONTROLS ARE IN THIS FILE, each next to the assertion it serves (`.claude/rules/guards-and-assertions.md`).
+ * The readers take the project from `$ATOMAUT_HOST` at import, so the host file is written and the environment set before the dynamic imports below.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -22,10 +24,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/** The clone the recorded keyed project's host names for the key `agent-org`. */
 const CLONE = "/home/agent/repos/agent-org";
 
-// The readers take the project they serve from `$ATOMAUT_HOST` AT IMPORT, so the host file is set FIRST and the tool imported after it (#3233). The
-// project is the recorded `fixtures/keyed-repo-review/project`, whose host names the clone `CLONE` for the key `agent-org`.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-keyed-first-review-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -46,9 +47,11 @@ const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 
 afterEach(() => forgetActivation());
 
-// --- (1) THE DEPENDENCY REMEDY
-
-/** The filesystem `linkKeyedDependencies` reads: file contents by path, and the directories that exist. Nothing is linked, so `symlinkSync` is never reached. */
+/**
+ * The filesystem `linkKeyedDependencies` reads: file contents by path, and the directories that exist. Nothing is linked, so `symlinkSync` is never reached.
+ * @param files the file contents, by path
+ * @param dirs the directories that exist
+ */
 function linkFs(files: Record<string, string>, dirs: string[]) {
   const fs = { existsSync: (p: string) => p in files || dirs.includes(p), readFileSync: (p: string) => files[p], mkdirSync: () => undefined,
     readdirSync: () => [], lstatSync: () => undefined, readlinkSync: () => "", symlinkSync: () => undefined, rmSync: () => undefined };
@@ -78,11 +81,8 @@ test("(1) a clone WITH a manifest still gets the old text, unchanged", () => {
   assert.match(reason, OLD_REMEDY, "POSITIVE CONTROL (3b): the old remedy, present where it works");
   assert.match(reason, /which installs every declared dependency and writes no lockfile$/);
   assert.doesNotMatch(reason, /--ignore-scripts|ERR_PNPM_NO_PKG_MANIFEST/, "and none of the new one");
-  // And the manifest is what decides it: the same fixture without `/c/package.json` is the no-manifest case above, so neither assertion is vacuous.
   assert.doesNotMatch(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: linkFs(TREE_MANIFEST, []), install: offline })), OLD_REMEDY);
 });
-
-// --- (2) THE TRUST NOTE
 
 const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
 const HEAD = "abc12345deadbeefcafe000011112222";
@@ -94,7 +94,13 @@ const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip:
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
 const NOT_READY = 'agent_not_ready: agent "reviewer-agent-org-6" is blocked during startup';
-/** The refusals `deliver` reports for the keyed (or primary) reviewer order when herdr refuses with `stderr` and the codex config reads `config`. */
+/**
+ * The refusals `deliver` reports for the keyed (or primary) reviewer order when herdr refuses with `stderr` and the codex config reads `config`.
+ * The trust note is made from the clone the host declares for `key`, so the primary (`""`) gets none.
+ * @param stderr herdr's own words for the refusal
+ * @param config the text of the codex config, or null when it cannot be read
+ * @param key the scope key of the reviewer order, `agent-org` by default
+ */
 function refusedWith(stderr: string, config: string | null, key = "agent-org"): string {
   const out = deliver([reviewerOrder(key)], [], [], { run: herdrRefusing(stderr), checkout: fakeGit(), reviewerEnv: {}, codexConfig: () => config });
   assert.equal(out.refused.length, 1, "the order was refused (a delivery here would make every assertion below vacuous)");
@@ -124,11 +130,14 @@ function fakeGit() {
   return { git, exists: (p: string) => trees.has(p), root: "/reviews-root", link: () => null };
 }
 
-/** The reviewer order for pull request 6 of scope `key` (`""` is the primary), made the way `main` makes it. */
+/**
+ * The reviewer order for pull request 6 of scope `key` (`""` is the primary), made the way `main` makes it.
+ * The gate's executor answers the open list under the arguments the fake code host builds for it, and nothing else.
+ * @param key the scope key, or `""` for the primary
+ */
 function reviewerOrder(key: string) {
   substituteCodeHost(createFakeCodeHost());
   const scope = scopesOf([homeProjectDeclaration()]).find((s) => s.key === key)!;
-  // The gate's executor answers the open list under the arguments the code host builds for it (the fake's are a stand-in line), and nothing else.
   const run = (args: string[]) => {
     if (args[0] === "fake-open-pull-list") return JSON.stringify([readyPr(6)]);
     throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`);
@@ -152,7 +161,6 @@ test("(2) the same refusal with the entry PRESENT carries no trust note, so the 
   const refused = refusedWith(NOT_READY, TRUSTED);
   assert.match(refused, /blocked during startup/, "POSITIVE CONTROL: the refusal is the same one, so the missing note below is the entry's doing");
   assert.doesNotMatch(refused, /codex does not trust/);
-  // The same clone's table with a level that is not trusted is not trusted, and a trusted level in ANOTHER table does not count.
   assert.match(refusedWith(NOT_READY, `${ENTRY}\ntrust_level = "untrusted"\n`), /codex does not trust/);
   assert.match(refusedWith(NOT_READY, `${ENTRY}\n\n[other]\ntrust_level = "trusted"\n`), /codex does not trust/, "a `trust_level` after the table closed is not its own");
 });
@@ -167,6 +175,5 @@ test("(2) a refusal for ANY OTHER reason keeps its current text, whatever the co
   const other = refusedWith("invalid model: gpt-0", `[tui]\nx = 1\n`);
   assert.match(other, /herdr refused to start \\"reviewer-agent-org-6\\" \(invalid model: gpt-0\)/);
   assert.doesNotMatch(other, /codex does not trust/);
-  // And the primary's reviewer is untouched even for the trust refusal: the host declares no clone for key `""`, which is what the note is made from.
   assert.doesNotMatch(refusedWith(NOT_READY, `[tui]\nx = 1\n`, ""), /codex does not trust/);
 });

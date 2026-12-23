@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: GH_TOKEN
-// agent-org#1573: this file reads auto-arm.yml's TEXT and drives the outside pass over the fake code host's world (A11-160, step 5); the literal `GH_TOKEN` in an assertion message is what charges it, and it never uses a token.
 /**
  * agent-org#1573: THE OUTSIDE HOME OF ARMING, FLAG `outside.arm`, SHIPPED OFF.
  *
@@ -8,6 +8,7 @@
  *   2. THE HOME ARMS ON THE JOB'S REFUSALS: draft, `hold:`, fork head, base not `main`, closed, already armed, and a field not read each leave a pull request alone.
  *   3. THE SECOND ACTOR FINDS THE WORK DONE: a pull request the project's job armed first, or this pass armed a moment ago, takes no write on the next pass.
  *   4. THE WORKFLOW READS THE FLAG BEFORE IT MINTS, and the schedule reaches no job that already ran on another event.
+ * The literal `GH_TOKEN` in an assertion message is what charges this file to the token check, so keep it there and never use a token here.
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,8 +40,6 @@ const quiet = { diagnostic: () => {}, state: {} as never };
 
 const OPEN: OutsideArmPr = { number: 7, state: "OPEN", isDraft: false, baseRefName: "main", isCrossRepository: false, reviewDecision: "REVIEW_REQUIRED", labels: [{ name: "agent" }] };
 
-// --- 1. the flag
-
 test("the flag is `outside.arm`, and only the literal `true` in an object of booleans turns it on", () => {
   assert.equal(OUTSIDE_ARM_FLAG, "outside.arm");
   assert.equal(outsideArmOn(declared("on.json", '{ "outside.arm": true, "model-routing": true }'), quiet), true);
@@ -57,8 +56,6 @@ test("a declaration that cannot be used is off and says so once, naming the file
   assert.equal(lines.length, 1);
   assert.ok(lines[0].includes(path) && !lines[0].includes("SECRET-TEXT"));
 });
-
-// --- 2. the refusals
 
 test("the verdict leaves alone what the project's jobs refuse, and arms the one case they arm (a positive control beside every refusal)", () => {
   assert.deepEqual(outsideArmVerdict(OPEN, false).act, "arm", "CONTROL: an ordinary open pull request is armed");
@@ -81,8 +78,6 @@ test("the verdict leaves alone what the project's jobs refuse, and arms the one 
   assert.equal(outsideArmVerdict({ ...OPEN, isDraft: true, reviewDecision: "APPROVED" }, false).act, "ready-and-arm", "an approved draft is readied, then armed (`arm-approved`)");
   assert.equal(outsideArmVerdict({ ...OPEN, isDraft: true, reviewDecision: "APPROVED", labels: ["hold:x"] }, false).act, "leave", "an approved draft that is held is still held");
 });
-
-// --- 3. the pass: the fake code host's world, so the second actor can be watched
 
 /**
  * The fake code host holding `prs` as its open pull requests (`armed` of them already armed). `writes` is what the pass did, in order: the arm the test injects records `arm <n>` and sets the pull
@@ -110,13 +105,12 @@ const readsRefused = (w: World) => { for (const name of ["readOutsideArmListed",
 
 test("OFF reads nothing and writes nothing: no list, no query, no arm", () => {
   const scene = world([OPEN]);
-  readsRefused(scene); // any read of the code host would be COULD NOT ASK, which the result would show
+  readsRefused(scene);
   for (const switchesPath of [off, declared("pass-absent.json", null)]) {
     const result = outsideArmPass({ repo: REPO, switchesPath, arm: armOf(scene), log: () => {} });
     assert.deepEqual(result, { armed: [], readied: [], left: [], failed: [], cannotAsk: false });
   }
   assert.deepEqual(scene.writes(), []);
-  // CONTROL: the same world, on, does act, so the silence above is the flag and not a pass that never runs.
   scene.rowsWorld.failures.clear();
   const acted = outsideArmPass({ repo: REPO, switchesPath: on, arm: armOf(scene), log: () => {} });
   assert.deepEqual(acted.armed, [7]);
@@ -139,7 +133,7 @@ test("ON arms what the job would arm, readies an approved draft first, and leave
 });
 
 test("THE SECOND ACTOR DOES NOTHING: a pull request the project's job armed first, and one this pass armed a pass ago, take no write", () => {
-  const scene = world([OPEN, { ...OPEN, number: 8 }], [8]); // the project's own job armed #8 before this pass looked
+  const scene = world([OPEN, { ...OPEN, number: 8 }], [8]);
   const first = outsideArmPass({ repo: REPO, switchesPath: on, arm: armOf(scene), log: () => {} });
   assert.deepEqual(first.armed, [7], "only the unarmed one");
   assert.deepEqual(first.left, [{ number: 8, why: "already armed" }]);
@@ -166,7 +160,6 @@ test("a read that fails is COULD NOT ASK and arms nothing; an arm that fails is 
 });
 
 test("agent-org#1626: an `arm-pr` that writes the arm and then exits nonzero is READ BACK, and the pass reports what GitHub says, not COULD NOT ARM alone", () => {
-  // The three exits `arm-pr` takes AFTER its arm write (src/arm-pr.ts EXIT): 1 the retired-session label refusal, 3 ARMED_THEN_LABEL_FAILED, 4 JUMP_UNCONFIRMED.
   for (const [code, line] of [[1, "arm-pr: retired session label"], [3, "arm-pr: labelling failed AFTER the arm step. #7 IS ARMED"], [4, "arm-pr: the jump is not confirmed"]] as const) {
     const exitScene = world([OPEN]);
     const lines: string[] = [];
@@ -178,14 +171,12 @@ test("agent-org#1626: an `arm-pr` that writes the arm and then exits nonzero is 
     assert.match(out, new RegExp(`OUTSIDE-ARM: #7 armed -- read back: .*BUT arm-pr exited ${code} \\(${line}\\)`), `exit ${code}: the exit is named beside the read-back`);
     assert.doesNotMatch(out, /COULD NOT ARM/, `exit ${code}`);
   }
-  // CONTROL, the other direction: the same exit 1 BEFORE any write (the authorship refusal) leaves GitHub unarmed, and the pass says so.
   const scene = world([OPEN]);
   const lines: string[] = [];
   const refused = outsideArmPass({ repo: REPO, switchesPath: on, arm: (n, say) => { say(`arm-pr: NOT arming #${n} -- authored into a review-only lane`); return 1; }, log: (line) => lines.push(line) });
   assert.deepEqual(refused.armed, []);
   assert.deepEqual(refused.failed, [7]);
   assert.match(lines.join("\n"), /COULD NOT ARM -- arm-pr exited 1 \(arm-pr: NOT arming #7 .*\); read back: NOT ARMED/);
-  // A read-back that throws after a nonzero exit says it could not tell, and names the exit.
   const unread: string[] = [];
   scene.rowsWorld.failures.set("armedNodeOf", new Error("boom"));
   const blind = outsideArmPass({ repo: REPO, switchesPath: on, arm: () => 3, log: (line) => unread.push(line) });
@@ -201,14 +192,11 @@ test("the gate's half takes the tick's list as it is (label objects, no `state`)
   readsRefused(scene);
   const offResult = settleOutsideArm(tickList, { scope: REPO, run: () => { throw new Error("off asks nothing"); }, log: (line) => lines.push(line), switchesPath: off });
   assert.deepEqual(offResult, { armed: [], readied: [], left: [], failed: [], cannotAsk: false }, "off reads nothing: a read of the code host would have been COULD NOT ASK");
-  // The gate's own list is not read again: only the armed state is, then `arm-pr`'s command is reached for a pull request that needs it (here none does: it is armed).
   scene.rowsWorld.failures.delete("readOpenPullNodes");
   const result = settleOutsideArm(tickList, { scope: REPO, run: () => { throw new Error("no gh expected"); }, log: (line) => lines.push(line), switchesPath: on });
   assert.deepEqual(result.left, [{ number: 7, why: "already armed" }]);
   assert.deepEqual(scene.writes(), [], "the tick's list was the list: `readOutsideArmListed` was refused above and not reached, and nothing was written");
 });
-
-// --- 4. the sweep and the stalled report, as commands, and the workflow
 
 test("the sweep and the stalled report, given an OFF declaration, say so and run nothing (no `gh` is on the PATH, so any read would fail the run)", () => {
   for (const script of ["auto-arm-sweep.ts", "queue-stalled.ts"]) {
@@ -218,7 +206,6 @@ test("the sweep and the stalled report, given an OFF declaration, say so and run
     assert.equal(result.status, 0, `${script}: ${result.stderr}`);
     assert.match(result.stdout, /outside\.arm is off/, script);
   }
-  // CONTROL: ON, the same command goes on to read, and with no `gh` it cannot: the off silence above is the flag.
   const ranOn = spawnSync(process.execPath, [fileURLToPath(new URL("../auto-arm-sweep.ts", import.meta.url)), `--outside-switches=${on}`], {
     cwd: HOME_CHECKOUT, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO, PATH: "/nonexistent" },
   });
@@ -259,16 +246,12 @@ test("the workflow reads the flag BEFORE it mints, mints only when it is on, sco
   assert.equal(stalled.steps[stalledMint].with?.identity, "outside-arm");
   assert.equal(stalled.steps[stalledRun].env?.GH_TOKEN, "${{ steps.octo-sts.outputs.token }}", "the report holds the minted token, never `github.token`");
   assert.ok(stalled.steps.some((s) => s.id === "flag") && stalled.steps.filter((s) => (s.run ?? "").includes("queue-stalled.ts")).every((s) => s.if === "steps.flag.outputs.on == 'true'"));
-  // CONTROL for the reading above: the project's own `arm-approved` job IS a job that mints and has no flag step, so the checks are not vacuous.
   assert.ok(doc.jobs["arm-approved"].steps.some((s) => s.id === "octo-sts") && !doc.jobs["arm-approved"].steps.some((s) => s.id === "flag"));
 });
-
-// --- 5. the lanes the pass is handed are the lanes `arm-pr` judges authorship by
 
 test("agent-org#1627: `arm-pr` under the pass judges authorship from the lanes the caller passed, not from the home checkout's file", () => {
   const LEADS = "a11ign-ai-leads";
   const PIPELINE: Lane = { lane: "the pipeline", owner: "ceo", branchPrefixes: ["ceo/"], paths: [".github/workflows/"], why: "trunk health", reviewOnly: true };
-  // The one read that proves authorship was judged: the changed-file list is read only when the author owns a review-only lane (`authorshipVerdict`, which asks the code host).
   const drive = (lanes?: { lanes: Lane[]; } | null) => {
     const scene = world([OPEN]);
     scene.pull(7).author = LEADS;

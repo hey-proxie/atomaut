@@ -1,12 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gatherChanges` takes `git` as a seam and reads the fake code host (A11-160, step 9), so nothing here reaches the real `gh`.
-/**
- * agent-org#1672: a pull request opened by an Actions token reads `author: null` from GraphQL, and `gatherChanges` pushed that
- * null as the change's first actor, so `judgeChange` read it as an unknown login and called the change UNREAD, although every
- * commit it carried named an automation or org account (39 such changes in the 2026-10-17 retrospective).
- *
- * THE RULING: a null pull-request author is SILENCE, not an actor. The carried commits' own logins are the witnesses. A change
- * whose only actors are null (no carried commit resolves) stays UNREAD: absence is not zero.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildLedger, gatherChanges, judgeChange } from "../hand-fix-ledger.ts";
@@ -26,6 +19,11 @@ const NOW = new Date("2026-10-17T00:00:00Z");
 /**
  * One merged pull request, #77, whose GraphQL author is `author` (null: an Actions token opened it), and whose branch carries
  * one commit per entry of `carried`, each with that login (null: an unlinked email GitHub resolves to no account).
+ * A null author is silence, not an actor: the carried commits' logins are the only witnesses, and a change with none stays UNREAD.
+ *
+ * @param given the pull request and the commits it carried
+ * @param given.author the pull request's author login, null when GitHub reads none
+ * @param given.carried one login per carried commit, null for an unlinked email
  */
 function changesOf({ author, carried }: { author: string | null; carried: (string | null)[] }) {
   const shas = carried.map((_, i) => `${"c".repeat(39)}${i}`);

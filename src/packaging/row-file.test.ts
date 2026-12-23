@@ -1,23 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// The acceptance parser charges a command the whole import closure of what it imports, and this file
-// imports `row-file.ts`, which spawns `gh`. True of the IMPORT and false of the CALL: every dependency
-// here is injected -- `spawnGh`, `run`, `milestones`, the board and label readers -- and no test lets a
-// real spawn happen.
-//
-// PROVED, NOT ASSERTED, since #827's check is deliberately shallow: GH_TOKEN and GITHUB_TOKEN unset, a
-// fake `gh` first on PATH that exits 97 and shouts to stderr -- 66 pass, 0 fail, and the fake never
-// printed.
 /**
- * #735: the FILING-side twin of #707's claim-side gate -- `packages/agent-org/src/row-file.ts` refuses to run
- * `gh issue create` when the body it would file is missing Region, Acceptance or Open-check, using the
- * SAME rule `row-claim` already enforces at claim time (`missingTemplateFields`, imported unchanged from
- * `row-claim/template-fields-rule.ts`), asked one step earlier so the cost lands on whoever holds the
- * context rather than whoever claims the row later.
- *
- * #771: it also REQUIRES `--session=<name>` (the same flag `row-claim.ts` uses) and writes
- * `Filed-by: <session>` into the body that actually reaches `gh` -- see `row-claim.ts`'s `filedByLine`
- * for the read side.
+ * The acceptance parser charges this file with the import closure of `row-file.ts`, which spawns `gh`, so every dependency a test calls is injected and no test lets a real spawn happen.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -52,31 +36,34 @@ import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { RESOURCES } from "../project-vocabulary.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 
-/** #1603: the packages/ rows read the project's own tracked `packages/` tree (docs/project-tree-dependency.md, row 1603). Skipped only where that tree is absent. */
+/** Skipped only where the project checkout has no tracked packages/ tree. */
 const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
-/** #1603: the fleet/lab routing rows read the project's own `vocabulary.resources` (docs/project-tree-dependency.md, row 1603). Skipped only where the project declares none. */
+/** Skipped only where the project declares no vocabulary.resources. */
 const SKIP_NO_RESOURCES = RESOURCES.length === 0 ? "the project declares no vocabulary.resources, so there is no fleet/lab routing to read: this reader is agent-org's own resources list and belongs to row 5 of this series" : false;
 
 const CLI = fileURLToPath(new URL("../row-file.ts", import.meta.url));
 /**
- * #1352: row-file refuses when launched outside a linked worktree, and CI runs these tests in a plain clone. The REAL CLI
- * tests below launch it with the printed override, so each still reaches the check it was written to test.
+ * row-file refuses outside a linked worktree, and CI runs these tests in a plain clone, so the real CLI is launched with the printed override.
  */
 const CLI_ENV = { ...process.env, A11Y_POLICY_LAUNCH_REASON: "a test driving the real CLI from CI's plain clone" };
 
-/** `test`, run inside `inScratchProject(files, ...)`. */
+/**
+ * Declares a test that runs `assertInProject` inside a scratch project built from `files`.
+ * @param name the test's title
+ * @param files the paths and contents of the scratch project
+ * @param assertInProject the assertions to run inside that project
+ */
 function testInProject(name: string, files: Record<string, string>, assertInProject: () => void): void {
   test(name, () => inScratchProject(files, () => assertInProject()));
 }
 
 /**
- * A PROJECT TO RUN IN, built here. These tests read the working directory the way the tool does (`git ls-files`, `statSync`, the closure
- * walk), and the files they name are the PROJECT'S (`packages/lab/...`, `docs/adr/`), which sit in its checkout and not in the tool's own.
- * Run from the tool's checkout they named nothing and failed; run from the project they passed on the project's contents, so a rename
- * there broke a test of this file. The population each one needs is written below, tracked in a throwaway repository, and the process
- * is moved into it for the one test.
+ * Runs `body` inside a throwaway repository holding `files`, with the working directory moved into it.
+ * The tests read the working directory the way the tool does, so the files they name must be in the repository, not in the tool's own checkout.
+ * @param files the repository's paths mapped to their contents
+ * @param body the code to run inside that repository
  */
 function inScratchProject<T>(files: Record<string, string>, body: () => T): T {
   return withGitSandbox((box) => {
@@ -91,10 +78,10 @@ function inScratchProject<T>(files: Record<string, string>, body: () => T): T {
   });
 }
 
-/** The corpus resolver's name, never contiguous in this file's own text: this file is itself a test the closure walk reads. */
+/** The corpus resolver's name, split so this file's own text never contains it: the closure walk reads this file. */
 const CORPUS_RESOLVER = "runsRo" + "ot";
 
-/** The Region and Acceptance paths the #2035 tests name: a corpus-reading entry script, a corpus-free module, and the tests an Acceptance runs. */
+/** The Region and Acceptance paths the closure tests name: a corpus-reading entry script, a corpus-free module, and the tests an Acceptance runs. */
 const CLOSURE_PROJECT: Record<string, string> = {
   "packages/lab/src/dataset-paths.mjs":
     `export function ${CORPUS_RESOLVER}() { return "runs"; }\nexport function realCorpusRoot() { return ${CORPUS_RESOLVER}(); }\n`,
@@ -104,17 +91,16 @@ const CLOSURE_PROJECT: Record<string, string> = {
   "packages/agent-org/src/packaging/row-file.test.ts": "export {};\n",
 };
 
-/** A tracked directory one level under a top-level name: `docs/` is one in the project, and the tool's own checkout has no `docs/adr`. */
+/** A tracked directory one level under a top-level name, since the tool's own checkout has no `docs/adr`. */
 const DIRECTORY_PROJECT: Record<string, string> = { "docs/adr/0001-record.md": "x\n" };
 
-// The Region also names a PRODUCT path, under `packages/cli/`, a `releasablePaths` entry of the project's own `dora` repository: since a11ign#4082
-// the project declares a second tracker and `rowTracker` files a row with no product path in its Region in the ORG tracker (`a11ign/agent-org`,
-// board 2, no milestone). These filings are about the mechanics of filing in the project's own tracker, and a row with ANY product entry goes there.
+/**
+ * It names a product path as well as a lab one: rowTracker files a row with no product path in its Region in the org tracker, and these tests are about the project's own tracker.
+ */
 const COMPLETE_BODY = "## Region\n\npackages/lab/src/packaging/foo.ts\npackages/cli/src/foo.ts\n\n"
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
   + "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
 
-// --- bodyFromArgv: reading exactly the shape `gh issue create` itself would ---
 
 test("bodyFromArgv: --body VALUE (two separate argv entries)", () => {
   assert.equal(bodyFromArgv(["--title", "x", "--body", "hello"]), "hello");
@@ -155,7 +141,6 @@ test("bodyFromArgv: neither flag present is null", () => {
   assert.equal(bodyFromArgv(["--title", "x", "--label", "backlog"]), null);
 });
 
-// --- fileRefusalReason: THE VERDICT, PURE ---
 
 test("MUTATION TARGET: a body missing all three is refused, naming all three", () => {
   const reason = fileRefusalReason("just some prose, no headings at all");
@@ -184,9 +169,13 @@ test("a null body (no --body/--body-file found) is refused with its own distinct
   assert.match(reason as string, /no --body or --body-file/);
 });
 
-// --- #3056: a Region in a keyed repository spells its key ---
 
 const KEYED_CODE = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }];
+/**
+ * A body whose Region is `region` and whose statement names the repository. The Region's paths must exist in this tree, or `declaredRegionFiles` drops them.
+ * @param region the lines of the Region section
+ * @param statement the sentence that states the repository
+ */
 const KEYED_REGION_BODY = (region: string, statement = "The repository is **`a11ign/agent-org`**; paths are relative to its root.") =>
   `## What it is\n\n${statement}\n\n## Region\n\n\`\`\`\n${region}\n\`\`\`\n\n`
   + "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n## Open-check\n\n```\ngh issue view 3056 --json state\n```\n";
@@ -203,8 +192,6 @@ test("#3056: the same body with `agent-org:`-prefixed entries is filed", () => {
 });
 
 test("#3056: a body naming no repository (the project's own) with bare paths is filed unchanged", () => {
-  // `docs/a.md` exists in this tree, so `declaredRegionFiles` keeps it: COMPLETE_BODY's lab path does not, which would test the
-  // empty-Region refusal rather than this one.
   const own = KEYED_REGION_BODY("docs/a.md", "This row changes the tool.");
   assert.equal(fileRefusalReason(own), null);
   assert.equal(bareKeyedRegionReason(own, { code: KEYED_CODE }), null);
@@ -231,12 +218,9 @@ test("#3056: the statement is read with or without bold, and a prose MENTION of 
 });
 
 test("#3056: the declaration is read when none is passed: the real project declares agent-org as a keyed code repository", () => {
-  // The positive control for the whole file's reading of `homeProjectDeclaration().code`: were it to lose the keyed
-  // entry, every case above would still pass on their injected `code`, and this one would not.
   assert.match(bareKeyedRegionReason(KEYED_REGION_BODY("docs/x.md")) as string, /agent-org:docs\/x\.md/);
 });
 
-// --- #771: sessionFromArgv / appendFiledBy / withFiledBy ---
 
 test("sessionFromArgv reads --session=<name>", () => {
   assert.equal(sessionFromArgv(["--title", "x", "--session=worker-contracts"]), "worker-contracts");
@@ -275,7 +259,6 @@ test("withFiledBy strips --ready too -- #844's own flag, not gh's", () => {
   assert.deepEqual(result, ["--title", "x", "--body", "## Region\nfoo\n\nFiled-by: worker-contracts\n"]);
 });
 
-// --- #844: boardingFor -- backlog unless --ready is explicitly given ---
 
 test("boardingFor: no --ready -- backlog label, Backlog Status", () => {
   assert.deepEqual(boardingFor(["--title", "x"]), { label: "backlog", status: "Backlog" });
@@ -285,7 +268,6 @@ test("boardingFor: --ready given -- ready label, Ready Status, never both", () =
   assert.deepEqual(boardingFor(["--title", "x", "--ready"]), { label: "ready", status: "Ready" });
 });
 
-// --- #883: laneLabelsFor -- derived from the SAME docs/lane-ownership.json the merge guard reads ---
 
 const PIPELINE_LANE = { lane: "the pipeline", owner: "dispatcher", branchPrefixes: ["dispatcher/"],
   paths: [".github/workflows/"], why: "trunk health", except: [".github/workflows/consumer-gate.yml"] };
@@ -324,10 +306,10 @@ test("#883 ACCEPTANCE, MUTATION TARGET: the label MOVES when lane-ownership.json
   + "config (the path unassigned) derives lane:any instead. If the label does not move with the config, "
   + "it is a copy of the ruling, not a reading of it", () => {
   const path = "scripts/new-tool.mjs";
-  const before = laneLabelsFor([path], { lanes: [PIPELINE_LANE] }); // path not yet owned by any lane
+  const before = laneLabelsFor([path], { lanes: [PIPELINE_LANE] });
   assert.deepEqual(before, ["lane:any"]);
   const movedConfig = { lanes: [{ ...PIPELINE_LANE, paths: [...PIPELINE_LANE.paths, "scripts/new-tool.mjs"] }] };
-  const after = laneLabelsFor([path], movedConfig); // the SAME path, now inside the lane's own paths
+  const after = laneLabelsFor([path], movedConfig);
   assert.deepEqual(after, ["lane:dispatcher"]);
 });
 
@@ -339,7 +321,6 @@ test("laneLabelsFor: an EXCEPTED path inside a lane's own directory does not pul
     + "it must not derive lane:dispatcher");
 });
 
-// --- #844: issueNumberFromUrl ---
 
 test("issueNumberFromUrl reads the number off gh issue create's own bare-URL stdout", () => {
   assert.equal(issueNumberFromUrl("https://github.com/a11ign/a11ign/issues/900\n"), 900);
@@ -350,7 +331,6 @@ test("issueNumberFromUrl is null on anything that does not end in /issues/<digit
   assert.equal(issueNumberFromUrl("https://github.com/a11ign/a11ign/pull/900"), null);
 });
 
-// --- #844/#883: unverifiedFilingFields -- named, not a bare boolean ---
 
 test("unverifiedFilingFields: everything confirmed, including a lane label -- empty", () => {
   const after = { labels: ["backlog", "lane:any"], body: "## Region\nfoo\n\nFiled-by: worker-contracts\n", boardStatus: "Backlog" };
@@ -405,9 +385,7 @@ test("unverifiedFilingFields: everything missing at once is all named, not just 
   assert.equal(missing.length, 4);
 });
 
-// --- #844: the Status of the one matching project is read by a single targeted read, not the whole board: `plugins/github/rows/project-membership.test.ts` ---
 
-// --- #771 ACCEPTANCE: filedByLine (row-claim.ts) reads exactly what row-file.ts writes, and only that ---
 
 test("#771 ACCEPTANCE: filedByLine reads the exact line appendFiledBy writes", () => {
   const augmented = appendFiledBy("## Region\nfoo", "worker-contracts");
@@ -425,25 +403,18 @@ test("filedByLine is null on a body with no Filed-by line at all", () => {
   assert.equal(filedByLine("## Region\nfoo\n"), null);
 });
 
-// --- createIssue: the CLI's own decision, with every gh-facing dependency injected so nothing reaches
-// the network. #844: files, labels, boards, sets Status, then reads all three back before reporting. ---
 
 const FILED_URL = "https://github.com/a11ign/a11ign/issues/900";
 
 /** The fake code host the last {@link afterRun} made: a test reads what the filing wrote to it. */
 let filed = afterFiling("");
 
-/** The full set of happy-path dependencies, so each test overrides only what it means to test. */
 /**
- * #1011: EVERY FILING NOW DECLARES A RELEASE, so every fixture below carries one. That is the row's whole
- * subject reaching its own tests: `row-file` refuses a row with neither a milestone nor `out-of-release`,
- * because the org's health check reads such a row as a finding within thirty minutes, and three rows
- * landed that way on 2026-09-11 -- one of them (#1003) also reaching the tracker off Project 2 and
- * blocking every Status move in the org until it was boarded by hand.
+ * Every filing declares a release: row-file refuses a row with neither a milestone nor `out-of-release`, because the org's health check reads such a row as a finding within thirty minutes. The milestone is forwarded untouched, and `withFiledBy` appends `--body` last, so the milestone sits before it.
  */
 const RELEASE = ["--milestone", "CI reset"];
 
-/** The milestone reader, injected everywhere so no test reaches GitHub for the suggestion list. */
+/** The milestone reader for the refusal's suggestions, injected so no test reaches GitHub. */
 const MILESTONES = () => ["CI reset", "Road to version one"];
 
 test("ACCEPTANCE: a complete body with --session= files -- spawnGh receives the body WITH Filed-by "
@@ -456,11 +427,6 @@ test("ACCEPTANCE: a complete body with --session= files -- spawnGh receives the 
     spawnGh: (a) => { called = a; return FILED_URL; },
   });
   assert.equal(code, 0);
-  // #1011: `--milestone` is PASSED THROUGH to `gh issue create` untouched -- this tool refuses a filing
-  // that declares no release, and forwards the one it was given rather than restating it.
-  // #1011: `--milestone` is PASSED THROUGH untouched -- this tool refuses a filing that declares no
-  // release and forwards the one it was given. `withFiledBy` rebuilds `--body` at the END, which is why
-  // the milestone precedes it here rather than trailing.
   assert.deepEqual(called, ["--title", "a real row", ...RELEASE, "--body",
     appendFiledBy(COMPLETE_BODY, "worker-contracts")]);
 });
@@ -506,9 +472,6 @@ test("#883 ACCEPTANCE: a MULTI-LANE Region derives and applies BOTH lane labels 
   + "createIssue flow -- ensureLabels is asked to create both, and both are added in the same edit call "
   + "as the board label", { skip: SKIP_NO_PACKAGES }, () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
-  // Two synthetic lanes both genuinely covering COMPLETE_BODY's own Region path
-  // (packages/lab/src/packaging/foo.ts) by prefix, so this exercises real matching end to end rather
-  // than a config chosen to avoid matching anything.
   const wideLane = { ...PIPELINE_LANE, lane: "wide", owner: "worker-a", paths: ["packages/lab/"] };
   const narrowLane = { ...DOCS_LANE, lane: "narrow", owner: "worker-b", paths: ["packages/lab/src/packaging/"] };
   const ensured: string[][] = [];
@@ -534,7 +497,6 @@ test("#883 ACCEPTANCE, MUTATION TARGET: an unreadable/malformed docs/lane-owners
   let called = false;
   const code = createIssue(argv, {
     spawnGh: () => { called = true; return FILED_URL; },
-    // The overlap reads before the lanes check, refused as CI's token-less `gh` refuses them, so no read reaches GitHub.
     run: () => { throw new Error("gh exited 4: not logged in"); },
     loadLanesConfig: () => null,
   });
@@ -562,7 +524,7 @@ test("a gh failure (non-zero exit) is surfaced as this tool's own exit code, not
   const argv = ["--title", "x", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE];
   const code = createIssue(argv, {
     spawnGh: () => { throw Object.assign(new Error("gh failed"), { status: 7 }); },
-    run: afterRun(""), // #4294: the duplicate-title read must not reach a real `gh`
+    run: afterRun(""),
   });
   assert.equal(code, 7);
 });
@@ -583,33 +545,42 @@ function filingReportingStderr(overrides: Record<string, unknown> = {}, failure?
   return { code, stderr };
 }
 
+/**
+ * The happy-path dependencies, so each test overrides only what it means to test. The empty lane list keeps these tests independent of docs/lane-ownership.json's real contents.
+ * @param session the session that files the row
+ * @param label the board label the row reads back with
+ * @param given the overrides for this filing
+ * @param given.readBackBody the body the row reads back with, when not the filed one
+ * @param given.readBackMilestone the milestone the row reads back with, when not the default
+ */
 function happyDeps(session: string, label: string, { readBackBody, readBackMilestone, ...overrides }: Record<string, unknown> & { readBackBody?: string; readBackMilestone?: string } = {}) {
   return {
     spawnGh: () => FILED_URL,
-    run: ("run" in overrides ? overrides.run : afterRun(readBackBody ?? appendFiledBy(COMPLETE_BODY, session), readBackMilestone)) as ReturnType<typeof afterRun>, // a caller that hands its own `run` made its own fake code host
+    run: ("run" in overrides ? overrides.run : afterRun(readBackBody ?? appendFiledBy(COMPLETE_BODY, session), readBackMilestone)) as ReturnType<typeof afterRun>,
     fetchBoardStatus: () => (label === "ready" ? "Ready" : "Backlog"),
     fetchLabels: () => ({ number: 900, title: "a real row", labels: [label, "lane:any"] }),
     moveStatus: () => ({ moved: true as const }),
     milestones: MILESTONES,
-    // #883: an EMPTY lane list -- no lane's `paths` can match anything, so `laneLabelsFor` always derives
-    // `lane:any` regardless of COMPLETE_BODY's own Region content, keeping these tests independent of
-    // docs/lane-ownership.json's real, changeable contents.
     loadLanesConfig: () => ({ lanes: [] }),
     ensureLabels: () => {},
     ...overrides,
   };
 }
 
-/** The `run` of the fake code host after a filing (see {@link afterFiling}); `filed` is that host. */
+/**
+ * The `run` of the fake code host after a filing (see {@link afterFiling}); `filed` is that host. A filing's duplicate-title read goes through it, so no test reaches a real `gh`.
+ * @param body the row body the fake host holds
+ * @param milestone the milestone the row reads back with
+ */
 function afterRun(body: string, milestone = "CI reset") {
   filed = afterFiling(body, milestone);
   return filed.run;
 }
 
 /**
- * The fake code host AFTER a filing: row #900 of the tracker carries `body` and the `milestone` it reads back as (#1011: the read-back asks for the milestone as well as the body -- `gh` ACCEPTING `--milestone` is
- * not evidence the field is set, so a fixture that answers only the body would report the row unverified). The writes the filing makes to it are recorded in `log`, in order. The `run` answers only the claimed rows'
- * by-label read, which is the blast radius's (another step); nothing else of the filing asks `run` anything.
+ * The fake code host after a filing: row #900 carries `body` and the `milestone` it reads back as. The read-back is the evidence a filing worked, since `gh` accepting a flag does not set the field. A filing lands in the repository its Region names, so the row is #900 in each repository a test may file into. The `run` answers only the claimed rows' by-label read, which is the blast radius's (another step).
+ * @param body the row body the fake host holds
+ * @param milestone the milestone the row reads back with
  */
 function afterFiling(body: string, milestone = "CI reset") {
   const host = createFakeCodeHost();
@@ -617,7 +588,6 @@ function afterFiling(body: string, milestone = "CI reset") {
   world.repo = REPO;
   const row = worldRow(world, 900, { body });
   world.rows.set(900, row);
-  // The tracker a filing lands in is the one its Region names (#4078), and a scratch project declares its own: the row is #900 of each repository a test may file into.
   for (const repo of new Set([REPO, "a11ign/a11ign", "a11ign/agent-org"])) {
     if (repo !== world.repo) world.foreignRows.set(`${repo}#900`, row);
     world.filing.rowMilestones.set(`${repo}#900`, milestone);
@@ -629,7 +599,7 @@ function afterFiling(body: string, milestone = "CI reset") {
   code.addRowToProject = (request) => { log.order.push("board"); log.itemAdds.push({ owner: request.owner, number: request.projectNumber, url: request.url }); addToProject(request); };
   const addLabels = code.addLabelsToRowIn;
   code.addLabelsToRowIn = (request) => { log.order.push(`label:${request.labels[0]}`); log.edits.push([...request.labels]); addLabels(request); };
-  const run = (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : ""); // #5039: the claimed rows' by-label read (the sweep window's, the blast radius's) -- none held
+  const run = (_cmd: string, args: string[]) => (readsRowsByLabel(args) !== null ? connectionOf([]) : "");
   return { host, world, log, run };
 }
 
@@ -662,13 +632,12 @@ test("#844 ACCEPTANCE: a label-add failure AFTER a successful Status move is ref
 test("#844 ACCEPTANCE, MUTATION TARGET: everything succeeds but the READ-BACK disagrees (e.g. the label "
   + "did not actually stick) -- refused distinctly (exit 2), naming what is missing, never reported as "
   + "filed cleanly on the strength of the write calls alone", { skip: SKIP_NO_PACKAGES }, () => {
-  const { code, stderr } = filingReportingStderr({ fetchLabels: () => ({ number: 900, title: "x", labels: [] }) }); // the write claimed success; the read-back disagrees
+  const { code, stderr } = filingReportingStderr({ fetchLabels: () => ({ number: 900, title: "x", labels: [] }) });
   assert.equal(code, 2);
   assert.match(stderr, /FILED as #900/);
   assert.match(stderr, /the `backlog` label/);
 });
 
-// --- the REAL CLI, spawned -- proves it is guarded (cli-flags.test.ts's discovery test requires it) ---
 
 testEach("REAL CLI: an unrecognised flag is refused by name, before gh ever runs", [
   {
@@ -728,19 +697,9 @@ test("REAL CLI: no --session= at all refuses with its own message, distinct from
   );
 });
 
-// --- #1011: A ROW DECLARES A RELEASE, OR IT IS NOT FILED
-//
-// `--milestone` sat in the passthrough allowlist and nowhere else: this tool accepted one, never asked for
-// one, and never confirmed one -- while the org's health check reads a row with neither a milestone nor
-// `out-of-release` as a finding every thirty minutes. Two rules about the same row with nothing comparing
-// them. Three rows landed that way on 2026-09-11; #1003 also reached the tracker off Project 2 and blocked
-// every Status move in the org until it was boarded by hand.
 
 /**
- * #1962: the read-back of a row that declared itself out of release. It comes back carrying the
- * `out-of-release` LABEL beside the board and lane ones, because that is what the filing applied -- and
- * since #1962 the read-back checks for it, so a fake omitting it describes a row `row-file` would refuse
- * to report success for. Shared rather than repeated: four tests file out of release for other reasons.
+ * The read-back of a row filed out of release: it carries the `out-of-release` label beside the board and lane ones, because the read-back checks for it.
  */
 const READ_BACK_OUT_OF_RELEASE = {
   fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", "lane:any", OUT_OF_RELEASE] }),
@@ -763,8 +722,6 @@ test("#1011: the refusal names BOTH doors and the milestones that actually exist
 });
 
 test("#1011 FOLLOWABILITY: filing again with the refusal's OWN suggestion passes", { skip: SKIP_NO_PACKAGES }, () => {
-  // This repo's rule is that following a refusal exactly must pass. Read the milestone out of the message
-  // the tool printed, put it back on the command line, and file again.
   const suggested = /--milestone <one of "([^"]+)"/.exec(milestoneRefusal(["CI reset", "Road to version one"]));
   assert.ok(suggested, "the refusal must name a milestone a reader can copy");
   const { code, created } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
@@ -777,17 +734,11 @@ test("#1011: `--label out-of-release` with no milestone is ALLOWED -- the delibe
   const { code } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
     "--session=worker-contracts", "--label", "out-of-release"],
   { ...READ_BACK_OUT_OF_RELEASE,
-    // #1962: the milestone this filing asks for is the one `outOfReleaseArgv` ADDS beside the label, and
-    // the read-back now expects what was filed rather than what was typed. A fixture answering `""` here
-    // described a row with the label and no milestone -- the very disagreement #1130 closed, reported as
-    // a success because nothing checked the half this tool wrote itself.
     run: afterRun(appendFiledBy(COMPLETE_BODY, "worker-contracts"), OUT_OF_RELEASE_MILESTONE) });
   assert.equal(code, 0);
 });
 
 test("#1011: a milestone GITHUB DID NOT APPLY is named by the read-back -- the #1003 half", { skip: SKIP_NO_PACKAGES }, () => {
-  // `gh` accepting a flag is not evidence the field is set: a flag nobody reads is this repo's own
-  // recorded defect (silently discarded, the default runs, success reported). Only a fresh read says.
   const { code } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
     "--session=worker-contracts", ...RELEASE],
   { run: afterRun(appendFiledBy(COMPLETE_BODY, "worker-contracts"), "") });
@@ -795,7 +746,6 @@ test("#1011: a milestone GITHUB DID NOT APPLY is named by the read-back -- the #
 });
 
 test("#1011: a failed milestone LOOKUP does not turn the refusal into a pass", () => {
-  // CANNOT_ASK on the SUGGESTION, never on the RULE. The list degrades to a command the reader can run.
   const { code, created } = fileWith(
     ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts"],
     { milestones: () => null });
@@ -803,31 +753,16 @@ test("#1011: a failed milestone LOOKUP does not turn the refusal into a pass", (
   assert.equal(created, null);
   const unreadable = milestoneRefusal(null);
   assert.match(unreadable, /gh api repos\/.+\/milestones/, "when it cannot name them it names how to ask");
-  // worker-capture's review of #1016: the fallback gets its OWN line rather than being interpolated where
-  // a list belongs -- `--milestone <one of the milestone list could not be read...>` reads as garbage
-  // inside angle brackets, in the one case where the reader cannot see the list either.
   assert.doesNotMatch(unreadable, /<one of .*could not be read/);
   assert.match(unreadable, /--milestone <a milestone>/);
 });
 
 test("#1011: nothing INFERS a milestone -- labels, a parent and a Region do not decide a release", () => {
-  // A milestone chosen by a tool looks decided, and a wrong one is worse than an absent one because the
-  // health check goes quiet. The tool refuses and names the options; a person picks.
   const { code } = fileWith(["--title", "a real row", "--body", COMPLETE_BODY,
     "--session=worker-contracts", "--label", "ready", "--parent", "908"]);
   assert.equal(code, 1, "a row rich in signals is still refused -- none of them names a release");
 });
 
-// #1117: A REGION THAT NAMES NO PATH MUST SAY IT MEANS TO.
-//
-// The row's premise was that a non-commit row CANNOT BE FILED without a false Region. Measured: it can.
-// `missingTemplateFields` requires the SECTION, not paths, so a prose-only Region already passes and
-// `declaredRegionFiles` already returns `[]`. #1042's workaround was never necessary.
-//
-// THE GAP IS THE OTHER WAY ROUND AND IT IS WORSE: a row whose author FORGOT the paths is
-// indistinguishable from one that has none. Both file cleanly and both reserve nothing under B4 — so the
-// first is a row nobody can route work around, which is the same over-blocking harm the row describes,
-// arrived at from the side nobody was looking at.
 
 const rowWith = (region: string) =>
   `## What it is\nx\n\n## Region\n${region}\n\n## Acceptance\nNot a test.\n\n## Open-check\nn/a\n`;
@@ -844,8 +779,6 @@ test("#1117: a row whose deliverable is NOT A COMMIT files with no Region path",
 });
 
 test("#1117: a Region that names no path and does NOT say so is still REFUSED", () => {
-  // THE DIRECTION THAT MUST NOT WEAKEN. "No Region paths" must not become the easy path past the check:
-  // an author who forgot is the common case and a declaration is the rare one.
   const reason = regionRefusalReason(rowWith("The corpus backup destination, on the lab."));
   assert.ok(reason, "a pathless Region with no declaration must refuse");
   assert.match(reason as string, /indistinguishable from one that has none/,
@@ -860,9 +793,6 @@ test("#1117: a Region that names files is untouched", () => {
 });
 
 test("#1117: the declaration's vocabulary is #989's, so the clock and the filer name ONE category", () => {
-  // #989's in-build rule reads `declaresPaths: false` as "its deliverable is not a commit" — a settings
-  // change, a ruling, a measurement posted on the row. Two tools reading one tracker must not describe
-  // that category in two spellings; keyed on the sentence rather than on a keyword nobody would guess.
   const source = moduleSource("row-file.ts");
   const claimSide = readFileSync(
     new URL("./row-claim-own-pr-health-rule.test.ts", import.meta.url), "utf8");
@@ -874,21 +804,12 @@ test("#1117: the declaration's vocabulary is #989's, so the clock and the filer 
 });
 
 test("#1117: the SHARED extractor draws the scope — the two forms that prove which parser runs", () => {
-  // NOTHING IN THIS SUITE COULD TELL, and that is why these two cases exist. worker-judge substituted the
-  // shared extractor for my hand-written regex and the suite read 71/0 BOTH WAYS -- so the scoping was
-  // unheld and a future edit could swap either way with no signal. These are the only two shapes where
-  // the two implementations disagree, which makes them the only two that pin it.
 
-  // THE INLINE FORM. `REGION_INLINE` accepts `Region: ...`; my regex required a `## Region` heading, so a
-  // row using this form could not make the declaration AT ALL -- a refusal its author cannot follow.
   assert.equal(regionRefusalReason(
     "## What it is\nx\n\n**Region:** its deliverable is not a commit.\n\n"
     + "## Acceptance\nNot a test.\n\n## Open-check\nn/a\n"), null,
   "the inline Region form must be able to carry the declaration, or the refusal is unfollowable");
 
-  // THE `###` SUB-HEADING. It ENDS the Region section everywhere else (#170's recorded shape); my regex
-  // ran past it, so a declaration under `### Why` would have been accepted here and invisible to B4 --
-  // exactly the divergence the header claimed could not exist.
   assert.ok(regionRefusalReason(
     "## What it is\nx\n\n## Region\nThe destination.\n\n### Why\nIts deliverable is not a commit.\n\n"
     + "## Acceptance\nNot a test.\n\n## Open-check\nn/a\n"),
@@ -896,9 +817,6 @@ test("#1117: the SHARED extractor draws the scope — the two forms that prove w
 });
 
 test("#1117: the declaration counts only inside the Region section", () => {
-  // A phrase that can be made accidentally anywhere in a body is the easy path past the check this
-  // refusal exists to close -- and it is not hypothetical: #1117's own body uses the sentence twice in
-  // prose while declaring real files. Scoped, so a row that says it in passing still refuses.
   const elsewhere = `## What it is\nIts deliverable is not a commit, they said.\n\n`
     + `## Region\nThe corpus backup destination.\n\n## Acceptance\nNot a test.\n\n## Open-check\nn/a\n`;
   assert.ok(regionRefusalReason(elsewhere),
@@ -906,14 +824,6 @@ test("#1117: the declaration counts only inside the Region section", () => {
 });
 
 
-// #1130: TWO FACTS SAY "OUTSIDE EVERY RELEASE" -- the `out-of-release` LABEL and the `Out of release`
-// MILESTONE, created 2026-09-12 so the board can see that population rather than meet it as nine
-// unmilestoned rows. Nothing compared them.
-//
-// `declaresRelease` already accepted the milestone: any `--milestone` with a value satisfies it, so
-// clause 1 passed before this row and I say so rather than count it as delivered. The gap was the other
-// direction -- the LABEL alone was accepted and left the row OUT of the milestone, recreating one row at
-// a time exactly the state the milestone was made to end.
 
 test("#1130: `--milestone \"Out of release\"` alone is accepted -- ALREADY TRUE, asserted so it stays", () => {
   assert.equal(declaresRelease(["--milestone", OUT_OF_RELEASE_MILESTONE]), true);
@@ -944,15 +854,6 @@ test("#1130: neither is still REFUSED, and a row declaring no release is untouch
     + "filing would put `out-of-release` on rows that are squarely in the release");
 });
 
-// #1962: THE HALF #1130 LEFT OPEN, WHICH THEN FILED ITS OWN FINDING.
-//
-// #1130's own test asserted that `--milestone "Out of release"` alone was "left alone", reasoning that
-// `ready-label-audit.ts`'s tracker-level check would catch that side. It did catch it -- as RELEASE
-// DRIFT, minted by `row-file` itself. Measured 2026-09-22: `row-file --milestone "Out of release"` filed
-// #1960 with no `out-of-release` label, and the audit reads the LABEL, so the next run would have counted
-// that row out of the board's own out-of-release figure. The mirror case, #1740, came from the same run.
-// Both were repaired by hand. One fact, written to both fields the org reads, at the one moment a row is
-// created -- and the read-back confirms the half this tool added, not only the half the filer typed.
 
 test("#1962 ACCEPTANCE: the MILESTONE alone gets the label, in every spelling gh takes", () => {
   for (const argv of [["-m", OUT_OF_RELEASE_MILESTONE], ["--milestone", OUT_OF_RELEASE_MILESTONE],
@@ -977,36 +878,19 @@ test("#1962: a row that already says BOTH is untouched -- the fix adds the missi
     + "disagreement created by the code that exists to prevent one");
 });
 
-/**
- * #1158: THE WARNING REACHES THE AUTHOR. Lives here rather than in `region-paths.test.ts` because this
- * file already imports `row-file.ts` and already carries its closure -- #1116's remedy is placement, and
- * pulling a `gh`-spawning module into the parser's own test to assert one line is how a test file loses
- * the job that runs it.
- */
 test("#1158: the warning reaches the author, and is a warning rather than a refusal", () => {
-  // An exported function nobody calls is not "surfaced" -- #1085's shape, where the test proved a
-  // reporter EXISTED and the deliverable was that the caller CALLS it.
   const warned = unrecognisedRegionWarning("## Region\n\n`nosuchdir/thing.md`\n");
   assert.match(String(warned), /nosuchdir\/thing\.md/);
   assert.match(String(warned), /WARNING/);
   assert.equal(unrecognisedRegionWarning("## Region\n\n`docs/README.md`\n"), null);
-  // And it must NOT be a refusal: a Region may legitimately mention a path in prose, and blocking a
-  // correct filing to prevent a possible mistake is the wrong trade for a failure mode that is silence.
   assert.equal(fileRefusalReason("## Region\n\n`nosuchdir/thing.md`\n\n## Acceptance\n\n`npx tsx --test x.test.ts`\n"),
     fileRefusalReason("## Region\n\n`docs/README.md`\n\n## Acceptance\n\n`npx tsx --test x.test.ts`\n"),
     "a stray path must not change whether the row is refused");
 });
 
 /**
- * #1174: AN OPEN-CHECK THAT ASSERTS AN OUTPUT MUST SHOW ONE, ADJACENT TO THE COMMAND.
- *
- * Eleven instances between two engineers in one day; three were open-checks written from belief.
- * product-manager's #1129: *"Prints `0` today — I ran it"* against a command that prints **7**, with the
- * file that refuted the row among the seven. Mine on #1161: *"Run at `9941bef4`"* above a block that
- * returns `0` and exits 1 — in a row whose subject was a command nobody executed.
- *
- * **A pasted transcript is only a transcript if it was pasted FROM A RUN.** Adjacency is the closest
- * machine-checkable proxy: a figure that came from the run sits under the command.
+ * Adjacency is the closest machine-checkable proxy for a pasted transcript being from a run: a figure that came from the run sits under the command. A check that only looked for a command and a figure in the same block would accept a reconstructed transcript.
+ * @param openCheck the Open-check section's text
  */
 const openCheckBody = (openCheck: string) =>
   `## Region\n\n\`docs/README.md\`\n\n## Acceptance\n\n\`npx tsx --test x.test.ts\`\n\n## Open-check\n\n${openCheck}\n`;
@@ -1018,9 +902,6 @@ test("#1174 clause 1: an Open-check asserting an output with NO transcript is re
 });
 
 test("#1174 clause 2: a transcript present but NON-ADJACENT is refused", () => {
-  // THE CLAUSE THAT CARRIES THE ROW. A check asking only whether a command and a number both appear in
-  // the block would accept this -- and this is the shape a reconstructed transcript actually takes: the
-  // command copied from somewhere real, the figure written from what the author expected it to say.
   const body = openCheckBody(
     "**Prints `0` today.**\n\n```\ngrep -c foo bar.md\n```\n\nand separately:\n\n```\n0\n```");
   assert.match(String(fileRefusalReason(body)), /directly underneath/);
@@ -1032,47 +913,27 @@ test("#1174 clause 3: command and output adjacent is accepted, unchanged", () =>
 });
 
 test("#1174 clause 4: an Open-check that asserts NOTHING is still accepted", () => {
-  // The rule is about unbacked CLAIMS, not about mandating output. Some rows' checks are a command whose
-  // meaning the reader judges, and refusing those would make the rule a different, worse rule.
   const body = openCheckBody("Open while the guard is missing.\n\n```\ngrep -c foo bar.md\n```");
   assert.equal(openCheckTranscriptRefusal(body), null);
 });
 
 test("#1174: two commands in a row are two commands, not a command and its output", () => {
-  // The adjacency test must not read the second command as the first one's output -- otherwise a block
-  // of several commands and no output at all satisfies it, which is most of the bodies this refuses.
   const body = openCheckBody("**Prints `0` today.**\n\n```\n$ git fetch origin\n$ grep -c foo bar.md\n```");
   assert.match(String(openCheckTranscriptRefusal(body)), /directly underneath/);
 });
 
 test("#1186 clause 2: the warning says what to write instead, and reaches the author", () => {
-  // An exported function nobody calls is not "surfaced" -- #1158's lesson and #1085's shape. row-file
-  // prints this at filing time, while the author still has the body in front of them.
   const body = "## Region\n\n```\npackages/\n```\n\n## Acceptance\n\n`npx tsx --test x.test.ts`\n"
     + "\n## Open-check\n\nOpen while the guard is missing.\n";
   const warned = String(directoryRegionWarning(body));
   assert.match(warned, /packages\/ \(\d+ file\(s\)\)/, "the count, not just the fact");
   assert.match(warned, /name the files, or say the exclusion in words/, "what to write instead");
-  // And it must NOT refuse: a directory Region is sometimes exactly right.
   assert.equal(fileRefusalReason(body), fileRefusalReason(body.replace("packages/", "docs/README.md")),
     "a directory must not change whether the row is refused");
 });
 
 /**
- * #1193: EXACTLY ONE OF THE THREE REGION WARNINGS SPEAKS, FOR EVERY WAY OF WRITING A DIRECTORY.
- *
- * NOT FOUR HAND-PICKED CASES. Four examples pass while the rule is still wrong, which is how this got
- * here: three sessions wrote three different tables of these spellings, each sampled a different pair of
- * shapes, and each generalised to an axis (fenced vs inline) that turned out not to be the axis at all.
- * It is *alone on its line* vs *inside a prose sentence*. Enumerating the cross-product is what found
- * that; no amount of care on a sample would have.
- *
- * Before this row, four of the ten cells fired TWO warnings that contradicted each other ("declares
- * NOTHING" beside "reserves 107 files", same directory, same run) and one fired none at all — and the
- * silent cell is the one an author reaches by following the contradictory message.
- *
- * The directory is one level down on purpose: `docs/` is one of the eight tracked top-level names, and
- * every one of them was green while the defect was live.
+ * Every way of writing a directory is a cell, and the spellings differ on whether the directory is alone on its line or inside a prose sentence. The directory is one level down on purpose: a top-level name such as `docs/` passed while the defect was live.
  */
 const DIRECTORY_SPELLINGS = {
   fenced: (p: string) => `## Region\n\n\`\`\`\n${p}\n\`\`\`\n`,
@@ -1092,8 +953,6 @@ testInProject("#1193 clause 4: every spelling of a directory Region gets EXACTLY
         unrecognisedRegionWarning(body) ? "stray" : null,
         slashlessDirectoryWarning(body) ? "slashless" : null,
       ].filter(Boolean);
-      // The cell is named in the message: a bare count tells the next reader a number and not which of
-      // ten ways of writing one path it came from.
       assert.equal(spoke.length, 1,
         `${shape} + ${slash || "no slash"}: expected exactly one warning, got ${spoke.length} `
         + `(${spoke.join(" and ") || "silence"}). Two is the contradiction this row fixed; none is the `
@@ -1101,32 +960,16 @@ testInProject("#1193 clause 4: every spelling of a directory Region gets EXACTLY
       cells.push(`${shape}/${slash || "none"}`);
     }
   }
-  // The population is asserted, not assumed: a shape table someone trims later must fail here rather
-  // than quietly testing fewer cells. `assert.ok(cells.length)` would pass on a table of one.
   assert.equal(cells.length, 10, "five shapes times two spellings -- if this moved, so did the claim");
 });
 
 test("#1193 clause 5: a top-level directory keeps producing exactly one warning", () => {
-  // THE POSITIVE CONTROL, and the reason it is here: `docs/` was green through the entire life of the
-  // defect, so a fix that suppressed the stray check for anything with a slash would pass clause 4 and
-  // break nothing visible. This pins that the correct spelling still reports its reservation.
   const body = "## Region\n\n```\ndocs/\n```\n";
   assert.ok(directoryRegionWarning(body), "docs/ reserves every file beneath it and must still say so");
   assert.equal(unrecognisedRegionWarning(body), null);
   assert.equal(slashlessDirectoryWarning(body), null);
 });
 
-/**
- * #1241: THE ACCEPTANCE ANSWERS WHAT THE REGION CANNOT.
- *
- * `laneLabelsFor` derives a lane from the Region's PATHS, so **a pathless row can never carry a path
- * lane**. #1042 (a destination the chairman provisions) and #1234 (a systemd timer on the control plane)
- * both reached `ready`/`lane:any` with an acceptance naming a specific session, and an engineer had to
- * read the body to discover the row was not theirs — twice, both found the same way.
- *
- * THE PATTERN LIST IS NOT RETYPED HERE EITHER. `fleetOrLabAcceptance` reuses `FLEET_LAB_PATTERNS`, which
- * is the resource ban every role file below `ceo` and `orchestrator` already carries.
- */
 test("#1241: a pathless row whose acceptance reaches the fleet gets lane:orchestrator", { skip: SKIP_NO_RESOURCES }, () => {
   const body = "## Region\n\nits deliverable is not a commit\n\n## Acceptance\n\n```\n"
     + "npm run fleet:provision -- --limit=a11y-worker-2\n```\n";
@@ -1144,37 +987,11 @@ test("#1241: the lab is its own reason, and an ordinary row gets neither", { ski
 });
 
 test("#1241: it reads the COMMANDS list, and a prose line IS one of those", { skip: SKIP_NO_RESOURCES }, () => {
-  // `extractAcceptanceSection` returns `{kind, commands}`, not a string -- my first version tested the
-  // regexes against the object, which stringifies and matches nothing, so `npm run fleet:provision`
-  // returned null. Reading `commands` fixed that.
-  //
-  // AND A PROSE LINE LANDS IN `commands` TOO: the extractor does not judge whether a line is runnable --
-  // `pr-open` does, by refusing it. I expected a sentence to be excluded and asserted so; it is not, and
-  // the assertion was wrong about the system rather than the system being wrong.
-  //
-  // Routing on it is the SAFE direction: a row whose acceptance mentions a fleet command in prose is
-  // almost certainly a fleet row, and a spurious `lane:orchestrator` is read and corrected, where a
-  // missing one sends an engineer to a row they cannot build -- which is the harm #1042 and #1234 did.
   const prose = "## Acceptance\n\nSomebody should run `npm run fleet:provision` at some point.\n";
   assert.match(String(fleetOrLabAcceptance(prose)), /reaches the fleet/,
     "a prose line is in the commands list, so it routes -- deliberately, and in the safe direction");
 });
 
-/**
- * #1241, ADDED AFTER REVIEW: THE TWO FOUNDING CASES, PINNED.
- *
- * My first version cited #1042 and #1234 as the rows this closes and **caught neither** — the header
- * made a claim the code did not honour. Two causes, and the second was the real one:
- *
- * 1. The pattern list knew `fleet:`/`lab:` and not the control plane. Both rows are `orchestrator`'s
- *    because *the control plane is theirs*, said in prose.
- * 2. **`extractAcceptanceSection` returns the first COMMAND LINE, not the section.** For both rows that
- *    line is prose, so the numbered clauses naming systemd and the corpus backup were never looked at.
- *    Running a command and CLASSIFYING a row are different questions over the same text.
- *
- * **A lane deriver answering null for a row that is NOT lane:any looks exactly like one answering null
- * for a row that is** — and it becomes the thing a reader trusts instead of the body.
- */
 test("#1241: the two rows this was filed on are both routed", { skip: SKIP_NO_RESOURCES }, () => {
   const systemdRow = "## Acceptance\n\n1. A systemd USER timer on `agents` at 07:10 London running "
     + "`gh workflow run board-report.yml`.\n";
@@ -1187,7 +1004,6 @@ test("#1241: the two rows this was filed on are both routed", { skip: SKIP_NO_RE
 });
 
 test("#1241: a clause below the first line is still read", { skip: SKIP_NO_RESOURCES }, () => {
-  // The defect above in one assertion: the fleet command is in clause 3, and the first line is prose.
   const body = "## Acceptance\n\n**Not a test.** It closes when:\n\n1. A thing exists.\n"
     + "2. Another thing.\n3. `npm run fleet:status` reports every box green.\n";
   assert.match(String(fleetOrLabAcceptance(body)), /reaches the fleet/,
@@ -1195,13 +1011,8 @@ test("#1241: a clause below the first line is still read", { skip: SKIP_NO_RESOU
 });
 
 /**
- * #1912: A NAMED PATTERN IN A BULLET DESCRIBES A TEST; IN A FENCE OR A NUMBERED CLAUSE IT IS THE WORK.
- *
- * #1911 was filed with a plain rstest Acceptance whose bullet said the test asserts a refusal "when
- * `A11Y_PVE_KEY` is absent", and came out `lane:any` AND `lane:orchestrator` -- refusing every engineer
- * a row that existed so `orchestrator` need not build it.
+ * An Acceptance whose bullet names the Proxmox key only as the subject of a test, so it routes nothing. In a fence or a numbered clause the same name would be the work.
  */
-// #1911's Acceptance as filed, verbatim (`gh issue view 1911`, 2026-09-22).
 const ROW_1911_ACCEPTANCE = "## Acceptance\n\n```bash\n"
   + "npx rstest run --config scripts/rstest/rstest.config.ts \\\n"
   + "  --include packages/lab/src/gates/corpus-release-nightly.test.ts \\\n"
@@ -1235,8 +1046,6 @@ test("#1912: an INVOCATION in a bullet still routes -- only named things are rea
     "`fleet:status` in any sentence is somebody running it; the bullet rule is for the five named patterns");
 });
 
-// #1914's review: the WHOLE list item is a bullet, not its marker line. reviewer-2 and product-manager both
-// reproduced a wrapped bullet whose `A11Y_PVE_KEY` sat on the continuation line routing silently.
 const WRAPPED_1911 = "## Acceptance\n\n```bash\nnpx rstest run\n```\n\nThe run passes, and it includes:\n"
   + "- One asserts that the script exits 2 with the `fleet.env` refusal when\n"
   + "  `A11Y_PVE_KEY` is absent.\n";
@@ -1277,7 +1086,6 @@ test("#1912: row-file never emits lane:any together with another lane: label", (
   assert.deepEqual(withAcceptanceLane(["lane:any"], null), ["lane:any"], "no fleet reason, nothing changes");
 });
 
-/** `createIssue` on `body`, with everything it wrote to stderr and the labels it ensured. */
 /** Runs `run` with the process's `stream` taking what it writes into `text`, and returns what `run` returned with that text. */
 function capturingWrites<T>(stream: "stdout" | "stderr", run: () => T): { result: T, text: string } {
   let text = "";
@@ -1303,20 +1111,6 @@ function fileCapturingStderr(body: string, labels: string[]) {
   return { code, stderr, ensured: ensured[0]?.sort() };
 }
 
-/**
- * #1988: A SENTENCE DECLARING THE WORK **OUT** ROUTED THE ROW TO THE SESSION THAT OWNS IT.
- *
- * `extractLabeledSection` runs to the next `##` heading, so the Acceptance span swallows `Done when` and
- * `Not in scope` -- both bold labels, not headings. #1984's `Not in scope` read *"and the three systemd
- * units, done in #1982"*, and that one sentence replaced the `lane:any` its Region had correctly derived
- * (`withAcceptanceLane` drops `lane:any` beside a fleet reason by design, #1912). Its Acceptance is a
- * single rstest run over a checkout; it reaches no host. `product-manager` re-laned it by hand.
- *
- * #1912 found this family one prose form earlier and fixed the form it saw -- a bullet. #1984's sentence
- * is a bold-led paragraph, which `withoutBulletProse` never touches.
- */
-// #1984's Acceptance span as filed, cut to the shape that routed it: a checkout-only command, then the
-// disclaiming paragraph, wrapped exactly as the filer wrapped it.
 const ROW_1984_SPAN = "## Acceptance\n\n```\nnpx rstest run --include packages/lab/src/packaging/foo.ts\n```\n\n"
   + "**Not in scope:** the `A11IGN_BOT_TOKEN` secret and whether it should be a machine user; what the\n"
   + "check *works* as opposed to which token it is; and the three systemd units, done in #1982.\n";
@@ -1331,23 +1125,10 @@ test("#1988: a NAMED pattern only in the scope-disclaiming paragraph does not ro
     "and the trim that swallowed it is named, because a silent trim is the defect #1912 closed");
 });
 
-/**
- * #1988: THE BOUND, ASSERTED IN BOTH DIRECTIONS OVER ONE BODY.
- *
- * A trim that swallowed `Done when` would be the same defect facing the other way: #1241's two founding
- * rows (#1042, #1234) state a real hardware dependency in a numbered clause and MUST still route. The
- * two bodies below differ by exactly that clause, so the assertion pair is about the clause and not
- * about two unrelated fixtures.
- */
 test("#1988: a Done-when clause naming hardware still routes, before or after the same disclaimer", { skip: SKIP_NO_RESOURCES }, () => {
   const disclaimer = "**Not in scope:** the three systemd units, done in #1982.\n";
   const clause = "**Done when** it holds:\n\n1. A systemd USER timer on `agents` runs the report.\n";
   const span = (middle: string) => `## Acceptance\n\n\`\`\`\nnpx rstest run\n\`\`\`\n\n${middle}`;
-  // BOTH ORDERS, because one order pins nothing. With the clause FIRST, a trim that swallowed everything
-  // from the disclaimer label to the end of the section behaves identically to one that stops at the
-  // paragraph -- measured: that mutant passed this test until the second order was added. The clause
-  // AFTER the disclaimer is the case that tells the two apart, and it is the ordinary shape of a row that
-  // states its exclusions before its conditions.
   for (const order of [`${clause}\n${disclaimer}`, `${disclaimer}\n${clause}`]) {
     assert.match(String(fleetOrLabAcceptance(span(order))), /systemd unit on the control host/,
       `a row stating a real dependency is orchestrator's, whichever side of the disclaimer it sits:\n${order}`);
@@ -1359,12 +1140,6 @@ test("#1988: a Done-when clause naming hardware still routes, before or after th
 });
 
 test("#1988: an INVOCATION in the disclaimer still routes -- only NAMED things are trimmed", { skip: SKIP_NO_RESOURCES }, () => {
-  // The bound in the other direction, and it is a judgement this row makes rather than inherits. #1912
-  // settled it for bullets on the same ground: `fleet:status` in a sentence is still somebody running
-  // `fleet:status`, while a NAMED thing -- a unit, a variable, a place -- may be a test's subject or the
-  // work a row says it will not do. Over-routing an invocation is visible to a reader and correctable;
-  // under-routing one is the silence #1241 was filed on. If this ever changes it should be a decision,
-  // not a side effect of the trim widening.
   const body = "## Acceptance\n\n```\nnpx rstest run\n```\n\n**Not in scope:** `npm run fleet:status`, which #1982 covers.\n";
   assert.match(String(fleetOrLabAcceptance(body)), /reaches the fleet/,
     "a colon-suffixed script name is an invocation wherever it appears; the trim is for the five named patterns");
@@ -1423,16 +1198,14 @@ testEach("#1912: createIssue files a fleet-Acceptance row with lane:orchestrator
   for (const s of scenario.notSays) assert.doesNotMatch(stderr, s.pattern);
 }, { skip: SKIP_NO_PACKAGES });
 
-// --- #1249: a Status failure must name the labels it skipped
-//
-// #1248 was filed with NO LABELS AT ALL. `boardAndVerify` returns early on the Status failure so the
-// label step never runs, and the message named only the Status — so an operator following the refusal
-// exactly fixes the Status and stops, leaving the row invisible to every label-keyed view.
 
-// #1250: the fake code host RECORDS, because the fact both halves of the pair need to measure is a CALL --
-// "were the labels applied" -- and a fake that records nothing cannot answer it in either direction. The row answers what the success path reads back, so the verify actually passes
-// and `ok: true` is a real outcome rather than a refusal the control happens not to match.
 type Board = { ok: true } | { ok: false; message: string };
+/**
+ * The fake code host for one board step. Every label edit is recorded, because whether the labels were applied is a call a fake cannot answer otherwise.
+ * @param given the outcomes to fake
+ * @param given.moved whether the Status move succeeds
+ * @param given.addFails whether adding the item to the project fails
+ */
 const boardDeps = ({ moved, addFails = false }: { moved: boolean; addFails?: boolean }) => {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -1470,13 +1243,6 @@ test("#1249: a Status failure names the labels it skipped, and how to apply both
 });
 
 test("#1249 POSITIVE CONTROL: when the Status succeeds the labels are actually APPLIED", () => {
-  // #1250, worker-capture: the control this replaces was `doesNotMatch(message, /were NOT applied/)` on
-  // the success return -- which is `{ ok: true }` with NO `message` field, so it compared the empty
-  // string and passed by construction for every possible implementation of the failure message. A check
-  // whose reading cannot move with the variable is not a control; it is a second copy of the claim.
-  //
-  // The two halves now measure ONE fact from both sides: on failure the message says the labels did not
-  // land, and on success they DID -- asserted at the call, which is the only place that is observable.
   const { deps, edits } = boardDeps({ moved: true });
   const outcome = boardAndVerify(boardArgs, deps as never) as Board;
   assert.equal(outcome.ok, true,
@@ -1486,8 +1252,6 @@ test("#1249 POSITIVE CONTROL: when the Status succeeds the labels are actually A
 });
 
 test("#1249 NEGATIVE CONTROL: when the Status fails the labels are not applied at all", () => {
-  // The other side of the same fact. Without this, "the message says they were skipped" and "they were
-  // skipped" are two claims with nothing comparing them.
   const { deps, edits } = boardDeps({ moved: false });
   boardAndVerify(boardArgs, deps as never);
   assert.deepEqual(edits, [],
@@ -1495,9 +1259,6 @@ test("#1249 NEGATIVE CONTROL: when the Status fails the labels are not applied a
 });
 
 test("#1250: the item-add rung names BOTH steps it skips, and repairs all three", () => {
-  // The rung worker-capture's own filing hit, and the one the first fix did not reach: item-add is the
-  // first of three, so its failure skips the Status AND the labels. An operator who follows it exactly
-  // must not end with a boarded row that has neither.
   const { deps, edits } = boardDeps({ moved: true, addFails: true });
   const outcome = boardAndVerify(boardArgs, deps as never) as Board;
   assert.equal(outcome.ok, false);
@@ -1510,14 +1271,7 @@ test("#1250: the item-add rung names BOTH steps it skips, and repairs all three"
   assert.deepEqual(edits, [], "neither later step ran, which is what the message reports");
 });
 
-// #1322: ROW-FILE COMPOSED ITS OWN LABELS BESIDE THE FILER'S WITHOUT READING THEM.
-//
-// Three rows on 2026-09-13, two sessions: #1313 `--label lane:orchestrator` came out `backlog, lane:any,
-// lane:orchestrator`; #1306 `--label=lane:any` came out `lane:any, lane:ceo`; #1315 `--label=ready
-// --label=lane:any` came out `backlog, ready, lane:any`. Every filer who said what they meant got both meanings.
-// Driven through `createIssue` with injected `spawnGh`/`run`, asserting what reaches `gh`.
 
-/** `fileWith`, plus stderr and every label a `gh issue edit --add-label` call applied. */
 /**
  * @param argv the arguments of the filing command being run
  * @param overrides further dependency overrides handed to `fileWith`
@@ -1538,14 +1292,18 @@ function fileWatching(argv: string[], overrides: Record<string, unknown> = {},
       moveStatus: (_n: number, status: string) => { moved.push(status); return { moved: true as const }; },
       ...overrides,
     });
-    const added = filed.log.edits.flat(); // every label the filing put on the row, beside the board label
+    const added = filed.log.edits.flat();
     return { code, created: created as string[] | null, added, moved, said };
   } finally {
     (process.stderr as { write: unknown }).write = write;
   }
 }
 
-/** Files with `argv`, answering every lookup from fixtures -- nothing here reaches GitHub. */
+/**
+ * Files with `argv`, answering every lookup from fixtures -- nothing here reaches GitHub.
+ * @param argv the arguments of the filing command
+ * @param overrides dependency overrides handed to the filing, on top of the happy path
+ */
 function fileWith(argv: string[], overrides: Record<string, unknown> = {}) {
   let created: string[] | null = null;
   const code = createIssue(argv, {
@@ -1560,7 +1318,6 @@ const FILER = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=work
 const lanesIn = (labels: readonly string[]) => [...new Set(labels.filter((label) => label.startsWith("lane:")))];
 
 test("#1322 ACCEPTANCE (case 1): an explicit lane that DIFFERS from the derived one refuses before filing, naming both", { skip: SKIP_NO_PACKAGES }, () => {
-  // `happyDeps` derives `lane:any` for COMPLETE_BODY -- the #1313 shape: typed `lane:orchestrator`, derived `lane:any`.
   for (const spelling of [["--label=lane:orchestrator"], ["--label", "lane:orchestrator"], ["-l", "lane:orchestrator"],
     ["--label", "out-of-release,lane:orchestrator"], ["--label=Lane:Orchestrator"]]) {
     const { code, created, said } = fileWatching([...FILER, ...spelling]);
@@ -1577,7 +1334,6 @@ test("#1322 CONTROL (case 1): an explicit lane EQUAL to the derived one files, w
   assert.equal(code, 0);
   assert.deepEqual(lanesIn([...(created ?? []), ...added]), ["lane:any"],
     "one lane, the derived one -- a typed copy that agrees neither adds a second nor goes missing");
-  // #1322 review: gh folds case, so `LANE:ANY` IS the derived lane -- agreeing, and dropped from the create call.
   const shouted = fileWatching([...FILER, "--label=LANE:ANY"],
     { fetchLabels: () => ({ number: 900, title: "a real row", labels: ["backlog", "lane:any"] }) });
   assert.equal(shouted.code, 0, "a case variant of the derived lane is not a contradiction");
@@ -1616,8 +1372,6 @@ test("#1322: `ready` and `backlog` together refuse, in any mix of --ready and --
 });
 
 test("#1322: the board and lane labels never reach `gh issue create`; every other label does, in its own spelling", { skip: SKIP_NO_PACKAGES }, () => {
-  // The untouched occurrence is spelled `-l`, NOT `--label`: the rewrite itself emits `--label`, so a rewrite that
-  // rebuilt every occurrence would pass a `--label` assertion (worker-capture's review of #1381).
   const { code, created } = fileWatching([...FILER, "-l", "out-of-release", "--label=backlog,lane:any,docs"],
     READ_BACK_OUT_OF_RELEASE);
   assert.equal(code, 0);
@@ -1635,15 +1389,6 @@ test("#1322: labelValuesFromArgv reads every spelling gh takes; withoutLabels dr
     "a typed lane that is one of several derived lanes is not a contradiction");
 });
 
-// #2147: #2059 CAME OUT `backlog, lane:any, lane:orchestrator` -- AN ANSWER AND ITS NEGATION -- and the
-// composing functions (`laneLabelsFor`, `withAcceptanceLane`, `labelRefusal`) are each correct today, so a
-// test of any one of them would have passed on 2026-09-23. This one asserts the SET THE FILER APPLIES: what
-// reaches `gh issue create` plus every `gh issue edit --add-label`, over every Region x Acceptance x typed-lane
-// combination that can reach a filing.
-//
-// Not reproduced at `28196cb02` or `4121f9be8` (the last main before the filing). Reproduced EXACTLY -- the same
-// labels, the same silent stderr, `lane:any` stripped from the create call and applied at the board step -- by
-// any tree before `6a1c41ad9` (#1912), where `withAcceptanceLane` did not yet drop `lane:any`.
 
 /** What each Region x Acceptance cell must derive, written out by hand so the test is not the code it checks. */
 const LANE_CELLS = [
@@ -1703,13 +1448,6 @@ test("#2147: the lanes a filing applies are the derived set exactly, and never `
     + "(`lane:any` in 1 cell, `lane:orchestrator` in 2, `lane:ceo` in 2), still files");
 });
 
-// #1393: `out-of-release` WAS READ BY EXACT SPELLING, IN TWO COPIES.
-//
-// `declaresRelease` made the refusal and `outOfReleaseArgv` added the milestone, and both matched only
-// `--label out-of-release`, `-l out-of-release` or `--label=out-of-release`. So a filer who wrote the label in
-// any other spelling `gh` accepts was refused as declaring "no release" -- untrue, and not followable. Fixing
-// one copy alone would file the row with no milestone, the state #1011 exists to end. Driven through
-// `createIssue`, asserting the argv that reaches `gh`.
 
 const UNRELEASED = FILER.slice(0, FILER.length - RELEASE.length);
 const milestoneIn = (argv: readonly string[] | null) => {
@@ -1719,7 +1457,6 @@ const milestoneIn = (argv: readonly string[] | null) => {
 
 test("#1393 ACCEPTANCE: every spelling gh takes files with the Out of release milestone, the filer's label spelling unchanged", { skip: SKIP_NO_PACKAGES }, () => {
   assert.deepEqual(UNRELEASED.includes("--milestone"), false, "the filer declares no milestone of its own");
-  // `-l=` is a real spelling: `gh issue list -l=ready` returns exactly `--label ready`'s rows (5655847590 on #1393).
   for (const spelling of [["--label", "out-of-release,docs"], ["--label=Out-of-release"], ["-l=out-of-release"]]) {
     const { code, created, said } = fileWatching([...UNRELEASED, ...spelling], READ_BACK_OUT_OF_RELEASE,
       OUT_OF_RELEASE_MILESTONE);
@@ -1745,9 +1482,6 @@ test("#1393 CONTROL: `--label out-of-release` still files with the milestone, an
 });
 
 test("#1962 ACCEPTANCE, DRIVEN: `--milestone \"Out of release\"` alone files WITH the label -- the shape that filed #1960", { skip: SKIP_NO_PACKAGES }, () => {
-  // Driven through `createIssue`, asserting the argv that reaches `gh`: `outOfReleaseArgv` returning the
-  // right array proves nothing about what this tool files if the result is dropped on the way (#1393's
-  // own lesson -- one of two copies fixed files the row with the other half missing).
   for (const spelling of [["--milestone", OUT_OF_RELEASE_MILESTONE], ["-m", OUT_OF_RELEASE_MILESTONE],
     [`--milestone=${OUT_OF_RELEASE_MILESTONE}`]]) {
     const { code, created, said } = fileWatching([...UNRELEASED, ...spelling], READ_BACK_OUT_OF_RELEASE,
@@ -1763,9 +1497,6 @@ test("#1962 ACCEPTANCE, DRIVEN: `--milestone \"Out of release\"` alone files WIT
 });
 
 test("#1962 CONTROL: a REAL milestone gets no `out-of-release` label -- the direction that must not weaken", { skip: SKIP_NO_PACKAGES }, () => {
-  // `FILER` declares `--milestone \"CI reset\"`: a row squarely IN the release. Labelling it out of release
-  // would be the same drift pointing the other way, and this is the assertion that says the fix reads the
-  // milestone's VALUE rather than the flag's presence.
   const { code, created } = fileWatching(FILER);
   assert.equal(code, 0);
   assert.deepEqual(labelValuesFromArgv(created ?? []), [],
@@ -1773,11 +1504,6 @@ test("#1962 CONTROL: a REAL milestone gets no `out-of-release` label -- the dire
 });
 
 test("#1962 CONTROL: the MILESTONE this tool added is read back too, not only the one the filer typed", { skip: SKIP_NO_PACKAGES }, () => {
-  // The mirror of the test below, and the reason the read-back reads `filedArgv` rather than `argv`:
-  // a filing that says `out-of-release` by label alone asks for the `Out of release` milestone because
-  // `outOfReleaseArgv` ADDS it. Expecting only what the filer typed expects `null` here, checks nothing,
-  // and reports success for a row carrying the label and no milestone -- the disagreement #1130 closed,
-  // surviving as an unverified half of its own remedy.
   const { code, said } = fileWatching([...UNRELEASED, "--label", "out-of-release"],
     READ_BACK_OUT_OF_RELEASE, "");
   assert.equal(code, 2, "filed but unconfirmed is exit 2, never success");
@@ -1785,9 +1511,6 @@ test("#1962 CONTROL: the MILESTONE this tool added is read back too, not only th
 });
 
 test("#1962 CONTROL: a label the read-back does NOT find is REFUSED, not reported as filed", { skip: SKIP_NO_PACKAGES }, () => {
-  // The positive control for the read-back added by this row: with the fixture answering a row that came
-  // back WITHOUT `out-of-release`, `row-file` must refuse rather than print the URL. `gh` accepting
-  // `--label` is not evidence the label is on the row -- #1011's own finding, one field across.
   const { code, said } = fileWatching([...UNRELEASED, "--milestone", OUT_OF_RELEASE_MILESTONE], {},
     OUT_OF_RELEASE_MILESTONE);
   assert.equal(code, 2, "filed but unconfirmed is exit 2, never success");
@@ -1808,7 +1531,6 @@ test("#1393: labelsOutOfRelease reads every spelling, folds case, and is the one
   }
 });
 
-// --- #1316: a `$ ` prompt marks a command line whatever its first word; adjacency still decides ---
 
 /** An Open-check asserting an output, with one fenced transcript whose lines are `lines`. */
 const openCheckWith = (lines: string[]) =>
@@ -1844,9 +1566,6 @@ test("#1316 an UNPROMPTED line is still judged by the allowlist alone -- the pro
     "an allowlisted unprompted command with its output is accepted, as before");
 });
 
-// --- #1488: THE ACCEPTANCE MUST PARSE AS ONE SECTION. product-manager's floor checker found 22 open rows carrying
-// `## Acceptance` then an `Acceptance: none — …` line -- DUPLICATE to the parser CI's acceptance job uses -- and
-// row-file had filed every one. Reproduced at bb8a5168 on #1466's real body: duplicate, and fileRefusalReason null. ---
 
 const ROW_REGION = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n";
 const ROW_OPEN_CHECK = "## Open-check\n\n```\ngh issue view 735 --json state\n```\n";
@@ -1909,13 +1628,8 @@ test("#1488: the check CALLS the parser and keeps no copy of its rule -- it refu
   assert.deepEqual([...kinds].sort(), ["commands", "duplicate", "missing", "none"], "the shapes must cover every kind");
 });
 
-// --- #2099: AN UNDECLARED `gh` ACCEPTANCE IS REFUSED AT FILING. The `acceptance` job is given no
-// credential at all -- it alone executes commands taken from an untrusted PR body -- so a `gh` line run
-// there dies on the missing credential, and nothing said so until `pr-open`, after a builder had claimed
-// the row and built the change. The rule itself lives in `acceptance-commands.ts` beside the classifier
-// whose verdict it moves earlier, and is pinned in full there; these two pin that `fileRefusalReason`
-// ACTUALLY CALLS IT, which is the half a unit test of the rule cannot see. ---
 
+/** The acceptance job has no credential and runs commands taken from an untrusted PR body, so a `gh` line dies there. */
 const HAND_RUN_GH_ROW = "gh api repos/a11ign/a11ign/branches/main/protection --jq '.enforce_admins.enabled'";
 
 test("#2099: a row whose Acceptance is an UNDECLARED `gh` command is refused by `fileRefusalReason`, quoting it", { skip: SKIP_NO_PACKAGES }, () => {
@@ -1934,25 +1648,18 @@ test("#2099 CONTROL: the SAME row carrying the declaration files clean -- the ru
     + "in exactly the declaration line");
 });
 
-// --- #2111: the PROMOTE act -- one command for the three writes that were done by hand ---
-//
-// Filing gets a row's label and Status right in one act; promoting one did not exist here at all.
-// `gh issue edit --add-label ready`, `gh issue edit --remove-label backlog` and a Status move, typed by
-// hand, by whoever remembered. Measured 2026-09-23: #2050 and #2110 were promoted by hand and both
-// carried `backlog` AND `ready` for roughly 25 minutes, the only two of eight ready rows in that state.
-// Every dependency below is injected, exactly as the filing tests inject theirs: no spawn, no network.
-//
-// REWORKED after the reviewer's blocker on `3de784b0`: the first version put `--add-label ready` and
-// `--remove-label backlog` in ONE `gh issue edit` and called that atomic, and the tests only COUNTED the
-// invocation. `row-claim.ts`'s #749 comment already carried #677's reproduction of that same command
-// half-applying, so the count proved nothing about the state a reader can observe. The label write is now
-// one `PUT .../issues/<n>/labels`, which sets the whole list, and the tests below INJECT the failure:
-// a write that throws, and a write that appends instead of replacing.
 
 /**
- * A fake row whose labels are actually WRITTEN by the fake `gh`, so the read-back reads the write rather
- * than a second hand-written fixture. A read-ordinal fixture ("the first read says this, the rest say
- * that") cannot express a failed write at all, which is exactly what this row now has to test.
+ * A fake row whose labels are written by the fake, so the read-back reads the write rather than a second fixture. The fake writes labels with the real endpoint's set semantics, unless `additiveLabelWrite` asks for appending.
+ * @param options the row's starting state and what the fake injects
+ * @param options.labels the labels the row starts with
+ * @param options.state whether the row starts OPEN or CLOSED
+ * @param options.body the row's body
+ * @param options.status the row's Project Status
+ * @param options.failLabelWrite whether a label write throws
+ * @param options.additiveLabelWrite whether a label write appends instead of setting the list
+ * @param options.claimedDuringStatusMove labels a concurrent claim adds during the Status move, the window a claim can land in
+ * @param options.onLabelWrite a hook run before each label write
  */
 function fakeRow(options: {
   labels?: string[];
@@ -1970,7 +1677,7 @@ function fakeRow(options: {
   world.repo = REPO;
   const held = worldRow(world, 2111, { labels: [...(options.labels ?? ["backlog", "lane:any"])], body: options.body ?? COMPLETE_BODY, state });
   world.rows.set(2111, held);
-  world.rows.set(2050, held); // the tests that promote #2050 read the same row
+  world.rows.set(2050, held);
   substituteCodeHost(host);
   const row = { get labels() { return held.labels; }, set labels(labels: string[]) { held.labels = labels; }, status: options.status ?? "Backlog" };
   const writes: { repo: string; number: number; labels: string[] }[] = [];
@@ -1979,8 +1686,6 @@ function fakeRow(options: {
     options.onLabelWrite?.();
     writes.push({ repo: request.repo, number: request.number, labels: [...request.labels] });
     if (options.failLabelWrite) throw new Error("HTTP 502: Bad gateway (github.com)");
-    // The real endpoint SETS the list. `additiveLabelWrite` is the fake that does NOT, which is how the
-    // read-back's refusal gets driven rather than assumed -- see its own test below.
     if (options.additiveLabelWrite) held.labels = [...held.labels, ...request.labels.filter((label) => !held.labels.includes(label))];
     else setLabels(request);
   };
@@ -1995,7 +1700,6 @@ function fakeRow(options: {
     },
     ensureLabels: () => {},
   };
-  /** Every label-WRITING request the act made -- the population the atomicity claim is about. */
   const labelWrites = () => writes;
   return { row, deps, labelWrites };
 }
@@ -2022,8 +1726,6 @@ test("#2111 ACCEPTANCE, MUTATION TARGET: the Status moves first, and the labels 
 test("#2111 ACCEPTANCE, MUTATION TARGET, FAILURE INJECTION: when the label write FAILS the row's labels "
   + "are UNTOUCHED -- neither the both-labels state this row is about nor the neither-label one -- and "
   + "the act says so at exit 2 rather than reporting a promotion", { skip: SKIP_NO_PACKAGES }, () => {
-  // The reviewer's blocker, made a test: the first version could not express this case, because a pair of
-  // label operations has a partial outcome and a single set replacement does not.
   const { row, deps, labelWrites } = fakeRow({ failLabelWrite: true });
   let stderr = "";
   const write = process.stderr.write.bind(process.stderr);
@@ -2050,7 +1752,6 @@ test("#2111 ACCEPTANCE, FAILURE INJECTION: the RECOVERY -- a second run after a 
   + "rather than an ordering argument", { skip: SKIP_NO_PACKAGES }, () => {
   const failing = fakeRow({ failLabelWrite: true });
   assert.equal(promoteRow(["--promote=2111"], failing.deps), 2);
-  // The same row, in the state that failure left it: Status Ready, labels untouched.
   const { row, deps, labelWrites } = fakeRow({ labels: failing.row.labels, status: failing.row.status });
   assert.equal(promoteRow(["--promote=2111", "--session=worker-capture"], deps), 0);
   assert.deepEqual(row.labels, ["ready", "lane:any"]);
@@ -2069,8 +1770,6 @@ test("#2111 ACCEPTANCE, FAILURE INJECTION: if the endpoint APPENDED instead of r
 test("#2111 ACCEPTANCE, MUTATION TARGET: a claim landing between the gate and the write is REFUSED, "
   + "never written over -- a set write computed from the older read would erase the claim's own labels "
   + "to add `ready`", { skip: SKIP_NO_PACKAGES }, () => {
-  // The cost of a whole-list write, paid for by re-reading immediately before it. The Status move is the
-  // window: the Project round trip is where a concurrent claim actually fits.
   const { row, deps, labelWrites } = fakeRow({
     claimedDuringStatusMove: [CLAIM_LABEL, "session:worker-judge", "branch:agent/x"],
   });
@@ -2084,7 +1783,6 @@ test("#2111 ACCEPTANCE, MUTATION TARGET: a claim landing between the gate and th
 test("#2111 ACCEPTANCE: labelSetForPromotion is the whole list -- `ready` in, `backlog` out, every other "
   + "label kept, and it says `ready` once however the row spelled it", () => {
   assert.deepEqual(labelSetForPromotion(["backlog", "lane:any"]), ["ready", "lane:any"]);
-  // The measured half-promoted state (#2050, #2110): the same one write repairs it.
   assert.deepEqual(labelSetForPromotion(["backlog", "ready", "lane:any"]), ["ready", "lane:any"]);
   assert.deepEqual(labelSetForPromotion(["Ready", "lane:ceo", "out-of-release"]),
     ["ready", "lane:ceo", "out-of-release"], "case-insensitively, the way `sameLabel` reads every label here");
@@ -2111,11 +1809,6 @@ test("#2111 ACCEPTANCE: a row already carrying BOTH labels is repaired by the on
   assert.deepEqual(row.labels, ["ready", "lane:any"]);
 });
 
-/**
- * #2111 clause 6: THE CONTROL FOR THE REFUSAL BELOW. A new refusal that refuses everything passes every
- * negative test in this file and breaks the act outright, so the well-formed case is asserted first and
- * named as the control -- the refusal tests underneath are only meaningful beside it.
- */
 test("#2111 ACCEPTANCE, MUTATION TARGET: a well-formed row is NOT refused -- the control for the "
   + "claimability refusal, which would otherwise pass by refusing every promotion", { skip: SKIP_NO_PACKAGES }, () => {
   const { row, deps } = fakeRow();
@@ -2126,9 +1819,6 @@ test("#2111 ACCEPTANCE, MUTATION TARGET: a well-formed row is NOT refused -- the
 
 test("#2111 ACCEPTANCE, MUTATION TARGET: a row whose body is missing a required section is REFUSED, and "
   + "NOTHING is written -- not the Status, not a label", () => {
-  // #2050 needed an `## Open-check` written AT PROMOTION TIME. A promote act that skipped this check
-  // would have published an unclaimable Ready row: the gate offers it, a session claims it, and
-  // `row-claim` refuses after the round trip -- a worse state than the unpromoted one it came from.
   const incomplete = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n## Acceptance\n\n```\nnpx tsx --test x\n```\n";
   const { row, deps, labelWrites } = fakeRow({ body: incomplete });
   assert.equal(promoteRow(["--promote=2050"], deps), 1, "refused before anything was written");
@@ -2138,14 +1828,10 @@ test("#2111 ACCEPTANCE, MUTATION TARGET: a row whose body is missing a required 
 
 test("#2111: the claimability refusal is the SAME rule the claim side enforces, named through "
   + "templateFieldsReason and fileRefusalReason rather than re-derived here", { skip: SKIP_NO_PACKAGES }, () => {
-  // The refusal quotes the claim-side rule verbatim, including the issue number, so a session reading it
-  // is reading the message `row-claim` would print if they claimed the row instead.
   const missingOpenCheck = "## Region\n\nx.ts\n\n## Acceptance\n\n```\nnpx tsx --test x\n```\n";
   const reason = promoteRefusalReason(missingOpenCheck, 2050);
   assert.match(String(reason), /#2050 is missing Open-check/);
   assert.equal(promoteRefusalReason(COMPLETE_BODY, 2111), null, "and a complete body is not refused");
-  // A duplicated `## Acceptance` heading -- the OTHER thing #2050 needed fixed at promotion time --
-  // reaches the filing rule's own parser rather than a second copy of it.
   const duplicated = `${COMPLETE_BODY}\n## Acceptance: none -- nothing to run\n`;
   assert.match(String(promoteRefusalReason(duplicated, 2050)), /DUPLICATE/);
 });
@@ -2154,7 +1840,6 @@ test("#2111 ACCEPTANCE: the read-back refuses to report success when `backlog` i
   + "the one clause that asks whether something LEFT", { skip: SKIP_NO_PACKAGES }, () => {
   const code = promoteRow(["--promote=2111"], {
     ...fakeRow().deps,
-    // The write went out; the read-back still sees `backlog`. Before this row nothing asked.
     fetchLabels: () => ({ number: 2111, title: "a real row", state: "OPEN" as const,
       labels: ["backlog", "ready", "lane:any"] }),
   });
@@ -2185,9 +1870,6 @@ test("#2111: a Status move that fails writes NO label at all, and says so -- the
 
 test("#2111: a CLOSED row and an already-CLAIMED row are refused, each for its own reason", () => {
   assert.equal(promoteRow(["--promote=2111"], fakeRow({ state: "CLOSED" }).deps), 1);
-  // Promoting a claimed row would mint `ready` + `in-progress`, which `ready-label-audit`'s hand-claim
-  // check reports as a claim made OUTSIDE row-claim.ts -- so the promote act would point the audit at
-  // the mechanism. `CLAIM_LABEL` is read from the module the claim path itself writes.
   const claimed = fakeRow({ labels: [CLAIM_LABEL, "session:worker-capture", "started"] });
   assert.equal(promoteRow(["--promote=2111"], claimed.deps), 1);
   assert.equal(claimed.labelWrites().length, 0);
@@ -2198,8 +1880,6 @@ test("#2111: --promote= refuses every other filing argument rather than ignoring
   + "--session=", () => {
   assert.equal(promoteArgvRefusal(["--promote=2111"]), null);
   assert.equal(promoteArgvRefusal(["--promote=2111", "--session=worker-capture"]), null);
-  // `refuseUnknownFlags` cannot catch these: they are flags this command genuinely knows, on its OTHER
-  // path, and a flag silently ignored on the path you are actually on is the defect that file exists to end.
   assert.match(String(promoteArgvRefusal(["--promote=2111", "--title", "x"])), /--title/);
   assert.match(String(promoteArgvRefusal(["--promote=2111", "--ready"])), /--ready/);
 });
@@ -2210,21 +1890,21 @@ test("#2111: promoteFromArgv reads a row number and nothing else", () => {
   assert.equal(promoteFromArgv(["--promote=x"]), null);
   assert.equal(promoteFromArgv(["--promote="]), null);
   assert.equal(promoteFromArgv(["--session=x"]), null);
-  // Refused rather than promoting some other row: `main` routes on the flag's PRESENCE, so a `--promote=`
-  // naming something unusable must reach this refusal rather than fall through and try to FILE a row.
   assert.equal(promoteRow(["--promote=nope"], fakeRow().deps), 1);
 });
 
 
-// --- #2035: THE THREE ACCEPTANCE-SIDE WARNINGS. Each is pinned in BOTH directions, because a warning that
-// fires on every filing is noise and its no-warning direction is the only control on that. ---
 
-/** A body with a Region, an Acceptance and an Open-check, so the rest of `fileRefusalReason` is satisfied. */
+/**
+ * A body with a Region, an Acceptance and an Open-check, so the rest of `fileRefusalReason` is satisfied.
+ * @param region the source paths the Region names
+ * @param acceptance the lines of the Acceptance section
+ */
 const acceptanceBody = (region: string, acceptance: string) =>
   `## Region\n\n\`\`\`\n${region}\n\`\`\`\n\n## Acceptance\n\n${acceptance}\n\n## Open-check\n\nOpen while the guard is missing.\n`;
 const FENCED_TEST = "```\nnpx tsx --test packages/lab/src/training/capture-fleet-guard.test.ts\n```";
 
-/** #2018's own entry script: reads `runs/` through `realCorpusRoot -> dataset-paths.mjs`. */
+/** An entry script that reads `runs/` through `realCorpusRoot` in `dataset-paths.mjs`. */
 const CORPUS_ENTRY = "packages/lab/src/training/capture-real-pages.mjs";
 /** A leaf module: it imports nothing that needs a capability the acceptance job lacks. */
 const CORPUS_FREE = "packages/agent-org/src/claim-labels.ts";
@@ -2232,24 +1912,18 @@ const CORPUS_FREE = "packages/agent-org/src/claim-labels.ts";
 testInProject("#2035 warning 1: a Region naming a corpus-reading ENTRY SCRIPT warns, in the wording pr-open uses", CLOSURE_PROJECT, () => {
   const warned = String(regionClosureWarning(acceptanceBody(CORPUS_ENTRY, FENCED_TEST)));
   assert.match(warned, /^WARNING/);
-  // The requirement, the file and the chain -- the same sentence `classifyCommand` prints, which is what
-  // would have saved #2018 its round.
   assert.match(warned, /capture-real-pages\.mjs: needs `corpus`, which this job does not have/);
   assert.match(warned, /requires corpus via realCorpusRoot .+ dataset-paths\.mjs:\d+/);
-  // A WARNING and never a refusal: a fleet-gated row legitimately declares a corpus-needing Acceptance.
   assert.equal(fileRefusalReason(acceptanceBody(CORPUS_ENTRY, FENCED_TEST)),
     fileRefusalReason(acceptanceBody(CORPUS_FREE, FENCED_TEST)), "the closure must not change the refusal");
 });
 
 testInProject("#2035 warning 1, the other direction: a Region naming a corpus-free module does NOT warn", CLOSURE_PROJECT, () => {
   assert.equal(regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST)), null);
-  // Not a source file at all: a `.md` Region entry has no import closure to read, and is not "unread".
   assert.equal(regionClosureWarning(acceptanceBody("docs/row-filing.md", FENCED_TEST)), null);
 });
 
 test("#2035 warning 1, POSITIVE CONTROL: a Region file that does not exist does NOT read as clean", () => {
-  // The walk on a path that does not exist returns `[]`, indistinguishable from "needs nothing" -- the
-  // failure this row exists for. Read it through the REAL walk AND through a stub that always says `[]`.
   const absent = "packages/lab/src/training/nope-does-not-exist.mjs";
   const real = String(regionClosureWarning(acceptanceBody(absent, FENCED_TEST)));
   assert.match(real, /NOT read/);
@@ -2268,8 +1942,6 @@ testInProject("#2035 warning 1: only a TEST Acceptance is charged -- pr-open's c
 });
 
 test("#2035 warning 1: `token` is NOT charged -- a test declares `// no-token:` itself, so the walk cannot judge it", () => {
-  // Measured 2026-09-24 over 70 open and 80 closed rows: charging `token` made this warning speak on 79 of
-  // 150 (53%), 69 of those for an entry script that spawns `gh`. `corpus` has no such per-test exit.
   const hit = (requirement: string) => () => [{ requirement, message: `x requires ${requirement}` }];
   const only = (requirement: string) => regionClosureWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST),
     { exists: () => true, walk: hit(requirement) });
@@ -2278,11 +1950,7 @@ test("#2035 warning 1: `token` is NOT charged -- a test declares `// no-token:` 
   assert.match(String(only("history")), /needs `history`/);
 });
 
-/**
- * #2035 warning 2. THE SPELLINGS COME FROM THE POPULATION: `## Acceptance` sections of 70 open and 80 closed
- * rows, read 2026-09-24T21:49Z with `gh issue list`, every line quoting a count. Each is a verbatim line from
- * the row named, so a spelling nobody wrote cannot creep in and one somebody did cannot be dropped.
- */
+/** Each spelling is a verbatim line from a real row's Acceptance, so a spelling nobody wrote cannot creep in. */
 const QUOTED_COUNT_LINES: [string, string, string][] = [
   ["#2147", "**132 tests, 0 failed, measured at `b1a076747` on 2026-09-23T13:44Z", "132 tests, 0 fail"],
   ["#2245", "- The **third is green today** (the file's 76 tests, 0 failed, at `c06bc5cc3`) and is where", "76 tests, 0 fail"],
@@ -2304,19 +1972,16 @@ test("#2035 warning 2: every spelling the population uses warns, quoting the cou
 });
 
 test("#2035 warning 2, the other direction: the SAME body with the re-measure sentence does not warn", () => {
-  // #2147's own body says it, and is silent -- the control drawn from the population, not invented.
   const sentence = "**THE NUMBER IS A READING AT A NAMED COMMIT, NOT A REQUIREMENT -- RE-MEASURE AT YOUR OWN BRANCH POINT.**";
   for (const [row, line] of QUOTED_COUNT_LINES) {
     const body = acceptanceBody(CORPUS_FREE, `${FENCED_TEST}\n\n${line}\n\n${sentence}`);
     assert.equal(quotedTestCountWarning(body), null, `${row}: a body that tells the builder to re-measure is silent`);
   }
-  // Anywhere in the body, not only under Acceptance: "nowhere tells the builder".
   const elsewhere = `${acceptanceBody(CORPUS_FREE, `${FENCED_TEST}\n\n${QUOTED_COUNT_LINES[0][1]}`)}\nRe-measure at your branch point.\n`;
   assert.equal(quotedTestCountWarning(elsewhere), null);
 });
 
 test("#2035 warning 2: a PLAUSIBLE NON-TARGET NUMBER in an Acceptance does not warn", () => {
-  // The control that makes the pin mean something (#2043's mutant 4 survived until its fixture carried one).
   for (const line of [
     "node packages/guards/src/assert-glob-not-empty.mjs \"x.test.ts\" --min=2 --run --runner=rstest",
     "Precedent: #2043 and #2005; measured 2026-09-23, 9 September at 13:50Z.",
@@ -2327,13 +1992,11 @@ test("#2035 warning 2: a PLAUSIBLE NON-TARGET NUMBER in an Acceptance does not w
   ]) {
     assert.equal(quotedTestCountWarning(acceptanceBody(CORPUS_FREE, `${FENCED_TEST}\n\n${line}`)), null, line);
   }
-  // And a count outside `## Acceptance` is not this warning's business.
   const outside = `${acceptanceBody(CORPUS_FREE, FENCED_TEST)}\n## Notes\n\n${QUOTED_COUNT_LINES[0][1]}\n`;
   assert.equal(quotedTestCountWarning(outside), null);
 });
 
 test("#2035 warning 3: a fence followed IMMEDIATELY by prose warns, and names the one-blank-line fix", () => {
-  // #2094/#1865's shape: the reader absorbs the paragraph into the block and reports it as a command.
   const prose = "The command above passes: an out-of-Region diff is refused with the exempt set named.";
   const glued = acceptanceBody(CORPUS_FREE, `${FENCED_TEST}\n${prose}`);
   const warned = String(malformedAcceptanceCommandWarning(glued));
@@ -2341,7 +2004,6 @@ test("#2035 warning 3: a fence followed IMMEDIATELY by prose warns, and names th
   assert.ok(warned.includes("The command above passes"), "it quotes the prose line it found");
   assert.match(warned, /directly under the closing fence with no blank line/);
   assert.match(warned, /add ONE blank line/);
-  // THE OTHER DIRECTION: the same body with the blank line is clean -- measured on both rows' own bodies.
   assert.equal(malformedAcceptanceCommandWarning(acceptanceBody(CORPUS_FREE, `${FENCED_TEST}\n\n${prose}`)), null);
 });
 
@@ -2355,17 +2017,12 @@ test("#2035 warning 3: a section with NO fenced block, whose whole 'command' is 
 });
 
 test("#2035 warning 3: a sentence carrying an inline code span warns like any other prose line", () => {
-  // #1865's fourth "command" was a span lifted out of the glued paragraph. NOT PINNED HERE, deliberately:
-  // its span was `lab:pipeline`, and `classifyCommand` reads a lab word as `refused` before it can read
-  // `prose`, so this warning does not see that one -- said in `docs/row-filing.md` rather than left implied.
   const body = acceptanceBody(CORPUS_FREE, `${FENCED_TEST}\nAlso run \`some-tool\` by hand.\n`);
   assert.match(String(malformedAcceptanceCommandWarning(body)), /Also run/);
 });
 
 test("#2035 warning 3: a correct command does not warn -- including a path the filer's checkout lacks", () => {
   assert.equal(malformedAcceptanceCommandWarning(acceptanceBody(CORPUS_FREE, FENCED_TEST)), null);
-  // Measured on #2304 and #2234: `.venv/bin/pytest` is absent HERE and present in the job, so `classifyCommand`
-  // reads it as prose from this machine. A verdict that depends on the filer's checkout must not be a warning.
   for (const command of [".venv/bin/pytest -p no:cacheprovider packages/lab/tests/test_x.py",
     "PYTHONDONTWRITEBYTECODE=1 .acceptance-venv/bin/pytest -p no:cacheprovider packages/lab/tests/test_x.py",
     "./scripts/no-such-script-yet.sh"]) {
@@ -2374,7 +2031,6 @@ test("#2035 warning 3: a correct command does not warn -- including a path the f
 });
 
 test("#2035 warning 3: it ASKS `classifyCommand` -- a stubbed decider moves the verdict both ways", () => {
-  // Called, never a regex (#2014's ruling): if this held its own idea of "a command", the stub would not matter.
   const body = acceptanceBody(CORPUS_FREE, FENCED_TEST);
   assert.match(String(malformedAcceptanceCommandWarning(body,
     { classify: () => ({ verdict: "prose", reason: "stubbed" }) })), /npx tsx --test/);
@@ -2383,7 +2039,6 @@ test("#2035 warning 3: it ASKS `classifyCommand` -- a stubbed decider moves the 
 });
 
 testInProject("#2035: the three reach the author through createIssue, and the row is still FILED", CLOSURE_PROJECT, () => {
-  // An exported function nobody calls is not surfaced (#1085): drive the real caller and read stderr.
   const trips = acceptanceBody(CORPUS_ENTRY,
     `\`\`\`\nnpx tsx --test packages/agent-org/src/packaging/row-file.test.ts\n\`\`\`\nThe command above passes, 153 tests, 0 failed.`);
   assert.equal(fileRefusalReason(trips), null, "a fixture that is refused proves nothing about warnings");
@@ -2404,25 +2059,15 @@ testInProject("#2035: the three reach the author through createIssue, and the ro
   assert.equal(filingWarnings(acceptanceBody(CORPUS_FREE, FENCED_TEST), []).length, 0, "a clean body prints nothing");
 });
 
-/**
- * #2175: THE ROW'S OWN ANSWER OUTRANKS A PATTERN MATCH -- IN BOTH DIRECTIONS.
- *
- * #2174's Acceptance was `npm run test:org`, offline, and its numbered clause said "given a fake
- * `systemctl` and a fake installed directory" -- a test double. `withoutBulletProse` (#1912) would have
- * read that as a described test had it been a bullet; a numbered clause is read as work, so the row was
- * laned to `orchestrator` although its own `## Does the acceptance need the fleet or the lab?` said No.
- * Nothing read that answer. It is now the decider for the five NAMED patterns, and the patterns stay the
- * backstop for a row that says nothing.
- */
-// #2174's Acceptance as first filed (numbered clauses, before the row was rewritten to bullets), from
-// #2175's own account of it, with ONE change: its command was `npm run test:org`, which filing now refuses
-// (a whole-suite command cannot complete in the acceptance job), so the fence carries `COMPLETE_BODY`'s.
-// The clauses -- the thing under test -- are #2174's.
 const ROW_2174_NUMBERED = "## Acceptance\n\n```\nnpx tsx --test x\n```\n\n"
   + "Offline; no fleet, no host, no lab. The run passes and includes:\n\n"
   + "1. A host with drift produces an ORDER. Given a fake `systemctl` and a fake installed directory in "
   + "which one shipped unit differs, the gate emits a wake order naming the drifting unit.\n"
   + "2. A clean host produces NO order, asserted separately from an unaskable machine.\n\n";
+/**
+ * The section a row answers the fleet question in. The answer decides for the five named patterns, and a named pattern is the backstop only for a row that says nothing.
+ * @param answer the row's answer, as written
+ */
 const FLEET_SECTION = (answer: string) => `## Does the acceptance need the fleet or the lab?\n\n${answer}\n`;
 const row2174 = (answer: string | null) => COMPLETE_BODY
   .replace("## Acceptance\n\n```\nnpx tsx --test x\n```\n\n", ROW_2174_NUMBERED)
@@ -2482,8 +2127,6 @@ test("#2175: a disagreement between the declaration and the patterns is NAMED, w
     "No, and an invocation matched: routed anyway, and the pattern that won is named");
   assert.deepEqual(declarationDisagreement(COMPLETE_BODY + `\n${FLEET_SECTION("Yes.")}`),
     { declared: "yes", routed: true, reason: null }, "Yes, and no pattern matched: routed by the declaration alone");
-  // THE POSITIVE CONTROLS for the null below: the three above are the same reader over the same
-  // shapes, each returning a finding. A reader returning null for everything would fail all three.
   assert.equal(declarationDisagreement(COMPLETE_BODY + `\n${FLEET_SECTION(DECLARES_NO)}`), null, "No and nothing matched agree");
   assert.equal(declarationDisagreement(
     COMPLETE_BODY.replace("npx tsx --test x", "npm run fleet:status") + `\n${FLEET_SECTION("Yes.")}`), null,
@@ -2518,9 +2161,6 @@ test("#2175: createIssue on a No that still runs an invocation routes it AND pri
   assert.match(stderr, /lane:orchestrator added although the row declares "No" to "Does the acceptance need the fleet or the lab\?" -- the Acceptance reaches the fleet/);
 });
 
-// #2177: THE FILER AND THE CLAIMER AGREE ON ONE BODY, driven from ONE exported sentence. Both readers are
-// CALLED over the same fixtures -- never two regexes compared -- so a second spelling in either shows up as
-// a disagreement here rather than as a misleading note on somebody's claim.
 test("#2177: a body row-file accepts is one row-reachability calls declared, and a refused one still warns", () => {
   const sentence = NOT_A_COMMIT.source;
   assert.equal(new RegExp(sentence, "i").test(sentence), true, "the exported spelling is a plain sentence");

@@ -1,6 +1,7 @@
-// agent-org#476: a sum over the trace store's raw lines is wrong twice over (an id on more than one line, and a stored `costUsd` that is the price of the day it was ingested), so no module
-// reads the lines itself, the duplicates are counted, and the one command that sums is `trace cost`. Fixtures only: scratch stores and scratch source trees. Nothing here reads
-// `~/.cache/atomaut`, GitHub or a transcript.
+/**
+ * Fixtures only: scratch stores and scratch source trees, and nothing here reads `~/.cache/atomaut`, GitHub or a transcript.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- no test here calls `gh`; the CLI cases run `trace.ts duplicates` and `trace.ts cost` against a scratch store
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,13 +17,20 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const ENV_HOST = "ATOMAUT_HOST";
 const MILLION = 1_000_000;
 
-/** `node src/trace/trace.ts <word> ...`, as the host runs it. */
+/**
+ * `node src/trace/trace.ts <word> ...`, as the host runs it.
+ * @param dir the scratch directory the host file and project are written into
+ * @param args the arguments after the script path
+ */
 function trace(dir: string, ...args: string[]) {
   const run = spawnSync(process.execPath, ["src/trace/trace.ts", ...args], { cwd: ROOT, env: hostEnv(dir), encoding: "utf8" });
   return { status: run.status, out: run.stdout, err: run.stderr };
 }
 
-/** What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`trace-store-compact.test.ts` does the same). */
+/**
+ * What `trace.ts` refuses to import without: a declared project, which the caller's own wins over (`trace-store-compact.test.ts` does the same).
+ * @param dir the scratch directory the project and host file are copied and written into
+ */
 function hostEnv(dir: string): NodeJS.ProcessEnv {
   if (process.env[ENV_HOST]) return process.env;
   const project = join(dir, "project");
@@ -41,8 +49,6 @@ const scratch = (prefix: string) => {
   const dir = tmpDir(prefix);
   return { dir, store: join(dir, "events.ndjson") };
 };
-
-// ---- duplicateIds, and `trace.ts duplicates` ----
 
 test("an id on three lines is the one duplicate, with 2 extra lines, and `trace.ts duplicates` exits 1 naming it", () => {
   const { dir, store } = scratch("trace-readers-dup-");
@@ -82,16 +88,18 @@ test("the count does not depend on how the line is written: another key first, a
   assert.equal(duplicateIds(join(dir, "none.ndjson")).ids.size, 0, "a missing store holds none");
 });
 
-// ---- trace cost ----
-
 const SONNET = "claude-sonnet-5-5";
 const TOKENS = { input: 1000, output: 100, cacheRead: 3 * MILLION, cacheWrite5m: 0, cacheWrite1h: 20_000 };
-/** The price of `TOKENS` worked from the `PRICES` row by hand, so the expectation is not `costOf` agreeing with itself. */
 const sonnet = PRICES.find((price) => price.prefix === SONNET) as (typeof PRICES)[number];
+/** The price of `TOKENS` worked from the `PRICES` row by hand, so the expectation is not `costOf` agreeing with itself. */
 const BY_HAND = (TOKENS.input * sonnet.input + TOKENS.output * sonnet.output + TOKENS.cacheRead * sonnet.cacheRead + TOKENS.cacheWrite1h * sonnet.input * 2) / MILLION;
-const STORED_WRONG = 99; // what a stale first reading would sum
+const STORED_WRONG = 99;
 
-/** Columns of the row of `key` in the printed table. */
+/**
+ * Columns of the row of `key` in the printed table.
+ * @param out the printed output of the command
+ * @param key the first cell of the row to find
+ */
 const rowOf = (out: string, key: string) => (out.split("\n").find((line) => line.startsWith(key)) ?? "").trim().split(/\s{2,}/);
 
 test("`cost --by day` counts a turn that is on three lines once and prices it from PRICES, not from the stored costUsd", () => {
@@ -107,7 +115,6 @@ test("`cost --by day` counts a turn that is on three lines once and prices it fr
   assert.notEqual(Number(usd), STORED_WRONG * 3, "CONTROL: the raw sum of the file is not what is printed");
   assert.equal(rowOf(run.out, "2026-10-11")[1], "1", "a second day is a second row");
   assert.deepEqual(rowOf(run.out, "total").slice(0, 3), ["total", "2", "0"]);
-  // The same file summed the way a script would, which is the number the command exists to replace.
   const raw = readFileSync(store, "utf8").split("\n").filter(Boolean).reduce((sum, line) => sum + JSON.parse(line).costUsd, 0);
   assert.equal(raw, STORED_WRONG * 4, "positive control: the raw sum is four stored values, and it is not the answer");
 });
@@ -153,8 +160,6 @@ test("costBy reads a turn once priced from its tokens and the repricing of the s
   assert.equal(costBy(events, "day").total.usd, Math.round(BY_HAND * 1e8) / 1e8);
 });
 
-// ---- the source scan: nothing under src/ reads the store file's lines itself ----
-
 /** Where a module may read the store's lines itself, and why. A reader not named here goes through `readStore`, `openStore` or `duplicateIds`, which keep the last copy of each id. */
 const ALLOWED: Record<string, string> = {
   "src/crash-recover.ts": "`lastTurnProfiles` runs at boot after a hard crash, where the last line of the file may be torn: it skips a line that does not parse, which `readStore` refuses to do, and keeps the last model and effort per transcript, so an id twice changes nothing",
@@ -174,7 +179,12 @@ const STORE_NAMES = ["storePath", "storeFile", "STORE_PATH", "store"];
 const LINE_TOOLS = /^["'](cat|jq|grep|awk|sed|head|tail|wc|sort|python3?|bash|sh|zsh|perl|rg|ugrep)["']/;
 const SPAWNERS = new Set(["execFileSync", "execSync", "spawnSync", "execFile", "spawn"]);
 
-/** The `file:line` of each raw read of a store path in the module sources under `root` (tests and fixtures are not modules that report). */
+/**
+ * The `file:line` of each raw read of a store path in the module sources under `root` (tests and fixtures are not modules that report).
+ * A sum over the raw lines is wrong twice over: an id on more than one line counts twice, and a stored `costUsd` is the price of the day it was ingested.
+ * @param root the directory the module sources are under
+ * @param files the module paths to scan, relative to `root`
+ */
 function rawStoreReads(root: string, files: string[] = sources(root)): { file: string; line: number; text: string; }[] {
   const found: { file: string; line: number; text: string; }[] = [];
   for (const file of files) {
@@ -189,15 +199,17 @@ function rawStoreReads(root: string, files: string[] = sources(root)): { file: s
   return found;
 }
 
-/** The names a module gives the store path: the usual ones, and what is assigned on a line that names the default path or the flag. */
+/**
+ * The names a module gives the store path: the usual ones, and what is assigned on a line that names the default path or the flag.
+ * A name assigned from one of those by an alias or an index is the path too (`const file = argv[flag + 1]`), but a call is not: `stateFileFor(storePath)` is the ingest state's file, beside the store.
+ * @param source the text of the module
+ */
 function storeNames(source: string): string[] {
   const names = new Set(STORE_NAMES);
   for (const line of source.split("\n")) {
     if (!STORE_TOKEN.test(line)) continue;
     for (const found of line.matchAll(/(?:const|let|var)\s+(\w+)\s*=|\bstore:\s*(\w+)/g)) names.add(found[1] ?? found[2]);
   }
-  // A name assigned from one of those names by an alias or an index (`const file = argv[flag + 1]` after `const flag = argv.indexOf("--store")`) is the path as well, to a fixed point.
-  // Not through a call: `stateFileFor(storePath)` is the ingest state's file, which is beside the store and is not it.
   for (let grew = true; grew;) {
     grew = false;
     [...source.matchAll(/(?:const|let|var)\s+(\w+)\s*=([^\n]*)/g)].forEach((found) => {
@@ -210,7 +222,10 @@ function storeNames(source: string): string[] {
   return [...names];
 }
 
-/** The first argument of a call's text: up to the first comma outside brackets and strings. */
+/**
+ * The first argument of a call's text: up to the first comma outside brackets and strings.
+ * @param args the text between the call's parentheses
+ */
 function firstArgument(args: string): string {
   let depth = 0;
   for (let index = 0; index < args.length; index += 1) {
@@ -224,7 +239,11 @@ function firstArgument(args: string): string {
   return args;
 }
 
-/** The text of the call whose `(` is at `open`, to its closing `)`, skipping string literals. */
+/**
+ * The text of the call whose `(` is at `open`, to its closing `)`, skipping string literals.
+ * @param source the text of the module
+ * @param open the index of the call's opening parenthesis
+ */
 function callText(source: string, open: number): string {
   let depth = 0;
   for (let index = open; index < source.length; index += 1) {
@@ -244,7 +263,11 @@ function pastString(text: string, index: number, char: string): number {
   return at;
 }
 
-/** The modules under `root`: `.ts` and `.mjs`, not tests, not fixtures. Paths are relative to `root`. */
+/**
+ * The modules under `root`: `.ts` and `.mjs`, not tests, not fixtures. Paths are relative to `root`.
+ * @param root the directory the walk starts from
+ * @param dir the directory under `root` to walk, relative to it
+ */
 function sources(root: string, dir = "src"): string[] {
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -253,7 +276,10 @@ function sources(root: string, dir = "src"): string[] {
   });
 }
 
-/** A scratch tree with each module written under `src/`. */
+/**
+ * A scratch tree with each module written under `src/`.
+ * @param modules the module text, keyed by its path under `src/`
+ */
 function tree(modules: Record<string, string>) {
   const { dir } = scratch("trace-readers-tree-");
   for (const [name, text] of Object.entries(modules)) {

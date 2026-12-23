@@ -1,14 +1,7 @@
-// no-token: gh -- every `gh` task here runs through the code host's runner, which the test substitutes; survey.ts's own default `run`
-// is exercised only by tasks of kind `grep`/`read`, which reach `git`, in a throwaway repository this test creates and deletes.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- every `gh` task here runs through the code host's runner, which the test substitutes; survey.ts's own default `run` is exercised only by tasks of kind `grep`/`read`, which reach `git`, in a throwaway repository this test creates and deletes.
 /**
- * #2690: BATCH SEVERAL SMALL grep/read/gh CHECKS INTO ONE CALL -- engineer.md's "batch related small
- * checks into one command rather than several" habit, given a tool to reach for.
- *
- * `survey()` takes a list of the three checks an engineer already reaches for by hand (`git grep -n`,
- * `Read` with a range, `gh ... --jq`) and runs them together, in order, each returned under its own
- * heading. The row's own acceptance is that a batch answers what N separate calls would, at a LOWER
- * call/subprocess count -- the CLI-level test below counts real process spawns on both sides of that claim
- * rather than asserting it in prose.
+ * The fake code host has no program, so tests that reach `gh` hand it a runner.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -23,13 +16,14 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// The tool's own CLI, found from this file and not through the project's checkout, where `packages/agent-org` is the old frozen copy.
+/**
+ * Found from this file, not through the project's checkout, where `packages/agent-org` is an old frozen copy.
+ */
 const SURVEY_CLI = fileURLToPath(new URL("../survey.ts", import.meta.url));
 
 /**
- * A real, throwaway git WORKING TREE -- `git grep` (no `--cached`) reads the working tree, so nothing here
- * needs a commit. A hand-written stub of `git grep` would be a second copy of its exit-code contract
- * wearing git's name; this runs the real binary, the way `row-claim-stale-rule.test.ts` does.
+ * A real, throwaway git working tree, so `git grep` runs for real: a hand-written stub would copy its exit-code contract. `git grep` (no `--cached`) reads the working tree, so nothing here needs a commit, and `git add` is enough to track the files.
+ * @param files the path and text of each file to write, keyed by its path
  */
 function fixtureRepo(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "a11y-survey-fixture-"));
@@ -39,7 +33,6 @@ function fixtureRepo(files: Record<string, string>): string {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  // `git grep` (without `--untracked`) searches TRACKED files only; `add` is enough -- no commit needed.
   execFileSync("git", ["add", "-A"], { cwd: root, env, stdio: "pipe" });
   return root;
 }
@@ -50,16 +43,16 @@ const FILES = {
 };
 
 /**
- * A `run` explicitly INJECTED wherever a test wants survey.ts's real `git` spawn -- never a bare omission
- * that falls through to survey.ts's own default. #1401's live-default-seams guard cannot tell "this call
- * doesn't need gh" from "this call forgot to inject", so every call site here passes one explicitly.
+ * The run every call site passes explicitly, so survey.ts's real `git` spawn is never left to its own default. A guard cannot tell a call that needs no `gh` from one that forgot to inject, so every call site passes one.
+ * @param cmd the program to run
+ * @param args the arguments the program is run with
+ * @param opts the options `execFileSync` takes
  */
 const execRun = (cmd: string, args: string[], opts: Parameters<typeof execFileSync>[2]): string =>
   execFileSync(cmd, args, opts) as string;
 
 test("#2690: a batch of grep + read + gh returns the same content the three would separately, in one call", () => {
   const root = fixtureRepo(FILES);
-  // A11-160 (step 9): a `gh` task is run by the code host's runner, asked for with the directory the survey was aimed at and the cap on what `gh` may print. The fake code host has no program, so the test hands it a runner.
   const host = createFakeCodeHost();
   const asked: unknown[] = [];
   const ran: string[][] = [];
@@ -174,7 +167,6 @@ test("#2690: ONE `survey` CLI call answers what several separate CLI calls would
     assert.match(batched.stdout, /b\.txt:9:line 9/);
     assert.equal(batchedSpawns, 1, "one survey CLI call answers all three checks");
 
-    // THE UNBATCHED EQUIVALENT: the identical three answers, one process spawn PER check.
     let unbatchedSpawns = 0;
     unbatchedSpawns += 1;
     const r1 = spawnSync("git", ["grep", "-n", "-e", "TARGET", "--", "a.txt"], { cwd: root, encoding: "utf8" });

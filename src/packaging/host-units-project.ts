@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- copies fixture files into a temp directory and sets one environment variable; nothing here reaches `gh`, `herdr` or `git`
 /**
  * (#3233) THE PROJECT `host-units.test.ts` RUNS AGAINST: a temp directory built from `fixtures/host-units/`, made the tool's project BEFORE
@@ -25,6 +26,10 @@ const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/host-units/", import.meta.
 /** The placeholder `fixtures/host-units/host.json` carries where the project's checkout goes: a temp path is only known once it exists. */
 const CHECKOUT_PLACEHOLDER = "@@PROJECT@@";
 
+/**
+ * The project holds the tool at `packages/agent-org`, the monorepo shape the shipped templates' `ExecStart` paths are written against.
+ * It is a link to this checkout, so those paths read the tool under test and not whatever sits at that path elsewhere.
+ */
 function buildProject(): string {
   const root = tmpDirForFile("host-units-project-");
   const declaration = join(root, ".agent-org");
@@ -35,8 +40,6 @@ function buildProject(): string {
   cpSync(join(FIXTURE_DIR, "project.json"), join(declaration, "project.json"));
   writeFileSync(join(declaration, "host.json"),
     readFileSync(join(FIXTURE_DIR, "host.json"), "utf8").replace(CHECKOUT_PLACEHOLDER, root));
-  // The monorepo's shape, which the shipped templates' `ExecStart=... packages/agent-org/...` paths are written against: the project holds the
-  // tool at `packages/agent-org`. A link to THIS checkout, so those paths read the tool under test and not whatever sits at that path elsewhere.
   mkdirSync(join(root, "packages"));
   symlinkSync(TOOL_ROOT, join(root, "packages/agent-org"), "dir");
   return root;
@@ -46,9 +49,10 @@ function buildProject(): string {
 export const PROJECT_ROOT = buildProject();
 process.env.ATOMAUT_HOST = join(PROJECT_ROOT, ".agent-org/host.json");
 
-// A11-160: THE `gh` WRAPPER IS THE CODE HOST PLUGIN'S, so the code that installs and compares it asks the code host the process activated (`plugins/active.ts`). A test of the installing, comparing and
-// re-writing runs on the fake code host's wrapper, which renders a one-line text of the declared roles; the tests that are about the real wrapper are the GitHub plugin's, or hand it in as `wrapper`.
-// Imported after the variable above is set, for the reason the variable is set first.
+/**
+ * Loaded after `ATOMAUT_HOST` is set, because the tool resolves its project at import.
+ * The tests here run on the fake code host's wrapper, which renders a one-line text of the declared roles; tests of the real wrapper belong to the GitHub plugin, or pass it in as `wrapper`.
+ */
 const { substituteCodeHost } = await import("../plugins/active.ts");
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 substituteCodeHost(createFakeCodeHost());

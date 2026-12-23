@@ -1,8 +1,7 @@
 // @ts-check
-// #3047: THE UPDATE-BRANCH SWEEP IS GONE, AND NOTHING MAY IMPORT OR NAME IT. The merge queue builds every PR on
-// `main` itself, so a job that pushed `main` into armed PRs only manufactured heads (a11ign#3046 has the
-// measurement). Deleting the script left comments, an import and a test exemption naming it; this keeps the next
-// reader from being sent to a file that does not exist.
+/**
+ * Nothing may import or name the update-branch sweep, which is deleted: the merge queue builds every PR on `main` itself, so a job that pushed `main` into armed PRs only manufactured heads.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -18,7 +17,10 @@ const SCRIPT_NAME = "update-branch-sweep";
 const SELF = relative(ATOMAUT_ROOT, fileURLToPath(import.meta.url));
 const SCANNED = /^(src|host)\//;
 
-/** Every file under `root` that git knows -- tracked, or untracked-and-not-ignored, so a CI checkout copied in is still seen. */
+/**
+ * Every file under `root` that git knows -- tracked, or untracked-and-not-ignored, so a CI checkout copied in is still seen.
+ * @param root the checkout to walk
+ */
 function sourceFilesOf(root: string): string[] {
   const listed = (args: string[]) => execFileSync("git", ["ls-files", "-z", ...args], { cwd: root, encoding: "utf8", env: sandboxGitEnv() })
     .split("\0").filter(Boolean);
@@ -26,7 +28,12 @@ function sourceFilesOf(root: string): string[] {
     .filter((file) => SCANNED.test(file) && existsSync(join(root, file)));
 }
 
-/** The files among `files` (relative to `root`) whose text names the sweep, minus `exclude`. */
+/**
+ * The files among `files` (relative to `root`) whose text names the sweep, minus `exclude`.
+ * @param root the checkout the files are relative to
+ * @param files the paths to read, relative to `root`
+ * @param exclude paths to leave out of the answer
+ */
 function namingTheSweep(root: string, files: string[], exclude: string[] = []): string[] {
   return files.filter((file) => !exclude.includes(file) && readFileSync(join(root, file), "utf8").includes(SCRIPT_NAME));
 }

@@ -1,16 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: auto-arm-sweep -- `confirmArmed` and `mergedMeanwhile` are driven with an injected `read` and `sleep`; nothing here reaches `gh`
 /**
- * #3768: THE SWEEP'S RE-READ WAIT IS SHORTENED BY ONE VARIABLE, AND ONLY A TEST SETS IT.
- *
- * The three process-form sweep tests (`arm-refuses-an-ejected-pr`, `arm-refuses-open-blocker`, `pipeline-lane-authorship`) spawn the whole
- * sweep against a fake `gh` that never changes its answer, so every re-read exhausted its retries in real time: 33 waits of 2 s, measured,
- * about 65 s. They now set `ATOMAUT_SWEEP_WAIT_MS=0` in the spawned sweep's environment. What keeps that honest is here:
- *
- *  1. THE DEFAULT IS REAL, driven through both re-reads: with the variable unset the sweep sleeps `CONFIRM_ARMED_WAIT_MS` and
- *     `MERGED_MEANWHILE_WAIT_MS` between reads, and both are still `2_000`. A default that quietly became zero would make every
- *     test fast and the production race window silently empty.
- *  2. A VALUE THAT IS NOT A WHOLE NUMBER OF MILLISECONDS IS THE REAL WAIT, never zero.
- *  3. NOTHING BUT A TEST SETS IT: no shipped unit, no project unit, no workflow and no non-test source names the variable.
+ * With the variable unset, the sweep sleeps the real wait between re-reads: a default that quietly became zero would make every test fast and the production race window silently empty.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +19,10 @@ const SHIPPED_DIR = fileURLToPath(new URL("../../host/", import.meta.url));
 const PROJECT_UNITS_DIR = join(HOME_CHECKOUT, ".agent-org/units");
 const WORKFLOWS = fileURLToPath(new URL("../../.github/workflows/", import.meta.url));
 
-/** Drives a re-read that never succeeds and returns what the sweep slept between reads. */
+/**
+ * Drives a re-read that never succeeds and returns what the sweep slept between reads.
+ * @param reread the re-read to drive, `confirmArmed` or `mergedMeanwhile`
+ */
 function sleptBy(reread: typeof confirmArmed): number[] {
   const slept: number[] = [];
   reread("1", "o/r", { read: () => false, sleep: (ms: number) => { slept.push(ms); }, log: () => undefined });
@@ -67,7 +61,10 @@ test("a value that is not a whole number of milliseconds is the real wait, never
   assert.equal(waitBetweenReads(2_000, { [SWEEP_WAIT_ENV]: "50" }), 50);
 });
 
-/** Every regular file under `dir`, recursively; a missing directory is empty. */
+/**
+ * Every regular file under `dir`, recursively; a missing directory is empty.
+ * @param dir the directory to walk
+ */
 function filesUnder(dir: string): string[] {
   try {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
@@ -75,7 +72,10 @@ function filesUnder(dir: string): string[] {
   } catch { return []; }
 }
 
-/** The files among `files` whose text names the variable, by its value or by the exported constant a source would import to set it. */
+/**
+ * The files among `files` whose text names the variable, by its value or by the exported constant a source would import to set it.
+ * @param files the files to search
+ */
 const namingTheOverride = (files: string[]) => files.filter((file) => {
   const text = readFileSync(file, "utf8");
   return text.includes(SWEEP_WAIT_ENV) || text.includes("SWEEP_WAIT_ENV");
@@ -106,8 +106,6 @@ test("CONTROL: the scan notices the variable in a unit, and in a source, when on
 });
 
 test("the owner and this file name it, and every other file that does is a test: the discovery is real, not vacuous", () => {
-  // A11-160 (step 5): a test that spawns the whole sweep against a stub `gh` is an end-to-end test of the GitHub plugin serving a core program, and moves to `plugins/github/rows/`, which this walk of `src/` does
-  // not reach; so the set of spawning tests left in `src/` shrinks as callers move, and is not listed. The invariant above (no unit, workflow or non-test source names the variable) walks every unit.
   const named = namingTheOverride(filesUnder(SRC)).map((file) => file.slice(SRC.length)).sort();
   assert.ok(named.includes("auto-arm-sweep.ts") && named.includes("packaging/sweep-wait-override.test.ts"), "the owner and this file are found, so the walk reaches what it should");
   assert.deepEqual(named.filter((file) => file !== "auto-arm-sweep.ts" && !isTest(file)), [], "nothing else but a test names it");

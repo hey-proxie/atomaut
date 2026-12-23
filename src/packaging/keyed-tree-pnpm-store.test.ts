@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- imports `wake.ts`, whose default readers spawn `gh`; `linkKeyedDependencies` runs against real temp directories and spawns nothing but the shim under test
 /**
- * #3728: A KEYED REVIEW TREE THAT LINKS THE CLONE'S `.bin` BUT NOT ITS `.pnpm` HANDS A REVIEWER SHIMS THAT POINT AT NOTHING.
- *
- * pnpm's shims in `node_modules/.bin` compute `basedir` from `$0` WITHOUT following the symlink, so with `<tree>/node_modules/.bin` linked to the
- * clone's, `<bin>` looks for `<tree>/node_modules/.pnpm/<pkg>@<v>/...`. The package links themselves resolve; the shims did not, and a keyed reviewer
- * of a pnpm repository (screenreader-fleet#2, #3715) could not run `pnpm exec tsx` and posted an escalation instead of a verdict.
- *
- * The fixture is a clone with a pnpm-shaped `.bin` shim and `.pnpm` store, and a tree that declares the package the clone has. POSITIVE CONTROL: the
- * same fixture on `wake.ts` before the `.pnpm` link fails the shim case (shown RED at the branch point, `git stash`-free: see the row's comment).
+ * `wake.ts` reads the project it serves from `$ATOMAUT_HOST` at import, so this file sets it before `../wake/reviewer-tokens-and-checkouts.ts` is imported below.
+ * Nothing here reads a11ign's checkout.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -20,8 +15,6 @@ import { fileURLToPath } from "node:url";
 const SCRATCH = mkdtempSync(join(tmpdir(), "keyed-tree-pnpm-store-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-// `wake.ts` reads the project it serves from `$ATOMAUT_HOST` AT IMPORT, so the recorded project `keyed-repo-review.test.ts` runs against is set FIRST
-// and the tool imported AFTER it (#3233); nothing here reads a11ign's checkout.
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/keyed-repo-review/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -38,7 +31,11 @@ basedir=$(dirname "$0")
 exec node "$basedir/../.pnpm/tool@1.0.0/node_modules/tool/cli.mjs" "$@"
 `;
 
-/** A clone with one declared package `tool`, installed the way pnpm does: the store under `.pnpm`, a link to it, and a shim in `.bin`. */
+/**
+ * A clone with one declared package `tool`, installed the way pnpm does: the store under `.pnpm`, a link to it, and a shim in `.bin`.
+ *
+ * @param root the clone's directory, which gets the store, the link and the shim
+ */
 function pnpmClone(root: string) {
   const store = join(root, "node_modules/.pnpm/tool@1.0.0/node_modules/tool");
   mkdirSync(store, { recursive: true });

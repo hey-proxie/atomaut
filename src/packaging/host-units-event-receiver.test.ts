@@ -1,9 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// agent-org#980 (a11ign/a11ign#5043): THE EVENT RECEIVER'S UNIT SHIPS ONLY ON A HOST THAT DECLARES `events.source: webhook`.
-//
-// Nothing here spawns `gh` or `systemctl`: `shippedUnits`, `shippedUnitText` and `hostUnitsInstall` take their host, their shipped directory, their installed directory and their
-// `systemctl` injected, and the real reads are of `host/` (the template) and of the fixture project (`host-units-project.ts`) whose `host.json` every host below is built from.
+/**
+ * Nothing here spawns `gh` or `systemctl`: the functions that would take them injected.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
@@ -97,7 +96,11 @@ test("agent-org#980: a path that would change what the unit line runs is refused
     "a template rendered for a host that declares no receiver is REFUSED, never installed with a hole in it");
 });
 
-/** A shipped directory holding the receiver's template, an installed directory, and a `systemctl` that remembers what it was told. */
+/**
+ * A shipped directory holding the receiver's template, an installed directory, and a `systemctl` that remembers what it was told.
+ *
+ * @param body the test, given the install function, the installed directory and the recorded `systemctl` calls
+ */
 function withHome(body: (home: { install: (host: ReturnType<typeof hostWith>) => { units: string[], out: string[] }, installedDir: string, calls: string[][] }) => void) {
   const root = tmpDir("event-receiver-980-");
   const shippedDir = join(root, "host");
@@ -127,7 +130,6 @@ test("agent-org#980: `host:install` on a webhook host writes the unit and runs `
     assert.equal(readFileSync(join(installedDir, UNIT), "utf8"), shippedText(webhookHost()), "written as the template renders it");
     assert.deepEqual(calls.filter((call) => call[0] === "enable"), [["enable", "--now", UNIT]], "the SERVICE is what is enabled: no timer starts it");
 
-    // THE REVERT: the declaration says `poll` again and the same install removes the copy, stopping it first.
     const callsBeforeRevert = calls.length;
     const reverted = install(pollHost());
     assert.deepEqual(reverted.units, []);

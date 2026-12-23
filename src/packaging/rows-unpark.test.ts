@@ -1,11 +1,5 @@
-// no-token: gh -- `unpark-satisfied.ts` reaches GitHub only through the `UnparkIo` it is given or the code host's rows, and every one this file builds is a fake over an in-memory
-// tracker (the fake code host's world, A11-160 step 9), so nothing here writes a row (a11ign/agent-org#5177, under a11ign/a11ign#5177).
-//
-// a11ign/agent-org#5177: a parked row whose every native `blockedBy` edge has closed is un-parked on the tick, and that holds in EVERY declared tracker, not only the home one
-// (agent-org#904 sat parked ~18h after its three edges closed, because the seam read the home repository alone).
-//
-// THE POSITIVE CONTROL for every "writes nothing" case is the first test: the SAME harness un-parks a row there, so an empty `calls` is a reading of a wired pass and not of one that
-// cannot write. Each case that stays parked differs from that control by ONE fact.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- `unpark-satisfied.ts` reaches GitHub only through the `UnparkIo` it is given or the code host's rows, and every one this file builds is a fake over an in-memory tracker (the fake code host's world, A11-160 step 9), so nothing here writes a row (a11ign/agent-org#5177, under a11ign/a11ign#5177).
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { emptyCanaryState } from "../org-health/fleet-build-readings.ts";
@@ -30,14 +24,23 @@ const OTHER = "a11ign/agent-org";
 /** A body the claim rule accepts: Region, Acceptance and Open-check each with content. */
 const COMPLETE = "## What it is\n\nthe work\n\n## Region\n\n```\nsrc/thing.mjs\n```\n\n## Acceptance\n\n```bash\nnode --test src/thing.test.mjs\n```\n\n## Open-check\n\n```\n$ ls src/thing.mjs\nls: cannot access\n```\n";
 
-/** @param number @param {string} state the edge's state as GitHub lists it */
+/**
+ * @param number the issue the edge points at
+ * @param state the edge's state as GitHub lists it
+ */
 const edge = (number: number, state: "OPEN" | "CLOSED") => ({ number, state });
-/** @param number @param {string[]} labels @param {Record<string, any>} [more] a row as the tick's open-row read gives it */
+/**
+ * A row as the tick's open-row read gives it.
+ * @param number the row's number
+ * @param labels the label names the row carries
+ * @param more fields laid over the row's defaults
+ */
 const tickRow = (number: number, labels: string[], more: Record<string, any> = {}) => ({ number, title: `row ${number}`, labels: labels.map((name) => ({ name })), body: COMPLETE, blockedBy: { nodes: [] }, ...more });
 const closedAll = [edge(900, "CLOSED"), edge(901, "CLOSED"), edge(902, "CLOSED")];
 
 /**
  * A home tracker in memory, the way `unpark-satisfied.test.ts` builds one: `labels` is what each row carries and `calls` logs every write and read.
+ * @param rows the label names each row number carries
  */
 function world(rows: Record<number, string[]>) {
   const labels = Object.fromEntries(Object.entries(rows).map(([n, rowLabels]) => [n, [...rowLabels]]));
@@ -58,7 +61,8 @@ function world(rows: Record<number, string[]>) {
  * THE CODE HOST HOLDING A TRACKER OF ITS OWN IN MEMORY (the fake code host's world, installed), the way `gh` answers for a row of ANY repository: the world's own repository is the home one and the rows of `repo` are
  * a second tracker's. `calls` is every read and write the operations made, by repository and row, so a test can say which repository each named. `run` is the runner the un-park is handed: the fake acts on its own
  * state and ignores it, so one that is run says so.
- * @param repo the repository the rows live in @param {Record<number, string[]>} rows
+ * @param repo the repository the rows live in
+ * @param rows the label names each row carries, by row number
  */
 function ghFor(repo: string, rows: Record<number, string[]>) {
   const host = createFakeCodeHost();
@@ -123,7 +127,6 @@ test("(4) a row carrying needs:chairman stays parked even with every edge closed
 });
 
 test("(5) a Waiting-for on another repository is answered by THAT repository's fact, never the home one: an unread one keeps the row parked", () => {
-  // `Waiting-for: closed #902` on an agent-org row names agent-org#902. The home facts hold a `#902` that is closed; that must not answer for it.
   const row = tickRow(14, ["parked"], { body: `${COMPLETE}\nWaiting-for: closed #902\n`, repoKey: OTHER, repo: OTHER, blockedBy: { nodes: closedAll } });
   const homeFacts: WaitFacts = { items: { "#902": { state: "closed", labels: [], resolvedAt: CLOSED_AT, changedAt: CLOSED_AT } } };
   const verdict = readSatisfaction(row, homeFacts, NOW, () => CLOSED_AT);
@@ -183,14 +186,11 @@ test("(9) the reviewer's path: a non-home row's `Waiting-for: merged #1116` is r
     throw new Error(`the fake has no answer for: ${args.join(" ")}`);
   };
 
-  // THE CONTROL: the wait read as the tick made it before this change, which held the home rows alone. The other tracker's row is never in it, so its reference is unknown.
   const homeOnly = waitTickFacts({ prsRead: [], openRowsRead: [], now: NOW, run, readers: NO_RELEASES });
   assert.equal(readSatisfaction(waiting, homeOnly!.facts, NOW)!.verdict, "unread", "the row's own #1116 is not in the facts, so its satisfied wait cannot un-park it");
 
-  // The flag OFF keeps the home-only list, so the facts are the ones the tick always read.
   assert.deepEqual(withTrackerRows([], otherScopes, canaryFlagOff()), [], "flag off: the other tracker's rows are not added to the wait read");
 
-  // The change: the other tracker's rows are in the list with their repository, so `Waiting-for: merged #1116` is read as agent-org#1116.
   const facts = waitTickFacts({ prsRead: [], openRowsRead: withTrackerRows([], otherScopes, canaryFlagOn()), now: NOW, run, readers: NO_RELEASES });
   assert.deepEqual(reads, [`repos/${OTHER}/issues/1116`], "the reference is read ONCE, against agent-org, never against the home repository");
   assert.equal(facts!.facts.items[`${OTHER}#1116`]?.state, "merged", "the fact is keyed by its repository");

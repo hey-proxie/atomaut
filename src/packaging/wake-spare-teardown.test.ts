@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/wake.ts`, #2323: a SPAWNED engineer is ended when its row closes, and it acts as the
@@ -5,6 +6,7 @@
  * which reaches `gh`, so the token-less acceptance job refused it and verified nothing. Every fact the teardown
  * reads -- herdr, GitHub, git -- is injected or stubbed on PATH here, so the row's declared Acceptance is a
  * command the job can RUN.
+ * A line that counts carries `rows`, with exactly one row in it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,18 +26,29 @@ import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn } from "../wake/fyi-delivery-and-limits.ts";
 import { PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { startedPanes, STUB_STARTED_PANE } from "./started-pane.ts";
-import { hostConfigPath } from "../host-config.ts"; // #850: the pane carries the host the gate resolved
+import { hostConfigPath } from "../host-config.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) => settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
 
 
+/**
+ * The processes that exist, by label: a family member is found among them by its label, not from a list of addresses.
+ * @param spec each process's label, with its herdr status
+ */
 const agents = (spec: Record<string, string>) =>
   Object.entries(spec).map(([label, status]) => ({ label, status }));
+/** A fixture roster that holds standing roles, so a spawn is told apart from a prompt to a standing session. */
 const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
+/**
+ * The `wake` entry, run as a process, because it must register what it spawns, which no injected seam reaches.
+ * A spawn claims its row before it opens a pane, so the test stubs `git` and `node` under `--worktrees-dir`, which keeps the run from creating `role-worker-4` beside the real checkout.
+ * The claim's `git fetch` runs in the primary checkout, which a CI runner does not have, so the test creates it rather than pass on a host that has one; the pane opens in the worktree the claim made.
+ */
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
-const STUB_MODE = 0o755; // the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable
+/** The mode of the stub commands: the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
+const STUB_MODE = 0o755;
 
 /** A `herdr` that records every call and answers `workspace create` as the live org did on 2026-09-23. */
 function recordingHerdr() {
@@ -63,23 +76,17 @@ const ROW_ORDER = {
 const NOBODY = agents({ ceo: "working", "product-manager": "working" });
 
 test("#2505: the engineer roster lists no standing address, so every engineer is a spare-family instance", () => {
-  // #2403: the spare FAMILY is a rule and not an address, so it is not in the list `route` walks; the instances that
-  // exist reach the offer through `withSpareInstances` (wake-spare-family.test.ts). The three standing engineers that
-  // used to head this list were retired by #2505, so the list is empty; `ROSTER` above is a FIXTURE roster with a
-  // standing role in it, because the tests below need one to tell "a spawn" from "a prompt to a standing session".
   assert.deepEqual(engineerRoles(), []);
 });
 
-// --- #2323: A SPAWNED ENGINEER IS ENDED WHEN ITS ROW CLOSES, AND ACTS AS THE WORKERS ACCOUNT ---
-//
-// The teardown is driven through `endFinishedSpares` -- the step the tick calls -- with `herdr`, GitHub and git
-// injected, and the wiring (`work-tick` calls it on a QUIET gate; `wake` registers every spawn) is driven as a
-// PROCESS at the foot, because an injected seam is what a deleted call goes around.
 
 const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
 const HOUR = 3_600_000;
 
-/** One spare (`worker-4`) that finished #2323: registered as holding it, holding nothing now. Override a fact per test. */
+/**
+ * One spare (`worker-4`) that finished #2323: registered as holding it, holding nothing now. Override a fact per test.
+ * @param over the facts this test changes: `status`, `refuseClose`, or any dependency of `endFinishedSpares`
+ */
 function finishedSpare(over: Record<string, unknown> = {}) {
   const status = String(over.status ?? "idle");
   const herdr = teardownHerdr([{ label: "worker-4", workspace_id: "wD", agent_status: status },
@@ -96,7 +103,12 @@ function finishedSpare(over: Record<string, unknown> = {}) {
   return { got: endFinishedSpares(listed, deps as never), herdr, cycles, warned };
 }
 
-/** herdr for the teardown: lists one workspace per entry of `workspaces` and records every call. */
+/**
+ * herdr for the teardown: lists one workspace per entry of `workspaces` and records every call.
+ * @param workspaces the workspaces herdr lists, each with its label and status
+ * @param options how herdr answers a close
+ * @param options.refuseClose whether closing a workspace throws
+ */
 function teardownHerdr(workspaces: { label: string; workspace_id: string; agent_status: string }[],
   { refuseClose = false }: { refuseClose?: boolean } = {}) {
   const calls: string[] = [];
@@ -111,8 +123,6 @@ function teardownHerdr(workspaces: { label: string; workspace_id: string; agent_
 }
 
 test("#2323 (1): the marks are READ from sessions.json -- every worker-<n> from 4 is spare, the standing three are not", () => {
-  // #2403: the five addresses became ONE family entry, so no address is named and the instances are found by
-  // their label among the processes that exist.
   assert.deepEqual(spareRoles(), []);
   const present = agents({ "worker-tooling": "idle", "worker-4": "idle", "worker-11": "idle", "worker-3": "idle" });
   assert.deepEqual(spareInstances(present), ["worker-4", "worker-11"],
@@ -150,13 +160,11 @@ test("#2323 (1) POSITIVE CONTROLS: the same fixture is NOT ended while the row i
     const { herdr, cycles } = finishedSpare({ status });
     assert.deepEqual([herdr.closed(), cycles], [[], []], `${status} is not between turns`);
   }
-  // A STANDING engineer, idle, with a registry entry that says it held a row: not in `spares`, so never touched.
   const herdr = teardownHerdr([{ label: "worker-tooling", workspace_id: "w9", agent_status: "idle" }]);
   const got = endFinishedSpares(agents({ "worker-tooling": "idle" }), { spares: spareInstances(agents({ "worker-tooling": "idle" })),
     registry: { "worker-tooling": { spawnedAt: T0 - HOUR, rows: [1] } }, now: T0, run: herdr.run,
     heldRows: () => [], rowState: () => "CLOSED", worktrees: () => [], record: () => {}, warn: () => {} });
   assert.deepEqual([herdr.closed(), got.ended], [[], []]);
-  // And the fixture it is a control FOR really does end, or the four assertions above pass on a fixture that never could.
   assert.equal(finishedSpare().herdr.closed().length, 1);
 });
 
@@ -227,8 +235,13 @@ test("#2323 (3): spareDecision needs all of `has held a row`, `holds none now` a
     "the first-turn instance holds no row either, and that alone must not end it");
 });
 
-// --- #1519: A PANELESS SEAT WHOSE ROWS ARE CLOSED IS ENDED, NOT LEFT LISTED `unknown` FOR EVER ---
-/** One seat (`worker-5470`) that herdr lists `unknown` with its pane gone (#1413's mark) and whose only row (5470) is closed. Override a fact per test. */
+/**
+ * One seat (`worker-5470`) that herdr lists `unknown` with its pane gone (#1413's mark) and whose only row (5470) is closed. Override a fact per test.
+ * @param options the facts this test changes
+ * @param options.paneless whether herdr marks the seat paneless
+ * @param options.held the rows the seat still holds, or null when they cannot be read
+ * @param options.rowState the row's state, or null when GitHub could not read it
+ */
 function panelessSeat({ paneless = true, held = [] as number[] | null, rowState = "CLOSED" as string | null } = {}) {
   const herdr = teardownHerdr([{ label: "worker-5470", workspace_id: "w4N1", agent_status: "unknown" }]);
   const cycles: unknown[] = [];
@@ -268,7 +281,6 @@ test("#1519 (4): a paneless seat whose row GitHub could not read is not ended --
 });
 
 test("#2323 (3): consecutiveClean -- empty says EMPTY, 20 clean is 20, and a failure resets the run", () => {
-  // #2407: a line that counts carries `rows`, exactly one of them. The bare `{ clean: true }` these used is LEGACY now.
   const clean = (n: number) => Array.from({ length: n }, () => ({ clean: true, rows: [1] }));
   const failed = { clean: false, rows: [1] };
   assert.deepEqual(consecutiveClean([]), { run: 0, empty: true },
@@ -330,8 +342,10 @@ test("#2323: registering a spawn over a live entry writes the FAILED cycle the m
   }
 });
 
-// THE WIRING, AS PROCESSES. `work-tick` must call the teardown on a QUIET gate (`wake` is never run on one), and
-// `wake` must register what it spawns -- neither is reachable by a test that injects the seam.
+/**
+ * The `work-tick` entry, run as a process: it must call the teardown on a quiet gate, which `wake` never runs on.
+ * An injected seam is what a deleted call goes around, so the wiring is tested here as a process.
+ */
 const TICK_ENTRY = fileURLToPath(new URL("../work-tick.ts", import.meta.url));
 
 test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick calls the teardown, not just wake", () => {
@@ -343,7 +357,6 @@ test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick call
       + `'{"result":{"workspaces":[{"label":"worker-4","workspace_id":"wD","agent_status":"idle"}]}}'`
       + " ;;\n  *) : ;;\nesac\n");
     writeFileSync(join(dir, "gh"), "#!/bin/sh\ncase \"$*\" in\n  \"issue list\"*) printf '%s' '[]' ;;\n"
-      // #5039: the rows carrying a claim label are read as a by-label graphql connection now, not an `issue list`: none are held.
       + "  \"api graphql\"*\"label=\"*) printf '%s' '{\"data\":{\"repository\":{\"issues\":{\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"nodes\":[]}}}}' ;;\n"
       + "  \"issue view\"*) printf '%s' '{\"state\":\"CLOSED\"}' ;;\n  *) exit 1 ;;\nesac\n");
     chmodSync(join(dir, "herdr"), STUB_MODE);
@@ -365,7 +378,7 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
   const dir = mkdtempSync(join(tmpdir(), "wake-spawn-reg-"));
   try {
     const ledger = join(dir, "wake-ledger");
-    mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });   // the primary, where the claim's `git fetch` runs
+    mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
     const herdrLog = join(dir, "herdr-calls");
     writeFileSync(join(dir, "herdr"), "#!/bin/sh\necho \"$*\" >> " + herdrLog + "\ncase \"$*\" in\n  *'workspace list') printf '%s' '{\"result\":{\"workspaces\":[]}}' ;;\n"
       + "  *'workspace create'*) printf '%s' '{\"result\":{\"root_pane\":{\"pane_id\":\"wB:p1\"},\"workspace\":{\"workspace_id\":\"wB\"}}}' ;;\n"
@@ -374,9 +387,6 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
     chmodSync(join(dir, "herdr"), STUB_MODE);
     writeFileSync(join(dir, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
     chmodSync(join(dir, "gh"), STUB_MODE);
-    // #2405: A SPAWN CLAIMS BEFORE IT OPENS A PANE, so the claim's two programs are stubbed too -- `git` makes the
-    // role's launch worktree and `node` (which is `row-claim`) makes the row's -- both under `--worktrees-dir`, so the
-    // run cannot create `role-worker-4` beside the real checkout.
     const fetchedIn = join(dir, "git-fetch-cwd");
     writeFileSync(join(dir, "git"), "#!/bin/sh\ncase \"$1\" in\n  fetch) pwd >> " + fetchedIn + " ;;\n  worktree) mkdir -p \"$4\" ;;\n  *) : ;;\nesac\n");
     writeFileSync(join(dir, "node"), "#!/bin/sh\nmkdir -p ../wt-2131\necho 'STARTED -- #2131 fixture'\n");
@@ -387,10 +397,7 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
       input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
       env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
     assert.match(ran.stdout, /WOKE worker-4 <- engineers\/ready-row-unclaimed\/2131 \(STARTED sonnet\/high\)/, ran.stderr);
-    // #2405: the claim's `git fetch` runs in the primary the flag moved, not the host's -- which a CI runner has not got
-    // (`spawnSync git ENOENT`, 2026-09-24), and which this run would otherwise pass on by finding on a host that has.
     assert.equal(readFileSync(fetchedIn, "utf8").trim(), join(dir, "repos", basename(PRIMARY_CHECKOUT)));
-    // #2405: THE WIRING -- `main` hands `deliver` the claimer, so the pane opens in the worktree the claim made.
     assert.match(readFileSync(herdrLog, "utf8"), new RegExp(`workspace create .*--cwd ${join(dir, "repos", "wt-2131")}( |$)`, "m"));
     const registry = JSON.parse(readFileSync(sparePathsFrom(ledger).registry, "utf8"));
     assert.deepEqual(Object.keys(registry), ["worker-4"]);
@@ -417,8 +424,8 @@ test("#2323: spareWorktrees reads the tree the ROLE made for the ROW from git --
       return path;
     };
     const mine = make(7001, "worker-4");
-    make(7002, "worker-5"); // a different role's tree for a different row
-    make(7003, "worker-4"); // this role's tree for a row this instance never held
+    make(7002, "worker-5");
+    make(7003, "worker-4");
 
     const found = spareWorktrees({ role: "worker-4", rows: [7001], repoRoot: repo });
     assert.deepEqual(found.map((t) => [t.path.replace(/^\/private/, ""), t.clean, t.merge]),

@@ -1,74 +1,25 @@
+/**
+ * A number may appear in the public claim ONLY if a recorded gate output, or a dated measurement record it cites, contains it.
+ * Where no gate has printed a figure yet, the claim says the figure is being re-measured, and that sentence is the honest state.
+ * The claim never says "no false positives": that phrase is about the web, and what was measured is a corpus.
+ * Only the latest gate entry is checked, the one reported() picks as current: older entries are archival and predate this rule.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
-// REUSED, NOT RE-DERIVED. `reported()` already picks the single most-recently-recorded gate entry --
-// the same one `board-data.ts`'s own consumers (the daily report, the weekly document) treat as the
-// current status. A second re-implementation of "which entry is current" here would be the fact-stated-
-// twice shape this repo keeps paying for.
 import { reported } from "../board-data.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 import { trackedTopLevelDirs } from "../region-paths.ts";
 
-/* THE PUBLIC CLAIM CANNOT OUTLIVE ITS MEASUREMENT.
- *
- * The README states what this tool was measured to do, and a stranger acts on that sentence. Every figure
- * in it must be sourceable from a gate result somebody actually ran and recorded verbatim in
- * `docs/board/reported/` -- the same channel the board document quotes, for the same reason.
- *
- * WHY THIS TEST EXISTS AT ALL. The sentence originally proposed for the README carried "88 conformant
- * real pages". That number appears nowhere: the project's own record says 85 in two places and 86 in
- * four, the corpus source has 91 conformant entries, and the gate's last run said "82 of 85". Four
- * numbers for one quantity, and 88 was not among them -- it came from an expectation stated before the
- * capture rather than from a gate. A figure nobody can source is a figure that will still be in the
- * README long after the run it came from.
- *
- * SO: a number may appear in the claim ONLY if a recorded gate output contains it. Where no gate has
- * printed a figure yet, the claim says the figure is being re-measured. That is not a placeholder to be
- * tidied away later -- it is the honest state, and it is what the sentence should say until a run says
- * otherwise.
- */
 const REPO = HOME_CHECKOUT;
 
-/* EVERY file that states the measurement publicly, not just the one somebody remembered.
- *
- * The README was guarded and `docs/try-it.md` -- the page an outside user is SENT -- carried the same
- * sentence unguarded. When the README moved from 1,398 to the measured 1,405, try-it.md kept 1,398, and
- * the guard reported green because it had never been told the second copy existed. That is this repo's
- * fact-stated-twice shape landing on the one number a stranger reads before deciding to trust the tool.
- *
- * `examples/workflow.yml` -- the ONE file `docs/github-action.md` itself tells a reader is "copy-
- * pasteable" -- carried the retired "1,034 conformant records" figure unguarded until #324's V1
- * rehearsal found it, and by then it had already been copied verbatim into a real consumer's own
- * committed workflow: the exact fact-stated-twice failure this list exists to close, landing on the one
- * file a stranger is explicitly told to copy rather than merely read.
- *
- * So the list is the guard. Adding a public claim without adding it here is the only way back in. */
+/**
+ * Every file that states the measured figure belongs in this list, because a copy left out is never checked; the file a stranger is told to copy matters most.
+ * CLAUDE.md is not listed: it has no claim marker and is edited directly by its maintainers, so the figure rules would answer every edit to it.
+ * No other CLAUDE.md figure is guarded here, and its calibration pair is compared with the README's in the test below.
+ */
 const CLAIM_FILES = ["README.md", "docs/try-it.md", "docs/github-action.md", "examples/workflow.yml"] as const;
-
-/* #1599 done-when 2: CLAUDE.md IS STILL NOT SCANNED BY THE CLAIM MACHINERY, and #2451 is what now guards
- * the one figure it carries that a stranger-facing claim also carries. #1599's reason stands: CLAUDE.md
- * has no `<!-- CLAIM:BEGIN -->` marker and is not the surface `CLAIM_FILES`'s comment above is about -- it
- * is read by an agent working ON the repo, not a stranger deciding whether to trust the tool, and it is
- * edited directly, same-day, by whoever is maintaining it. Holding it to the figure-sourcing and
- * denominator checks would make every such edit answer to rules written for the README, and turning the
- * scan on it (tried under #1599) caught a stale "0 false positives across 1,183 conformant records" that
- * was a wrong figure, not a misclassified one.
- *
- * WHAT #2451 CHANGED, AND WHY THAT DOES NOT OVERRIDE THE ABOVE. The `N criteria asserted wrongly, M
- * referred` pair is stated in THREE files (README's claim block, CLAUDE.md, and the record's current-
- * reading section in docs/operational-lessons.md) and nothing compared the copies: reviewer-2 changed only
- * CLAUDE.md to `394 referred` on #2418 and every guard stayed green. The test "the calibration reading
- * is the same pair in all three files" pins ONLY that pair, and pins it to the README's copy -- the one
- * the sourcing test above already ties to a recorded gate. CLAUDE.md gains no marker and no other rule;
- * a same-day edit that leaves the pair alone is untouched. A same-day edit that MOVES it fails naming the
- * file, which is the cost intended: the number is a reading at a moment (CLAUDE.md says so itself) and a
- * copy that lags it is the stale claim. The author of the change that moves the README's pair moves the
- * other two in the same PR -- the test derives the number, so it needs no one's permission.
- *
- * WHAT STILL GUARDS THE REST OF CLAUDE.md: `asserting-subtypes.test.ts`'s "CLAUDE.md's counts match the
- * artefacts" pins its RULE-OWNERSHIP figures against `rule-ownership.json`. No other CLAUDE.md figure is
- * guarded. */
 
 function claimText(): string {
   return CLAIM_FILES.map(claimBlockIn).join("\n");
@@ -83,10 +34,8 @@ function claimBlockIn(file: string): string {
   return text.slice(begin, end);
 }
 
+/** Every figure in the claim must appear in some gate's verbatim output, so this joins what every entry holds rather than trusting one file's shape. */
 function recordedGateOutput(): string {
-  // ONE FILE PER GATE ENTRY since #159 -- the single JSON file conflicted whenever two agents recorded
-  // into it. The QUESTION is unchanged: every figure in the claim must appear in some gate's verbatim
-  // output, so this reads the directory and joins what it finds rather than trusting one file's shape.
   return recordedGateEntries().join("\n");
 }
 
@@ -116,7 +65,13 @@ const MEASURED_HEADING = /^Measured\s+\d{4}-\d{2}-\d{2}/m;
 const readProjectFile = (rel: string): string | undefined =>
   existsSync(path.join(REPO, rel)) ? readFileSync(path.join(REPO, rel), "utf8") : undefined;
 
-/** The figures of `block` that no gate output and no record the block cites holds. */
+/**
+ * The figures of `block` that no gate output and no record the block cites holds.
+ * @param file the project file the block comes from, whose links resolve from its folder
+ * @param block the claim text to check
+ * @param gates the verbatim output of every recorded gate entry
+ * @param read reads a project file by its path, or returns undefined when it is absent
+ */
 function unsourcedFigures(file: string, block: string, gates: string, read = readProjectFile): string[] {
   const records = citedMeasurementRecords(file, block, read).join("\n");
   const sourced = (n: string) => [gates, records].some((src) => src.includes(n) || src.includes(n.replace(/,/g, "")));
@@ -134,15 +89,14 @@ function citedMeasurementRecords(fromFile: string, text: string, read: (rel: str
   return records;
 }
 
-/** Figures a reader would act on. Years and version-like tokens are not claims about measurement. */
+/**
+ * Figures a reader would act on. Years and version-like tokens are not claims about measurement.
+ * ISO dates are blanked first: a date is a claim about when, never about what was measured, and read as figures it would block the honest "under re-measurement since <date>".
+ * @param text the claim text to scan
+ */
 function figuresIn(text: string): string[] {
   const body = text
-    .replace(/<!--[\s\S]*?-->/g, " ")                              // the marker comments are not the claim
-    // AN ISO DATE IS NOT A MEASUREMENT, and it took a withdrawal to notice. `2026-09-06` was read as the
-    // figures 09 and 06 and demanded of the gate output, so the sentence "under re-measurement since
-    // <date>" could not be written at all -- the guard blocking the one honest thing to say when a
-    // figure is withdrawn. Same reasoning as the year filter below: a date is a claim about WHEN, never
-    // about what was measured.
+    .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
   return [...new Set((body.match(/\b\d[\d,]*\b/g) ?? [])
     .filter((n) => !/^(19|20)\d\d$/.test(n.replace(/,/g, ""))))];
@@ -156,18 +110,6 @@ test("every figure in the public claim is sourceable from a recorded gate result
   const gates = recordedGateOutput();
   const unsourced = [...new Set(CLAIM_FILES.flatMap((file) => unsourcedFigures(file, claimBlockIn(file), gates)))];
 
-  // THERE IS NO EXEMPTION, and the one there used to be is why this comment is long.
-  //
-  // `DECLARED` held "1,398" -- the corpus figure -- on the reasoning that it "is cited three times in the
-  // project's own record and has never disagreed with itself". On 2026-09-06 it disagreed with itself:
-  // `promote:gated` printed 1,405. So the premise the exemption rested on was gone, and what the
-  // exemption then did was keep a stale number in the public claim while this test reported green --
-  // the vacuous guard this file was written to prevent, arriving through the exception rather than
-  // through the check.
-  //
-  // An exemption whose premise has moved reads exactly like an exemption that still applies. The figure
-  // is now sourceable from a recorded gate, which is what the rest of this test asks of every other
-  // number, so it no longer needs one.
   const offending = unsourced;
 
   assert.deepEqual(offending, [],
@@ -183,53 +125,39 @@ test("a cited measurement record sources a figure only when it exists, is headed
   };
   const read = (rel: string) => files[rel];
   const sentence = (target: string, figure: string) => `took ${figure} s ([cost](${target}))`;
-  // POSITIVE CONTROL: the record the project cites does source its figures, from a block in a sibling directory.
   assert.deepEqual(unsourcedFigures("README.md", sentence("./docs/cost.md", "105"), "", read), []);
   assert.deepEqual(unsourcedFigures("docs/try-it.md", sentence("./cost.md", "460"), "", read), []);
-  // A figure the record does not hold is refused, a record with no 'Measured <date>' heading is no record, and
-  // a link that resolves to nothing is no record: each is the way the new source would turn vacuous.
   assert.deepEqual(unsourcedFigures("README.md", sentence("./docs/cost.md", "999"), "", read), ["999"]);
   assert.deepEqual(unsourcedFigures("README.md", sentence("./docs/essay.md", "105"), "", read), ["105"]);
   assert.deepEqual(unsourcedFigures("README.md", sentence("./docs/gone.md", "105"), "", read), ["105"]);
 });
 
 test("the live claim cites a measurement record where the project says it did (the control that the source above is read)", { skip: SKIP_FIXTURE }, () => {
-  // `docs/try-it.md` carries 105 and 460 sourced only by `docs/capture-cost.md`; if that link or the record's
-  // heading goes, the figures fall back to the gate entries and the sourcing test above is the one that fails.
   const block = claimBlockIn("docs/try-it.md");
   assert.ok(citedMeasurementRecords("docs/try-it.md", block, readProjectFile).length > 0,
     "docs/try-it.md's claim block no longer cites a 'Measured <date>' record, so this control has nothing to read");
 });
 
 test("the claim never says 'no false positives'", { skip: SKIP_FIXTURE }, () => {
-  // Ruled by the chief executive 2026-09-06: that phrase claims something about the WEB, and what was
-  // measured is a corpus. The denominator is part of the claim.
   assert.doesNotMatch(claimText(), /no false positives/i,
     "the claim must state what was measured and on what, never the unbounded phrase");
 });
 
 test("every population the claim mentions carries the denominator it was measured on", { skip: SKIP_FIXTURE }, () => {
-  // Per FILE, not over the concatenation: a denominator present in the README and missing from
-  // try-it.md must fail, and a joined string cannot see that.
   for (const file of CLAIM_FILES) assertDenominators(claimBlockIn(file), file);
 });
 
+/**
+ * Each file is checked on its own, since a denominator in the README does not cover try-it.md.
+ * A block may claim nothing instead of stating denominators, but then it may carry no figure, since a figure beside "being re-measured" is the stale claim.
+ * Each population states its figure or says it is under re-measurement with a date, since one can be withdrawn while the other stays correct and an undated withdrawal becomes permanent.
+ * The date is checked against the whole block, because a superseded figure quoted nearby would otherwise satisfy a population's check and hide a dateless withdrawal.
+ * @param claim the claim text of one file
+ * @param file the project file the claim comes from, named in each failure
+ */
 function assertDenominators(claim: string, file: string): void {
   assert.ok(claim.length > 0, `${file} has an empty claim block`);
 
-  // A BLOCK MAY CLAIM NOTHING, and that is the one alternative to stating the denominators. This file's
-  // own header already blesses it: *"where no gate has printed a figure yet, the claim says the figure is
-  // being re-measured -- that is not a placeholder to be tidied away later, it is the honest state."*
-  //
-  // `docs/github-action.md` is why it needed saying in code. It carried "zero false positives across
-  // 1,034 conformant records" while the README said 1,183 and the guarded claim said 1,405 -- three
-  // documents, one measurement, and only 1,405 in a recorded gate. Requiring denominators there would
-  // have forced a number to be PICKED, which is a judgement about what the page claims and not a
-  // mechanism.
-  //
-  // NOT ABUSABLE, because the escape is conditional on claiming nothing: a block that says it is being
-  // re-measured must carry NO figure at all. "Being re-measured, and by the way it was 1,034" is the
-  // stale claim wearing the honest sentence, so it is refused by the same check.
   if (/being re-measured/i.test(claim)) {
     assert.deepEqual(figuresIn(claim), [],
       `${file} says its figure is being re-measured AND states one. That is the stale claim wearing the `
@@ -237,34 +165,12 @@ function assertDenominators(claim: string, file: string): void {
       + "one.");
     return;
   }
-  // A POPULATION IS WITHDRAWN INDEPENDENTLY, not the whole block. On 2026-09-06 a refreshed baseline
-  // produced findings on real pages an older baseline had passed, so the REAL-PAGE figure had to be
-  // withdrawn while the CORPUS figure was untouched and still correct. The block-level escape above
-  // could not express that: it is all-or-nothing, so honouring it would have withdrawn a good claim to
-  // withdraw a bad one, and keeping the block would have gone on publishing a figure under
-  // investigation.
-  //
-  // So each population states its figure OR says it is under re-measurement WITH A DATE. The date is
-  // the load-bearing part: "under re-measurement" with no date is how a withdrawal becomes permanent
-  // furniture, and this repo has paid for exactly that shape more than once.
-  //
-  // `\s+` rather than a literal space throughout: these files hard-wrap, so a figure and the population
-  // it counts are routinely split across a line break. A literal space passed on the corpus figure and
-  // failed on the real-page one purely because of where the line happened to end.
   const POPULATIONS = [
     { what: "the corpus", figure: /[\d,]+\s+conformant\s+records/ },
     { what: "real pages", figure: /[\d,]+\s+conformant\s+real\s+pages/ },
   ] as const;
   const withdrawn = /under\s+re-measurement\s+since\s+\d{4}-\d{2}-\d{2}/i.test(claim);
 
-  // #1599 M2: A FIGURE STATED BESIDE "UNDER RE-MEASUREMENT." IS STILL A WITHDRAWAL WITH THE DATE DROPPED,
-  // not a population that has "stated its figure". Without this, the loop below reads `figure.test(claim)`
-  // and `continue`s the moment ANY denominator-shaped phrase appears ANYWHERE in the block -- including a
-  // superseded figure quoted alongside its own withdrawal ("...is superseded: re-derived on the 17 of
-  // those pages still in the corpus...") -- so a dateless "under re-measurement." never gets asked for its
-  // date at all as long as some old number is still sitting in the same paragraph. Checked unconditionally,
-  // against the whole block, because a stale-date defect is a defect wherever it sits, not only in a
-  // paragraph a POPULATIONS regex happens to miss.
   if (/under\s+re-measurement\b/i.test(claim)) {
     assert.ok(withdrawn,
       `${file} says a figure is "under re-measurement" with no "since <date>" beside it. A figure still `
@@ -279,76 +185,40 @@ function assertDenominators(claim: string, file: string): void {
       + "date. A population is either measured and stated, or withdrawn and dated — silence about one "
       + "reads to a stranger as a claim not made, and this project has had both of those be wrong.");
   }
-  // PINNED AS A SHAPE, NEVER AS A LITERAL. The corpus assertion once read `/1,398 conformant records/`,
-  // so the moment the corpus grew the guard did not merely fail to notice -- it REQUIRED the stale
-  // number, and updating the claim to the measured 1,405 would have failed the test protecting the
-  // claim. A test that pins a figure it does not source is a test that enforces staleness.
 }
 
-/* A REAL-PAGE FIGURE STATES ITS AGE BESIDE IT -- issue #128.
- *
- * `rules:real-pages` prints its own date-range and hour-spread line -- "*** 298 hour(s) between the
- * oldest and newest, so this compares a MIXED population against one baseline" -- and what reached
- * `docs/board/reported.json` was a bare "PASS — all 84 of 84 ... examined and clean", with no date range
- * and no hour spread. That bare figure is what travelled into the README, `docs/try-it.md` and the
- * release's real-page claim: four places carrying "84 of 84" and none of them able to say as of when. A
- * refreshed baseline invalidated it the same night, and it was caught by a person noticing, not by
- * anything in the pipeline being able to tell.
- *
- * So two things are checked, matching the row's own two acceptance cases: the RECORDING keeps the spread
- * the gate printed (an entry that has been trimmed past it is the defect at its source), and a PUBLIC
- * CLAIM stating a real-page figure carries its as-of date beside it, the same way the denominator and the
- * withdrawal already are required above. */
 const REAL_PAGE_RESULT = /\b\d[\d,]*\s+of\s+\d[\d,]*\b[^\n]*\breal pages\b/i;
+/**
+ * The date range the gate prints is the age statement of a real-page result, so the recording must keep it.
+ * The hour line is printed only above six hours of spread, so its absence is good news and it is never required.
+ */
 const DATE_RANGE = /\b\d{4}-\d{2}-\d{2}T[\d:.]+Z?\s*\.\.\s*\d{4}-\d{2}-\d{2}T[\d:.]+Z?\b/;
 const AS_OF_DATE = /\bas of\s+\d{4}-\d{2}-\d{2}\b/i;
 
-// #1652: #1630's own sentence -- "Measured 2026-09-14 on the 41 conformant real pages of the calibration
-// set" -- carries no "N of M" pair at all, so REAL_PAGE_RESULT above never fired on it and its date could
-// be dropped with nothing catching it (all three of this row's Acceptance files stayed 40/40 green on the
-// reproduction). This is a SEPARATE shape, matched independently of REAL_PAGE_RESULT so a future edit to
-// one cannot silently stop covering the other.
-//
-// THE DATE MUST SIT BESIDE THIS FIGURE, NOT MERELY SOMEWHERE IN THE BLOCK -- #1599 M2's own lesson,
-// applied here rather than re-learned: README.md's block also carries the superseded product-path
-// figure's own date ("The 2026-08-24 18-page product-path figure is superseded...") in the same
-// paragraph, so a check that asked only "does AS_OF_DATE match anywhere in this claim" would read the
-// 41-page figure as dated by a date that belongs to a different figure entirely. So the date is required
-// immediately before "on the N conformant real pages of", the exact position #1630's real sentence
-// already uses it in, rather than as a bare co-occurrence.
+/**
+ * A figure phrased this way has no "N of M" pair, so REAL_PAGE_RESULT never matches it and it is checked on its own.
+ */
 const ON_THE_N_REAL_PAGES = /\bon\s+the\s+\d[\d,]*\s+conformant\s+real\s+pages\s+of\b/i;
+/**
+ * The date must sit immediately before "on the N conformant real pages of", since a date elsewhere in the same block belongs to a different figure.
+ */
 const DATED_ON_THE_N_REAL_PAGES = /\b\d{4}-\d{2}-\d{2}\s+on\s+the\s+\d[\d,]*\s+conformant\s+real\s+pages\s+of\b/i;
 
 test("the most recently recorded gate entry keeps the capture spread it printed, if it states a real-page result", () => {
-  // Scoped to the LATEST entry only, matching `reported()`'s own selection -- that is the one entry
-  // anything downstream (the board document's risk line, this file's own figure-sourcing) ever treats as
-  // CURRENT. An older entry sitting further back in the array already carries whatever it carried before
-  // this row existed and is archival evidence, not a live claim; checking it would be checking something
-  // nothing downstream reads, and would hold pre-existing recordings to a rule written after them.
   const { latestGate } = reported();
   if (!latestGate || !REAL_PAGE_RESULT.test(latestGate.output ?? "")) return;
 
-  // THE DATE RANGE IS THE AGE STATEMENT. THE HOUR LINE IS A JUDGEMENT ABOUT THE AGE, AND IT IS
-  // CONDITIONAL -- corrected 2026-09-07, after this assertion refused a healthy run.
-  //
-  // `real-page-freshness.mjs:50,91` emits `*** N hour(s) between the oldest and newest` only when
-  // `spreadMs > ROLE_SPREAD_WARN_MS` (six hours). #82's refresh brought the spread to 1h 07m, so the
-  // gate correctly printed no such line -- and requiring it unconditionally meant this test PASSED on
-  // the 298-hour mixed-population run it was written about and REFUSED the one-hour uniform one that
-  // fixed it. **Strictest about exactly the runs needing no scrutiny**, and it would have accepted every
-  // edition since the corpus went mixed.
-  //
-  // That is the same shape as `realPageCaptureAge` one file along, fixed in the same change: a reader
-  // keyed on a WARNING goes silent when the news is good. So the requirement is the date range, which is
-  // printed unconditionally, is more precise than the derived hours, and is what #128's property
-  // actually asks for -- "a real-page figure states its age beside it". The hour line is welcome when
-  // present and cannot be required, because its absence is good news.
   assert.ok(DATE_RANGE.test(latestGate.output),
     "the most recently recorded gate entry states a real-page result and has been trimmed past the date "
     + "range the gate itself printed, so a figure quoted from it later cannot say as of when (#128): "
     + `${latestGate.command}`);
 });
 
+/**
+ * A public claim that states a real-page figure must give its as-of date beside it, or a reader cannot tell how old the captures are.
+ * @param claim the claim text of one file
+ * @param file the project file the claim comes from, named in each failure
+ */
 function assertRealPageAsOfDate(claim: string, file: string): void {
   if (REAL_PAGE_RESULT.test(claim)) {
     assert.match(claim, AS_OF_DATE,
@@ -365,7 +235,6 @@ function assertRealPageAsOfDate(claim: string, file: string): void {
       + "does -- a date elsewhere in the same block belongs to a different figure and does not count.");
     return;
   }
-  // withdrawn, or states no real-page figure at all -- covered above
 }
 
 test("a public claim stating a real-page figure carries its as-of date beside it", { skip: SKIP_FIXTURE }, () => {
@@ -381,13 +250,12 @@ test("PROOF: a real-page figure with its as-of date renders normally, and one wi
 
 test("PROOF (#1652): 'on the N conformant real pages of ...' renders normally dated, and not when the "
   + "date is dropped -- #1630's own sentence, reproduced exactly", () => {
-  // CONTROL: #1630's actual, undamaged sentence.
   assert.doesNotThrow(() => assertRealPageAsOfDate(
     "Measured 2026-09-14 on the 41 conformant real pages of the calibration set at the shipped floor "
     + "(run 2f9c51aa): 0 criteria asserted wrongly, 422 referred.", "synthetic"));
 
+  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // MUTATION: the exact reproduction the row's Evidence/Open-check describe -- the date dropped, nothing
-  // else changed. Before this row, all three Acceptance files stayed green on this text.
   assert.throws(() => assertRealPageAsOfDate(
     "Measured on the 41 conformant real pages of the calibration set at the shipped floor (run 2f9c51aa): "
     + "0 criteria asserted wrongly, 422 referred.", "synthetic"),
@@ -398,10 +266,6 @@ test("PROOF (#1652): 'on the N conformant real pages of ...' renders normally da
 
 test("PROOF (#1652): a date belonging to a DIFFERENT figure elsewhere in the block does not excuse this "
   + "figure's own missing date", () => {
-  // Same shape as README.md's real block: the 41-page figure's date is dropped, but the paragraph still
-  // carries the SUPERSEDED product-path figure's own date a sentence later. A check that asked only
-  // "does some date appear anywhere in this claim" would read this as dated -- #1599 M2's lesson, applied
-  // to this new shape rather than re-learned by it.
   assert.throws(() => assertRealPageAsOfDate(
     "Measured on the 41 conformant real pages of the calibration set: 0 criteria asserted wrongly, 422 "
     + "referred. The 2026-08-24 18-page product-path figure is superseded: re-derived on the 17 of those "
@@ -411,9 +275,6 @@ test("PROOF (#1652): a date belonging to a DIFFERENT figure elsewhere in the blo
 });
 
 test("PROOF (#1599 M2): a stale figure quoted beside an undated withdrawal does not excuse the missing date", () => {
-  // The bug this closes: the POPULATIONS loop below `continue`s the moment its figure regex matches
-  // ANYWHERE in the block, so a historical number sitting near a dateless "under re-measurement." made the
-  // whole population read as "stated", and the missing date was never asked for.
   assert.throws(() => assertDenominators(
     "84 conformant records the tool asserted no failures on. The real-page figure is under re-measurement. "
     + "The 2026-08-24 figure was 18 conformant real pages, 0 asserted wrongly, 4 referred.",
@@ -421,8 +282,6 @@ test("PROOF (#1599 M2): a stale figure quoted beside an undated withdrawal does 
     /under re-measurement/,
     "a dateless 'under re-measurement.' must fail even with an old real-page figure quoted right beside it");
 
-  // The fix does not fire on a genuinely dated withdrawal, historical figure and all -- this is the shape
-  // README.md and docs/try-it.md actually use today.
   assert.doesNotThrow(() => assertDenominators(
     "84 conformant records the tool asserted no failures on. The real-page figure is under re-measurement "
     + "since 2026-09-14. The 2026-08-24 figure was 18 conformant real pages, 0 asserted wrongly, 4 "
@@ -431,31 +290,22 @@ test("PROOF (#1599 M2): a stale figure quoted beside an undated withdrawal does 
 });
 
 test("the claim block is reachable from the README a stranger opens", { skip: SKIP_FIXTURE }, () => {
-  // A guard over a block nobody renders is a guard over nothing.
   const readme = readFileSync(path.join(REPO, "README.md"), "utf8");
   assert.match(readme, /## What this tool claims, with the number it was measured on/,
     "the claim must be a section of the README, not a hidden comment block");
 });
 
-/* #2451: THE CALIBRATION READING IS ONE PAIR IN THREE FILES, AND THE README'S COPY IS THE ANCHOR.
- *
- * `N criteria asserted wrongly, M referred` sits in README's claim block, in CLAUDE.md and in the record's
- * current-reading section. The README's copy is the one the sourcing test above ties to a recorded gate, so
- * the other two are compared to IT and not to a literal here -- a literal would be the test that enforces
- * staleness (see the note after `assertDenominators`). Why CLAUDE.md is compared without being scanned is
- * answered beside `CLAIM_FILES`, in the #1599 note.
- *
- * `\s+` between the words because all three files hard-wrap, and the record's copy does split across a
- * line ("asserted wrongly,\n395 referred."). Only the "criteria asserted wrongly" phrasing is the current
- * reading: the record's superseded paragraph says "0 asserted wrongly, 422 referred" without "criteria",
- * which is why it can sit in the same section and not be mistaken for a second current reading.
- *
- * The THIRD copy the row's Open-check lists (`operational-lessons.md`, "CLAUDE.md's index prose, before
- * #2217 shortened it") is a verbatim archive of what CLAUDE.md said at that date and is dated in its own
- * text, so it is deliberately outside the section this reads. */
+/**
+ * The README's copy is the anchor: CLAUDE.md and the record are compared to it, not to a literal, since a literal would enforce staleness.
+ * Only the "criteria asserted wrongly" phrasing is the current reading, because a superseded quote says "asserted wrongly" without "criteria".
+ * The pattern spans line breaks, since all three files hard-wrap.
+ */
 const READING_PAIR = /\b(\d[\d,]*)\s+criteria\s+asserted\s+wrongly,\s+(\d[\d,]*)\s+referred\b/g;
 const RECORD_READING_HEADING = "## What ASSERTED versus REFERRED was measured at";
 
+/**
+ * Reads only the current-reading section: an archived copy of older wording elsewhere in the record is dated in its own text and must stay unread.
+ */
 function recordReadingSection(): string {
   const text = readFileSync(path.join(REPO, "docs/operational-lessons.md"), "utf8");
   const begin = text.indexOf(`\n${RECORD_READING_HEADING}\n`);
@@ -466,14 +316,19 @@ function recordReadingSection(): string {
   return text.slice(begin, next === -1 ? undefined : next);
 }
 
+/**
+ * Withdrawn is the one honest way for the README to state no pair, and it must say so, or an edit that blinds the pattern would pass both comparisons on nothing.
+ * @param copies the calibration reading as each of the three files states it
+ * @param copies.readme the calibration reading as README's claim block states it
+ * @param copies.claude the calibration reading as CLAUDE.md states it
+ * @param copies.record the calibration reading as the record's current-reading section states it
+ */
 function assertReadingCopies(copies: { readme: string; claude: string; record: string }): void {
   const anchor = readingPairsIn(copies.readme);
   assert.ok(anchor.length <= 1,
     `README's claim block states the calibration reading ${anchor.length} times (${anchor.join(" | ")}), so `
     + "there is no single reading for CLAUDE.md and the record to be compared with");
   if (anchor.length === 0) {
-    // Withdrawn is the ONE honest way for the README to state no pair, and it must say so: without this an
-    // edit to the README's phrasing blinds the regex above and both comparisons below pass on nothing.
     assert.match(copies.readme, /under\s+re-measurement\b/i,
       "README's claim block states no `N criteria asserted wrongly, M referred` pair and does not say it is "
       + "under re-measurement, so this guard can no longer see the reading it exists to compare");
@@ -509,19 +364,15 @@ test("PROOF (#2451): editing the pair in any ONE of the three files turns the co
   const copies = (over: Partial<Record<"readme" | "claude" | "record", string>> = {}) => ({
     readme: `On our own corpus ... Measured 2026-09-24 ...: ${pair(0, 395)}. The 2026-08-24 figure is superseded: 0 asserted wrongly, 180 referred.`,
     claude: `Measured 2026-09-24 on the calibration set at protocol 21: ${pair(0, 395)} -- a reading at a moment.`,
-    // The record wraps mid-pair, and quotes superseded readings WITHOUT "criteria" in the same section.
     record: `${pair(0, 395, "\n")}.\n\n**Superseded readings.** 2026-09-14: 0 asserted wrongly, 422 referred.`,
     ...over,
   });
 
-  // CONTROL: the undamaged three, wrapped record copy and superseded readings included.
   assert.doesNotThrow(() => assertReadingCopies(copies()));
 
-  // MUTATION, once per file -- the same edit reviewer-2 made to CLAUDE.md alone on #2418 (395 -> 394).
   assert.throws(() => assertReadingCopies(copies({ claude: pair(0, 394) })), /CLAUDE\.md/);
   assert.throws(() => assertReadingCopies(copies({ record: pair(0, 394, "\n") })), /operational-lessons\.md/);
   assert.throws(() => assertReadingCopies(copies({ readme: pair(0, 394) })), /CLAUDE\.md/);
-  // The other half of the pair, and a superseded quote is not a substitute for the current reading.
   assert.throws(() => assertReadingCopies(copies({ claude: pair(1, 395) })), /CLAUDE\.md/);
   assert.throws(() => assertReadingCopies(copies({ record: "0 asserted wrongly, 395 referred" })),
     /operational-lessons\.md/);
@@ -533,7 +384,6 @@ test("PROOF (#2451): a withdrawn README reading must be withdrawn everywhere, an
   assert.throws(() => assertReadingCopies(
     { readme: withdrawn, claude: "**0 criteria asserted wrongly, 395 referred**", record: "no pair" }),
     /withdrawn/);
-  // README rephrased so the pair is not recognised and nothing says withdrawn: the guard must not go quiet.
   assert.throws(() => assertReadingCopies(
     { readme: "0 asserted wrongly, 395 referred", claude: "no pair", record: "no pair" }), /can no longer see/);
   assert.throws(() => assertReadingCopies({
@@ -541,43 +391,10 @@ test("PROOF (#2451): a withdrawn README reading must be withdrawn everywhere, an
     claude: "", record: "" }), /states the calibration reading 2 times/);
 });
 
-/* *
- * THE GUARD COVERED A BLOCK, NOT A FILE — and README.md stated the measurement four hundred lines
- * above its own guarded block, with a figure no gate has ever printed.
- *
- *   line  18  **zero false positives across 1,183 conformant records**      <- unguarded, unsourceable
- *   line 499  On our own corpus of 1,405 conformant records ...             <- inside CLAIM:BEGIN/END
- *
- * One file, one measurement, two numbers, and only the lower one was checked. `claimBlockIn()` slices
- * between the markers, so everything outside them is invisible BY CONSTRUCTION: the guard was not
- * failing, it was answering a narrower question than its name suggests. The guarded sentence is also the
- * one almost nobody scrolls to, while line 18 is where a first reader meets the claim.
- *
- * `docs/try-it.md` was this defect across two FILES and was fixed by listing the files. This is the same
- * defect INSIDE one file, and listing files cannot fix it.
- *
- * ## What counts as a claim, and why the signature is narrow
- *
- * A guard that fired on every sentence containing a digit would be switched off within a week, and the
- * row that asked for this said so. So there are TWO signatures, both narrow: a RESULT OVER A DENOMINATOR
- * — an outcome word (`false positives`, `true positives`, `asserted wrongly`, `conformant records`) in the
- * same sentence as a figure — or a NUMERIC TRANSITION, a before-and-after pair joined by an arrow
- * (`headings went 5 → 0`). Prose that merely mentions a number is not matched at all; prose that reads
- * like a claim IS matched, and is then classified rather than silently excused, because "nothing
- * distinguishes a measured public claim from prose that reads like one" is the row's actual finding.
- *
- * THE TRANSITION SIGNATURE IS #338: `docs/try-it.md:73` — "headings went 5 → 0, links 6 → 1, graphics
- * 1 → 0" — carries none of the OUTCOME words above, so the first signature alone could never see it, and
- * it is the single interpretive instruction that tells a first reader whether a thin report means their
- * page is fine or their run was swallowed by a consent overlay. An arrow between two figures is narrow on
- * purpose: checked against every CLAIM_FILES today, it matches ONLY this sentence — a version number, a
- * WCAG criterion, a line count and a CLI flag never take this shape, because none of them is a recorded
- * before-and-after.
- *
- * A discovered sentence passes if EITHER every figure in it is sourceable from a recorded gate, OR it is
- * classified below with a reason. Nothing passes by being outside a block.
+/**
+ * A claim is a result over a denominator (an outcome word beside a figure) or a numeric transition (an arrow between two figures), and nothing else is matched, since a guard on every digit would be switched off.
+ * A discovered sentence passes only if every figure in it is sourceable from a recorded gate, or it is classified with a reason; sitting outside a block never excuses it.
  */
-
 const OUTCOME =
   /\b(false positives?|false negatives?|true positives?|asserted wrongly|conformant records?|conformant pages?)\b/i;
 const FIGURE = /\b(zero|no|\d[\d,]*)\b/i;
@@ -656,9 +473,6 @@ const NOT_A_MEASURED_CLAIM: Record<string, string> = {
     + "object CI's shallow clone has, and a check that can never pass under real conditions is worse than "
     + "no check. Accepted here with its provenance stated in the prose itself (the hash), checkable by "
     + "hand, rather than machine-verified.",
-  // #1599: THREE NEW ENTRIES, found by switching the sourcing check from "digits anywhere" to "this "
-  // figure, beside this outcome word, in the same gate entry" -- none of these three ever had a gate to
-  // be sourced from; they passed only because their digits happened to occur somewhere in the corpus.
   "true positives: the search box is announced as a bare `edit`":
     "The three digits here (3.3.2, 4.1.2) are WCAG CRITERION NUMBERS in parentheses, not a count -- "
     + "`news.ycombinator.com`'s '3 findings, all true positives' is the actual claim, but it sits on the "
@@ -671,11 +485,6 @@ const NOT_A_MEASURED_CLAIM: Record<string, string> = {
     + "inline, the same class as the 'Measured in `907ed704`' entry above -- but there is no board-gate "
     + "metric named 'true positive' for ANY recorded gate to source this figure from (checked: the word "
     + "never appears in `docs/board/reported/gates/`), so it is disclosed rather than machine-sourced.",
-  // #2089: THREE ENTRIES for #1663's reach-variance finding, landed by #2049. All three carry figures
-  // from the SWEEP's own instrumentation (`domCensus`, reach counts) over six recorded samples of
-  // `w3.org/WAI`. Recorded gates DO print a `census heading=N link=N` line -- but only for the pages in
-  // the real-pages job (`edinburgh-castle link=1`, `leeds link=74`), never for `w3.org/WAI`, and no gate
-  // records a REACH count for any page at all. So there is no entry for these figures to be sourced from.
   "held constant at `link=75` while reach went":
     "#1663's six-sample instrument reading, not a board-gate metric. `link=75` is this page's own "
     + "`domCensus`, and 13/17/40/80 are how many links the SWEEP reached across six samples -- the whole "
@@ -701,10 +510,8 @@ const NOT_A_MEASURED_CLAIM: Record<string, string> = {
 };
 
 /**
- * #338: this used to read `claimLikeLinesOutsideBlocks("README.md")` ALONE. The duration-promise check
- * below it already looped over every `CLAIM_FILES` entry; this one did not, so `docs/try-it.md:73` — 92
- * lines above that file's own CLAIM block — was invisible to the figure guard no matter what it said,
- * the exact "guarded file, unguarded line" shape #313 fixed for durations and left standing here.
+ * The scan covers the whole file, not only the claim block, since a figure outside the block is still a public claim.
+ * @param file the project file to scan, relative to the repository root
  */
 function assertMeasuredClaimSourced(file: string): void {
   const entries = recordedGateEntries();
@@ -727,7 +534,10 @@ function assertMeasuredClaimSourced(file: string): void {
     + "NOT_A_MEASURED_CLAIM with a reason.");
 }
 
-/** Sentences outside every claim block that read as a measured result. */
+/**
+ * Sentences outside every claim block that read as a measured result.
+ * @param file the project file to read, relative to the repository root
+ */
 function claimLikeLinesOutsideBlocks(file: string): { line: number; text: string }[] {
   const src = readFileSync(path.join(REPO, file), "utf8");
   const begin = src.indexOf("<!-- CLAIM:BEGIN");
@@ -745,31 +555,35 @@ function claimLikeLinesOutsideBlocks(file: string): { line: number; text: string
   return found;
 }
 
-/** True if SOME recorded gate entry contains this figure as its own token AND, in that same entry, at
- * least one of the sentence's own outcome words -- the two facts have to come from the same run, not
- * merely from the same multi-megabyte pile of everything ever recorded. */
+/**
+ * True if SOME recorded gate entry contains this figure as its own token AND, in that same entry, at least one of the sentence's own outcome words -- the two facts have to come from the same run, not merely from the same multi-megabyte pile of everything ever recorded.
+ * @param digits the figure's digits, with no thousands separators
+ * @param hints the outcome words the sentence uses beside the figure
+ * @param entries each recorded gate entry's verbatim output, one string per entry
+ */
 function figureSourcedByPhrase(digits: string, hints: RegExp[], entries: string[]): boolean {
-  if (hints.length === 0) return false; // no outcome word at all -- nothing for this figure to sit beside
+  if (hints.length === 0) return false;
   const token = figureToken(digits);
   return entries.some((entry) => token.test(entry) && hints.some((hint) => hint.test(entry)));
 }
 
-/** A figure token, bounded so it cannot match as a FRAGMENT of a longer number, a hash, or a timestamp --
- * `41` must not match inside `41c41` or `2026-09-08T17:17:14Z`'s digits either side of it. */
+/**
+ * A figure token, bounded so it cannot match as a FRAGMENT of a longer number, a hash, or a timestamp -- `41` must not match inside `41c41` or `2026-09-08T17:17:14Z`'s digits either side of it.
+ * @param digits the figure's digits, with no thousands separators
+ */
 function figureToken(digits: string): RegExp {
   return new RegExp(`(?<![\\w.])${digits}(?![\\w.])`);
 }
 
-/** Which of `OUTCOME_HINTS` a claim-like sentence actually uses -- only those are asked of a gate entry,
- * so a figure is never sourced by a hint the sentence never made. */
+/**
+ * Which of `OUTCOME_HINTS` a claim-like sentence actually uses -- only those are asked of a gate entry, so a figure is never sourced by a hint the sentence never made.
+ * @param text the claim-like sentence
+ */
 function outcomeHintsIn(text: string): RegExp[] {
   return OUTCOME_HINTS.filter((hint) => hint.test(text));
 }
 
 test("every claim-like sentence OUTSIDE the block is sourceable, or classified with a reason", { skip: SKIP_FIXTURE }, () => {
-  // A signature this specific finding NOTHING would mean the scan broke, not that the docs are suddenly
-  // clean of measurement prose -- twelve matched by hand in README.md alone during this unit's original
-  // survey, plus try-it.md:73 once #338 taught the scan the numeric-transition shape.
   const discovered = CLAIM_FILES.flatMap((file) => claimLikeLinesOutsideBlocks(file));
   assert.ok(discovered.length >= 9,
     `only ${discovered.length} claim-like sentence(s) found outside the block across ${CLAIM_FILES.length} `
@@ -779,10 +593,6 @@ test("every claim-like sentence OUTSIDE the block is sourceable, or classified w
 });
 
 test("every classification still matches a real sentence, so none excuses a problem that moved", { skip: SKIP_FIXTURE }, () => {
-  // The vacuity guard. An entry keyed on text that no longer appears excuses nothing while making the
-  // list look like coverage -- and this file's own history is the argument: an exemption held "1,398" on
-  // a premise that later stopped being true, and kept a stale number in the public claim while the test
-  // reported green.
   const text = CLAIM_FILES
     .flatMap((file) => claimLikeLinesOutsideBlocks(file).map((claimLine) => claimLine.text))
     .join("\n");
@@ -796,9 +606,6 @@ test("every classification still matches a real sentence, so none excuses a prob
 
 test("PROOF (#1599 M3/M4): a figure is sourced by co-occurring with its outcome word in ONE gate entry, "
   + "not by digits found anywhere across every entry", () => {
-  // Two synthetic entries, standing in for `docs/board/reported/gates/*.json`. Entry A never mentions a
-  // measurement outcome at all; entry B is where the real 41/0/422 figures actually live, beside the
-  // words a reader would recognise them by.
   const entryA = "run A: 18 commits on the PR, 4 recorded refusal(s), never captured";
   const entryB = "run B: floor 0.6557  scored 44  conformant 41  asserted-wrongly 0  referred 422";
   const entries = [entryA, entryB];
@@ -809,19 +616,12 @@ test("PROOF (#1599 M3/M4): a figure is sourced by co-occurring with its outcome 
     assert.ok(sourced(n, real), `${n} sits beside its outcome word in entry B and must be sourced`);
   }
 
-  // M3: restoring the old undated line reuses 18 and 4 -- both DO appear somewhere in the corpus (entry
-  // A), which is exactly the coincidence the old `gates.includes(n)` rule fell for (README.md:34's "18
-  // real pages ... 4 referred", #1599). Neither ever sits beside "real pages" or "referred" in any entry,
-  // so the phrase check must reject both, or the mutation this row exists to catch is back.
   const restored = "Measured on 18 real pages … 0 criteria asserted wrongly, 4 referred.";
   assert.equal(sourced("18", restored), false,
     "18 sits only in entry A, never beside 'real pages' -- coincidence must not source it");
   assert.equal(sourced("4", restored), false,
     "4 sits only in entry A, never beside 'referred' -- coincidence must not source it");
 
-  // The mutation itself, stated rather than merely implied: the OLD rule this row replaces asked only
-  // whether the joined corpus CONTAINS the digits, with no entry or outcome-word requirement at all. If
-  // that rule comes back, this exact fixture reads sourced for 18 and 4 -- the failure this row is about.
   const oldRuleJoinedCorpus = entries.join("\n");
   assert.ok(["18", "4"].every((n) => oldRuleJoinedCorpus.includes(n)),
     "this fixture only proves the row's point if 18 and 4 really are present by coincidence in the "
@@ -829,7 +629,6 @@ test("PROOF (#1599 M3/M4): a figure is sourced by co-occurring with its outcome 
 });
 
 test("PROOF: prose with a number and no outcome is NOT matched, or the guard gets switched off", () => {
-  // The half that keeps this usable, driven on synthetic text so it holds whatever the README says today.
   assert.equal(OUTCOME.test("It is ~100 lines and about a second, but it pulls half a gigabyte."), false);
   assert.equal(OUTCOME.test("Measured on 18 real pages; the capture took 12.4 seconds."), false,
     "a figure with a unit is not a claim about findings");
@@ -838,8 +637,6 @@ test("PROOF: prose with a number and no outcome is NOT matched, or the guard get
 });
 
 test("PROOF: a numeric transition matches with no OUTCOME word, and a version-like number does not", () => {
-  // #338's actual addition. try-it.md:73 carries none of the OUTCOME words, so this is the shape that
-  // proves the transition signature is doing real work rather than being redundant with OUTCOME/FIGURE.
   assert.ok(NUMERIC_TRANSITION.test("headings went 5 → 0, links 6 → 1, graphics 1 → 0."),
     "the sentence this row is about must match, or the guard still cannot see it");
   assert.ok(NUMERIC_TRANSITION.test("throughput rose from 36.7 -> 12.4 s"), "the ASCII arrow form too");
@@ -851,13 +648,6 @@ test("PROOF: a numeric transition matches with no OUTCOME word, and a version-li
 
 
 test("every file carrying a CLAIM block is IN the list, so one cannot be added unguarded", { skip: SKIP_FIXTURE }, () => {
-  // "So the list is the guard" -- this file's own header, and the acknowledged hole in it: a new public
-  // claim is protected only if somebody remembers to add its file here. That is a rule a human has to
-  // remember, which this repo's own doctrine says does not happen.
-  //
-  // DERIVED, in the direction that matters. Adding a CLAIM block and not listing the file now fails;
-  // removing a file from the list AND deleting its block stays possible, because that is a deliberate act
-  // rather than an omission. `docs/` is the whole surface a stranger is sent to, plus the README.
   const roots = ["README.md", ...walkDocs()];
   const carrying = roots.filter((file) =>
     readFileSync(path.join(REPO, file), "utf8").includes("<!-- CLAIM:BEGIN"));
@@ -871,23 +661,9 @@ test("every file carrying a CLAIM block is IN the list, so one cannot be added u
     + "\n\nA claim block that nothing reads is worse than none: it looks guarded.");
 });
 
-/* #313: A TIME/DURATION PROMISE IS A CLAIM TOO, and every check above only ever looked for a NUMERAL.
- * "Expect the run to take a few minutes." carries no digit, so it was invisible to `figuresIn` even had
- * it been inside the guarded block -- and it was not: `docs/try-it.md`'s CLAIM block sources only the
- * corpus and real-page denominators, 105 lines below this sentence.
- *
- * THE PROMISE IS REAL AND UNSOURCED, NOT WRONG. The only recorded timing for a page of this shape is
- * `CLAUDE.md`'s "abandoned at the 280 s hard timeout", measured on the deprecated UTM guests under an
- * older recording format -- not a figure this claim could honestly cite. #311 (fleet-gated) is the row
- * that produces a current one. Until it lands, the honest state is the same one this file already
- * requires of a withdrawn NUMERIC figure: say plainly that the exact timing is under re-measurement,
- * rather than asserting a duration nothing currently backs.
- *
- * PARAGRAPH-SCOPED, not line-scoped like the OUTCOME/FIGURE scan above. These files hard-wrap (the same
- * fact the denominator regexes above use `\s+` for), so "Expect the run to take a few minutes." and its
- * sourcing sentence routinely fall on different physical lines of the same paragraph. Scanning by
- * paragraph (blank-line-separated) means a duration promise and an adjacent "under re-measurement"
- * sentence are read together regardless of where the editor wrapped them.
+/**
+ * A duration promise carries no digit, so the numeral scan cannot see it, and it is read by paragraph because these files hard-wrap.
+ * A promise no recorded measurement backs is withdrawn: it says the exact timing is under re-measurement rather than asserting a duration.
  */
 const DURATION_PROMISE = /\b(?:takes?|took|expect(?:s|ed)?|costs?)\b/i;
 const DURATION_UNIT = /\b(?:minutes?|seconds?|hours?)\b/i;
@@ -962,19 +738,29 @@ function assertDurationClaimSourced(file: string): void {
     + "do not promise a duration at all.");
 }
 
-/** A duration promise that dates its measurement ("Measured 2026-09-24 ...") and links the record it came from
- * (a11ign#4531): sourced by the same rule as a figure above, so the record must exist and be headed 'Measured <date>'. */
+/**
+ * A duration promise that dates its measurement and links the record it came from is sourced by the same rule as a figure: the record must exist and be headed 'Measured <date>'.
+ * @param file the project file the paragraph comes from, whose links resolve from its folder
+ * @param text the paragraph to check
+ * @param read reads a project file by its path, or returns undefined when it is absent
+ */
 function citesMeasurementRecord(file: string, text: string, read = readProjectFile): boolean {
   return /\bMeasured\s+\d{4}-\d{2}-\d{2}\b/.test(text) && citedMeasurementRecords(file, text, read).length > 0;
 }
 
-/** Paragraphs (outside every claim block) that promise a duration, keyed by the line their text starts on. */
+/**
+ * Paragraphs (outside every claim block) that promise a duration, keyed by the line their text starts on.
+ * @param file the project file to read, relative to the repository root
+ */
 function durationClaimParagraphsOutsideBlocks(file: string): { line: number; text: string }[] {
   return durationClaimParagraphsIn(readFileSync(path.join(REPO, file), "utf8"));
 }
 
-/** The pure half of `durationClaimParagraphsOutsideBlocks`, so the paragraph/list-boundary logic itself
- * is testable on synthetic text and cannot drift out of sync with whatever the real docs say today. */
+/**
+ * The pure half of `durationClaimParagraphsOutsideBlocks`, so the paragraph logic is testable on synthetic text.
+ * A paragraph straddling the claim block is never outside it, and a markdown list has no blank line between items, so each list item starts its own paragraph.
+ * @param src the whole text of one project file
+ */
 function durationClaimParagraphsIn(src: string): { line: number; text: string }[] {
   const lines = src.split("\n");
   const found: { line: number; text: string }[] = [];
@@ -992,20 +778,17 @@ function durationClaimParagraphsIn(src: string): { line: number; text: string }[
     para = [];
     paraTouchedBlock = false;
   };
-  // A markdown LIST has no blank line between items, so a blank-line-only paragraph boundary joins every
-  // bullet in a list into one "paragraph" -- which is how a duration promise in one bullet and unrelated
-  // prose three bullets later ended up read as a single claim. Each list item starts its own paragraph.
   const LIST_ITEM = /^(?:[-*]|\d+\.)\s/;
   lines.forEach((rawLine, index) => {
     const line = rawLine.trim();
     if (line.includes("CLAIM:BEGIN")) inClaimBlock = true;
-    if (inClaimBlock) paraTouchedBlock = true; // a paragraph straddling the block is never "outside" it
+    if (inClaimBlock) paraTouchedBlock = true;
     if (line.includes("CLAIM:END")) inClaimBlock = false;
     if (line === "") {
       flush();
       return;
     }
-    if (LIST_ITEM.test(line)) flush(); // a new bullet/numbered item is never a continuation
+    if (LIST_ITEM.test(line)) flush();
     if (para.length === 0) paraStartLine = index + 1;
     para.push(line);
   });
@@ -1028,7 +811,6 @@ test("PROOF: a dated duration promise is sourced only by a record that exists, a
 });
 
 test("every duration classification still matches a real sentence", { skip: SKIP_FIXTURE }, () => {
-  // The vacuity guard, same shape as the one above for NOT_A_MEASURED_CLAIM.
   const text = CLAIM_FILES
     .flatMap((file) => durationClaimParagraphsOutsideBlocks(file).map((p) => p.text))
     .join("\n");
@@ -1051,9 +833,6 @@ test("PROOF: a duration promise with no unit, and a unit with no promise verb, a
 });
 
 test("PROOF: durationClaimParagraphsIn joins a wrapped paragraph and reads the whole thing", () => {
-  // Synthetic, not read from a real doc -- driven this way so the SHAPE (a duration promise wrapping onto
-  // a second physical line, with its sourcing sentence continuing there too) is proven regardless of
-  // whatever today's real prose happens to say.
   const found = durationClaimParagraphsIn(
     "Expect the run to take a few minutes. Timing is under re-measurement since\n2026-09-07 (#311).");
   assert.equal(found.length, 1, "the two-line paragraph must be read as ONE paragraph, not discarded or "
@@ -1073,7 +852,10 @@ test("PROOF: a markdown LIST does not join unrelated bullets into one paragraph"
     "the second bullet must not have been absorbed into the first bullet's paragraph");
 });
 
-/** Every markdown file under `docs/`, which with the README is the surface a stranger is sent to. */
+/**
+ * Every markdown file under `docs/`, which with the README is the surface a stranger is sent to.
+ * @param dir the folder to walk, relative to the repository root
+ */
 function walkDocs(dir = "docs"): string[] {
   return readdirSync(path.join(REPO, dir), { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "node_modules") return [];

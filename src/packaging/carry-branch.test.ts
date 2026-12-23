@@ -10,15 +10,12 @@
  * the mechanism itself. `sandboxGitEnv` scrubs `GIT_*` throughout, for the identical reason
  * `pre-push-resolve-toward-main.test.ts` and `test-support/git-sandbox.ts` both state at length: `cwd`
  * is not isolation for a spawned git process, `GIT_DIR` is.
+ * No test here reaches the gh spawn in `noteCarryOnPr`, since the acceptance classifier charges this whole file for a token.
+ * The tree-wide guard population is declared here, never inferred from source text.
+ * `carryBranch` writes the host's worktree-removal log, so that log is pointed at a scratch directory before any test runs.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #1477: carry-branch.ts spawns `gh` in `noteCarryOnPr`, so the acceptance classifier charges this whole file
-// for a token -- measured, it refused this row's own acceptance command on origin/main as filed. No test here
-// reaches that spawn: these tests call `carryBranch` with the default `run`, which only ever spawns `git`, and
-// the `gh`-calling functions moved to `carry-branch-exit-codes.test.ts`, which injects `run` throughout.
-// Re-proved behind a `gh` shim that logs and exits 1, with GH_TOKEN and GITHUB_TOKEN unset: the shim is
-// invoked ZERO times.
 import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -31,12 +28,8 @@ import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard"
 import { REMOVAL_LOG_ENV } from "../worktree-removal.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-// #2827: `carryBranch` now writes #2782's removal log, and a test must not write the host's real record.
 process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("carry-removal-log-"), "worktree-removals");
 
-// #716/#704: this file's own population is the whole tracked tree, not one file -- declared here
-// rather than inferred from its source, per ceo's ruling (2026-09-09) that the tree-wide-guard
-// population must be derived from a real import, never from scanning source text.
 declareTreeWideGuard();
 
 type Topology = {
@@ -52,6 +45,7 @@ type Topology = {
  * safe: every test starts from the identical pristine state regardless of what an earlier test did to
  * origin's refs or the working trees, proven by the ACCEPTANCE test near the end of this file that reads
  * origin's refs back after several mutating tests have already run.
+ * Main is forced with symbolic-ref because a clone of an empty bare repo names its unborn HEAD by the host's init.defaultBranch, which differs by host.
  */
 function buildTopology(): Topology {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "carry-branch-topo-")));
@@ -61,10 +55,6 @@ function buildTopology(): Topology {
   const branch = "agent/held-branch-test";
   execFileSync("git", ["init", "--quiet", "--bare", origin], { env: sandboxGitEnv() });
   execFileSync("git", ["clone", "--quiet", origin, primary], { env: sandboxGitEnv() });
-  // `init.defaultBranch` differs by host (`main` locally, `master` on a GitHub Actions runner) -- this
-  // repo's own `pre-push-stale-base.test.ts` records the identical trap. Cloning a truly EMPTY bare
-  // repo leaves an UNBORN HEAD named by whatever the clone's own default is, so the branch this test
-  // means by "main" is forced explicitly rather than assumed, before the first commit exists to rename.
   git(primary, ["symbolic-ref", "HEAD", "refs/heads/main"]);
   commit(primary, "README.md", "primary\n", "initial commit on main");
   git(primary, ["push", "-q", "-u", "origin", "main"]);
@@ -74,13 +64,15 @@ function buildTopology(): Topology {
   git(primary, ["push", "-q", "-u", "origin", branch]);
   const branchSha = git(primary, ["rev-parse", branch]).trim();
   git(primary, ["checkout", "-q", "main"]);
-  // THE HELD STATE: a LINKED WORKTREE off primary, holding the branch checked out -- reproduces the
-  // exact fatal error #656's own header quotes when a second `worktree add` names the same branch.
   git(primary, ["worktree", "add", "-q", owner, branch]);
   return { root, origin, primary, owner, branch, mainSha, branchSha };
 }
 
-/** One git call, GIT_* always scrubbed -- `cwd` is not isolation, see this file's own header. */
+/**
+ * One git call, GIT_* always scrubbed -- `cwd` is not isolation, see this file's own header.
+ * @param cwd the directory the git call runs in
+ * @param args the git arguments, without the word git
+ */
 function git(cwd: string, args: string[]): string {
   return execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
 }
@@ -139,21 +131,14 @@ test("REPRODUCES THE #614 COLLISION: an ordinary (non-detached) worktree add for
 test("#656 ACCEPTANCE: carryBranch succeeds against a REAL held branch -- no collision, because the "
   + "carry never checks the branch out by NAME", () => {
   const { origin, primary, branch } = topo;
-  // MAIN MOVES UNDER THE BRANCH, simulating the real #614 shape ("97 commits behind") in miniature --
-  // one commit is enough to prove the merge actually reaches it.
   commit(primary, "main-moved-on.txt", "main advanced\n", "main moves on");
   git(primary, ["push", "-q", "origin", "main"]);
-  // `primary` stays on `main` throughout -- the owner worktree already holds `branch` checked out, so
-  // `primary` itself never needs (and must never attempt) to check it out too.
-
   const result = carryBranch(primary, branch);
   assert.equal(result.carried, true, `expected the carry to succeed; got: ${JSON.stringify(result)}`);
   assert.match((result as { diffstat: string }).diffstat, /main-moved-on\.txt/,
     "the diffstat must name what origin/main actually contributed, not just report a clean exit -- "
     + "#232's own lesson: a clean exit can still have dropped what mattered");
 
-  // THE PUSH REALLY LANDED: fetch the branch fresh and confirm it now carries BOTH the owner's own
-  // work and what main contributed.
   const check = mkdtempSync(join(tmpdir(), "carry-branch-verify-"));
   try {
     execFileSync("git", ["clone", "--quiet", "--branch", branch, origin, check], { env: sandboxGitEnv() });
@@ -175,8 +160,6 @@ test("#656: THE ORDINARY CASE IS UNTOUCHED -- the owner's own linked worktree is
   const result = carryBranch(primary, branch);
   assert.equal(result.carried, true);
 
-  // The owner's checked-out branch name and working tree are exactly as they were -- a carry from a
-  // detached worktree elsewhere must never reach into an already-checked-out worktree at all.
   assert.equal(git(owner, ["symbolic-ref", "--short", "HEAD"]).trim(), branch);
   assert.equal(git(owner, ["rev-parse", "HEAD"]).trim(), before,
     "the owner's own checkout must not move -- a carry updates the REMOTE ref, never a live worktree");
@@ -186,10 +169,6 @@ test("#656: THE ORDINARY CASE IS UNTOUCHED -- the owner's own linked worktree is
 test("#656 MUTATION: the ref-lock is READ, never forced past -- a push that lands from elsewhere while "
   + "the carry is in flight is a REFUSAL, not overridden", () => {
   const { origin, primary, branch } = topo;
-  // Simulates the race #656's own limits name: ANOTHER actor (the owner's own concurrent push, or a
-  // second carry) lands on the branch ref between this carry reading it and pushing its own result --
-  // driven by pushing a competing commit directly to origin from a THIRD clone, bypassing carryBranch
-  // entirely, so the refusal proven here is git's own non-fast-forward protection, not a mock.
   const rival = mkdtempSync(join(tmpdir(), "carry-branch-rival-"));
   try {
     execFileSync("git", ["clone", "--quiet", "--branch", branch, origin, rival], { env: sandboxGitEnv() });
@@ -199,15 +178,10 @@ test("#656 MUTATION: the ref-lock is READ, never forced past -- a push that land
     rmSync(rival, { recursive: true, force: true });
   }
 
-  // carryBranch's own `origin/<branch>` is now STALE relative to what is actually on the remote (it
-  // opened its detached worktree from a `primary` that has not seen the rival push) -- so its eventual
-  // push must be refused as non-fast-forward.
   const result = carryBranch(primary, branch);
   assert.equal(result.carried, false, "a stale carry must be refused, never forced through");
   assert.match((result as { reason: string }).reason, /push refused|ref-lock/i);
 
-  // AND THE RIVAL'S OWN COMMIT SURVIVES -- the strongest proof nothing was forced: fetch fresh and
-  // confirm the rival's file is still there, untouched by the refused carry.
   const check = mkdtempSync(join(tmpdir(), "carry-branch-verify-rival-"));
   try {
     execFileSync("git", ["clone", "--quiet", "--branch", branch, origin, check], { env: sandboxGitEnv() });
@@ -224,7 +198,6 @@ test("carryBranch cleans up its own throwaway detached worktree after a successf
   const result = carryBranch(primary, branch);
   assert.equal(result.carried, true);
   const after = git(primary, ["worktree", "list", "--porcelain"]);
-  // Exactly the pre-carry set plus the pre-existing `owner` worktree -- no new entry lingers.
   assert.equal(after.split("worktree ").length, before.split("worktree ").length,
     `a carry must not leave its own temp worktree registered. before:\n${before}\nafter:\n${after}`);
 });
@@ -267,10 +240,6 @@ test("#2827 (done-when 2): with NO seam, the default writes the line to the real
 
 test("#716 ACCEPTANCE: the shared fixture is genuinely reset between tests -- state from an earlier "
   + "mutating test (main advanced, a branch pushed, a carry's own push) does not leak into this one", () => {
-  // By this point several earlier tests have pushed new commits to origin's main and branch, and one has
-  // carried the branch via carryBranch. If `resetTopology`'s `beforeEach` call were a no-op, at least one
-  // of those mutations would still be visible here -- so reading origin's refs back and finding exactly
-  // the pristine shas is the proof reuse did not let anything leak.
   const remoteMain = execFileSync("git", ["ls-remote", topo.origin, "refs/heads/main"],
     { encoding: "utf8", env: sandboxGitEnv() }).split(/\s+/)[0];
   assert.equal(remoteMain, topo.mainSha, "origin/main must be back at its pristine tip, not an earlier "
@@ -283,11 +252,6 @@ test("#716 ACCEPTANCE: the shared fixture is genuinely reset between tests -- st
 
 test("#1128: the carry STAMPS the worktree it creates, because a failed cleanup leaves an unowned tree",
   () => {
-    // worker-judge's finding on #1244: the stamp writer had no caller, so every tree answered UNSTAMPED
-    // and the feature was indistinguishable from its absence. This is the machine caller. The cleanup in
-    // `carryBranch`'s `finally` is best-effort BY DESIGN, so a carry tree can outlive its carry --
-    // `/private/tmp/carry-742` is one on this machine today -- and that is exactly the tree somebody
-    // finds later with no way to tell whose it is.
     const { primary, branch } = topo;
     const workDir = mkdtempSync(join(tmpdir(), "carry-branch-stamped-"));
     const seen: { dir: string, session: string }[] = [];
@@ -302,7 +266,12 @@ test("#1128: the carry STAMPS the worktree it creates, because a failed cleanup 
         "a stamp with an empty session would read as UNSTAMPED, which is the one answer the writer must "
         + "never produce");
     } finally {
-      try { git(primary, ["worktree", "remove", "--force", workDir]); } catch { /* best effort */ }
+      try {
+        git(primary, ["worktree", "remove", "--force", workDir]);
+      } catch {
+        // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+        // best effort
+      }
       rmSync(workDir, { recursive: true, force: true });
     }
   });

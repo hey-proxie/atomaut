@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * #2407: ONE INSTANCE, ONE ROW -- the router's half and the ledger's (`ceo`, on the chairman's direction of 2026-09-24).
@@ -38,7 +39,14 @@ const ROW_ORDER = {
   prompt: "Ready row #2407 is unclaimed. Claim it with `--session=<you>`.",
 };
 
-/** A pool router built the way `main` builds it, over an idle `worker-4` and the standing three drained. */
+/**
+ * A pool router built the way `main` builds it, over an idle `worker-4` and the standing three drained.
+ * @param over the optional settings of the router
+ * @param over.instances the registry entries, by role
+ * @param over.lookup the held-row lookup of a role, null when it cannot be read
+ * @param over.warn the sink for a warning line
+ * @param over.label the label of the idle engineer, worker-4 by default
+ */
 function poolRouter(over: { instances?: Record<string, { spawnedAt: number; rows: number[] }>;
   lookup?: (label: string) => unknown; warn?: (line: string) => void; label?: string } = {}) {
   const label = over.label ?? "worker-4";
@@ -51,8 +59,6 @@ function poolRouter(over: { instances?: Record<string, { spawnedAt: number; rows
   });
   return { asked, routed: route(POOL, live, withSpareInstances(engineerRoles(), live), ineligibleReason) };
 }
-
-// --- THE ROUTER: A SPARE THAT HOLDS OR HAS HELD A ROW IS NOT IN THE POOL ---
 
 test("#2407 (2) ACCEPTANCE: an idle spare that has held a row is skipped by the pool, and the refusal names why", () => {
   const skipped = poolRouter({ instances: { "worker-4": { spawnedAt: T0, rows: [2378] } } });
@@ -74,7 +80,6 @@ test("#2407 (2): a row the registry has not recorded yet still counts when the L
   const held = poolRouter({ lookup: () => [{ number: 2402 }] });
   assert.ok("refusal" in held.routed);
   assert.match((held.routed as { refusal: string }).refusal, /worker-4=has held #2402: one instance, one row/);
-  // The control: the lookup that finds nothing is the one that offers.
   assert.deepEqual(poolRouter({ lookup: () => [] }).routed, { label: "worker-4" });
 });
 
@@ -125,8 +130,6 @@ test("#2407 (2) an order that NAMES the spent spare is still delivered; the pool
     "the spent instance is skipped and the ROW's own address is started (#2469): a new row always gets a new instance");
   assert.ok(!pool.sent.some((line) => line.startsWith("worker-4")));
 });
-
-// --- THE LEDGER: `rows`, THE COUNT, AND A VIOLATION AS A FAILED CYCLE ---
 
 const tree = { path: "/x/wt-1", clean: true as const, merge: "merged" as const };
 const closed = (...numbers: number[]) => numbers.map((number) => ({ number, state: "CLOSED" }));
@@ -200,12 +203,6 @@ test("#2407 (4): `spawn:cycles` says how many legacy lines were counted for noth
   assert.match(cyclesReport([legacy, legacy], STANDING).stdout, /clean cycles in the current run: 0 of 20\n/);
 });
 
-// --- A LEFTOVER REGISTRY ENTRY MUST NOT BLOCK THE NEXT SPAWN ---
-//
-// `row-claim` refuses a spare a second row on the strength of the registry, and a spawn's claim runs BEFORE the pane
-// exists -- so an entry left by an instance that crashed would refuse the first claim of the next instance to take that
-// address. The lowest free address is chosen every tick, so nothing would ever spawn again.
-
 test("#2407: settling an absent instance writes ONE failed line carrying its rows, drops the entry, and is idempotent", () => {
   const dir = mkdtempSync(join(tmpdir(), "wake-settle-"));
   try {
@@ -243,8 +240,14 @@ test("#2407: the spawner settles the role BEFORE its claim runs, and a claimer w
   assert.ok(!("refusal" in spawnClaimer({ exec, exists: () => true }).claim(order, "worker-4", {})), "the seam defaults to none");
 });
 
-// THE WIRING, AS A PROCESS: `main` builds the router's registry and the spawner's settle, and an injected seam is
-// exactly what a deleted call goes around. Stubs on PATH answer herdr, gh, git and the claim (as #2323/#2405's do).
+/**
+ * Runs the wake entry as a process, with stubs on PATH answering herdr, gh, git and the claim (as #2323/#2405's do).
+ * It runs as a process because an injected seam is exactly what a deleted call goes around.
+ * The claim runs before the pane exists, so a leftover registry entry under its address would refuse the first claim of the next instance.
+ * The lowest free address is chosen every tick, so nothing would ever spawn again.
+ * @param registry the registry file to write before the tick, or null to write none
+ * @param listed the herdr workspace entries, as JSON text, that the workspace list returns
+ */
 function tickWith(registry: Record<string, unknown> | null, listed: string) {
   const dir = mkdtempSync(join(tmpdir(), "wake-one-row-"));
   try {
@@ -257,7 +260,6 @@ function tickWith(registry: Record<string, unknown> | null, listed: string) {
       + "  *) : ;;\nesac\n");
     writeFileSync(join(dir, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
     writeFileSync(join(dir, "git"), "#!/bin/sh\ncase \"$1\" in\n  worktree) mkdir -p \"$4\" ;;\n  *) : ;;\nesac\n");
-    // The claim stub records the registry AS THE CLAIM SEES IT: that is the moment a leftover entry would refuse it.
     writeFileSync(join(dir, "node"), `#!/bin/sh\ncat '${sparePathsFrom(ledger).registry}' >> '${seen}' 2>/dev/null\nmkdir -p ../wt-2407\necho 'STARTED -- #2407 fixture'\n`);
     for (const name of ["herdr", "gh", "git", "node"]) chmodSync(join(dir, name), STUB_MODE);
     if (registry !== null) writeFileSync(sparePathsFrom(ledger).registry, `${JSON.stringify(registry)}\n`);
@@ -278,18 +280,15 @@ test("#2407 THE WAKE ENTRY (router): an idle spare with a recorded row is skippe
   const spent = tickWith({ "worker-4": { spawnedAt: 1, rows: [2378] } }, IDLE_SPARE_WORKER_4);
   assert.match(spent.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, spent.ran.stderr);
   assert.ok(!/WOKE worker-4/.test(spent.ran.stdout), "the spent instance is not woken for a new row");
-  // The control is the spare NAMED FOR THE ROW (agent-org#459: a spare is typed only its own row), nothing recorded and nothing held.
   const control = tickWith({ "worker-2407": { spawnedAt: 1, rows: [] } }, IDLE_ROW_SPARE);
   assert.match(control.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(no clear\)\n/,
     `the control: nothing recorded and nothing held, so the idle spare takes the row; got ${control.ran.stderr}`);
-  // And an idle spare named for ANOTHER row, with nothing recorded, is not typed this one: the row starts its own address.
   const other = tickWith({ "worker-4": { spawnedAt: 1, rows: [] } }, IDLE_SPARE_WORKER_4);
   assert.match(other.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, other.ran.stderr);
   assert.ok(!/WOKE worker-4 /.test(other.ran.stdout), "the idle spare that is for no row is not typed the row");
 });
 
 test("#2407 THE WAKE ENTRY (settle): a leftover entry is gone before the next instance's claim, and its failure is recorded", () => {
-  // #2469: the address the tick starts is the ROW's, so the leftover entry is the one under that name.
   const stale = tickWith({ "worker-2407": { spawnedAt: 1, rows: [2378] } }, "");
   assert.match(stale.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, stale.ran.stderr);
   assert.ok(!stale.atClaim.includes("2378"), `the claim saw a registry still naming the dead instance's row: ${stale.atClaim}`);

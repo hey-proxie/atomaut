@@ -1,8 +1,5 @@
-// no-token: settle-closed-rows.ts -- #827, #2719. Three cases below `await import` this module for
-// `closedRowsOnProject`, which asks the code host for each page of closed rows (A11-160, step 9): every call
-// here runs on the FAKE code host's pages, testing the cursor-walk assembly as pure data, never a real `gh`.
-// The query and the reading of a page are the GitHub plugin's, and its test is `plugins/github/rows/closed-row-page.test.ts`.
-// Without this the acceptance job refuses the row's own declared command and verifies NOTHING (#2106 hit exactly that).
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: settle-closed-rows.ts -- #827, #2719. Three cases below `await import` this module for `closedRowsOnProject`, which asks the code host for each page of closed rows (A11-160, step 9): every call here runs on the FAKE code host's pages, testing the cursor-walk assembly as pure data, never a real `gh`.
 /**
  * #1227: the close-side Status write, tested where no token is required.
  *
@@ -16,15 +13,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   settleClosedStatus, refusalCause, unsettledVerdict, PROJECT_UNREADABLE,
-  // #2081: the board-keyed pass's pure pieces, in the same pure module and for the same reason.
   closedRowsToSettle, settleBoardRows, boardReadRefusal, shortReadRefusal,
-  // #2719: the floor's population read, replaced end to end -- a cursor walk, never a capped search.
   floorReadRefusal,
 } from "../settle-closed-status.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-// #1996: the resting state's single copy. Imported from the pure module that owns it, so this file's
-// closure still needs no token and the row's Acceptance stays runnable where Acceptance runs.
 import { RESTING_STATUS } from "../board-status-health.ts";
 
 afterEach(() => forgetActivation());
@@ -42,7 +35,6 @@ test("#1227: the three outcomes are reported distinctly, never folded into one s
     settleClosedStatus(2, { moveStatus: () => ({ moved: false, notOnBoard: true, reason: "not an item" }), log }),
     settleClosedStatus(3, { moveStatus: () => ({ moved: false, notOnBoard: false, reason: "HTTP 500" }), log }),
   ];
-  // #1299: the outcome is RETURNED, not only logged -- a caller could not tell the refused move from the others.
   assert.deepEqual(settled, [
     { settled: true, refused: [] },
     { settled: true, refused: [] },
@@ -72,7 +64,6 @@ test("bridge: the CAPTURED CI refusal is classified project-unreadable where the
 });
 
 test("bridge: only the Project's own NOT_FOUND is project-unreadable -- a neighbouring message stays `other`", () => {
-  // Each is shaped like the captured message and is not it: a failure the bridge must not absorb.
   const neighbours = [
     "HTTP 500",
     "NOT_FOUND (repository): Could not resolve to a Repository with the name 'o/r'.",
@@ -97,9 +88,11 @@ test("bridge: DEGRADED only when every refusal is project-unreadable -- one othe
   assert.deepEqual(unsettledVerdict([]), { degraded: false, other: [] }, "no refusals is neither degraded nor failed");
 });
 
-// --- #1360: a row already at Done issues no move; its Status comes from data the caller already holds ---
-
-/** A `moveStatus` that counts every call and records what it was asked for. */
+/**
+ * A `moveStatus` that counts every call and records what it was asked for.
+ *
+ * @param answer the result every call to `moveStatus` returns
+ */
 function countingMove(answer: { moved: true } | { moved: false, notOnBoard: boolean, reason: string } = { moved: true }) {
   const calls: Array<[number, string]> = [];
   return { calls, moveStatus: (n: number, s: string) => { calls.push([n, s]); return answer; } };
@@ -163,22 +156,6 @@ test("#1360 a Status read that FAILS refuses with its classified cause, and the 
   assert.equal(move.calls.length, 0);
 });
 
-/**
- * #1996: THE NAME IT ASKS FOR IS NOW IMPORTED, AND THE TEST ABOVE STILL PINS THE LITERAL.
- *
- * Measured 2026-09-22: the live board's `Status` field offered `Backlog, Ready, In progress, Blocked,
- * Fleet-gated` and no `Done`, so every move this function made had been refused since the board moved to
- * the org -- 121 closed rows stranded at a live Status, under a green suite. The suite was green because
- * `"Done"` was a string this repository handed itself in every direction: written here, defaulted in
- * `statusContradictions`, supplied by the fixtures.
- *
- * The remedy has two halves and neither is a test: the name has ONE copy (`RESTING_STATUS`), and
- * `board-snapshot.ts` reads the live option list and reports what this code writes that the board will
- * not take. What a test CAN hold is that the copy really is one -- which is
- * `board-status-health.test.ts`'s `one copy` case -- and that consolidating it did not change the name
- * actually sent, which is the existing `it asks for \`Done\` by name` case above, deliberately left
- * spelling the literal.
- */
 test("#1996: the imported constant is the same name the move was always sent, spelled independently", () => {
   const asked: string[] = [];
   settleClosedStatus(12, { moveStatus: (_n, s) => { asked.push(s); return { moved: true }; }, log: () => {} });
@@ -199,11 +176,17 @@ test("#1996: the skip and the log line follow the constant rather than a second 
     "and the line an operator reads still names the real status, not a variable name");
 });
 
-// --- #2081: the board-keyed pass -- the population is the BOARD, and no PR list is ever read ---
-
-/** One of the pass's own source files, read as text for the structural checks below. */
+/**
+ * One of the pass's own source files, read as text for the structural checks below.
+ *
+ * @param file the source's path, relative to the folder above this file
+ */
 const source = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
-/** Whole-line comments dropped, so a check reads the code rather than the prose beside it. */
+/**
+ * Whole-line comments dropped, so a check reads the code rather than the prose beside it.
+ *
+ * @param text the source text to strip
+ */
 const codeOnly = (text: string) => text.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
 
 /** The board as `board-snapshot.ts` records it, narrowed to the three fields the classifier reads. */
@@ -216,14 +199,14 @@ const item = (number: number | null, state: string | null, status: string | null
  * #2061 and #1976 are real rows from the 2026-09-23 measurement, closed BY HAND, drifted at a live Status.
  */
 const HAND_CLOSED_BOARD: Item[] = [
-  item(2061, "CLOSED", "In progress"), // closed by hand, drifted -- the row this pass exists for
-  item(1976, "CLOSED", "Fleet-gated"), // and one advertising itself as pickable fleet work
-  item(2037, "CLOSED", "Done"), // already settled: no write
-  item(2081, "OPEN", "In progress"), // live work: never touched
-  item(1234, "OPEN", "Done"), // #1228's OTHER contradiction -- a different defect, not this pass's to repair
-  item(1978, "CLOSED", null), // on the board, no Status at all: counted apart, repaired the same way
-  item(null, null, "Ready"), // a draft item: content is null, so it has no issue to edit
-  item(null, "CLOSED", "In progress"), // and the same, arriving through the offender list -- see below
+  item(2061, "CLOSED", "In progress"),
+  item(1976, "CLOSED", "Fleet-gated"),
+  item(2037, "CLOSED", "Done"),
+  item(2081, "OPEN", "In progress"),
+  item(1234, "OPEN", "Done"),
+  item(1978, "CLOSED", null),
+  item(null, null, "Ready"),
+  item(null, "CLOSED", "In progress"),
 ];
 
 /** A `settle` that records what it was asked to move and what Status the pass handed it, and always succeeds. */
@@ -306,7 +289,6 @@ test("#2081 a refused move is carried out of the pass with its classified cause,
   });
   assert.deepEqual(outcome.attempted, [7, 8]);
   assert.deepEqual(outcome.unsettled.map((r) => [r.row, r.cause]), [[7, PROJECT_UNREADABLE], [8, "other"]]);
-  // The exit contract `closeRowsExit` reads off this list, pinned through the same pure verdict it calls:
   assert.equal(unsettledVerdict(outcome.unsettled).degraded, false,
     "one `other` refusal still fails the run (exit 3)");
   assert.equal(unsettledVerdict(outcome.unsettled.slice(0, 1)).degraded, true,
@@ -314,7 +296,6 @@ test("#2081 a refused move is carried out of the pass with its classified cause,
 });
 
 test("#2081 the BOARD READ's own refusal is classified too: CI is stopped before any row exists to refuse", () => {
-  // CAPTURED: `fetchBoardItems`'s own thrown message, which carries GraphQL's error verbatim (#555).
   const ciRead = "board-snapshot: could not read Project 1 items -- refusing to snapshot a partial board. "
     + "NOT_FOUND (organization.projectV2): Could not resolve to a ProjectV2 with the number 1.";
   const degraded = boardReadRefusal(ciRead);
@@ -335,15 +316,7 @@ test("#2081 the log prefix says which path did the work, and the two older paths
     + "the default is the literal both close paths have always logged");
 });
 
-/**
- * #2081's done-when in its structural form: the pass must never read a PR list, because reading one is
- * precisely what makes a hand-closed row invisible. Asserted on the source with its own positive control,
- * so "the check found nothing" and "the check cannot see anything" stay distinguishable.
- */
 test("#2081 the board-keyed command reads no PR list -- and the same check DOES fire on the path that does", () => {
-  // COMMENTS STRIPPED FIRST: both files DISCUSS the PR-keyed population in prose -- this pass's header says
-  // at length why it reads no PR list -- and a check that cannot tell a mention from a call is a check on
-  // the wording rather than on the code.
   const readsPrList = (text: string) => /\["pr", "list"|closingIssuesReferences/.test(codeOnly(text));
   assert.equal(readsPrList(source("settle-closed-rows.ts")), false, "the board-keyed pass keys on the board alone");
   assert.equal(readsPrList(source("settle-closed-status.ts")), false,
@@ -355,16 +328,6 @@ test("#2081 the board-keyed command reads no PR list -- and the same check DOES 
     "THE POSITIVE CONTROL: the read the sweep this pass complements makes (it moved into the plugin with the rest of the sweep's GitHub calls) does read one, so the checks above are not vacuous");
 });
 
-/**
- * #2081: THIS PASS'S OWN COMPLETENESS FLOOR, and the live measurement that made it necessary.
- *
- * Measured 2026-09-23 08:50-08:57Z: `projectV2.items` returned 220 items and `items.totalCount` agreed,
- * while `issue.projectItems` reported #2083, #2084 and #2086 as items on that same Project in the same
- * minute. `fetchBoardItems`'s #747 floor therefore refused three runs of this pass in a row, over OPEN
- * `ready` rows -- a population this pass never touches, and one no operator action could repair. The
- * floor below watches the population this pass DOES act on, which was never in that window because a
- * closed row was boarded when it was filed.
- */
 test("#2081 the pass refuses a board read that came back without a CLOSED row GitHub reports on the board", () => {
   const read = [item(2061, "CLOSED", "Done"), item(2013, "CLOSED", "In progress"), item(null, null, "Ready")];
   assert.equal(shortReadRefusal(read, [2061, 2013]), null,
@@ -402,8 +365,12 @@ test("#2081 the floor credits nothing to a numberless item, and an empty populat
  * own `CLOSED_ROWS_MAX_PAGES` comment says so).
  */
 
-/** The fake code host the walk runs on, with the pages it will answer in order. */
-function hostWithPages(pages: ({ numbers: number[]; hasNextPage: boolean; endCursor: string | null } | Error)[] | null) {
+/**
+ * The fake code host the walk runs on, with the pages it will answer in order.
+ *
+ * @param pages the pages to answer with, in order; an Error entry fails that read
+ */
+function hostWithPages(pages:({ numbers: number[]; hasNextPage: boolean; endCursor: string | null } | Error)[] | null) {
   const host = createFakeCodeHost();
   host.rowsWorld.tail.closing.closedRowPages = pages;
   substituteCodeHost(host);
@@ -412,9 +379,6 @@ function hostWithPages(pages: ({ numbers: number[]; hasNextPage: boolean; endCur
 
 test("#2719 THE ACCEPTANCE CASE: a population larger than any single page is read completely, paged rather than truncated or refused", async () => {
   const { closedRowsOnProject } = await import("../settle-closed-rows.ts");
-  // Three pages, 40 rows each -- bigger than the old FLOOR_LIMIT would have needed to fail at, and nothing
-  // here is a page the connection itself would ever cap: `repository.issues` pages until `hasNextPage` is
-  // false, however large the real population grows.
   const pageOf = (from: number, endCursor: string | null) => ({ numbers: Array.from({ length: 40 }, (_, i) => from + i), hasNextPage: endCursor !== null, endCursor });
   const world = hostWithPages([pageOf(1000, "c1"), pageOf(1040, "c2"), pageOf(1080, null)]);
   const numbers = closedRowsOnProject();
@@ -437,8 +401,6 @@ test("#2719 a cursor that does not move REFUSES rather than reading the same pag
 
 test("#2719 a population that never finishes paging REFUSES rather than looping forever", async () => {
   const { closedRowsOnProject } = await import("../settle-closed-rows.ts");
-  // The cursor genuinely advances every call -- this is not the stuck-cursor case above -- and
-  // `hasNextPage` never turns false, so this is what a page-count safety valve exists to catch.
   hostWithPages(Array.from({ length: 200 }, (_, call) => ({ numbers: [1], hasNextPage: true, endCursor: `c${call}` })));
   assert.throws(() => closedRowsOnProject(),
     /did not finish within \d+ pages -- refusing to report a population that might still be paging/,
@@ -477,8 +439,6 @@ test("#2081 the live wiring supplies the declared Project and a named page-count
 });
 
 test("#2081 a failed FLOOR read is CANNOT ASK, and never borrows the board read's exit-0 bridge", () => {
-  // The board read's own DEGRADED cause, handed to the floor's classifier instead: CI's unreadable
-  // Project is a ceiling no operator can lift, and that is why `boardReadRefusal` forgives it.
   const ciRead = "board-snapshot: could not read Project 1 items -- refusing to snapshot a partial board. "
     + "NOT_FOUND (organization.projectV2): Could not resolve to a ProjectV2 with the number 1.";
   assert.equal(boardReadRefusal(ciRead).degraded, true, "CONTROL: the BOARD read forgives exactly this");

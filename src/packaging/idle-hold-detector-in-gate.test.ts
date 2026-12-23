@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: every tick is handed a fake `run` that counts its calls (and answers none of them) and a fake `release`.
 /**
  * `src/work-gate/idle-hold-incidents.ts`, agent-org#571 (follows a11ign/a11ign#4661): THE GATE RAISES A HOLD ON A ROW NOBODY IS WORKING, because the take-time refusal in `pr-hold.ts`
@@ -26,24 +27,45 @@ const HELD_PR = 550;
 const TARGET = 4524;
 const CLASS = "hold-on-idle-row";
 
-/** The hold marker `pr:hold --until` writes, dated `minutes` before `NOW`: THE ONLY DATE A HOLD CARRIES, and so the age the detector reads. */
+/**
+ * The hold marker `pr:hold --until` writes, dated `minutes` before `NOW`: THE ONLY DATE A HOLD CARRIES, and so the age the detector reads.
+ * @param minutes how long before `NOW` the marker was written
+ * @param condition the condition the hold waits for, `closed #N` by default
+ */
 const marker = (minutes: number, condition = `closed #${TARGET}`) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(NOW - minutes * MINUTE_MS),
   body: `${WAIT_MARKER}\nHeld by \`ceo\`.\nWaiting-for: ${condition}` });
 
-/** The held pull request: green, approved and carrying `hold:ceo`. */
+/**
+ * The held pull request: green, approved and carrying `hold:ceo`.
+ * @param given the held pull request's age, condition and extra fields
+ * @param given.minutes how long before `NOW` the hold was taken
+ * @param given.condition the condition the hold waits for, `closed #N` by default
+ * @param given.extra fields merged over the pull request
+ */
 const heldPr = ({ minutes = 16, condition = `closed #${TARGET}`, extra = {} }: { minutes?: number; condition?: string; extra?: Record<string, unknown> } = {}) => ({
   number: HELD_PR, labels: [{ name: "hold:ceo" }], body: "", comments: [marker(minutes, condition)], updatedAt: ISO(NOW - minutes * MINUTE_MS), ...extra });
 
-/** The target row, open and last touched an hour ago (so its own clock does not start the count: the hold's does). */
+/**
+ * The target row, open and last touched an hour ago (so its own clock does not start the count: the hold's does).
+ * @param labels the label names of the row, `ready` by default
+ * @param extra fields merged over the row
+ */
 const targetRow = (labels: string[] = ["ready"], extra: Record<string, unknown> = {}) => ({ number: TARGET, labels: labels.map((name) => ({ name })), body: "", comments: [],
   updatedAt: ISO(NOW - HOUR_MS), ...extra });
 
-/** A pull request that DECLARES it closes the target, as the claim and the milestone clock read it. */
+/**
+ * A pull request that DECLARES it closes the target, as the claim and the milestone clock read it.
+ * @param extra fields merged over the pull request
+ */
 const closingPr = (extra: Record<string, unknown> = {}) => ({ number: 4600, labels: [], body: `Closes #${TARGET}`, comments: [], updatedAt: ISO(NOW - 5 * MINUTE_MS), ...extra });
 
 /**
  * One gate tick over `prs` and `rows`. `run` is the tick's only way to a remote, so `calls` is the API cost of the tick and `released` is every hold the gate lifted: the detector must
  * leave both at what the tick would have cost without it (a target held in `rows` is read from the list, so ZERO calls).
+ * @param given the pull requests and rows of the tick, and the time it runs at
+ * @param given.prs the open pull requests
+ * @param given.rows the open rows
+ * @param given.at the time of the tick, `NOW` by default
  */
 function tick({ prs, rows, at = NOW }: { prs: Record<string, unknown>[]; rows: Record<string, unknown>[]; at?: number }) {
   const calls: string[][] = [];
@@ -60,8 +82,6 @@ function tick({ prs, rows, at = NOW }: { prs: Record<string, unknown>[]; rows: R
     .filter((o) => o.causeKey.includes(`/org-health/${CLASS}@`));
   return { idle, calls, released };
 }
-
-// --- (1) the signal, and its two controls
 
 test("POSITIVE CONTROL: a pull request held `--until closed #N` for 16 minutes, #N open, unclaimed, with no open pull request closing it, is raised to `ceo` as `hold-on-idle-row`", () => {
   const { idle, released } = tick({ prs: [heldPr({ minutes: 16 })], rows: [targetRow()] });
@@ -107,8 +127,6 @@ test("a hold on a target that is already closed, or on a condition that is not `
   assert.deepEqual(tick({ prs: [heldPr({ condition: "manual" })], rows: [targetRow()] }).idle, [], "`manual` is counted and expires elsewhere");
 });
 
-// --- (2) one hold is one key
-
 test("the same hold seen on two consecutive ticks yields ONE signal key, whatever the minutes say", () => {
   const first = tick({ prs: [heldPr({ minutes: 16 })], rows: [targetRow()], at: NOW });
   const second = tick({ prs: [heldPr({ minutes: 16 })], rows: [targetRow()], at: NOW + 2 * MINUTE_MS });
@@ -133,15 +151,11 @@ test("two held pull requests on one idle target are two incidents, and the same 
   assert.equal(idleHoldOrders([incident, incident], { limit: 10 }).length, 1);
 });
 
-// --- (3) an unknown is silence
-
 test("a target the tick could not read yields no signal and no throw", () => {
-  // the target is not in the open rows and the tick's own read of it is refused (`run` throws): `facts.items` has no entry for it
   let unread: ReturnType<typeof tick> | undefined;
   assert.doesNotThrow(() => { unread = tick({ prs: [heldPr({ minutes: 60 })], rows: [] }); });
   assert.deepEqual(unread!.idle, []);
   assert.ok(unread!.calls.length > 0, "the control: the target WAS asked for, and the refusal is what made the detector silent");
-  // and the detector alone, over every shape of "not read"
   const facts = { items: {} };
   assert.deepEqual(idleHoldIncidents({ prs: [heldPr({ minutes: 60 })], facts, now: NOW, repo: "a11ign/agent-org" }), []);
   assert.deepEqual(idleHoldIncidents({ prs: [heldPr({ minutes: 60 })], facts: null, now: NOW, repo: "a11ign/agent-org" }), [], "a refused wait read");
@@ -158,8 +172,6 @@ test("a hold whose target is itself an open pull request is silent: it has no cl
   const targetPr = { number: TARGET, labels: [], body: "", comments: [], updatedAt: ISO(NOW - HOUR_MS) };
   assert.deepEqual(tick({ prs: [heldPr({ minutes: 60 }), targetPr], rows: [] }).idle, []);
 });
-
-// --- (4) what it costs and what it does not do
 
 test("it costs the tick NO API CALL: the target is read from the lists the wait read already holds, and the hold is never released", () => {
   const { idle, calls, released } = tick({ prs: [heldPr({ minutes: 60 })], rows: [targetRow()] });

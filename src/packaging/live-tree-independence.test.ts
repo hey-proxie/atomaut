@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- clones a local repository, copies files and runs `node --test` children; nothing here reaches `gh`, and the children it runs are the converted files, which read no `gh` either
 /**
  * (#3233) NO LISTED TEST CHANGES ITS VERDICT WHEN A11IGN'S `main` MOVES.
@@ -80,7 +81,11 @@ test("the trunk workflow runs the close-rows sweep from the monorepo path", () =
 `,
 } as const;
 
-/** A named reason when the pair cannot be run here, `false` when it can: a skip that fires always is a check that never runs. */
+/**
+ * A named reason when the pair cannot be run here, `false` when it can: a skip that fires always is a check that never runs.
+ * @param hostClone the path of the a11ign clone on this host
+ * @param refs the commits the pair needs in that clone
+ */
 export function skipReason(hostClone: string, refs: readonly string[]): string | false {
   if (!existsSync(join(hostClone, ".git"))) return `no a11ign clone at ${hostClone} (hand-run on the host: CI's gate job here has none)`;
   for (const ref of refs) {
@@ -99,7 +104,11 @@ export function skipReason(hostClone: string, refs: readonly string[]): string |
 
 export type Verdicts = ReadonlyMap<string, boolean>;
 
-/** The tests whose verdict differs between two runs, or exists in one only. Empty means the two agree. */
+/**
+ * The tests whose verdict differs between two runs, or exists in one only. Empty means the two agree.
+ * @param first the verdicts of the first run
+ * @param second the verdicts of the second run
+ */
 export function differences(first: Verdicts, second: Verdicts): string[] {
   const keys = new Set([...first.keys(), ...second.keys()]);
   const show = (verdict: boolean | undefined): string => (verdict === undefined ? "absent" : verdict ? "green" : "RED");
@@ -138,16 +147,24 @@ async function verdictsOfAll(project: string, basenames: readonly string[]): Pro
   return all;
 }
 
-/** One `node --test` child per file, from the project's root, with no `ATOMAUT_HOST`: the layout alone says where the project is. */
+/**
+ * One `node --test` child per file, from the project's root, with no `ATOMAUT_HOST`: the layout alone says where the project is.
+ * `NODE_TEST_CONTEXT` is removed: a `node --test` child that finds it set is nested and writes a binary stream instead of the TAP asked for.
+ * @param project the laid-out project the child runs from
+ * @param basename the test file's name without `.test.ts`
+ */
 async function verdictsOf(project: string, basename: string): Promise<Map<string, boolean>> {
   const file = join("packages/agent-org/src/packaging", `${basename}.test.ts`);
-  // NODE_TEST_CONTEXT is how a `node --test` child learns it is nested and writes a binary stream instead of the TAP asked for.
   const env = withoutKeys(process.env, "ATOMAUT_HOST", "NODE_TEST_CONTEXT");
   const child = await run("node", ["--test", "--test-reporter=tap", file], { cwd: project, env, maxBuffer: 1 << 28 }).catch((failed: { stdout?: string }) => failed);
   return parseTap(basename, String((child as { stdout?: string }).stdout ?? ""));
 }
 
-/** Every `ok`/`not ok` line of a TAP stream, keyed by file, nesting depth, title and the ordinal of repeats, so two runs compare test by test. */
+/**
+ * Every `ok`/`not ok` line of a TAP stream, keyed by file, nesting depth, title and the ordinal of repeats, so two runs compare test by test.
+ * @param file the basename the keys start with
+ * @param tap the TAP output of one child run
+ */
 export function parseTap(file: string, tap: string): Map<string, boolean> {
   const verdicts = new Map<string, boolean>();
   const seen = new Map<string, number>();
@@ -181,12 +198,15 @@ function writeControl(project: string): void {
   writeFileSync(path, UNCONVERTED_CONTROL.source);
 }
 
-/** The tool at `packages/agent-org` and the project's own helper modules beside the tests, as `ci.yml`'s `gate` job lays them out. */
+/**
+ * The tool at `packages/agent-org` and the project's own helper modules beside the tests, as `ci.yml`'s `gate` job lays them out.
+ * Row mode's GitHub operations are the code host plugin's, which a program loads from the tool's checkout when it runs, so `plugins/github` is copied too.
+ * @param project the clone the tool is laid into
+ */
 function layOutTool(project: string): void {
   const tool = join(project, "packages/agent-org");
   rmSync(tool, { recursive: true, force: true });
   cpSync(join(TOOL_ROOT, "src"), join(tool, "src"), { recursive: true, filter: (path) => !path.endsWith(SELF) });
-  // `plugins/github`: row mode's GitHub operations are the code host plugin's, which a program loads from the tool's checkout when it runs (A11-160).
   for (const entry of ["host", ".github", "plugins/github", "CHANGELOG.md", "package.json", "LICENSE", "README.md"]) cpSync(join(TOOL_ROOT, entry), join(tool, entry), { recursive: true });
   const siblings = join(project, "packages/lab/src/packaging");
   if (existsSync(siblings)) cpSync(siblings, join(tool, "src/packaging"), { recursive: true, force: false, filter: (path) => !isTest(path) });
@@ -200,6 +220,7 @@ function layOutTool(project: string): void {
  * `node_modules` to the project's root, so one directory held all three; under pnpm (the agent host, and `pnpm run verify`'s staged copy) `tsx` sits
  * alone in `.pnpm/tsx@x/node_modules`, so linking that directory's parent gave a project with no `typescript`, and the four `acceptance-commands`
  * tests that parse a source with it were red at both commits (#3329).
+ * @param project the laid-out project whose `node_modules` gets the links
  */
 function linkDependencies(project: string): void {
   const modules = join(project, "node_modules");

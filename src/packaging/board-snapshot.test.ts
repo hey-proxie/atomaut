@@ -1,17 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fake code host's rows answer the board from a world held in memory (A11-160, step 8); the few cases that hand the snapshot a malformed answer do it through a `run` that returns a string, and nothing here calls or spawns gh (#1352, route (a))
 /**
- * Every board mutation must snapshot before it writes -- issue #399. 2026-09-08: adding one Status option
- * with `updateProjectV2Field` and a full `singleSelectOptions` list REPLACED the whole option set and
- * dropped all 112 items' Status assignment in one call. Recovered completely, and only because a snapshot
- * happened to exist from minutes earlier for an unrelated reason. `withBoardSnapshot` makes that
- * deliberate: the mutation runs ONLY after a real snapshot has been written, never on the strength of one
- * that "would have existed anyway".
- *
- * A11-160, step 8: the board's items and the ready list are the CODE HOST's reads now (`boardItemsPageOf`, `touchedItemTextOf` and `readRowsByLabel` of its rows), so what the snapshot DECIDES (the coverage floor, which
- * cause a missing row has, the Status refusal, the scoped and the reused route, the memory of a Project the token cannot read) runs on the fake code host: a case seeds rows (on the board, at a Status, `ready`) and the
- * world's facts (`world.reports.snapshot`), and counts the operations the snapshot asked. The query's shape, its variables and the error body a failed process carries are the plugin's
- * (`plugins/github/rows/board-snapshot-rows.test.ts`). THE CASES THAT STAY AT THE SEAM hand the snapshot an answer no row renders -- a page that is not JSON, that lacks the items, or that carries `errors` beside its
- * data -- through an injected `run` on the real operation, which returns GitHub's text untouched: they hold how the snapshot READS a malformed answer.
+ * A draft has no issue and so no state: defaulting it to OPEN would make every draft an open row.
+ * The logged snapshot path is absolute, the primary checkout's `runs/board-snapshots`, whatever tree ran the mutation.
+ * The ready-row floor is read independently of the snapshot, so it catches a narrowed Status read that the response's own counts would pass.
+ * `ready-label-audit` prints `missingStatusRefusal`'s sentence verbatim, so the fixtures drive it.
+ * The temp root is resolved with realpath, because on macOS `tmpdir()` is a symlink that the scripts resolve before naming the checkout they refused.
  */
 import { afterEach, test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -49,26 +43,51 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
 afterEach(() => forgetActivation());
 
-/** A row that is ready and open but is NOT an item of the project. */
+/**
+ * A row that is ready and open but is NOT an item of the project.
+ * @param world the fake rows world to seed
+ * @param number the issue number of the row
+ */
 function readyOffBoard(world: FakeRowsWorld, number: number) {
   world.rows.set(number, fakeRow(world, number, { labels: ["ready"] }));
 }
 
-/** A process that failed as `gh` does: its message, its exit status, and the response body it printed before exiting on `.stdout`. */
+/**
+ * A process that failed as `gh` does: its message, its exit status, and the response body it printed before exiting on `.stdout`.
+ * @param message the error message the process reports
+ * @param stdout the response body it printed before exiting, when it printed one
+ */
 const failedProcess = (message: string, stdout?: string) => Object.assign(new Error(message), { status: 1, ...(stdout === undefined ? {} : { stdout }) });
 
-/** One page of a GraphQL response of the items query at the seam: the items node only, for a case that hands the snapshot a text no row renders. */
+/**
+ * One page of a GraphQL response of the items query at the seam: the items node only, for a case that hands the snapshot a text no row renders.
+ * A token that can count items but not read them gets `errors` beside `data`, with null nodes where the items belong, and the errors are the only place that says why.
+ * @param extra top-level fields to set beside `data`, such as `errors`
+ * @param items the items node of the page
+ */
 const seamPage = (extra: Record<string, unknown> = {}, items: unknown = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }) =>
   JSON.stringify({ data: { organization: { projectV2: { items } } }, ...extra });
 
-/** The items read off a board of the one row `number`, at `status`, with the ready list left out. */
+/**
+ * The items read off a board of the one row `number`, at `status`, with the ready list left out.
+ * @param number the issue number of the row
+ * @param title the row's title
+ * @param status the row's Status on the board
+ */
 function itemsOfOneRow(number: number, title: string, status: string) {
   const { world } = board();
   onBoard(world, number, { title, status });
   return fetchBoardItems({ fetchReady: () => [] });
 }
 
-/** A row on the board at `status` (`null`: boarded with no Status), open unless it says otherwise; `ready` also labels it so. */
+/**
+ * A row on the board at `status` (`null`: boarded with no Status), open unless it says otherwise; `ready` also labels it so.
+ * @param world the fake rows world to seed
+ * @param number the issue number of the row
+ * @param given the row's own fields, including its `status` and `ready`
+ * @param given.status the row's Status on the board, `null` for none
+ * @param given.ready whether the row also carries the `ready` label
+ */
 function onBoard(world: FakeRowsWorld, number: number, { status = null, ready = false, ...over }: { status?: string | null; ready?: boolean } & Partial<FakeRow> = {}) {
   world.rows.set(number, fakeRow(world, number, { onBoard: true, boardStatus: status, labels: ready ? ["ready"] : [], ...over }));
 }
@@ -90,8 +109,6 @@ test("a draft item (no linked issue) is recorded with number/title null, never d
   const { world } = board();
   world.reports.snapshot.drafts = ["PVTI_draft"];
   const items = fetchBoardItems({ fetchReady: () => [] });
-  // #1219: `state` is null for a draft too -- a draft has no issue, so it has no state, and defaulting
-  // it to OPEN would make every draft an open row the contradiction check then reasons about.
   assert.deepEqual(items, [{ itemId: "PVTI_draft", number: null, title: null, status: null, state: null }]);
 });
 
@@ -123,11 +140,7 @@ test("fetchBoardItems throws on a response that is not JSON, quoting what it was
   assert.throws(() => fetchBoardItems({ run: () => "<html>502 Bad Gateway</html>", fetchReady: () => [] }), /was not JSON -- refusing to guess\. First 200 chars: <html>502 Bad Gateway/);
 });
 
-// --- #555: the refusal must name the GraphQL error, not just "could not read Project N items" ---
-
 test("#555: a non-zero exit whose stdout carries a GraphQL error quotes its type and message", () => {
-  // The exact shape measured on the real FORBIDDEN failure that cost #546 three hours: `gh` exits 1, but
-  // the response body it printed before exiting still carries the API's own diagnosis.
   const stdout = JSON.stringify({
     errors: [{ type: "FORBIDDEN", path: ["organization", "projectV2"],
       message: "Resource not accessible by personal access token" }],
@@ -147,9 +160,6 @@ test("#555: a non-zero exit with no parseable GraphQL error falls back to the pl
 
 test("#555 MUTATION TARGET: a 200 response carrying `data` AND `errors` together is REFUSED, never read "
   + "as a complete board -- the exact shape the real probe returned: totalCount correct, every node null", () => {
-  // GraphQL's own answer when the token can COUNT an item but not READ it: the request otherwise
-  // succeeds (exit 0, `data` present, `pageInfo` well-formed), but the `nodes` list is null exactly
-  // where an item should be, and the `errors` array is the only place that says why.
   const run = () => seamPage({
     errors: [
       { type: "FORBIDDEN", path: ["organization", "projectV2", "items", "nodes", 0], message: "Resource not accessible by personal access token" },
@@ -211,10 +221,6 @@ test("writeBoardSnapshot throws, never swallows, when the fetch fails", () => {
     /could not read Project/);
 });
 
-/**
- * MUTATION-EQUIVALENT, run directly rather than through `npm run mutate`: a failing snapshot write must
- * refuse the mutation outright. This is the whole guarantee `withBoardSnapshot` exists to give.
- */
 test("MUTATION: a failing snapshot write means the mutation never runs", () => {
   const { world } = board();
   onBoard(world, 1, { title: "row" });
@@ -245,30 +251,16 @@ test("withBoardSnapshot calls the mutation, and only after logging the snapshot 
   assert.equal(mutateCalled, true);
   assert.equal(result, "mutation result");
   assert.equal(log.length, 1);
-  // #1352: the path is ABSOLUTE now -- the primary checkout's runs/board-snapshots, whatever tree ran this -- so the line
-  // is matched against the exported directory rather than a relative literal.
   const escaped = SNAPSHOT_DIR.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   assert.match(log[0], new RegExp(`wrote ${escaped}/2026-09-08T00-00-00-000Z\\.json before mutating`));
 });
 
 
-// --- #747: fieldValues is nested inside items, the one shape with no totalCount to check itself. An
-// independently-derived floor -- every open `ready` issue must show up in the snapshot WITH a Status --
-// catches a narrowed read that every assertion available inside the response itself would pass. ---
-
-// #2157: THE POSITIVE CONTROL FOR EVERY EMPTINESS BELOW. Both halves of the return are `[]` here and
-// nowhere else in this block, so a mutant that returned two empty lists unconditionally would pass THIS
-// test and fail every other one in the group -- which is the direction that matters, since the group is
-// otherwise all emptiness assertions.
 test("readyRowsMissingStatus: a ready row with a Status is reported under NEITHER cause", () => {
   const items = [{ itemId: "PVTI_1", number: 725, title: "row", status: "Ready", state: "OPEN" }];
   assert.deepEqual(readyRowsMissingStatus(items, [725]), { absentFromItems: [], boardedWithoutStatus: [] });
 });
 
-// #2157: THE TWO LINES THE ROW'S OPEN-CHECK RAN. They were `[725]` and `[725]` -- identical answers to
-// two inputs that differ in exactly the way the refusal one level up was asserting about. The pair is
-// kept adjacent on purpose: separately each reads as an ordinary pin, and it is their AGREEMENT that was
-// the defect.
 test("readyRowsMissingStatus: a ready row present but with a null Status is `boardedWithoutStatus` -- "
   + "the exact shape a narrowed fieldValues read produces, and the ONLY shape #747 describes", () => {
   const items = [{ itemId: "PVTI_1", number: 725, title: "row", status: null, state: "OPEN" }];
@@ -282,8 +274,6 @@ test("readyRowsMissingStatus: a ready row absent from the snapshot entirely is `
 
 test("readyRowsMissingStatus: draft items (number null) never match a ready issue number and are "
   + "ignored rather than crashing the lookup", () => {
-  // #1219: `state: null` -- a draft has no issue, so it has no state. `tsc` caught this, the same way
-  // it catches a partial fixture typechecking as the real thing.
   const items = [{ itemId: "PVTI_draft", number: null, title: null, status: null, state: null }];
   assert.deepEqual(readyRowsMissingStatus(items, [725]), { absentFromItems: [725], boardedWithoutStatus: [] });
 });
@@ -298,12 +288,6 @@ test("readyRowsMissingStatus: both causes at once come back separated, not merge
   assert.deepEqual(readyRowsMissingStatus(items, [717, 725]),
     { absentFromItems: [725], boardedWithoutStatus: [717] });
 });
-
-// --- #2157: the discriminator, pure of `gh`. `classifyAbsentReadyRows` decides "off the board" from
-// "this query has not enumerated it yet" with the per-issue read #1275 already makes; `missingStatusRefusal`
-// builds the sentence. Both are driven by fixtures because the sentence IS the finding: `ready-label-audit`
-// prints it verbatim after `COULD NOT AUDIT board membership:`, and on 2026-09-23 what it printed there
-// told the reader the board was fine over three rows that were not on it. ---
 
 const NO_REQUEST = () => { throw new Error("the discriminating read must not be made"); };
 
@@ -431,11 +415,8 @@ test("fetchReadyIssueNumbers: gh failing throws, never falls back to an empty (f
 });
 
 /**
- * #2157: a `readTouched` that answers the per-issue read from a list of issue numbers GitHub reports as
- * items on this Project. It stands in for the per-issue read in the CLASSIFIER's own cases above, which are pure of
- * the code host; the cases below run the real read over the fake's world, where the two arms are driven by the world's
- * facts (a row off the board; a row on it that the items connection has not enumerated yet) -- they disagree in the live
- * defect, and a fixture where they agree would pin neither.
+ * A `readTouched` that answers the per-issue read from a list of issue numbers GitHub reports as items on this Project.
+ * @param onBoard the issue numbers that are items on the Project
  */
 function touchedOnBoard(onBoard: number[]) {
   return (issueNumbers: number[]) => ({
@@ -465,13 +446,10 @@ test("#2157: a clean board makes NO discriminating per-issue read -- the extra c
 
 test("#747 ACCEPTANCE, MUTATION TARGET: a ready row's fieldValues dropped (the narrowed-connection "
   + "shape) makes fetchBoardItems REFUSE and NAME it, rather than returning it with no Status", () => {
-  // #725 is `ready` and on the board, but its fieldValues came back empty -- exactly what a shared-budget
-  // narrowing produces, and what today's response with no totalCount on fieldValues cannot itself catch.
   const { world } = board();
   onBoard(world, 725, { title: "row", status: null, ready: true });
   assert.throws(() => fetchBoardItems(), /1 open ready row\(s\) are not accounted for/);
   assert.throws(() => fetchBoardItems(), /IN THIS READ WITH NO STATUS[\s\S]*#725/);
-  // #2157: and it is NOT reported as off the board -- the item WAS in the page, only its Status was not.
   assert.throws(() => fetchBoardItems(), (error: Error) => {
     assert.doesNotMatch(error.message, /OFF THE BOARD/);
     return true;
@@ -485,11 +463,6 @@ test("fetchBoardItems: a ready row missing from the board entirely is also refus
   assert.throws(() => fetchBoardItems(), /#725/);
 });
 
-// --- #2157, measured 2026-09-23: a row absent from the items connection is one of TWO unrelated things,
-// and the refusal asserted the second over both. #2093, #2092 and #2094 were open with no project item at
-// all while the message said "not the board being wrong"; #2093 once boarded took ~25 minutes to appear in
-// this query's own pagination although its per-issue read returned it at once. ---
-
 test("#2157 ACCEPTANCE, MUTATION TARGET: a ready row with NO item on the Project is refused as OFF THE "
   + "BOARD, and the refusal does NOT tell the reader the board is fine", () => {
   const { world } = board();
@@ -497,7 +470,6 @@ test("#2157 ACCEPTANCE, MUTATION TARGET: a ready row with NO item on the Project
   readyOffBoard(world, 2093);
   assert.throws(() => fetchBoardItems(), (error: Error) => {
     assert.match(error.message, /OFF THE BOARD -- THE BOARD IS WRONG, NOT THIS READ: #2093/);
-    // The sentence the live refusal printed over exactly this row. It must not survive on this arm.
     assert.doesNotMatch(error.message, /not the board being wrong/);
     assert.doesNotMatch(error.message, /NOT YET IN THIS QUERY'S PAGES/);
     return true;
@@ -565,13 +537,6 @@ test("fetchBoardItems: an empty ready population (fetchReady: () => []) skips th
   assert.equal(items.length, 1);
 });
 
-
-// --- #891, live 2026-09-09: a row freshly `gh project item-add`-ed, ready-labelled (a real `gh issue
-// create -l ready`, not row-file's own later `--ready` sentinel), with no Status yet, tripped the #747
-// floor ON ITSELF -- moveProjectStatus's own pre-write snapshot refused the very call meant to fix it.
-// `excludeIssueNumber` lets the caller name the ONE row currently being boarded so the floor stops
-// treating "about to be fixed" the same as "silently neglected", without blinding it to any other row. ---
-
 test("readyRowsMissingStatus: excludeIssueNumber removes exactly that row from the report, even though "
   + "it is genuinely ready with no Status -- the #891 self-trip shape", () => {
   assert.deepEqual(readyRowsMissingStatus([], [891], 891), { absentFromItems: [], boardedWithoutStatus: [] });
@@ -604,37 +569,36 @@ test("fetchBoardItems, MUTATION TARGET: excludeIssueNumber naming the WRONG row 
   assert.throws(() => fetchBoardItems({ excludeIssueNumber: 1 }), /#891/);
 });
 
-// --- #852: ONE SWEEP PER PROCESS
-//
-// Every Status move swept the whole board first: `moveProjectStatus` wraps a single-field edit in
-// `withBoardSnapshot`, and the page count grows with the board, so every row added made every future
-// claim more expensive. Measured on this branch against a 3-page board:
-//
-//   before   1 move -> 3 pages   3 moves -> 9 pages    20 moves -> 60 pages
-//   after    1 move -> 3 pages   3 moves -> 3 pages    20 moves -> 3 pages
-//
-// THE ASSERTIONS ARE ON THE CALLS, not on anything the result contains, because the result is identical
-// either way — which is the reason nobody noticed for four days.
-
-/** A board of `pages` pages on the fake code host, and a count of the pages of it the snapshot has read. */
+/**
+ * A board of `pages` pages on the fake code host, and a count of the pages of it the snapshot has read.
+ * The page count grows with the board, so a sweep per mutation made every added row raise the cost of every claim.
+ * @param pages the number of pages the board holds
+ */
 function boardOf(pages: number) {
   const fake = board();
   boardOfPages(fake.world, pages);
   return { ...fake, boardPages: () => fake.asked("boardItemsPageOf").length };
 }
 
-/** A board of `pages` pages of items (a page holds 100), every item at Ready. */
+/**
+ * A board of `pages` pages of items (a page holds 100), every item at Ready.
+ * @param world the fake rows world to seed
+ * @param pages the number of pages to fill
+ */
 function boardOfPages(world: FakeRowsWorld, pages: number) {
   for (let number = 1; number <= (pages - 1) * 100 + 1; number += 1) onBoard(world, number, { status: "Ready" });
 }
 
-// `exists` is stubbed TRUE here because `writeFile` is stubbed to drop the file: with the real
-// `existsSync`, a snapshot these tests never actually wrote would read as deleted and every reuse would
-// fall through to a fresh sweep. The disk check has its own test below, with its own in-memory disk.
+/**
+ * `exists` is stubbed true because `writeFile` drops the file: with the real `existsSync`, a snapshot never written would read as deleted and every reuse would sweep again.
+ */
 const quiet = { fetchReady: () => [], mkdir: () => {}, writeFile: () => {}, log: () => {},
   exists: () => true };
 
-/** Forgets the process's record, then runs one board mutation through `withBoardSnapshot`: the sweep it pays is what a test counts. */
+/**
+ * Forgets the process's record, then runs one board mutation through `withBoardSnapshot`: the sweep it pays is what a test counts.
+ * @param io the injected operations the snapshot uses, defaulting to `quiet`
+ */
 function sweepOnce(io: Partial<typeof quiet>) {
   forgetProcessSnapshot();
   withBoardSnapshot(() => {}, { ...io });
@@ -655,8 +619,6 @@ test("#852: N board mutations in one process cost ONE sweep, not N", () => {
 });
 
 test("#852 POSITIVE CONTROL: a fresh process still sweeps, so the reuse is not a skip", () => {
-  // Without this, "0 pages" would satisfy the test above perfectly — including for an implementation
-  // that never snapshots at all, which is #399's guarantee deleted rather than made cheaper.
   const fake = boardOf(3);
   sweepOnce(quiet);
   assert.equal(fake.boardPages(), 3, "the FIRST mutation of a process must pay for a real sweep");
@@ -677,8 +639,6 @@ test("#852: the reuse EXPIRES, so the record is never more than the bound older 
 });
 
 test("#852: the snapshot FILE says it describes the board before the FIRST mutation", () => {
-  // A reader who finds a snapshot next to a mutation will otherwise assume the stronger guarantee —
-  // "the board immediately before THIS change" — which is exactly what it no longer is.
   forgetProcessSnapshot();
   boardOf(1);
   const written: string[] = [];
@@ -690,10 +650,6 @@ test("#852: the snapshot FILE says it describes the board before the FIRST mutat
 });
 
 test("#852: a REUSED snapshot is re-read from disk, so a deleted one does not license a mutation", () => {
-  // worker-judge's blocker on #1281, driven there before it was fixed here: the snapshot was written,
-  // `rm -rf runs/` took it, and the NEXT mutation proceeded with nothing behind it. `runs/` is gitignored
-  // so `git clean -xdf` removes it too. Without the disk check, #399's guarantee holds at SWEEP time and
-  // not at MUTATION time -- true of a process's first mutation and false of every reused one.
   forgetProcessSnapshot();
   const fake = boardOf(1);
   const onDisk = new Set<string>();
@@ -706,7 +662,7 @@ test("#852: a REUSED snapshot is re-read from disk, so a deleted one does not li
   withBoardSnapshot(() => {}, deps);
   assert.equal(fake.boardPages(), 1, "the second reuses it, because it is still there");
 
-  onDisk.clear(); // `rm -rf runs/`
+  onDisk.clear();
   let ranWithNothingBehindIt = false;
   withBoardSnapshot(() => { ranWithNothingBehindIt = true; }, deps);
   assert.equal(fake.boardPages(), 2,
@@ -715,8 +671,6 @@ test("#852: a REUSED snapshot is re-read from disk, so a deleted one does not li
 });
 
 test("#852: #399's guarantee is untouched -- a failed write still means the mutation never runs", () => {
-  // The cost fix must not weaken the reason the sweep exists. A snapshot that cannot be written is still
-  // a refusal, not a warning, on the first mutation of a process.
   forgetProcessSnapshot();
   boardOf(1);
   let ran = false;
@@ -726,20 +680,16 @@ test("#852: #399's guarantee is untouched -- a failed write still means the muta
   assert.equal(ran, false, "mutate must never be reached when the snapshot could not be written");
 });
 
-// --- #1275: THE WRAPPER'S ROUTE, WHICH ONLY THIS FILE CAN SHOW
-//
-// The scoped snapshot itself -- its request, parsing, refusals, file and reuse -- is tested in
-// board-snapshot-scope.test.ts, which imports nothing from this file so CI's acceptance job can run it. What stays
-// here is the part that needs the wrapper: which reads of the code host `withBoardSnapshot` actually makes.
-
-/** A board of `pages` pages on the fake code host: the operations the snapshot asked of it, by name; and a count of the board pages and the ready lists. */
+/**
+ * A board of pages on the fake code host: the operations the snapshot asked of it, by name; and a count of the board pages and the ready lists.
+ * @param pages the number of pages the board holds
+ */
 function recordingBoard(pages: number) {
   const fake = board();
   boardOfPages(fake.world, pages);
   return { ...fake, boardPages: () => fake.asked("boardItemsPageOf").length, readyLists: () => fake.asked("readRowsByLabel").length };
 }
 
-// `exists` is stubbed TRUE because `writeFile` is stubbed to drop the file -- see `quiet` above.
 const quietIO = { mkdir: () => {}, writeFile: () => {}, log: () => {}, exists: () => true };
 
 test("#1275 WIRING: a mutation that names its item makes ONE read, the scoped one -- no board page, no ready list", () => {
@@ -783,13 +733,11 @@ test("#1275: `touches` that names no issue refuses in the wrapper before the cod
   assert.equal(fake.calls.length, 0);
 });
 
-// --- #1425: the FULL route honours the same once-per-process record
-//
-// A mutation that names no item takes the full sweep. Against a Project the token cannot read, that sweep's first
-// page is refused, and before #1425 every later mutation in the process asked again. The record lives in the scoped
-// module, so both routes share one answer.
-
-/** A board whose page read fails every time as CI's token does against Project 2 (#546), or with `stdout` when one is given. */
+/**
+ * A board whose page read fails every time, with `stdout` as the response body when one is given.
+ * @param message the error message the failed read reports
+ * @param stdout the response body the read printed before it failed, when it printed one
+ */
 function refusingBoard(message: string, stdout?: string) {
   const fake = board();
   fake.world.failures.set("boardItemsPageOf", failedProcess(message, stdout));
@@ -830,10 +778,12 @@ test("#1425 CONTROL: a full-route failure that is NOT project-unreadable is read
   forgetProcessSnapshot();
 });
 
-
-// --- #1352: ONE snapshot directory from every worktree, and policy scripts refuse outside a linked worktree
-
-/** A filesystem of `dirs` and `files` (path -> text), in the shapes git writes, for `commonGitDirOf` and the refusal. */
+/**
+ * A filesystem of directories and files (path to text), in the shapes git writes, for `commonGitDirOf` and the refusal.
+ * @param given the directories and files the fake holds
+ * @param given.dirs the directory paths that exist
+ * @param given.files the text of each file, by its path
+ */
 function fakeGitFs({ dirs = [] as string[], files = {} as Record<string, string> }) {
   return {
     exists: (path: string) => dirs.includes(path) || path in files,
@@ -870,7 +820,6 @@ test("#1352: a relative gitdir resolves against the worktree, a gitdir with no c
 });
 
 test("#1352: the REAL SNAPSHOT_DIR is the git common dir's checkout plus runs/board-snapshots -- asked of git itself", () => {
-  // SNAPSHOT_DIR is derived from the project's checkout, so git is asked about that checkout.
   const common = execFileSync("git", ["-C", HOME_CHECKOUT, "rev-parse", "--path-format=absolute", "--git-common-dir"],
     { encoding: "utf8", env: sandboxGitEnv() }).trim();
   assert.equal(SNAPSHOT_DIR, joinPath(dirOf(common), "runs", "board-snapshots"),
@@ -924,11 +873,7 @@ test("#1352: launchGate writes the notice or the refusal and says whether to sto
 });
 
 test("#1352 DONE-WHEN 1: each policy script, launched from a plain checkout, refuses before anything; from a linked worktree it does not", () => {
-  // The policy scripts (row-claim, board-snapshot, ...) moved into @a11ign/agent-org.
   const scripts = pathOf(new URL("../", import.meta.url));
-  // REALPATH'D: on macOS `tmpdir()` is /var/..., a symlink to /private/var/..., and the scripts resolve
-  // the real path before naming the checkout they refused. Comparing against the unresolved path made this
-  // fail on a Mac and pass on Linux -- a platform artefact, not a policy one.
   const root = realpathSync(mkdtempSync(joinPath(tmpdir(), "policy-launch-")));
   try {
     const plain = joinPath(root, "plain");
@@ -936,7 +881,6 @@ test("#1352 DONE-WHEN 1: each policy script, launched from a plain checkout, ref
     const bin = joinPath(root, "bin");
     mkdirOnDisk(plain);
     mkdirOnDisk(bin);
-    // A command named like the GitHub CLI that always fails, first on PATH: no run here can reach GitHub.
     writeOnDisk(joinPath(bin, ["g", "h"].join("")), "#!/bin/sh\necho 'stub: no GitHub here' >&2\nexit 1\n");
     chmodSync(joinPath(bin, ["g", "h"].join("")), 0o755);
     const git = (cwd: string, args: string[]) => execFileSync("git", ["-c", "user.email=t@example.invalid", "-c", "user.name=t", ...args],
@@ -967,32 +911,10 @@ test("#1352 DONE-WHEN 1: each policy script, launched from a plain checkout, ref
 });
 
 
-// --- #1996/#2010: THE CALL, NOT THE HELPER
-//
-// `reviewer-2` on #2010, upheld by `product-manager`: clause 2's deliverable is a CALL --
-// `fetchBoardItems` parsing `field.options` and handing them to `reportVocabularyDrift`. The reviewer
-// commented that call out and the stated 25-test Acceptance stayed green, because
-// `board-status-health.test.ts` imports only the pure module and never `board-snapshot.ts`.
-//
-// **And the fixtures could not have caught it either.** Every existing page omitted `field` entirely,
-// so `statusOptions` stayed `null` and the implementation took its SHORT-READ branch -- printing
-// "the vocabulary drift check DID NOT RUN" -- which looks nothing like a drift and fails no assertion. A
-// fixture set that never supplies the input cannot witness the code that consumes it: the same
-// empty-population defect one level up, inside the fix for a vocabulary nothing live ever read.
-//
-// So both directions are pinned here, against the fake code host (no token, no network): a board missing
-// `Done` must REPORT, and a board offering it must NOT. Either one alone would pass with the call deleted
-// -- the negative control is what kills that mutant, and the positive control is what stops the check
-// being satisfied by a function that always complains.
-//
-// **AND THE THIRD TIME, ONE LAYER BELOW AGAIN.** The two controls below prove `fetchBoardItems` CONSUMES the
-// option list the world holds, and nothing here proves the live query ASKS for it: measured at `bd398c5f`, with
-// `field(name: "Status")` deleted from the query the three-file Acceptance was 83/83 GREEN, because a fake that
-// hands back `field` whenever it is seeded answers a question production need never have asked. That half
-// is the code host's: the request the query sends is held by the plugin's test (`board-snapshot-rows.test.ts`,
-// "the items query ASKS for the Status field's options"), the query `run` actually received and not the source text.
-
-/** Captures `process.stderr` for the duration of `fn`, restoring it even when `fn` throws. */
+/**
+ * Captures `process.stderr` for the duration of `fn`, restoring it even when `fn` throws.
+ * @param fn the code whose stderr is captured
+ */
 function stderrDuring(fn: () => void): string {
   const original = process.stderr.write.bind(process.stderr);
   let captured = "";
@@ -1005,7 +927,11 @@ function stderrDuring(fn: () => void): string {
   return captured;
 }
 
-/** A board with the one row, whose Status field offers `statusOptions` (`null`: the page does not carry the field). */
+/**
+ * A board with the one row, whose Status field offers the option names given.
+ * `null` means the page does not carry the field, which is not an empty list: an empty list would report every name as missing.
+ * @param statusOptions the Status option names the field offers, or `null` when the page does not carry the field
+ */
 function boardOffering(statusOptions: string[] | null) {
   const { world } = board();
   onBoard(world, 42, { title: "the row", status: "Ready" });
@@ -1013,9 +939,6 @@ function boardOffering(statusOptions: string[] | null) {
 }
 
 test("#1996: a board that does not offer `Done` is REPORTED as drift -- by fetchBoardItems, not the helper", () => {
-  // THE MUTANT THIS KILLS is the one the review actually applied: deleting
-  // `reportVocabularyDrift(statusOptions)` from `fetchBoardItems`. With the call gone this stderr is
-  // silent and the assertion fails, which is precisely what the old Acceptance could not do.
   boardOffering(["Backlog", "Ready", "In progress", "Blocked", "Fleet-gated"]);
   const noted = stderrDuring(() => { fetchBoardItems({ fetchReady: () => [] }); });
   assert.match(noted, /does NOT offer "Done"/,
@@ -1038,9 +961,6 @@ test("#1996: a board that DOES offer `Done` reports nothing -- the control that 
 });
 
 test("#1996: a page carrying NO `field` is a SHORT READ, never a clean board", () => {
-  // The third answer, and the reason `statusOptions` is `null` rather than `[]`. An empty array would
-  // make `vocabularyDrift` report every written name as missing -- "the board lost its whole vocabulary"
-  // when it means "nobody asked it". This is the branch a query that stopped selecting `field` would take on the REAL board, forever.
   boardOffering(null);
   const noted = stderrDuring(() => { fetchBoardItems({ fetchReady: () => [] }); });
   assert.match(noted, /DID NOT RUN/,

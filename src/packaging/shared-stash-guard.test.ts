@@ -1,20 +1,5 @@
 /**
- * THE STASH IS SHARED ACROSS WORKTREES, AND THE FIXTURE HAS TO BE TOO (#290).
- *
- * `orchestrator` stashed their own change, checked out `origin/main` to test whether a failure was
- * pre-existing, switched back, and `git stash pop` returned **somebody else's uncommitted work** — a
- * 95-line diff plus a new test file, with nothing on it saying whose it was. Their own stash was consumed
- * in the same operation.
- *
- * **A ONE-WORKTREE FIXTURE CANNOT EXPRESS THIS.** The row says so and it is the thing to get right: the
- * fault IS that `refs/stash` is in the common git dir, so a test in a single repository would pass
- * whatever the guard did. Every test here builds a real repository with a real second worktree and
- * drives real `git stash` through the real hook.
- *
- * WHY `reference-transaction`. Git has no pre-stash hook and `pre-commit` cannot see a stash — a stash is
- * a ref update, not a commit. This is the only hook that observes one, and exiting non-zero in the
- * `prepared` phase aborts the transaction with the working tree untouched. Measured before the guard was
- * written, because it decided the design.
+ * Refuse only the unlabelled stash and the pop onto a live branch: a refusal of every `refs/stash` update would stop `pop`, `drop` and `clear`, since all three move that ref.
  */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,11 +13,14 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
 import { HOME_CHECKOUT } from "../project-config.ts";
 
+/**
+ * Git has no pre-stash hook and `pre-commit` cannot see a stash, so this is the only hook that observes one; exiting non-zero in the prepared phase aborts it with the working tree untouched. It cannot stop a pop from applying the entry, only the final delete of `refs/stash`, and a kept pointer keeps the commit recoverable by its sha.
+ */
 const HOOK = join(HOME_CHECKOUT, "scripts/git-hooks/reference-transaction");
 
 /**
- * A real repository, a real second worktree, and the REAL hook — copied in rather than symlinked so the
- * test exercises the shipped file and not a path that happens to resolve.
+ * A real repository, a real second worktree, and the REAL hook, copied in rather than symlinked so the test exercises the shipped file and not a path that happens to resolve. `refs/stash` lives in the common git dir, so a one-worktree fixture would pass whatever the guard did.
+ * The hook is made executable because git ignores one that is not, which would make every test pass having exercised nothing; `cpSync`'s `mode` is a copy flag, not permissions.
  */
 function twoWorktrees(): { main: string; second: string; cleanup: () => void } {
   const root = mkdtempSync(join(tmpdir(), "stash-guard-"));
@@ -47,9 +35,6 @@ function twoWorktrees(): { main: string; second: string; cleanup: () => void } {
 
   const hooks = join(main, "hooks");
   mkdirSync(hooks);
-  // `copyFileSync` + `chmodSync`, NOT `cpSync(..., {mode})` -- that `mode` is a copy-behaviour flag
-  // (0-7), not file permissions, and passing 0o755 throws ERR_OUT_OF_RANGE. The hook must be executable
-  // or git ignores it silently, which would make every test here pass having exercised nothing.
   const installed = join(hooks, "reference-transaction");
   copyFileSync(HOOK, installed);
   chmodSync(installed, 0o755);
@@ -61,10 +46,9 @@ function twoWorktrees(): { main: string; second: string; cleanup: () => void } {
 }
 
 /**
- * Run git in `cwd`, returning `{code, stderr}` rather than throwing — the refusal IS the result here.
- * `spawnSync`, not `execFileSync`: the latter only hands back stderr when the process THREW (a nonzero
- * exit), so a warning the hook prints on a SUCCESSFUL pop/drop (#1872's whole point — it warns without
- * refusing) would be silently dropped by the exec-and-catch shape this helper used before.
+ * Runs git in `cwd` and returns `{code, stderr}` rather than throwing, since the refusal is the result here. `spawnSync` is used because `execFileSync` hands back stderr only when the process threw, so a warning printed on a successful pop or drop would be dropped.
+ * @param cwd the worktree to run git in
+ * @param args the git arguments
  */
 function git(cwd: string, args: string[]): { code: number; stderr: string } {
   const result = spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
@@ -72,7 +56,6 @@ function git(cwd: string, args: string[]): { code: number; stderr: string } {
 }
 
 test("THE PREMISE: refs/stash is SHARED — a stash made in one worktree is visible in the other", () => {
-  // If this ever stops being true the guard is unnecessary, so it is asserted rather than assumed.
   const { main, second, cleanup } = twoWorktrees();
   try {
     writeFileSync(join(main, "a.txt"), "changed in main\n");
@@ -86,10 +69,6 @@ test("THE PREMISE: refs/stash is SHARED — a stash made in one worktree is visi
 type Git = ReturnType<typeof git>;
 type Dirs = { main: string; second: string };
 
-/**
- * Each attempt performs the action the guard must refuse and returns git's result. The shared body asserts that it was refused and then runs
- * the case's own check, so the refusal message and what the refusal left behind are each asserted by the case that owns them.
- */
 testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch, and keeps the work", [
   {
     name: "an UNLABELLED stash is refused, and the change stays in the working tree",
@@ -102,7 +81,6 @@ testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch,
       assert.match(result.stderr, /carries no message/);
       assert.match(result.stderr, /SHARED between all worktrees/, "it must say WHY, not just refuse");
       assert.match(result.stderr, /git stash push -m/, "and name the exact remedy");
-      // THE HALF THAT MATTERS: refusing must not cost the work.
       const content = execFileSync("cat", [join(main, "a.txt")], { encoding: "utf8" });
       assert.equal(content, "unsaved work\n", "the working tree keeps the change when the stash is refused");
       assert.equal(execFileSync("git", ["stash", "list"], { cwd: main, encoding: "utf8", env: sandboxGitEnv() }), "",
@@ -110,17 +88,6 @@ testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch,
     },
   },
   {
-    // `main` never leaves its branch, so at the moment `second` pops, git worktree list --porcelain says
-    // unambiguously that 'main' is checked out elsewhere -- exactly #1866's and #1896's own incident shape.
-    //
-    // WHAT THIS CANNOT PROTECT, VERIFIED RATHER THAN ASSUMED: `git stash pop` applies the entry to the
-    // working tree BEFORE it ever touches `refs/stash` -- applying is a working-tree/index write, not a ref
-    // update, so no hook sees it and refusing the drop that follows cannot undo it. And `git stash drop`'s
-    // own reflog rewrite (what makes an entry disappear from `git stash list`) happens as a side effect
-    // that reference-transaction never observes either -- the ONLY refs/stash transaction this hook is
-    // asked about is the final pointer delete, confirmed by instrumenting the hook to log every phase it
-    // received. Refusing THAT still leaves the pointer itself intact (the commit is not orphaned), which is
-    // the one thing this hook can actually hold the line on.
     name: "a pop whose named branch is checked out LIVE in another worktree right now is REFUSED -- #1896",
     refusedMessage: "a pop taking a LIVE worktree's own branch must not succeed silently",
     attempt: (main: string, second: string): Git => {
@@ -136,14 +103,10 @@ testEach("the guard REFUSES a stash it cannot name, or a pop onto a live branch,
         "names A's worktree path, not just its branch");
       assert.match(result.stderr, /stash:whose/);
 
-      // The pointer this hook actually protects: refs/stash still resolves to the stash commit, so the
-      // data is recoverable (`git stash apply <that sha>`) even though `git stash list` no longer shows it.
       assert.doesNotThrow(() => execFileSync("git", ["rev-parse", "-q", "--verify", "refs/stash"],
         { cwd: main, encoding: "utf8", env: sandboxGitEnv() }),
         "the stash commit itself survives the refused delete -- nothing was garbage-collected");
 
-      // Unrelated, untracked files in B are untouched -- the apply only ever touches paths the stash itself
-      // named.
       assert.equal(execFileSync("cat", [join(second, "b.txt")], { encoding: "utf8" }), "second's own unrelated work\n",
         "an unrelated file in B's working tree is untouched by the refused pop");
     },
@@ -168,8 +131,6 @@ test("a LABELLED stash proceeds — the guard must not stop the practice, only t
 });
 
 test("pop, drop and clear are NOT refused — the first version broke all three", () => {
-  // A blanket refusal on `refs/stash` transactions looks right and makes the stash unusable: `clear`,
-  // `pop` and `drop` all update that ref. Found by running it, not by reading it.
   const { main, cleanup } = twoWorktrees();
   try {
     writeFileSync(join(main, "a.txt"), "work\n");
@@ -216,8 +177,6 @@ test("a SAME-branch pop stays quiet -- nothing new to say", () => {
 test("a subject the #290 parser cannot read warns about nothing -- 'cannot tell' isn't 'mismatch'", () => {
   const { main, cleanup } = twoWorktrees();
   try {
-    // Neither `WIP on <branch>: ` nor `On <branch>: ` -- the shape #290 never produced and #1872's own
-    // parser must therefore refuse to guess at, the same as `ownerOf` does for `stashLines`.
     const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
     const sha = execFileSync("git", ["commit-tree", "-m", "not a stash-shaped subject at all", EMPTY_TREE],
       { cwd: main, encoding: "utf8", env: sandboxGitEnv() }).trim();

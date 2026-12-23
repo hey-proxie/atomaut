@@ -1,29 +1,5 @@
-// no-token: gh
-// a11ign/a11ign#3965 (earlier #3134, #3187, #3958): this file parses release.yml as YAML and reads what the CALL says; nothing here spawns a process or needs the network.
-/**
- * `release.yml` IS A CALLER OF THE SHARED PER-MERGE WORKFLOW, AND WHAT STARTS IT AND WHAT IT MAY HOLD IS PINNED HERE (a11ign/a11ign#3965; chairman, #928, 2026-10-07).
- *
- * The release itself (the gate on the exact sha, the release commit on no branch, the atomic tag push, the Release) is `release-per-merge.yml` in a11ign/toolchain, and its
- * behaviour is tested there. This file used to read the steps of the in-file release job; those steps are gone, so each property it pinned is now pinned on the CALLER or
- * lives in toolchain's tests at the sha this repository pins (`ab856fdd`; `release-parity.test.ts` and `release-per-merge.test.ts`). For EACH old property:
- *   - triggers (`push` on `main` and nothing else) ........................ HERE, `triggerProblems`;
- *   - permissions (`contents: write`, `checks: read`, no `pull-requests`, no shorthand; `id-token: write` on the call ONLY, beside `kind: tag`) ... HERE, `permissionProblems`;
- *   - concurrency (`group: release`, never cancelled in flight) ............ HERE, `concurrencyProblems` (new: the old file had it, and no test did);
- *   - reach (no registry, OIDC, secret; no tag deleted or moved) ........... HERE, `reachProblems`, over the caller's text; the called workflow's own `tag` job holds
- *     `contents: write` and runs no caller code, and `kind: tag` skips its only `id-token` job (toolchain `release-per-merge.test.ts`: the publish job alone holds OIDC). The call
- *     still HOLDS `id-token: write`, because a called workflow's job permissions are checked against the caller's at load, `if:` or not (ceo, review of #352). THE ONE EXCEPTION is A11-191's
- *     `ui-attach`, which ADDS the two UI files to the Release just cut (`gh release upload`, the tarball and then its checksum, never `--clobber`): those two exact lines are the only Release
- *     write allowed, `uiJobProblems` pins the jobs around them, and every other `gh release` write, a changed upload and `--clobber` are still refused;
- *   - writes (the one push is of the tag, atomic, never forced, no `gh api` write) ... toolchain `release-parity.test.ts`, "parity G5: the tag step pushes every tag
- *     atomically and never forced ..." and its mutants "... seen to FAIL on a push that is not atomic, one that is forced ...". The caller has no step to push with, which
- *     `callProblems` in `release-tag-on-merge.test.ts` pins;
- *   - the tag step runs only when the tag is absent, judged by reading the remote ... toolchain G5, the same two tests (an unreadable remote is refused, a tag that
- *     appeared is not moved and gets no Release);
- *   - the guards about what is tagged (gate needed and waited for, `v<version>`, the CHANGELOG entry) ... toolchain G5 (gate), G4 (MAJOR.MINOR.PATCH), G3 (changelog entry),
- *     all in the `version` job, before a tag exists.
- * Each property here is a function over the PARSED workflow returning what is wrong with it, and each is ALSO run on a copy with exactly that thing broken (an emptiness
- * assertion passes on an empty population).
- */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh a11ign/a11ign#3965 (earlier #3134, #3187, #3958): this file parses release.yml as YAML and reads what the CALL says; nothing here spawns a process or needs the network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -67,12 +43,18 @@ function withAttachSteps(w: Workflow, edit: (steps: Step[]) => Step[]): Workflow
   return withFieldAt(w, "jobs.ui-attach.steps", edit(w.jobs["ui-attach"].steps ?? []));
 }
 
-/** The job that calls the shared workflow and tags: `consumer-check` (a11ign/a11ign#4412) precedes it in the file and holds `contents: read` alone. */
+/**
+ * The job that calls the shared workflow and tags: `consumer-check` precedes it in the file and holds `contents: read` alone.
+ * @param w the parsed workflow
+ */
 const callJob = (w: Workflow): Job => Object.values(w.jobs).find((j) => j.uses !== undefined) ?? (Object.values(w.jobs)[0] as Job);
 /** The path, in the real workflow, of `callJob`'s job: where a mutant below breaks the call. */
 const CALL = `jobs.${Object.keys(REAL.jobs).find((name) => REAL.jobs[name].uses !== undefined) ?? Object.keys(REAL.jobs)[0]}`;
 
-/** `on:` must be a mapping holding `push` limited to branch `main`, and nothing else. Fails closed on `on: push` and `on: [push]`. */
+/**
+ * `on:` must be a mapping holding `push` limited to branch `main`, and nothing else. Fails closed on `on: push` and `on: [push]`.
+ * @param workflow the parsed workflow
+ */
 function triggerProblems(workflow: Workflow): string[] {
   const on = workflow.on;
   if (typeof on !== "object" || on === null || Array.isArray(on)) return ["`on` is not a mapping, so its triggers are not read"];
@@ -88,6 +70,7 @@ function triggerProblems(workflow: Workflow): string[] {
 /**
  * Write access is `contents` only, and present on the call; reads add `checks`; `pull-requests` and the shorthand `write-all` never. `id-token: write` is held by the call and
  * ONLY there, and only beside `kind: tag`: the called file's `publish` job asks for it, so a call without it fails to load, while `kind: npm` with it would be a publish.
+ * @param workflow the parsed workflow
  */
 function permissionProblems(workflow: Workflow): string[] {
   const blocks: Array<[string, Job["permissions"], Job | undefined]> = [["workflow", workflow.permissions, undefined], ...Object.entries(workflow.jobs).map(([n, j]): [string, Job["permissions"], Job] => [n, j.permissions, j])];
@@ -116,7 +99,12 @@ function blockPermissionProblems({ where, perms, job, written }: Readonly<{ wher
   return problems;
 }
 
-/** `id-token` is `write`, on a job that calls the workflow (not at the top), with `kind: tag`, which skips the one job that would mint a token. */
+/**
+ * `id-token` is `write`, on a job that calls the workflow (not at the top), with `kind: tag`, which skips the one job that would mint a token.
+ * @param where the place in the workflow the permission is written
+ * @param level the permission's level
+ * @param job the job the permission is on, undefined at the top of the workflow
+ */
 function idTokenProblems(where: string, level: string, job: Job | undefined): string[] {
   if (job === undefined) return [`${where}: an id-token permission at the top of the workflow, where every job would inherit it`];
   const problems: string[] = [];
@@ -125,7 +113,10 @@ function idTokenProblems(where: string, level: string, job: Job | undefined): st
   return problems;
 }
 
-/** One release at a time, never cancelled in flight: a cancelled release leaves a tag with no Release, and two at once end in a refused push. */
+/**
+ * One release at a time, never cancelled in flight: a cancelled release leaves a tag with no Release, and two at once end in a refused push.
+ * @param workflow the parsed workflow
+ */
 function concurrencyProblems(workflow: Workflow): string[] {
   const concurrency = callJob(workflow).concurrency;
   const problems: string[] = [];
@@ -134,10 +125,17 @@ function concurrencyProblems(workflow: Workflow): string[] {
   return problems;
 }
 
-/** The workflow as text the patterns read: JSON, with the line breaks of a multi-line `run` as line breaks again, so `\b` finds a command that starts a line. */
+/**
+ * The workflow as text the patterns read: JSON, with the line breaks of a multi-line `run` as line breaks again, so `\b` finds a command that starts a line.
+ * @param w the parsed workflow
+ */
 const textOf = (w: Workflow): string => JSON.stringify(w).replaceAll("\\n", "\n");
 
-/** Nothing in the caller reaches a registry, an OIDC provider or a secret; nothing deletes a tag or a Release, or force-moves one. Comments are not the caller's text. */
+/**
+ * Nothing in the caller reaches a registry, an OIDC provider or a secret; nothing deletes a tag or a Release, or force-moves one. Comments are not the caller's text.
+ * @param workflow the parsed workflow
+ * @param text the text the patterns read, by default the workflow without its two UI uploads
+ */
 function reachProblems(workflow: Workflow, text: string = textOf(withoutUiUploads(workflow))): string[] {
   const forbidden: Array<[RegExp, string]> = [
     [/--clobber/, "an upload that replaces a file already on a Release"],
@@ -153,6 +151,7 @@ function reachProblems(workflow: Workflow, text: string = textOf(withoutUiUpload
 /**
  * The workflow without the one Release write there is (A11-191): `ui-attach` ADDS the two UI files to the Release just cut, the tarball and then its checksum, never replacing one. Taking exactly those
  * two lines out leaves nothing that may write to a Release, which is what `reachProblems` reads.
+ * @param workflow the parsed workflow the copy is made from
  */
 function withoutUiUploads(workflow: Workflow): Workflow {
   const copy = clone(workflow);
@@ -163,6 +162,7 @@ function withoutUiUploads(workflow: Workflow): Workflow {
 /**
  * The UI build is attached by two jobs that follow the call (A11-191): `ui-build` needs the call, runs only when it succeeded, holds `contents: read` and runs the repository's code; `ui-attach` needs
  * `ui-build`, runs only when a tag was found, holds `contents: write`, checks nothing out and runs none of the repository's code, and uploads the tarball and then the checksum.
+ * @param workflow the parsed workflow
  */
 function uiJobProblems(workflow: Workflow): string[] {
   const build = workflow.jobs["ui-build"];
@@ -180,7 +180,11 @@ function uiBuildProblems(build: Job): string[] {
   return problems;
 }
 
-/** The problems of the `attach` job: it needs ui-build, runs only when a tag was found, holds contents: write alone, checks nothing out and runs none of the code. */
+/**
+ * The problems of the `attach` job: it needs ui-build, runs only when a tag was found, holds contents: write alone, checks nothing out and runs none of the code.
+ * An upload that is not exactly the two lines is also a Release write that `reachProblems` refuses.
+ * @param attach the ui-attach job
+ */
 function uiAttachProblems(attach: Job): string[] {
   const problems: string[] = [];
   if (attach.needs !== "ui-build") problems.push(`ui-attach needs ${JSON.stringify(attach.needs)}, not ui-build`);
@@ -239,7 +243,6 @@ test("positive control: each copy with ONE thing broken is refused by the proper
     ["reach", "a Release deleted", (w) => withAttachSteps(w, (steps) => [...steps, { run: 'gh release delete "$ASSET_TAG" --yes' }])],
     ["reach", "a Release edited", (w) => withAttachSteps(w, (steps) => [...steps, { run: 'gh release edit "$ASSET_TAG" --notes x' }])],
     ["reach", "an upload from the call job", (w) => withFieldAt(w, `${CALL}.steps`, [{ run: UPLOAD_TARBALL }])],
-    // An upload that is not exactly one of the two lines is a Release write `reach` refuses, and the `ui` property refuses the changed upload too: both own it.
     ["reach+ui", "an upload that replaces (--clobber)", (w) => replaceUpload(w, `${UPLOAD_TARBALL} --clobber`)],
     ["reach+ui", "an upload of another file", (w) => replaceUpload(w, 'gh release upload "$ASSET_TAG" ./other.txt --repo "$GITHUB_REPOSITORY"')],
     ["ui", "ui-build waiting on nothing", (w) => withoutFieldAt(w, "jobs.ui-build.needs")],

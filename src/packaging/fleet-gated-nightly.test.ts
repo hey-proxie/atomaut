@@ -1,20 +1,5 @@
-// no-token: gh -- reached only through fleet-gated-nightly.ts's own import closure (the board's `gh` runner), never
-// called here: the rows are the fake code host's (A11-160, step 9) and every `performFiring` test below injects its
-// own `herdrRun` stub, so this file never spawns a real `gh` or `herdr`.
-/**
- * #1830: THE FIRING MUST NEVER REPORT "EXAMINED 0" AS "ALL ROWS COVERED" -- the row's own Mutation.
- * `examinedComment([], ...)` is the direct pin. `fleetGatedRows` throwing rather than returning `[]` on a
- * refused `gh` call is `work-gate.test.ts`'s own rule (`readPrs`/`readReadyRows` never coerce a refusal
- * to an empty queue) applied to this firing's one read.
- *
- * `performFiring` below is `main`'s own orchestration, injectable exactly as `work-gate.ts`'s
- * `performActions` is (PR #1844, reviewer-2 at `c8f4499f`): before this, only the pure helpers
- * (`examinedComment`, `wakeText`, `fleetGatedRows`) were under test, and `main` itself was not -- proved
- * by swapping the real #914 comment for a print and showing the acceptance command still passed. This is
- * the CONSUMER half the file used to warn would carry these tokens on purpose: it reaches the code host's rows
- * and `herdr` by name, injected, never spawned for real. The argument list of the listing and its answer's shape are
- * the plugin's (`plugins/github/rows/class-row-reads.test.ts`); here the world is seeded with rows.
- */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- reached only through fleet-gated-nightly.ts's own import closure (the board's `gh` runner), never called here: the rows are the fake code host's (A11-160, step 9) and every `performFiring` test below injects its own `herdrRun` stub, so this file never spawns a real `gh` or `herdr`.
 import { afterEach, test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
@@ -45,7 +30,10 @@ function worldWith(gated: number[]) {
 }
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-/** `deps` with a clear `allowance` unless the test gives one, so that no test reads this machine's pause or transcripts (HEY-86). */
+/**
+ * `deps` with a clear `allowance` unless the test gives one, so that no test reads this machine's pause or transcripts (HEY-86).
+ * A seat whose status is working is refused before any clear or order is typed.
+ */
 const performFiring: typeof settlingPerformFiring = (deps) => settlingPerformFiring({ allowance: () => null, ...deps, sleep: noSettle });
 
 
@@ -104,7 +92,10 @@ test("MUTATION target: a refused read THROWS -- it must never be swallowed into 
   assert.throws(() => fleetGatedRows(), /authentication required/);
 });
 
-/** The bound the listing was asked with, discovered from the call it made rather than restated here. */
+/**
+ * The bound the listing was asked with, discovered from the call it made rather than restated here.
+ * @param world the fake code host whose last call is read
+ */
 function limitAsked(world: ReturnType<typeof worldWith>): number {
   fleetGatedRows();
   return Number(/limit=(\d+)$/.exec(world.calls.at(-1)!)![1]);
@@ -138,7 +129,11 @@ function firingWithOpenRow(status: string, allowance: (label: string) => string 
   return { world, herdrCalls, result };
 }
 
-/** A `herdrRun` stub that reports `SESSION` at `status` to `readAgents`, and records every call it sees. */
+/**
+ * A `herdrRun` stub that reports `SESSION` at `status` to `readAgents`, and records every call it sees.
+ * @param status the agent status the stub reports for the session
+ * @param calls the list each call's arguments are pushed onto
+ */
 function herdrStub(status: string, calls: string[][]) {
   return (args: string[]) => {
     calls.push(args);
@@ -200,7 +195,6 @@ test("performFiring on a refused #914 comment post also wakes nobody", () => {
 
 test("performFiring reports not-woken, without retracting the comment already posted, "
   + "when the session cannot be prompted", () => {
-  // "working": promptable refuses before clearThenPrompt would ever run.
   const asked: string[] = [];
   const { world, herdrCalls, result } = firingWithOpenRow("working", (label) => { asked.push(label); return null; });
   if (result.kind !== "not-woken") throw new Error(`expected "not-woken", got "${result.kind}"`);
@@ -287,7 +281,6 @@ test("MUTATION target: performFiring reports not-woken, not woke, when the conte
     if (args.join(" ") === "--session org workspace list") {
       return JSON.stringify({ result: { workspaces: [{ label: SESSION, agent_status: "idle" }] } });
     }
-    // The clear (`/clear`, then `agent wait`) lands fine -- only the real order is refused below.
     if (args.includes("/clear") || args.includes("wait")) return "";
     if (args.includes("prompt")) throw new Error("herdr: agent unreachable");
     return "";

@@ -53,7 +53,11 @@ const withField = (path: string, value: unknown) => JSON.stringify(withFieldAt(S
 /** The valid declaration's text with `entries` added to the list at `path`. */
 const withEntries = (path: string, ...entries: unknown[]) => JSON.stringify(withEntriesAt(SECOND_PROJECT, path, ...entries));
 
-/** @param text @param {string} field the field the refusal must name, and the message must repeat it */
+/**
+ * Asserts that `text` is refused, naming `field` in the refusal and in its message.
+ * @param text the declaration text to read
+ * @param field the field the refusal must name, and the message must repeat it
+ */
 function assertRefusedFor(text: string, field: string): void {
   const refusal = refusalOf(text);
   assert.equal((refusal as any).field, field, refusal.message);
@@ -78,7 +82,11 @@ const A11IGN_SHAPED = {
   code: [{ key: "", repo: A11IGN_LITERAL }, { key: "agent-org", repo: "a11ign/agent-org" }],
 };
 
-/** A project directory holding `declaration` and a host file naming it primary: the one way a process is told which project it serves. */
+/**
+ * A project directory holding `declaration` and a host file naming it primary: the one way a process is told which project it serves.
+ * @param declaration the declaration written into the project
+ * @param run what to do with the project's directory and host file
+ */
 function withFixtureProject<T>(declaration: unknown, run: (project: { dir: string; hostPath: string }) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "project-config-fixture-"));
   try {
@@ -92,7 +100,6 @@ function withFixtureProject<T>(declaration: unknown, run: (project: { dir: strin
   }
 }
 
-/** The two declarations read through the reader: a11ign's shape, and a second project's, which must give its own values and none of a11ign's. */
 testEach("the reader gives the declaration's values", [
   {
     name: "a declaration shaped like a11ign's, read through the reader, gives exactly its values",
@@ -126,7 +133,6 @@ testEach("the reader gives the declaration's values", [
 
 test("the constants every importer reads are the declaration's values, read at import from the project the host file names", () => {
   withFixtureProject(SECOND_PROJECT, ({ hostPath }) => {
-    // A child process, because the constants are read ONCE at import from the process's own project: a different project is a different process.
     const read = spawnSync(process.execPath, ["--input-type=module", "-e",
       `const { REPO } = await import(${JSON.stringify(new URL("../project-identity.ts", import.meta.url).href)});`
       + `const { PROJECT_OWNER, PROJECT_NUMBER } = await import(${JSON.stringify(new URL("../board-snapshot-scope.ts", import.meta.url).href)});`
@@ -143,7 +149,6 @@ test("POSITIVE CONTROL: a11ign's declaration is non-empty and holds the empty ke
     assert.ok(list.length > 0, "an empty list would make every per-entry assertion below vacuously true");
     assert.equal(list.filter((entry) => entry.key === "").length, 1);
   }
-  // The file on disk is what was read, not a constant: it carries the declaration's schema line.
   assert.ok(readFileSync(join(HOME_CHECKOUT, PROJECT_DECLARATION_PATH), "utf8").includes('"schema"'));
 });
 
@@ -215,7 +220,6 @@ test("a key ending in -<digits> is REFUSED naming the key, and a digit elsewhere
   assertRefusedFor(withKey("agent-org-7"), "code[0].key");
   assertRefusedFor(withKey("-12"), "code[0].key");
   assertRefusedFor(withField("tracker[0].key", "layer-3"), "tracker[0].key");
-  // The control that keeps the rule from over-firing: digits inside a key, or a key that IS digits, parse uniquely.
   assert.equal(parseProjectDeclaration(withKey("agent-org2"), "fixture").code[0].key, "agent-org2");
   assert.equal(parseProjectDeclaration(withKey("v2-worker"), "fixture").code[0].key, "v2-worker");
   assertRefusedFor(withKey("Agent_Org"), "code[0].key");
@@ -225,7 +229,6 @@ test("the EMPTY key declared twice is REFUSED, and says it is the empty key", ()
   const text = withEntries("code", { key: "", repo: "acme-corp/other" });
   assertRefusedFor(text, "code[1].key");
   assert.match(refusalOf(text).message, /EMPTY key is declared twice/);
-  // ...while one empty key beside a keyed entry is the ordinary two-repository declaration.
   const ordinary = parseProjectDeclaration(withEntries("code", { key: "layer", repo: "acme-corp/layer" }), "fixture");
   assert.deepEqual(ordinary.code.map((entry) => entry.key), ["", "layer"]);
   assert.equal(ordinary.repo, "acme-corp/widgets", "the FIRST code repository is the project's own");
@@ -286,7 +289,6 @@ function namesTheRepository(text: string): boolean {
 const DECLARED_CARRIERS: Declaration[] = [];
 
 test("#1607 POSITIVE CONTROL: the carrier scan counts a bare literal and not a row reference", () => {
-  // The scan on a fixture where the answer is known, so an empty answer on the real tree cannot pass for a scan that finds nothing.
   const dir = mkdtempSync(join(tmpdir(), "carrier-scan-"));
   try {
     writeFileSync(join(dir, "bare.ts"), `const home = "${A11IGN_LITERAL}";\n`);

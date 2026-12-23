@@ -1,9 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the runs and logs are the fake code host's, except the last case, whose `gh` is a stub on PATH that answers from a file; nothing here reaches GitHub
 /**
- * #3746: A RUNNER READING THAT CANNOT CHANGE IS NOT A READING. `a11ign/a11ign`'s `ci.yml` has run on `pull_request` and `merge_group` since 2026-09-18 and on `push` to `main` never again, so
- * `?branch=main&status=completed&per_page=1` answered the 2026-09-18 push run for ever, whose log names no version: UNKNOWN on every release, with no event that could clear it. And the run
- * that DOES gate `main` carries no `agent-org resolved` line either: since #3534 the resolver prints `##[notice]resolved v0.54.2, the newest stable of 143 tags, ...`, so the reader had to
- * learn that line too, and learn what it means: a CI that clones the newest tag on every run is not "behind" when a release is cut after its last run.
+ * The host file is set before the tool is imported, as `tool-version-agreement.test.ts` does, since `org-health.ts` resolves its project at import.
+ * The `resolvesNewest` flag decides a runner's verdict: the same version without it is a pinned runner and is behind, so the exemption is not a blanket one.
+ * An expired log is an answer about the run, not a clear.
+ * A memo file written before this change holds the bare tag: still read, as the pinned runner it was.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +15,6 @@ import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
-// The host file is set FIRST and the tool imported AFTER it, as `tool-version-agreement.test.ts` does (`org-health.ts` resolves its project at import, #3233).
 const SCRATCH = mkdtempSync(join(tmpdir(), "tool-version-unreadable-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -32,9 +32,15 @@ const HOUR = 60 * MINUTE;
 const NOW = Date.parse("2026-10-06T01:00:00Z");
 const CYCLE = 13 * MINUTE;
 const WHERE = { checkout: "/c", tool: "/t", repo: "a11ign/a11ign" };
+/** The resolver's notice as GitHub prints it into a run's log: the reader takes the newest-at-run-time meaning from it. */
 const RESOLVED_NEWEST = "##[notice]resolved v0.54.2, the newest stable of 143 tags, into /home/runner/work/_temp/agent-org";
 
-/** A completed `ci.yml` run as the code host's `gatingCiRunOf` answers it. */
+/**
+ * A completed `ci.yml` run as the code host's `gatingCiRunOf` answers it.
+ * @param id the run's id
+ * @param event the event that started the run, such as `merge_group` or `push`
+ * @param createdAt when the run was created, as ISO text
+ */
 const gating = (id: number, event: string, createdAt: string) => ({ id, sha: String(id).padStart(40, "0"), createdAt, event });
 
 /** The merge-queue run that gates `main` today, which the code host answers (the plugin's own tests hold which of a repository's runs it picks). */
@@ -74,7 +80,6 @@ test("a CI that clones the newest tag on every run is current by construction, n
   assert.equal(result.readings[0].verdict, "current", "v0.54.4 was cut an hour ago, after the run: the next run takes it");
   assert.deepEqual(result.signals, []);
   assert.equal(toolVersionReading({ agreement: { result } }).status, "clear");
-  // The flag is what decides it: the same version WITHOUT it is a pinned runner and is behind, so the exemption is not a blanket one.
   const pinned = agreement({ now: NOW, tags: ["v0.54.2", "v0.54.4"], newestCutAt: NOW - HOUR, runners: [{ ...fact, resolvesNewest: undefined }], cycleMs: CYCLE });
   assert.equal(pinned.readings[0].verdict, "behind");
 });
@@ -95,7 +100,6 @@ test("THE UNREADABLE CASE IS NOT HIDDEN: no run on any event is still not agreem
   assert.equal(result.readings[0].verdict, "unread");
   assert.equal(toolVersionReading({ agreement: { result } }).status, "unknown");
 
-  // And a merge_group run whose log names no tool is still UNKNOWN (an expired log is an answer about the run, not a clear).
   seededHost(GATING, {});
   const silent = readLastCiRun(WHERE, io()) as Parameters<typeof agreement>[0]["runners"][number];
   const unnamed = agreement({ now: NOW, tags: ["v0.54.4"], newestCutAt: NOW - HOUR, runners: [silent], cycleMs: CYCLE });
@@ -124,7 +128,6 @@ test("a finished run's log is read once, and the memo keeps what the notice mean
   }
   assert.equal(logReadsOf(host), 1);
   assert.match(readFileSync(memoPath, "utf8"), /"37389463315":"v0\.54\.2 newest"/);
-  // A memo file written before this change holds the bare tag: still read, as the pinned runner it was.
   writeFileSync(memoPath, JSON.stringify({ 37389463315: "v0.54.2" }));
   const old = readLastCiRun(WHERE, io({ memo: memoFile(memoPath) })) as { version: string; resolvesNewest?: boolean };
   assert.equal(old.version, "v0.54.2");

@@ -1,17 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a source test of the host file's reader: nothing reaches `gh`, a program or the network
-//
-// #4900: HOW EACH ROLE AUTHENTICATES, as `host.json` declares it (moved out of `app-token.test.ts` by A11-160, which moved the minter and the wrapper into `plugins/github`; their tests went with them). The reader
-// stays core's: it refuses a host file by FIELD NAME, and the code host plugin reads the identity it is given as a setting.
+/**
+ * `host-config.ts` resolves the project's checkout at import, and this file may run from a directory in no project: the dynamic imports of `host-config.ts` and `project-config.ts` below must stay after the host file is written, because a static import is hoisted above it and refused.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDirForFile } from "./../lib/tmp-fixture.ts";
 
-// `host-config.ts` resolves the project's checkout from `$ATOMAUT_HOST` or the working directory AT IMPORT (`project-config.ts`'s
-// `HOME_CHECKOUT`), and this file may be run as `cd <the tool's own checkout> && npx rstest run <this file>`, which is in no project.
-// So the host file is named first and the two modules are imported after it: a static import would be hoisted above this and refuse.
-// `??=` leaves a host a caller already named alone.
 const SETUP = tmpDirForFile("github-identity-declaration-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");

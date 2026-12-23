@@ -1,40 +1,8 @@
-// #4505 PHASE 0 (agent-org#485): THE INVENTORY OF EVERY GITHUB-SPECIFIC CALL THE GATE AND ITS NEIGHBOURS MAKE, GENERATED SO IT CANNOT GO STALE.
-//
-// A ticket port (D1b) is cut against a list, and a hand-written list is wrong the week after it is written. So `docs/gh-call-inventory.json` is
-// what this file prints, on demand, with
-//
-//     node --import tsx src/packaging/gh-call-inventory.ts
-//
-// THE FILE IS NOT COMMITTED (a11ign/a11ign#5126). It was, and every pull request that added or changed a `gh` call rewrote it, so two concurrent pull
-// requests always conflicted on it and waited on each other to rebase and regenerate (50 commits touched it in one day). A copy that is regenerated
-// from the tree is not a record, and a scan nobody commits cannot be stale: `gh-call-inventory.test.ts` holds the GENERATOR against the tree (an
-// independent reader must find no spawner the scan lacks), and `gh-call-ratchet.test.ts` holds the calls against `docs/gh-call-baseline.json`.
-//
-// WHAT A "CALL" IS HERE: a CALL SITE IN THE SOURCE, never a runtime call. A loop over rows is one site; a helper called from nine places is nine. The
-// numbers are for sizing the port, and they say nothing about how many requests a tick spends (`GH_READS` in `work-gate.ts` is that table).
-//
-// WHAT IS READ, AND HOW: the TypeScript AST, so a `gh` named in a comment or a string is not a spawn. Three facts per file that spawns `gh`:
-//   - `calls`: a SHAPE (`issue list`, `api graphql`, ...) is an array literal whose first element is a `gh` command and whose second is one of that
-//     command's subcommands. It is counted wherever it sits in the file, because most files spawn through a one-line wrapper (`const gh = (args) =>
-//     execFileSync("gh", args)`) and write the arguments at the wrapper's call sites. `spawns` is the number of spawn sites that name `gh` literally.
-//   - `labels`: a label named as state, through a label constant (`READY_LABEL`, `ANSWER_PREFIX`, ...) or as the argument of a label flag
-//     (`--label x`, `--add-label=x`). READ AND WRITE ARE NOT TOLD APART: that needs the data flow, and a guess would be a number nobody can check.
-//   - `parsesCloses`: the file holds a regular expression, or a `RegExp` source, that names `Closes`, or reads `CLOSES_FIELD`. A file that calls a parser in another file is not followed.
-// A file is listed when it names the command at a spawn site (`spawns` > 0) or holds a shape: 30 files write their arguments and hand them to a runner
-// injected from another file, so a search for the literal command alone would leave out calls the port must cover. A file that spawns with its arguments
-// built in another file has `spawns` and no shapes, which is a fact about the file and not a gap to be hidden.
-//
-// SCOPE (widened by A11-160, which moves every call into `plugins/github`, so the rule "no file outside it calls gh" must see every file that could): every non-test `.ts` and `.mjs`
-// under `src/`, `scripts/` and `plugins/`, except `fixtures/` (test data some tests copy into a temporary tree; one spawns `gh` on purpose, and a port is not cut against it); and every
-// SHELL SCRIPT under `host/`, `src/` and `plugins/` (a `.sh` file, or one whose first line is a shell's shebang), read by `lib/shell-command-words.ts`'s `shellSpawnsGh`, which counts the
-// times it runs `gh` as a command word: a script has `spawns` and no shapes, since it writes its arguments after the word.
-//
-// WHICH TREE IS SCANNED: this repository's own. The gate lays the tool under a project and then rsyncs the project's helpers INTO `src/packaging/`
-// (`ci.yml`, `--ignore-existing`), so a walk of the laid-out copy counts files that are not this repository's and the committed file would differ
-// between a checkout and the gate. `ATOMAUT_TOOL_REPO` names the checkout the copy came from (`mjs-ratchet.test.ts` judges it for the same reason),
-// and `judgedRoot` is that tree where it is set. It is NOT a list of names to skip: the helpers' set moves with the pinned layer.
-//
-// THE DETECTOR THAT FILES A ROW WHEN A NEW DIRECT CALL APPEARS OUTSIDE THE ADAPTER IS NOT HERE: "outside the adapter" needs the adapter (D1b).
+/**
+ * Prints every GitHub call the tool's source makes, so a tracker port is cut against a list that cannot go stale.
+ * Run it with `node --import tsx src/packaging/gh-call-inventory.ts`.
+ * The detector that files a row when a new direct call appears outside the adapter is not here, since "outside the adapter" needs the adapter (D1b).
+ */
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -47,12 +15,17 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = join(HERE, "..", "..");
 export const INVENTORY_PATH = "docs/gh-call-inventory.json";
 
-/** The tree the inventory describes: the checkout `env[TOOL_REPO_ENV]` names where the gate set it, else the tree this file sits in. */
+/**
+ * The tree the inventory describes: the checkout `env[TOOL_REPO_ENV]` names where the gate set it, else the tree this file sits in.
+ * A walk of the gate's laid-out copy would count helpers that are not this repository's, so the scan reads the checkout the copy came from.
+ *
+ * @param env the environment the gate sets, `process.env` by default
+ */
 export function judgedRoot(env: NodeJS.ProcessEnv = process.env): string {
   return env[TOOL_REPO_ENV] || REPO_ROOT;
 }
 
-/** Directories the scan does not enter. `fixtures` is test data, not a call the product makes. */
+/** Directories the scan does not enter. `fixtures` is test data, not a call the product makes, and one fixture spawns `gh` on purpose, so a port is not cut against it. */
 const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set(["node_modules", "fixtures"]);
 
 const TEST_FILE = /\.test\.(?:ts|mjs)$/;
@@ -92,6 +65,12 @@ const LABEL_FLAG = /^--(?:add-|remove-)?label(?:=(.*))?$/;
  */
 const LABEL_CONSTANT = /(?:^|_)LABEL(?:S)?(?:_PREFIX)?$|^(?:LANE|SESSION|ANSWER|HOLD)_PREFIX$/;
 
+/**
+ * A shape is counted wherever it sits in the file, because most files spawn through a one-line wrapper and write their arguments at its call sites.
+ * Read and write are not told apart for labels: that needs the data flow, and a guess would be a number nobody can check.
+ * A file that calls a parser in another file is not followed for `parsesCloses`.
+ * A file that spawns with its arguments built in another file has `spawns` and no shapes, which is a fact about the file and not a gap to be hidden.
+ */
 export type FileEntry = {
   /** The number of spawn sites that name `gh` as their command, literally. */
   spawns: number;
@@ -109,6 +88,9 @@ export type CauseEntry = {
   namedIn: string[];
 };
 
+/**
+ * A call is a call site in the source, never a runtime call, so the numbers size the port and say nothing about how many requests a tick spends (`GH_READS` in `work-gate.ts` is that table).
+ */
 export type Inventory = {
   generatedBy: string;
   summary: { files: number; spawns: number; calls: number; shapes: Record<string, number> };
@@ -116,7 +98,10 @@ export type Inventory = {
   causes: Record<string, CauseEntry>;
 };
 
-/** The directories whose source files the scan reads: the tool's source, the scripts it is checked with, and the bundled plugins. */
+/**
+ * The directories whose source files the scan reads: the tool's source, the scripts it is checked with, and the bundled plugins.
+ * Widened by A11-160, which moves every call into `plugins/github`, so the rule that no file outside it calls `gh` sees every file that could.
+ */
 const SOURCE_DIRECTORIES = ["src", "scripts", "plugins"] as const;
 
 /** The directories whose shell scripts the scan reads: the host's programs, the source's scripts, and the plugins'. */
@@ -132,22 +117,38 @@ const isString = (node: ts.Node): node is ts.StringLiteral | ts.NoSubstitutionTe
 const NAMES_CLOSES = /\bcloses?\b|clos\(es\)/i;
 const CLOSES_FIELD = "CLOSES_FIELD";
 
-/** A file makes `gh` calls when a spawn site names `gh`, or when it holds a shape: a runner injected from another file does the spawning there. */
+/**
+ * A file makes `gh` calls when a spawn site names `gh`, or when it holds a shape: a runner injected from another file does the spawning there.
+ * A search for the literal command alone would leave out calls the port must cover.
+ *
+ * @param entry what the scan found in the file
+ */
 const makesGhCalls = (entry: FileEntry): boolean => entry.spawns > 0 || Object.keys(entry.calls).length > 0;
 
-/** Writes the (ignored, uncommitted) file from the tree this file sits in: a developer's action, in a checkout, so `ATOMAUT_TOOL_REPO` is not read. */
+/**
+ * Writes the (ignored, uncommitted) file from the tree this file sits in: a developer's action, in a checkout, so `ATOMAUT_TOOL_REPO` is not read.
+ * It is not committed: a committed copy is rewritten by every pull request that adds or changes a `gh` call, so concurrent pull requests conflict on it, and an uncommitted scan cannot be stale.
+ */
 function main(): void {
   const inventory = buildInventory(REPO_ROOT);
   writeFileSync(join(REPO_ROOT, INVENTORY_PATH), render(inventory));
   console.log(`${INVENTORY_PATH}: ${inventory.summary.files} files, ${inventory.summary.spawns} spawn sites, ${inventory.summary.calls} shapes counted`);
 }
 
-/** The file's text for an inventory: two-space JSON and a final newline, so two runs over one tree are byte-identical and a diff of two trees reads. */
+/**
+ * The file's text for an inventory: two-space JSON and a final newline, so two runs over one tree are byte-identical and a diff of two trees reads.
+ *
+ * @param inventory the inventory to write
+ */
 export function render(inventory: Inventory): string {
   return `${JSON.stringify(inventory, null, 2)}\n`;
 }
 
-/** The inventory of the tree at `root`, built in memory. Pure in `root`: it reads files and writes none. */
+/**
+ * The inventory of the tree at `root`, built in memory. Pure in `root`: it reads files and writes none.
+ *
+ * @param root the tree to describe, the checkout by default
+ */
 export function buildInventory(root: string = REPO_ROOT): Inventory {
   const files: Record<string, FileEntry> = {};
   for (const file of sourceFiles(root)) {
@@ -186,12 +187,22 @@ export function buildInventory(root: string = REPO_ROOT): Inventory {
   };
 }
 
-/** Every non-test source file under `root`'s `src/`, `scripts/` and `plugins/`, as paths from `root` with forward slashes, sorted so the output does not depend on the directory order. */
+/**
+ * Every non-test source file under `root`'s `src/`, `scripts/` and `plugins/`, as paths from `root` with forward slashes, sorted so the output does not depend on the directory order.
+ *
+ * @param root the tree to walk
+ */
 export function sourceFiles(root: string): string[] {
   return filesUnder(root, SOURCE_DIRECTORIES, (_path, name) => SOURCE_FILE.test(name) && !TEST_FILE.test(name));
 }
 
-/** The files under the directories `root` has among `directories`, as paths from `root` with forward slashes, that `wanted` accepts, sorted so the output does not depend on the directory order. */
+/**
+ * The files under the directories `root` has among `directories`, as paths from `root` with forward slashes, that `wanted` accepts, sorted so the output does not depend on the directory order.
+ *
+ * @param root the tree to walk
+ * @param directories the top-level directories to walk, when `root` has them
+ * @param wanted whether a file is kept, given its path and its name
+ */
 function filesUnder(root: string, directories: readonly string[], wanted: (path: string, name: string) => boolean): string[] {
   const found: string[] = [];
   const walk = (directory: string): void => {
@@ -205,12 +216,21 @@ function filesUnder(root: string, directories: readonly string[], wanted: (path:
   return found.sort();
 }
 
-/** Every shell script under `root`'s `host/`, `src/` and `plugins/`, as paths from `root` with forward slashes, sorted. */
+/**
+ * Every shell script under `root`'s `host/`, `src/` and `plugins/`, as paths from `root` with forward slashes, sorted.
+ *
+ * @param root the tree to walk
+ */
 export function shellFiles(root: string): string[] {
   return filesUnder(root, SHELL_DIRECTORIES, isShellScript);
 }
 
-/** Whether the file at `path` is a shell script: a `.sh` file, or one whose first line is a shell's shebang. */
+/**
+ * Whether the file at `path` is a shell script: a `.sh` file, or one whose first line is a shell's shebang.
+ *
+ * @param path the file's path
+ * @param name the file's name, without its directory
+ */
 function isShellScript(path: string, name: string): boolean {
   if (name.endsWith(".sh")) return true;
   if (name.includes(".")) return false;
@@ -218,12 +238,24 @@ function isShellScript(path: string, name: string): boolean {
   return SHELL_SHEBANG.test(first);
 }
 
-/** A shell script's entry: how many times it runs `gh` as a command word, by basename (`/usr/bin/gh` counts, `gh-real` does not). */
+/**
+ * A shell script's entry: how many times it runs `gh` as a command word, by basename (`/usr/bin/gh` counts, `gh-real` does not).
+ * A script has `spawns` and no shapes, since it writes its arguments after the command word.
+ *
+ * @param root the tree the file is in
+ * @param file the script's path from `root`
+ */
 function shellEntry(root: string, file: string): FileEntry {
   const spawns = shellCommandWords(readFileSync(join(root, file), "utf8")).filter((word) => basename(word.replace(/^['"]|['"]$/g, "")) === GH_COMMAND).length;
   return { spawns, calls: {}, labels: [], parsesCloses: false };
 }
 
+/**
+ * The TypeScript AST is read, so a `gh` named in a comment or a string is not a spawn.
+ *
+ * @param root the tree the file is in
+ * @param file the file's path from `root`
+ */
 function readFile(root: string, file: string): FileEntry {
   const source = parse(root, file);
   const entry: FileEntry = { spawns: 0, calls: {}, labels: [], parsesCloses: false };
@@ -263,13 +295,21 @@ function readFile(root: string, file: string): FileEntry {
   return entry;
 }
 
-/** The first argument is the literal command `gh`: a spawn, however the callee is spelled (`execFileSync`, `spawnSync`, `run`, `guardedRunner`). */
+/**
+ * The first argument is the literal command `gh`: a spawn, however the callee is spelled (`execFileSync`, `spawnSync`, `run`, `guardedRunner`).
+ *
+ * @param call the call expression to judge
+ */
 function spawnsGh(call: ts.CallExpression): boolean {
   const [first] = call.arguments;
   return first !== undefined && isString(first) && first.text === GH_COMMAND;
 }
 
-/** The label names this array names through a label flag, as literals; the `=` spelling in one element or the value in the next. */
+/**
+ * The label names this array names through a label flag, as literals; the `=` spelling in one element or the value in the next.
+ *
+ * @param array the array literal to read
+ */
 function flaggedLabels(array: ts.ArrayLiteralExpression): string[] {
   const out: string[] = [];
   const elements = array.elements;
@@ -288,7 +328,11 @@ function flaggedLabels(array: ts.ArrayLiteralExpression): string[] {
   return out;
 }
 
-/** `gh <command> <subcommand>` for an array literal that is one, else null. */
+/**
+ * `gh <command> <subcommand>` for an array literal that is one, else null.
+ *
+ * @param array the array literal to read
+ */
 function shapeOf(array: ts.ArrayLiteralExpression): string | null {
   const [first, second] = array.elements;
   if (first === undefined || !isString(first)) return null;
@@ -310,6 +354,8 @@ function parse(root: string, file: string): ts.SourceFile {
  * The causes `src/cause-declaration.ts` declares, by name and group, read off its `declareCause("name", GROUPS.X, ...)` calls rather than by importing
  * it: that module reads `.agent-org/project.json` and loads a plugin when it is evaluated, which a scan must not do. A declaration carries no event
  * field, so the lookup is the files that name the cause.
+ *
+ * @param root the tree whose `src/cause-declaration.ts` is read
  */
 function declaredCauses(root: string): { cause: string; group: string }[] {
   let source: ts.SourceFile;
@@ -333,7 +379,12 @@ function declaredCauses(root: string): { cause: string; group: string }[] {
   return found;
 }
 
-/** Every string literal in a file, as a set, for "does this file name that cause". */
+/**
+ * Every string literal in a file, as a set, for "does this file name that cause".
+ *
+ * @param root the tree the file is in
+ * @param file the file's path from `root`
+ */
 function literalsOf(root: string, file: string): Set<string> {
   const out = new Set<string>();
   const visit = (node: ts.Node): void => {
