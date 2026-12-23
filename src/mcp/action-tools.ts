@@ -58,7 +58,7 @@ const RUN_ACTIONS = [
 export function actionTools(deps: ActionDeps): Tool[] {
   return [
     actionTool({ name: "answer_session_ask", title: "Answer a session ask", annotations: CHANGES,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, result: { type: "string", description: "what the session saw when it ran the ask" }, ask: { type: "string", description: "the ask, exactly as needs_attention listed it; needed only when the run has more than one" } }, ["key", "result"]),
+      inputSchema: objectSchema({ key: KEY_SCHEMA, result: { type: "string", description: "what the session saw when it ran the ask" }, ask: { type: "string", description: "the ask field of the item in needs_attention with detail: true; needed only when the run has more than one" } }, ["key", "result"]),
       description: "Post the result of something only the person's session can do (a session ask needs_attention lists) back to the run waiting on it. The board refuses an ask the run is not waiting on." }, (args) => answerSessionAsk(deps, args)),
     actionTool({ name: "queue", title: "Queue tickets", annotations: CHANGES,
       inputSchema: objectSchema({ keys: { type: "array", items: KEY_SCHEMA, minItems: 1 }, model: { type: "string", description: "the model; the person's saved choice when left out" },
