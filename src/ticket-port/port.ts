@@ -1,18 +1,7 @@
 // @ts-check
-// THE TICKET PORT (ADR 0046, a11ign/a11ign#4510; agent-org#484, Phase 0 of #4505): THE TYPES, AND NOTHING ELSE.
-//
-// This file holds interfaces and the vocabulary they speak. It imports NOTHING -- not the adapter, not a `node:` module -- and it names no
-// command of the tracker's own CLI, so an adapter for another tracker re-implements the table in ADR 0046 decision 5 and no consumer. The
-// source test beside it (`ticket-port.test.ts`) holds both properties: no import of an adapter, and no spawn of the tracker's CLI.
-//
-// FOUR OPERATIONS, NO MORE (decision 1). A fifth needs a ruling from `ceo`. `TicketPort` below is exactly those four. What is NOT one of
-// them is `OpenItemsReader` or `BlockerWriter`, at the foot of this file; each says why it is separate.
-//
-// THE CODE HOST IS A SEPARATE PORT (decision 3). `CodeHostPort` is declared here as a TYPE only; its adapter is built by the first row that
-// calls it (agent-org#488). Neither port refers to the other: a ticket holds a `ChangeRef`, and that is all it knows of a change.
-//
-// EVERY READ IS SYNCHRONOUS because the gate that consumes it is (`run: (args) => string` all the way down). A tracker whose adapter must
-// be asynchronous is a ruling for `ceo`, not a thing to paper over here.
+/**
+ * It imports nothing and names no command of the tracker's own CLI, so an adapter for another tracker re-implements the table in ADR 0046 decision 5 and no consumer. The source test beside it (`ticket-port.test.ts`) enforces both: no import of an adapter, and no spawn of the tracker's CLI.
+ */
 
 /** One item of a tracker: `scope` is whatever groups its items there (a repository, a team), `id` is its number inside it. */
 export type ItemRef = Readonly<{ tracker: string; scope: string; id: number }>;
@@ -58,7 +47,7 @@ export type TicketItem = Readonly<{
   events: readonly ItemEvent[];
 }>;
 
-/** What `postDecision` is given. `role` and `runId` are written into a fixed header by the adapter, so who decided is on every decision (Move 0). */
+/** What `postDecision` is given. `role` and `runId` are written into a fixed header by the adapter, so who decided is on every decision. */
 export type Decision = Readonly<{ role: string; runId: string; kind: string; text: string }>;
 
 /** What `changeState` is given. Every field is optional and an empty change is a no-op that reports `false`. */
@@ -70,22 +59,39 @@ export type PortEvent = Readonly<{ kind: PortEventKind; ref: ItemRef; at: string
 /** Which events a subscriber wants: those of these kinds (any when omitted) about this item (any when omitted). */
 export type EventFilter = Readonly<{ kinds?: readonly PortEventKind[]; ref?: ItemRef }>;
 
-/** The four operations of the ticket port, and no others (ADR 0046 decision 1). */
+/**
+ * The four operations of the ticket port, and no others (ADR 0046 decision 1). A fifth needs a ruling from `ceo`. Every read is synchronous because the gate that consumes it is, and a tracker whose adapter must be asynchronous is a ruling for `ceo`.
+ */
 export interface TicketPort {
-  /** The item, or `null` when it could not be read. `null` MEANS COULD NOT ASK and never "there is no such item": a caller must not act on it. */
+  /**
+   * The item, or `null` when it could not be read. `null` MEANS COULD NOT ASK and never "there is no such item": a caller must not act on it.
+   *
+   * @param ref the item to read
+   */
   readItem(ref: ItemRef): TicketItem | null;
-  /** Posts ONE comment carrying the role and run in a fixed header, and returns the comment's id. Throws when it could not be posted. */
+  /**
+   * Posts ONE comment carrying the role and run in a fixed header, and returns the comment's id. Throws when it could not be posted.
+   *
+   * @param ref the item to comment on
+   * @param decision the decision to post
+   */
   postDecision(ref: ItemRef, decision: Decision): string;
   /**
    * ONE call, atomic from the caller's side and idempotent: returns whether anything changed, and `false` without writing when the item already
    * is as asked. The adapter orders the writes it needs. Throws when the item could not be read or written.
+   *
+   * @param ref the item to change
+   * @param change the state and flags to set
    */
   changeState(ref: ItemRef, change: StateChange): boolean;
-  /** Registers `handler` for the events `filter` names and returns the function that cancels it. A handler re-reads the item and acts only if the gap is still there. */
+  /**
+   * Registers `handler` for the events `filter` names and returns the function that cancels it. A handler re-reads the item and acts only if the gap is still there.
+   *
+   * @param filter the event kinds and item the handler wants
+   * @param handler the function called with each matching event
+   */
   subscribe(filter: EventFilter, handler: (event: PortEvent) => void): () => void;
 }
-
-// --- the code host: a TYPE only (decision 3); agent-org#488 builds the first adapter, for the operations it uses
 
 /** What a change is waiting on: a verdict on one check run, and the head that run was for. */
 export type ChangeCheck = Readonly<{ name: string; state: "passed" | "failed" | "pending"; head: string }>;
@@ -103,18 +109,31 @@ export type ChangeFacts = Readonly<{
 export type CodeHostEventKind = "head-moved" | "checks-settled" | "review-posted";
 export type CodeHostEvent = Readonly<{ kind: CodeHostEventKind; ref: ChangeRef; at: string; actor: string | null }>;
 
-/** The code host's port: read a change, request a review, arm the merge, and be told when the head moves, the checks settle or a review lands. */
+/**
+ * The code host's port: read a change, request a review, arm the merge, and be told when the head moves, the checks settle or a review lands. Neither port refers to the other: a ticket holds a `ChangeRef` and knows nothing else of a change.
+ */
 export interface CodeHostPort {
-  /** `null` MEANS COULD NOT ASK, as for `TicketPort.readItem`. */
+  /**
+   * `null` MEANS COULD NOT ASK, as for `TicketPort.readItem`.
+   *
+   * @param ref the change to read
+   */
   readChange(ref: ChangeRef): ChangeFacts | null;
-  /** Asks `reviewer` to review. Throws when the request could not be made. */
+  /**
+   * Asks `reviewer` to review. Throws when the request could not be made.
+   *
+   * @param ref the change to review
+   * @param reviewer the login asked to review
+   */
   requestReview(ref: ChangeRef, reviewer: string): void;
-  /** Arms the merge and returns whether it is armed now. Throws when it could not be asked. */
+  /**
+   * Arms the merge and returns whether it is armed now. Throws when it could not be asked.
+   *
+   * @param ref the change to arm
+   */
   armMerge(ref: ChangeRef): boolean;
   subscribe(filter: Readonly<{ kinds?: readonly CodeHostEventKind[]; ref?: ChangeRef }>, handler: (event: CodeHostEvent) => void): () => void;
 }
-
-// --- what is NOT one of the four
 
 /** The request budget a tracker told us about while answering: what is left of it and when it comes back. A reading, never a guess. */
 export type ApiBudget = Readonly<{ account: string | null; resource: string; remaining: number; limit: number; resetAt: string | null }>;
@@ -126,11 +145,11 @@ export type OpenItemSummary = Readonly<{ ref: ItemRef; title: string; openedAtMs
  * EVERY OPEN ITEM'S BOARD MEMBERSHIP IN ONE READ, and it is deliberately NOT a method of `TicketPort`.
  *
  * `readRowsOffBoard` asks one question of every open row each tick. Through `readItem` that is one call per row, against the one call per 100
- * rows it makes today (agent-org#485's inventory is the baseline), and ADR 0046's own falsifier 3 is a port read that costs more calls per tick
+ * rows it makes today, and ADR 0046's own falsifier 3 is a port read that costs more calls per tick
  * than the read it replaced. So this is the first operation read in bulk. WHETHER IT IS A FIFTH OPERATION OR A FORM OF `readItem` IS `ceo`'s
- * TO RULE (it is named on agent-org#484), and until then it is a separate type so the four above stay a ceiling a reader can see.
+ * TO RULE, and until then it is a separate type so the four above stay a ceiling a reader can see.
  *
- * `null` MEANS COULD NOT ASK, NEVER "NOTHING IS OFF THE BOARD" (#1286): a refused read, an answer carrying errors and a list still paging at the
+ * `null` MEANS COULD NOT ASK, NEVER "NOTHING IS OFF THE BOARD": a refused read, an answer carrying errors and a list still paging at the
  * adapter's cap are all `null`. `onBudget` receives the request budget the answer named, once, so a tick learns its budget from the read it was
  * making; a refused read calls it never.
  */
@@ -142,7 +161,7 @@ export interface OpenItemsReader {
  * RECORDS A NATIVE `blockedBy` EDGE, and it is deliberately NOT a method of `TicketPort`, for the same reason as `OpenItemsReader`.
  *
  * The four operations move labels and the board Status, or post a comment; none of them says "this item waits on that one". `worker:state
- * blocked --on` is the one caller. WHETHER THIS IS A FIFTH OPERATION IS `ceo`'S TO RULE (agent-org#484), and until then it is apart.
+ * blocked --on` is the one caller. WHETHER THIS IS A FIFTH OPERATION IS `ceo`'S TO RULE, and until then it is apart.
  *
  * `blocker` may live in another repository, so each side is addressed by its own `ItemRef`. Throws when the edge was not written, and an edge
  * that was not written is never reported as one: the caller falls back to a label.

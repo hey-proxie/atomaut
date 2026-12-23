@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over records built in memory
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,10 @@ const itemsOf = (count: number, size = 1000): Item[] => Array.from({ length: cou
 const bytesOf = (text: string): number => Buffer.byteLength(text, "utf8");
 const FRONT: TrimmableList = { path: ["list"], drop: "front", get: (dropped) => `read the ${dropped.length} oldest again`, keyOf: (item) => (item as Item).key };
 
-/** The answer parsed, after checking it fits the cap. */
+/**
+ * The answer parsed, after checking it fits the cap.
+ * @param text the answer's JSON text.
+ */
 function assertParsedWithin(text: string): Record<string, unknown> {
   assert.ok(bytesOf(text) <= DETAIL_BYTES, `${bytesOf(text)} bytes is over ${DETAIL_BYTES}`);
   return JSON.parse(text) as Record<string, unknown>;

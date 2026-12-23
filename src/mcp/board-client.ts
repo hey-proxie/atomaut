@@ -1,11 +1,7 @@
 // @ts-check
-// module: `atomaut mcp`'s one way to the board (A11-467) -- the running instance's own HTTP API, with its key, and its page's own route that mints a pairing code (A11-480)
-//
-// NO SECOND SOURCE OF TRUTH. The server keeps no state and reads no file of the board's but two: the host file, for the instance's ports, its board's and its page's (`readTicketSettings`, as `ticket:remote-info` reads it), and the key, from its
-// mode-600 file (`readBoardKey`, which refuses a file another user owns or can read). Every answer is a call to the instance, sent as a script on this machine sends one: to 127.0.0.1, with the key in `x-ticket-token`
-// (`server.ts`'s header comment). It never reads `queue.json`, the journal or the tracker itself.
-//
-// A REFUSAL IS THE BOARD'S OWN SENTENCE. A route that says no answers `{ error }` with a 4xx or 5xx; that sentence is what the tool answers, never a rewording, so an agent reads the reason the page would show.
+/**
+ * This file reads no state of the board's but the host file's ports and the key file: it never reads `queue.json`, the journal or the tracker, and every answer is a call to the instance on 127.0.0.1.
+ */
 import { boardKeyPath, readBoardKey } from "../ticket-mode/board-key.ts";
 import { readTicketSettings } from "../ticket-mode/settings.ts";
 import { BoardPending, footnote } from "./board-pending.ts";
@@ -130,7 +126,10 @@ async function isOnlySlow(error: unknown, running: Unanswered["running"]): Promi
   return running().then(() => true, () => false);
 }
 
-/** The sentence a failed `response` carries: its `error`, else its text, else its status. */
+/**
+ * The sentence a failed `response` carries: its `error`, else its text, else its status. A route that says no answers `{ error }`, and that sentence is what the tool answers,
+ * never a rewording, so an agent reads the reason the page would show.
+ */
 async function refusalOf(response: Response): Promise<BoardRefusal> {
   const text = await response.text().catch(() => "");
   noteAccepted(parsedOrNull(text));

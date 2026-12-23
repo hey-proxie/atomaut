@@ -1,11 +1,4 @@
 // @ts-check
-// module: how much an `atomaut mcp` answer may say (A11-467) -- PURE
-//
-// AN AGENT READS EVERY BYTE IT IS SENT. `GET /api/queue` was 1.1 MB on the agents host, and an hourly check that read it raw spent its context on it. So a tool's concise answer is at most
-// `CONCISE_BYTES` of UTF-8, and a list longer than fits says how many it left out and that `detail: true` lists them all. `detail: true` answers the full record as JSON of at most `DETAIL_BYTES`: a record
-// over that is trimmed to fit by dropping whole items of the lists its tool names, and says under `omitted` how many it dropped and how to read them (A11-474). JSON text is never cut, since a cut lands
-// inside a string and no parser reads the rest.
-
 /** The most a concise answer says, in UTF-8 bytes. */
 export const CONCISE_BYTES = 2048;
 
@@ -20,6 +13,11 @@ const bytesOf = (text: string): number => Buffer.byteLength(text, "utf8");
 /**
  * A head line and as many of `lines` as fit in `limit` bytes, one per line, then "and N more" with the way to all of them when some are left out. `fromEnd` keeps the last lines rather than the first, for a log read
  * newest last. The head is always kept; a head over the limit is cut by {@link capText}. PURE.
+ * @param head the first line, always kept
+ * @param lines the lines that follow the head, in the order they are shown
+ * @param limit the most bytes the answer may take
+ * @param options the flags that choose the end the lines are kept from
+ * @param options.fromEnd whether to keep the last lines rather than the first
  */
 export function fitLines(head: string, lines: readonly string[], limit: number = CONCISE_BYTES, { fromEnd = false }: { fromEnd?: boolean } = {}): string {
   const ordered = fromEnd ? [...lines].reverse() : [...lines];
@@ -69,7 +67,11 @@ export function capText(text: string, limit: number): string {
 
 const moreLine = (count: number): string => `and ${count} more: call again with detail: true for all of them`;
 
-/** One line of free text, its first line trimmed and cut to `chars` with an ellipsis, so a long reason does not take a whole answer. PURE. */
+/**
+ * One line of free text, its first line trimmed and cut to `chars` with an ellipsis, so a long reason does not take a whole answer. PURE.
+ * @param text the text whose first non-empty line is kept
+ * @param chars the most characters the line keeps, the ellipsis included
+ */
 export function oneLine(text: string, chars = 160): string {
   const line = text.split("\n").map((part) => part.trim()).find((part) => part !== "") ?? "";
   return line.length > chars ? `${line.slice(0, chars - 1)}…` : line;
@@ -102,14 +104,22 @@ const fits = (text: string): boolean => bytesOf(text) <= DETAIL_BYTES;
 const valueAt = (record: unknown, path: readonly string[]): unknown =>
   path.reduce<unknown>((value, name) => (value !== null && typeof value === "object" ? (value as Record<string, unknown>)[name] : undefined), record);
 
-/** The answer's text: the record with its `omitted` note when anything was dropped. PURE. */
+/**
+ * The answer's text: the record with its `omitted` note when anything was dropped. PURE.
+ * @param trimmed the record and the notes of what was dropped from it
+ * @param trimmed.record the record to answer with
+ * @param trimmed.omitted the notes of what was dropped, by the list's path
+ */
 const answerOf = ({ record, omitted }: Trimmed): string =>
   pretty(Object.keys(omitted).length === 0 ? record : { ...(record as Readonly<Record<string, unknown>>), omitted });
 
 /**
  * The full record as a `detail: true` answer: pretty JSON of at most {@link DETAIL_BYTES}, which always parses. A record over the cap drops whole items of `lists`, in their order, as few as fit, and says
  * under a top-level `omitted` how many each lost and how to read them. A record that is itself a list is answered `{ items, omitted }` when it is trimmed. A record still over the cap with every list empty
- * is answered `{ omitted: { record: { bytes, limit, get: whole } } }`. PURE.
+ * is answered `{ omitted: { record: { bytes, limit, get: whole } } }`. PURE. The text is never cut: a cut lands inside a string and no parser reads the rest.
+ * @param record the value to answer with
+ * @param lists the lists that may be trimmed, in the order they are trimmed
+ * @param whole the sentence that says how to read the whole record
  */
 export function detailText(record: unknown, lists: readonly TrimmableList[] = [], whole = "the same tool without detail: true"): string {
   const full = pretty(record);
@@ -144,7 +154,11 @@ function dropping(trimmed: Trimmed, list: TrimmableList, count: number): Trimmed
   return { record: withValueAt(trimmed.record, list.path, kept), omitted };
 }
 
-/** What one list's note says of `dropped`. PURE. */
+/**
+ * What one list's note says of `dropped`. PURE.
+ * @param list the list the items were dropped from
+ * @param dropped the items that were dropped
+ */
 function omittedOf(list: TrimmableList, dropped: readonly unknown[]): OmittedList {
   const keys = list.keyOf === undefined ? [] : dropped.map(list.keyOf).filter((key): key is string => key !== undefined);
   return { dropped: dropped.length, get: list.get(dropped), ...(keys.length === 0 ? {} : { keys }) };

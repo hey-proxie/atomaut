@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
-// agent-org#907 (Move 3 of a11ign/a11ign#4505): THE CLASS `unclaimed-blocker-cleared` -- PROMOTE OR HOLD ONE ROW WHOSE BLOCKER CLOSED, DECIDED BY A ONE-SHOT RUN.
-//
-// Three answers: `promote` posts the decision and sets the row `ready`, `hold` posts the reason and changes nothing, and `escalate` writes nothing, so `serveByRun`
-// finds no action and the standing seat is prompted with the order. THE DEFAULT IS `hold`: a run that cannot decide leaves the row where it is, and the order is not
-// asked again until another clearing (a new `causeKey`).
-//
-// `promote` IS A WRITE THAT STARTS AN ENGINEER, so code guards it and the excerpt only repeats the guard. It is allowed, and `actionsFor` yields its actions, only when
-//   1. the order names the head the run was given (`Head: <sha>`), and the answer says it re-read the row's Open-check at that head (`openCheckHead`);
-//   2. the item's body carries an `Open-check` section, so there is a premise to have re-read;
-//   3. the item is still in `backlog` or carries no state (the gap), is not held, and every edge is closed: no open `blockedBy`, no `waitingFor`, no `not before` ahead.
-// Any of these missing leaves `hold` and `escalate` allowed and `promote` no action.
 import { homeProjectDeclaration } from "../../project-config.ts";
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
@@ -48,7 +38,11 @@ const SCHEMA = {
   },
 } as const;
 
-/** The repository each key of an order's subject (`row-7`, `row-agent-org#7`) names, read from the project's declaration. An unknown key is no item, and so no action. */
+/**
+ * The repository each key of an order's subject (`row-7`, `row-agent-org#7`) names, read from the project's declaration. An unknown key is no item, and so no action.
+ *
+ * @param key the project key the subject names, such as `agent-org` in `row-agent-org#7`, or empty when it names none
+ */
 export const scopeOf = (key: string): string | undefined => homeProjectDeclaration().code.find((repository) => repository.key === key)?.repo;
 
 /** The head the order hands the run: a `Head: <sha>` line in its prompt. An order that names none leaves `promote` unavailable. */
@@ -66,6 +60,13 @@ const read = new Map<string, Read>();
 
 const headOf = (order: DecisionOrder): string | null => HEAD_PATTERN.exec(order.prompt ?? "")?.[1]?.toLowerCase() ?? null;
 
+/**
+ * The default is `hold`: a run that cannot decide leaves the row where it is, and the order is not asked again until another clearing, a new `causeKey`.
+ *
+ * @param order the decision order for one row whose blocker closed
+ * @param port the ticket port the row is read through
+ * @param nowMs the time the row's edges are judged at, in milliseconds since the epoch
+ */
 export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionClass["buildQuestion"]>[1], nowMs: number = Date.now()): BriefQuestion {
   const ref = itemOf(order);
   const item = ref === null ? null : port.readItem(ref);
@@ -97,7 +98,12 @@ function questionText(order: DecisionOrder, why: string | null): string {
   ].join("\n");
 }
 
-/** Whether the item's edges are all closed. The adapter lists only OPEN `blockedBy`, so an entry there is an edge that holds. */
+/**
+ * Whether the item's edges are all closed. The adapter lists only OPEN `blockedBy`, so an entry there is an edge that holds.
+ *
+ * @param item the row whose edges are read
+ * @param nowMs the time a `Not-before` is judged against, in milliseconds since the epoch
+ */
 function edgesClosed(item: TicketItem, nowMs: number): boolean {
   const relations = item.relations;
   if (relations.blockedBy.length > 0 || relations.waitingFor.length > 0) return false;
@@ -121,20 +127,33 @@ export function tierQuestion(): BriefQuestion {
   };
 }
 
+/**
+ * An `escalate` answer, or any name outside `allowed`, writes nothing, so the standing seat is prompted with the order.
+ *
+ * @param answer the model's answer as the schema reads it
+ * @param order the decision order the answer is for
+ */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
   const { answer: chosen, text, openCheckHead } = answer as { answer?: unknown; text?: unknown; openCheckHead?: unknown };
   if (typeof chosen !== "string" || typeof text !== "string" || text.trim() === "") return [];
   const seen = read.get(order.causeKey);
-  // Never asked, an unreadable item or a row that is no longer shelved: no action, and the standing seat has the order.
   if (seen === undefined || seen.ref === null || !seen.gap) return [];
   const item = seen.ref;
   if (chosen === HOLD) return [{ type: "post", item, kind: "hold", text }];
-  if (chosen !== PROMOTE) return []; // `escalate`, and any name outside `allowed`
+  if (chosen !== PROMOTE) return [];
   return promoteActions({ seen, openCheckHead, item, text });
 }
 
-/** What `ask`'s promote answer writes: the promote post and the row moved to `ready`. A row no longer promotable, a head the answer's `openCheckHead` does not match, or no head at all is no action. */
+/**
+ * What `ask`'s promote answer writes: the promote post and the row moved to `ready`. A row no longer promotable, a head the answer's `openCheckHead` does not match, or no head at all is no action. `promote` starts an engineer, so the code guards it rather than trusting the excerpt, which only repeats the guard.
+ *
+ * @param ask the question's read of the row, the head the answer names, the row ref and the answer's text
+ * @param ask.seen what the question's build learned about the order
+ * @param ask.openCheckHead the head the answer says it re-read the Open-check at
+ * @param ask.item the row the answer is about
+ * @param ask.text the answer's text, which the post carries
+ */
 function promoteActions(ask: { seen: Read; openCheckHead: unknown; item: ItemRef; text: string }): readonly DecisionAction[] {
   if (!ask.seen.promotable || ask.seen.head === null) return [];
   if (typeof ask.openCheckHead !== "string" || !ask.openCheckHead.trim()) return [];

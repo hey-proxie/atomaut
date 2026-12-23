@@ -1,6 +1,7 @@
-// agent-org#1501: the claim record's reader, moved out of `claim-stall.ts` unchanged so `closes-mismatch-check.ts` can read a claim without loading the
-// stall clock, whose imports reach `arm-pr.ts` (account-limit -> pr-ejected -> arm-pr): `arm-pr` asks `closes-mismatch-check` now, and that was a cycle.
-// `claim-stall.ts` re-exports every name below, so nobody else's import moved.
+/**
+ * This file must not import the stall clock: its imports reach `arm-pr.ts`, which asks `closes-mismatch-check.ts` for a claim, so that import would be a cycle.
+ * `claim-stall.ts` re-exports every name here, so renaming one breaks its importers.
+ */
 import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
 
 const CLAIMED_BRANCH = /^Claimed-branch:\s*(.+)$/m;
@@ -25,7 +26,6 @@ export type ClaimRecord = { at: number, author: string | null, branch: string | 
  * without a session-to-account table: the claim was made under the account the claimant runs as.
  *
  * @param comments oldest first, the order `gh issue list --json comments` returns
- * @returns
  */
 export function claimRecordOf(comments: RowComment[]): ClaimRecord | null {
   const newest = comments.filter((c) => String(c.body ?? "").includes(CLAIM_RECORD_MARKER)).at(-1);

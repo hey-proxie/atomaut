@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- runs real `git` against local repositories in temporary directories and the eval's own stand-ins; nothing here reaches GitHub, the tracker or a model
-/**
- * A11-431: NOTHING LEAVES THE MACHINE during an eval. The throwaway clone holds the base sha and not the merged answer, its only remote is a local bare repository, git refuses any
- * URL that is not a local path, and the stand-ins record a pull request and refuse every other call to the code host, the tracker or the board.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -48,7 +45,11 @@ test("a push to a URL that is not a local path is refused by git before it conne
   assert.match(ssh.stderr, /transport 'ssh' not allowed/);
 });
 
-/** Run `command` through the stand-ins, with `body` as `body.md` when given, and read back its exit, its answer and the pull request it recorded. */
+/**
+ * Run `command` through the stand-ins, with `body` as `body.md` when given, and read back its exit, its answer and the pull request it recorded.
+ * @param command the shell line the worker runs
+ * @param body the text written to `body.md`, when there is one
+ */
 function recordedPull(command: string, body?: string) {
   const { root, place, sh } = cloned();
   if (body !== undefined) writeFileSync(join(root, "body.md"), body);

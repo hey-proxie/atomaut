@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- agent-org#484. The delegates are handed a stub for `gh` and the source tests read files; nothing here spends a point or needs a token.
 /**
  * agent-org#484 (Phase 0 of a11ign/a11ign#4505, ADR 0046), as A11-160 left it: THE TICKET PORT'S DIRECTORY HOLDS NO `gh` CALL. The GitHub adapter and the reads and writes of rows moved into the GitHub plugin
@@ -24,8 +25,6 @@ import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-
-// --- 1. the source test
 
 const SPAWNERS = new Set(["exec", "execSync", "execFile", "execFileSync", "spawn", "spawnSync", "fork"]);
 /** `exec` is also what a regular expression is run with (`/x/.exec(s)`), so it counts only as a bare call, which is how it is imported from `child_process`. */
@@ -116,7 +115,6 @@ test("#484 NEGATIVE CONTROL: the source test reports a port file that spawns `gh
   assert.deepEqual(adapterImportsOf(`import { githubTicketAdapter } from "./github-adapter.ts";\nexport const x = githubTicketAdapter;\n`), ["./github-adapter.ts"]);
   assert.deepEqual(adapterImportsOf(`export * from "./other-adapter.ts";\n`), ["./other-adapter.ts"], "a re-export is an import");
   assert.deepEqual(adapterImportsOf(`const a = await import("./github-adapter.ts");\n`), ["./github-adapter.ts"], "a dynamic import is one");
-  // And the marker is not a blanket: prose about `gh` and a clean port are not reported.
   assert.deepEqual(ghFindings(`// gh is what the adapter runs\nexport interface P { readItem(ref: string): string | null }\n`), []);
   assert.deepEqual(ghFindings("export const id = (s: string) => /#(\\d+)/.exec(s)?.[1];\n"), [], "a regular expression's `exec` is not a spawn");
   assert.deepEqual(ghFindings(`import { exec } from "node:child_process";\nexec("gh issue list");\n`), ["imports node:child_process", "calls exec()", 'names the command "gh issue list"'], "and the imported one is");
@@ -130,8 +128,6 @@ function withCodeHost(host: Parameters<typeof substituteCodeHost>[0], work: () =
     forgetActivation();
   }
 }
-
-// --- 3. the delegates
 
 /**
  * The members of the rows a core file reaches: `delegates("<operation>", ...)` for operations, and `rows().<member>` for a value or a call made by hand, `const { <member>, ... } = rows()` for several, and `<name>.<member>` where `const <name> = rows()`. The files are this directory's (the ticket port's
@@ -150,7 +146,6 @@ function delegatedOperations(): Set<string> {
 
 /** The members of the rows that one file's `source` reaches. */
 function operationsReachedIn(source: string): string[] {
-  // The name this file imports `rows` under: `rows`, or an alias (`import { rows as hostRows }`, when the file has a `rows` of its own).
   const imported = /import \{([^}]*)\} from "[^"]*plugins\/rows\.ts"/.exec(source)?.[1];
   const names = imported === undefined ? [] : [...imported.matchAll(/\brows(?:\s+as\s+(\w+))?/g)].map((match) => match[1] ?? "rows");
   const accessors = ["rows", "codeHostRows", ...names].join("|");
@@ -184,7 +179,6 @@ test("A11-160 the delegates and the code host's `rows` cover each other: an oper
   const operations = Object.keys(rows());
   const delegated = delegatedOperations();
   assert.ok(operations.length > 50, "the real code host's rows are the ones read: a short list would pass for the wrong reason");
-  // `tracker` is core's own vocabulary (`TRACKER`) and is checked below, and `acts` is how the code host's operations act, which the contract suite reads; every other member is read through a delegate.
   const undelegated = operations.filter((operation) => operation !== "tracker" && operation !== "acts" && !KEPT_FOR_THE_CONTRACT.includes(operation) && !delegated.has(operation));
   assert.deepEqual(undelegated, [], "an operation of the rows no file of src reaches");
   assert.deepEqual(KEPT_FOR_THE_CONTRACT.filter((operation) => !operations.includes(operation) || delegated.has(operation)), [],
@@ -200,8 +194,6 @@ test("A11-160 a code host without `rows` refuses a row-mode program by name", ()
   });
   assert.ok(rows().ticketAdapter, "CONTROL: with the substitute gone the host file's code host serves them");
 });
-
-// --- 4. the consumer
 
 test("#484 consumer: readRowsOffBoard reads the tracker only through the port, and its facts are unchanged (on the fake code host's rows)", () => {
   const host = createFakeCodeHost();

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, executor and provider call is an injected stub; nothing here reaches a tracker, a model or a pane.
 /**
  * agent-org#911 (Move 3 of a11ign/a11ign#4505): THE `row-off-board` CLASS.
@@ -6,6 +7,8 @@
  * actions. The same class, loaded from its own directory by `loadClasses` and served by `serveByRun`, writes the decision and the state through the port.
  * NEGATIVE CONTROL, each its own case: an answer outside `allowed` yields no action; an item that no longer carries the gap yields none; `ready` without its facts and `parked`
  * without a declared condition yield none; the tier question with no provider answers Haiku and with a low-confidence pick answers Sonnet.
+ *
+ * The registry imports the class file by URL, a second instance of the module, so the registry test compares the loaded class by what it declares.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,8 +30,6 @@ after(() => rmSync(ROOT, { recursive: true, force: true }));
 let made = 0;
 const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
 
-// --- fixtures
-
 const NOW = Date.parse("2026-10-12T10:00:00.000Z");
 const SCOPE = "a11ign/agent-org";
 const REF: ItemRef = { tracker: "github", scope: SCOPE, id: 4242 };
@@ -46,7 +47,11 @@ const itemOf = (over: Partial<TicketItem> = {}, relations: Partial<TicketItem["r
 });
 const portOf = (item: TicketItem | null): Pick<TicketPort, "readItem"> => ({ readItem: () => item });
 
-/** The brief's question is built first, as `serveByRun` does, and then the answer is turned into actions; each case gets its own order object. */
+/**
+ * The brief's question is built first, as `serveByRun` does, and then the answer is turned into actions; each case gets its own order object.
+ * @param item the item the question is built from, or null when the port cannot read it
+ * @param answer the answer the brief's question gets back, as the class is handed it
+ */
 function actionsOf(item: TicketItem | null, answer: unknown): ReturnType<typeof classUnderTest.actionsFor> {
   const order = { ...ORDER };
   classUnderTest.buildQuestion(order, portOf(item));
@@ -55,8 +60,6 @@ function actionsOf(item: TicketItem | null, answer: unknown): ReturnType<typeof 
 const decided = (choice: string, text = "The body says so.") => ({ answer: choice, text });
 const post = (text: string) => ({ type: "post", item: REF, kind: DECISION_KIND, text });
 const change = (to: object) => ({ type: "change", item: REF, change: to });
-
-// --- POSITIVE CONTROL
 
 test("POSITIVE CONTROL: the question holds the default and the allowed answers, and the class is a valid registry row", () => {
   const question = classUnderTest.buildQuestion({ ...ORDER }, portOf(itemOf()));
@@ -101,8 +104,6 @@ test("POSITIVE CONTROL: a `parked` row (the gate leaves it) still has its gap, a
   assert.equal(actionsOf(itemOf({}, { notBefore: "2026-10-01" }), decided("ready")).length, 2);
 });
 
-// --- NEGATIVE CONTROL
-
 test("NEGATIVE CONTROL: an answer outside `allowed`, or not an answer at all, yields no action", () => {
   for (const bad of [decided("merge"), decided(""), { answer: 3, text: "x" }, { text: "no answer" }, null, "backlog", undefined]) {
     assert.deepEqual(actionsOf(itemOf(), bad), [], JSON.stringify(bad));
@@ -146,11 +147,8 @@ test("the role excerpt is under its named cap, and names every allowed answer", 
   for (const answer of ALLOWED) assert.ok(ROLE_EXCERPT.includes(`- ${answer}:`), answer);
 });
 
-// --- the real file, loaded and served
-
 test("POSITIVE CONTROL: the file in `classes/` loads through the registry, by its cause", async () => {
   const loaded = await loadClasses(HERE);
-  // The registry imports the file by URL, a second instance of the module, so the class is compared by what it declares.
   assert.ok(loaded.has("row-off-board"), "the file registers under its cause; other classes in the directory are not this test's to name");
   assert.deepEqual(loaded.get("row-off-board")?.allowed, cls.allowed);
   assert.deepEqual(loaded.get("row-off-board")?.schema, cls.schema);
@@ -161,7 +159,11 @@ type Exec = NonNullable<ServeByRunDeps["run"]["exec"]>;
 const REPLY = JSON.stringify({ structured_output: { answer: "backlog", text: "It is a real row." }, session_id: "run-911", total_cost_usd: 0.01,
   usage: { cache_read_input_tokens: 1, cache_creation_input_tokens: 1 } });
 
-/** One `serveByRun` over the class under test, with a stub port that records its writes, a stub executor that records its argv and a stub `decide` for the tier. */
+/**
+ * One `serveByRun` over the class under test, with a stub port that records its writes, a stub executor that records its argv and a stub `decide` for the tier.
+ * An undefined `decide` is the provider's default, with no host and no key, and it answers Haiku as well.
+ * @param decide the stub that answers the tier question, or undefined for the provider's default
+ */
 async function served(decide: ServeByRunDeps["decide"]) {
   const projectDir = fresh();
   const stateDir = fresh();
@@ -197,7 +199,6 @@ test("NEGATIVE CONTROL: with no provider configured the tier question answers Ha
   const noProvider = async () => ({ use: "model-routing", via: "none", fellBack: true, answers: { tier: { value: TIER_DEFAULT, fellBack: true } } }) as never;
   const ran = await served(noProvider);
   assert.equal(ran.model, TIER_DEFAULT);
-  // And with the provider's default decide (no host, no key) the answer is the same.
   assert.equal((await served(undefined)).model, TIER_DEFAULT);
 });
 

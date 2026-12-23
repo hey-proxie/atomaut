@@ -8,8 +8,17 @@ import assert from "node:assert/strict";
 import { verdictOf, readGroups, NO_VERDICT, renderByRead } from "./read-groups.ts";
 import { parseLedger } from "./parse-ledger.ts";
 
-// #4148 residual (agent-org#742): --by-read. A ledger line as `plugins/github/wrapper/gh` writes it with its verdict (the 10th field); `cache` omitted = a line from before it.
 const READ_DIGEST = "3f9a01bc";
+/**
+ * A ledger line as the wrapper writes it, with its verdict as the 10th field; an omitted verdict is a line written before that field existed.
+ * @param cache the verdict field, or undefined for a line from before it
+ * @param over the fields to set, the rest taking their defaults
+ * @param over.time the ledger time of the call
+ * @param over.resource the pool the call spent
+ * @param over.command the subcommand the call ran
+ * @param over.caller the program that made the call
+ * @param over.cost the cost the call spent, or empty when it spent none
+ */
 const readLine = (cache: string | undefined, over: { resource?: string; command?: string; caller?: string; time?: string; cost?: number | "" } = {}) =>
   [over.time ?? "2026-10-10T17:00:00Z", ACCOUNT, over.resource ?? "graphql?", over.cost ?? 1, "0", over.command ?? "pr list", "w1",
     over.caller ?? "node /x/src/work-gate.ts", "-", ...(cache === undefined ? [] : [cache])].join("\t");

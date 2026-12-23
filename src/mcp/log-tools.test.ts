@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake, in memory or on 127.0.0.1, and its log is the recorded journal in `src/ticket-mode/fixtures/board-log/`; no journalctl, instance or network is reached
-// A11-478: board_log reads the board's own log lines through the board, concise within 2 KB by default, the oldest dropped first
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -26,7 +26,11 @@ const RECORDED: LogDeps = {
 
 const line = (at: number, text: string, kinds: BoardLogLine["kinds"] = []): BoardLogLine => ({ at, unit: "instance", kinds, text });
 
-/** `board_log` over a fake board that answers `read` for any since and kind, and the paths it was sent. */
+/**
+ * `board_log` over a fake board that answers `read` for any since and kind, and the paths it was sent.
+ * @param args the arguments the tool is called with
+ * @param read the board's answer: a read to return, or a status and a body to answer with
+ */
 async function call(args: Record<string, unknown>, read: BoardLogRead | [number, unknown]) {
   const answer = Array.isArray(read) ? () => read : read;
   const routes = new Proxy({} as Routes, { get: (_target, name) => (String(name).startsWith("GET /api/board-log?") ? answer : undefined) });

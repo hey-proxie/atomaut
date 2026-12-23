@@ -1,6 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` is reached; the referenced item's state is a fixture
-// #1281 (class `row-not-finishable`): `unmetWaitingFor` is the reading a CLAIM asks of a row's `Waiting-for:` line, the one the gate's release acts on.
-// Each refusal has its control with one fact changed: the same line with its condition met, and the same line read as unknown.
+/**
+ * `claimStallsWithFacts` runs the stall tick over the open rows, and `withClosedClaims` adds a closed row's release beside them.
+ * Both say on stderr, which the test captures to count the once-line.
+ */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -9,9 +12,10 @@ import { join } from "node:path";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host-config.ts";
 import type { RefFact } from "../wait-condition.ts";
 
-// #1463: the composed control reads the gate's own tick, whose state directory is `REVIEWER_STATE_DIR`, bound when the module that declares it is first
-// imported. So EVERY module of the gate is imported below, AFTER the state directory is set: a static import here would bind the real one first (imports
-// are hoisted above this code). The state directory is a temporary copy, marked as the shadow-window runner's copy, the only thing `stateEntryPath` stands in for.
+/**
+ * The gate's modules bind the state directory when they are first imported, so they are imported below, after it is set.
+ * A static import would bind the real directory first, because imports are hoisted above this code.
+ */
 const STATE = mkdtempSync(join(tmpdir(), "claim-stall-1463-"));
 after(() => rmSync(STATE, { recursive: true, force: true }));
 writeFileSync(join(STATE, SHADOW_COPY_MARKER), "");
@@ -47,8 +51,6 @@ test("#1463 POSITIVE CONTROL, through the gate's own tick: a closed row whose OW
   const row = { number: 1325, labels: ["in-progress", "started", "session:worker-agent-org-1325"].map((name) => ({ name })), comments: [],
     closedByPullRequestsReferences: [{ number: 1378, headRefName: "agent/pr-follow-ups-go-agent-org-1325", title: "x" }] };
   const closed = { rows: [row], agents: [{ label: "worker-agent-org-1325", status: "unknown" }] };
-  // The tick's composition (`work-gate.ts`): `claimStallsWithFacts` runs `claimStallTick` over the OPEN rows (none here), and `withClosedClaims` adds the closed row's
-  // release beside them. Both say on stderr, so that is captured: the once-line is counted there.
   const said: string[] = [];
   const write = process.stderr.write;
   process.stderr.write = ((chunk: string) => { said.push(String(chunk)); return true; }) as typeof process.stderr.write;

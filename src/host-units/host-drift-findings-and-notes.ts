@@ -34,8 +34,7 @@ export const HUMAN_ACCOUNT_ALLOWED: Record<string, string> = {};
 /**
  * The findings: a unit that never says as whom (so it gets the fallback account), spawning `gh` or not (#3643), and a
  * unit that says the answer is the PERSON, which no unit may since #2332 unless a named entry says why.
- * @param [deps]
- * @returns
+ * @param deps the shipped units to check, and `humanAllowed`, the units that may act as the person
  */
 export function identityDrift(deps: Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string>; } = {}): Finding[] {
   return [...undeclaredIdentity(deps), ...humanAccountDeclared(deps)];
@@ -47,11 +46,11 @@ export function identityDrift(deps: Parameters<typeof unitsSpendingGh>[0] & { hu
  * The population, exported separately from the finding, because an emptiness assertion over it passes
  * when a glob matches nothing -- so the test asserts this is non-empty and `identityDrift` is empty, and
  * a `shippedDir` typo can no longer read as compliance.
- * @param [deps]
  * TWO WAYS IN, and the second is #1993's: `opaque` says whether the `gh` spawn was READ or merely
  * NOT RULED OUT. A unit whose `ExecStart` this repository cannot follow is charged for an identity on
  * the second footing, which is the only reading that does not score "we did not look" as "it is fine".
- * @returns
+ * A unit this repository can follow is reported by what it actually reaches; the opaque command is only the fallback, not a second finding.
+ * @param deps the shipped units, and the readers and paths that find them
  */
 export function unitsSpendingGh(deps: ShippedDeps & {
     shippedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync;
@@ -67,8 +66,6 @@ export function unitsSpendingGh(deps: ShippedDeps & {
       const reached = unitEntryPoints(text, rest)
         .map((entry) => ghSpawnReachedFrom(entry, { read, ...rest }))
         .find((hit) => hit !== null);
-      // READ FIRST, AND ONLY THEN NOT-RULED-OUT: a unit this repository can follow is reported by what
-      // it actually reaches, and the opaque command is the fallback rather than a second finding.
       const via = reached ?? opaqueCommands(text, rest)[0];
       if (!via) return [];
       return [{ unit, via, opaque: !reached, declared }];
@@ -117,13 +114,15 @@ function firstGhSpawner(entry: string, walk: SpawnWalk): string | null {
 
 type Visit = { spawner: string | null; leads: string[] };
 
+/**
+ * A shell script is a leaf: it imports nothing, so reading its text is the whole walk. The JavaScript comment stripper and spawn pattern would answer a question it is not asking.
+ * @param file the file the walk has reached
+ * @param walk the readers and paths of the walk, and the files it has seen
+ */
 function visitForGh(file: string, walk: SpawnWalk): Visit {
   if (walk.seen.has(file) || !walk.exists(file)) return { spawner: null, leads: [] };
   walk.seen.add(file);
   const text = String(walk.read(file));
-  // A SHELL SCRIPT IS A LEAF. It spawns `gh` as a word rather than as a call, and this repository's
-  // shell scripts import nothing -- so reading it is the whole walk, and handing its text to the
-  // JavaScript comment stripper and the JavaScript spawn pattern would answer a question it is not.
   if (file.endsWith(".sh")) return { spawner: shellSpawnsGh(text) ? file : null, leads: [] };
   const code = blankComments(text);
   if (SPAWNS_GH.test(code) || ASKS_CODE_HOST.test(code)) return { spawner: file, leads: [] };
@@ -219,8 +218,8 @@ export function humanLoginOnHost(deps: { host?: HostConfig; readGhHosts?: typeof
 /**
  * ONE `gh` config directory's logins, in three states that never share a value: `absent` (no `hosts.yml`, which is an answer),
  * `unreadable` (it is there and could not be read or is not a file, which is NOT "clean"), or the logins read.
- * @param dir @param {typeof readFileSync} read
- * @returns
+ * @param dir the `gh` config directory, whose `hosts.yml` is read
+ * @param read the function that reads the file, `readFileSync` in production
  */
 function readGhLogins(dir: string, read: typeof readFileSync): { state: "absent"; } | { state: "unreadable"; cause: string; } | { state: "read"; logins: Set<string>; } {
   try {
@@ -325,7 +324,7 @@ export function codexTrustedProjects(text: string): Set<string> {
  * EVERY SHIPPED `.service`, not only the ones that reach `gh`: a unit that declares the person's config and
  * spawns nothing today is one `pnpm run` away from spending it. The chairman's rule (#1950) is that no agent
  * acts as them unless something explicitly asks, and a unit is an agent.
- * @returns
+ * @param deps the shipped units and the host, with `humanAllowed` the units exempt from this rule
  */
 function humanAccountDeclared(deps: Parameters<typeof unitsSpendingGh>[0] & { humanAllowed?: Record<string, string>; } = {}): Finding[] {
   const { humanAllowed = HUMAN_ACCOUNT_ALLOWED } = deps;
@@ -348,6 +347,7 @@ function humanAccountDeclared(deps: Parameters<typeof unitsSpendingGh>[0] & { hu
  * The person's own `gh` config, however a unit spells the home directory -- or an EMPTY value, which
  * declares nothing (`GH_CONFIG_DIR=` reads as unset to the wrapper, so it routes as a shell with no
  * workspace id: the person). The home is the HOST's (`host.json`), never a literal.
+ * @param home the person's home directory, from the host's config
  */
 function humanConfigDir(home: string) {
   const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -370,8 +370,7 @@ const HOME_CACHE_DIRECTORY = /^(?:%h|\/home\/[A-Za-z0-9._-]+)\/\.cache\/[^/\s]+/
 /**
  * EVERY SHIPPED `.service` whose compile cache is not under a home's `.cache`, the unit that says nothing
  * included: it gets the default, which is the system temp directory.
- * @param [deps]
- * @returns
+ * @param deps the shipped units and their unit texts
  */
 export function compileCacheDrift(deps: ShippedDeps & { shippedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; } = {}): Finding[] {
   return shippedUnitNames(deps)
@@ -426,7 +425,9 @@ export const endedOnPurpose = (state: { enabled: string | null; windowEnded?: Wi
  * a day, taking the real finding with it. The signal is a unit that IS shipped on a host that DOES run
  * systemd; everywhere else this is silent by construction.
  *
- * @returns
+ * A stale copy whose only extra line names the account must not be fixed by the remedy: `host:install` copies the repository over the host and would delete that line, re-creating a silent failure. It is its own problem, not detail on a STALE, so it does not read as the ordinary case.
+ * An enable without `--now` leaves a timer enabled and not running, with no next firing, which a single "is it on?" boolean would miss.
+ * @param states the state of each shipped unit, as `unitState` reports it
  */
 export function unitDrift(states: ReturnType<typeof unitState>[]): Finding[] {
   return (states ?? []).flatMap((state) => {
@@ -435,11 +436,6 @@ export function unitDrift(states: ReturnType<typeof unitState>[]): Finding[] {
         detail: `shipped in packages/agent-org/host/ and absent from ${INSTALLED_DIR}. It cannot run.` }];
     }
     if (state.current === false) {
-      // #1974: THE ONE STALE THAT MUST NOT BE FIXED BY THE REMEDY. `host:install` copies the repository
-      // OVER the host, so when the only thing the host has that the repository lacks is the line saying
-      // which account the unit spends, the remedy deletes it -- and the failure it re-creates is the
-      // silent one. Reported as its own problem rather than as detail on a STALE, because a reader
-      // scanning problem words for "is this urgent" must not read it as the ordinary case.
       if (state.identityRevert?.length) {
         return [{ unit: state.unit, problem: "STALE -- REINSTALLING WOULD REVERT AN IDENTITY",
           revertsIdentity: true,
@@ -461,8 +457,6 @@ export function unitDrift(states: ReturnType<typeof unitState>[]): Finding[] {
         detail: `systemd says \`${state.enabled}\` -- it will not come back after a reboot.` }];
     }
     if (state.active !== "active" && state.active !== "activating") {
-      // THE ONE THAT ACTUALLY HAPPENED, and the one a single "is it on?" boolean would have missed:
-      // `enable` without `--now` leaves a timer enabled and not running, with no NEXT and no LAST.
       return [{ unit: state.unit, problem: "ENABLED BUT NOT RUNNING",
         detail: `systemd says \`${state.active}\` -- enabled without \`--now\`, so it has no next firing. `
           + "This is the state a11ign-corpus-snapshot.timer sat in for nine days." }];
@@ -478,9 +472,9 @@ export function unitDrift(states: ReturnType<typeof unitState>[]): Finding[] {
  * distinction `a11ign-corpus-snapshot.timer` fell through: `is-enabled` said `enabled` and `is-active`
  * said `inactive`, and a single "is it on?" flag would have had to pick one and would have picked wrong.
  *
- * @param unit the string
- * @param [deps]
- * @returns
+ * It is null, not false, when the unit is not installed: a differing copy and a missing copy are different findings with different remedies.
+ * @param unit the unit's file name, such as `x.timer`
+ * @param deps the shipped and installed paths, the readers, and `systemctl`
  */
 export function unitState(unit: string, deps: ShippedDeps & {
     shippedDir?: string; installedDir?: string;
@@ -495,15 +489,12 @@ export function unitState(unit: string, deps: ShippedDeps & {
   const present = exists(installedPath);
   const shippedText = shippedUnitText(unit, deps);
   const installedText = present ? textOf(installedPath, read) : null;
-  // NULL, NOT FALSE, when it is not installed. "the copy differs" and "there is no copy" are different
-  // findings with different remedies, and collapsing them would report the missing unit twice.
   const current = present ? shippedText !== null && shippedText === installedText : null;
   const identityRevert = installedOnlyIdentity(shippedText, installedText);
   if (!startedByEnable(unit, unitPrefix(deps))) {
     return { unit, present, current, identityRevert, enabled: null, active: null };
   }
   const asked = { enabled: ask(systemctl, "is-enabled", unit), active: ask(systemctl, "is-active", unit) };
-  // Only a TIMER can end itself on purpose (#2971); a listener that is off is off by accident or by deleting the key.
   if (!unit.endsWith(".timer")) return { unit, present, current, identityRevert, ...asked };
   return { unit, present, current, identityRevert, ...asked, windowEnded: windowEnd(unit, deps) };
 }
@@ -517,7 +508,8 @@ export function unitState(unit: string, deps: ShippedDeps & {
  * is a reviewed decision the install carries out, not an identity the host holds and the repository forgot:
  * the corpus release moving from the person's config to `a11ign-ai-leads` is exactly that, and shouting
  * "DO NOT RUN THE REMEDY" at the one command that lands it would train a reader to ignore the shout.
- * @param shippedText @param {string | null} installedText @returns {string[]}
+ * @param shippedText the shipped unit's text, or null when there is none
+ * @param installedText the installed copy's text, or null when there is none
  */
 function installedOnlyIdentity(shippedText: string | null, installedText: string | null): string[] {
   const shipped = new Set(identityLines(shippedText));
@@ -543,7 +535,9 @@ export function failedUnits(units: readonly string[], systemctl: (args: string[]
  * `systemctl` answers on stdout AND exits non-zero for the interesting answers -- `is-active` exits 3 for
  * `inactive`, `is-enabled` exits 1 for `disabled`. Reading only the exit code loses the word, and letting
  * the throw escape would turn "this timer is off", the finding, into a crash.
- * @param systemctl @param {string} verb @param {string} unit
+ * @param systemctl the function that runs `systemctl` with an argument list
+ * @param verb the verb to ask, such as `is-active`
+ * @param unit the unit's name
  * @returns the word systemd used, or null when systemd could not be asked at all
  */
 function ask(systemctl: (args: string[]) => string, verb: string, unit: string): string | null {
@@ -566,7 +560,9 @@ function ask(systemctl: (args: string[]) => string, verb: string, unit: string):
  * `ExecStart`, so a timer that names no record is never excused, and a window that is armed again is seen again -- a marker whose T0 is
  * LATER than the stop means the stop is history. `null` is "not ended", and also "could not tell": an unreadable or unparsable record or
  * marker keeps the finding, because excusing a timer on a reading nobody could make is the substitution this file warns about.
- * @param unit @param {ShippedDeps & { read?: typeof readFileSync, markerPath?: string }} deps @returns {WindowEnd | null}
+ * Only a timer can end itself on purpose: a listener that is off is off by accident or by deleting its key.
+ * @param unit the timer's unit name
+ * @param deps the shipped units, and the `read` and `markerPath` the window is read through
  */
 export function windowEnd(unit: string, deps: ShippedDeps & { read?: typeof readFileSync; markerPath?: string; } = {}): WindowEnd | null {
   const { read = readFileSync, markerPath = stateEntryPath(SHADOW_WINDOW_MARKER_NAME) } = deps;
@@ -589,7 +585,10 @@ function parsedOrNull(text: string): any {
   }
 }
 
-/** The LAST `stop` row of a JSONL record, or null when there is none or a line is not JSON (a record that cannot be counted is not read). @param {string} text @returns {WindowEnd | null} */
+/**
+ * The LAST `stop` row of a JSONL record, or null when there is none or a line is not JSON (a record that cannot be counted is not read).
+ * @param text the JSONL record's text
+ */
 function lastStopRow(text: string): WindowEnd | null {
   const rows = text.split("\n").filter((line) => line.trim() !== "").map(parsedOrNull);
   if (rows.includes(null)) return null;
@@ -598,7 +597,11 @@ function lastStopRow(text: string): WindowEnd | null {
     : { cause: String(stop.cause), ticks: Number(stop.ticks), at: String(stop.at) };
 }
 
-/** The `--record=` of the service a timer `Requires=`, or null when the unit is no timer or names none. @param {string} unit @param {ShippedDeps} deps @returns {string | null} */
+/**
+ * The `--record=` of the service a timer `Requires=`, or null when the unit is no timer or names none.
+ * @param unit the timer's unit name
+ * @param deps the shipped units, from which the service's text is read
+ */
 function windowRecordPath(unit: string, deps: ShippedDeps): string | null {
   if (!unit.endsWith(".timer")) return null;
   const service = /^Requires\s*=\s*(\S+\.service)\s*$/m.exec(String(shippedUnitText(unit, deps) ?? ""))?.[1];
@@ -636,6 +639,7 @@ function longRunningDrift(state: ReturnType<typeof unitState>): Finding[] {
  *
  * `systemctl --user show-environment` is the probe rather than `which systemctl`, because the binary
  * exists on machines with no user manager running (a container, a CI runner) and answers there too.
+ * @param systemctl the function that runs `systemctl` with an argument list
  */
 export function systemdUserAvailable(systemctl: (args: string[]) => string = defaultSystemctl) {
   try {
@@ -681,8 +685,7 @@ export function systemdUserAvailable(systemctl: (args: string[]) => string = def
  * daily board dispatch, firing at 07:10 every morning. The remedy it named deletes them, and nothing
  * would have reported the loss except an edition that never arrived. `git log --diff-filter=D` is what
  * separates the two, so the report says which it found rather than assuming the safe-looking one.
- * @param [deps]
- * @returns
+ * @param deps the shipped units, and the folders and `git` the orphans are read from
  */
 export function orphanedUnits(deps: ShippedDeps & {
     shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync;
@@ -698,12 +701,15 @@ export function orphanedUnits(deps: ShippedDeps & {
     .map((unit) => orphanFinding(unit, orphanOrigin(unit, { shippedDir, git })));
 }
 
+/**
+ * A missing directory counts as an empty one here: nothing is installed, so nothing is orphaned. The missing-unit half of the check already reports the absence.
+ * @param installedDir the folder the installed units sit in
+ * @param readDir the function that lists a folder, `readdirSync` in production
+ */
 function installedFileNames(installedDir: string, readDir: typeof readdirSync): string[] {
   try {
     return readDir(installedDir).map(String);
   } catch {
-    // NO DIRECTORY IS NOT AN EMPTY DIRECTORY, but for this question they coincide: nothing is installed,
-    // so nothing is orphaned. The missing-unit half of the check already reports the absence.
     return [];
   }
 }
@@ -730,8 +736,7 @@ function installedFileNames(installedDir: string, readDir: typeof readdirSync): 
  * repository owns `~/.config/systemd/user`'s `a11ign-*`; it owns nothing in `~/.local/bin`, which also
  * holds `gh`, `gh-real` and `herdr`. A remedy that reached in there would be this file's own
  * conservative doctrine pointed the wrong way, so the report says to read it and remove it by hand.
- * @param [deps]
- * @returns
+ * @param deps the shipped units, and the folders and readers the leftover copies are found through
  */
 export function supersededHostScripts(deps: ShippedDeps & {
     shippedDir?: string; scriptDir?: string; readDir?: typeof readdirSync;
@@ -749,7 +754,11 @@ export function supersededHostScripts(deps: ShippedDeps & {
  * IDENTICAL AND DIVERGED ARE DIFFERENT FINDINGS, because only one of them can be removed without
  * reading it. An identical leftover is a second copy with no check on it; a diverged one means somebody
  * edited one of the two, and which one holds the change is a question this file cannot answer.
- * @param name @param {string} scriptDir @param {{ same: boolean, shipped: string }} where `shipped` is the tool's directory that holds the script @returns {Finding}
+ * @param name the script's file name
+ * @param scriptDir the folder the leftover copy sits in
+ * @param where the leftover's comparison with the shipped copy
+ * @param where.same whether the leftover is identical to the shipped copy
+ * @param where.shipped the tool's directory that holds the script, `host` or `plugins/github/host`
  */
 function supersededFinding(name: string, scriptDir: string, { same, shipped }: { same: boolean; shipped: string; }): Finding {
   const path = `${scriptDir}/${name}`;
@@ -762,24 +771,6 @@ function supersededFinding(name: string, scriptDir: string, { same, shipped }: {
         : "It ALREADY DIFFERS from the shipped file, so one of the two has been edited since. Read the "
         + "diff before removing it: the change may be one the shipped copy still needs."}` };
 }
-
-// --- #2332: THE IDENTITY POLICY LIVES ON THE HOST, SO IT IS SHIPPED AND CHECKED
-//
-// MEASURED 2026-09-24 (chairman's ruling, #1950: *no agent acts as me unless something explicitly asks*).
-// `~/.local/bin/gh` was an allow-list for the workers account, so every workspace it did not list FELL
-// THROUGH to the chairman's own login -- which has ADMIN -- and worker-4 and worker-5 acted as the chairman
-// for hours. Nobody could review the rule: it existed only on the host. `git push` was a second, unwrapped
-// door, because the global gitconfig pointed its credential helper at the real `/usr/bin/gh`.
-//
-// THERE IS NO EXCEPTION LEFT (#2333). The decision-holders (w6 ceo, w2 product-manager, w5 orchestrator) were
-// first a named human-account exception because the workers pool could not carry them; the chairman then
-// created `a11ign-ai-leads` (write, not admin, its own GraphQL pool) and the wrapper routes them there.
-//
-// A COPY WITH A DRIFT CHECK, NOT A SYMLINK (`ceo`'s ruling on the shape). `gh` is on EVERY agent's PATH, so a
-// link into a working tree that may be mid-rebase would break `gh` for the whole org. `hostIdentityInstall`
-// copies; `hostIdentityDrift` compares the installed bytes to the shipped ones. That makes
-// `~/.local/bin/gh` the ONE file this repository owns in a directory `supersededFinding` and `uncovered` say
-// it owns nothing in -- `gh-real` and `herdr` stay unowned.
 
 /** `git config --global`'s file: where the credential helper and a person's `user.*` would be set. */
 export const GLOBAL_GITCONFIG = `${process.env.HOME ?? ""}/.gitconfig`;
@@ -816,6 +807,8 @@ export function requiredWrapper(): CodeHostWrapper {
 /**
  * THE ROUTING WRAPPER IS THE CODE HOST PLUGIN'S (A11-160): the text, the install target and the rules about writing it are asked of the wrapper of the code host this process activated, or of `deps.wrapper`
  * (a test's). `null` is a code host that installs none, which this host then owns no `gh` file for.
+ * @param deps the optional settings, the wrapper among them
+ * @param deps.wrapper the code host's routing wrapper, used instead of the active one
  */
 export function wrapperOf({ wrapper }: { wrapper?: CodeHostWrapper } = {}): CodeHostWrapper | null {
   return wrapper ?? activeCodeHost().wrapper ?? null;
@@ -824,7 +817,8 @@ export function wrapperOf({ wrapper }: { wrapper?: CodeHostWrapper } = {}): Code
 /**
  * The routing wrapper as an owned file: where it is installed (`scriptDir`, the host's bin directory unless a caller moved it) and the text the plugin renders for this host. `expected` is `null` when the
  * plugin's shipped copy cannot be read. THROWS what the render refuses (a placeholder no value fills).
- * @param wrapper @param {Parameters<typeof ownedIdentityFiles>[0]} [deps]
+ * @param wrapper the routing wrapper to render and install
+ * @param deps the host, and the folder the wrapper is installed in
  */
 export function wrapperFile(wrapper: CodeHostWrapper, deps: Parameters<typeof ownedIdentityFiles>[0] = {}): { label: string; target: string; mode: number; expected: string | null; } {
   const { scriptDir = binDirectory(deps) } = deps;
@@ -838,8 +832,8 @@ export function wrapperFile(wrapper: CodeHostWrapper, deps: Parameters<typeof ow
  *
  * **ONE FINDING PER FILE, AND `host:install` FIXES EVERY ONE.** Unlike `supersededHostScripts`, these are
  * files the remedy writes, so the shared remedy line is honest for them.
- * @param [deps]
- * @returns
+ * The identity files are copies, not symlinks: `gh` is on every agent's PATH, and a link into a working tree that may be mid-rebase would break it for the whole org.
+ * @param deps the host, the shipped files and the readers they are compared through
  */
 export function hostIdentityDrift(deps: Parameters<typeof ownedIdentityFiles>[0] & {
     gitConfigPath?: string;
@@ -866,8 +860,7 @@ export function hostIdentityDrift(deps: Parameters<typeof ownedIdentityFiles>[0]
 /**
  * The files this repository owns on the host for the identity policy, each with the text it must hold.
  * `expected` is `null` when the shipped source cannot be read, which is NOT the empty string.
- * @param [deps]
- * @returns
+ * @param deps the host, the folders and the shipped files the identity files are taken from
  */
 export function ownedIdentityFiles(deps: ShippedDeps & {
     shippedDir?: string; scriptDir?: string; workersDir?: string; leadsDir?: string; seatDir?: string;
@@ -892,7 +885,8 @@ export type OwnedIdentityFile = { label: string; target: string; mode: number; e
  * The `agent-org` command in `binDir` (#3532): the launcher, so a workspace can say `atomaut <cmd>` from any directory with the project holding no copy of the tool. It runs the installed tool's
  * `current` link when this machine has one, else host.json's `tool` checkout. A host that names a `tool` owns it. One that names none owns only a launcher that is known to run another copy than
  * `current`, so a stale one is brought onto `current`, and none is created or taken over otherwise (A11-310).
- * @param scriptDir @param {ShippedDeps} deps @returns {OwnedIdentityFile[]}
+ * @param scriptDir the folder the launcher is installed in
+ * @param deps the shipped units and the host, as `shippedContext` reads them
  */
 function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFile[] {
   const { host } = shippedContext(deps);
@@ -909,7 +903,7 @@ function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFi
 /**
  * The seat wrapper as an owned file. OWNED ONLY WHERE THE CALLER MEANT THE REAL HOST: a caller that moved `scriptDir` (a fixture) and named no
  * `seatDir` is not asking about the real home's `~/.opencode/bin`, and owning it would let a test overwrite the wrapper every pane runs.
- * @returns
+ * @param deps the shipped scripts, and the seat folder when a caller names one
  */
 function seatWrapperFiles(deps: ShippedDeps & { scriptDir?: string; seatDir?: string; }): { label: string; target: string; mode: number; expected: string | null; }[] {
   if (deps.seatDir === undefined && deps.scriptDir !== undefined) return [];
@@ -929,19 +923,23 @@ function seatWrapperDirectory(deps: ShippedDeps): string {
 
 /**
  * `git config --file <path> --get-all <key>`, or `null` when git could not read it. Exit 1 is git's "no such
- * key", which is an answer (an empty list) and not a failure.
- * @param path @param {string} key @returns {string[] | null}
+ * key", which is an answer (an empty list) and not a failure. Only the newline after the last value is dropped: an empty value is a real line and must survive.
+ * @param path the git config file to read
+ * @param key the key whose values are read, all of them
  */
 function defaultGitConfig(path: string, key: string): string[] | null {
   try {
     return execFileSync("git", ["config", "--file", path, "--get-all", key], { encoding: "utf8", env: sandboxGitEnv() })
-      .split("\n").slice(0, -1); // the newline after the last value; an EMPTY value is a real line and must survive
+      .split("\n").slice(0, -1);
   } catch (cause) {
     return (cause as { status?: number }).status === 1 ? [] : null;
   }
 }
 
-/** The helper a push to github.com must use: the wrapper, so the push is routed like every other call. */
+/**
+ * The helper a push to github.com must use: the wrapper, so the push is routed like every other call.
+ * @param scriptDir the folder the wrapper is installed in
+ */
 const wrapperHelper = (scriptDir: string) => `!${scriptDir}/gh auth git-credential`;
 
 /**
@@ -1073,7 +1071,10 @@ function replacesRunCacheNote(unit: string, value: string): Finding {
       + `Not a failure, and \`host:install\` will not change it: write \`${ZSHENV_LINE}\` in its place (HEY-320).` };
 }
 
-/** @param unit @param {string} why @returns {Finding} */
+/**
+ * @param unit the file that exports the cache, or lacks it
+ * @param why what is wrong with the file, in words
+ */
 function zshenvNote(unit: string, why: string): Finding {
   return { unit, problem: "INTERACTIVE SHELLS GET NO COMPILE CACHE UNDER THE HOME",
     detail: `${why}, so \`tsc\`/\`eslint\`/\`rstest\` in an agent session write the compile cache under /tmp, one `
@@ -1110,7 +1111,10 @@ function zshResolvesClaude(): string | null {
   }
 }
 
-/** The finding when some runner is behind, which is the signal. @param {ReturnType<typeof readToolVersionAgreement>} reading @returns {Finding[]} */
+/**
+ * The finding when some runner is behind, which is the signal.
+ * @param reading the reading `readToolVersionAgreement` made, or null when the host declares no tool
+ */
 export function toolVersionFindings(reading: ReturnType<typeof readToolVersionAgreement>): Finding[] {
   if (reading === null || reading.result.signals.length === 0) return [];
   return [{ unit: "atomaut versions", problem: "RUNNERS NOT ON THE NEWEST RELEASE", runnerVersions: true, detail: agreementReport(reading.result, reading.now) }];
@@ -1210,6 +1214,7 @@ function addingCommit(path: string, git: (args: string[]) => string): string | n
  * THREE VALUES AND NOT TWO, because a `git` that cannot answer (no history, a stub path in a test, a
  * checkout without the pack) would otherwise fall into whichever of the two branches the `catch` picked
  * -- and if it picked `retired` the check would recommend deleting a live unit for a second reason.
+ * A shallow checkout cannot say never: the depth was chosen by whoever cloned, so an empty log is only evidence when the history is whole.
  * @param unit the string
  * @param [deps]
  * @param deps.shippedDir the string
@@ -1221,14 +1226,6 @@ export function retiredHere(unit: string, { shippedDir = SHIPPED_DIR, git = defa
     if (git(["log", "--diff-filter=D", "--format=%H", "-1", "--", join(shippedDir, unit)]).trim() !== "") {
       return true;
     }
-    // A SHALLOW CHECKOUT CANNOT SAY "NEVER", and it answers the question as if it could.
-    //
-    // MEASURED 2026-09-22 in CI, on the first run of this code: `reusable-acceptance.yml` checks out at
-    // the default depth ON PURPOSE ("NO `fetch-depth: 0` HERE, DELIBERATELY -- this job never runs `git
-    // diff`"), so `--diff-filter=D` saw no commits at all and reported `a11ign-fleet-gated-nightly.timer`
-    // -- deleted by #1941, which this function answers `true` for on a full clone -- as NEVER SHIPPED.
-    // An empty log means "no deletion IN WHAT I CAN SEE", and how much that is was chosen by whoever
-    // cloned, not by this question. So the absence is only evidence when the history is whole.
     return git(["rev-parse", "--is-shallow-repository"]).trim() === "true" ? null : false;
   } catch {
     return null;
@@ -1276,7 +1273,8 @@ function retiredFinding(unit: string): Finding {
  * was already open. `host:install` is still the wrong command -- it copies this tree over the host, and
  * the unit is not in THIS tree, so it would delete a unit whose own PR is in flight -- but it is wrong
  * for a reason with an expiry date, and the finding says which.
- * @param unit @param {string} sha @returns {Finding}
+ * @param unit the unit file the orphan finding is about
+ * @param sha the commit that adds the unit file on an unmerged ref
  */
 function unmergedRefFinding(unit: string, sha: string): Finding {
   const short = sha.slice(0, SHORT_SHA_LENGTH);
@@ -1316,6 +1314,7 @@ function unknownOriginFinding(unit: string, { never }: { never: boolean; }): Fin
  * `GIT_*`, because `git` exports `GIT_DIR` into every hook environment -- and `host:check` is exactly
  * the kind of command a hook or a merge worktree runs, where an inherited `GIT_DIR` would answer the
  * "was this unit ever shipped?" question about a different repository entirely.
+ * @param args the arguments to `git`, as `git` takes them
  */
 export const defaultGit = (args: string[]) =>
   execFileSync("git", ["-C", REPO_ROOT, ...args], { encoding: "utf8", env: sandboxGitEnv() });
@@ -1339,10 +1338,10 @@ export const defaultSystemctl = (args: string[]) =>
  * be deleted -- but the SENTENCE `removesUnit` prints is *"this repository has no record of ever shipping
  * it"*, which is the exact overstatement the row is about, printed in the one place the careless reader
  * does read. Sharing the flag would have moved the wrong claim rather than fixed it.
- * @param drift @returns {string}
+ * An unreadable directory's contents are unknown, so no install is named as the fix: `host:install` acts on exactly those contents.
+ * @param drift the findings the report prints
  */
 export function remedy(drift: Finding[]): string {
-  // An unreadable directory's contents are unknown, so no install is named as the fix: `host:install` acts on exactly those contents.
   const unreadable = drift.filter((d) => d.unitsUnreadable);
   if (unreadable.length > 0) {
     return `${uncovered(drift)}  No remedy is named: ${unreadable.map((d) => d.unit).join(", ")} cannot be read, so `
@@ -1380,7 +1379,12 @@ export function remedy(drift: Finding[]): string {
  * and a reader who has been told that four times will read it the fifth time too. A superseded script
  * survives the remedy untouched, so the report has to say so in the same place the remedy is offered
  * rather than only in a `detail` line the reader already scrolled past.
- * @param drift @returns {string}
+ * A missing program's unit is the one the remedy looks like it fixes: re-running `host:install` on an identical unit changes nothing, and the reader is left believing it did.
+ * Only a current copy is reported that way: a stale one is overwritten by the remedy, so saying it is not fixed would talk the reader out of the command that might fix it.
+ * `host:install` owns three files on this host and none of them is the global gitconfig, so a diverged credential helper survives the remedy.
+ * `host:install` writes units and the identity files and installs no program.
+ * A seat is started by the work tick, not by a unit file, so `host:install` has nothing to copy for it.
+ * @param drift the findings the remedy does not fix are picked from
  */
 function uncovered(drift: Finding[]): string {
   return drift.filter((finding) => finding.runnerVersions)
@@ -1391,21 +1395,9 @@ function uncovered(drift: Finding[]): string {
       + "     a11ign-* units in ~/.config/systemd/user and nothing in ~/.local/bin, which also holds\n"
       + "     `gh`, `gh-real` and `herdr` -- so read it against packages/agent-org/host/ and `rm` it\n"
       + "     by hand.\n").join("")
-    // #2174: THE SECOND FAULT THE SHARED REMEDY CANNOT TOUCH, and it is worse than the first because the
-    // remedy LOOKS like it should work. `host:install` copies the unit; this unit is already correct, so
-    // re-running it changes nothing and the reader is left believing it did.
-    //
-    // `installedCopy === "current"` AND NOT MERELY `missingProgram`, found in review of #2184: on a unit
-    // that is STALE the remedy overwrites the very text this path was read off, so printing "not fixed
-    // by the remedy" there would talk a reader out of the one command that might fix it. The finding's
-    // own sentence says the opposite in that case, and these two must not disagree.
-    // #2332: THE THIRD, and the only one that is a person's file. `host:install` owns three files on this
-    // host and none of them is the global gitconfig, so a diverged credential helper survives the remedy.
     + drift.filter((finding) => finding.manualFix)
       .map((finding) => `  !! ${finding.unit} is NOT fixed by the remedy below -- it is a person's dotfile and\n`
         + "     `host:install` writes no line of it. Change it by hand, as the finding says.\n").join("")
-    // #2896: A PROGRAM, NOT A FILE THIS REPOSITORY OWNS. `host:install` writes units and the identity files and installs no program.
-    // #3539: A SEAT IS STARTED BY THE WORK TICK, NOT BY A UNIT FILE, so `host:install` has nothing to copy for it.
     + drift.filter((finding) => finding.seatAbsent)
       .map((finding) => `  !! ${finding.unit} is NOT fixed by the remedy below -- it is a process, and \`host:install\` starts none.\n`
         + "     The work tick starts it; read that tick's `SEAT NOT STARTED` line if it stays absent.\n").join("")

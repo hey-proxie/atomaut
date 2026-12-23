@@ -1,14 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every fact here is a fixture; nothing imported reaches `gh`, `git`, the network or a corpus
-/**
- * #4637 (class `row-not-finishable`): THE GATE RELEASES A CLAIM THAT REACHES A WAIT IT CANNOT FINISH THROUGH.
- *
- * `worker-3870` held #3870 for a reading due a day later while the gate deferred ready rows for lack of an engineer. A declared wait
- * (a future `Not-before`, another actor's act, another row's result) used to be `waiting` for any holder; it is now `release`, as an open
- * `blockedBy` edge already was, when the holder HOLDS NOTHING.
- *
- * EVERY RELEASE HERE HAS ITS NEGATIVE CONTROL IN THE SAME FIXTURE WITH ONE FACT CHANGED: the held work, the kind of wait or the open pull
- * request. A release that fired for all of them would pass the positive cases and fail those.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claimReading, WAIT_RELEASE_KINDS, type ClaimFacts, type Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";

@@ -1,10 +1,3 @@
-// module: the ESLint run `npm run lint` and `npm run check:changed` share, with a cache that cannot hide an error (A11-307)
-//
-// ESLint's `--cache` is a file of results keyed by each file's content and by the ESLint version and the config it computed. A change to a PLUGIN'S CODE under the same
-// version string, or to a rule's behaviour behind an unchanged config, is not something that file can see, and a cache that serves a pass for a file a changed rule
-// would now fail hides a lint error. So the cache lives in a directory NAMED BY ITS INPUTS: the text of `eslint.config.ts` and of the data it reads, the text of the lockfile, and the installed
-// version of every package that is ESLint, a plugin of it, its config loader or the TypeScript the parser reads. Any of them changes, the key changes, the old cache is not
-// read (and is removed), and the next run lints every file it is given. The cache is under `node_modules/.cache/eslint`, which no commit carries.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -49,7 +42,10 @@ export interface LintRun { root: string; eslintEntry: string; targets: readonly 
 /** How a lint run ended: ESLint's exit status, and what it printed when the run asked for it to be captured instead of shown. */
 export interface LintResult { status: number; output: string }
 
-/** Run ESLint over `targets` with the cache keyed by the current inputs. Its output goes to the caller's terminal unless the run asks for it captured. */
+/**
+ * Run ESLint over `targets` with the cache keyed by the current inputs. Its output goes to the caller's terminal unless the run asks for it captured.
+ * @param run what to lint and how: the checkout, the ESLint to run, its targets and any extra arguments
+ */
 export function runKeyedEslint(run: LintRun): LintResult {
   const key = lintCacheKey(run.root);
   removeStaleLintCaches(run.root, key);
@@ -58,13 +54,21 @@ export function runKeyedEslint(run: LintRun): LintResult {
   return { status: result.status ?? 1, output: captured ? `${result.stdout}${result.stderr}` : "" };
 }
 
-/** The ESLint arguments for a run: the keyed cache, content-hashed so a checkout that touches every mtime still hits it. */
+/**
+ * The ESLint arguments for a run: the keyed cache, content-hashed so a checkout that touches every mtime still hits it.
+ * @param run the lint run whose arguments these are
+ * @param key the cache key that names the cache location
+ */
 export function eslintArguments(run: LintRun, key: string): string[] {
   return [run.eslintEntry, "--cache", "--cache-strategy", "content", "--cache-location", lintCacheFile(run.root, key),
     "--no-warn-ignored", "--no-error-on-unmatched-pattern", ...(run.extraArgs ?? []), ...run.targets];
 }
 
-/** Remove every cache directory under `node_modules/.cache/eslint` that is not `key`'s: its inputs changed, so nothing reads it again. */
+/**
+ * Remove every cache directory under `node_modules/.cache/eslint` that is not `key`'s: its inputs changed, so nothing reads it again.
+ * @param root the checkout whose cache directories are cleaned
+ * @param key the cache key whose directory is kept
+ */
 export function removeStaleLintCaches(root: string, key: string): void {
   const cacheRoot = join(root, CACHE_ROOT);
   if (!existsSync(cacheRoot)) return;
@@ -73,14 +77,21 @@ export function removeStaleLintCaches(root: string, key: string): void {
   }
 }
 
-/** The key the cache directory is named by: a hash of `lintCacheInputs`. */
+/**
+ * The key the cache directory is named by: a hash of `lintCacheInputs`.
+ * @param root the checkout whose inputs are hashed
+ */
 export function lintCacheKey(root: string): string {
   const hash = createHash("sha256");
   for (const input of lintCacheInputs(root)) hash.update(`${input.length}:${input}\n`);
   return hash.digest("hex").slice(0, KEY_LENGTH);
 }
 
-/** The text every input of the cache key contributes, in a fixed order. Exported so a test can show what the key is made of. */
+/**
+ * The text every input of the cache key contributes, in a fixed order. Exported so a test can show what the key is made of.
+ * ESLint's cache cannot see a change to a plugin's code or to a rule's behaviour under an unchanged version and config, and a stale pass would hide a lint error.
+ * @param root the checkout whose inputs are read
+ */
 export function lintCacheInputs(root: string): string[] {
   const versions = declaredPackages(root).filter((name) => KEYED_PACKAGE.test(name)).sort().map((name) => `${name}@${installedVersion(root, name)}`);
   const files = CONFIG_INPUTS.map((path) => `${path}\n${readTextOrMissing(join(root, path))}`);
@@ -96,7 +107,10 @@ function installedVersion(root: string, name: string): string {
   }
 }
 
-/** The name of every dependency the manifest declares, of either kind. */
+/**
+ * The name of every dependency the manifest declares, of either kind.
+ * @param root the checkout whose manifest is read
+ */
 function declaredPackages(root: string): string[] {
   const manifestPath = join(root, "package.json");
   if (!existsSync(manifestPath)) return [];

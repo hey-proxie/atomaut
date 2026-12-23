@@ -1,14 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: session:claim -- the person's own interactive session claims the checkout it stands in, so `pr:open` can label its pull request (A11-464)
-//
-// `pr:open` labels every pull request with the session that owns it, and a create that names no owner is refused (#4386). A ticket run is its own owner and a
-// row's session is named by its row, but a Claude session the person talks to in a terminal is neither: it had no legitimate way to be an owner, and the person
-// opened the pull request from a link. This writes the tree's `.a11y-owner` stamp through `stampWorktree`, the writer `row-claim claim` uses, naming the
-// reserved owner `interactive`. Nobody writes the file by hand.
-//
-// IT REFUSES a ticket run (`ATOMAUT_TICKET` is set: a run owns its pull request already, and cannot be the person's session), a checkout whose `origin` is no
-// repository the project declares, and a tree another session stamped. A session that does none of this stays unstamped, and `pr:open` refuses it as before.
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -41,7 +34,12 @@ function main() {
   if (!result.ok) process.exitCode = 2;
 }
 
-/** Claims `deps.tree` for the person's interactive session, or says why it cannot. Writes the stamp only on success. */
+/**
+ * Claims `deps.tree` for the person's interactive session, or says why it cannot, and writes the stamp only on success.
+ * `pr:open` refuses a pull request that names no owner, and a ticket run or a named session already has one, so the person's own terminal session claims its tree here.
+ *
+ * @param deps what the claim reads and writes: the environment, the tree, git, the declared repositories, the owner reader and the stamp writer
+ */
 export function sessionClaim(deps: ClaimDeps): ClaimResult {
   const refused = (why: string): ClaimResult => ({ ok: false, message: `session:claim: REFUSED -- ${why} Nothing was stamped.` });
   if (deps.env[TICKET_ENV.key]) {

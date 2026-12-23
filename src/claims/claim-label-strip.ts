@@ -1,9 +1,8 @@
 // @ts-check
-// #3883: THE CLAIM LABELS A CLOSED ROW SHOULD NOT KEEP, AND THE ONE ACT THAT TAKES THEM OFF, in a leaf of its own so the work gate can strip them without
-// importing `close-rows-for-merged-pr.ts`. That file reaches `row-claim.ts` -> `wake.ts` -> `arm-pr.ts`, which reads `.agent-org/roles` at import, and
-// #2174 requires the gate to load in a copied closure that carries none (`src/packaging/work-gate.test.ts`). The decision and the act are MOVED, not copied:
-// the close paths and the audit still import them from `close-rows-for-merged-pr.ts`, which re-exports `labelsToStrip` and binds `stripClaimLabels` to its
-// own guarded `gh`. Imports only leaves, so the gate keeps the property its own header states.
+/**
+ * This file imports only leaves, because `arm-pr.ts` reads `.agent-org/roles` at import and the work gate loads this file in a copy that carries none.
+ * The decision and the act live only here: `close-rows-for-merged-pr.ts` re-exports them rather than copying them.
+ */
 import { READY_LABEL, CLAIM_LABEL, STARTED_LABEL } from "./claim-labels.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";

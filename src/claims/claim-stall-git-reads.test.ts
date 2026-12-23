@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `git` call here is an injected, counting seam and the clock is a constant; nothing imported reaches a worktree or the network
 /**
  * agent-org#1083: A CLAIMED ROW'S GIT READS ARE PAID FOR ON DEMAND, AND ONCE.
@@ -27,7 +28,12 @@ const record = { id: "r0", body: claimRecordComment({ session: SESSION, branch: 
   createdAt: new Date(NOW - 600 * MIN).toISOString(), author: { login: "a11ign-ai-workers" } };
 const MERGED = [{ number: 77, headRefName: BRANCH, mergedAt: new Date(NOW - 100 * MIN).toISOString(), title: "the row's work", labels: [] }];
 
-/** A counting host: `calls` is every git argv's subcommand, in order; `world` shapes what the few answers are. */
+/**
+ * A counting host: `calls` is every git argv's subcommand, in order; `world` shapes what the few answers are.
+ * @param given the host's options
+ * @param given.dirty the files `git status` reports as changed
+ * @param given.broken the git subcommand that gives no answer, or null when every subcommand answers
+ */
 function host({ dirty = [] as string[], broken = null as string | null } = {}) {
   const calls: string[] = [];
   const git: HostReads["git"] = (_dir, args) => {

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- imports fixture modules written into a private temp directory; nothing here spawns a process or reaches a tracker.
 /**
  * agent-org#902: A CLASS IS A FILE, AND `loadClasses` REFUSES, BY FILE NAME, WHAT IS NOT ONE.
@@ -13,7 +14,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadClasses, whyNotClass, DecisionClassError } from "./registry.ts";
 
-/** A class module's source: plain JS, which a `.ts` file may be. */
+/**
+ * A class module's source: plain JS, which a `.ts` file may be.
+ *
+ * @param cause the cause the class answers, written as its `cause` field
+ * @param over the fields that replace the valid defaults, by name, each as source text
+ */
 const classSource = (cause: string, over: Record<string, string> = {}): string => {
   const fields: Record<string, string> = {
     cause: JSON.stringify(cause),
@@ -56,7 +62,6 @@ test("POSITIVE CONTROL: every non-test .ts file is a class and the map is keyed 
   const dir = fixture({
     "answer-owed.ts": classSource("answer-owed"),
     "review-requested.ts": classSource("review-requested", { tierQuestion: "() => ({ text: \"t\", default: \"sonnet\", allowed: [\"sonnet\", \"opus\"] })" }),
-    // Neither of these is a class file: the first would throw if it were imported, the second is not a module.
     "answer-owed.test.ts": "throw new Error(\"a test file was imported\");\n",
     "notes.md": "not a module\n",
   });

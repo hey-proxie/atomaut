@@ -1,11 +1,6 @@
-// module: which checks cover a change -- the test files, and the lint scope -- for `npm run check:changed` (A11-307)
-//
-// THE SELECTION IS MEANT TO NEVER MISS A TEST THAT COVERS THE CHANGE, and where it cannot know, it says so and runs everything. A test is selected when it
-// is itself changed, is reached by a changed declaration (`declaration-graph.ts`), or, where a file cannot be followed that way, imports it directly or through the import graph (`import-graph.ts`); names a changed file's path; or reads the part of the tree that changed (`treeReaders`). It is never selected by its name.
-// A change the graph cannot follow -- a fixture every test copies, the runner's own files, a config, the manifest, the lockfile, the CI workflows -- FALLS BACK:
-// the whole suite (and, for the lint inputs, the whole lint) runs. Each fallback names the path and the reason, so the output says why it ran what it ran.
-//
-// CI RUNS EVERY SUITE ON EVERY PUSH, AND REMAINS THE GATE (`.github/workflows/ci.yml` is not changed by this). This file only decides what a worker runs while it works.
+/**
+ * CI runs every suite on every push and remains the gate (`.github/workflows/ci.yml` is not changed by this). This file only decides what a worker runs while it works.
+ */
 import { builtUsers, withBuiltImporters } from "./built-paths.ts";
 import { type Declarations, filesReachingDeclarations, type Origin, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import type { ChangedDeclarations } from "./changed-declarations.ts";
@@ -81,6 +76,7 @@ const isNotReadByRootSuite = (path: string): boolean => NOT_READ_BY_ROOT_SUITE.s
 /**
  * A changed path no import and no test naming it can account for, and that the suite may still read at run time: a non-module file under the source roots.
  * Notes and the UI package are not that (nothing in the root suite reads them by a built path), so they select nothing and say so.
+ * @param path the changed path, repo-relative
  */
 const isOpaqueData = (path: string): boolean => !MODULE_FILE.test(path) && !isNotReadByRootSuite(path) && isUnder(path, OPAQUE_ROOTS);
 
@@ -101,6 +97,13 @@ const describeReach = (reach: Reach): string => {
 /**
  * Select the tests that cover `changed` (repo-relative paths, deleted ones included). `testFiles` is every test file in the suite; a test that is itself in `changed`
  * is selected whatever it imports. With `oldTexts` (and the checkout's `root`) a changed module is followed by the declarations that differ (`declaration-graph.ts`); without, as a whole file.
+ * The selection is meant to never miss a test that covers the change. A test is never selected by its name: it is selected when it is itself changed, is reached by a changed declaration or import, names a changed file's path, or reads the part of the tree that changed.
+ * @param args what to select from
+ * @param args.changed the changed paths, repo-relative, deleted ones included
+ * @param args.testFiles every test file in the suite
+ * @param args.importers the import graph of the tree
+ * @param args.sources the text of each source file in the checkout
+ * @param args.declarations the declarations to compare with, when a changed module is followed by declaration
  */
 export function selectTests(args: { changed: readonly string[]; testFiles: readonly string[]; importers: ImporterMap; sources: readonly SourceText[]; declarations?: Declarations }): TestSelection {
   const { changed, testFiles, importers, sources, declarations } = args;
@@ -163,7 +166,10 @@ const whyReached = (reach: Reach | undefined, origin: Origin | undefined): strin
   return origin === undefined ? undefined : `reaches ${origin.name} in ${origin.changed} (changed)`;
 };
 
-/** Why `path` makes the whole suite run, or null when the graph can judge it. */
+/**
+ * Why `path` makes the whole suite run, or null when the graph can judge it. A change the graph cannot follow -- a fixture every test copies, the runner's own files, a config, the manifest, the lockfile, the CI workflows -- falls back to the whole suite, and for the lint inputs the whole lint.
+ * @param path the changed path, repo-relative
+ */
 export function fallbackReasonFor(path: string): string | null {
   return FALLBACK_RULES.find((rule) => rule.matches(path))?.why ?? null;
 }
@@ -232,14 +238,20 @@ export function readsRepositoryTree(source: SourceText, sourceAt: SourceAt = () 
   return reach === "tree" || reach.length > 0;
 }
 
-/** Keep exactly the tests the root suite's `include` globs run (`SUITE_TEST_FILES`): a `.test.tsx`, or a `plugins/**\/*.test.mjs`, is not one, because no suite would run it. */
+/** Keep exactly the tests the root suite's `include` globs run (`SUITE_TEST_FILES`): a `.test.tsx`, or a `plugins/**\/*.test.mjs`, is not one, because no suite would run it.
+ * @param paths the repo-relative paths to filter
+ */
 export const suiteTestFiles = (paths: readonly string[]): string[] =>
   paths.filter((path) => SUITE_TEST_FILES.some(({ root, suffix }) => path.startsWith(root) && path.endsWith(suffix)));
 
 /** The lint scope: the changed files ESLint has a config for, or the whole tree when a lint input changed. */
 export type LintScope = { kind: "fallback"; fallbacks: Fallback[] } | { kind: "files"; files: string[] };
 
-/** `existing` is the set of paths still on disk: a deleted file has nothing to lint. */
+/**
+ * `existing` is the set of paths still on disk: a deleted file has nothing to lint.
+ * @param changed the changed paths, repo-relative
+ * @param existing the paths still on disk
+ */
 export function selectLintScope(changed: readonly string[], existing: ReadonlySet<string>): LintScope {
   const fallbacks = changed
     .filter((path) => LINT_FALLBACK_PATHS.some((input) => input === path))

@@ -23,6 +23,9 @@ export type SweepFact = { sweepMinutes: number, repos: SweepRead[] };
  *
  * A MISSING STAMP IS UNKNOWN, NEVER CLEAR: nothing is remembered as read, so the memory says nothing about that repository at all. A trip stands over
  * an unstamped repository, as a trip stands over an unread team in `teamAccessReading`.
+ * @param given the clock and the sweep fact
+ * @param given.now the time the reading is made at, in epoch ms
+ * @param given.sweeps the sweep's allowed gap and each repository's last whole read
  */
 export function sweepOverdueReading({ now, sweeps }: { now: number; sweeps: SweepFact; }): Reading {
   const limit = (sweeps.sweepMinutes + MINUTES_PER_TICK) * MS_PER_MINUTE;
@@ -63,6 +66,10 @@ const EXCEPTION_LEVELS = Object.freeze(["none", ...TEAM_LEVELS.filter((level) =>
 /**
  * @returns why the team's `exceptions` cannot be believed, or `undefined` when it is absent or sound. An exception naming a repository the declaration
  * does not list is refused rather than ignored: it would expect nothing of anything, and a mistyped name must be told on the next tick, not believed to be watching.
+ * @param given the team and its exceptions, as the declaration gives them
+ * @param given.team the team's slug
+ * @param given.exceptions what the team keeps below its layer, by repository, when it declares any
+ * @param declared the repositories the declaration lists
  */
 function teamExceptionsOf({ team, exceptions }: { team: string; exceptions?: any; }, declared: string[]): string | undefined {
   if (exceptions === undefined) return undefined;
@@ -79,6 +86,11 @@ function teamExceptionsOf({ team, exceptions }: { team: string; exceptions?: any
  * THE FACT FOR `teamAccessReading`: the declaration, then ONE paginated REST call per declared team on the core pool (`gh api` spends core, never GraphQL, `gh-api-budget.md`).
  * `undefined` is "not asked" (the project declares no `teamAccess`), `{ unreadable }` a read that failed, and a team GitHub refused is `reached: null` with its own reason.
  * NEVER THROWS. `root` is the checkout, where the team declaration (a file of the repository) is; `settings` the settings root, where `project.json` is (HEY-2).
+ * @param run runs a `gh` call with its arguments and answers its output
+ * @param given the checkout, the settings root and the file read, all defaulted
+ * @param given.root the checkout where the team declaration is, `HOME_CHECKOUT` by default
+ * @param given.settings the settings root where `project.json` is, the checkout itself when it is not the default
+ * @param given.read how a file's text is read, from disk by default
  */
 export function readTeamAccess(run: (args: string[]) => string, { root = HOME_CHECKOUT, settings = root === HOME_CHECKOUT ? HOME_SETTINGS : root, read = (path) => readFileSync(path, "utf8") }: { root?: string; settings?: string; read?: (path: string) => string; } = {}): TeamAccessFact | undefined {
   const found = readTeamDeclaration(root, settings, read);
@@ -94,6 +106,9 @@ export function readTeamAccess(run: (args: string[]) => string, { root = HOME_CH
  * malformed key is a named reason and never a silent off, so a project that mistyped it is told on the next tick rather than believing it is watched.
  * A team may carry `exceptions`, `{ "<owner>/<name>": "<level>" }`: the level it is DELIBERATELY kept at on that one repository instead of `layer`
  * (a11ign/a11ign#4467: `bots` stays off `a11ign/.github`, which would otherwise be a permanent trip). See `teamExceptionsOf` for what is refused.
+ * @param root the checkout where the team declaration is read
+ * @param settings the settings root where `project.json` is read
+ * @param read how a file's text is read
  */
 function readTeamDeclaration(root: string, settings: string, read: (path: string) => string): { declaration: undefined; } | { unreadable: string; } | { org: string; declared: string[]; teams: { team: string; layer: string; exceptions: Record<string, string>; }[]; } {
   const project = `${settings}/.agent-org/project.json`;
@@ -122,7 +137,10 @@ function readTeamRepositories(run: (args: string[]) => string, org: string, team
   }
 }
 
-/** @returns `null` for a line that is not six fields: a partial listing is not a reading */
+/**
+ * @param text the `gh` listing, one repository per line, tab-separated with one flag per team level
+ * @returns `null` for a line that is not six fields: a partial listing is not a reading
+ */
 export function parseTeamListing(text: string): TeamRepository[] | null {
   const listed = text.split("\n").filter((line) => line.trim() !== "").map(teamRepositoryOf);
   return listed.every((repository) => repository !== null) ? listed : null;
@@ -164,6 +182,7 @@ export function copyDriftReading({ pairs }: { pairs: CopyPair[] | null; }): Read
  * the allowance, and so are the copy's own extra lines once the header names any change, because the header counts the original's
  * lines it changed and ONE of them can become several (`changed-packages.ts`'s `REPO` became four lines under "3 NAMED LINES", #2884). `agent-org-outward-edges.test.ts` applies each sanctioned edit exactly and
  * is the exact check; this is the cheap one that runs on every tick.
+ * @param pair one copy, its original's text, and the test that compares it, as `readDeclaredCopies` pairs them
  */
 function judgePair(pair: CopyPair): { verdict: "same" | "drifted" | "unknown"; why: string; } {
   if (pair.originalText === null) return { verdict: "unknown", why: `${pair.original} could not be read` };
@@ -183,7 +202,10 @@ function judgePair(pair: CopyPair): { verdict: "same" | "drifted" | "unknown"; w
   return { verdict: "drifted", why: `${extra} line(s) only in the copy, ${missing} only in the original, and its header names ${pair.allowedLines}` };
 }
 
-/** @returns the text with the copy header block removed, wherever it sits */
+/**
+ * @param text the copy's text, header included
+ * @returns the text with the copy header block removed, wherever it sits
+ */
 function withoutCopyHeader(text: string): { body: string; complete: boolean; } {
   const lines = text.split("\n");
   const start = lines.findIndex((line) => COPY_HEADER_START.test(line));
@@ -212,23 +234,33 @@ function linesWithoutCounterpart(lines: string[], against: string[]): number {
  * THE DECLARED COPIES OF A CHECKOUT, discovered from the headers: every file in `COPIES_DIR` whose header names its original. `null`
  * when the directory cannot be listed. Each pair's original is read here and is `null` in the pair when it cannot be.
  * `root` is the PROJECT, where each copy's original is read (an original named by package specifier is read from the package installed
- * under it); `toolRoot` is where the copies themselves are.
+ * under it); `toolRoot` is where the copies themselves are. An unlistable directory is `null`, not an empty list.
+ * @param given the roots and the file operations, all defaulted
+ * @param given.root the project, where each copy's original is read
+ * @param given.toolRoot the directory the copies themselves are read from
+ * @param given.list lists the copies directory, `readdirSync` by default
+ * @param given.read how a file's text is read, from disk by default
  */
 export function readDeclaredCopies({ root = DEFAULT_ROOT, toolRoot = TOOL_ROOT, list = (dir) => readdirSync(dir), read = (path) => readFileSync(path, "utf8") }: { root?: string; toolRoot?: string; list?: (dir: string) => string[]; read?: (path: string) => string; } = {}): CopyPair[] | null {
   const names = attempt(() => list(`${toolRoot}/${COPIES_DIR}`).sort());
-  if (!names.ok) return null; // an unlistable directory is not an empty one
+  if (!names.ok) return null;
   return names.value.flatMap((name) => declaredCopiesNamed(name, { root, toolRoot, read }));
 }
 
 /** Where a copy and its original are read from. */
 type CopyRoots = { root: string; toolRoot: string; read: (path: string) => string; };
 
-/** The pair for the file `name` of `COPIES_DIR`, read through `roots`, or none when it is not a declared copy. */
+/**
+ * The pair for the file `name` of `COPIES_DIR`, read through `roots`, or none when it is not a declared copy.
+ * A file that vanished between the list and the read is not a copy.
+ * @param name the file's name within `COPIES_DIR`
+ * @param roots where the copy and its original are read from
+ */
 function declaredCopiesNamed(name: string, roots: CopyRoots): CopyPair[] {
   const copy = `${COPIES_DIR}/${name}`;
   const { toolRoot, read } = roots;
   const copyText = attempt(() => read(`${toolRoot}/${copy}`));
-  if (!copyText.ok) return []; // a directory or a file that vanished between the list and the read is not a copy
+  if (!copyText.ok) return [];
   const original = copyText.value.split("\n").map((line) => COPY_HEADER_START.exec(line)?.[1]).find(Boolean);
   return original === undefined ? [] : [copyPairOf({ original, copy, copyText: copyText.value }, roots)];
 }
@@ -243,6 +275,10 @@ function copyPairOf({ original, copy, copyText }: { original: string; copy: stri
 /**
  * THE TEST A COPY SAYS COMPARES IT, or `null`: the header names it (`COMPARED IN`), the file must be readable in the tool, and it must still
  * name the copy's stem as a key (`"<stem>":`), so a test that stopped probing this copy, or a header naming a file that is gone, is not "compared".
+ * @param read how a file's text is read
+ * @param toolRoot the tool's own tree, where the test named in the header is read from
+ * @param copy the copy's path within the tree
+ * @param copyText the copy's text, header included
  */
 function comparerOf(read: (path: string) => string, toolRoot: string, copy: string, copyText: string): string | null {
   const lines = copyText.split("\n");
@@ -257,6 +293,9 @@ function comparerOf(read: (path: string) => string, toolRoot: string, copy: stri
  * WHERE AN INSTALLED ORIGINAL IS: `<root>/node_modules/<package>/` plus what the package's own `exports` map gives for the subpath, so the
  * module counts as present only where the package says it ships it. `null` for anything that cannot be read, a package that is not
  * installed and a subpath it no longer exports alike.
+ * @param read how a file's text is read
+ * @param root the project, under which the package is installed
+ * @param specifier the original's package specifier, such as `@scope/name/subpath`
  */
 function readInstalledOriginal(read: (path: string) => string, root: string, specifier: string): string | null {
   const [scope, name, ...subpath] = specifier.split("/");
@@ -278,12 +317,18 @@ function exportTargetOf(manifest: string, subpath: string): unknown {
  * WHEN THE PRIMARY STOPPED BEING CURRENT: the committer date of the oldest commit `origin/main` has that HEAD lacks, else the
  * oldest modified time among its dirty tracked files. INFERRED from git and the filesystem, not logged: nothing records the moment
  * `primary:update` first failed. `null` when neither can be read.
+ * A read that failed is `null`, not an age.
+ * @param drift how far the primary is behind `origin/main`, and its dirty tracked files, `null` when unread
+ * @param given the checkout and the reads of git and of file times, all but the root defaulted
+ * @param given.root the primary checkout
+ * @param given.run runs `git` with its arguments and answers its output
+ * @param given.mtimeOf the modified time of a path in the checkout, in epoch ms
  */
 export function primaryStandingSince(drift: { behind: number; dirty: string[]; } | null, { root, run = (args) => execFileSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
   mtimeOf = (path) => statSync(`${root}/${path}`).mtimeMs }: { root: string; run?: (args: string[]) => string; mtimeOf?: (path: string) => number; }): number | null {
   if (drift === null) return null;
   const times = attempt(() => divergedTimes(drift, { run, mtimeOf }));
-  if (!times.ok) return null; // a read that failed is not an age
+  if (!times.ok) return null;
   const known = times.value.filter(Number.isFinite);
   return known.length > 0 ? Math.min(...known) : null;
 }
@@ -297,6 +342,8 @@ function divergedTimes(drift: { behind: number; dirty: string[]; }, { run, mtime
  * THE LAST MERGE, as epoch ms, or `null`. ONE REST CALL on the core pool: the newest-UPDATED closed PRs, of which the latest
  * `merged_at` is the answer (merging updates the PR, so every recent merge is among them). `null` -- refused, unparseable, or no
  * merged PR in the window -- is a stated unknown, never "long ago": a refusal says nothing about when the last merge was.
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repo the repository whose last merge is read, as `owner/name`
  */
 export function readLastMergedAt(run: (args: string[]) => string, repo: string): number | null {
   return askLastMerge(run, repo)?.at ?? null;
@@ -305,6 +352,8 @@ export function readLastMergedAt(run: (args: string[]) => string, repo: string):
 /**
  * THE LAST MERGE OF ONE REPOSITORY: `{ at }` (`at` is `null` for a repository with no merged PR among the newest-updated), or `null` when the
  * read was refused or unparseable. The two are told apart because only the second says nothing about the repository.
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repo the repository whose last merge is read, as `owner/name`
  */
 function askLastMerge(run: (args: string[]) => string, repo: string): { at: number | null; } | null {
   try {
@@ -326,6 +375,8 @@ function lastMergeOf(out: string): { at: number | null; } | null {
  * in the project's repository alone tripped `no-merge-while-work-exists` falsely twice in a day. ONE call per repository. A repository
  * whose read is refused makes the answer `null` (unknown): the others' older times would put a merge further back than it may be, and that
  * is a false trip. A repository with no merged PR in its window says nothing and is skipped; none anywhere is `null` too.
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repos the repositories the org releases, each read once
  */
 export function readLatestMerge(run: (args: string[]) => string, repos: readonly string[]): { at: number; repo: string; } | null {
   const asked = repos.map((repo) => ({ repo, merge: askLastMerge(run, repo) }));
@@ -360,6 +411,7 @@ const RELEASE_PUBLISH_JOB = "release / publish";
  * A run that says whether a release happened: any failure, and a success that PUBLISHED. A push to `main` publishes when it concludes success. A dispatch on `main` publishes only when its
  * `release / publish` job did (a dispatch carrying `action-tag-version` is the promote-only run, whose `release / publish` job is skipped by its `needs`). A `status` run's success is a promotion, never a release,
  * so it neither clears a streak nor joins one (a11ign/agent-org#1273: it cleared a streak of two on 2026-10-12). `cancelled`, `skipped`, `neutral` and a run still going say nothing (#4001).
+ * @param r the run to judge
  */
 const isVerdict = (r: ReleaseRun): boolean => r.conclusion === "failure" || (r.conclusion === "success" && (r.event === "push" || (r.event === "workflow_dispatch" && r.published === true)));
 
@@ -378,6 +430,8 @@ export type ReleaseRuns = { runs: ReleaseRun[], jobs?: FailedJob[] | null, pendi
  * publishing `success` clears it, and a `status` run's success, or a run that was cancelled, skipped or is still going, neither trips nor clears it (a promotion is not a release). Any event
  * counts, because a failed release is a failed release whatever started it. A list with no verdict in it is UNKNOWN, never clear: a window of skipped runs says nothing.
  * The jobs and the pending changesets are the DETAIL of a failure already certain, so a refusal of either is said in the detail and does not turn the trip into an unknown.
+ * @param given the release runs the reading is made from
+ * @param given.releaseRuns the runs of `release.yml` on `main`, with their jobs and pending changesets, `null` when the list was refused
  */
 export function releaseFailedReading({ releaseRuns }: { releaseRuns: ReleaseRuns | null; }): Reading {
   const signal = SIGNALS.RELEASE_FAILED;
@@ -390,7 +444,10 @@ export function releaseFailedReading({ releaseRuns }: { releaseRuns: ReleaseRuns
     detail: `release.yml on main FAILED and no later run succeeded: run ${verdict.id} (${verdict.event}) at ${verdict.sha.slice(0, 9)}, ${failedJobsText(releaseRuns.jobs)}; ${pendingText(releaseRuns.pending)}; ${verdict.url}` };
 }
 
-/** @returns the newest run that says whether a release happened (see {@link isVerdict}): the one that says whether the last release happened */
+/**
+ * @param runs the runs to judge
+ * @returns the newest run that says whether a release happened (see {@link isVerdict}): the one that says whether the last release happened
+ */
 export function newestReleaseVerdict(runs: ReleaseRun[]): ReleaseRun | undefined {
   return [...runs].filter(isVerdict).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
 }
@@ -408,12 +465,6 @@ function pendingText(pending: string[] | null | undefined): string {
   return `${pending.length} changeset(s) pending in .changeset/: ${pending.slice(0, MAX_NAMED).join(", ")}${pending.length > MAX_NAMED ? ", ..." : ""}`;
 }
 
-// --- agent-org#887: A FAILED RELEASE ON ANY REPOSITORY THE ORG RELEASES, NAMING THE RUN'S FIRST ERROR LINE, AND THE SECOND ONE IN A ROW WAKES `ceo`
-//
-// THE GAP (a11ign/agent-org#885 class 1, chairman 2026-10-11): `readReleaseRuns` is asked of ONE repository, the project's, so five failed `release.yml` runs of agent-org's own `main` were read by nobody for
-// 50+ minutes. THE READING IS NOW ONE PER REPOSITORY, each with its own discriminator (`release-run-failed@<repo>@<first failed run of the streak>`), so one repository's failure neither hides nor re-keys
-// another's, and a later success on one clears only that one. A FIRST failure is an INCIDENT ONLY (`fileReleaseIncidents`: an `incident` item in the tracker, no order); THE SECOND CONSECUTIVE FAILURE
-// is also an order to `ceo`, keyed on the streak, so a third and a fourth failure are the same order and not a page each.
 
 /** The key the incident item carries on its `Incident:` line, so `priority:emergency` can link it and the chairman's messaging finds it (`ORG_BLOCKING_INCIDENT_KEYS`, `readFixRow`). */
 export const RELEASE_INCIDENT_KEY = `incident:${SIGNALS.RELEASE_FAILED}`;
@@ -427,6 +478,10 @@ export type ReleaseFailureRead = { repo: string, runs: ReleaseRuns | null, first
 /**
  * THE FACT FOR `releaseFailureReadings`: each repository's `release.yml` runs, and, only for one whose newest verdict is a failure, the failed job's log (ONE MORE CALL beside the jobs and
  * `.changeset/` reads `readReleaseRuns` already makes). `known` is a repository's runs the tick already read (the project's, kept for the canary), so it is not asked twice. NEVER THROWS.
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repos the repositories the org releases
+ * @param given the runs already read, kept for the canary
+ * @param given.known each repository's runs the tick already read, `null` for a refused list
  */
 export function readReleaseFailures(run: (args: string[]) => string, repos: readonly string[], { known = {} }: { known?: Record<string, ReleaseRuns | null | undefined> } = {}): ReleaseFailureRead[] {
   return repos.map((repo) => {
@@ -437,16 +492,24 @@ export function readReleaseFailures(run: (args: string[]) => string, repos: read
   });
 }
 
+/**
+ * The first error line of a failed job, read from its log: `firstErrorLine` strips the colour codes the log carries.
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repo the repository the job ran in, as `owner/name`
+ * @param job the failed job, `undefined` when none was read
+ */
 function readFirstError(run: (args: string[]) => string, repo: string, job: FailedJob | undefined): FirstError {
   if (job?.id === undefined) return { unread: "the failed job's id was not read" };
   const id = job.id;
-  const found = attempt(() => firstErrorLine(jobLogOf(repo, id, run))); // the colour codes the log carries are stripped by `firstErrorLine`
+  const found = attempt(() => firstErrorLine(jobLogOf(repo, id, run)));
   return found.ok ? found.value : { unread: "the failed job's log could not be read" };
 }
 
 /**
  * THE FACT FOR `releaseFailedReading`: ONE REST CALL on the core pool for the newest `release.yml` runs on `main`, and, only while the newest verdict is a failure, TWO MORE
  * (that run's jobs, and `.changeset/` on `main`). `null` is a refused or unparseable list, a stated unknown and never "no failure". NEVER THROWS.
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repo the repository whose release runs are read, as `owner/name`
  */
 export function readReleaseRuns(run: (args: string[]) => string, repo: string): ReleaseRuns | null {
   const runs: ReleaseRun[] | null = tryJson(() => rows().releaseRunsOf({ repo, window: RELEASE_RUN_WINDOW, run }));
@@ -460,7 +523,10 @@ export function readReleaseRuns(run: (args: string[]) => string, repo: string): 
     pending: Array.isArray(files) ? files.filter((name) => name.endsWith(".md") && name !== "README.md") : null };
 }
 
-/** @returns what the read answers, or `null` for a refusal or an answer that is not JSON: a stated gap for the caller, never an empty answer */
+/**
+ * @param read the read to try, which answers text that is JSON
+ * @returns what the read answers, or `null` for a refusal or an answer that is not JSON: a stated gap for the caller, never an empty answer
+ */
 function tryJson(read: () => unknown): any {
   try {
     return read();
@@ -469,7 +535,13 @@ function tryJson(read: () => unknown): any {
   }
 }
 
-/** @returns the jobs of one run as `jq` shapes them: the one read of a run's jobs, so the `gh` call site is counted once (agent-org#1273, gh-call-baseline). `null` for a refusal or text that is not JSON. */
+/**
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repo the repository the run is in, as `owner/name`
+ * @param id the run's id
+ * @param shape which fields `jq` keeps: `named` for each job's name and conclusion, `failed` for the failing jobs and their steps
+ * @returns the jobs of one run as `jq` shapes them: the one read of a run's jobs, so the `gh` call site is counted once (agent-org#1273, gh-call-baseline). `null` for a refusal or text that is not JSON.
+ */
 function releaseJobsOf(run: (args: string[]) => string, repo: string, id: number, shape: "named" | "failed"): any {
   return tryJson(() => rows().releaseJobsOf({ repo, runId: id, window: RELEASE_JOBS_WINDOW, shape, run }));
 }
@@ -478,6 +550,9 @@ function releaseJobsOf(run: (args: string[]) => string, repo: string, id: number
  * @returns whether the run's publishing job concluded success: the one answer that tells a publishing dispatch from a promote-only one. A refused read is `false`, which neither clears nor trips.
  * The job is `release / publish`, not `release`: a called workflow's jobs are named `<caller job> / <job>`, so no job of a publishing run is named exactly `release`
  * (a11ign/agent-org#1298: that name matched nothing, so every dispatch read as promote-only and a release that shipped still read as failing).
+ * @param run runs `gh` with its arguments and answers its output
+ * @param repo the repository the run is in, as `owner/name`
+ * @param id the run's id
  */
 function releaseJobPublished(run: (args: string[]) => string, repo: string, id: number): boolean {
   const jobs = releaseJobsOf(run, repo, id, "named");
@@ -490,6 +565,8 @@ const firstErrorText = (error: FirstError | undefined): string => (error === und
  * SIGNAL 18 FOR EVERY REPOSITORY THE ORG RELEASES (agent-org#887): ONE READING PER REPOSITORY, tripped while that repository's newest release verdict is a failure. The discriminator names the repository
  * and the FIRST failed run of its streak, so it holds while the streak grows (one order, not a page per failure) and is a new key for the next streak. A first failure is `incidentOnly`; the
  * {@link RELEASE_FAILURES_TO_WAKE}th in a row is an order to `ceo`. A repository whose list was refused, or in which no run concluded, is UNKNOWN and never clear, and does not hide another's trip.
+ * @param given the repositories' release reads
+ * @param given.failures each repository's read, `null` when the repositories could not be listed
  */
 export function releaseFailureReadings({ failures }: { failures: ReleaseFailureRead[] | null; }): Reading[] {
   const signal = SIGNALS.RELEASE_FAILED;
@@ -526,6 +603,7 @@ function failedReleaseReading({ repo, runs, firstError }: ReleaseFailureRead & {
 /**
  * THE FAILED RELEASES IN A ROW on one repository, newest first: the verdict runs back to the newest success. A cancelled, skipped, neutral or unfinished run neither joins the streak nor breaks it.
  * `ended` is whether a success closed it: false is a window with no success in it, so the streak is a floor.
+ * @param runs the repository's release runs, in any order
  */
 export function failureStreak(runs: ReleaseRun[]): { failures: ReleaseRun[]; ended: boolean } {
   const verdicts = runs.filter(isVerdict).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -549,6 +627,11 @@ const releaseFailureOf = (body: string): { repo: string; episode: number } | nul
  * found by its `Release-failure:` line: an OPEN one for the repository (any streak: a streak that slid out of the run window must not be filed again) or a CLOSED one for the same streak (a person who
  * closed it did not ask for it again) means nothing is filed. A list that cannot be read files nothing and closes nothing: absence is not proof. Reads only when a repository's newest verdict is a failure
  * or a success, and NEVER THROWS.
+ * @param failures each repository's release read
+ * @param given the tracker and the commands that file and close its incidents
+ * @param given.run runs `gh` with its arguments and answers its output
+ * @param given.tracker the tracker where incidents live
+ * @param given.say writes a line of the tick's log
  * @returns the titles filed and the numbers closed, for the caller's log
  */
 export function fileReleaseIncidents(failures: ReleaseFailureRead[], { run, tracker, say = (line: string) => { process.stderr.write(line); } }:
@@ -617,6 +700,10 @@ function fileUnlessClosed({ repo, episode, title, body }: FailedRelease, { track
 /**
  * THE INCIDENT ITEM of one failed streak: its title names the repository and the first error line, and the body carries what the order's detail does, the `Incident:` key
  * ({@link RELEASE_INCIDENT_KEY}) and the `Release-failure:` line this file finds it again by.
+ * @param given the repository's release read, with its runs
+ * @param given.repo the repository the failure is in
+ * @param given.runs the runs of `release.yml` on `main`
+ * @param given.firstError the failed job's first error line, when it was read
  */
 function releaseIncidentOf({ repo, runs, firstError }: ReleaseFailureRead & { runs: ReleaseRuns }): { title: string; body: string; episode: number } | null {
   const verdict = newestReleaseVerdict(runs.runs);

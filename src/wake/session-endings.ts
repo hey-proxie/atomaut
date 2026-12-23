@@ -18,6 +18,8 @@ export { HANDOFF_BATCH_BYTES, MAX_LISTED_DECISIONS, decisionHeader, handoffBatch
 /**
  * The ended labels, read from the state beside the ledger. THROWS on an unreadable file, and the tick treats that
  * as "no evidence": nothing is dropped on a reading that could not be made.
+ * @param ledgerPath the delivery ledger's path, beside which the state files are read
+ * @param read how the files are read, the real reader by default
  */
 export function endedSessionsAt(ledgerPath: string, read: typeof readFileSync = readFileSync): Map<string, number> {
   const spares = sparePathsFrom(ledgerPath);
@@ -83,11 +85,12 @@ export type EndedDeps = {agents: readonly {label: string}[], ended: ReadonlyMap<
  *
  *
  *
+ * @param handoffs the queued orders, each with its id, session and prompt
+ * @param deps what the tick reads: the seats, the ended labels, the holder lookup and the queue path
  * @returns the ids no longer waiting, and what to say about each order touched
  */
 export function resolveEndedHandoffs(handoffs: readonly { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; fyi?: boolean; }[], deps: EndedDeps): { settled: string[]; lines: string[]; } {
   const asked: Map<number, { open: boolean; sessions: string[]; } | null> = new Map();
-  // ONE LOOKUP PER REFERENCE PER TICK: fifty orders naming one row are one question.
   const holder = (ref: number) => {
     if (!asked.has(ref)) asked.set(ref, deps.holder(ref));
     return asked.get(ref) ?? null;
@@ -117,6 +120,11 @@ export function resolveEndedHandoffs(handoffs: readonly { id: string; session: s
  * and is dropped -- `worker-2783` wrote an order for `reviewer-2826`, the reviewer ended, and the "holder of #2783"
  * was `worker-2783` itself, so the order was queued back to its author for ever. An author does not need to be told
  * what it wrote; another live holder, on this reference or a LATER one, still wins.
+ * @param order the queued order, whose prompt names the rows and pull requests it is about
+ * @param order.session the seat the order is addressed to
+ * @param order.prompt the order's text
+ * @param agents the seats, each with its label
+ * @param holder looks up a reference's open state and live sessions, or `null` when GitHub would not say
  */
 function readdress(order: { session: string; prompt: string; }, agents: readonly { label: string; }[], holder: (ref: number) => { open: boolean; sessions: string[]; } | null): { to: string; ref: number; } | { author: string; ref: number; } | { none: true; looked: number[]; } |
 { unknown: string; } {
@@ -129,7 +137,6 @@ function readdress(order: { session: string; prompt: string; }, agents: readonly
     const live = facts.open ? facts.sessions.filter((s) => s !== order.session && !isAbsent(s, agents)) : [];
     const to = live.find((s) => s !== author);
     if (to !== undefined) return { to, ref };
-    // ONLY THE AUTHOR HOLDS THIS REFERENCE: remembered, not returned -- a later reference may have another live holder.
     if (live.length > 0 && authorOnly === undefined) authorOnly = { author: (author as string), ref };
   }
   return authorOnly ?? { none: true, looked: refs };
@@ -138,6 +145,7 @@ function readdress(order: { session: string; prompt: string; }, agents: readonly
 /**
  * The rows and pull requests an order names, as `#<n>`, first appearance first. A bare `#<n>` only: a hash inside a
  * word, a path or a URL fragment is not a reference.
+ * @param prompt the order's text
  */
 export function namedRefs(prompt: string): number[] {
   return [...new Set([...prompt.matchAll(/(?<![\w/&#])#([1-9][0-9]*)\b/g)].map((m) => Number(m[1])))];
@@ -151,6 +159,9 @@ export function namedRefs(prompt: string): number[] {
  * label as ended would drop a reviewer's first order.
  *
  * `engineers` is the pool, never a label of its own, and `route` resolves it.
+ * @param session the order's target label
+ * @param agents the seats, each with its label
+ * @param ended the ended labels, by the time each ended
  */
 export function targetState(session: string, agents: readonly { label: string; }[], ended: ReadonlyMap<string, number>): "live" | "ended" | "absent" {
   if (!isAbsent(session, agents)) return "live";
@@ -174,7 +185,16 @@ export const UNKNOWN_SINCE_FILE = "handoff-unknown-since.json";
  * {@link settleOrphan} does, and the row it names is told by a comment on that row (a report needing no decision is a row write, #2167). The bound is
  * measured from the first tick that saw the session unknown, kept in {@link UNKNOWN_SINCE_FILE}, so one session that comes back is known again and its
  * clock is cleared. NEVER dropped while the account is paused: a paused seat is not unknown, it is waiting for the limit to reset.
- *
+ * @param handoffs the queued orders, each with its id, session and prompt
+ * @param deps what the tick reads, and where it writes
+ * @param deps.agents the seats, each with its label and status
+ * @param deps.roster the org's roster of seats
+ * @param deps.isLead whether a label is a lead
+ * @param deps.holder looks up a row's open state and live sessions, or `null` when GitHub would not say
+ * @param deps.post runs a comment command and returns its output
+ * @param deps.queuePath the handoff queue's path
+ * @param deps.paused whether the account is paused
+ * @param deps.now the instant, in epoch milliseconds, the clock by default
  * @returns the orders still waiting, and one line per order dropped
  */
 export function dropUnknownHandoffs(handoffs: readonly { id: string; session: string; prompt: string; queuedAt?: number; }[], deps: {
@@ -214,12 +234,18 @@ export function dropUnknownHandoffs(handoffs: readonly { id: string; session: st
 /**
  * IS THIS ORDER'S SESSION UNKNOWN TO THE ORG RIGHT NOW: no standing seat, no reviewer instance, no pane that has an agent. An engineer instance
  * (`worker-<n>`) is unknown only when its row is CLOSED, the same reading {@link settleOrphan} takes -- an open row may yet start its instance.
+ * A listed seat whose pane is gone is unknown whatever its row says, so its orders age out like any other's.
+ * @param session the order's target label
+ * @param deps the seats, the roster, the lead check and the holder lookup
+ * @param deps.agents the seats, each with its label, status and whether its pane is gone
+ * @param deps.roster the org's roster of seats
+ * @param deps.isLead whether a label is a lead
+ * @param deps.holder looks up a row's open state and live sessions, or `null` when GitHub would not say
  */
 function sessionUnknown(session: string, deps: { agents: readonly { label: string; status: string; paneless?: boolean; }[]; roster: readonly string[]; isLead: (label: string) => boolean; holder: (ref: number) => { open: boolean; sessions: string[]; } | null; }): boolean {
   const isOrgSession = session === "engineers" || deps.roster.includes(session) || reviewerInstance(session) !== null || deps.isLead(session);
   if (isOrgSession) return false;
   const seat = deps.agents.find((a) => a.label === session);
-  // agent-org#1413: A LISTED SEAT WHOSE PANE IS GONE IS NOT A SEAT THE ORG CAN DELIVER TO, WHATEVER ITS ROW SAYS: it is unknown, and its orders age out like any other's.
   if (seat?.paneless === true) return true;
   if (seat !== undefined && seat.status !== "unknown") return false;
   const row = engineerRow(session);
@@ -234,6 +260,18 @@ function sessionUnknown(session: string, deps: { agents: readonly { label: strin
  * The record carries what a later reader needs to tell it from a delivery and to act on it: the order id, the
  * target, the age, the reason, the author when the order names one, where it went, and -- when it went nowhere --
  * THE PROMPT ITSELF, so a drop loses no text. {@link readHandoffs} folds it, so the order stops counting as waiting.
+ * @param path the queue file the record is appended to
+ * @param order the order being dropped
+ * @param order.id the order's id
+ * @param order.session the seat the order was addressed to
+ * @param order.prompt the order's text
+ * @param order.queuedAt the instant the order was queued, in epoch milliseconds
+ * @param outcome why it was dropped
+ * @param outcome.reason the reason, in words
+ * @param outcome.reroutedTo the session the order was re-addressed to, when it was
+ * @param sink where the record is written, and the instant it is stamped with
+ * @param sink.write the file writer, called in append mode
+ * @param sink.now the instant, in epoch milliseconds
  */
 export function recordDrop(path: string, order: { id: string; session: string; prompt: string; queuedAt?: number; }, { reason, reroutedTo }: { reason: string; reroutedTo?: string; }, { write = writeFileSync, now = Date.now() }: { write?: typeof writeFileSync; now?: number; } = {}) {
   const queuedAt = Number(order.queuedAt ?? now);
@@ -243,7 +281,10 @@ export function recordDrop(path: string, order: { id: string; session: string; p
   write(path, `${JSON.stringify(record)}\n`, { flag: "a" });
 }
 
-/** The row an engineer instance is named for: `worker-2783` -> 2783. Anything else is `null`. */
+/**
+ * The row an engineer instance is named for: `worker-2783` -> 2783. Anything else is `null`.
+ * @param session the seat's label
+ */
 function engineerRow(session: string): number | null {
   const found = /^worker-([1-9][0-9]*)$/.exec(session);
   return found === null ? null : Number(found[1]);
@@ -257,6 +298,13 @@ function engineerRow(session: string): number | null {
  * instance may yet start), and a row GitHub would not read keeps it too: dropped only on a reading that was made.
  *
  *
+ * @param order the queued order
+ * @param order.id the order's id
+ * @param order.session the seat the order is addressed to
+ * @param order.prompt the order's text
+ * @param order.queuedAt the instant the order was queued, in epoch milliseconds
+ * @param holder looks up a row's open state and live sessions, or `null` when GitHub would not say
+ * @param deps the queue path and the clock
  * @returns `null` when the order is none of this function's business
  */
 function settleOrphan(order: { id: string; session: string; prompt: string; queuedAt?: number; }, holder: (ref: number) => { open: boolean; sessions: string[]; } | null, deps: EndedDeps): { done: boolean; said: string; } | null {
@@ -275,6 +323,15 @@ function settleOrphan(order: { id: string; session: string; prompt: string; queu
 /**
  * Carry out one order's outcome, and say it. The line NAMES THE TARGET AS GONE -- never as busy -- and says what was
  * done about the order, who wrote it, and how long it waited.
+ * @param order the queued order
+ * @param order.id the order's id
+ * @param order.session the seat the order is addressed to
+ * @param order.prompt the order's text
+ * @param order.queuedAt the instant the order was queued, in epoch milliseconds
+ * @param order.decision whether the order is a decision
+ * @param order.fyi whether the order is an FYI
+ * @param outcome what the tick found for the order's target
+ * @param deps the queue path, the clock and the write seam
  */
 export function settle(order: { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; fyi?: boolean; }, outcome: ReturnType<typeof readdress>, deps: EndedDeps): { done: boolean; said: string; } {
   const now = deps.now ?? Date.now();
@@ -311,6 +368,8 @@ export function settle(order: { id: string; session: string; prompt: string; que
  * Who holds a row or pull request, from GitHub's REST issue read (which answers for both, and spends the CORE pool
  * rather than GRAPHQL). `null` for anything GitHub would not say; a reference that does not exist is CLOSED and
  * held by nobody, because an order mentioning `#99999` in prose must not be kept for ever by a 404.
+ * @param ref the row or pull request number
+ * @param run runs a `gh` command and returns its output
  */
 export function holderOf(ref: number, run: (args: string[]) => string = defaultGh): { open: boolean; sessions: string[]; } | null {
   try {
@@ -386,9 +445,6 @@ export function deliverHandoffs(handoffs: { id: string; session: string; prompt:
   const landed: string[] = [];
   const { sent, refused, settled, goneSeats: gone } = deliver(batches, agents, roster,
     { run, record: (key) => landed.push(key), unavailable, sleep, contextRoot, checkout, clock, goneSeats, session });
-  // THE BATCH IS WHAT WAS ACCEPTED; THE IDS ARE WHAT IT COVERED. `record` fires on the causeKey, because
-  // that is the seam `deliver` offers, so the ids to retire come back through the batch that carried
-  // them -- and a batch nobody accepted retires nothing, which is the assertion this whole queue is for.
   const done = new Set(landed);
   const delivered = batches.filter((b) => done.has(b.causeKey));
   const ids = delivered.flatMap((b) => b.ids);
@@ -441,6 +497,11 @@ export const NO_CLEAR_FIELD = "no-clear";
  * One delivery's ledger line. The recipient rides AFTER the key, and so does `no-clear` (with an empty recipient
  * field when there is none), so `ledgerKeyOf` -- which every reader goes through -- still finds the same key and the
  * dedupe is untouched.
+ * @param at the delivery's instant, in epoch milliseconds
+ * @param key the cause key delivered
+ * @param recipient the session the delivery went to, or empty when there is none
+ * @param options the delivery's flags
+ * @param options.noClear whether the seat was not cleared before the prompt
  */
 export function ledgerLine(at: number, key: string, recipient?: string, { noClear = false }: { noClear?: boolean; } = {}): string {
   const fields = noClear ? [recipient ?? "", NO_CLEAR_FIELD] : recipient ? [recipient] : [];
@@ -468,6 +529,11 @@ export function ledgerLine(at: number, key: string, recipient?: string, { noClea
  * IT DOES COUNT REPEATS, because a cause that keeps coming back is not a timing problem. A row offered
  * ten times and never claimed says something is wrong with the row, the prompt, or the engineer, and
  * retrying it silently for ever is the same defect as never retrying at all, only noisier.
+ * A judgment cause's answer is durable, so it keeps a longer window than a delivery cause, but not an infinite one, because an answer that never expired silenced an idle queue for four hours.
+ * @param path the delivery ledger's path
+ * @param read how the file is read, the real reader by default
+ * @param now the instant the window is measured from, in epoch milliseconds
+ * @param judgment the causes whose answer is a judgment
  */
 export function readLedger(path: string, read: (p: any, enc: any) => any = readFileSync, now: number = Date.now(), judgment = new Set()): Set<string> {
   let raw;
@@ -480,12 +546,6 @@ export function readLedger(path: string, read: (p: any, enc: any) => any = readF
   const times = deliveryTimes(raw);
   const live = new Set<string>();
   for (const [key, list] of times) {
-    // A JUDGMENT CAUSE GETS A LONGER WINDOW, NOT AN INFINITE ONE. Its answer is durable -- the
-    // causeKey carries the state, so re-asking inside the window buys a model turn to reach a
-    // conclusion somebody already reached; `orchestrator` spent one establishing that #1564 is a
-    // research row waiting on a ceo ruling. But "durable" is not "eternal": shipped as NEVER EXPIRES,
-    // this silenced `ready-queue-empty` for four hours with six agents idle and an empty shelf. See
-    // `JUDGMENT_TTL_MS` for that measurement and for why two hours is the number.
     const cause = key.split("/")[1] ?? "";
     const ttl = judgment.has(cause) ? JUDGMENT_TTL_MS : WAKE_TTL_MS;
     if (list.length > 0 && now - Math.max(...list) < ttl) live.add(key);
@@ -496,6 +556,7 @@ export function readLedger(path: string, read: (p: any, enc: any) => any = readF
 /**
  * Every counted delivery's time, per key, from the ledger's text: a line without a tab is OLD (unknown age, so not live), a malformed one
  * reads the same, and a VOIDED line takes one delivery back (#2470).
+ * @param raw the ledger's text
  */
 function deliveryTimes(raw: string): Map<string, number[]> {
   const times: Map<string, number[]> = new Map();
@@ -516,6 +577,9 @@ function deliveryTimes(raw: string): Map<string, number[]> {
  * A VOIDED LINE TAKES BACK ONE DELIVERY (#2470, done-when 11d): the one at `deliveredAt`, or the newest when that time is not on the
  * ledger. A delivery a restart killed never reached its target, so it must not keep the cause live for the window (the gate's order would
  * then be dropped as "already delivered", silently, for twenty minutes or two hours) and must not spend `MAX_DELIVERIES`.
+ * @param times each cause key's delivery times, changed in place
+ * @param key the cause key the voided delivery was for
+ * @param deliveredAt the instant of the delivery being taken back, in epoch milliseconds
  */
 function takeBackDelivery(times: Map<string, number[]>, key: string, deliveredAt: number) {
   const list = times.get(key);
@@ -542,6 +606,8 @@ export const engineerBrief = (): string => roleBriefPath("engineer.md").relative
  * A RUN ENDS THE MARK. A `RESET` (`endedRuns`: the cause stopped being emitted) removes it, and so does any
  * ordinary delivery line after it -- a key at the cap is not delivered, so a delivery means the run began again.
  * A CHANGED causeKey is a different key and was never marked, which is the whole "until the cause changes" of it.
+ * @param path the ledger's path
+ * @param read how the file is read, the real reader by default
  */
 export function escalatedKeys(path: string, read: (p: any, enc: any) => any = readFileSync): Set<string> {
   const escalated: Set<string> = new Set();
@@ -581,6 +647,9 @@ export function escalatedKeys(path: string, read: (p: any, enc: any) => any = re
  * @param emitted this tick's causeKeys
  * @param path where the previous tick's set is remembered
  *
+ * @param files how the previous set is read and the new one written, the real file calls by default
+ * @param files.read the file reader
+ * @param files.write the file writer
  * @returns the keys to mark RESET, in the order they were last seen
  */
 export function endedRuns(emitted: string[], path: string, { read = readFileSync, write = writeFileSync }: { read?: typeof readFileSync; write?: typeof writeFileSync; } = {}): string[] {
@@ -640,6 +709,9 @@ export const MERGE_QUEUE_WAIT_PHRASE = "which is in the merge queue";
  * The ledger of ended cycles, oldest first. A LINE THAT CANNOT BE PARSED IS A FAILED CYCLE, never a skipped
  * one: this file is what a retirement is argued from, and a corrupt line that vanished from the count would
  * let a run of clean ones bridge a failure nobody could read.
+ * An unreadable line carries an empty `rows`, so it reads as a line with an account and not as a legacy one.
+ * @param path the cycle ledger's path
+ * @param read how the file is read, the real reader by default
  */
 export function readSpareCycles(path: string, read: typeof readFileSync = readFileSync): SpareCycle[] {
   let text;
@@ -653,13 +725,15 @@ export function readSpareCycles(path: string, read: typeof readFileSync = readFi
     try {
       return (JSON.parse(line) as SpareCycle);
     } catch {
-      // `rows: []` so it is a line that HAS an account -- and a failed one -- rather than a legacy line (#2407).
       return { role: "?", row: null, at: 0, clean: false, rows: [], why: `unreadable ledger line: ${line.slice(0, 60)}` };
     }
   });
 }
 
-/** Where the instance registry and the cycle ledger live: beside the delivery ledger, with the org's other state. */
+/**
+ * Where the instance registry and the cycle ledger live: beside the delivery ledger, with the org's other state.
+ * @param ledgerPath the delivery ledger's path
+ */
 export function sparePathsFrom(ledgerPath: string) {
   return { registry: `${dirname(ledgerPath)}/spare-instances.json`, cycles: `${dirname(ledgerPath)}/spare-cycles` };
 }

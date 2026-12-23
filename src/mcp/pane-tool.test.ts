@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake, in memory or on 127.0.0.1, and the pane is a recorded one in `src/ticket-mode/fixtures/pane/`; no herdr, instance or network is reached
-// A11-479: pane reads the end of a run's terminal through the board, with its status and the prompt it shows, concise within 2 KB by default, read only
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
@@ -31,7 +31,11 @@ async function assertLinesRefusedUnread(lines: unknown): Promise<void> {
   assert.deepEqual(refused.calls, []);
 }
 
-/** `pane` over a fake board whose pool reads `fixture`, and the paths it was sent. */
+/**
+ * `pane` over a fake board whose pool reads `fixture`, and the paths it was sent.
+ * @param args the arguments the `pane` tool is called with.
+ * @param fixture the recorded pane the pool reads, or null when the pool has no run for the key.
+ */
 async function call(args: Record<string, unknown>, fixture: PaneFixture | null = "trust") {
   const routes = new Proxy({} as Routes, {
     get: (_target, name) => {
@@ -46,7 +50,11 @@ async function call(args: Record<string, unknown>, fixture: PaneFixture | null =
   return { ...(await tool.call(args)), calls: board.calls };
 }
 
-/** The board's own `/api/pane` answer over `tail`, as `mcpRoutes` serves it. */
+/**
+ * The board's own `/api/pane` answer over `tail`, as `mcpRoutes` serves it.
+ * @param path the request path, with its query string.
+ * @param tail the pool's read of a run's pane, for a key and a line count.
+ */
 async function paneAnswer(path: string, tail: (key: string, lines: number) => Promise<PaneTail | null>): Promise<readonly [number, unknown]> {
   const [bare, query = ""] = path.split("?");
   return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: tail }, "GET", bare, {}, new URLSearchParams(query)))

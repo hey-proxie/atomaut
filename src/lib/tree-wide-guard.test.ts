@@ -1,7 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: DeclarationReading -- every input that reaches acceptanceGateOf is injected (prOf and gateOf are seams) and the tick test hands every reader a stub, so no declaration is read and no gh call runs
-// agent-org#1503 (ADR 0045 cut c, receiving side of a11ign#5460): the org side of a11ign's `guardSweep`. Each test names its positive control: a discovery
-// that finds nothing, a runner that ran nothing and a verdict that is `pass` over zero guards are all the same defect, so each has a fixture beside it
-// that is MARKED and a twin that is not.
+/**
+ * The host's own decisions file may carry `outside.acceptance`, so the tick test hands the outside switches in empty and pins only the env switches.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -161,7 +162,6 @@ test("(1503 f) the tick: the guards switch is its own; only `on` runs them; and 
   const asked: string[] = [];
   const guardsOf = (pr: any): OrgSideVerdict => { asked.push(`g${pr.number}`); return { kind: "fail", head: pr.headRefOid, lines: ["✖ leak"], why: "tree-wide guards FAILED" }; };
   const verdictOf = (pr: any): OrgSideVerdict => { asked.push(`a${pr.number}`); return { kind: "pass", head: pr.headRefOid, lines: [], why: "acceptance passed" }; };
-  // the host's own decisions file may carry `outside.acceptance` (a11ign#5613): this pins the env switches, so the outside switches are handed empty
   const common = { openPrs: prs, scope: BASE, declared: DECLARED, verdictOf, guardsOf, log: () => {}, outsideSwitches: () => ({}) };
   assert.deepEqual(gateUnarmedOnAcceptance([1, 2, 3], { ...common, env: {} }), { armable: [1, 2, 3], withheld: [] });
   assert.deepEqual(asked, [], "both off: neither family was asked");

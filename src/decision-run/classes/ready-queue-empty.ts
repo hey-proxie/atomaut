@@ -1,19 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker but through the port it is handed.
-// agent-org#910 (Move 3 of a11ign/a11ign#4505): THE CLASS `ready-queue-empty` -- "IS ANY SHELVED ROW PROMOTABLE", DECIDED BY A ONE-SHOT RUN OR HANDED BACK TO THE SEAT.
-//
-// Three answers. `none-promotable` posts the reason on each row the run examined (the order's rule: record what you found on the rows you examined), `promote` posts and sets
-// `ready` on the rows it names, and `escalate` writes nothing, so `serveByRun` finds no action and the standing seat is prompted with the order. THE DEFAULT IS
-// `none-promotable`: it is the answer the seat gives when it has nothing to add, and the order itself says that promoting nothing is a valid answer.
-//
-// `promote` IS A WRITE THAT STARTS AN ENGINEER, so code guards it exactly as `unclaimed-blocker-cleared` does, per row: the order names the head the run was given
-// (`Head: <sha>`), the answer says it re-read the Open-check at that head (`openCheckHead`), the body carries an `Open-check` section, the row is still shelved and
-// no edge stands. The order carries no head today, so until the gate stamps one `promote` is not allowed and the class answers or escalates.
-//
-// THE ROWS ARE READ AGAIN WHEN THE ANSWER IS APPLIED, through the port `buildQuestion` was handed: a row that is no longer shelved is "the gap is gone", and yields
-// no action. `serveByRun` applies one post and at most one change on the item it was served on, so an answer naming several rows is the seat's until that
-// caller learns more than one (a row, not this file); a single row that is the served item applies.
-//
-// Nothing here switches the class on: `seatModeOf("ready-queue-empty")` stays `seat` until a project says otherwise.
+/** Nothing here switches the class on: `seatModeOf("ready-queue-empty")` stays `seat` until a project says otherwise. */
 import type { ItemRef, TicketItem } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
 import type { DecisionAction, DecisionClass, DecisionOrder } from "../registry.ts";
@@ -59,7 +46,11 @@ const SCHEMA = {
 /** The repository each tracker key of a row mention (`#7`, `agent-org#7`) names. An unknown key is no item, and so no action. */
 export const SCOPES: Readonly<Record<string, string>> = scopesOf(homeProjectDeclaration().tracker[0].repo, toolRepoIn(homeProjectDeclaration().code));
 
-/** The `first` tracker's repository under the empty key, and the `tool`'s under its own only when the project declares it. */
+/**
+ * The `first` tracker's repository under the empty key, and the `tool`'s under its own only when the project declares it.
+ * @param first the home project's first tracker repository
+ * @param tool the tool's repository, or `null` when the project declares none
+ */
 function scopesOf(first: string, tool: string | null): Readonly<Record<string, string>> {
   return tool === null ? { "": first } : { "": first, "agent-org": tool };
 }
@@ -78,13 +69,22 @@ type Port = Parameters<DecisionClass["buildQuestion"]>[1];
 type Read = Readonly<{ port: Port; head: string | null; anchored: boolean; nowMs: number }>;
 const read = new Map<string, Read>();
 
-/** The item a `ready-queue-empty` order is served on: the record issue. An order that is not this cause's is no item. */
+/**
+ * The item a `ready-queue-empty` order is served on: the record issue. An order that is not this cause's is no item.
+ * @param order the decision order, read for its cause key
+ */
 export function itemOf(order: Pick<DecisionOrder, "causeKey">): ItemRef | null {
   return /(?:^|\/)ready-queue-empty\//.test(order.causeKey) ? RECORD_ITEM : null;
 }
 
 const headOf = (order: DecisionOrder): string | null => HEAD_PATTERN.exec(order.prompt ?? "")?.[1]?.toLowerCase() ?? null;
 
+/**
+ * The question the seat or run answers about an order. The default is `none-promotable`, since the order says that promoting nothing is a valid answer.
+ * @param order the decision order the question is for
+ * @param port the tracker port the rows are read through
+ * @param nowMs the time the question is asked at, in ms since the epoch
+ */
 export function buildQuestion(order: DecisionOrder, port: Port, nowMs: number = Date.now()): BriefQuestion {
   const anchored = port.readItem(RECORD_ITEM) !== null;
   const head = headOf(order);
@@ -111,16 +111,19 @@ export function tierQuestion(): BriefQuestion {
   };
 }
 
+/**
+ * The port actions an answer makes. A `promote` starts an engineer, so each row must pass the Open-check, head, edge and flag tests, and the order carries no head today, so `promote` stays unavailable until the gate stamps one. Without a recorded question or a readable record issue, the standing seat keeps the order.
+ * @param answer the provider's answer, as its JSON gives it
+ * @param order the decision order the answer is for
+ */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
   const { answer: chosen, text, rows, openCheckHead } = answer as { answer?: unknown; text?: unknown; rows?: unknown; openCheckHead?: unknown };
   if (typeof text !== "string" || text.trim() === "") return [];
   const seen = read.get(order.causeKey);
-  // Never asked or the record issue unreadable: no action, and the standing seat has the order. `escalate` and any name outside `allowed` fall here too.
   if (seen === undefined || !seen.anchored) return [];
   if (chosen !== NONE_PROMOTABLE && chosen !== PROMOTE) return [];
   const examined = shelvedRows(rows, seen.port);
-  // A named row that left the shelf or cannot be read: the gap is gone, so the whole answer is the seat's rather than a part of it.
   if (examined === null) return [];
   if (chosen === NONE_PROMOTABLE) return examined.map(({ ref }) => ({ type: "post", item: ref, kind: "none-promotable", text }));
   if (!headAgrees(seen.head, openCheckHead)) return [];
@@ -144,7 +147,11 @@ function headAgrees(head: string | null, openCheckHead: unknown): boolean {
   return head.startsWith(said) || said.startsWith(head);
 }
 
-/** The rows an answer names, as items read now and still shelved; `null` when any named row is unreadable, is no row, or has left the shelf. */
+/**
+ * The rows an answer names, as items read now and still shelved; `null` when any named row is unreadable, is no row, or has left the shelf. The rows are read again when the answer is applied, so a row that has left the shelf ends the whole answer.
+ * @param rows the answer's `rows` field, expected to be a list of row mentions
+ * @param port the tracker port the rows are read through
+ */
 function shelvedRows(rows: unknown, port: Port): { ref: ItemRef; item: TicketItem }[] | null {
   const isMalformedRows = !Array.isArray(rows) || rows.length === 0 || rows.length > MAX_ROWS || rows.some((r) => typeof r !== "string");
   if (isMalformedRows) return null;
@@ -161,14 +168,21 @@ function withShelvedRow(listed: ShelvedRow[], mention: string, port: Port): Shel
   return [...listed, { ref, item }];
 }
 
-/** A row mention as an item, or `null` for text that names none or a tracker the project does not declare. */
+/**
+ * A row mention as an item, or `null` for text that names none or a tracker the project does not declare.
+ * @param mention the row as the answer names it, such as `#7` or `agent-org#7`
+ */
 export function refOf(mention: string): ItemRef | null {
   const found = /^([a-z0-9-]+)?#(\d+)$/.exec(mention.trim());
   const scope = found === null ? undefined : SCOPES[found[1] ?? ""];
   return found === null || scope === undefined ? null : { tracker: "github", scope, id: Number(found[2]) };
 }
 
-/** Whether the item's edges are all closed. The adapter lists only OPEN `blockedBy`, so an entry there is an edge that holds. */
+/**
+ * Whether the item's edges are all closed. The adapter lists only OPEN `blockedBy`, so an entry there is an edge that holds.
+ * @param item the row as the port read it
+ * @param nowMs the time the edges are judged at, in ms since the epoch
+ */
 function edgesClosed(item: TicketItem, nowMs: number): boolean {
   const relations = item.relations;
   if (relations.blockedBy.length > 0 || relations.waitingFor.length > 0) return false;

@@ -1,23 +1,20 @@
-// THE RECORD OF A TICK THAT COMPLETED (a11ign/a11ign#3040). `work-tick.mjs` writes it, `messaging/sources/readers.ts` reads it, and nothing else does.
-//
-// WHY A FILE AND NOT THE UNIT'S OWN TIMESTAMP. On 2026-10-02 the work-tick unit ran 63 ticks that each died at import, 15:23Z to about 17:40Z, and
-// `InactiveEnterTimestamp` moved on every one exactly as it does on a good tick: it answers "did the unit RUN", and `incident:gate-crash` needs "did
-// a tick COMPLETE". Only the tick knows it reached the end of `main()`, so the tick says so, and a tick that died writes nothing.
-//
-// NODE'S OWN MODULES ONLY, so the reader (a leaf) can import it.
+/** Node's own modules only, so the reader (a leaf) can import it. */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 export const COMPLETION_FILE = "work-tick-completion.json";
 
-/** Beside the wake ledger, which the tick already resolves (`--ledger`, else the host's state directory) and which `messaging:watch` can resolve the same way. */
+/**
+ * Beside the wake ledger, which the tick already resolves (`--ledger`, else the host's state directory) and which `messaging:watch` can resolve the same way.
+ * @param ledgerPath the path of the wake ledger
+ */
 export function completionPath(ledgerPath: string): string {
   return join(dirname(ledgerPath), COMPLETION_FILE);
 }
 
 /**
- * Atomic, so a reader never sees half a record.
+ * Atomic, so a reader never sees half a record. The unit's own timestamp moves even when a tick dies at import, so only the tick, which knows it reached the end of main(), can say it completed. A tick that died writes nothing.
  * @param path the completion file to write
  * @param record the completion record
  * @param record.at `at` is epoch milliseconds
@@ -33,6 +30,7 @@ export function writeCompletion(path: string, { at, exit }: { at: number; exit: 
 /**
  * A record that is absent or unreadable THROWS a `TypeError`: no record is "no tick is known to have completed", and handing a clean reading back would be
  * the all-clear this record exists to refuse.
+ * @param path the completion file to read
  */
 export function readCompletion(path: string): { at: number; exit: number; } {
   const text = completionText(path);

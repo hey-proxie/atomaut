@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory; the doctor is never run
-// A11-504: doctor answers the host doctor's FAIL and WARN rows by default, every row with detail: true, and waits for the board longer than any other read
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DoctorLine } from "../ticket-mode/after-merge/observe.ts";
@@ -15,7 +15,11 @@ const LINES: readonly DoctorLine[] = [
   { name: "herdr", ok: true, detail: "running", fix: null },
 ];
 
-/** `doctor` over a board whose doctor answers `lines`, and the reads it was sent with their options. */
+/**
+ * `doctor` over a board whose doctor answers `lines`, and the reads it was sent with their options.
+ * @param args the arguments the tool is called with
+ * @param lines the rows the board's doctor answers with
+ */
 async function call(args: Record<string, unknown>, lines: readonly DoctorLine[] = LINES) {
   const board = fakeBoard({ "GET /api/doctor": { lines } });
   const reads: { path: string; options?: CallOptions }[] = [];

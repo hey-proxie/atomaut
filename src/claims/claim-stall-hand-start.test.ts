@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every `git` call here is an injected seam, the label events come from the fake code host's rows, and the clock is a constant; nothing imported reaches the network or a worktree
 /**
  * #4789: A HAND-STARTED ENGINEER IS NOT RELEASED FOR THE PREVIOUS HOLDER'S MERGED PULL REQUEST.
@@ -28,7 +29,8 @@ const BRANCH = "agent/the-anchor-4524";
 const MIN = 60_000;
 const T0 = Date.parse("2026-10-09T21:29:49Z");
 const at = (minutes: number) => new Date(T0 + minutes * MIN).toISOString();
-const START = 10 * 60; // the hand start, ten hours after the previous holder's record
+/** The hand start, ten hours after the previous holder's record, in minutes. */
+const START = 10 * 60;
 const NOW = T0 + START * MIN + 4 * MIN;
 const REPO = "/home/agent/repos/agent-org";
 
@@ -39,7 +41,14 @@ const mergedAt = (minutes: number) => [{ number: 562, headRefName: BRANCH, merge
 
 const base: Pick<HostReads, "git" | "exists" | "mtime"> = { git: () => ({ status: 0, out: "" }), exists: () => false, mtime: () => null };
 
-/** What the pass makes of the row: the reading, and whether an order releases it. */
+/**
+ * What the pass makes of the row: the reading, and whether an order releases it.
+ *
+ * @param given the row's comments, the pull requests merged for it, and the label events
+ * @param given.comments the row's comments, oldest first
+ * @param given.merged the pull requests merged for the row
+ * @param given.labelEvents the label events the host reports, or none when it is not given
+ */
 function readingOf({ comments, merged, labelEvents }: { comments: object[]; merged: MergedPr[]; labelEvents?: HostReads["labelEvents"] }) {
   const io: HostReads = labelEvents === undefined ? base : { ...base, labelEvents };
   const facts = claimFactsFrom({ row: ROW, session: SESSION, waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: merged, repo: REPO,

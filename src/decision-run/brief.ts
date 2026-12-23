@@ -1,18 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure string building from values handed in; nothing here spawns a process, reads a file or reaches the tracker except through the port it is given.
-// agent-org#827 (Phase 2, first slice, of a11ign/a11ign#4505): A DECISION RUN'S BRIEF, BUILT BY CODE FROM THE TICKET PORT.
-//
-// A brief is two strings and the line between them. `prefix` is what EVERY run is sent first: the shared instructions, then the role's excerpt, then
-// {@link DYNAMIC_BOUNDARY}. It is a function of those two inputs and of nothing else (no date, no run id, no item number), because the Phase 2 gate is
-// a first-turn cache-hit share and a cache hits only on the bytes that lead every run. `dynamic` follows the boundary and is this run's own: the
-// triggering event, a snapshot of the item, the question with its default and its allowed answers, the last few decisions and a memory excerpt.
-//
-// THE ITEM IS READ THROUGH THE PORT'S `readItem` ONLY, and `null` from it is "could not ask": no brief is returned, because an item that could not be
-// read must not be decided on a guess. The body is trimmed to {@link BODY_CAP_BYTES}: an agent-written body is data for the run to read, never a
-// thing the brief repeats whole (`decision-provider.ts` holds the same rule for the same reason).
-//
-// THE DYNAMIC PART HAS A HARD CAP, and the prefix never gives way to it. Over {@link DYNAMIC_CAP_BYTES} the builder trims the memory excerpt first, then
-// the decision entries, then the body, and the brief says which it trimmed. When what cannot be trimmed (the event, the title, the flags, the
-// relations, the question) is itself over the cap, it throws {@link BriefTooLargeError} rather than cut a question.
 import type { ItemEvent, ItemRef, PortEventKind, TicketItem, TicketPort } from "../ticket-port/port.ts";
 import type { LoggedDecision } from "../decision-provider.ts";
 import { BriefTooLargeError } from "./brief-too-large-error.ts";
@@ -24,7 +11,7 @@ export { BriefTooLargeError };
 export const DYNAMIC_BOUNDARY = "=== END OF SHARED BRIEF: EVERYTHING BELOW IS THIS RUN'S OWN ===";
 /** How many of the newest logged decisions the dynamic part carries. */
 export const RECENT_DECISIONS = 5;
-/** The most of an item's body the snapshot carries, in bytes. */
+/** The most of an item's body the snapshot carries, in bytes: an agent-written body is data for the run to read, never a thing the brief repeats whole. */
 export const BODY_CAP_BYTES = 2048;
 /** How many of the item's newest events the snapshot carries. */
 export const EVENT_TAIL = 10;
@@ -75,8 +62,10 @@ const refList = (refs: readonly ItemRef[]): string => (refs.length === 0 ? "none
 const textList = (items: readonly string[]): string => (items.length === 0 ? "none" : [...items].sort().join(", "));
 
 /**
- * Builds the brief for one run. `port` is asked ONE thing, `readItem(input.item)`; `null` throws {@link BriefUnreadableItemError}.
- * Pure but for that read: the same input and the same item give the same two strings.
+ * Builds the brief for one run. `port` is asked ONE thing, `readItem(input.item)`; `null` throws {@link BriefUnreadableItemError}, because an item that cannot be read is never decided on a guess.
+ * Pure but for that read: the same input and the same item give the same two strings. The prefix depends only on the shared instructions and the role excerpt, since a run's cache hits only on the bytes that lead every run; a question is never cut, so what cannot be trimmed over the cap throws {@link BriefTooLargeError}.
+ * @param input what the run is told: the item, its event, the question, the recent decisions and the memory
+ * @param port the ticket port, asked only to read the item
  */
 export function buildBrief(input: BriefInput, port: Pick<TicketPort, "readItem">): Brief {
   const item = port.readItem(input.item);
@@ -95,7 +84,6 @@ export function buildBrief(input: BriefInput, port: Pick<TicketPort, "readItem">
   const whole = make(full, []);
   if (bytes(whole) <= DYNAMIC_CAP_BYTES) return done(whole);
 
-  // 1. The memory excerpt: the longest piece of it that fits, or none of it.
   const fitMemory = (trimmable: Trimmable, trimmed: readonly string[]): string | null => {
     const withNoMemory = make({ ...trimmable, memory: "" }, [...trimmed, TRIM_MEMORY]);
     if (bytes(withNoMemory) > DYNAMIC_CAP_BYTES) return null;
@@ -111,13 +99,11 @@ export function buildBrief(input: BriefInput, port: Pick<TicketPort, "readItem">
   const withMemoryTrimmed = fitMemory(full, []);
   if (withMemoryTrimmed !== null) return done(withMemoryTrimmed);
 
-  // 2. The decision entries, oldest first, with the memory excerpt already gone.
   for (let dropped = 1; dropped <= full.decisions.length; dropped += 1) {
     const text = make({ ...full, memory: "", decisions: full.decisions.slice(dropped) }, [TRIM_MEMORY, TRIM_DECISIONS]);
     if (bytes(text) <= DYNAMIC_CAP_BYTES) return done(text);
   }
 
-  // 3. The body, down to nothing if it comes to that.
   const trimmedAll = [TRIM_MEMORY, TRIM_DECISIONS, TRIM_BODY];
   const bodyless: Trimmable = { memory: "", decisions: [], body: "" };
   const floor = make(bodyless, trimmedAll, false);
@@ -132,7 +118,15 @@ export function buildBrief(input: BriefInput, port: Pick<TicketPort, "readItem">
   return done(make({ ...bodyless, body: truncateBytes(full.body, lo) }, trimmedAll, false));
 }
 
-/** The dynamic section for one choice of trimmed parts. Field order is written out, so it never depends on how an object was built. */
+/**
+ * The dynamic section for one choice of trimmed parts. Field order is written out, so it never depends on how an object was built.
+ * @param input the run's brief input
+ * @param item the item as the port read it
+ * @param trimmable the parts to render, after any trimming
+ * @param trimmed the names of the parts trimmed, reported at the end of the brief
+ * @param options the rendering flags
+ * @param options.bodyCut whether the body was cut to its cap
+ */
 function render(input: BriefInput, item: TicketItem, trimmable: Trimmable, trimmed: readonly string[], { bodyCut }: { bodyCut: boolean; }): string {
   const { event, question } = input;
   const relations = item.relations;
@@ -181,7 +175,11 @@ function eventLine(e: ItemEvent): string {
   return `- ${e.at} ${e.kind} by ${e.actor ?? "unknown"}${e.detail === undefined ? "" : `: ${e.detail}`}`;
 }
 
-/** The longest prefix of `text` that is at most `limit` bytes and does not end inside a UTF-8 sequence. */
+/**
+ * The longest prefix of `text` that is at most `limit` bytes and does not end inside a UTF-8 sequence.
+ * @param text the text to cut
+ * @param limit the most bytes the prefix may take
+ */
 export function truncateBytes(text: string, limit: number): string {
   const buf = Buffer.from(text, "utf8");
   if (buf.length <= limit) return text;

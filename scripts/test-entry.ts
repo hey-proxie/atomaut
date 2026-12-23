@@ -1,13 +1,15 @@
-// agent-org#1549: `pnpm test` runs the suite only where the suite can run, which is a LAID project. CI's `suite` job (agent-org#1593) copies the fixture project
-// to a temporary directory and runs rstest from this checkout's root with `ATOMAUT_HOST` naming the fixture's host declaration (.github/workflows/ci.yml).
-// The runner now lays that fixture itself, whatever `ATOMAUT_HOST` holds (`src/test-host.ts`, HEY-74); the entry still refuses a bare checkout, and relaxing that is a separate change.
-// So the entry refuses there, names the command CI runs and the narrow form, and otherwise runs the suite as it always did.
-// Node only, no import from the tool: this file must run from any directory it is copied to.
+/**
+ * Node only, with no import from the tool: this file must run from any directory it is copied to.
+ */
 import { spawnSync } from "node:child_process";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const TOOL_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * The runner lays the fixture project itself whatever `ATOMAUT_HOST` holds, yet this entry still refuses a bare checkout: relaxing that is a separate change.
+ */
 const laid = Boolean(process.env.ATOMAUT_HOST) || Boolean(process.env.ATOMAUT_TOOL_REPO) || (basename(TOOL_ROOT) === "agent-org" && basename(dirname(TOOL_ROOT)) === "packages");
 
 if (!laid) {

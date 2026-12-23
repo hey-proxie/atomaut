@@ -1,8 +1,4 @@
 // @ts-check
-/**
- * WHICH GRAPHQL READ SPENT THE POINTS, whoever the caller.
- */
-
 import type { LedgerEntry } from "./parse-ledger.ts";
 import { DEFAULT_TOP, withCall } from "./top-callers.ts";
 import { settle } from "./settle-points.ts";
@@ -10,7 +6,13 @@ import { settle } from "./settle-points.ts";
 /** What a graphql call is called when its line names no read: written by a `plugins/github/wrapper/gh` from before the name was kept, or a call whose body was not in its arguments. Never given a guess. */
 export const UNNAMED_QUERY = "(query not named)";
 
-/** @param rows @param {{account?: string, since?: number, until?: number}} [where] */
+/**
+ * @param rows the rows `topQueries` gave, one per read
+ * @param where the account and the window the table is about, all optional
+ * @param where.account only the calls of this account
+ * @param where.since the start of the window, in epoch ms
+ * @param where.until the end of the window, in epoch ms
+ */
 export function renderByQuery(rows: ReturnType<typeof topQueries>, where: { account?: string; since?: number; until?: number; } = {}): string {
   const window = `${where.since === undefined || where.since === -Infinity ? "the start of the ledger" : new Date(where.since).toISOString()} .. ${where.until === undefined || where.until === Infinity ? "its end" : new Date(where.until).toISOString()}`;
   if (rows.length === 0) return `gh ledger by query: no graphql calls in ${window}${where.account ? `, account ${where.account}` : ""}\n`;
@@ -25,7 +27,13 @@ export function renderByQuery(rows: ReturnType<typeof topQueries>, where: { acco
  * (agent-org#1618) WHICH READ SPENT IT: the graphql calls grouped by the read they made (`LedgerEntry.query`), whoever the caller, ranked by points. `calls` and `points` are the
  * same figures `topCallers` gives (`settle`d, with the one-point floor for a call nobody read); a call whose line names no read is `UNNAMED_QUERY`, so a table that
  * does not add up to the pool says so in a row and not in a footnote. Only `api graphql` calls carry a name; `resource` defaults to graphql for that reason.
- * @param entries @param {{account?: string, resource?: string, limit?: number, since?: number, until?: number}} [where] `since`/`until` bound the window in epoch ms
+ * @param entries the ledger's entries, as the ledger wrote them
+ * @param where the filters, all optional
+ * @param where.account only the calls of this account
+ * @param where.resource the resource to count, graphql by default
+ * @param where.limit how many rows to return
+ * @param where.since the start of the window, in epoch ms
+ * @param where.until the end of the window, in epoch ms
  */
 export function topQueries(entries: LedgerEntry[], { account, resource = "graphql", limit = DEFAULT_TOP, since = -Infinity, until = Infinity }: { account?: string; resource?: string; limit?: number; since?: number; until?: number; } = {}) {
   const byQuery: Map<string, { query: string; calls: number; points: number; measured: number; failed: number; }> = new Map();

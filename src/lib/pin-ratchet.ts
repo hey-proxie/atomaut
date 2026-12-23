@@ -59,7 +59,10 @@ export function judgePin({ repo, paths, scan, current, declared, env = process.e
 
 /**
  * The entries of `current` that the base did not hold and that no declaration WITH A REASON covers. `base: null` grandfathers nothing.
- * @returns
+ * @param given the entries to judge and the base they are judged against
+ * @param given.current the entries the live tree holds
+ * @param given.base the entries the base held, or null when none can be read
+ * @param given.declared the entries declared with a reason
  */
 export function undeclaredGrowth({ current, base, declared }: { current: string[]; base: string[] | null; declared: Declaration[]; }): string[] {
   const held = new Set(base ?? []);
@@ -70,7 +73,12 @@ export function undeclaredGrowth({ current, base, declared }: { current: string[
 /**
  * `scan` run over `paths` as they were at `ref`, extracted into a throwaway directory (so the SAME scan that reads the live tree reads the base).
  * `changed` is handed to `scan` untouched, for a scan that can reuse what it already answered about the live tree (`changedSince`).
- * @returns
+ * @param given the repository, commit and paths to scan, and the scan to run
+ * @param given.repo the repository the base is read from
+ * @param given.ref the commit whose files are extracted
+ * @param given.paths the repository-relative paths to extract
+ * @param given.scan the scan that lists the population
+ * @param given.changed the paths the change touches, or null to scan everything
  */
 export function scanAtBase({ repo, ref, paths, scan, changed = null }: { repo: string; ref: string; paths: string[]; scan: Scan; changed?: Set<string> | null; }): string[] {
   const root = mkdtempSync(join(tmpdir(), "pin-ratchet-"));
@@ -108,7 +116,10 @@ function untrackedIn(repo: string): string[] {
   return git(repo, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
 }
 
-/** @param repo @param {string[]} args @returns {string} */
+/**
+ * @param repo the repository to run git in
+ * @param args the git arguments
+ */
 function git(repo: string, args: string[]): string {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
@@ -116,9 +127,8 @@ function git(repo: string, args: string[]): string {
 /**
  * The commit this change merges into, or why it cannot be read. `repo` must BE a repository (its own top level), not a directory inside another:
  * the tool laid out under a project's `packages/agent-org` sits inside the PROJECT's repository, whose first parent is not the tool's base.
- * @param repo the string
- * @param [env]
- * @returns
+ * @param repo the directory the base is read from, which must be a repository of its own
+ * @param env the environment, whose `GITHUB_EVENT_NAME` picks the base
  */
 export function resolveBase(repo: string, env: NodeJS.ProcessEnv = process.env): Base {
   try {

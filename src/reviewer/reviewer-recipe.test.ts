@@ -32,6 +32,7 @@ const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
  *
  * Arguments are split and flags dropped, rather than one regex over the line, so `ln -sfn -- src dst`
  * and `ln -s -f src dst` are read the same as `ln -sfn src dst`.
+ * @param text the recipe's text, or a single line of it
  */
 function wholeTreeNodeModulesLinks(text: string): string[] {
   return text.split("\n").filter((line) => {
@@ -43,7 +44,10 @@ function wholeTreeNodeModulesLinks(text: string): string[] {
   });
 }
 
-/** Split a shell line into words, dropping quotes; enough for the `ln` lines a recipe carries. */
+/**
+ * Split a shell line into words, dropping quotes; enough for the `ln` lines a recipe carries.
+ * @param line the shell line to split
+ */
 function words(line: string): string[] {
   return line.trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ""));
 }
@@ -76,8 +80,6 @@ test("a per-entry link, a comment naming the refused line and prose are NOT read
 test("the shipped reviewer recipe symlinks no whole node_modules, and still builds its own @a11ign links", { skip: SKIP_FIXTURE }, () => {
   const text = readFileSync(ROLE_DOC, "utf8");
   assert.deepEqual(wholeTreeNodeModulesLinks(text), []);
-  // Positive control for the emptiness above: the recipe still carries `ln` lines at all, and the hybrid's
-  // half that points `@a11ign/*` at THIS tree — deleting the recipe would otherwise pass.
   assert.match(text, /^\s*ln -sfn .*\.venv/m);
   assert.match(text, /node_modules\/@a11ign\/\$\(basename "\$p"\)/);
   assert.match(text, /npm --prefix \/private\/tmp\/rv-<PR> run build/);
@@ -93,6 +95,9 @@ test("the shipped reviewer recipe symlinks no whole node_modules, and still buil
 /** A real §48 is several paragraphs; an empty slice would make every `match` below fail for the wrong reason. */
 const MIN_SECTION_CHARS = 1000;
 
+/**
+ * The §48 body of known-gaps.md. Its prose repeats `/usr/bin/gh`, so a match on the command is anchored to the transcript's own line, or it stays green when that line drifts.
+ */
 function knownGapsSection48(): string {
   const text = readFileSync(KNOWN_GAPS, "utf8");
   const start = text.search(/^## 48\. /m);
@@ -104,12 +109,9 @@ function knownGapsSection48(): string {
 
 test("known-gaps §48 records the accepted exposure: the compound form, the reason no shim helps, who, and the change condition", { skip: SKIP_FIXTURE }, () => {
   const section = knownGapsSection48();
-  // Positive control: the slice is the §48 body, not an empty string that every `notMatch` below would pass.
   assert.ok(section.length > MIN_SECTION_CHARS, "the §48 slice is implausibly short");
   assert.match(section, /zsh -lc 'x=\$\(gh api user --jq \.login\); echo \$x'/, "the probe that found the hole");
   assert.match(section, /a11ign-bot/);
-  // Anchored to the transcript's own command line: the prose repeats `/usr/bin/gh`, so an unanchored match stays
-  // green when the transcript line itself drifts (`/usr/bin/git api user` did).
   assert.match(section, /^\$ \.\.\. -- \/usr\/bin\/gh api user\s+-> \{"matchedRules":\[\]\}/m, "the bypass no PATH shim can stop");
   assert.match(section, /hosts\.yml/, "the reason: the token is readable by the reviewer's uid");
   assert.match(section, /\*\*Who accepted it: `ceo`, on the chairman's word \(the ruling on #2401\), 2026-09-24\.\*\*/, "who accepted it, and when");

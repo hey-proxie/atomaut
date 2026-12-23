@@ -1,7 +1,5 @@
 /**
  * no-token: gh -- the wrapper is rendered and run against a stub `gh-real` written here; no real `gh` starts.
- *
- * The rendered `gh` wrapper and the stub host the tests of this folder run it on.
  */
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
@@ -26,6 +24,11 @@ type StubAnswer = { reply: string; status: number; headers: string };
 /**
  * A host with a stub `gh-real`. The stub logs every call it gets (its arguments, the directory it ran in and its stdin) to `calls`, answers a
  * call that carries `-i` (the wrapper's probe) with the headers `HEADERS` names, and otherwise prints `REPLY` to stderr and exits `REPLY_STATUS`.
+ *
+ * @param given the stub's first answer; each field is optional
+ * @param given.reply the text the stub prints to stderr
+ * @param given.status the exit status the stub returns
+ * @param given.headers the headers the stub answers the wrapper's probe with
  */
 export const host = ({ reply = "", status = 0, headers = "" }: Partial<StubAnswer> = {}) => {
   const files = hostFiles({ reply, status, headers });
@@ -46,9 +49,17 @@ function hostFiles({ reply, status, headers }: StubAnswer) {
   return paths;
 }
 
+/**
+ * Writes the stub `gh-real`. The wrapper's probe is its own call, `api -i graphql`, so the call whose second argument is `-i` is that probe and is answered as it is.
+ *
+ * @param given the host's files, as `hostFiles` returns them
+ * @param given.root the host's root folder
+ * @param given.calls the file the stub logs its calls to
+ * @param given.mode the file that holds the stub's exit status and its stderr reply
+ * @param given.stub the path the stub is written to
+ */
 function writeStub({ root, calls, mode, stub }: ReturnType<typeof hostFiles>): void {
   writeFileSync(stub, ["#!/bin/sh",
-    // the wrapper's probe is `api -i graphql ...`; the `-i` it puts AFTER `graphql` on a call of its own (agent-org#1395) is that call, answered as it is
     `if [ "$2" = -i ]; then cat "${root}/headers"; exit 0; fi`,
     `{ printf 'ARGS'; for a in "$@"; do printf '<%s>' "$a"; done; printf '\\nCWD %s\\nIN ' "$PWD"; cat 2>/dev/null; printf '\\n--\\n'; } >> "${calls}"`,
     `st=$(sed -n 1p "${mode}"); sed -n '2,$p' "${mode}" >&2; exit "$st"`, ""].join("\n"), { mode: 0o755 });

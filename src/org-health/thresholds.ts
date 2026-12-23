@@ -175,7 +175,10 @@ export type Reading = { signal: string, status: "tripped" | "clear" | "unknown",
 
 export type ToolAgreement = import("../lib/tool-version-agreement.ts").Agreement;
 
-/** @returns the UTC hour a time falls in, `2026-10-01T07`: the discriminator's resolution */
+/**
+ * @param ms epoch milliseconds
+ * @returns the UTC hour a time falls in, `2026-10-01T07`: the discriminator's resolution
+ */
 export const hourOf = (ms: number): string => new Date(ms).toISOString().slice(0, 13);
 export const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
 export const ageText = (ms: number, now: number) => {
@@ -183,7 +186,10 @@ export const ageText = (ms: number, now: number) => {
   return minutes >= HOURS_FROM_MINUTES ? `${Math.round(minutes / MINUTES_PER_HOUR)} h` : `${minutes} min`;
 };
 
-/** @returns hours to one decimal place */
+/**
+ * @param minutes a span in minutes
+ * @returns hours to one decimal place
+ */
 export const hoursOf = (minutes: number): number => Math.round((minutes / MINUTES_PER_HOUR) * 10) / 10;
 
 export const unknown = (signal: string, why: string): Reading => ({ signal, status: "unknown", detail: why });
@@ -197,6 +203,12 @@ export const clear = (signal: string): Reading => ({ signal, status: "clear", de
  * hours is clear whatever the work reading says, so a refused work read cannot turn a healthy tick into an unknown.
  *
  * `lastMergedIn` (#4047) is the repository that merge was in, named in the detail when the caller knows it.
+ *
+ * @param inputs the reading's inputs, in one object
+ * @param inputs.now the current time, in epoch ms
+ * @param inputs.lastMergedAt when the last merge landed, in epoch ms, or `null` when it could not be read
+ * @param inputs.lastMergedIn the repository that merge was in, or `null` when the caller does not know it
+ * @param inputs.work what could merge now: green unheld PRs and claimable Ready rows, or `null` when not read
  */
 export function noMergeReading({ now, lastMergedAt, lastMergedIn = null, work }: { now: number; lastMergedAt: number | null; lastMergedIn?: string | null; work: { greenPrs: number; claimableRows: number; } | null; }): Reading {
   if (lastMergedAt === null) return unknown(SIGNALS.NO_MERGE, "the last merge could not be read, so the gap is not known");

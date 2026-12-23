@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a class file: it builds a question and maps an answer to port changes; it spawns nothing and reaches no tracker.
-// agent-org#906 (Move 3 of a11ign/a11ign#4505): THE CLASS `org-health` -- THE DAY'S BOARD-TRUTH TABLE, POSTED BY A ONE-SHOT RUN OR HANDED BACK TO THE SEAT.
-//
-// Two answers. `posted` posts the table the order carries as a decision comment on the tracker's record issue (a11ign#928) through the port. `escalate` writes
-// nothing, so `serveByRun` finds no action and the standing seat is prompted with the order; it is also the default, so a run that cannot decide hands the order
-// back and the seat is not woken twice.
-//
-// THE LINE BETWEEN A READING AND A FIX: a run never writes a per-row field fix. A table that names a row needing one is `escalate`, naming the row, and the seat does
-// the write. The excerpt says so and so does code: `actionsFor` yields exactly one post for `posted` and nothing for any other answer, and a `posted` whose text
-// names no row-fix imperative is the only one that passes, because a prompt that is the only guard is a guard the run can talk past.
-//
-// Nothing here switches the class on: `seatModeOf("org-health")` stays `seat` until a project says otherwise.
 import { homeProjectDeclaration } from "../../project-config.ts";
 import type { ItemRef } from "../../ticket-port/port.ts";
 import type { BriefQuestion } from "../brief.ts";
@@ -73,11 +63,17 @@ export const FIX_PATTERN = /(?:gh\s+(?:issue|project)\s+(?:edit|item-edit)|item-
 /** What `buildQuestion` learned about an order, for `actionsFor`, which is not given the item. Keyed by the order, overwritten each time it is asked. */
 const read = new Map<string, { flagHeld: boolean }>();
 
-/** The flag the order puts on the record issue: `org-health:<session>`, the session the order is addressed to. */
+/**
+ * The flag the order puts on the record issue: `org-health:<session>`, the session the order is addressed to.
+ * @param order the decision order whose flag is read
+ */
 const flagOf = (order: DecisionOrder): string | null =>
   order.session === undefined || order.session === "" ? null : `org-health:${order.session}`;
 
-/** The item an `org-health` order is served on: always the record issue. An order that is not this cause's is no item. */
+/**
+ * The item an `org-health` order is served on: always the record issue. An order that is not this cause's is no item.
+ * @param order the decision order, read for its cause key
+ */
 export function itemOf(order: Pick<DecisionOrder, "causeKey">): ItemRef | null {
   return /(?:^|\/)org-health\//.test(order.causeKey) ? recordItem() : null;
 }
@@ -88,6 +84,11 @@ export function recordItem(): ItemRef | null {
   return repo === null ? null : { tracker: "github", scope: repo, id: RECORD_ID };
 }
 
+/**
+ * The question the run answers. `escalate` is the default: a run that cannot decide hands the order back, and the seat is not woken twice.
+ * @param order the decision order being asked about
+ * @param port the ticket port, read for the record issue
+ */
 export function buildQuestion(order: DecisionOrder, port: Parameters<DecisionClass["buildQuestion"]>[1]): BriefQuestion {
   const record = recordItem();
   const item = record === null ? null : port.readItem(record);
@@ -111,13 +112,17 @@ export function tierQuestion(): BriefQuestion {
   };
 }
 
+/**
+ * Only `posted` yields a post, on the record issue; `escalate` writes nothing, so the standing seat is prompted with the order instead.
+ * A run never writes a per-row field fix: a table naming a row that needs one is `escalate`, and the seat does the write. Code enforces this, since a prompt alone is a guard a run can talk past.
+ * @param answer the run's answer, with its `answer` choice and `text`
+ * @param order the decision order the answer is for
+ */
 export function actionsFor(answer: unknown, order: DecisionOrder): readonly DecisionAction[] {
   if (typeof answer !== "object" || answer === null) return [];
   const { answer: chosen, text } = answer as { answer?: unknown; text?: unknown };
-  // Anything but `posted` (`escalate` included, and a name outside `allowed`) is no action.
   if (chosen !== POSTED) return [];
   const seen = read.get(order.causeKey);
-  // Never asked, or the flag already gone: no action, and the standing seat has the order.
   if (seen === undefined || !seen.flagHeld || flagOf(order) === null) return [];
   if (typeof text !== "string" || text.trim() === "" || FIX_PATTERN.test(text)) return [];
   const record = recordItem();
@@ -125,5 +130,6 @@ export function actionsFor(answer: unknown, order: DecisionOrder): readonly Deci
   return [{ type: "post", item: record, kind: "board-truth", text }];
 }
 
+/** Nothing here switches the class on: `seatModeOf("org-health")` stays `seat` until a project says otherwise. */
 const orgHealth: DecisionClass = { cause: CAUSE, schema: SCHEMA, allowed: ALLOWED, buildQuestion, tierQuestion, actionsFor };
 export default orgHealth;

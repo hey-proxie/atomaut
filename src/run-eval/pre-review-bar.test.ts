@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over stored runs and outcome records
 /**
  * A11-440, step 2 of 2: the epic's bar for the pre-PR review. With tickets.localReview off and on at one sha, the key turns on only when the first-pass verdict is better AND the pre-PR

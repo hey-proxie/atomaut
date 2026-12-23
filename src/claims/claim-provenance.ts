@@ -1,76 +1,32 @@
 // @ts-check
-// WHO WORKED A ROW, AFTER THE LABEL THAT SAID SO IS GONE -- #683.
-//
-// `session:<name>` answers "who holds this NOW", so it is correct to remove it when a row closes, and
-// `ready-label-audit.ts`'s `closedDebris` fires on every closed row that still carries one. #683 read
-// that as attribution being DESTROYED by normal operation -- 59 branches with no open PR pointing at
-// closed rows whose claimant "cannot be recovered by any method keyed on the tracker".
-//
-// MEASURED BEFORE BUILDING ANYTHING, AND THE PREMISE IS WRONG IN THE DIRECTION THAT MAKES THIS CHEAP.
-// GitHub keeps `LabeledEvent`/`UnlabeledEvent` on the issue's own timeline permanently; removing a label
-// does not remove the event that added it. Measured across all 291 closed rows, 2026-09-09:
-//
-//   295 closed rows                                   189 name their claimant, 106 do not
-//   83  closed rows behind a branch with no open PR    77 attributable, 6 not
-//
-// -- including every row whose `session:` label had already been stripped. The record was never
-// destroyed. NOTHING WAS READING IT. The 106 are rows claimed by hand (#673's shape), where no
-// `session:` label was ever applied and so no event exists to find: genuinely unattributable, and a
-// different state from the 77, which is the distinction this module exists to preserve.
-//
-// So this module does not WRITE a second copy of a fact GitHub already stores -- which would be this
-// repo's own most-repeated defect (a fact stated twice, with nothing comparing the copies). It READS the
-// one that exists, and it names the rows where that read genuinely comes back empty.
-//
-// "NOBODY CLAIMED THIS" AND "THE RECORD IS MISSING" ARE DIFFERENT STATES, and #683's mutation is exactly
-// that distinction: they must not produce the identical blank. A closed row with no claim event is
-// reported as UNATTRIBUTABLE and named, never skipped -- and it is a real population rather than a
-// synthetic one, because a row claimed by hand (#673's shape: `gh issue edit --add-label` with no
-// `session:` label at all) leaves no event to find.
+/**
+ * This module reads GitHub's own label events and writes no second copy of them: a second copy would be a fact nothing compares.
+ */
 import { REPO } from "../project-identity.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 
-// THE AUDIT'S READS ARE BOUNDED BY MINUTES, NOT SECONDS: the repository's whole event log is 57 pages of `gh api --paginate`, so a bound meant for a single read would turn a complete read into a cut one on some
-// future Tuesday, and a check that dies as its population grows is a check that stops running when it matters most. The process is the code host's (`gateRun`); the bound is the audit's.
+/**
+ * The timeout for each read the audit makes. A bound meant for one read would cut a complete read short as the repository grows, and a check that dies as its population grows stops running when it matters most.
+ */
 const CALL_MS = 10 * 60_000;
 
 const defaultRun: RowsRun = (args) => rows().gateRun({ timeoutMs: CALL_MS, capture: false })(args);
 
-// GITHUB'S GRAPHQL TIMELINE IS THE OBVIOUS SOURCE HERE AND IT CANNOT BE TRUSTED FOR A POPULATION.
-//
-// `issues(first: 50) { timelineItems(first: 100, itemTypes: [LABELED_EVENT, ...]) }` narrows each row's
-// timeline to fit a budget shared across the request AND REPORTS `totalCount` WITHIN THE NARROWED WINDOW.
-// So the count agrees with the nodes returned, and every assertion available on the response passes.
-// Measured 2026-09-09 on #400:
-//
-//   nested under issues(first: 50)      totalCount 2, nodes 2   -- `backlog`, `ready`
-//   50 aliased issue(number:) fields    totalCount 2, nodes 2   -- narrowed by the OTHER rows in the batch
-//   issue(number: 400) on its own       totalCount 8, nodes 8   -- including session:worker-contracts
-//
-// Eight rows read as UNATTRIBUTABLE that way, each carrying a claim the query did not show. Batching by
-// alias does not escape it: how much of #400's history comes back depends on how large its NEIGHBOURS'
-// histories are, which is a bound no response can describe and no retry makes stable.
-//
-// So this reads the repository's own event log instead -- `GET /repos/{owner}/{repo}/issues/events`,
-// every label event in the repository, paginated by `Link` rather than by a budget. One population, read
-// once, with `issue.number` on each event. A BOUNDED LISTING READ AS AN ANSWER is this repo's
-// most-repeated defect, and the GraphQL form is its worst version: the bound was on the count, so the
-// count could not report it.
+/**
+ * The most closed rows the listing asks for: a listing of exactly this many is refused, since a truncated one looks the same.
+ */
 const CLOSED_ROW_LIMIT = 1000;
-// THE EVENT LOG IS READ AS ONE OBJECT PER LINE, `{ number, event, label, at }` for each label event of the repository (the code host's `labelEventLogTextOf`), because `--slurp` and `--jq` cannot be combined and a
-// per-page ARRAY would produce 57 arrays back to back, which is not a JSON document. Line-delimited survives concatenation by construction; `parseEventLines` reads it.
 
 export type LabelEvent = { event: "labeled" | "unlabeled", label: string, at: string };
 export type ClosedRowEvents = { number: number, title: string, closedAt: string, stateReason?: string, events: LabelEvent[] };
 export type Claim = { session: string, from: string, to: string | null };
 
 /**
- * Pure: render one row's provenance as the sentence #683's acceptance asks for, or say plainly that the
- * record is missing. THE TWO SENTENCES ARE DIFFERENT ON PURPOSE -- "nobody claimed this" and "the record
- * is missing" are the states this row exists to stop producing the identical blank.
- * @returns
+ * Pure: render one row's claim windows as a sentence, or say plainly that no session ever claimed it.
+ * "Nobody claimed this" and "the record is missing" are different states, so they must not produce the identical blank.
+ * @param claims the row's claim windows, from claimsFromEvents
  */
 export function describeClaims(claims: Claim[]): string {
   if (claims.length === 0) return "no session ever claimed this row -- UNATTRIBUTABLE";
@@ -78,47 +34,29 @@ export function describeClaims(claims: Claim[]): string {
     `claimed by ${session} from ${from || "an unrecorded time"} to ${to ?? "still labelled"}`).join("; ");
 }
 
-// THE DATE THIS CHECK BEGAN TO BIND, AND IT IS A BOUNDARY RATHER THAN A CONSTANT SOMEBODY CHOSE.
-//
-// Measured 2026-09-09: 111 of 288 closed rows carry no claim event. Every one of them is a row taken by
-// hand before `row-claim.ts` was the only route in (#673, landed 12:14Z as #713), and NO METHOD RECOVERS
-// THEM -- there is nothing to read, because nothing was ever written. Reporting 111 permanent findings
-// would make this check say the same number every run, which is the shape of a check nobody reads.
-//
-// So the historical count is REPORTED and never counted as a finding, and a row closed from here on is
-// held to the mechanism: if it names no claimant, a hand claim got past #673's guard, and THAT is worth
-// a person's attention because it is the sixtieth this row exists to stop.
+/**
+ * Rows taken by hand before row-claim.ts was the only route in carry no claim event, and nothing recovers them, so the check binds from this date.
+ * The older rows are reported and never counted as findings; a row closed after this date that names no claimant is a hand claim that got past row-claim's guard, which is worth a person's attention.
+ */
 export const PROVENANCE_REQUIRED_FROM = "2026-09-09T13:00:00Z";
 
 /**
- * Pure: the rows an audit should REPORT, out of the ones it cannot attribute.
- *
- * `unattributableClosedRows` answers "which have no claim event". That is not the same question as "which
- * need a person", and reporting the first as the second is what made ten rows read as one population on
- * 2026-09-09. A row closed `NOT_PLANNED` was never worked, so **"who worked it" has no answer and its
- * absence is not a defect** -- three of that evening's ten were such rows, and two of the three were junk
- * rows filed by a `POST` used as a write probe. They would have sat in the count forever.
- *
- * ABSENT `stateReason` IS REPORTABLE, deliberately: see `parseClosedRows`.
- *
- * @param rows @param {{ since?: string }} [opts]
- * @returns
+ * Pure: the rows an audit should REPORT, out of the ones it cannot attribute. Having no claim event is not the same as needing a person:
+ * a row closed NOT_PLANNED was never worked, so its missing claimant is no defect and it is left out.
+ * A row with no stateReason stays reportable, since a missing field must not empty the finding.
+ * @param rows the closed rows, with their events
+ * @param opts the options
+ * @param opts.since when given, only rows closed after this ISO time count
  */
 export function reportableUnattributable(rows: ClosedRowEvents[], { since }: { since?: string; } = {}): ClosedRowEvents[] {
   return unattributableClosedRows(rows, { since }).filter((r) => r.stateReason !== "NOT_PLANNED");
 }
 
 /**
- * Pure: which closed rows have no claim event at all? #683's mutation target -- these must be NAMED.
- *
- * `since` splits the population the check GATES on from the one it merely reports: pass it and only rows
- * closed after that instant are returned. Omit it and you get the whole census, which is what the
- * measurement above was taken with.
- *
- * @param rows the list of ClosedRowEvents
- * @param [opts]
- * @param opts.since `since` splits the population the check GATES on from the one it merely reports: pass it and only rows closed after that instant are returned.
- * @returns
+ * Pure: which closed rows have no claim event at all. These must be named, never skipped: a row claimed by hand leaves no event to find, so it is a real population, not a synthetic one.
+ * @param rows the closed rows, with their events
+ * @param opts the options
+ * @param opts.since when given, only rows closed after this ISO time are returned
  */
 export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: { since?: string; } = {}): ClosedRowEvents[] {
   return rows.filter((r) => claimsFromEvents(r.events).length === 0
@@ -126,14 +64,11 @@ export function unattributableClosedRows(rows: ClosedRowEvents[], { since }: { s
 }
 
 /**
- * Pure: the `session:<name>` claims a row's label history records, each with the window it was held for.
- *
- * `to` is `null` for a claim whose label is still on the row -- an OPEN window, not an unknown one, and
- * the two must not render the same way. A session that claimed, declined and claimed again yields TWO
- * windows rather than one spanning the gap it was not held: the gap is where another session could have
- * held it, which is the whole question this answers.
- *
- * @returns
+ * Pure: the session:<name> claims a row's label history records, each with the window it was held for.
+ * `to` is null for a claim whose label is still on the row: an open window, which must not render like an unknown one.
+ * A session that claimed, declined and claimed again yields two windows, since the gap is where another session could have held the row.
+ * An unlabeled with no open window before it is a claim with a known end and an unknown start, because the label was applied at creation, where GitHub records no labeled event.
+ * @param events the row's label events
  */
 export function claimsFromEvents(events: LabelEvent[]): Claim[] {
   const sorted = [...events].filter((e) => e.label.startsWith(SESSION_PREFIX))
@@ -145,10 +80,6 @@ export function claimsFromEvents(events: LabelEvent[]): Claim[] {
       claims.push({ session, from: at, to: null });
       continue;
     }
-    // An `unlabeled` with no open window before it is not a claim we can date -- it means the timeline
-    // page did not reach back to the `labeled` event. `fetchClosedRowEvents` refuses a truncated page, so
-    // reaching here means the label was applied at CREATION (where GitHub records no `LabeledEvent`),
-    // which is still a real claim with a known end and an unknown start.
     const open = [...claims].reverse().find((c) => c.session === session && c.to === null);
     if (open) open.to = at;
     else claims.push({ session, from: "", to: at });
@@ -158,39 +89,14 @@ export function claimsFromEvents(events: LabelEvent[]): Claim[] {
 
 /**
  * Pure: what a row with no claim event can honestly be said to be, given its closing pull request.
- *
- * THREE OUTCOMES, AND THE MIDDLE ONE IS THE POINT. Measured over the ten unattributable rows of
- * 2026-09-09: five had been closed by a merged PR that declared them, and calling those `UNATTRIBUTABLE`
- * put work that shipped correctly in the same bucket as a row whose history cannot be reconstructed at
- * all.
- *
- * - `worker` -- **a PR opened after `ARM_LABELS_FROM` that carries a `session:*` label**, so it names the
- *   WORKER (see the cutoff note below for where that label can come from).
- * - `work` -- **a PR opened before it names the WORK and not the worker.** `agent/exhausted-over-a-gap-887`
- *   identifies a row; it does not identify who ran it, and four of that evening's five used the generic
- *   `agent/` prefix. Saying "attributed" of a branch name would collapse work and worker, which is this
- *   repository's most-recorded defect. But it is not a FINDING either: before #839 no PR carried a label,
- *   so its absence says nothing about the process -- a gap in the record, not a bypass.
- * - `undeclared` -- **the finding that needs a person.** No merged closing PR at all, so the work landed
- *   and nothing declared it; OR a PR opened after #839 that carries no `session:` label, where the label's
- *   absence DOES mean something -- `arm-pr` copies the row's label, so a PR without one closed a row that
- *   was never claimed through `row-claim`.
- *
- * IN EFFECT A DATE CUTOFF ON THE CLOSING PR, WITH A HAND-LABEL EXCEPTION -- worker-capture's reading, and the
- * right one. A row only reaches this function if it has NO claim event, so it never carried a `session:`
- * label for `arm-pr` to copy onto its PR. After #839, then, "no label" is what every such PR looks like, and
- * `worker` separates out only a PR somebody labelled BY HAND. Do not expect `arm-pr`'s copied label to show
- * up here; for these rows it cannot.
- *
- * A `verdict`, not a boolean, and #848's first version is why: it returned `attributed: boolean`, so the
- * middle case came back `false` and the audit counted it beside the undeclared one -- the five record gaps
- * of 2026-09-09 would have stayed in the finding forever, which is what this function was written to stop.
- *
- * The boundary is compared against the PR's `createdAt` rather than the moment its label was applied,
- * which UNDER-attributes a PR opened before #839 and armed after it. That direction is deliberate: a
- * missed attribution is a row a person looks at, and a wrong one is a row nobody looks at again.
- *
- * @returns
+ * The middle verdict is the point: a row closed by a merged PR that names the work is not a finding, and calling it undeclared would put shipped work beside a row whose history cannot be rebuilt.
+ * - `worker`: a PR opened after ARM_LABELS_FROM that carries a session:* label names the worker.
+ * - `work`: a PR opened before that cutoff names the work and not the worker, and no PR carried a label then, so its absence says nothing about the process.
+ * - `undeclared`: no merged closing PR, so nothing declared the work; or a PR after the cutoff with no session label, which means the row was never claimed through row-claim.
+ * A row reaches this function only with no claim event, so arm-pr never copied a session label onto its PR; after the cutoff, no label is what every such PR looks like.
+ * It is a verdict rather than a boolean, because a boolean put the middle case beside the undeclared one, and the record gaps stayed in the finding forever.
+ * The date is compared with the PR's createdAt rather than when its label was applied, which under-attributes a PR opened before the cutoff and armed after it; that is deliberate, since a missed attribution is a row a person looks at.
+ * @param pr the closing pull request, or null when nothing closed the row
  */
 export function attributionFor(pr: ClosingPr | null): { verdict: "worker" | "work" | "undeclared"; line: string; } {
   if (pr === null || !pr.merged) {
@@ -212,20 +118,12 @@ export function attributionFor(pr: ClosingPr | null): { verdict: "worker" | "wor
 export type ClosingPr = { number: number, headRefName: string, merged: boolean, createdAt: string, sessionLabels: string[] };
 
 /**
- * ONE row's closing pull request, read ONE ROW AT A TIME AND DELIBERATELY SO.
- *
- * The batched shape -- `timelineItems` nested inside an `issues(first: N)` connection -- is the one
- * truncation this module exists because of: it narrows each row's history to a budget SHARED ACROSS THE
- * REQUEST and reports `totalCount` within the narrowed window, so `nodes.length === totalCount` passes
- * while eight rows read as having no history. Batching by alias does not escape it either. Asking per row
- * is the only shape whose bound is knowable, and the caller pays for it only on rows it is already about
- * to report -- ten, not the whole closed population.
- *
- * `null` when nothing closed it. A FAILED READ THROWS: returning `null` would report "no PR declared
- * this" -- the most serious of the three verdicts -- on a network error.
- *
- * @param number @param {{ run?: RowsRun }} [deps]
- * @returns
+ * One row's closing pull request, read one row at a time. The batched timeline narrows each row's history to a budget shared across the request and reports a totalCount within that window,
+ * so a check can pass while history is missing; asking per row is the only shape whose bound is knowable.
+ * A failed read throws, since null would report that no PR declared the row, the most serious verdict, on a network error.
+ * @param number the row's issue number
+ * @param deps the read's options, optional
+ * @param deps.run the runner the read goes through
  */
 export function fetchClosingPullRequest(number: number, { run = defaultRun }: { run?: RowsRun; } = {}): ClosingPr | null {
   let raw: string;
@@ -239,10 +137,11 @@ export function fetchClosingPullRequest(number: number, { run = defaultRun }: { 
 }
 
 /**
- * Pure: the closing PR out of `fetchClosingPullRequest`'s response, or `null` when the closer was not a
- * pull request. A response this cannot parse THROWS rather than reading as "nothing closed it".
- * @param raw @param {number} number
- * @returns
+ * Pure: the closing PR out of fetchClosingPullRequest's response, or null when the closer was not a pull request. A response this cannot parse throws rather than reading as "nothing closed it".
+ * createdAt is the one field whose absence would leave the finding, so it throws where the others default: a missing merged reads false and missing labels read [], and both fail closed into undeclared.
+ * A defaulted createdAt would compare as earlier than the cutoff, reading as work and silently emptying the finding.
+ * @param raw the response text, as the closing read returned it
+ * @param number the row's issue number, for the errors
  */
 export function closingPrFromResponse(raw: string, number: number): ClosingPr | null {
   let parsed: any;
@@ -260,11 +159,6 @@ export function closingPrFromResponse(raw: string, number: number): ClosingPr | 
   const pr = nodes.map((n: any) => n?.closer)
     .filter((c: any) => typeof c?.number === "number").pop();
   if (!pr) return null;
-  // `createdAt` IS THE ONE FIELD WHOSE ABSENCE WOULD LEAVE THE FINDING, so it throws where the others default.
-  // A missing `merged` reads `false` and missing labels read `[]`, and both land in `undeclared` -- they fail
-  // closed. A missing `createdAt` defaulted to `""` compares earlier than #839, reads as `work`, and is not
-  // counted: a malformed response silently emptying the finding, which `parseClosedRows`'s `stateReason`
-  // comment refuses for the same reason (worker-capture's review of #942).
   if (typeof pr.createdAt !== "string" || pr.createdAt === "") {
     throw new Error(`claim-provenance: #${number}'s closing PR #${pr.number} came back with no createdAt -- `
       + "refusing to guess which side of #839 it was opened on, because read as the earlier side it leaves "
@@ -281,29 +175,23 @@ export function closingPrFromResponse(raw: string, number: number): ClosingPr | 
 }
 
 /**
- * THE DATE THE CLOSING PULL REQUEST BEGAN TO CARRY ITS WORKER, and it is a boundary rather than a
- * constant somebody chose. #839 (#725) landed at this instant and made `arm-pr` copy the ROW's
- * `session:*` label onto the pull request at arm time. Before it, a merged PR carried no labels at all --
- * measured 2026-09-09 on the five closing PRs of that evening's unattributable rows: #894, #793, #765,
- * #753 and #778 each returned an EMPTY label set. So a rule reading a PR's session label before this
- * instant is a rule that never fires, and a check that cannot fire reports clean.
+ * The instant the closing pull requests began to carry their worker: a boundary in time, not a tuning value.
+ * arm-pr copies the row's session label onto the PR from this instant, and before it no merged PR carried labels, so a rule reading a PR's session label earlier never fires.
  */
 export const ARM_LABELS_FROM = "2026-09-09T17:11:53Z";
 
 /**
- * Every CLOSED row's label history. Two reads: the closed rows, and the repository's whole event log.
- * `gh` failing THROWS at either -- an empty list here would report every closed row as unattributable at
- * once, turning one broken query into 293 false findings.
- *
- * @param [deps]
- * @param deps.run the RowsRun
- * @param deps.openIssues the list of object with `number`, `labels`
- * @returns
+ * Every CLOSED row's label history, from two reads: the closed rows, and the repository's whole event log.
+ * The log is read whole rather than through the timeline, because GitHub keeps each label event after its label is removed, so the log records who claimed a row.
+ * stateReason is asked for in the listing, or reportableUnattributable can never see a NOT_PLANNED row.
+ * gh failing throws at either read: an empty list here would report every closed row as unattributable at once, turning one broken query into hundreds of false findings.
+ * @param deps the reads' options, optional
+ * @param deps.run the runner the reads go through
+ * @param deps.openIssues the open rows, with their labels, which the log is checked against
  */
 export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: RowsRun; openIssues?: { number: number; labels: string[]; }[]; } = {}): ClosedRowEvents[] {
   let listRaw: string;
   try {
-    // `stateReason` is ASKED FOR in the listing, or `reportableUnattributable` can never see a NOT_PLANNED row (#848).
     listRaw = rows().closedRowListingTextOf({ repo: REPO, limit: CLOSED_ROW_LIMIT, run });
   } catch (cause) {
     throw new Error(`claim-provenance: could not list closed rows from ${REPO} -- refusing to audit a `
@@ -336,14 +224,10 @@ export function fetchClosedRowEvents({ run = defaultRun, openIssues }: { run?: R
 }
 
 /**
- * THE FLOOR: a row carrying a `session:` label RIGHT NOW must have the event that applied it.
- *
- * Nothing else in this module can tell a complete event log from a partial one -- that is the whole
- * lesson of the GraphQL note above -- so the search asserts about ITSELF against a population it can
- * derive independently. Every open row currently labelled `session:<name>` is a claim GitHub is showing
- * on the issue itself; if the event log does not contain the `labeled` event for it, the log is short and
- * every "unattributable" verdict drawn from it is worthless.
- *
+ * The floor: a row carrying a session: label right now must have the event that applied it.
+ * Nothing else here can tell a complete event log from a partial one, so the check tests the log against a population it derives independently: every open row's live claim label is shown by GitHub on the issue itself, so a log missing its labeled event is short, and every unattributable verdict drawn from it is worthless.
+ * @param openIssues the open rows, with their labels
+ * @param byNumber the label events of each issue, from the log
  * @returns rows whose live claim label has no event -- empty is the passing answer
  */
 export function claimsWithNoEvent(openIssues: { number: number; labels: string[]; }[], byNumber: Map<number, LabelEvent[]>): number[] {
@@ -359,11 +243,11 @@ export function claimsWithNoEvent(openIssues: { number: number; labels: string[]
 }
 
 /**
- * Parses `gh issue list --json number,title,closedAt,stateReason`. A response of exactly `limit` rows THROWS: it is
- * indistinguishable from a truncated one, and a closed row missing from this listing is silently not
- * audited rather than reported.
- * @param raw @param {number} limit
- * @returns
+ * Parses `gh issue list --json number,title,closedAt,stateReason`. A response of exactly `limit` rows throws: it is
+ * indistinguishable from a truncated one, and a closed row missing from this listing is silently not audited rather than reported.
+ * stateReason is optional, and absent is not NOT_PLANNED: reading a missing field as not planned would silently empty the finding.
+ * @param raw the listing's text, as gh printed it
+ * @param limit the most rows the listing asked for
  */
 export function parseClosedRows(raw: string, limit: number): { number: number; title: string; closedAt: string; stateReason?: string; }[] {
   let parsed: unknown;
@@ -389,10 +273,6 @@ export function parseClosedRows(raw: string, limit: number): { number: number; t
     }
     return {
       number: row.number, title: row.title, closedAt: row.closedAt,
-      // OPTIONAL, and absent is not NOT_PLANNED. A caller that did not ask `gh` for `stateReason` gets
-      // `undefined` here and every row stays reportable -- reading a missing field as "not planned" would
-      // silently empty the finding, which is the cleanest possible output and the exact failure this
-      // module's own header warns about.
       stateReason: typeof row.stateReason === "string" ? row.stateReason : undefined,
     };
   });
@@ -401,7 +281,6 @@ export function parseClosedRows(raw: string, limit: number): { number: number; t
 /**
  * Pure: group the projected repository event log into `issue number -> label events`.
  * @param events the event log's lines, parsed
- * @returns
  */
 export function labelEventsByIssue(events: unknown[]): Map<number, LabelEvent[]> {
   const byNumber: Map<number, LabelEvent[]> = new Map();
@@ -421,9 +300,9 @@ export function labelEventsByIssue(events: unknown[]): Map<number, LabelEvent[]>
 }
 
 /**
- * Pure: one JSON object per line into a list. A line that does not parse THROWS -- skipping it would drop
- * a claim and report the row it belonged to as unattributable.
- * @returns
+ * Pure: one JSON object per line into a list. A line that does not parse throws, since skipping it would drop a claim and report its row as unattributable.
+ * One object per line survives concatenating the pages, which a per-page array would not, since gh cannot slurp and jq together.
+ * @param raw the event log's text, one object per line
  */
 export function parseEventLines(raw: string): unknown[] {
   return raw.split("\n").filter((line) => line.trim().length > 0).map((line, index) => {

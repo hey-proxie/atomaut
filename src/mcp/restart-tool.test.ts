@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is a fake in memory and the services are a stand-in: systemctl and launchctl are never run
-// A11-504: restart_board needs confirm: true, is refused while any run is live (naming each), restarts the instance and then the page, and waits for the board to answer again
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -13,7 +13,11 @@ const entry = (key: string, phase: string, batch?: string): Entry => ({ ticket: 
 const writer = (id: string, phase: string, mode = "check"): WriterRun => ({ id, phase, mode } as unknown as WriterRun);
 
 const queue = (...entries: Entry[]) => queueRead(entries);
-/** `GET /api/queue` as the board answers it: the entries, and `live`, every live run by the board's own rule (`liveRunsOf`). */
+/**
+ * `GET /api/queue` as the board answers it: the entries, and `live`, every live run by the board's own rule (`liveRunsOf`).
+ * @param entries the queue's entries
+ * @param more the writer and publish runs a test puts in the queue, none by default
+ */
 function queueRead(entries: Entry[], more: Partial<Pick<Queue, "writers" | "publish">> = {}) {
   const stored = { entries, max: 3, paused: false, ...more } as Queue;
   return { entries, max: 3, live: liveRunsOf(stored) };

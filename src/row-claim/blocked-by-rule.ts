@@ -1,24 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// RULE: WHEN MAY `--blocked-by=#N` RELEASE B2? -- #741.
-//
-// B2 (`own-pr-health-rule.ts`) refuses a new claim while the claiming session's own open PR is still
-// open -- right for a worker abandoning a broken PR, wrong for a PR that cannot go green until somebody
-// ELSE's row lands (worker-capture's #722, red only on three assertions from #718's merge, none in its
-// own diff). ceo ruled B2 does not hold in that case, but the tool had no path to express the ruling.
-//
-// THE COMMENT REQUIREMENT IS THE WHOLE DESIGN. A flag alone is an override; a flag that will not fire
-// without evidence attached is a claim about the world that somebody had to measure first -- the same
-// shape as `A11Y_SKIP_VERIFY_REASON`/`A11Y_RESOLVE_REASON` (the override exists, and it prints its reason
-// into the log). So this checks that a qualifying comment EXISTS on the claimant's own open PR; it never
-// judges whether the assertions it names really lie outside the diff -- that is a human/session's own
-// measurement, and a tool that tried to re-derive it would be re-implementing the failing test's own
-// semantics, wrong the first time a check failed for two reasons at once.
-//
-// FAILS CLOSED, THE OPPOSITE OF `own-pr-health-rule.ts`'s OWN "fail open on a lookup failure" convention
-// -- deliberately. That file's fail-open protects a session's ability to claim ANYTHING when `gh` is down;
-// this is the override path itself, and an override that can be reached by a failed lookup is an override
-// that fires on assertion alone, which is exactly what this row exists to prevent.
 import { REPO } from "../project-identity.ts";
 import { lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
@@ -29,14 +10,19 @@ export const MEASUREMENT_MARKER = "Blocked-by measurement:";
 
 /**
  * THE VERDICT: given the claimant's own (unhealthy, per `ownPrHealthReason`) open PR and the raw
- * `--blocked-by=` flag value, may B2 be released for this claim? Every refusal names exactly what is
- * missing, per #741's own acceptance ("refuses ... naming what the comment must contain").
- * @param ownPr the object with `number`, `state`, `reasons` or literal
- * @param blockedByFlagValue the string
- * @param deps `repo` is the tracker, threaded to both reads below
- * @param deps.run the function
- * @param deps.repo `repo` is the tracker, threaded to both reads below
- * @returns
+ * `--blocked-by=` flag value, may B2 be released for this claim? Every refusal names exactly what is missing.
+ * B2 refuses a new claim while the claimant's own open PR is open, which is right for a worker abandoning a broken PR
+ * and wrong for one that cannot go green until another row lands.
+ * A flag alone is an override, so the override fires only when a measurement comment exists on that PR.
+ * A failed lookup refuses here, unlike `own-pr-health-rule.ts`, which fails open, because an override that a failed
+ * lookup can reach would fire on assertion alone.
+ * A row in build has no PR by definition, so naming the missing PR alone would be a refusal nobody can follow; the
+ * refusal names the door that exists instead.
+ * @param ownPr the claimant's own unhealthy open PR, or `null` when its row is in build and has none
+ * @param blockedByFlagValue the raw `--blocked-by` flag value, such as `#731`
+ * @param deps the run function, and the tracker both reads are made against
+ * @param deps.run the function that runs a `gh` command and returns its output
+ * @param deps.repo the tracker both reads are made against
  */
 export function resolveBlockedByOverride(ownPr: { number: number; state: "OPEN" | "MERGED" | "CLOSED"; reasons: string[]; } | null, blockedByFlagValue: string, { run, repo = REPO }: { run: (args: string[]) => string; repo?: string; }): { ok: true; blockedByIssueNumber: number; ownPrNumber: number; measurementComment: string; } |
 { ok: false; reason: string; } {
@@ -46,10 +32,6 @@ export function resolveBlockedByOverride(ownPr: { number: number; state: "OPEN" 
       reason: `--blocked-by=${blockedByFlagValue} is not a valid issue reference -- use --blocked-by=#N` };
   }
   if (ownPr === null) {
-    // #989: THE ONLY REFUSAL B2 STILL MAKES IS A ROW IN BUILD, WHICH HAS NO PR BY DEFINITION -- that is
-    // what "in build" means. So this branch is now the common case rather than an edge, and naming the
-    // missing PR alone would be a refusal nobody can follow: there is no PR to write the comment on, and
-    // none is coming. It names the door that exists instead, which is the same one B2's own refusal names.
     return { ok: false,
       reason: "there is no PR of this session's own to attach a measurement comment to -- a row IN BUILD "
         + "has none, which is what puts it in build. `--blocked-by` cannot excuse it: finish that row, or "
@@ -82,37 +64,42 @@ export function resolveBlockedByOverride(ownPr: { number: number; state: "OPEN" 
 }
 
 /**
- * @param issueNumber the number
- * @param deps `repo` is the tracker the issue lives in
- * @param deps.run the function
- * @param deps.repo `repo` is the tracker the issue lives in
- * @returns
+ * @param issueNumber the number of the issue whose open state is read
+ * @param deps the run function, and the tracker the issue lives in
+ * @param deps.run the function that runs a `gh` command and returns its output
+ * @param deps.repo the tracker the issue lives in
  */
 export function lookupIssueOpenState(issueNumber: number, { run, repo = REPO }: { run: (args: string[]) => string; repo?: string; }): string | null {
   return lookup(() => rows().stateOfRow(repo, issueNumber, run));
 }
 
 /**
- * #2617: `repo` is the TRACKER the claimant's rows live in (default the first) -- the own pull request B2 found is one that tracker's
- * `closedByPullRequestsReferences` named, so it is read where that lookup read it.
- * @returns
+ * The own pull request B2 found is one that the tracker's `closedByPullRequestsReferences` named, so its comments are read from that same tracker.
+ * @param prNumber the number of the claimant's own pull request
+ * @param deps the run function, and the tracker the pull request is read from
+ * @param deps.run the function that runs a `gh` command and returns its output
+ * @param deps.repo the tracker the claimant's rows live in
  */
 export function lookupOwnPrComments(prNumber: number, { run, repo = REPO }: { run: (args: string[]) => string; repo?: string; }): string[] | null {
   return lookup(() => rows().readPullComments({ repo, number: prNumber, run }).map((comment) => comment.body));
 }
 
 /**
- * Pure: does ANY of `comments` look like the measurement #741 requires -- the marker, a claim that the
- * listed assertions sit outside the diff, and at least one bulleted line naming one of them (deduplicated
- * per check name is a property of HOW the comment was written, not something this shape-check can see;
- * that is exactly the part the tool does not judge). Returns the FIRST qualifying body, or `null`.
- * @returns
+ * Pure: does ANY of `comments` look like the measurement required here -- the marker, a claim that the
+ * listed assertions sit outside the diff, and at least one bulleted line naming one of them. Returns the FIRST qualifying body, or `null`.
+ * It checks that a qualifying comment exists and never judges whether the assertions lie outside the diff: that is the session's own
+ * measurement, and re-deriving it would re-implement the failing test's semantics. Deduplication per check name is a property of how
+ * the comment was written, which this shape check cannot see.
+ * @param comments the bodies of the comments on the claimant's own pull request
  */
 export function findMeasurementComment(comments: readonly string[]): string | null {
   return comments.find(isMeasurementComment) ?? null;
 }
 
-/** Whether `body` carries the marker, says the assertions sit outside the diff, and lists at least one. */
+/**
+ * Whether `body` carries the marker, says the assertions sit outside the diff, and lists at least one.
+ * @param body the text of one comment
+ */
 function isMeasurementComment(body: string): boolean {
   if (typeof body !== "string" || !body.includes(MEASUREMENT_MARKER)) return false;
   const lower = body.toLowerCase();
@@ -122,7 +109,7 @@ function isMeasurementComment(body: string): boolean {
 
 /**
  * Pure: `"#731"` or `"731"` -> `731`; anything else -> `null`.
- * @returns
+ * @param value the raw flag value, which may be undefined
  */
 export function parseBlockedByFlag(value: string | undefined): number | null {
   if (typeof value !== "string") return null;
@@ -133,10 +120,10 @@ export function parseBlockedByFlag(value: string | undefined): number | null {
 }
 
 /**
- * The exception text `writeRowLabels` posts as an issue comment on the ROW being claimed, once
- * `resolveBlockedByOverride` has accepted it -- #741's own acceptance: "writes the exception into the
- * claim comment ... and names #N".
- * @returns
+ * The exception text `writeRowLabels` posts as an issue comment on the row being claimed, once `resolveBlockedByOverride` has accepted it.
+ * @param given the accepted override: the blocker's issue number and the claimant's own PR number
+ * @param given.blockedByIssueNumber the issue the claim is blocked by
+ * @param given.ownPrNumber the claimant's own open PR, which carries the measurement comment
  */
 export function blockedByExceptionNote({ blockedByIssueNumber, ownPrNumber }: { blockedByIssueNumber: number; ownPrNumber: number; }): string {
   return `--blocked-by=#${blockedByIssueNumber} accepted: #${ownPrNumber} (this session's own open PR) `

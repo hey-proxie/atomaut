@@ -1,4 +1,7 @@
 /**
+ * The ledger keeps only the first 160 characters of a caller, so a preload ahead of a script can push the script's name past the cut.
+ */
+/**
  * no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
  *
  * (a11ign/a11ign#4148 residual) WHO SPENT THE POOL, PER HOUR: the caller reaches the ledger WITH its script's name (the unit's `--import` preload is taken out before the
@@ -16,11 +19,23 @@ import { parseLedger } from "./parse-ledger.ts";
 import { callerScript } from "./top-callers.ts";
 import { parseRollup, rollupPathOf, perHourCallers, NO_CALLER, perHour } from "./hourly-callers.ts";
 
-/** One ledger line as `plugins/github/wrapper/gh` writes it (nine fields), for a hand-made ledger. */
+/**
+ * One ledger line as `plugins/github/wrapper/gh` writes it (nine fields), for a hand-made ledger.
+ * @param time the call's time in ISO form, as the ledger writes it
+ * @param caller the command line of the process that made the call
+ * @param over the resource, cost or command to write in place of the defaults
+ * @param over.resource the resource the call used, in place of `graphql?`
+ * @param over.cost the call's cost in points, or empty
+ * @param over.command the gh command, in place of `pr list`
+ */
 const written = (time: string, caller: string, over: { resource?: string; cost?: number | ""; command?: string } = {}) =>
   [time, ACCOUNT, over.resource ?? "graphql?", over.cost ?? "", "0", over.command ?? "pr list", "-", caller, "-"].join("\t");
 
-/** `gh-ledger.ts <ledger> --per-hour [--top n]` as a person runs it. */
+/**
+ * `gh-ledger.ts <ledger> --per-hour [--top n]` as a person runs it.
+ * @param ledger the path of the ledger file to read
+ * @param flags the flags that follow `--per-hour`, such as `--top 2`
+ */
 const readHours = (ledger: string, ...flags: string[]) => {
   const spawned = spawnSync(process.execPath, [LEDGER_CLI, ledger, "--per-hour", ...flags], { encoding: "utf8" });
   assert.equal(spawned.status, 0, spawned.stderr);
@@ -29,9 +44,6 @@ const readHours = (ledger: string, ...flags: string[]) => {
 
 test("#4148 residual: a unit started under the crash-exit preload arrives at the ledger WITH its script's name, though preload and path are over 160 characters", () => {
   const rig = host();
-  // The real shape of a unit: `node --import file:///.../src/lib/crash-exit.ts src/work-gate.ts`. The directory is padded to 110 characters so the
-  // preload alone pushes the script's name past the 160th wherever the suite's temp directory is, as the ~100 characters of preload do ahead of the
-  // script on the host; the script is named relative to the unit's directory, so that WITHOUT the preload the whole line stays under the cut.
   const base = join(rig.root, "units");
   const dir = join(base, "u".repeat(Math.max(1, 110 - base.length - 1)));
   mkdirSync(join(dir, "src", "lib"), { recursive: true });
@@ -68,7 +80,6 @@ test("#4148 residual: the rollup the wrapper writes carries each caller's SCRIPT
   const rig = host();
   const hour = "2026-10-10T18";
   writeFileSync(rig.ledger, `${CALLERS.map((c, i) => written(`${hour}:${String(i).padStart(2, "0")}:00Z`, c)).join("\n")}\n`);
-  // A bound of one byte drops EVERY line into the rollup, the one this call writes among them.
   const result = rig.run({ A11Y_GH_LEDGER_MAX_BYTES: "1", A11Y_GH_LEDGER_NOW: `${hour}:59:00Z`, LEDGER_CALLER: "node /x/src/trigger.ts" }, "", "pr", "list");
   assert.equal(result.status, 0, result.stderr);
   assert.equal(readFileSync(rig.ledger, "utf8"), "", "POSITIVE CONTROL: the trim dropped every line, so the rollup is the only place the callers are");

@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every port, `claude` and provider call is an injected stub; nothing here reaches a tracker or a model.
 /**
- * agent-org#906 (Move 3 of a11ign/a11ign#4505): THE CLASS `org-health`.
- *
- * POSITIVE CONTROL: against a fixture item carrying the order's flag the question holds the order, its default and the two allowed answers, each allowed answer yields exactly
- * its declared actions, the class is a loadable `DecisionClass`, and the whole path through `serveByRun` posts the table on the record issue.
- * NEGATIVE CONTROL, each its own case: an answer outside `allowed` yields no action; an item that no longer carries the order's flag yields none; a `posted` that directs a
- * per-row write yields none; the tier question with no provider answers Haiku and with a low-confidence pick Sonnet.
+ * The audit is read as text, since importing it resolves the host's checkout at load, which this file must not need.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +20,7 @@ after(() => rmSync(ROOT, { recursive: true, force: true }));
 let made = 0;
 const fresh = (): string => { const dir = join(ROOT, `case-${made += 1}`); mkdirSync(dir, { recursive: true }); return dir; };
 
-// The declaration is a host file this test must not need: the repository is a fixture, and a host that cannot be read is its own case below.
+/** The record repository is a fixture, since the declaration it is read from is a host file this test must not need. */
 const declared = recordRepo.read;
 recordRepo.read = () => "fixture-owner/record-repo";
 after(() => { recordRepo.read = declared; });
@@ -68,7 +64,6 @@ test("POSITIVE CONTROL: the file is a loadable class, the role excerpt is under 
   assert.ok(Buffer.byteLength(ROLE_EXCERPT, "utf8") <= ROLE_EXCERPT_CAP_BYTES, "under the named cap");
   assert.match(ROLE_EXCERPT, /you never do/);
   assert.deepEqual(tierQuestion(), { text: tierQuestion().text, default: TIER_DEFAULT, allowed: [TIER_DEFAULT, TIER_LARGER] });
-  // Read as text: importing the audit resolves the host's checkout at load, which this file must not need.
   const tableRow = /export const TABLE_ROW = "(\d+)"/.exec(readFileSync(join(import.meta.dirname, "../../board-truth-audit.ts"), "utf8"))?.[1];
   assert.equal(String(RECORD_ID), tableRow, "the record issue is the one the gate posts its table on");
   assert.equal(RECORD_ITEM.id, RECORD_ID);
@@ -147,7 +142,6 @@ test("NEGATIVE CONTROL: a project whose declaration cannot be read has no record
     assert.deepEqual(buildQuestion(ORDER, portOf(itemWith())).allowed, [ESCALATE]);
     assert.deepEqual(actionsFor({ answer: "posted", text: TABLE }, ORDER), []);
   });
-  // The real reader never throws: with no host in the environment it answers `null`.
   withoutHostInEnvironment(() => assert.doesNotThrow(() => declared()));
 });
 
@@ -161,6 +155,10 @@ function withUnreadableRecordRepo(check: () => void): void {
   }
 }
 
+/**
+ * The real reader never throws, and answers `null` with no host in the environment.
+ * @param check the assertions to run with the host removed from the environment
+ */
 function withoutHostInEnvironment(check: () => void): void {
   const host = process.env.ATOMAUT_HOST;
   try {

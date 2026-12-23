@@ -1,16 +1,9 @@
 // @ts-check
-// module: an eval set (A11-431) -- the merged tickets a worker eval replays, read from a checked-in JSON list and refused by name when one is malformed
-//
-// A SET IS A JSON LIST of `{ repo, ticket, baseSha, mergedPr }`: the repository the ticket's work landed in (`owner/name`), the ticket's key, the commit the worker starts from (the
-// merged pull request's base) and the pull request whose diff the worker's is scored against. An optional `test` is the shell command that says whether the worker's tree passes;
-// without one the entry's tree is checked with `DEFAULT_TEST`.
-//
-// AT MOST TEN TICKETS (the epic's eval spend, A11-429 Q4): a longer list is refused, never cut, so a set that ran is the set that was checked in.
 
 /** One ticket of a set. */
 export type EvalEntry = Readonly<{ repo: string; ticket: string; baseSha: string; mergedPr: number; test?: string }>;
 
-/** The most tickets one set may hold (A11-429, Q4). */
+/** The most tickets one set may hold. A longer list is refused, never cut, so a set that ran is the set that was checked in. */
 export const MAX_SET_SIZE = 10;
 
 /** The check a worker's tree is held to when its entry names none: agent-org's own (`AGENTS.md`), on a fresh install. */
@@ -31,6 +24,7 @@ const FIELDS: Readonly<Record<"repo" | "ticket" | "baseSha" | "mergedPr", { vali
 /**
  * The entries of a set's JSON text. THROWS naming what is wrong: text that is not JSON, a value that is not a list, an empty list, more than `MAX_SET_SIZE` entries, a malformed
  * entry, or a ticket listed twice (its two results would be one row of the table). PURE.
+ * @param text the set's JSON text.
  */
 export function parseSet(text: string): readonly EvalEntry[] {
   const value = jsonOfSet(text);
@@ -54,7 +48,11 @@ function jsonOfSet(text: string): unknown {
   }
 }
 
-/** One entry, or a throw naming its position and the field that is wrong. PURE. */
+/**
+ * One entry, or a throw naming its position and the field that is wrong. PURE.
+ * @param value the list item to check.
+ * @param at the item's position in the list, counted from 0.
+ */
 function entryOf(value: unknown, at: number): EvalEntry {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error(`entry ${at + 1} is not an object`);
   const record = value as Record<string, unknown>;

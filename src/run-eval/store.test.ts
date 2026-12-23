@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- files in a temporary directory
-/** A11-431, step 2 of 2: a run is stored by its set, sha and key, and found again by a sha's start, with its key when it set one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";

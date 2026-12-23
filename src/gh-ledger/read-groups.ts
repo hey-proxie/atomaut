@@ -1,17 +1,6 @@
 // @ts-check
-/**
- * WHICH READS MISS THE CACHE, AND WHY: the reads grouped by what the cache said.
- */
-
 import type { LedgerEntry } from "./parse-ledger.ts";
 import { DEFAULT_TOP, callerScript } from "./top-callers.ts";
-
-// --- #4148 residual (agent-org#742): WHICH READS MISS, AND WHY
-//
-// `plugins/github/wrapper/gh` ends a read's ledger line with the read cache's verdict: `<hit|miss>-<why>:<argv digest>:<key digest>:<repository slug>`
-// (`-` for a call the cache did not look at). The argument digest says "the same question", so a group of reads with one caller,
-// subcommand, repository and digest is one question asked again. A HIT's line says `cache` (it spent no pool), so it is counted with
-// the group its call made: it is in scope under `--resource` only when a call of that group spent the pool named.
 
 /** The 10th field: the verdict's grammar. A tab inside it, or any other shape, is refused rather than read. */
 const VERDICT = /^(hit|miss)-([a-z-]+):([0-9a-f]+):([0-9a-f]+):([A-Za-z0-9._-]+)$/;
@@ -31,11 +20,15 @@ type ReadReport = { from: string; to: string; groups: ReadGroup[]; calls: number
 const missesOf = (g: ReadGroup) => Object.values(g.misses).reduce((n, c) => n + c, 0);
 
 /**
- * THE READS, GROUPED: by caller script, subcommand, repository and arguments' digest (the key's digest is left out on purpose, so "the same
- * question with M different keys" is one group). Per group: its calls, its hits and its misses by `why`. The busiest first, at most `limit`;
- * the totals are over all of them. Hits join to their group's calls (see the section note), and `resource` and `account` narrow the reads.
- * @param entries @param {{account?: string, resource?: string, limit?: number}} [where]
- * @returns
+ * The reads, grouped by caller script, subcommand, repository and arguments' digest. The arguments' digest says the same question, so a group is one question asked again.
+ * The key's digest is left out on purpose, so "the same question with M different keys" is one group.
+ * A hit's line says `cache` and spent no pool, so it counts with the group its call made, and under `resource` only when a call of that group spent the pool named.
+ * Per group: its calls, its hits and its misses by `why`. The busiest first, at most `limit`; the totals are over all of them.
+ * @param entries the ledger lines to read
+ * @param where the filters and the group limit
+ * @param where.account only the lines of this account
+ * @param where.resource only the reads of this pool
+ * @param where.limit how many groups to return
  */
 export function readGroups(entries: LedgerEntry[], { account, resource, limit = DEFAULT_TOP }: { account?: string; resource?: string; limit?: number; } = {}): ReadReport {
   const own = entries.filter((e) => account === undefined || e.account === account);
@@ -62,7 +55,10 @@ export function readGroups(entries: LedgerEntry[], { account, resource, limit = 
     misses: sum(missesOf), unknown: sum((g) => g.unknown), uncached };
 }
 
-/** @returns null for a line that is not a read: an incident, or a call the cache did not look at (`-`), which is counted apart */
+/**
+ * @param entry the ledger line
+ * @returns null for a line that is not a read: an incident, or a call the cache did not look at (`-`), which is counted apart
+ */
 function readLineOf(entry: LedgerEntry): ReadLine | null {
   if (entry.resource === "incident" || entry.cache === "-") return null;
   const caller = callerScript(entry.caller);
@@ -74,7 +70,10 @@ function readLineOf(entry: LedgerEntry): ReadLine | null {
     outcome: verdict?.outcome ?? "unknown", why: verdict?.why ?? NO_VERDICT };
 }
 
-/** @returns null for a field that is not the wrapper's grammar: a line that cannot say is never given an answer */
+/**
+ * @param cache the ledger line's cache field, the read cache's verdict
+ * @returns null for a field that is not the wrapper's grammar: a line that cannot say is never given an answer
+ */
 export function verdictOf(cache: string): Verdict | null {
   const match = VERDICT.exec(cache);
   return match === null ? null : { outcome: match[1] === "hit" ? "hit" : "miss", why: match[2], argv: match[3], repository: match[5] };
@@ -83,7 +82,10 @@ export function verdictOf(cache: string): Verdict | null {
 /**
  * The report `--by-read` prints: a header naming the window, the totals and the calls the cache did not read, then one line per group with
  * its misses by why. A reading with no reads says so; it never prints an empty table.
- * @param report @param {{account?: string, resource?: string}} [where]
+ * @param report the grouped reads to print
+ * @param where the filters the reads were taken with
+ * @param where.account only the reads of this account, named in the header
+ * @param where.resource only the reads of this pool, named in the header
  */
 export function renderByRead(report: ReadReport, where: { account?: string; resource?: string; } = {}): string {
   const scope = `${where.account ? `, account ${where.account}` : ""}${where.resource ? `, resource ${where.resource}` : ""}`;

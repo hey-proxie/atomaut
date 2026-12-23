@@ -1,7 +1,7 @@
 // @ts-check
-// module: the arguments of `atomaut mcp`'s tools (A11-467) -- their JSON Schema pieces and their checks, PURE
-//
-// A client may send anything, whatever the schema says. Each tool reads its arguments through these, which THROW a sentence that names the argument; the transport answers a throw as the tool's refusal.
+/**
+ * A client may send anything, whatever the schema says, so every tool reads its arguments through these checks, which THROW a sentence that names the argument.
+ */
 import type { ToolAnswer } from "./protocol.ts";
 
 /** A ticket's key as the board's routes take it: letters, digits, `_` and `-`, such as `A11-467`. */
@@ -21,7 +21,11 @@ export const KEY_SCHEMA = { type: "string", description: "the ticket's key, such
 export const WHO_SCHEMA = { type: "string", description: "the name the Decisions entry is headed with; the tracker's name for the key's person when left out" } as const;
 export const CONFIRM_SCHEMA = { type: "boolean", description: "must be true: this changes work that is under way, so it is never done on a default" } as const;
 
-/** `args[name]` as a ticket key. THROWS when it is missing or not a key. */
+/**
+ * `args[name]` as a ticket key. THROWS when it is missing or not a key.
+ * @param args the call's arguments
+ * @param name the argument's name, `key` unless given
+ */
 export const keyArg = (args: Args, name = "key"): string => checkedKey(args[name], name);
 
 /** `value` as a ticket key, named `name` in the refusal. THROWS when it is not a key. */
@@ -30,7 +34,11 @@ function checkedKey(value: unknown, name: string): string {
   return value;
 }
 
-/** `args[name]` as a non-empty string. THROWS when it is missing or empty. */
+/**
+ * `args[name]` as a non-empty string. THROWS when it is missing or empty.
+ * @param args the call's arguments
+ * @param name the argument's name
+ */
 export function textArg(args: Args, name: string): string {
   const value = args[name];
   if (typeof value !== "string" || value.trim() === "") throw new Error(`${name} must be a non-empty string`);
@@ -40,10 +48,20 @@ export function textArg(args: Args, name: string): string {
 const isString = (value: unknown): value is string => typeof value === "string";
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
-/** `args[name]` as a string, or undefined when it is not given. THROWS when it is given and is not a string. */
+/**
+ * `args[name]` as a string, or undefined when it is not given. THROWS when it is given and is not a string.
+ * @param args the call's arguments
+ * @param name the argument's name
+ */
 export const optionalText = (args: Args, name: string): string | undefined => optionalOf(args, name, isString, "a string");
 
-/** `args[name]` when it is given and is a `what` (by `check`), undefined when it is not given. THROWS when it is given and is not one. */
+/**
+ * `args[name]` when it is given and is a `what` (by `check`), undefined when it is not given. THROWS when it is given and is not one.
+ * @param args the call's arguments
+ * @param name the argument's name
+ * @param check tells whether a given value is the wanted kind
+ * @param what the kind's name, as the refusal says it
+ */
 function optionalOf<T>(args: Args, name: string, check: (value: unknown) => value is T, what: string): T | undefined {
   const value = args[name];
   if (value === undefined) return undefined;
@@ -51,33 +69,58 @@ function optionalOf<T>(args: Args, name: string, check: (value: unknown) => valu
   return value;
 }
 
-/** `args[name]` as true or false, or undefined when it is not given. THROWS when it is given and is neither. */
+/**
+ * `args[name]` as true or false, or undefined when it is not given. THROWS when it is given and is neither.
+ * @param args the call's arguments
+ * @param name the argument's name
+ */
 export const optionalFlag = (args: Args, name: string): boolean | undefined => optionalOf(args, name, isBoolean, "true or false");
 
-/** `args[name]` as a whole number of at least 1, or undefined when it is not given. THROWS when it is given and is not one. */
+/**
+ * `args[name]` as a whole number of at least 1, or undefined when it is not given. THROWS when it is given and is not one.
+ * @param args the call's arguments
+ * @param name the argument's name
+ */
 export const optionalPositive = (args: Args, name: string): number | undefined =>
   optionalOf(args, name, (value): value is number => Number.isInteger(value) && (value as number) >= 1, "a whole number of at least 1");
 
-/** The refusal of an action that needs `confirm: true` and was not given it, or null when it was: one sentence for every tool that needs it. PURE. */
+/**
+ * The refusal of an action that needs `confirm: true` and was not given it, or null when it was: one sentence for every tool that needs it. PURE.
+ * @param args the call's arguments
+ * @param what the action, as the refusal names it
+ */
 export function confirmRefusal(args: Args, what: string): ToolAnswer | null {
   return optionalFlag(args, "confirm") === true ? null : { text: `refused: ${what} needs confirm: true, so it is never done by a default or a guess`, isError: true };
 }
 
-/** Whether the call asked for the full record. */
+/**
+ * Whether the call asked for the full record.
+ * @param args the call's arguments
+ */
 export const wantsDetail = (args: Args): boolean => optionalFlag(args, "detail") === true;
 
-/** `args[name]` as a list of ticket keys, at least one. THROWS when it is not. */
+/**
+ * `args[name]` as a list of ticket keys, at least one. THROWS when it is not.
+ * @param args the call's arguments
+ * @param name the argument's name, `keys` unless given
+ */
 export function keysArg(args: Args, name = "keys"): string[] {
   const value = args[name];
   if (!Array.isArray(value) || value.length === 0) throw new Error(`${name} must be a list of one or more ticket keys`);
   return value.map((key: unknown, index) => checkedKey(key, `${name}[${index}]`));
 }
 
-/** The schema of a time argument: an ISO time, or a duration back from now. */
+/**
+ * The schema of a time argument: an ISO time, or a duration back from now.
+ * @param what what the argument is, for its description
+ */
 export const timeSchema = (what: string) => ({ type: "string", description: `${what}: an ISO time, or a duration back from now such as 30m, 2h or 1d` }) as const;
 
 /**
  * A time `args[name]` names: an ISO time, or a duration back from `now` such as `30m`, `2h` or `1d`; undefined when it is not given. THROWS a sentence for anything else. PURE.
+ * @param args the call's arguments
+ * @param name the argument's name
+ * @param now the current time, epoch ms, which a duration counts back from
  */
 export function timeArg(args: Args, name: string, now: number): number | undefined {
   const value = optionalText(args, name);

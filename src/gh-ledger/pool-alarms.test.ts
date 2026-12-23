@@ -14,6 +14,11 @@ import { join } from "node:path";
 import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { ghQueueTick } from "./queue-tick.ts";
 
+/**
+ * One ledger line `minutesAgo` before NOW. A REST call is one point each.
+ * @param minutesAgo how long before NOW the line is stamped
+ * @param over the fields that replace the defaults of a graphql `pr list` line by the work gate
+ */
 const ledgerLine = (minutesAgo: number, over: Partial<{ account: string; resource: string; cost: number | ""; status: number; command: string; caller: string }> = {}) => {
   const fields = { account: "a11ign-ai-workers", resource: "graphql", cost: 1 as number | "", status: 0, command: "pr list", caller: "node /x/src/work-gate.ts", ...over };
   const time = new Date(NOW - minutesAgo * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -42,11 +47,11 @@ test("#4898: a pool alarms at 70% of its hour and not a point before; the line n
 test("#4898: the alarm is per identity and per pool, counts only the last hour, and ignores cache hits, incidents and the queue's own lines", () => {
   const entries = parseLedger([
     spent(3600, { account: "a11ign-ai-workers" }),
-    spent(3600, { account: "a11ign-ai-leads" }, 61), // an hour and a minute ago: outside
+    spent(3600, { account: "a11ign-ai-leads" }, 61),
     spent(3600, { account: "a11ign-ai-leads", resource: "cache" }),
     spent(3600, { account: "a11ign-ai-leads", resource: "incident" }),
     spent(3600, { account: "a11ign-ai-leads", resource: "queue" }),
-    ...Array.from({ length: 3600 }, () => ledgerLine(20, { account: "app:workers", resource: "core", cost: "" })), // a REST call is one point each
+    ...Array.from({ length: 3600 }, () => ledgerLine(20, { account: "app:workers", resource: "core", cost: "" })),
   ].join("\n"));
   const alarms = poolAlarms(entries, { nowMs: NOW });
   assert.deepEqual(alarms.map((a) => `${a.account}/${a.resource}/${a.used}`), ["a11ign-ai-workers/graphql/3600", "app:workers/core/3600"]);
@@ -66,7 +71,6 @@ test("#4898: the incident is written once an hour per pool, to the ledger itself
   appendLine(ledger, spent(3600, {}, 1), NOW + 61 * 60_000);
   assert.equal(recordPoolAlarms(ledger, NOW + 61 * 60_000).length, 1, "a pool still past the line an hour later alarms again");
 
-  // and through the gate's tick, in a home that has a workers ledger
   const home = join(dir, "home");
   mkdirSync(join(home, "workers", "gh"), { recursive: true });
   writeFileSync(join(home, "workers", "gh", "gh-calls.tsv"), `${spent(3600)}\n`);
@@ -75,7 +79,12 @@ test("#4898: the incident is written once an hour per pool, to the ledger itself
   assert.match(said[0], /pool alarm in .*workers\/gh: 3600\/5000 graphql points \(72%\)/);
 });
 
-/** Appends a spend line at an offset from NOW rather than from the fixture's clock (the line's own time, not its age). */
+/**
+ * Appends a spend line at an offset from NOW rather than from the fixture's clock (the line's own time, not its age).
+ * @param path the ledger file the line is appended to
+ * @param _line not read: the line written is always the same 3600-point spend
+ * @param at the moment the line is counted from, one minute after its own stamp
+ */
 function appendLine(path: string, _line: string, at: number) {
   const time = new Date(at - 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
   const existing = readFileSync(path, "utf8");

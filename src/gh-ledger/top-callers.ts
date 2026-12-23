@@ -18,7 +18,11 @@ export const SESSION_SHELL = "(a session's shell)";
 
 /**
  * The report a person reads. Names the window it covers, because a ledger is bounded and a reading with no window is not one.
- * @param entries @param {{account?: string, resource?: string, limit?: number}} [where]
+ * @param entries the ledger's calls, in the order it wrote them
+ * @param where the account, resource and row limit the report is kept to
+ * @param where.account the account whose calls are reported
+ * @param where.resource the resource whose calls are reported
+ * @param where.limit how many callers the report lists
  */
 export function renderReport(entries: LedgerEntry[], where: { account?: string; resource?: string; limit?: number; } = {}) {
   const rows = topCallers(settle(entries), where);
@@ -57,6 +61,7 @@ export function topCallers(entries: LedgerEntry[], { account, resource, limit = 
  * The script a call came from, read off the calling process's command line (`node /x/src/work-gate.ts --json` ->
  * `work-gate.ts`), past any `--import` preload; a session's shell is `SESSION_SHELL`, and any other caller that is no script
  * (`herdr`) is named by its first word.
+ * @param caller the calling process's command line, as the ledger recorded it
  */
 export function callerScript(caller: string) {
   if (HARNESS_SHELL.test(caller)) return SESSION_SHELL;
@@ -64,7 +69,11 @@ export function callerScript(caller: string) {
   return unit.match(SCRIPT_NAME)?.[1] ?? (unit.trim().split(/\s+/)[0] || "unknown");
 }
 
-/** A row of `topCallers` or `topQueries` with one more ledger call counted into it. PURE. */
+/**
+ * A row of `topCallers` or `topQueries` with one more ledger call counted into it. PURE.
+ * @param row the row so far, for one caller and one command
+ * @param e the ledger call to count
+ */
 export function withCall<Row extends { calls: number; points: number; measured: number; failed: number; }>(row: Row, e: LedgerEntry): Row {
   return { ...row, calls: row.calls + 1, points: row.points + points(e), measured: row.measured + readCost(e), failed: row.failed + (e.status === 0 ? 0 : 1) };
 }

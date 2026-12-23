@@ -1,16 +1,10 @@
 // @ts-check
-// WHAT A ROW PROMISED WHEN IT WAS CLAIMED, AS A LEAF -- a11ign#4759 (class `row-not-finishable`, #4627).
-//
-// `row-claim.ts` WRITES the `Claimed-scope:` line of the claim record (#4739) and the gate's tick has to COMPARE it with the live row (`work-gate/scope-added-orders.ts`).
-// The tick cannot import `row-claim.ts`: `claim-labels.ts`'s header gives the reason (its rule-set graph, a board snapshot and a `gh` graph in a tick whose property is that
-// it is two reads and no model), and #2110 moved `CLAIM_RECORD_MARKER` out for the same one. So the hash, the two sections it covers and the reader of the line live here,
-// and `row-claim.ts` re-exports `scopeHash` so its call sites and `row-claim.test.ts` are unchanged.
-//
-// IMPORTS `region-paths.ts` AND `claim-labels.ts` AND NOTHING ELSE, as `claim-stall.ts` reads the claim record from the same two: anything heavier is a cycle through the
-// module this one was split out of.
+/**
+ * Imports region-paths.ts and claim-labels.ts and nothing else: the gate's tick cannot import row-claim.ts, since its rule-set graph, board snapshot and gh graph would make a tick that is only two reads and no model heavy. Anything heavier here is a cycle through the module this one was split out of.
+ */
 import { createHash } from "node:crypto";
 import { CLAIM_RECORD_MARKER } from "./claim-labels.ts";
-import { extractLabeledSection } from "../region-paths.ts"; // the section reader `templateFieldsReason` uses, so the hash and the template check read one Region
+import { extractLabeledSection } from "../region-paths.ts";
 
 /** The claim record's line that names the scope the holder agreed to (#4739). */
 export const CLAIM_RECORD_SCOPE = "Claimed-scope:";
@@ -42,7 +36,6 @@ export function scopeHash(body: string): string {
  * released row remembers no scope), and for every claim written before #4739 existed. Newest wins, exactly as `claimRecordFrom` reads the other fields, so a row
  * claimed again after a release is compared with what its CURRENT holder agreed to.
  * @param comments comment bodies, oldest first
- * @returns
  */
 export function claimedScopeOf(comments: string[]): string | null {
   const newest = comments.filter((c) => c.includes(CLAIM_RECORD_MARKER)).at(-1);

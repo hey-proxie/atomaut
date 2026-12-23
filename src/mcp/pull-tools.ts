@@ -1,13 +1,9 @@
 // @ts-check
-// module: the MCP server's pull request tools (A11-477): pr reads one in full, close_pr closes one only after salvaging it, and review (HEY-5) starts or restarts its reviewer
-//
-// EVERY CALL IS THE BOARD'S CODE HOST'S, NEVER A `gh` OF THE SERVER'S. A tool sends to the board's `/api/pulls/` route (`pull-route.ts`), which reads and closes through the enabled code host plugin, as the workers' GitHub App: this server
-// runs no program and holds no token. A refusal is the route's own sentence, unchanged.
-//
-// `pr` IS CONCISE BY DEFAULT: a few lines of at most 2 KB (`cap.ts`), the head, merge state, checks, reviews, comments, files, overlapping pull requests and the body's first lines; `detail: true` answers the whole record as JSON of at most
-// 200 KB. `close_pr` AND `review` NEED `confirm: true` (`confirmRefusal`), and their routes check again; a close is refused unless the ticket's Decisions already hold the person's decision to close, and records the carry-over first.
-//
-// A RUN NEVER REACHES THEM: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses this server's tools (`tool-names.ts`) and these `/api/pulls/` routes.
+/**
+ * The MCP server's pull request tools: pr reads one in full, close_pr closes one only after salvaging it, and review starts or restarts its reviewer.
+ * Every call goes to the board's code host through its `/api/pulls/` route, never to a `gh` of this server, which runs no program and holds no token; a refusal is the route's own sentence, unchanged.
+ * A run never reaches these tools: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses them and the routes too.
+ */
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
@@ -42,7 +38,11 @@ const RECORD_LISTS: readonly TrimmableList[] = [
   { path: ["overlapping"], drop: "back", get: (dropped) => `${dropped.length} older overlapping pull requests are left out` },
 ];
 
-/** The pull request tools, over `deps`. */
+/**
+ * The pull request tools, over `deps`.
+ *
+ * @param deps the board the tools read and write through
+ */
 export function pullTools(deps: PullToolDeps): Tool[] {
   return [
     actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
@@ -64,7 +64,13 @@ export function pullTools(deps: PullToolDeps): Tool[] {
   ];
 }
 
-/** `close_pr(pull, key, successor?, who?, confirm)`: the carry-over recorded in the ticket's Decisions, then the pull request closed with a comment that says where the work went. */
+/**
+ * `close_pr(pull, key, successor?, who?, confirm)`: the carry-over recorded in the ticket's Decisions, then the pull request closed with a comment that says where the work went.
+ * The close route checks again that the Decisions hold the decision to close, so the check here is not the only one.
+ *
+ * @param deps the board the close is sent to
+ * @param args the call's arguments
+ */
 async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   const pull = textArg(args, "pull").trim();
   const key = keyArg(args);
@@ -92,23 +98,36 @@ async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> 
   return { text: said };
 }
 
-/** `pr(pull, detail?)`: the pull request read in full through the board's code host. */
+/**
+ * `pr(pull, detail?)`: the pull request read in full through the board's code host.
+ *
+ * @param deps the board the record is read from
+ * @param args the call's arguments
+ */
 async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   const pull = textArg(args, "pull").trim();
   const record = (await deps.board.read(`/api/pulls/record?pull=${encodeURIComponent(pull)}`)) as BoardPullRecord;
   return { text: wantsDetail(args) ? detailText(record, RECORD_LISTS, "pr without detail: true") : conciseRecord(record) };
 }
 
-/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say. */
+/** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as, absent when the board could not say. */
 type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string }>;
 
-/** The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE. */
+/**
+ * The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE.
+ *
+ * @param record the pull request's record as the board answers it
+ */
 export function conciseRecord(record: BoardPullRecord): string {
   const head = `${record.repository}#${record.number} "${oneLine(record.title, 120)}" by ${record.author}, ${record.state}${record.draft ? ", draft" : ""}: ${record.base} ← ${record.branch} at ${short(record.head)}`;
   return fitLines(head, recordLines(record), CONCISE_BYTES);
 }
 
-/** The concise answer's lines after its head, for `record`. PURE. */
+/**
+ * The concise answer's lines after its head, for `record`. PURE.
+ *
+ * @param record the pull request's record as the board answers it
+ */
 function recordLines(record: BoardPullRecord): string[] {
   const { merge } = record;
   const unresolved = record.inlineComments.filter(({ resolved }) => !resolved).length;
@@ -126,7 +145,11 @@ function recordLines(record: BoardPullRecord): string[] {
   ];
 }
 
-/** The checks line: how many are green, red (named) and pending, and which required ones are red. PURE. */
+/**
+ * The checks line: how many are green, red (named) and pending, and which required ones are red. PURE.
+ *
+ * @param checks the pull request's checks, as its record lists them
+ */
 function checksLine(checks: readonly PullRecordCheck[]): string {
   const red = checks.filter(isRed);
   const green = checks.filter((check) => !isPending(check) && !isRed(check)).length;
@@ -134,7 +157,11 @@ function checksLine(checks: readonly PullRecordCheck[]): string {
   return `checks: ${green} green, ${red.length} red${red.length === 0 ? "" : ` (${names(red)})`}, ${checks.filter(isPending).length} pending; required red: ${requiredRed.length === 0 ? "none" : names(requiredRed)}`;
 }
 
-/** The reviews line: each reviewer's newest review, oldest reviewer first. PURE. */
+/**
+ * The reviews line: each reviewer's newest review, oldest reviewer first. PURE.
+ *
+ * @param reviews the pull request's reviews, as its record lists them
+ */
 function reviewsLine(reviews: readonly PullRecordReview[]): string {
   const newest = new Map<string, string>();
   for (const { author, state } of reviews) {

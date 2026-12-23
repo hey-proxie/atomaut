@@ -1,12 +1,7 @@
 // @ts-check
-// module: `needs_attention`, everything an agent that manages the board should act on (A11-467) -- worked out from the board's own reads, in the board's own words
-//
-// THE CHAIRMAN'S SCRIPTS CAUGHT THESE LATE. A11-256 waited 14 hours on a session ask that only `GET /api/session-asks` showed. A11-231 sat crashed for two days, holding A11-232. #2017 sat approved and green but BLOCKED
-// behind a cancelled `gate` run. `hourly.sh`, `crashed.py` and `stuck.sh` were bolted on after each. This is the one list in their place, most urgent first, each item with its reason and the tool that acts on it. `stuck.sh` also listed an approved pull request armed and BLOCKED
-// on a check that never finished, which the card does not count; `outOfQueuePulls` does (A11-481).
-//
-// THE BOARD'S WORDS, NOT NEW ONES. A run's status is `runStatus`, a card's line `reasonOf`, a crash's hold `crashedHoldsNote`, a conflict `conflictingPulls`, a stuck merge `notMergingLine` and `mergeNote`, a cancelled gate
-// `cancelledStopNote` -- the same pure functions the page runs over the same list view, so "Needs you" here is "Needs you" on the page, and a later change to a card changes this with it.
+/**
+ * Its words come from the page's own pure functions over the same list view, so "Needs you" here is "Needs you" on the page: a change to a card changes this list with it.
+ */
 import { crashedHoldsNote, crashedRunOf } from "../ticket-mode/board-view/crashed-blockers.ts";
 import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging.ts";
 import { outOfQueuePulls, outOfQueueWords, type OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
@@ -66,7 +61,11 @@ export type AttentionReads = Readonly<{ asks: readonly SessionAsk[]; queue: Queu
 
 const ENDED_TICKET: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
 
-/** Each session ask the board lists: a run waits on something only the person's session can do. PURE. */
+/**
+ * Each session ask the board lists: a run waits on something only the person's session can do. PURE.
+ *
+ * @param asks the session asks the board lists
+ */
 const askItems = (asks: readonly SessionAsk[]): AttentionItem[] =>
   asks.map(({ key, ask, sentAt }) => ({ kind: "session-ask", key, ask, reason: `${SESSION_ASK_PREFIX}${ask}`, since: sentAt, act: answerAct(key, asks.filter((other) => other.key === key).length) }));
 
@@ -76,33 +75,57 @@ const answerAct = (key: string, open: number): string => {
   return `answer_session_ask(key: "${key}", ${which}result: "<what you saw>") once you have run it`;
 };
 
-/** Where a run that is not finished shows its dialog: `; pane <pane> in workspace <workspace>` when the board names both (A11-479), else nothing. PURE. */
+/**
+ * Where a run that is not finished shows its dialog: `; pane <pane> in workspace <workspace>` when the board names both (A11-479), else nothing. PURE.
+ *
+ * @param entry the card of the run
+ */
 const paneWords = (entry: ViewEntry): string =>
   (entry.phase === "finished" || entry.pane === undefined || entry.workspace === undefined ? "" : `; pane ${entry.pane} in workspace ${entry.workspace}`);
 
 type RunFigures = NonNullable<NonNullable<HealthRead["figures"]>["runs"]>;
 
-/** Whether no run has started for {@link STUCK_MINUTES}, or none ever has. PURE. */
+/**
+ * Whether no run has started for {@link STUCK_MINUTES}, or none ever has. PURE.
+ *
+ * @param runs the board's run figures
+ */
 const startedNothingLately = (runs: RunFigures): boolean => runs.sinceLastStartMs === null || runs.sinceLastStartMs > STUCK_MINUTES * MINUTE_MS;
 
 /**
  * How long the board's hold has stood, in ms: the figure the board serves, or, from an instance older than A11-473 that does not serve it, the time since the last start, which a hold cannot outlast (null: no run
  * has started since the board began). PURE.
+ *
+ * @param runs the board's run figures
  */
 const holdAgeMs = (runs: RunFigures): number | null => (typeof runs.holdingForMs === "number" ? runs.holdingForMs : runs.sinceLastStartMs);
 
-/** Whether the board holds every queued run on purpose, and has for longer than the watchdog's no-start window. PURE. */
+/**
+ * Whether the board holds every queued run on purpose, and has for longer than the watchdog's no-start window. PURE.
+ *
+ * @param runs the board's run figures
+ */
 const heldPastWindow = (runs: RunFigures): boolean => {
   if (!runs.holding) return false;
   const held = holdAgeMs(runs);
   return held === null || held > NO_START_MS;
 };
 
-/** Whether a paused board holds queued runs and has started nothing lately (or its figures are unread). PURE. */
+/**
+ * Whether a paused board holds queued runs and has started nothing lately (or its figures are unread). PURE.
+ *
+ * @param queue the queue read
+ * @param queued how many runs are queued
+ * @param runs the board's run figures, or undefined when they are unread
+ */
 const isPausedWithWork = (queue: QueueRead, queued: number, runs: RunFigures | undefined): boolean =>
   queue.paused === true && queued > 0 && (runs === undefined || startedNothingLately(runs));
 
-/** Each finished run with an open pull request that conflicts with its base, in the card's words. PURE. */
+/**
+ * Each finished run with an open pull request that conflicts with its base, in the card's words. PURE.
+ *
+ * @param entries the cards on the board
+ */
 const conflictItems = (entries: readonly ViewEntry[]): AttentionItem[] =>
   entries.filter((entry) => conflictingPulls(entry).length > 0).map((entry) => ({ kind: "pull-conflict", key: entry.ticket.key,
     reason: conflictNote(entry) ?? conflictingPulls(entry).map(({ url }) => `${pullLabel(url)} conflicts`).join("; "), since: entry.finishedAt ?? null, act: `respond(key: "${entry.ticket.key}")` }));
@@ -147,7 +170,11 @@ function rankOf(kind: string): number {
   return rank === -1 ? ATTENTION_KINDS.length : rank;
 }
 
-/** Each finished run with an open pull request whose required checks failed at its head. PURE. */
+/**
+ * Each finished run with an open pull request whose required checks failed at its head. PURE.
+ *
+ * @param entries the cards on the board
+ */
 function redItems(entries: readonly ViewEntry[]): AttentionItem[] {
   return entries.filter((entry) => entry.phase === "finished").flatMap((entry) => {
     const red = openPulls(entry).flatMap(({ url }) => {
@@ -161,6 +188,11 @@ function redItems(entries: readonly ViewEntry[]): AttentionItem[] {
 /**
  * The board itself when it starts nothing: a paused board with queued runs, since it starts nothing until it is unpaused; a board that holds every queued run on purpose for longer than the watchdog's no-start window
  * ({@link holdItems}, A11-473); or one that could start a run and has started none for long enough ({@link stallOf}). PURE.
+ *
+ * A paused queue is listed once, as the paused item, and a hold with nothing queued (an update draining an idle board) holds back no run.
+ *
+ * @param queue the queue read
+ * @param health the health read, or null when it could not be read
  */
 function notStartingItems(queue: QueueRead, health: HealthRead | null): AttentionItem[] {
   const runs = health?.figures?.runs;
@@ -169,7 +201,6 @@ function notStartingItems(queue: QueueRead, health: HealthRead | null): Attentio
     return [{ kind: "not-starting", key: null, reason: `the board is paused with ${queued} queued run${queued === 1 ? "" : "s"}`, since: holdBegan(health), act: "unpause()" }];
   }
   if (runs === undefined) return [];
-  // A paused queue is the paused item's alone (above, with its act `unpause()`), so it is never listed twice; a hold with nothing queued (an update draining an idle board) holds back no run.
   if (queue.paused !== true && queued > 0 && heldPastWindow(runs)) return holdItems(runs, health);
   const stall = stallOf(runs, health);
   return stall === null ? [] : stuckStartItem(runs, stall, health);
@@ -240,14 +271,23 @@ function stuckStartItem(runs: RunFigures, stall: Stall, health: HealthRead | nul
     since: null, act: `no board action: ${stall.action}${why === null ? "" : `; it holds because ${why}`}` }];
 }
 
-/** When the board's hold began, in ms, when the board says how long it has stood; else null. PURE. */
+/**
+ * When the board's hold began, in ms, when the board says how long it has stood; else null. PURE.
+ *
+ * @param health the health read, or null when it could not be read
+ */
 function holdBegan(health: HealthRead | null): number | null {
   const figures = health?.figures;
   const held = figures?.runs.holdingForMs;
   return figures === undefined || figures === null || typeof held !== "number" ? null : figures.at - held;
 }
 
-/** The board's one item for a hold of every queued run that has lasted past the watchdog's window, with the hold's reason and how long. PURE. */
+/**
+ * The board's one item for a hold of every queued run that has lasted past the watchdog's window, with the hold's reason and how long. PURE.
+ *
+ * @param runs the board's run figures
+ * @param health the health read, or null when it could not be read
+ */
 function holdItems(runs: RunFigures, health: HealthRead | null): AttentionItem[] {
   const held = holdAgeMs(runs);
   const minutes = held === null ? "since the board began" : `for ${Math.round(held / MINUTE_MS)} min`;
@@ -258,6 +298,9 @@ function holdItems(runs: RunFigures, health: HealthRead | null): AttentionItem[]
 /**
  * Each finished run with an approved pull request out of the merge queue for more than {@link STUCK_MINUTES}: green and unqueued, held behind a cancelled run, armed and BLOCKED with checks that have not passed, or not armed (A11-481); in the
  * card's words where it has them. PURE.
+ *
+ * @param entries the cards on the board
+ * @param now the clock, in ms
  */
 function notMergingItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => entry.phase === "finished").flatMap((entry) => {
@@ -271,7 +314,13 @@ function notMergingItems(entries: readonly ViewEntry[], now: number): AttentionI
   });
 }
 
-/** Whether an open pull request of a finished run is approved and stuck: out of the merge queue past the limit, or held behind a cancelled run the board stopped rerunning (A11-403). PURE. */
+/**
+ * Whether an open pull request of a finished run is approved and stuck: out of the merge queue past the limit, or held behind a cancelled run the board stopped rerunning (A11-403). PURE.
+ *
+ * @param entry the card of the run
+ * @param url the pull request's address
+ * @param now the clock, in ms
+ */
 function isStuckPull(entry: ViewEntry, url: string, now: number): boolean {
   const head = entry.pullHeads?.[url];
   if (head === undefined || !(head.review === "approved" || head.approved)) return false;
@@ -279,13 +328,24 @@ function isStuckPull(entry: ViewEntry, url: string, now: number): boolean {
   return unmergedLong || entry.cancelledRerunStopped?.[url] !== undefined;
 }
 
-/** The words for the pull requests found the old way, the card's when it has them, joined to the out-of-queue words for each found only the new way (A11-481), so one pull request is named once. PURE. */
+/**
+ * The words for the pull requests found the old way, the card's when it has them, joined to the out-of-queue words for each found only the new way (A11-481), so one pull request is named once. PURE.
+ *
+ * @param entry the card of the run
+ * @param stuck the pull requests found the old way
+ * @param outOfQueue the pull requests found only the new way
+ */
 function notMergingWords(entry: ViewEntry, stuck: readonly Readonly<{ url: string }>[], outOfQueue: readonly OutOfQueuePull[]): string {
   const found = stuck.length === 0 ? [] : [cancelledStopNote(entry) ?? notMergingLine(entry) ?? stuck.map(({ url }) => `${pullLabel(url)} is approved and not merging`).join("; ")];
   return [...found, ...outOfQueue.map(outOfQueueWords)].join("; ");
 }
 
-/** Each run that crashed and whose ticket is not done, with no run of its ticket at work, and the queued tickets it holds, in `crashedHoldsNote`'s words. PURE. */
+/**
+ * Each run that crashed and whose ticket is not done, with no run of its ticket at work, and the queued tickets it holds, in `crashedHoldsNote`'s words. PURE.
+ *
+ * @param entries the cards on the board
+ * @param now the clock, in ms
+ */
 function crashedItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   const crashed = entries.filter((entry) => entry.outcome?.kind === "crashed" && !ENDED_TICKET.has(entry.trackerState ?? "") && crashedRunOf(entry.ticket.key, entries) === entry);
   return crashed.map((entry) => {
@@ -313,7 +373,12 @@ function trustDefectItems(entries: readonly ViewEntry[], now: number): Attention
   });
 }
 
-/** Each run whose card reads Needs you, with the card's line, the question one click away, and the pane a running one shows its dialog in; a trust defect is listed as its own kind instead. PURE. */
+/**
+ * Each run whose card reads Needs you, with the card's line, the question one click away, and the pane a running one shows its dialog in; a trust defect is listed as its own kind instead. PURE.
+ *
+ * @param entries the cards on the board
+ * @param now the clock, in ms
+ */
 function needsYouItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => runStatus(entry, entries) === "needs-you" && !showsTrustDefect(entry)).map((entry) => {
     const { line, question } = reasonOf(entry, now);
@@ -337,7 +402,10 @@ function remainderBehind(entry: ViewEntry, line: string | null): PlanStep | null
   return stalled !== null && line?.includes(stalled) === true ? remainingStepOf(entry) : null;
 }
 
-/** What acts on a run that reads Needs you: a dialog is read with `pane` and answered with `pane_input` (HEY-5) or in its terminal, while the run holds a workspace (A11-479); a merge note is a person's; anything else is answered on the ticket and the run sent back to work. PURE. */
+/** What acts on a run that reads Needs you: a dialog is read with `pane` and answered with `pane_input` (HEY-5) or in its terminal, while the run holds a workspace (A11-479); a merge note is a person's; anything else is answered on the ticket and the run sent back to work. PURE.
+ *
+ * @param entry the card of the run
+ */
 function needsYouAct(entry: ViewEntry): string {
   const key = entry.ticket.key;
   if (entry.phase !== "finished") return `${paneShows(entry)}answer the dialog${answersWith(entry)}`;

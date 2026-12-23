@@ -1,7 +1,4 @@
 // @ts-check
-/**
- * THE ALARMS (#4898, #1517): a pool past 70% of its hour, or a session that spends a burst, leaves a ledger incident naming the callers that spent it.
- */
 
 import { type LedgerEntry, parseLedger, HOUR_MS, NONE } from "./parse-ledger.ts";
 import { existsSync, readFileSync, appendFileSync } from "node:fs";
@@ -16,12 +13,16 @@ export const ALARM_FRACTION = 0.7;
 const ALARM_COMMAND = "pool-70pct";
 const TOP_IN_ALARM = 3;
 
-// --- #4898: THE 70% BUDGET ALARM -- which pool is nearly spent, and by whom, BEFORE it refuses
-
-/** A call's points against its pool: the cost the response carried, else ONE (a REST call is one; a GraphQL call with no `rateLimit` is its floor). A conditional request that answered 304 costs none and is counted as one, so a REST reading is an upper bound. */
+/**
+ * A call's points against its pool: the cost the response carried, else ONE (a REST call is one; a GraphQL call with no `rateLimit` is its floor). A conditional request that answered 304 costs none and is counted as one, so a REST reading is an upper bound.
+ * @param e the ledger line
+ */
 const spend = (e: LedgerEntry) => (poolOf(e) === null ? 0 : e.cost ?? 1);
 
-/** @returns the pool a ledger line spent: `graphql?` is a graphql call inferred from its command family; a cache hit, an incident and a queue event spend none */
+/**
+ * @param entry the ledger line
+ * @returns the pool a ledger line spent: `graphql?` is a graphql call inferred from its command family; a cache hit, an incident and a queue event spend none
+ */
 function poolOf(entry: LedgerEntry): "graphql" | "core" | null {
   const resource = entry.resource.replace(/\?$/, "");
   return resource === "graphql" || resource === "core" ? resource : null;
@@ -32,9 +33,7 @@ type PoolAlarm = { account: string; resource: "graphql" | "core"; used: number; 
 const isoOf = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 const alarmCommand = (resource: string) => `${ALARM_COMMAND} ${resource}`;
 
-// --- #1517: THE SESSION ALARM -- which session spends a burst, named BEFORE the pool is near its line
-
-/** A session that spends more than this many points in ten minutes is named (agent-org#1517). A manager's drain was a burst the hour's 70% line saw too late. */
+/** A session that spends more than this many points in ten minutes is named. */
 const SESSION_POINTS = 500;
 const SESSION_WINDOW_MS = 10 * 60_000;
 const SESSION_ALARM_COMMAND = "session-500-10min";
@@ -45,7 +44,9 @@ type SessionAlarm = { account: string; session: string; used: number; endedAt: s
  * Appends one incident line per pool past the line, and one per session past `SESSION_POINTS` in a ten-minute window, at most once an hour per pool
  * and per session: the ledger already holds the last one, so the check reads the ledger and no state file is kept. A ledger that is not there is
  * nothing to alarm on.
- * @param ledgerPath @param {number} nowMs @returns {string[]} the lines written
+ * @param ledgerPath the ledger file to read and append to
+ * @param nowMs the moment the alarms are read at
+ * @returns the lines written
  */
 export function recordPoolAlarms(ledgerPath: string, nowMs: number): string[] {
   if (!existsSync(ledgerPath)) return [];
@@ -64,7 +65,11 @@ export function recordPoolAlarms(ledgerPath: string, nowMs: number): string[] {
  * THE POOLS THAT PASSED `fraction` OF THEIR LIMIT in the hour ending at `now`, one per account and resource, each with its top callers.
  * The window is the last 60 minutes, not the pool's own (GitHub starts a user's hour at that user's first call and the ledger cannot
  * see it), so a reading can include points from before the reset: the alarm errs early, which is the side an alarm should err on.
- * @param entries @param {{ nowMs?: number, limit?: number, fraction?: number }} [where]
+ * @param entries the ledger lines
+ * @param where the hour's end, the pool's limit and the share of it that raises the alarm
+ * @param where.nowMs the hour ends here
+ * @param where.limit the points a pool may spend in an hour
+ * @param where.fraction the share of the limit that raises the alarm
  */
 export function poolAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit = POOL_POINTS, fraction = ALARM_FRACTION }: { nowMs?: number; limit?: number; fraction?: number; } = {}): PoolAlarm[] {
   const pools = new Map<string, { account: string; resource: "graphql" | "core"; used: number; byCaller: Map<string, { caller: string; command: string; points: number }> }>();
@@ -87,7 +92,11 @@ export function poolAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit =
     .sort((a, b) => `${a.account}/${a.resource}`.localeCompare(`${b.account}/${b.resource}`));
 }
 
-/** The incident as ONE ledger line: resource `incident` (it spends no point), the pool in the command, and the callers in the caller field. */
+/**
+ * The incident as ONE ledger line: resource `incident` (it spends no point), the pool in the command, and the callers in the caller field.
+ * @param alarm the pool past its line, with its top callers
+ * @param nowMs the moment the incident is written
+ */
 export function alarmLine(alarm: PoolAlarm, nowMs: number): string {
   const callers = alarm.top.map((t) => `${t.caller} [${t.command}] ${t.points}`).join("; ");
   const said = `${alarm.used}/${alarm.limit} ${alarm.resource} points (${Math.round(alarm.fraction * PERCENT)}%) in the last hour; top callers: ${callers}`;
@@ -99,7 +108,11 @@ export function alarmLine(alarm: PoolAlarm, nowMs: number): string {
  * that window. A line is counted at its settled cost (`settle`): a priced call is its movement off the pool's counter, and a line with no counter is its
  * floor of one. A line with no session (`-`, from before the session was kept) is no session and is counted nowhere here.
  * The window is the ten minutes ending at a line's own time, `(end - window, end]`. Exactly `limit` is not over it.
- * @param entries @param {{ nowMs?: number, limit?: number, windowMs?: number }} [where]
+ * @param entries the ledger lines
+ * @param where the hour's end, the session's limit and the window's length
+ * @param where.nowMs the hour ends here
+ * @param where.limit the points a session may spend in one window
+ * @param where.windowMs the window's length, in ms
  */
 export function sessionAlarms(entries: LedgerEntry[], { nowMs = Date.now(), limit = SESSION_POINTS, windowMs = SESSION_WINDOW_MS }: { nowMs?: number; limit?: number; windowMs?: number; } = {}): SessionAlarm[] {
   const sessions = sessionsOf({ entries: settle(entries), nowMs });
@@ -135,7 +148,11 @@ function sessionsOf({ entries, nowMs }: { entries: LedgerEntry[]; nowMs: number;
   return sessions;
 }
 
-/** Whether `at` falls inside the hour ending `nowMs`. PURE. */
+/**
+ * Whether `at` falls inside the hour ending `nowMs`. PURE.
+ * @param at the moment of a ledger line, in ms
+ * @param nowMs the hour ends here
+ */
 function withinHour(at: number, nowMs: number): boolean {
   return at > nowMs - HOUR_MS && at <= nowMs;
 }
@@ -178,7 +195,11 @@ function topCallersOf(events: SessionEvent[]): { caller: string; command: string
   return [...byCaller.values()].sort((a, b) => b.points - a.points).slice(0, TOP_IN_ALARM);
 }
 
-/** The session alarm as ONE ledger line: resource `incident`, the command names the rule, the session in the session column, and the callers in the caller field. */
+/**
+ * The session alarm as ONE ledger line: resource `incident`, the command names the rule, the session in the session column, and the callers in the caller field.
+ * @param alarm the session past its line, with its top callers
+ * @param nowMs the moment the incident is written
+ */
 function sessionAlarmLine(alarm: SessionAlarm, nowMs: number): string {
   const callers = alarm.top.map((t) => `${t.caller} [${t.command}] ${t.points}`).join("; ");
   const said = `session ${alarm.session} spent ${alarm.used} points in the ten minutes ending ${alarm.endedAt} (more than ${SESSION_POINTS}); top callers: ${callers}`;

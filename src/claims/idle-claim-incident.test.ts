@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh`, `herdr` or file is touched; the claims, pull requests, listing and clock are fixtures (a11ign/a11ign#4642)
-// #4642: a claim idle more than 60 minutes with no open pull request, or a pull request with nothing pending, is a `row-not-finishable` ledger incident.
-//
-// EVERY "NO INCIDENT" ASSERTION HAS A TWIN: the SAME fixture with ONE thing changed that DOES produce one (`incidentFixture` below, and each case names its twin), so a detector that
-// never fires turns the twins red, and one that always fires turns the controls red. The mutations, both directions, are in the pull request.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,9 +18,15 @@ const NOW = Date.parse("2026-10-09T21:00:00Z");
 const ago = (minutes: number) => NOW - minutes * MIN;
 const LISTING = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }, { label: "worker-7", status: "idle" }];
 
-/** An open pull request with nothing pending on it: green, no review asked of anybody, not approved, no label. */
+/**
+ * An open pull request with nothing pending on it: green, no review asked of anybody, not approved, no label.
+ * @param over the fields to change on that pull request
+ */
 const quietPr = (over: object = {}) => ({ number: 9, reviewDecision: "REVIEW_REQUIRED", labels: [{ name: "session:worker-7" }], checksPending: false, ...over });
-/** The idle claim every case starts from: idle 61 minutes, no pull request, no wait. */
+/**
+ * The idle claim every case starts from: idle 61 minutes, no pull request, no wait.
+ * @param over the fields to change on that claim
+ */
 const claim = (over: Partial<IdleClaim> = {}): IdleClaim => ({ row: 4001, session: "worker-7", idleSince: ago(IDLE_CLAIM_INCIDENT_MINUTES + 1), ...over });
 const incidents = (claims: IdleClaim[], agents: { label: string, status: string }[] | null = LISTING) => idleClaimIncidents({ claims, agents, now: NOW });
 
@@ -133,8 +136,6 @@ test("the summary is the count and the first three refs; an unread population is
   assert.equal(incidentSummary(null), null);
 });
 
-// The daily pass: `org-retro.ts` reads the gate's idle memory, and prints and records what the detector finds.
-
 const withState = (memory: object, body: (stateDir: string) => void) => {
   const dir = mkdtempSync(join(tmpdir(), "idle-claim-retro-"));
   try {
@@ -202,10 +203,13 @@ test("the daily tick records the incidents once per episode in the failure ledge
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-// --- worker-hours idle on a claimed row: the Claude pause is not idle time (agent-org#1429)
-
 const HOUR = 60 * MIN;
 const claimedHoursAgo = (hours: number) => [{ repo: "a11ign/agent-org", row: 4001, session: "worker-7", claimedAt: NOW - hours * HOUR }];
+/**
+ * The Claude pause is not idle time.
+ * @param claims the claimed rows, as `claimedHoursAgo` builds them
+ * @param paused the spans of Claude's pause, when there are any
+ */
 const hoursWith = (claims: ReturnType<typeof claimedHoursAgo>, paused?: { from: number, to: number }[]) =>
   idleClaimedHours({ claims, sessionsWithPr: new Set(), holders: new Map(), since: NOW - 24 * HOUR, now: NOW, paused });
 

@@ -1,10 +1,16 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- starts and stops local node processes; nothing here reaches `gh`, `herdr` or `git`
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { isRunning, stopChild, stopGroup } from "./stop-child.ts";
 
-/** Starts a node process that runs until stopped (ignoring SIGTERM when asked), stops it with `graceMs`, and returns the signal it died of. */
+/**
+ * Starts a node process that runs until stopped (ignoring SIGTERM when asked), stops it with `graceMs`, and returns the signal it died of.
+ * @param graceMs how long the child gets after SIGTERM before it is killed
+ * @param options the child's options
+ * @param options.ignoreTerm whether the child ignores SIGTERM
+ */
 async function signalThatStopped(graceMs: number, { ignoreTerm = false }: { ignoreTerm?: boolean } = {}): Promise<NodeJS.Signals | null> {
   const child = spawn(process.execPath, ["-e", `${ignoreTerm ? "process.on('SIGTERM', () => {});" : ""} setInterval(() => {}, 1000);`], { stdio: "ignore" });
   await new Promise((done) => setTimeout(done, 200));
@@ -28,7 +34,11 @@ test("#2034: stopping a child that has already exited resolves at once", async (
 });
 
 
-/** Starts a group leader that starts a program of its own (a `sleep`), and answers both, once the program runs. */
+/**
+ * Starts a group leader that starts a program of its own (a `sleep`), and answers both, once the program runs.
+ * @param options the leader's options
+ * @param options.ignoreTerm whether the leader ignores SIGTERM
+ */
 async function leaderWithProgram({ ignoreTerm = false }: { ignoreTerm?: boolean } = {}): Promise<Readonly<{ leader: ReturnType<typeof spawn>; program: number }>> {
   const script = `${ignoreTerm ? "process.on('SIGTERM', () => {});" : ""} const p = require('node:child_process').spawn('sleep', ['60'], { stdio: 'ignore' }); console.log(p.pid); setInterval(() => {}, 1000);`;
   const leader = spawn(process.execPath, ["-e", script], { stdio: ["ignore", "pipe", "ignore"], detached: true });

@@ -1,4 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` is a fake, and the one real `gh` case runs a stub named `gh` first on PATH; no network is reached
+/**
+ * A refused write is never a fallback: with another instance in sight it stays a claim that could not be made.
+ * A verdict that lands meanwhile is the finished review, and a second read that fails leaves the refusal standing, since nobody then knows who holds the head.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, chmodSync } from "node:fs";
@@ -11,10 +16,19 @@ const LEASE = REVIEW_LEASE_MINUTES * 60_000;
 const NOW = Date.UTC(2026, 9, 20, 12);
 const at = (ms: number) => new Date(ms).toISOString();
 
-/** A claim entry, written at `created` by `instance`. */
+/**
+ * A claim entry, written at `created` by `instance`.
+ * @param instance the instance that wrote the claim
+ * @param created when the claim was written, in epoch milliseconds
+ * @param id the entry's id, `1` by default
+ */
 const claimOf = (instance: string, created: number, id = 1): ClaimEntry => ({ id, description: claimDescriptionOf({ instance, now: created }), created });
 
-/** One head's statuses as GitHub keeps them: `read` lists them, and `write` adds one written at `writtenAt`. */
+/**
+ * One head's statuses as GitHub keeps them: `read` lists them, and `write` adds one written at `writtenAt`.
+ * @param entries the statuses the head starts with
+ * @param writtenAt when a write is stamped, in epoch milliseconds
+ */
 function headOf(entries: ClaimEntry[] = [], writtenAt = NOW) {
   const store = [...entries];
   return {
@@ -116,7 +130,6 @@ test("a claim that cannot be read or written starts nothing, and says why in its
   const head = headOf();
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: async () => { throw new Error("gh: HTTP 502\nmore"); }, write: head.write }), { outcome: "unclaimed", reason: "gh: HTTP 502", step: "read" });
   assert.equal(head.store.length, 0, "nothing is written when nothing could be read");
-  // A second instance is in sight, so the refused write is no fallback (A11-172): it stays a claim that could not be made.
   const refused = await claimHead({ ...claimAs("work", NOW), read: head.read, otherSeen: () => NOW - 60_000, write: async () => { throw new Error("gh: Resource not accessible (HTTP 403)"); } });
   assert.deepEqual(refused, { outcome: "unclaimed", reason: "gh: Resource not accessible (HTTP 403)", step: "write" });
   let reads = 0;
@@ -224,7 +237,6 @@ test("A11-172: a claim another instance wrote while this one's write was refused
   const answer = await claimHead({ ...claimAs("work", NOW), read, otherSeen: () => null, write: async () => { throw refusedByGithub(); } });
   assert.deepEqual(answer, { outcome: "held", instance: "laptop", since: NOW - 1_000 });
   assert.equal(head.store.length, 0);
-  // A verdict that landed meanwhile is the finished review, and a second read that fails leaves the refusal standing: nobody knows who holds the head.
   const posted = { id: 2, description: finishedDescriptionOf({ verdict: "convinced", instance: "laptop", now: NOW }), created: NOW };
   let again = 0;
   assert.deepEqual(await claimHead({ ...claimAs("work", NOW), read: async () => (again++ === 0 ? [] : [posted]), otherSeen: () => null, write: async () => { throw refusedByGithub(); } }), { outcome: "finished", description: posted.description });
@@ -236,7 +248,6 @@ test("A11-172: a claim another instance wrote while this one's write was refused
 test("A11-172: whether another instance is seen is asked after the second read, so what that read shows counts", async () => {
   let seen: number | null = null;
   let reads = 0;
-  // The caller's read records another instance's recent status on the second listing only, as the port's records what each listing shows.
   const read = async () => { if (reads++ > 0) seen = NOW - 5_000; return []; };
   const answer = await claimHead({ ...claimAs("work", NOW), read, otherSeen: () => seen, write: async () => { throw refusedByGithub(); } });
   assert.equal(answer.outcome, "unclaimed", "the instance the second read showed keeps the refusal");

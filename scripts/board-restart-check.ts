@@ -1,11 +1,6 @@
-// A11-211: the board's page across an instance restart, in a real browser, against this checkout's own `ticket:ui` (the page is Atomaut's Run detail since A11-202).
-//
-//   node scripts/board-restart-check.ts
-//
-// It starts this checkout's board page (`ticket:ui`) on a free port from a throwaway host file and state folder, with a stand-in instance on the port the page proxies to,
-// pairs a headless Chromium, and opens the run's page. It then stops the instance for longer than one poll, as an update's restart does, and checks what the tab shows:
-// "Reconnecting…" and no red while it is down, and, once the instance is back on a different pane, the tab focused again shows the current queue, no red, and the run's
-// Talk to it link on the new pane, with no reload. Nothing here touches a real instance, key or port; the throwaway folder and both children are removed on every exit.
+/**
+ * Nothing here touches a real instance, key or port: the board, the stand-in instance and the key are all throwaway.
+ */
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
@@ -20,6 +15,7 @@ import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings.t
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BOARD_KEY = "0123456789abcdef".repeat(3);
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
+/** Longer than one poll of the board page, so the tab sees the instance as down. */
 const POLL_WAIT_MS = 6_500;
 const BOARD_WAIT_MS = 30_000;
 
@@ -27,7 +23,10 @@ const listen = (server: Server, port: number): Promise<void> => new Promise((don
 const close = (server: Server): Promise<void> => new Promise((done) => { server.closeAllConnections(); server.close(() => done()); });
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 
-/** What the tab shows: the Reconnecting line, the red banner's message, and the href of the run's Talk to it link (the header's), decoded, or empty when the page draws none. */
+/** What the tab shows: the Reconnecting line, the red banner's message, and the href of the run's Talk to it link (the header's), decoded, or empty when the page draws none.
+ *
+ * @param page the run's tab
+ */
 const shown = (page: Page) => page.evaluate(() => {
   const talk = Array.from(document.querySelectorAll("a")).find((link) => link.textContent.trim() === "Talk to it");
   return {
@@ -134,7 +133,13 @@ function expectThat<T>(label: string, got: T, holds: (value: T) => boolean): voi
   if (!ok) throw new Error(`${label}: got ${JSON.stringify(got)}`);
 }
 
-/** The throwaway host file, board key and herdr stub in `dir`, and the board page started from them. */
+/**
+ * The throwaway host file, board key and herdr stub in `dir`, and the board page started from them.
+ *
+ * @param dir the throwaway folder the files are written in
+ * @param port the port of the stand-in instance the board page proxies to
+ * @param uiPort the port the board page listens on
+ */
 async function startBoard(dir: string, port: number, uiPort: number): Promise<Readonly<{ ui: ChildProcess; hostPath: string }>> {
   const stateDir = join(dir, "state");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
@@ -152,7 +157,11 @@ async function startBoard(dir: string, port: number, uiPort: number): Promise<Re
   return { ui, hostPath };
 }
 
-/** The stand-in instance: the answers the board's page reads, with the one run on the pane `pane()` names now. */
+/**
+ * The stand-in instance: the answers the board's page reads, with the one run on the pane `pane()` names now.
+ *
+ * @param pane the pane the run is on, read again at each answer
+ */
 function instanceAnswering(pane: () => string): Server {
   const entry = () => ({ ticket: { key: "T-1", title: "a run", url: "" }, repos: [], model: "opus", effort: "high", queuedAt: 1, phase: "running", startedAt: 3, workspace: pane().split(":")[0], pane: pane() });
   const answers: Record<string, () => unknown> = {
