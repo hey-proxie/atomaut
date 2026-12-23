@@ -1,0 +1,80 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh
+/**
+ * Nothing here spawns `gh` or reaches the network: every reader is injected, and the real reads are of the tool's own `host/` directory, a fixture project and a two-commit repository built in a temp directory. A checkout that changes under the test, or whose history depth someone else chose, is never read.
+ */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import "../host-units-project.ts";
+import { hostUnitDrift, rowReviewSkillInstall, rowReviewSkillDrift, rowReviewSkillPath, rowReviewSkillState } from "../../host-units.ts";
+import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+
+function inSkillHome(body: (home: string) => void): void {
+  body(tmpDir("row-review-skill-1268-"));
+}
+const skillHostOf = (home: string) => ({ host: { home } }) as unknown as Parameters<typeof rowReviewSkillPath>[0];
+/**
+ * Only the skill's own directory is placed; the rest of the host is the fixture's, which `hostUnitDrift` needs whole.
+ *
+ * @param home the home directory the skill is placed under
+ */
+const skillPlacedAt = (home: string) => ({ skillDir: join(home, ".codex", "skills", "row-review") });
+const skillQuiet = { out: () => {} };
+
+test("the shipped skill is the one the order names: its frontmatter says `row-review`, it has the three axes, and the licence is upstream's MIT", () => {
+  const skill = readFileSync(join(ROW_REVIEW_SKILL_SOURCE, "SKILL.md"), "utf8");
+  assert.match(skill, /^---\nname: row-review\ndescription: .+\n---\n/);
+  for (const heading of ["## Axis 1: Spec", "## Axis 2: Tests and correctness", "## Axis 3: Standards", "## Verdict"]) assert.ok(skill.includes(heading), heading);
+  assert.match(readFileSync(join(ROW_REVIEW_SKILL_SOURCE, "LICENSE"), "utf8"), /^MIT License\n\nCopyright \(c\) 2026 Matt Pocock/);
+  assert.deepEqual([...ROW_REVIEW_SKILL_FILES], ["SKILL.md", "LICENSE"]);
+});
+
+test("the skill is read from where Codex reads it: under the host's home, `.codex/skills/row-review`", () => {
+  assert.equal(rowReviewSkillPath({ host: { home: "/home/somebody" } } as never), "/home/somebody/.codex/skills/row-review");
+});
+
+test("`host:check`: NOT INSTALLED, then CURRENT after the install, then STALE when a file is edited or one is missing", () => {
+  inSkillHome((home) => {
+    const deps = skillHostOf(home);
+    assert.equal(rowReviewSkillState(deps).state, "NOT INSTALLED");
+    assert.equal(rowReviewSkillDrift(deps)[0].problem, "row-review skill NOT INSTALLED");
+    assert.match(rowReviewSkillDrift(deps)[0].detail, /host:install/);
+
+    const written = rowReviewSkillInstall({ ...deps, ...skillQuiet });
+    assert.deepEqual(written.map((p) => p.slice(rowReviewSkillPath(deps).length + 1)), ["SKILL.md", "LICENSE"]);
+    assert.equal(rowReviewSkillState(deps).state, "CURRENT");
+    assert.deepEqual(rowReviewSkillDrift(deps), [], "the one-change control: CURRENT is no finding");
+    for (const name of ROW_REVIEW_SKILL_FILES) assert.equal(readFileSync(join(rowReviewSkillPath(deps), name), "utf8"), readFileSync(join(ROW_REVIEW_SKILL_SOURCE, name), "utf8"));
+
+    writeFileSync(join(rowReviewSkillPath(deps), "SKILL.md"), "an older skill\n");
+    assert.deepEqual([rowReviewSkillState(deps).state, rowReviewSkillState(deps).differing], ["STALE", ["SKILL.md"]]);
+    assert.equal(rowReviewSkillDrift(deps)[0].problem, "row-review skill STALE");
+
+    rowReviewSkillInstall({ ...deps, ...skillQuiet });
+    rmSync(join(rowReviewSkillPath(deps), "LICENSE"));
+    assert.deepEqual([rowReviewSkillState(deps).state, rowReviewSkillState(deps).differing], ["STALE", ["LICENSE"]], "a half-installed skill is stale, not not-installed");
+  });
+});
+
+test("`host:check`: a shipped copy that cannot be read is SOURCE UNREADABLE, never CURRENT and never STALE", () => {
+  inSkillHome((home) => {
+    const deps = { ...skillHostOf(home), source: join(home, "no-such-skill") };
+    assert.equal(rowReviewSkillState(deps).state, "SOURCE UNREADABLE");
+    assert.match(rowReviewSkillDrift(deps)[0].detail, /could not be read/);
+    assert.throws(() => rowReviewSkillInstall({ ...deps, ...skillQuiet }), /cannot install the row-review skill/);
+  });
+});
+
+test("`host:check` is WIRED to it: hostUnitDrift carries the finding and drops it once installed", () => {
+  inSkillHome((home) => {
+    const asked = { ...skillPlacedAt(home), systemctl: () => "LANG=C\n", shippedDir: home, installedDir: home };
+    const mine = () => (hostUnitDrift(asked as never) as { unit: string; problem: string; }[]).filter((d) => d.unit === rowReviewSkillPath(asked as never));
+    assert.deepEqual(mine().map((d) => d.problem), ["row-review skill NOT INSTALLED"]);
+    rowReviewSkillInstall({ ...asked, ...skillQuiet });
+    assert.deepEqual(mine(), []);
+  });
+});

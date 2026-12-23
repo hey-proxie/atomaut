@@ -82,14 +82,6 @@ export async function isRefusedOverEarlier({ ctx, reviewer, url, state }: Review
   return await reviewer.settled(ref) !== "working" && refusedNotConvincedSince(reviewer, ref, look.at);
 }
 
-/** Keeps on the look of the head `key`, in the pool `ctx`, the verdict `text` the door would not post, when it is a `needs a decision` (HEY-82), and when it was kept (HEY-146): the card reads it from there, and the next start's look drops both. */
-export function keepRefusedAsk(ctx: PoolContext, key: string, text: string): void {
-  const look = ctx.reviewerMemory.looks.get(key);
-  if (look === undefined || look.asked === text || verdictOfText(text).verdict !== "needs-decision") return;
-  ctx.reviewerMemory.looks.set(key, { ...look, asked: text, askedAt: ctx.now() });
-  rememberReviewers(ctx);
-}
-
 /** Whether the head `key` of `url`, in the pool `ctx`, waits on a person's answer to a verdict the door would not post (HEY-82): posting it again, or starting another reviewer, would only ask the same until the ticket's Decisions change or the session answers the ask (HEY-146). */
 export function awaitsAnswer(ctx: PoolContext, url: string, key: string): boolean {
   const look = ctx.reviewerMemory.looks.get(key);
@@ -120,7 +112,7 @@ function firstReviewCycle(on: ReviewedHead): VerdictCycle {
     posted: (reviews) => reviewPostedAt(reviews, state.head),
     fileOf: () => (rereview === undefined ? port.verdictFileOf(ref) : fileWrittenSince(port, ref, at)),
     brief: () => promptAgain(on, rereview),
-    startFresh: (how) => startAgain(ctx, port, url, state, { ...how, answers: answersToKeptAsk(ctx, url, key), rereview }),
+    startFresh: (how) => startAgain({ ctx, port, url, state, ...how, answers: answersToKeptAsk(ctx, url, key), rereview }),
   };
 }
 
@@ -224,7 +216,7 @@ async function owedVerdict(ctx: PoolContext, cycle: VerdictCycle): Promise<strin
   const reason = await verdictGivenUp(ctx, cycle);
   if (reason === null || awaitsAnswer(ctx, url, key) || cycle.handedOver()) return null;
   const personAnswered = ctx.reviewerMemory.looks.get(key)?.asked !== undefined;
-  return scheduleRetry(ctx, url, key, { reason, wait: personAnswered ? 0 : VERDICT_RETRY_MS });
+  return scheduleRetry(ctx, { url, key, reason, wait: personAnswered ? 0 : VERDICT_RETRY_MS });
 }
 
 /** The line a run says of the head of `cycle`, whose reviewer is `blocked` (HEY-275). The reviewer has said all it will, so its pane is closed, on a later look if this one cannot; its checkout stays until a restart or the pull request's end. */
@@ -232,6 +224,97 @@ async function blockedVerdict(cycle: VerdictCycle, blocked: Blocked): Promise<st
   const ref = { pr: cycle.url, head: cycle.state.head };
   if (await cycle.port.live(ref)) await closeEndedReviewer(cycle.port, ref);
   return blockedLine(blocked);
+}
+
+/**
+ * Records when the pool next starts a fresh reviewer for a head it gave up on, with the reason it gave up, and answers the line the run says (A11-485). On disk, so a restart keeps it. A head whose question a person has now answered (HEY-82) is owed it at once, with no `wait`.
+ * @param ctx the pool
+ * @param given the head's pull request, its `url@head` key, why the pool gave up, and how long before the retry
+ * @param given.url the pull request's address
+ * @param given.key the `url@head` of the head given up on
+ * @param given.reason why the pool gave up on the verdict
+ * @param given.wait milliseconds until the fresh reviewer, by default the verdict retry time
+ */
+function scheduleRetry(ctx: PoolContext, { url, key, reason, wait = VERDICT_RETRY_MS }: Readonly<{ url: string; key: string; reason: string; wait?: number }>): string {
+  const retryAt = ctx.now() + wait;
+  ctx.reviewerReposts.set(key, { ...ctx.reviewerReposts.get(key) ?? { attempts: MAX_REPOST_ATTEMPTS }, reason, retryAt });
+  rememberReviewers(ctx);
+  log(`${url}: the verdict at ${splitHeadKey(key).head.slice(0, 8)} is not posted (${reason}), so a fresh reviewer is started for it at ${new Date(retryAt).toISOString()}`);
+  return unpostedLine(reason, retryAt);
+}
+
+/**
+ * A head the pool `ctx` gave up on in `cycle` (A11-485): before its retry time the line says when it is; from then, while the pull request is open, the cycle starts again with a fresh reviewer, its attempts counted from none, so it has its own prompt and its own
+ * reposts. Recorded BEFORE the start, as every start is. A refused start is scheduled again, and is not counted as herdr's refusal of the head (`counts: false`): two refused retries must not hand the head to a person.
+ * A pull request GitHub shows merged or closed owes no verdict, and nothing is said; its memory is forgotten when it is retired. While the reviewer still works, or the pull request cannot be read, the line and its retry time stay,
+ * so a retry that stays overdue is still seen by the `unrouted-human-wait` signal. A retry the pool finds it owes nothing after all, looking again right before the start (A11-519), starts nothing: a review posted meanwhile ends
+ * the head's record, and anything else keeps the retry as it stood, looked at again on the next sweep. The verdict file the head has does not stop it: that file was given up on, and the fresh reviewer writes its own.
+ * @param ctx the pool
+ * @param cycle the cycle of attempts at the head's verdict
+ * @param given the reason the pool gave up, and when the fresh reviewer is due
+ * @param given.reason why the pool gave up on the verdict
+ * @param given.retryAt when the fresh reviewer is due, in milliseconds
+ */
+async function retryVerdict(ctx: PoolContext, cycle: VerdictCycle, { reason, retryAt }: Readonly<{ reason: string; retryAt: number }>): Promise<string | null> {
+  const { port, url, state } = cycle;
+  if (ctx.now() < retryAt) return unpostedLine(reason, retryAt);
+  if (await port.settled({ pr: url, head: state.head }) === "working") return unpostedLine(reason, retryAt);
+  const pull = await ctx.codeHost.readPullState(url);
+  if (pull === null) return unpostedLine(reason, retryAt);
+  if (pull !== "OPEN") return null;
+  return startRetryOf(ctx, cycle, { reason, retryAt });
+}
+
+async function startRetryOf(ctx: PoolContext, cycle: VerdictCycle, { reason, retryAt }: Readonly<{ reason: string; retryAt: number }>): Promise<string | null> {
+  const { url, state } = cycle;
+  const key = `${url}@${state.head}`;
+  const before = ctx.reviewerReposts.get(key);
+  ctx.reviewerReposts.set(key, { attempts: 0, ...ownerOf(cycle) });
+  const started = await cycle.startFresh({ counts: false });
+  if (started.skipped === "posted") return null;
+  if (started.skipped !== undefined) return restoreRetry({ ctx, key, before, line: unpostedLine(reason, retryAt) });
+  if (started.refusal !== null) return scheduleRetry(ctx, { url, key, reason: `a fresh reviewer could not be started: ${started.refusal}` });
+  log(`${url}: the verdict at ${state.head.slice(0, 8)} was still not posted, so a fresh reviewer was started for it`);
+  return null;
+}
+
+function restoreRetry({ ctx, key, before, line }: Readonly<{ ctx: PoolContext; key: string; before: Repost | undefined; line: string }>): string {
+  if (before !== undefined) ctx.reviewerReposts.set(key, before);
+  return line;
+}
+
+/**
+ * One `cycle` of attempts at a head's verdict (A11-83, A11-459): the reason the pool `ctx` gives up on it, or null while an attempt is still to come or the reviewer is working. Its review may have been posted since the sweep read the pull request, the code host sharing one read among a sweep's readers, so the pull request is read afresh first.
+ */
+async function verdictGivenUp(ctx: PoolContext, cycle: VerdictCycle): Promise<string | null> {
+  const { port, url, state } = cycle;
+  const ref = { pr: url, head: state.head };
+  const repost = ctx.reviewerReposts.get(`${url}@${state.head}`) ?? { attempts: 0 };
+  if (repost.attempts >= MAX_REPOST_ATTEMPTS) return repost.reason ?? NOT_ON_PULL;
+  if (await port.settled(ref) === "working" || cycle.handedOver()) return null;
+  if (await postedOnFreshRead(ctx, cycle)) return null;
+  const file = cycle.fileOf();
+  if (blockKept(ctx, cycle)) return null;
+  if (file === null) return noFileGivenUp(ctx, { cycle, ref, repost, record: repostRecorderOf(ctx, cycle) });
+  return repostedGivenUp(ctx, { cycle, ref, file, repost, record: repostRecorderOf(ctx, cycle) });
+}
+
+function blockKept(ctx: PoolContext, cycle: VerdictCycle): boolean {
+  const on = { ctx, reviewer: cycle.port, url: cycle.url, state: cycle.state };
+  return !wroteVerdictSinceStart(on) && keepBlock(on, ownerOf(cycle));
+}
+
+async function postedOnFreshRead(ctx: PoolContext, cycle: VerdictCycle): Promise<boolean> {
+  const { url, state } = cycle;
+  const fresh = await ctx.codeHost.readReviewState(url, { fresh: true });
+  return fresh !== null && fresh.head === state.head && cycle.posted(fresh.reviews);
+}
+
+function repostRecorderOf(ctx: PoolContext, cycle: VerdictCycle): (next: Repost) => void {
+  return (next) => {
+    ctx.reviewerReposts.set(`${cycle.url}@${cycle.state.head}`, { ...next, ...ownerOf(cycle) });
+    rememberReviewers(ctx);
+  };
 }
 
 /** Whether the newest reviewer of the head of `on` wrote a verdict file (HEY-275): one left in the reused checkout by the reviewer before it is not its word, so it does not hide why this one gave none. */
@@ -266,81 +349,6 @@ function usableBlockOf(on: ReviewedHead): ReviewBlock | null {
 }
 
 /**
- * Records when the pool next starts a fresh reviewer for a head it gave up on, with the reason it gave up, and answers the line the run says (A11-485). On disk, so a restart keeps it. A head whose question a person has now answered (HEY-82) is owed it at once, with no `wait`.
- * @param ctx the pool
- * @param url the pull request's address
- * @param key the `url@head` of the head given up on
- * @param given why the pool gave up, and how long before the retry
- * @param given.reason why the pool gave up on the verdict
- * @param given.wait milliseconds until the fresh reviewer, by default the verdict retry time
- */
-function scheduleRetry(ctx: PoolContext, url: string, key: string, { reason, wait = VERDICT_RETRY_MS }: Readonly<{ reason: string; wait?: number }>): string {
-  const retryAt = ctx.now() + wait;
-  ctx.reviewerReposts.set(key, { ...ctx.reviewerReposts.get(key) ?? { attempts: MAX_REPOST_ATTEMPTS }, reason, retryAt });
-  rememberReviewers(ctx);
-  log(`${url}: the verdict at ${splitHeadKey(key).head.slice(0, 8)} is not posted (${reason}), so a fresh reviewer is started for it at ${new Date(retryAt).toISOString()}`);
-  return unpostedLine(reason, retryAt);
-}
-
-/**
- * A head the pool `ctx` gave up on in `cycle` (A11-485): before its retry time the line says when it is; from then, while the pull request is open, the cycle starts again with a fresh reviewer, its attempts counted from none, so it has its own prompt and its own
- * reposts. Recorded BEFORE the start, as every start is. A refused start is scheduled again, and is not counted as herdr's refusal of the head (`counts: false`): two refused retries must not hand the head to a person.
- * A pull request GitHub shows merged or closed owes no verdict, and nothing is said; its memory is forgotten when it is retired. While the reviewer still works, or the pull request cannot be read, the line and its retry time stay,
- * so a retry that stays overdue is still seen by the `unrouted-human-wait` signal. A retry the pool finds it owes nothing after all, looking again right before the start (A11-519), starts nothing: a review posted meanwhile ends
- * the head's record, and anything else keeps the retry as it stood, looked at again on the next sweep. The verdict file the head has does not stop it: that file was given up on, and the fresh reviewer writes its own.
- * @param ctx the pool
- * @param cycle the cycle of attempts at the head's verdict
- * @param given the reason the pool gave up, and when the fresh reviewer is due
- * @param given.reason why the pool gave up on the verdict
- * @param given.retryAt when the fresh reviewer is due, in milliseconds
- */
-async function retryVerdict(ctx: PoolContext, cycle: VerdictCycle, { reason, retryAt }: Readonly<{ reason: string; retryAt: number }>): Promise<string | null> {
-  const { port, url, state } = cycle;
-  const key = `${url}@${state.head}`;
-  if (ctx.now() < retryAt) return unpostedLine(reason, retryAt);
-  if (await port.settled({ pr: url, head: state.head }) === "working") return unpostedLine(reason, retryAt);
-  const pull = await ctx.codeHost.readPullState(url);
-  if (pull === null) return unpostedLine(reason, retryAt);
-  if (pull !== "OPEN") return null;
-  const before = ctx.reviewerReposts.get(key);
-  ctx.reviewerReposts.set(key, { attempts: 0, ...ownerOf(cycle) });
-  const started = await cycle.startFresh({ counts: false });
-  if (started.skipped === "posted") return null;
-  if (started.skipped !== undefined) {
-    if (before !== undefined) ctx.reviewerReposts.set(key, before);
-    return unpostedLine(reason, retryAt);
-  }
-  if (started.refusal !== null) return scheduleRetry(ctx, url, key, { reason: `a fresh reviewer could not be started: ${started.refusal}` });
-  log(`${url}: the verdict at ${state.head.slice(0, 8)} was still not posted, so a fresh reviewer was started for it`);
-  return null;
-}
-
-/**
- * One `cycle` of attempts at a head's verdict (A11-83, A11-459): the reason the pool `ctx` gives up on it, or null while an attempt is still to come or the reviewer is working. Its review may have been posted since the sweep read the pull request, the code host sharing one read among a sweep's readers, so the pull request is read afresh first.
- */
-async function verdictGivenUp(ctx: PoolContext, cycle: VerdictCycle): Promise<string | null> {
-  const { port, url, state } = cycle;
-  const { head } = state;
-  const { reviewerReposts } = ctx;
-  const ref = { pr: url, head };
-  const key = `${url}@${head}`;
-  const repost = reviewerReposts.get(key) ?? { attempts: 0 };
-  const recordRepost = (next: Repost) => {
-    reviewerReposts.set(key, { ...next, ...ownerOf(cycle) });
-    rememberReviewers(ctx);
-  };
-  if (repost.attempts >= MAX_REPOST_ATTEMPTS) return repost.reason ?? NOT_ON_PULL;
-  if (await port.settled(ref) === "working" || cycle.handedOver()) return null;
-  const fresh = await ctx.codeHost.readReviewState(url, { fresh: true });
-  if (fresh !== null && fresh.head === head && cycle.posted(fresh.reviews)) return null;
-  const file = cycle.fileOf();
-  const on = { ctx, reviewer: port, url, state };
-  if (!wroteVerdictSinceStart(on) && keepBlock(on, ownerOf(cycle))) return null;
-  if (file === null) return noFileGivenUp(ctx, { cycle, ref, repost, record: recordRepost });
-  return repostedGivenUp(ctx, { cycle, ref, file, repost, record: recordRepost });
-}
-
-/**
  * What the pool `ctx` does when a head's verdict `cycle` has no file to post: a second look with no file ends the cycle, a first look prompts the reviewer
  * once, and a fresh reviewer ended with no file starts one more (A11-459). `ref` is the head the reviewer was for, `repost` the record of attempts so far,
  * and `record` writes the record's next. A second look with no file means the prompt failed or wrote none, as when a board restart took the pane.
@@ -348,10 +356,16 @@ async function verdictGivenUp(ctx: PoolContext, cycle: VerdictCycle): Promise<st
 async function noFileGivenUp(ctx: PoolContext, { cycle, ref, repost, record }: Readonly<{ cycle: VerdictCycle; ref: ReviewerRef; repost: Repost; record: (next: Repost) => void }>): Promise<string | null> {
   const { url } = cycle;
   if (repost.fresh === true) return NO_VERDICT_FILE;
-  if (repost.attempts > 0) { if (repost.reason !== NO_VERDICT_FILE) return NO_VERDICT_FILE; await startFreshReviewer(ctx, cycle, record); return null; }
+  if (repost.attempts > 0) return afterPromptGivenUp(ctx, { cycle, repost, record });
   record({ attempts: 1, reason: NO_VERDICT_FILE });
   const prompted = await cycle.port.reprompt(ref, await cycle.brief());
   if ("refusal" in prompted) log(`${url}: ${prompted.refusal}`);
+  return null;
+}
+
+async function afterPromptGivenUp(ctx: PoolContext, { cycle, repost, record }: Readonly<{ cycle: VerdictCycle; repost: Repost; record: (next: Repost) => void }>): Promise<string | null> {
+  if (repost.reason !== NO_VERDICT_FILE) return NO_VERDICT_FILE;
+  await startFreshReviewer(ctx, cycle, record);
   return null;
 }
 
@@ -365,12 +379,31 @@ async function repostedGivenUp(ctx: PoolContext, { cycle, ref, file, repost, rec
   const head = state.head;
   const key = `${url}@${head}`;
   const answer = await cycle.port.repostVerdict(ref, file);
-  if ("posted" in answer) { record({ attempts: repost.attempts + 1 }); log(`${url}: posted the verdict file ${file} for ${head.slice(0, 8)} through the verdict door`); return null; }
+  if ("posted" in answer) return postedFileSaid({ url, head, file, attempts: repost.attempts + 1, record });
   const attempts = answer.final ? MAX_REPOST_ATTEMPTS : repost.attempts + 1;
   record({ attempts, reason: answer.refusal });
-  if (attempts >= MAX_REPOST_ATTEMPTS) { const written = attempt(() => readFileSync(file, "utf8")); if (written.ok) keepRefusedAsk(ctx, key, written.value); }
+  if (attempts >= MAX_REPOST_ATTEMPTS) keepRefusedFile(ctx, key, file);
   log(`${url}: the verdict at ${head.slice(0, 8)} is not posted (${answer.final ? "not retried" : `attempt ${attempts} of ${MAX_REPOST_ATTEMPTS}`}): ${answer.refusal}`);
   return attempts >= MAX_REPOST_ATTEMPTS ? answer.refusal : null;
+}
+
+function postedFileSaid({ url, head, file, attempts, record }: Readonly<{ url: string; head: string; file: string; attempts: number; record: (next: Repost) => void }>): null {
+  record({ attempts });
+  log(`${url}: posted the verdict file ${file} for ${head.slice(0, 8)} through the verdict door`);
+  return null;
+}
+
+function keepRefusedFile(ctx: PoolContext, key: string, file: string): void {
+  const written = attempt(() => readFileSync(file, "utf8"));
+  if (written.ok) keepRefusedAsk(ctx, key, written.value);
+}
+
+/** Keeps on the look of the head `key`, in the pool `ctx`, the verdict `text` the door would not post, when it is a `needs a decision` (HEY-82), and when it was kept (HEY-146): the card reads it from there, and the next start's look drops both. */
+export function keepRefusedAsk(ctx: PoolContext, key: string, text: string): void {
+  const look = ctx.reviewerMemory.looks.get(key);
+  if (look === undefined || look.asked === text || verdictOfText(text).verdict !== "needs-decision") return;
+  ctx.reviewerMemory.looks.set(key, { ...look, asked: text, askedAt: ctx.now() });
+  rememberReviewers(ctx);
 }
 
 /**

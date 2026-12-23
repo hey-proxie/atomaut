@@ -49,7 +49,7 @@ const LOOKING = new WeakMap<PoolContext, Map<string, Promise<unknown>>>();
 export async function startedOf(on: ReviewedHead, first: StartAnswer | null): Promise<StartAnswer | null> {
   const { ctx, reviewer, url, state } = on;
   if (first !== null) return first;
-  return await owedRereview(on) ?? await rereviewFor(ctx, reviewer, url, state);
+  return await owedRereview(on) ?? await rereviewFor({ ctx, reviewer, url, state });
 }
 
 /** Whether `answer` holds anything a person answered. PURE. */
@@ -57,37 +57,6 @@ export const isAnswered = (answer: Pick<AnsweredBy, "decided" | "session">): boo
 
 /** The time a session's answer must follow to answer the ask kept on `look`: when it was kept, or, for a look kept before that was recorded, when the look began; undefined for a look with no kept ask. PURE. */
 export const keptAskSince = (look: Look | undefined): number | undefined => (look?.asked === undefined ? undefined : look.askedAt ?? look.at);
-
-/**
- * The replies to the reviewer's block, posted after it by the board's own account or a person the org declares (`replyAuthorsOf`), or null when they could not be asked: the account the board acts
- * as cannot be read, or the code host does not answer. Null is never "no reply", so the head is asked about again on the next look; it is said once. A code host of contract 1.1 has no replies to read, so none are quoted and no re-review is asked.
- * @param ctx the pool
- * @param url the pull request's address
- * @param key the `url@head` the replies are for
- * @param since the time the replies must be newer than
- */
-export async function repliesAfter(ctx: PoolContext, url: string, key: string, since: number): Promise<readonly Reply[] | null> {
-  const { codeHost, ownLogin, refusedHeads } = ctx;
-  const unasked = `${key}#replies`;
-  const said = (why: string) => {
-    if (refusedHeads.has(unasked)) return;
-    refusedHeads.add(unasked);
-    log(`${url}: ${why}, so a reply to its review is not looked for; the next look asks again`);
-  };
-  if (typeof codeHost.readReplies !== "function") {
-    said("the code host does not read replies");
-    return null;
-  }
-  ownLogin.value ??= await codeHost.readOwnLogin();
-  if (ownLogin.value === null) {
-    said("the account the board acts as could not be read");
-    return null;
-  }
-  const replies = await codeHost.readReplies(url, { since, authors: replyAuthorsOf(ownLogin.value) });
-  if (replies === null) said("its replies could not be read");
-  else refusedHeads.delete(unasked);
-  return replies;
-}
 
 /** How a re-review of a run's head stands to the round cap: whether the run may be asked, whether a spent cap stops it, and what the run keeps of a started one (HEY-100). */
 type Allowance = Readonly<{ admits: (entry: Entry) => boolean; stopsAt: (entry: Entry) => boolean; record: (queue: Queue, key: string, event: Readonly<{ now: number; answered: string }>) => Queue }>;
@@ -116,11 +85,11 @@ const NO_ROUND: Allowance = { admits: (entry) => mayRereviewDecision(entry), sto
  *
  * Returns the start's answer for the head of `state` of the pull request at `url`, or null when nothing was asked of `reviewer`, the reviewer of the pool `ctx`.
  */
-async function rereviewFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer | null> {
+async function rereviewFor({ ctx, reviewer, url, state }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState }>): Promise<StartAnswer | null> {
   const { head } = state;
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
   const { block, answered } = reviewToAnswer(look, state);
-  if (answered === null || !await rereviewable(ctx, reviewer, url, state, look)) return null;
+  if (answered === null || !await rereviewable({ ctx, reviewer, url, state, look })) return null;
   const on = { ctx, reviewer, url, state };
   return oneRoundAtATime(ctx, url, () => answerReview(on, { look, block, answered }));
 }
@@ -147,8 +116,7 @@ export function leaveIfTaken(ctx: PoolContext, url: string, key: string): void {
 
 /** Starts the re-review that what answered the review `answered` of the head of `on` asks for, when something did and its run has a round for it; `look` is the head's last and `block` the standing one. */
 async function answerReview(on: ReviewedHead, { look, block, answered }: Readonly<{ look: Look | undefined; block: Review | null; answered: Review }>): Promise<StartAnswer | null> {
-  const { ctx, url, state } = on;
-  const { head } = state;
+  const { ctx, url } = on;
   const held = heldBy(ctx, url);
   const owed = owesAnswer(look, block);
   const fromPerson = personAnsweredSince(on, held, { answered, look, block });
@@ -157,16 +125,25 @@ async function answerReview(on: ReviewedHead, { look, block, answered }: Readonl
   const answeredBy = { ...fromPerson, ...editedSince(on, held, { answered, look }) };
   const replies = await repliesToQuote(on, Math.max(answered.at, look?.at ?? 0));
   if (replies === null) return null;
-  const unanswered = [replies, answeredBy.changed, answeredBy.decided, answeredBy.amended, answeredBy.session].every((answer) => answer.length === 0);
-  if (unanswered || (await ctx.codeHost.readPullState(url)) !== "OPEN") return null;
+  return startAnsweredReview({ on, held, allowance, answeredBy, replies, owed, block });
+}
+
+async function startAnsweredReview({ on, held, allowance, answeredBy, replies, owed, block }: Readonly<{ on: ReviewedHead; held: Entry | undefined; allowance: Allowance; answeredBy: AnsweredBy; replies: readonly ReviewerReply[]; owed: boolean; block: Review | null }>): Promise<StartAnswer | null> {
+  const { ctx, url, state } = on;
+  if (!await answeredWhileOpen(ctx, url, { replies, answeredBy })) return null;
   const answer = { how: answeredHow(answeredBy), what: owed ? "request for a decision" : "block" };
   if (held !== undefined && allowance.stopsAt(held)) {
-    unreviewedAtCap(ctx, held, answeredWords(url, head, answer));
+    unreviewedAtCap(ctx, held, answeredWords(url, state.head, answer));
     return null;
   }
   const started = await startRereview(on, { ...answeredBy, replies, askedDecision: block === null });
   recordRereviewOf(ctx, { held, allowance, answer, started });
   return started;
+}
+
+async function answeredWhileOpen(ctx: PoolContext, url: string, { replies, answeredBy }: Readonly<{ replies: readonly ReviewerReply[]; answeredBy: AnsweredBy }>): Promise<boolean> {
+  const unanswered = [replies, answeredBy.changed, answeredBy.decided, answeredBy.amended, answeredBy.session].every((answer) => answer.length === 0);
+  return !unanswered && (await ctx.codeHost.readPullState(url)) === "OPEN";
 }
 
 /**
@@ -229,8 +206,48 @@ export function editedSince(on: ReviewedHead, held: Entry | undefined, against: 
  */
 export async function repliesToQuote(on: ReviewedHead, since: number): Promise<readonly ReviewerReply[] | null> {
   const { ctx, url, state } = on;
-  const replies = await repliesAfter(ctx, url, `${url}@${state.head}`, since);
+  const replies = await repliesAfter({ ctx, url, key: `${url}@${state.head}`, since });
   return replies?.filter(({ text }) => !isRereviewComment(text)).map(({ author, url: where, text }) => ({ author, url: where, text })) ?? null;
+}
+
+/**
+ * The replies to the reviewer's block, posted after it by the board's own account or a person the org declares (`replyAuthorsOf`), or null when they could not be asked: the account the board acts
+ * as cannot be read, or the code host does not answer. Null is never "no reply", so the head is asked about again on the next look; it is said once. A code host of contract 1.1 has no replies to read, so none are quoted and no re-review is asked.
+ * @param query what the replies are asked of
+ * @param query.ctx the pool
+ * @param query.url the pull request's address
+ * @param query.key the `url@head` the replies are for
+ * @param query.since the time the replies must be newer than
+ */
+export async function repliesAfter(query: Readonly<{ ctx: PoolContext; url: string; key: string; since: number }>): Promise<readonly Reply[] | null> {
+  const { ctx, url, since } = query;
+  if (typeof ctx.codeHost.readReplies !== "function") {
+    sayNoReplies(query, "the code host does not read replies");
+    return null;
+  }
+  const login = await ownLoginFor(query);
+  if (login === null) return null;
+  return noteRepliesRead(query, await ctx.codeHost.readReplies(url, { since, authors: replyAuthorsOf(login) }));
+}
+
+async function ownLoginFor(query: Readonly<{ ctx: PoolContext; url: string; key: string }>): Promise<string | null> {
+  const { ctx } = query;
+  ctx.ownLogin.value ??= await ctx.codeHost.readOwnLogin();
+  if (ctx.ownLogin.value === null) sayNoReplies(query, "the account the board acts as could not be read");
+  return ctx.ownLogin.value;
+}
+
+function noteRepliesRead(query: Readonly<{ ctx: PoolContext; url: string; key: string }>, replies: readonly Reply[] | null): readonly Reply[] | null {
+  if (replies === null) sayNoReplies(query, "its replies could not be read");
+  else query.ctx.refusedHeads.delete(`${query.key}#replies`);
+  return replies;
+}
+
+function sayNoReplies({ ctx, url, key }: Readonly<{ ctx: PoolContext; url: string; key: string }>, why: string): void {
+  const unasked = `${key}#replies`;
+  if (ctx.refusedHeads.has(unasked)) return;
+  ctx.refusedHeads.add(unasked);
+  log(`${url}: ${why}, so a reply to its review is not looked for; the next look asks again`);
 }
 
 /**
@@ -268,7 +285,7 @@ export async function startRereview(on: ReviewedHead, answers: Answers): Promise
 export async function startBriefedRereview(on: ReviewedHead, brief: ReviewBrief): Promise<StartAnswer> {
   const { ctx, reviewer, url, state, fresh, standsIn } = on;
   const marks = { ...(fresh === undefined ? {} : { restarts: true as const }), ...(standsIn === undefined ? {} : { standsIn }) };
-  const started = await startWith(ctx, reviewer, url, state.head, { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: fresh?.counts ?? true, ...marks });
+  const started = await startWith({ ctx, reviewer, url, head: state.head, kind: { recorded: ctx.reviewerRereviewed, droppedKey: rereviewKey, says: "to re-review", brief, adopts: false, body: bodyOf(state), counts: fresh?.counts ?? true, ...marks } });
   keepOwed(on, brief, started);
   if (standsIn !== undefined && fresh === undefined && started.label !== undefined) forgetAttempts(ctx, `${url}@${state.head}`);
   return started;
@@ -320,13 +337,15 @@ function unreviewedAtCap(ctx: PoolContext, held: Entry, answered: string): void 
 /**
  * Whether the head's block may be looked at again now: the checks have settled (or are red only for approval coverage, which the block's own review leaves red until the refusal is rerun, A11-549), no reviewer is live for the head, and it was not re-reviewed before looks were kept (such a head has no look to compare with, and
  * A11-156's one re-review by reply is spent). Nor may one whose re-reviewer said it can give no verdict (HEY-275), whatever answers the block: the next reviewer would meet the same obstacle, and would spend a round on it.
- * @param ctx the pool
- * @param reviewer the reviewer port
- * @param url the pull request's address
- * @param state the pull request's review state
- * @param look the head's last look, if any
+ * @param query what is asked of the head
+ * @param query.ctx the pool
+ * @param query.reviewer the reviewer port
+ * @param query.url the pull request's address
+ * @param query.state the pull request's review state
+ * @param query.look the head's last look, if any
  */
-async function rereviewable(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, look: Look | undefined): Promise<boolean> {
+async function rereviewable(query: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; look: Look | undefined }>): Promise<boolean> {
+  const { ctx, reviewer, url, state, look } = query;
   const spent = look === undefined && ctx.reviewerRereviewed.has(`${url}@${state.head}`);
   return !spent && !isReviewBlocked(ctx, url, state.head) && (state.settled || await onlyApprovalRed(ctx, state)) && !await reviewer.live({ pr: url, head: state.head });
 }

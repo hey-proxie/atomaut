@@ -1,6 +1,6 @@
 // @ts-check
 
-import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "./reviewer-port.ts";
+import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "./reviewer-port.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { goingOnWhileClaimsWait, type TakeLook } from "./claim-retry.ts";
 import { onlyApprovalRed } from "./pool-approval-coverage.ts";
@@ -39,22 +39,30 @@ export async function reviewerLines(ctx: PoolContext, entry: Entry, urls: readon
   const lines: string[] = [];
   const unposted: UnpostedLine[] = [];
   for (const url of urls) {
-    const pulled = await reviewPull(ctx, reviewer, url);
-    if (pulled === null) {
-      log(`${url}: its reviewer could not be checked, the next watch asks again`);
-      continue;
-    }
-    const { state, unposted: said } = pulled;
-    const key = `${url}@${state.head}`;
-    if (said !== null) unposted.push({ said, retryAt: ctx.reviewerReposts.get(key)?.retryAt, blocked: isReviewBlocked(ctx, url, state.head) });
-    lines.push(...verdictLines(ctx, url, state));
+    lines.push(...await reviewerLinesOf({ ctx, reviewer, url, unposted }));
   }
+  recordVerdictsNotPosted(ctx, entry, unposted);
+  return lines;
+}
+
+async function reviewerLinesOf({ ctx, reviewer, url, unposted }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; unposted: UnpostedLine[] }>): Promise<string[]> {
+  const pulled = await reviewPull({ ctx, reviewer, url });
+  if (pulled === null) {
+    log(`${url}: its reviewer could not be checked, the next watch asks again`);
+    return [];
+  }
+  const { state, unposted: said } = pulled;
+  const key = `${url}@${state.head}`;
+  if (said !== null) unposted.push({ said, retryAt: ctx.reviewerReposts.get(key)?.retryAt, blocked: isReviewBlocked(ctx, url, state.head) });
+  return verdictLines(ctx, url, state);
+}
+
+function recordVerdictsNotPosted(ctx: PoolContext, entry: Entry, unposted: readonly UnpostedLine[]): void {
   const { said, retryAt } = notPostedOf(unposted);
   if (said !== entry.verdictNotPosted || retryAt !== entry.verdictRetryAt) {
     if (said !== undefined && said !== entry.verdictNotPosted) log(`${entry.ticket.key}: ${said}`);
     update(ctx, (queue) => recordVerdictNotPosted(queue, entry.ticket.key, said, retryAt));
   }
-  return lines;
 }
 
 /**
@@ -114,13 +122,15 @@ function askToMendAcceptance(ctx: PoolContext, url: string, key: string): string
  * at (`unpostedVerdict`), a head whose checks have settled green gets its reviewer once (`startFor`), and a posted verdict closes its reviewer. What it
  * read is kept for the board (`pullReads`). Returns the state read and the verdict not posted, or null when GitHub did not say, which the caller says.
  * A wait to fit the host is dropped as the look begins, and whatever still wants a reviewer asks again in it (HEY-143). A head is started once (`reviewerStarted`, recorded before the start), and never when a review is already posted on it.
- * @param ctx the pool
- * @param reviewer the reviewer port it starts the reviewer with
- * @param url the pull request's address
- * @param given the state the last look read (`state`), and whether its start may be early (`early`)
+ * @param look the pool, the reviewer port it starts the reviewer with, the pull request's address, and the state the last look read
+ * @param look.ctx the pool
+ * @param look.reviewer the reviewer port it starts the reviewer with
+ * @param look.url the pull request's address
+ * @param look.given the state the last look read (`state`), and whether its start may be early (`early`)
  */
-function reviewPull(ctx: PoolContext, reviewer: ReviewerPort, url: string, given: Readonly<{ state?: ReviewState; early?: boolean }> = {}): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
-  return oneLookAtATime(ctx, url, (waited) => lookAt(ctx, reviewer, url, waited ? { ...given, state: undefined } : given));
+function reviewPull(look: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; given?: Readonly<{ state?: ReviewState; early?: boolean }> }>): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
+  const { ctx, reviewer, url, given = {} } = look;
+  return oneLookAtATime(ctx, url, (waited) => lookAt({ ctx, reviewer, url, given: waited ? { ...given, state: undefined } : given }));
 }
 
 /**
@@ -168,24 +178,33 @@ export function reviewerLooksAgain(ctx: PoolContext, url: string, state: ReviewS
  * @param ctx the pool
  */
 export async function reviewNewHeads(ctx: PoolContext): Promise<void> {
-  const { codeHost, reviewer, settings } = ctx;
-  if (reviewer === undefined) return listWhileOff(ctx);
+  if (ctx.reviewer === undefined) return listWhileOff(ctx);
   adoptRememberedReviewers(ctx);
   const listed = new Set<string>();
+  const unlisted = await reviewEachRepository(ctx, listed);
+  if (!unlisted) forgetUnlistedReads(ctx, listed);
+  forgetMendedClaimProblems(ctx);
+}
+
+async function reviewEachRepository(ctx: PoolContext, listed: Set<string>): Promise<boolean> {
+  const { settings } = ctx;
   let unlisted = false;
   await goingOnWhileClaimsWait(ctx, async (take) => {
     for (const repository of reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones))) {
-      const urls = await codeHost.openPullUrlsOf(repository);
-      if (urls === null) {
-        unlisted = true;
-        log(`${repository}: its open pull requests could not be listed, so their reviewers are looked at on the next sweep`);
-        continue;
-      }
-      await reviewOpenUrls({ ctx, listed, urls, take });
+      if (await reviewRepository({ ctx, repository, listed, take })) unlisted = true;
     }
   });
-  if (!unlisted) forgetUnlistedReads(ctx, listed);
-  forgetMendedClaimProblems(ctx);
+  return unlisted;
+}
+
+async function reviewRepository({ ctx, repository, listed, take }: Readonly<{ ctx: PoolContext; repository: string; listed: Set<string>; take: TakeLook }>): Promise<boolean> {
+  const urls = await ctx.codeHost.openPullUrlsOf(repository);
+  if (urls === null) {
+    log(`${repository}: its open pull requests could not be listed, so their reviewers are looked at on the next sweep`);
+    return true;
+  }
+  await reviewOpenUrls({ ctx, listed, urls, take });
+  return false;
 }
 
 async function reviewOpenUrls({ ctx, listed, urls, take }: { ctx: PoolContext; listed: Set<string>; urls: readonly string[]; take: TakeLook }): Promise<void> {
@@ -206,7 +225,7 @@ async function reviewOpenUrls({ ctx, listed, urls, take }: { ctx: PoolContext; l
 async function reviewOpenUrl(ctx: PoolContext, reviewer: ReviewerPort, url: string): Promise<void> {
   const before = ctx.pullReads.get(url)?.unposted ?? null;
   leaveIfTaken(ctx, url, url);
-  const pulled = await reviewPull(ctx, reviewer, url);
+  const pulled = await reviewPull({ ctx, reviewer, url });
   if (pulled === null) { log(`${url}: its reviewer could not be checked, the next sweep asks again`); return; }
   if (pulled.unposted !== null && pulled.unposted !== before) log(`${url}: ${pulled.unposted}`);
 }
@@ -263,7 +282,7 @@ async function reviewGreenHead(ctx: PoolContext, url: string): Promise<void> {
   const due = ctx.fit.owed.has(key) || (open && (state.settled || await onlyApprovalRed(ctx, state)));
   if (!due) return;
   leaveIfTaken(ctx, url, url);
-  await reviewPull(ctx, reviewer, url, { state, early: true });
+  await reviewPull({ ctx, reviewer, url, given: { state, early: true } });
 }
 
 /**
@@ -326,29 +345,51 @@ const UNLISTABLE = "unlistable";
  * @param ctx the pool
  */
 async function listWhileOff(ctx: PoolContext): Promise<void> {
-  const { codeHost, offPulls, settings } = ctx;
+  const { offPulls } = ctx;
   if (ctx.reviewerState !== "off-required") return;
-  let repositories: string[];
+  const repositories = await reviewedRepositoriesOrSay(ctx);
+  if (repositories === null) return;
+  const { listed, unlisted } = await listOffPulls(ctx, repositories);
+  if (!unlisted) offPulls.clear();
+  for (const url of listed) offPulls.add(url);
+}
+
+/**
+ * The repositories the gate names, or null when they cannot be read: that is said once, and asked again on the next sweep.
+ * @param ctx the pool
+ */
+async function reviewedRepositoriesOrSay(ctx: PoolContext): Promise<string[] | null> {
+  const { settings } = ctx;
   try {
-    repositories = reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones));
+    return reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones));
   } catch (err) {
-    if (!ctx.refusedHeads.has(UNLISTABLE)) log(`reviews are required and the reviewer is off, and the open pull requests cannot be listed for the board: ${messageOf(err).split("\n")[0]}`);
-    ctx.refusedHeads.add(UNLISTABLE);
-    return;
+    sayUnlistable(ctx, err);
+    return null;
   }
+}
+
+function sayUnlistable(ctx: PoolContext, err: unknown): void {
+  if (!ctx.refusedHeads.has(UNLISTABLE)) log(`reviews are required and the reviewer is off, and the open pull requests cannot be listed for the board: ${messageOf(err).split("\n")[0]}`);
+  ctx.refusedHeads.add(UNLISTABLE);
+}
+
+async function listOffPulls(ctx: PoolContext, repositories: readonly string[]): Promise<Readonly<{ listed: Set<string>; unlisted: boolean }>> {
   const listed = new Set<string>();
   let unlisted = false;
   for (const repository of repositories) {
-    const urls = await codeHost.openPullUrlsOf(repository);
-    if (urls === null) {
-      unlisted = true;
-      log(`${repository}: its open pull requests could not be listed, so the board looks again on the next sweep`);
-      continue;
-    }
-    for (const url of urls) listed.add(url);
+    if (await addOffPullsOf(ctx, repository, listed)) unlisted = true;
   }
-  if (!unlisted) offPulls.clear();
-  for (const url of listed) offPulls.add(url);
+  return { listed, unlisted };
+}
+
+async function addOffPullsOf(ctx: PoolContext, repository: string, listed: Set<string>): Promise<boolean> {
+  const urls = await ctx.codeHost.openPullUrlsOf(repository);
+  if (urls === null) {
+    log(`${repository}: its open pull requests could not be listed, so the board looks again on the next sweep`);
+    return true;
+  }
+  for (const url of urls) listed.add(url);
+  return false;
 }
 
 /**
@@ -380,30 +421,38 @@ export function pullReviewsOf(ctx: PoolContext): Record<string, string> {
  * @param ctx the pool
  */
 export async function releaseReviewers(ctx: PoolContext): Promise<void> {
-  const { closing, codeHost, reviewer, reviewerRereviewed, reviewerStarted } = ctx;
+  const { closing, reviewer, reviewerRereviewed, reviewerStarted } = ctx;
   if (reviewer === undefined) return;
-  for (const [key, ref] of [...closing]) {
-    const answer = await reviewer.close(ref);
-    if ("refusal" in answer) log(answer.refusal);
-    if ("refusal" in answer || answer.state !== "busy") closing.delete(key);
-  }
+  for (const [key, ref] of [...closing]) await closeAwaitingVerdict({ closing, reviewer, key, ref });
   const pulls = new Set([...reviewerStarted, ...reviewerRereviewed, ...ctx.reviewerMemory.carried.keys()].map((key) => key.slice(0, key.lastIndexOf("@"))));
   for (const url of await reviewer.listedPulls()) pulls.add(url);
-  for (const url of pulls) {
-    const state = await codeHost.readPullState(url);
-    if (state === null) {
-      log(`${url}: its state could not be read, so its reviewer is kept; the next sweep asks again`);
-      continue;
-    }
-    if (state === "OPEN") continue;
-    const answer = await reviewer.retire(url);
-    if ("refusal" in answer) {
-      log(answer.refusal);
-      continue;
-    }
-    if (answer.report !== null) log(answer.report);
-    forgetPull(ctx, url);
+  for (const url of pulls) await retireIfClosed({ ctx, reviewer, url });
+}
+
+async function closeAwaitingVerdict({ closing, reviewer, key, ref }: Readonly<{ closing: Map<string, ReviewerRef>; reviewer: ReviewerPort; key: string; ref: ReviewerRef }>): Promise<void> {
+  const answer = await reviewer.close(ref);
+  if ("refusal" in answer) log(answer.refusal);
+  if ("refusal" in answer || answer.state !== "busy") closing.delete(key);
+}
+
+async function retireIfClosed({ ctx, reviewer, url }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string }>): Promise<void> {
+  const state = await ctx.codeHost.readPullState(url);
+  if (state === null) {
+    log(`${url}: its state could not be read, so its reviewer is kept; the next sweep asks again`);
+    return;
   }
+  if (state === "OPEN") return;
+  await retireReviewerOf({ ctx, reviewer, url });
+}
+
+async function retireReviewerOf({ ctx, reviewer, url }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string }>): Promise<void> {
+  const answer = await reviewer.retire(url);
+  if ("refusal" in answer) {
+    log(answer.refusal);
+    return;
+  }
+  if (answer.report !== null) log(answer.report);
+  forgetPull(ctx, url);
 }
 
 /**
@@ -412,21 +461,24 @@ export async function releaseReviewers(ctx: PoolContext): Promise<void> {
  * @param url the pull request's address
  */
 export function forgetPull(ctx: PoolContext, url: string): void {
-  const { closing, reviewerDropped, reviewerReposts, reviewerRereviewed, reviewerResumed, reviewerStarted } = ctx;
+  const { closing, reviewerReposts, reviewerRereviewed, reviewerResumed, reviewerStarted } = ctx;
   const ofPull = (key: string) => key.startsWith(`${url}@`);
   [...reviewerStarted, ...reviewerResumed, ...reviewerReposts.keys(), ...reviewerRereviewed].forEach((key) => {
-    if (ofPull(key)) {
-      if (reviewerStarted.has(key)) reviewerDropped.add(key);
-      if (reviewerRereviewed.has(key)) reviewerDropped.add(rereviewKey(key));
-      reviewerStarted.delete(key);
-      ctx.reviewerMemory.unclaimed.delete(key);
-      ctx.reviewerMemory.looks.delete(key);
-      reviewerResumed.delete(key);
-      reviewerReposts.delete(key);
-      reviewerRereviewed.delete(key);
-    }
+    if (ofPull(key)) forgetHeadKey(ctx, key);
   });
   for (const key of [...closing.keys()]) if (ofPull(key)) closing.delete(key);
   for (const key of [...ctx.reviewerMemory.carried.keys()]) if (ofPull(key)) ctx.reviewerMemory.carried.delete(key);
   rememberReviewers(ctx);
+}
+
+function forgetHeadKey(ctx: PoolContext, key: string): void {
+  const { reviewerDropped, reviewerReposts, reviewerRereviewed, reviewerResumed, reviewerStarted } = ctx;
+  if (reviewerStarted.has(key)) reviewerDropped.add(key);
+  if (reviewerRereviewed.has(key)) reviewerDropped.add(rereviewKey(key));
+  reviewerStarted.delete(key);
+  ctx.reviewerMemory.unclaimed.delete(key);
+  ctx.reviewerMemory.looks.delete(key);
+  reviewerResumed.delete(key);
+  reviewerReposts.delete(key);
+  reviewerRereviewed.delete(key);
 }

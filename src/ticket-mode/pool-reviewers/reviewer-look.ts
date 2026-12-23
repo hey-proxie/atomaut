@@ -2,12 +2,9 @@
  * One look at a pull request and its reviewer: reads the head, records what the pool saw, starts or closes the reviewer, and says what the pool still owes it.
  */
 import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port.ts";
-import { log, messageOf, update } from "../pool-state.ts";
+import { log, messageOf } from "../pool-state.ts";
 import { onlyApprovalRed, rerunCoveredRefusal, startedOnApprovalRedWords } from "../pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { holdsReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter, type SeenReview } from "../outcomes/review-end.ts";
-import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
-import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { recordReviewerRefusal } from "../queue/queue-reviewer-refusal.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { type PullRead } from "../board-view/pull-review-state.ts";
@@ -23,60 +20,87 @@ import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";
 import { restartRefusalsOf, type ReviewedHead, reviewLabel, rememberReviewers, type StartAnswer, decisionsChangeSince, startWith, firstReviewKind, reviewerWait, startAgain } from "./reviewer-start-attempts.ts";
 import { repliesAfter, startedOf, isAnswered, sayOnce } from "./rereview-starts.ts";
 import { unpostedOf, keepRefusedAsk, closeEndedReviewer, keptAskAnswer, awaitsAnswer } from "./unposted-verdicts.ts";
+import { recordReviewBeside } from "./review-token-record.ts";
+import { type Verdict } from "../../review/review-verdict.ts";
+
+export { recordReview } from "./review-token-record.ts";
 
 /** A dialog a reviewer is stopped on (A11-496): its first line, and whether one fresh reviewer may be tried in its place. */
 type StuckDialog = Readonly<{ first: string; restart: boolean }>;
 
+/** What a look is made with: the pool, the reviewer port, the pull request, and the state the last look read, with whether its start may be early. */
+type LookRequest = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; given: Readonly<{ state?: ReviewState; early?: boolean }> }>;
+
 /** How many refusals in a row, for the same reason, ask a person (A11-241): the first is said on the pull request's own line, the second is Needs you. */
 const REFUSED_TWICE = 2;
-
-/** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
-const recordingReviews = new WeakMap<PoolContext, Set<string>>();
 
 /** The prefix of the `refusedHeads` key under which a claim problem is said, by its reason (A11-172). A reason is not a `url@head`, so no head's key can clash with it. */
 export const CLAIM_PROBLEM = "claim:";
 
 /**
  * Whether a reviewer was started for the head of `state`, has stopped working, and `state` shows no review on the head.
- * @param ctx the pool
- * @param reviewer the reviewer port
- * @param url the pull request's address
- * @param state the pull request's review state, as read
+ * @param on the reviewed head, in the pool
+ * @param on.ctx the pool
+ * @param on.reviewer the reviewer port
+ * @param on.url the pull request's address
+ * @param on.state the pull request's review state, as read
  */
-const endedWithoutReview = async (ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<boolean> =>
+const endedWithoutReview = async ({ ctx, reviewer, url, state }: ReviewedHead): Promise<boolean> =>
   ctx.reviewerStarted.has(`${url}@${state.head}`) && await reviewer.settled({ pr: url, head: state.head }) !== "working" && !reviewPostedAt(state.reviews, state.head);
 
 /** {@link reviewPull}, with no other look at the pull request under way. A head with no review gets its first review's verdict seen to, and one with a review posted gets its re-review's (HEY-145). `ctx` is the pool, `reviewer` the reviewer port it starts, `url` the pull request, and `given` the state the last look read, with `early` saying whether its start may be early. */
-export async function lookAt(ctx: PoolContext, reviewer: ReviewerPort, url: string, given: Readonly<{ state?: ReviewState; early?: boolean }>): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
-  const { pullReads } = ctx;
+export async function lookAt({ ctx, reviewer, url, given }: LookRequest): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
   restartRefusalsOf(ctx).delete(url);
-  const state = await readForLook(ctx, reviewer, url, given.state);
+  const state = await readForLook({ ctx, reviewer, url, given: given.state });
   if (state === null) return null;
   const on: ReviewedHead = { ctx, reviewer, url, state };
-  const head = state.head;
-  const key = `${url}@${head}`;
-  const ref = { pr: url, head };
+  const { carried, posted, unposted, started } = await lookStartsOf(on, given);
+  await settleLook(on, { carried, posted, unposted, started });
+  return { state, unposted };
+}
+
+async function lookStartsOf(on: ReviewedHead, given: Readonly<{ early?: boolean }>): Promise<Readonly<{ carried: boolean; posted: boolean; unposted: string | null; started: StartAnswer | null }>> {
+  const { ctx, url, state } = on;
   ctx.fit.waits.delete(reviewLabel(url));
-  forgetEarlierBlocks(ctx, url, key);
+  forgetEarlierBlocks(ctx, url, `${url}@${state.head}`);
   const { carried, posted } = await refusalsOf(on);
   const unposted = await unpostedOf(on, { posted });
-  const startable = !posted && !ctx.reviewerStarted.has(key) && (state.settled || await onlyApprovalRed(ctx, state));
+  const startable = await startableOf(on, { posted });
   greenSeenOf(on, { posted, startable });
   const first = await firstStartOf(on, { startable, early: given.early });
-  await closeAnsweredReviewer(ctx, reviewer, url, state);
-  await recordRefusedRereview(ctx, reviewer, url, state, { repliesSince: (since) => repliesAfter(ctx, url, key, since), keepAsk: (text) => keepRefusedAsk(ctx, key, text), markRefusedOver: (commit) => keepRefusedOver(ctx, key, commit) });
+  await closeOwedOf(on);
+  return { carried, posted, unposted, started: await startedOf(on, first) };
+}
+
+async function startableOf({ ctx, url, state }: ReviewedHead, { posted }: Readonly<{ posted: boolean }>): Promise<boolean> {
+  const key = `${url}@${state.head}`;
+  return !posted && !ctx.reviewerStarted.has(key) && (state.settled || await onlyApprovalRed(ctx, state));
+}
+
+async function closeOwedOf(on: ReviewedHead): Promise<void> {
+  const { ctx, reviewer, url, state } = on;
+  const key = `${url}@${state.head}`;
+  await closeAnsweredReviewer(on);
+  await recordRefusedRereview(ctx, reviewer, url, state, { repliesSince: (since) => repliesAfter({ ctx, url, key, since }), keepAsk: (text) => keepRefusedAsk(ctx, key, text), markRefusedOver: (commit) => keepRefusedOver(ctx, key, commit) });
   await closeRefusedReviewer(on);
-  const started = await startedOf(on, first);
-  const tookOver = tookOverOf(started, pullReads.get(url), head);
+}
+
+async function settleLook(on: ReviewedHead, { carried, posted, unposted, started }: Readonly<{ carried: boolean; posted: boolean; unposted: string | null; started: StartAnswer | null }>): Promise<void> {
+  const { ctx, reviewer, url, state } = on;
+  const tookOver = tookOverOf(started, ctx.pullReads.get(url), state.head);
+  const ref = { pr: url, head: state.head };
   const reviewing = await reviewer.live(ref);
-  const unclaimed = unclaimedNoteOf(started, reviewing ? ctx.reviewerMemory.unclaimed.get(key) : undefined);
+  const unclaimed = unclaimedNoteOf(started, reviewing ? ctx.reviewerMemory.unclaimed.get(`${url}@${state.head}`) : undefined);
   const dialog = await dialogOf(on, { reviewing, posted });
   keepFirstDecisions(ctx, url, state);
-  pullReads.set(url, pullReadOf(on, { reviewing, carried, started, unposted, tookOver, unclaimed, dialog }));
+  ctx.pullReads.set(url, pullReadOf(on, { reviewing, carried, started, unposted, tookOver, unclaimed, dialog }));
+  await sayOfLook(on, unclaimed);
+}
+
+async function sayOfLook({ ctx, url, state }: ReviewedHead, unclaimed: PullRead["unclaimed"]): Promise<void> {
   if (unclaimed !== undefined) sayClaimProblem(ctx, unclaimed);
   showStartRefusals(ctx, url);
   await rerunCoveredRefusal(ctx, url, state);
-  return { state, unposted };
 }
 
 /**
@@ -128,7 +152,7 @@ async function firstStartOf(on: ReviewedHead, { startable, early }: Readonly<{ s
   const { ctx, reviewer, url, state } = on;
   const key = `${url}@${state.head}`;
   if (!startable || (await ctx.codeHost.readPullState(url)) !== "OPEN") return null;
-  const first = await (early === true ? startEarlyFor : startFor)(ctx, reviewer, url, state);
+  const first = await (early === true ? startEarlyFor(on) : startFor(ctx, reviewer, url, state));
   if (first !== null && !state.settled && ctx.reviewerStarted.has(key)) log(startedOnApprovalRedWords(url, state.head));
   return first;
 }
@@ -143,7 +167,7 @@ async function dialogOf(on: ReviewedHead, { reviewing, posted }: Readonly<{ revi
   const head = state.head;
   const key = `${url}@${head}`;
   const mayShowDialog = ctx.reviewerStarted.has(key) && (!reviewPostedAt(state.reviews, head) || ctx.reviewerRereviewed.has(key));
-  const stuck = reviewing && mayShowDialog ? await stoppedDialog(ctx, reviewer, url, { pr: url, head }) : null;
+  const stuck = reviewing && mayShowDialog ? await stoppedDialog(on, { pr: url, head }) : null;
   return stuck === null ? null : await freshReviewerOnce(ctx, reviewer, { url, state, stuck, owed: !posted });
 }
 
@@ -273,7 +297,7 @@ function forgetGreen(ctx: PoolContext, url: string, kept: string | null): void {
  */
 export async function startFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState, how: Readonly<{ restarts?: true }> = {}): Promise<StartAnswer> {
   if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
-  return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), ...how, counts: true });
+  return startWith({ ctx, reviewer, url, head: state.head, kind: { ...await firstReviewKind(ctx, url, state), ...how, counts: true } });
 }
 
 /** What a start the host has no room for answers. */
@@ -286,14 +310,15 @@ async function waitsForRoom({ ctx, reviewer, url, state: { head } }: ReviewedHea
 
 /**
  * The first review of a head, started by the early pass of green heads (A11-306): the same start, whose refusals count nothing, since the full sweep counts them.
- * @param ctx the pool
- * @param reviewer the reviewer port it starts the reviewer with
- * @param url the pull request's address
- * @param state the pull request's review state at the head
+ * @param on the reviewed head, in the pool
+ * @param on.ctx the pool
+ * @param on.reviewer the reviewer port it starts the reviewer with
+ * @param on.url the pull request's address
+ * @param on.state the pull request's review state at the head
  */
-async function startEarlyFor(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<StartAnswer> {
+async function startEarlyFor({ ctx, reviewer, url, state }: ReviewedHead): Promise<StartAnswer> {
   if (await waitsForRoom({ ctx, reviewer, url, state })) return NO_ROOM;
-  return startWith(ctx, reviewer, url, state.head, { ...await firstReviewKind(ctx, url, state), counts: false });
+  return startWith({ ctx, reviewer, url, head: state.head, kind: { ...await firstReviewKind(ctx, url, state), counts: false } });
 }
 
 /**
@@ -324,26 +349,32 @@ function unclaimedNoteOf(started: StartAnswer | null, rememberedWhileReviewing: 
  * in `closing`, which `releaseReviewers` asks again: a not-convinced verdict starts a round, and no watch reads this run until it ends.
  * A re-review's reviewer is the exception (A11-156): the block that stands at its head is the one it answers, so it closes once it has posted its own review, or has ended its turn. One that ended its turn owing its verdict
  * is kept until a retry is scheduled for it (HEY-145), so the look that prompts it does not close it.
- * @param ctx the pool
- * @param reviewer the reviewer port
- * @param url the pull request's address
- * @param state the pull request's review state
+ * @param on the reviewed head
  */
-async function closeAnsweredReviewer(ctx: PoolContext, reviewer: ReviewerPort, url: string, state: ReviewState): Promise<void> {
-  const { closing, reviewerRereviewed } = ctx;
-  const { head } = state;
-  const ref = { pr: url, head };
-  const key = `${url}@${head}`;
-  const verdict = reviewVerdict(state.reviews, head);
-  const awaitingOwn = reviewerRereviewed.has(key) && mayBeAnswered(verdict) && (await reviewer.settled(ref) === "working" || keptForItsVerdict({ ctx, reviewer, url, state }));
-  if (verdict !== null && !awaitingOwn) recordReviewBeside(ctx, { pr: url, head, verdict, posted: newestReviewOn(state.reviews, head)?.at ?? ctx.now() });
+async function closeAnsweredReviewer(on: ReviewedHead): Promise<void> {
+  const { ctx, reviewer, url, state } = on;
+  const ref = { pr: url, head: state.head };
+  const verdict = reviewVerdict(state.reviews, state.head);
+  const awaitingOwn = await awaitsOwnVerdict(on, verdict);
+  if (verdict !== null && !awaitingOwn) recordReviewBeside(ctx, { pr: url, head: state.head, verdict, posted: newestReviewOn(state.reviews, state.head)?.at ?? ctx.now() });
   if (verdict === null || awaitingOwn || !await reviewer.live(ref)) return;
+  await closeOwnReviewer(ctx, reviewer, ref);
+}
+
+async function awaitsOwnVerdict(on: ReviewedHead, verdict: Verdict | null): Promise<boolean> {
+  const { ctx, reviewer, url, state } = on;
+  const rereviewed = ctx.reviewerRereviewed.has(`${url}@${state.head}`);
+  return rereviewed && mayBeAnswered(verdict) && (await reviewer.settled({ pr: url, head: state.head }) === "working" || keptForItsVerdict(on));
+}
+
+async function closeOwnReviewer(ctx: PoolContext, reviewer: ReviewerPort, ref: ReviewerRef): Promise<void> {
+  const key = `${ref.pr}@${ref.head}`;
   const answer = await reviewer.close(ref);
   if ("refusal" in answer) {
     log(answer.refusal);
-    closing.delete(key);
-  } else if (answer.state === "busy") closing.set(key, ref);
-  else closing.delete(key);
+    ctx.closing.delete(key);
+  } else if (answer.state === "busy") ctx.closing.set(key, ref);
+  else ctx.closing.delete(key);
 }
 
 /** Whether the ended re-reviewer of the head of `on` is still to be asked for its verdict (HEY-145): it owes one, and no retry, which would replace it, is scheduled. */
@@ -353,43 +384,6 @@ function keptForItsVerdict(on: ReviewedHead): boolean {
   const owed = unpostedRereviewOf(on);
   if (owed === null || ctx.reviewerReposts.get(key)?.retryAt !== undefined) return false;
   return !awaitsAnswer(ctx, url, key) && !owed.handedOver();
-}
-
-/**
- * {@link recordReview}, not waited for: the reviewer's sessions are read from disk, and the look that saw the verdict goes on to close the reviewer meanwhile. One review is read once at a time.
- * @param ctx the pool
- * @param seen the review the board sees, at its head
- */
-function recordReviewBeside(ctx: PoolContext, seen: SeenReview): void {
-  const busy = recordingReviews.get(ctx) ?? new Set<string>();
-  recordingReviews.set(ctx, busy);
-  const key = `${seen.pr}@${seen.head}@${seen.posted}`;
-  if (busy.has(key)) return;
-  busy.add(key);
-  void recordReview(ctx, seen)
-    .catch((err: unknown) => log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(err)})`))
-    .finally(() => busy.delete(key));
-}
-
-/**
- * Adds the review the board sees to the outcome record of the run that holds its pull request, with the reviewer's Codex tokens since that pull request's review before it, and appends the
- * record (A11-430). A run with no record yet, or one that holds this review already, is left alone before any session is read, so each look of a reviewed head costs nothing more. The run is read again once the sessions are, since the loop may have ended a round meanwhile.
- * @param ctx the pool
- * @param seen the review the board sees, at its head
- */
-export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<void> {
-  const held = heldBy(ctx, seen.pr);
-  if (held?.outcomeRun === undefined || holdsReview(held.outcomeRun, seen)) return;
-  const label = [...ctx.reviewerMemory.heads].find(([, head]) => head === seen.head)?.[0];
-  const read = label === undefined
-    ? { unreadable: `the board holds no reviewer seat for ${seen.pr} at ${seen.head.slice(0, 8)}` }
-    : await reviewerTurns({ dir: ctx.codexSessions, label, after: reviewTurnsAfter(held.outcomeRun, seen.pr), now: ctx.now() });
-  const entry = ctx.store.get().entries.find(({ ticket }) => ticket.key === held.ticket.key);
-  const ended = entry === undefined ? null : reviewEndOf(entry, seen, read, ctx.now());
-  if (entry === undefined || ended === null) return;
-  update(ctx, (queue) => recordOutcomeRun(queue, entry.ticket.key, ended.outcomeRun));
-  if ("unreadable" in read) log(`${entry.ticket.key}: the reviewer's tokens for its review of ${seen.pr} could not be read: ${read.unreadable}`);
-  appendOutcomeSaying(ctx.settings.stateDir, ended.record);
 }
 
 /**
@@ -410,31 +404,36 @@ function sayClaimProblem(ctx: PoolContext, { reason, started }: NonNullable<Pull
  * The dialog the head's reviewer is stopped on and the port could not answer (A11-221, contract 1.6): its first line, and whether a fresh reviewer may be tried for it (A11-496: not for Codex's trust dialog, nor for the
  * last look's finding kept by a look that could not be made), or null while the reviewer shows none (a reviewer of 1.5, which has no `unblock`, never does). A dialog the port answered is logged. One it left is logged
  * once per dialog, with its text (contract 2.1), and kept on the pull request's read until a look finds none. A look that could not be made says nothing of a dialog, so the last look's finding at this head stands.
- * @param ctx the pool
- * @param reviewer the reviewer port
- * @param url the pull request's address
+ * @param on the reviewed head
  * @param ref the reviewer's pull request and head
  */
-async function stoppedDialog(ctx: PoolContext, reviewer: ReviewerPort, url: string, ref: ReviewerRef): Promise<StuckDialog | null> {
+async function stoppedDialog(on: ReviewedHead, ref: ReviewerRef): Promise<StuckDialog | null> {
+  const { ctx, url } = on;
   const before = ctx.pullReads.get(url);
-  const unread = (why: string): StuckDialog | null => {
-    sayOnce(ctx, `${url}@${ref.head}#dialog-unread`, `${url}: the reviewer's dialog could not be looked at (${why}); the last look stands until one can`);
-    return before?.head === ref.head && before.dialog !== undefined ? { first: before.dialog, restart: false } : null;
-  };
-  let seen: ReviewerDialog | null | undefined;
-  try {
-    seen = await reviewer.unblock?.(ref);
-  } catch (err) {
-    return unread(messageOf(err));
-  }
+  const seen = await readDialogOf(on.reviewer, ref);
   if (seen === null || seen === undefined) return null;
-  if ("unread" in seen) return unread(seen.unread);
-  if ("answered" in seen) {
-    log(`${url}: answered the reviewer's dialog at ${ref.head.slice(0, 8)}: "${seen.answered}"`);
-    return null;
-  }
+  if ("unread" in seen) return unreadDialog({ ctx, url, ref, before, why: seen.unread });
+  if ("answered" in seen) return answeredDialog(url, ref.head, seen.answered);
   sayOnce(ctx, `${url}@${ref.head}#dialog:${seen.stuck}`, `${url}: the reviewer stopped on a dialog it cannot answer: "${seen.stuck}"; its text: ${redactForLog(seen.text ?? seen.stuck)}`);
   return { first: seen.stuck, restart: seen.trust !== true };
+}
+
+async function readDialogOf(reviewer: ReviewerPort, ref: ReviewerRef): Promise<ReviewerDialog | null | undefined> {
+  try {
+    return await reviewer.unblock?.(ref);
+  } catch (err) {
+    return { unread: messageOf(err) };
+  }
+}
+
+function unreadDialog({ ctx, url, ref, before, why }: Readonly<{ ctx: PoolContext; url: string; ref: ReviewerRef; before: PullRead | undefined; why: string }>): StuckDialog | null {
+  sayOnce(ctx, `${url}@${ref.head}#dialog-unread`, `${url}: the reviewer's dialog could not be looked at (${why}); the last look stands until one can`);
+  return before?.head === ref.head && before.dialog !== undefined ? { first: before.dialog, restart: false } : null;
+}
+
+function answeredDialog(url: string, head: string, answered: string): null {
+  log(`${url}: answered the reviewer's dialog at ${head.slice(0, 8)}: "${answered}"`);
+  return null;
 }
 
 /**
@@ -448,7 +447,7 @@ async function freshReviewerOnce(ctx: PoolContext, port: ReviewerPort, { url, st
   const key = `${url}@${state.head}`;
   if (!stuck.restart || !owed || ctx.reviewerDialogRestarts.has(key)) return stuck.first;
   ctx.reviewerDialogRestarts.add(key);
-  const started = await startAgain(ctx, port, url, state, { counts: false, stuck: true });
+  const started = await startAgain({ ctx, port, url, state, counts: false, stuck: true });
   if (started.skipped === "fit") ctx.reviewerDialogRestarts.delete(key);
   if (started.skipped !== undefined) return stuck.first;
   const head = state.head.slice(0, 8);
@@ -460,13 +459,14 @@ async function freshReviewerOnce(ctx: PoolContext, port: ReviewerPort, { url, st
 /**
  * The state a look is made on: the one its caller read, else a read of the pull request. A reviewer that ended with no review on the pull request is about to have its verdict file posted again, so a state that shows no review is read afresh first (A11-356):
  * the code host may answer from a read made a few seconds ago, before the reviewer posted, and a verdict must not be posted twice.
- * @param ctx the pool
- * @param reviewer the reviewer port
- * @param url the pull request's address
- * @param given the state the caller read, if any
+ * @param on the pool, the reviewer port, the pull request's address, and the state the caller read, if any
+ * @param on.ctx the pool
+ * @param on.reviewer the reviewer port
+ * @param on.url the pull request's address
+ * @param on.given the state the caller read, if any
  */
-async function readForLook(ctx: PoolContext, reviewer: ReviewerPort, url: string, given: ReviewState | undefined): Promise<ReviewState | null> {
+async function readForLook({ ctx, reviewer, url, given }: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; given: ReviewState | undefined }>): Promise<ReviewState | null> {
   const state = given ?? await ctx.codeHost.readReviewState(url);
-  if (state === null || !await endedWithoutReview(ctx, reviewer, url, state)) return state;
+  if (state === null || !await endedWithoutReview({ ctx, reviewer, url, state })) return state;
   return (await ctx.codeHost.readReviewState(url, { fresh: true })) ?? state;
 }

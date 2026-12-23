@@ -1,0 +1,60 @@
+/**
+ * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended.
+ */
+import { heldBy } from "../pool-standoff.ts";
+import { holdsReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter, type SeenReview } from "../outcomes/review-end.ts";
+import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
+import { type TranscriptRead } from "../outcomes/round-tokens.ts";
+import { appendOutcomeSaying } from "../outcomes/append-record.ts";
+import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { type PoolContext } from "../pool-context.ts";
+import { log, messageOf, update } from "../pool-state.ts";
+
+/** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */
+const recordingReviews = new WeakMap<PoolContext, Set<string>>();
+
+/**
+ * {@link recordReview}, not waited for: the reviewer's sessions are read from disk, and the look that saw the verdict goes on to close the reviewer meanwhile. One review is read once at a time.
+ * @param ctx the pool
+ * @param seen the review the board sees, at its head
+ */
+export function recordReviewBeside(ctx: PoolContext, seen: SeenReview): void {
+  const busy = recordingReviews.get(ctx) ?? new Set<string>();
+  recordingReviews.set(ctx, busy);
+  const key = `${seen.pr}@${seen.head}@${seen.posted}`;
+  if (busy.has(key)) return;
+  busy.add(key);
+  void recordReview(ctx, seen)
+    .catch((err: unknown) => log(`${seen.pr}: the reviewer's tokens for its review at ${seen.head.slice(0, 8)} could not be recorded (${messageOf(err)})`))
+    .finally(() => busy.delete(key));
+}
+
+/**
+ * Adds the review the board sees to the outcome record of the run that holds its pull request, with the reviewer's Codex tokens since that pull request's review before it, and appends the
+ * record (A11-430). A run with no record yet, or one that holds this review already, is left alone before any session is read, so each look of a reviewed head costs nothing more. The run is read again once the sessions are, since the loop may have ended a round meanwhile.
+ * @param ctx the pool
+ * @param seen the review the board sees, at its head
+ */
+export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<void> {
+  const held = heldBy(ctx, seen.pr);
+  if (held?.outcomeRun === undefined || holdsReview(held.outcomeRun, seen)) return;
+  const read = await readTurnsOf(ctx, held.outcomeRun, seen);
+  const entry = ctx.store.get().entries.find(({ ticket }) => ticket.key === held.ticket.key);
+  const ended = entry === undefined ? null : reviewEndOf(entry, seen, read, ctx.now());
+  if (entry === undefined || ended === null) return;
+  update(ctx, (queue) => recordOutcomeRun(queue, entry.ticket.key, ended.outcomeRun));
+  if ("unreadable" in read) log(`${entry.ticket.key}: the reviewer's tokens for its review of ${seen.pr} could not be read: ${read.unreadable}`);
+  appendOutcomeSaying(ctx.settings.stateDir, ended.record);
+}
+
+/**
+ * The reviewer's sessions for the review `seen` of the run whose outcome record is `run`: its turns since the pull request's review before it, or why they cannot be read (no seat of the board holds the head).
+ * @param ctx the pool
+ * @param run the outcome record of the run that holds the pull request
+ * @param seen the review the board sees, at its head
+ */
+async function readTurnsOf(ctx: PoolContext, run: NonNullable<Entry["outcomeRun"]>, seen: SeenReview): Promise<TranscriptRead> {
+  const label = [...ctx.reviewerMemory.heads].find(([, head]) => head === seen.head)?.[0];
+  if (label === undefined) return { unreadable: `the board holds no reviewer seat for ${seen.pr} at ${seen.head.slice(0, 8)}` };
+  return reviewerTurns({ dir: ctx.codexSessions, label, after: reviewTurnsAfter(run, seen.pr), now: ctx.now() });
+}
