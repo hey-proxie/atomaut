@@ -24,6 +24,17 @@ const TICKET_UNITS = ["chairman-listen.service", "compile-cache-prune.service", 
 
 const hostWith = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")), ...extra }), "unit-removal test host.json");
 
+/** An installed tunnel on a host that asks for a funnel, whose exposure the install resolves as `exposure`. */
+function installedTunnel() {
+  const host = installedOrgHost();
+  writeFileSync(join(host.installedDir, unit("event-tunnel.service")), "[Service]\n");
+  const on = (exposure: string) => {
+    const deps = host.deps("org");
+    hostUnitsUpkeep({ ...deps, host: { ...deps.host, events: { source: "poll", tunnel: "tailscale-funnel", publicUrl: "https://agents.example/events", receiver: { port: 8765, secretPath: "/x/secret", tunnel: "tailscale" } } as never }, exposureProvider: () => exposure });
+  };
+  return { ...host, on };
+}
+
 /** A host whose installed directory holds every unit an org host gets, and a `systemctl` that remembers what it was told and refuses to disable `failing`. */
 function installedOrgHost({ failing = "" } = {}) {
   const installedDir = join(tmpDir("unit-removal-"), "systemd/user");
@@ -113,4 +124,28 @@ test("HEY-296: a project's own unit is left, even under a name the tool also shi
 
   assert.ok(host.names().includes(unit("work-tick.timer")), "the project's unit stays");
   assert.ok(!host.names().includes(unit("trace-ingest.timer")), "POSITIVE CONTROL: the tool's own are removed");
+});
+
+test("HEY-340: an installed tunnel is stopped and removed on a local exposure, and said once", () => {
+  const host = installedTunnel();
+
+  host.on("local");
+
+  assert.ok(!host.names().includes(unit("event-tunnel.service")));
+  assert.ok(host.calls.includes(`disable --now ${unit("event-tunnel.service")}`));
+  assert.ok(host.said.some((line) => line.startsWith(`REMOVED ${unit("event-tunnel.service")}: this host's exposure is \`local\``)), host.said.join(""));
+
+  host.calls.length = 0;
+  host.said.length = 0;
+  host.on("local");
+  assert.deepEqual([host.calls.filter((call) => call.includes("event-tunnel")), host.said.filter((line) => line.includes("event-tunnel"))], [[], []]);
+});
+
+test("HEY-340: on an internet exposure the installed tunnel is kept", () => {
+  const host = installedTunnel();
+
+  host.on("tailscale");
+
+  assert.ok(host.names().includes(unit("event-tunnel.service")));
+  assert.ok(!host.calls.includes(`disable --now ${unit("event-tunnel.service")}`));
 });

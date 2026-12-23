@@ -25,6 +25,7 @@ import { PAIRING_STEPS } from "../terminal.ts";
 import { updateLagCheck, drainChecks, runVersionChecks } from "./installed-version-rows.ts";
 import { longWaitChecks, waitDayRowsOf, spanRowsOf } from "./queue-wait-rows.ts";
 import { testProgramChecks } from "../doctor-test-programs.ts";
+import { eventTunnelRows } from "../doctor-event-tunnel.ts";
 
 /**
  * Every check, in the order a person fixes them.
@@ -61,6 +62,7 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
     writerCheck(settings, plugins, deps),
     ...pluginChecks(settings, plugins),
     ...await preflightChecks(settings, deps),
+    ...await eventTunnelRows({ read: deps.eventTunnel, noProject }),
     ...instance,
     ...boardHealthChecks(settings, boardFigures, deps),
     ...loopChecks(settings, deps),

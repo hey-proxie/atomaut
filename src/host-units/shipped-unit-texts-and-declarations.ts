@@ -416,7 +416,7 @@ export function shippedUnitText(unit: string, deps: ShippedDeps = {}): string | 
  * THE HOST FILE A UNIT IS TOLD (`ATOMAUT_HOST`), the one answer the units' text and the tunnel's refusal give (HEY-330): the primary project's `<checkout>/.agent-org/host.json`, or `installers`, the file
  * the installer read, where the project keeps its settings apart from its checkout (HEY-2), or `host` names no primary project.
  */
-function hostFileTold(host: HostConfig, installers: string): string {
+export function hostFileTold(host: HostConfig, installers: string): string {
   const primary = host.projects.find((project) => project.id === host.primary);
   return primary === undefined || settingsOf(primary) !== primary.checkout ? installers : `${primary.checkout}/.agent-org/host.json`;
 }
