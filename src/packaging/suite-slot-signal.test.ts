@@ -37,7 +37,7 @@ function killIfThere(pid: number): void {
   }
 }
 /** A process that holds the lock of `file` itself (`exec` keeps the descriptor), so that killing it frees the slot. */
-const holdLock = (file: string): ChildProcess => spawn("sh", ["-c", 'exec 9>>"$0"; flock --nonblock 9 && exec sleep 60', file], { stdio: "ignore" });
+const holdLock = (file: string): ChildProcess => spawn("sh", ["-c", 'exec 9>>"$0"; flock 9 && exec sleep 60', file], { stdio: "ignore" });
 let counter = 0;
 
 const fresh = (name: string): string => {

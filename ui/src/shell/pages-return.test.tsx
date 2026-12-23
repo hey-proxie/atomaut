@@ -127,7 +127,9 @@ describe("a page the tab has drawn before", () => {
 });
 
 /**
- * The controls that write on each page, found once `open` has opened what the page draws closed. A kept page draws some of these controls a tick after the rest, so each is waited for, not read once.
+   * The controls that write on each page, found once `open` has opened what the page draws closed.
+   * A kept page draws some of these controls a tick after the rest, so each is waited for, not read once.
+   * A ticket request comes from a read of its own (`/api/writer`), so its first visit ends only once its Stop is drawn: a page left before that answer has no request kept to draw.
  */
 const WRITERS: Readonly<Record<string, Readonly<{ page: Page; controls: () => readonly (Element | null)[]; open?: () => void }>>> = {
   "Runs: the pool's Pause": { page: PAGES.Runs, controls: () => [...document.querySelectorAll(".pool-bar button")] },
@@ -139,7 +141,9 @@ const WRITERS: Readonly<Record<string, Readonly<{ page: Page; controls: () => re
     page: { ...PAGES.Tickets, serve: () => standFetch(ticketsStand(answers([...BACKLOG, ticket({ key: "A11-6", title: "Needs a decision", needsDecision: { kind: "open", reason: "Two readings" } } as never)]))) },
     open: () => fireEvent.click(screen.getByRole("button", { name: "Expand Backlog" })), controls: () => screen.getAllByRole("button", { name: GRILL }) },
   "Tickets: a ticket request's Stop": {
-    page: { ...PAGES.Tickets, serve: () => standFetch(ticketsStand(answers(undefined, { writer: { runs: [writerRun()] } }))) },
+    page: { ...PAGES.Tickets, serve: () => standFetch(ticketsStand(answers(undefined, { writer: { runs: [writerRun()] } }))),
+      drawn: () => waitFor(() => expect(document.querySelector(".run-stop")).not.toBeNull()),
+    },
     controls: () => [...document.querySelectorAll(".run-stop")],
   },
   "Plugins: a plugin's action": {

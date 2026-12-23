@@ -1,3 +1,4 @@
+import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
 import type { Answer } from "./answer.ts";
 import { mutate } from "./mutate.ts";
 import { send, type Fetch, type Target } from "./request.ts";
@@ -70,6 +71,7 @@ export function createClient(connection: ViewConnection | null, { fetch: fetchWi
     lessons: read<LessonsView>("/api/lessons"),
     suggestion: (keys: readonly string[], signal?: AbortSignal) => read<SuggestionView>(`/api/suggestion?${new URLSearchParams({ keys: keys.join(",") })}`)(signal),
     settings: read<SettingsView>("/api/settings"),
+    health: read<Readonly<{ eventSources?: readonly EventSourceRow[] | null }>>("/api/health"),
     plugins: read<PluginsAnswer>("/api/plugins"),
     pluginsCheckedAgain: read<PluginsAnswer>("/api/plugins?check"),
 

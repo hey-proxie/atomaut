@@ -11,6 +11,7 @@
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
 import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { BlockingSite } from "./blocking-ledger.ts";
+import type { EventSourceRow } from "./change-hints/event-source.ts";
 import type { Json } from "./local-http.ts";
 import type { HealthFigures } from "./health-figures.ts";
 import type { LoopReading } from "./loop-delay.ts";
@@ -41,6 +42,8 @@ export type BoardSnapshot = Readonly<{
   githubCalls: GithubCallCounts | null;
   /** The board's own load (HEY-274), null from a board thread that does not measure it. */
   load: BoardLoadView | null;
+  /** Each repository's source of change hints (HEY-287), null before the board thread knows them. */
+  eventSources?: readonly EventSourceRow[] | null;
   at: number;
 }>;
 

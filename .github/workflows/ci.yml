@@ -232,6 +232,8 @@ jobs:
       PNPM_VERSION: 10.34.5
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
@@ -240,8 +242,17 @@ jobs:
           version: ${{ env.PNPM_VERSION }}
       - name: Install from the lockfile, so the ESLint tree installed is the one that was reviewed
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # TWO PULL REQUESTS THAT EACH REMOVE A REPORT FROM ONE FILE AGREE IN GIT AND LEAVE ITS COUNT IN `eslint-suppressions.json` ONE TOO HIGH, which neither could see. ESLint fails a run on such a
+      # count, so #2670, approved and green, fell out of the merge queue (2026-12-23). The whole-tree run lets a count that is too high pass; a count that is too LOW is a new report, and fails.
       - name: npm run lint -- eslint over src/ and scripts/, with the Clean Code plugin's rules
-        run: npm run lint
+        run: npm run lint -- --pass-on-unpruned-suppressions
+      # The pull request that changes a file still takes the counts it lowered off the list. The checkout is the merge of the pull request into its base, so the first parent is the base.
+      - name: the ignore list holds no count that is too high for a file this pull request changes
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          git diff --name-only --diff-filter=d -z HEAD^1 HEAD -- '*.ts' '*.tsx' '*.mjs' '*.astro' > "$RUNNER_TEMP/changed"
+          xargs -0 -r npx eslint --no-warn-ignored < "$RUNNER_TEMP/changed"
 
   # THE UI (A11-188): `ui/` is a private package of its own, Astro with React islands, built to static files and not a workspace member (the layout check above refuses a `pnpm-workspace.yaml` that lists packages; `ui/pnpm-workspace.yaml` is settings only),
   # so it installs from its own lockfile. It runs on the same three events as `lint` and `typecheck`, because `gate` waits for a check reporting on `merge_group`. The steps are the UI's typecheck

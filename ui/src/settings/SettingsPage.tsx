@@ -6,6 +6,7 @@ import { usePoll } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { Notes, OutcomeBanner, ReadRefusals } from "./Banners.tsx";
 import { ConventionsNotes } from "./ConventionsNotes.tsx";
+import { EventSources } from "./EventSources.tsx";
 import { HostFileSection, type Editing } from "./HostFileSection.tsx";
 import { Models, Workers } from "./PageControls.tsx";
 import { ReadFailure } from "./ReadFailure.tsx";
@@ -96,6 +97,7 @@ function Sections({ section, view, flow, busy, editing, local, onRestore }: Read
       {section === "models" ? <Models /> : null}
       {section === "workers" ? <Workers /> : null}
       <HostFileSection view={view} page={section} editing={editing} />
+      {section === "machine" ? <EventSources /> : null}
       {section === "machine" ? <ConventionsNotes view={view} /> : null}
       {section === "machine" && local ? <RestoreBackups view={view} busy={busy} onRestore={flow.restore} /> : null}
     </>
