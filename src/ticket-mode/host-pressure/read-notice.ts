@@ -127,11 +127,11 @@ export class ReadNotice {
     const moved = await this.#diskMoved();
     if (stretch.disk === null || moved === null) return null;
     const frozen = new Set(this.#seams.frozen());
-    stretch.hold.nameCause(processes.filter(({ unit }) => !frozen.has(unit)));
+    stretch.hold.nameCause(processes, frozen);
     const { cause, since } = stretch.hold;
     const diskMoved = moved - stretch.disk;
     const elapsedMs = now - since;
-    if (cause === null || frozen.has(cause.unit) || !stalls(cause.figure, diskMoved, elapsedMs)) return null;
+    if (cause === null || !stalls(cause.figure, diskMoved, elapsedMs)) return null;
     return { unit: cause.unit, read: cause.figure, command: theReader(cause, processes), diskMoved, elapsedMs };
   }
 

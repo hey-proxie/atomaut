@@ -126,10 +126,11 @@ export class Hold {
    * Name the cause at this look: the run that added up to at least {@link CAUSE_SHARE} of all runs' total (the largest, when none did), with its heaviest running command that may be stopped.
    *
    * @param processes the processes that run now, of which a command may be stopped
+   * @param leftOut the units of the runs that are not compared: what they added up to is neither a figure nor a part of all runs' total
    */
-  nameCause(processes: readonly RunProcess[]): void {
+  nameCause(processes: readonly RunProcess[], leftOut: ReadonlySet<string> = new Set()): void {
     const totals = new Map<string, number>();
-    for (const { process, total } of this.#tallies.values()) totals.set(process.unit, (totals.get(process.unit) ?? 0) + total);
+    for (const { process, total } of this.#tallies.values()) if (!leftOut.has(process.unit)) totals.set(process.unit, (totals.get(process.unit) ?? 0) + total);
     this.#cause = causeOf(totals, this.#commandsOf(processes));
   }
 

@@ -146,6 +146,15 @@ test("HEY-326: a frozen run is not told", async () => {
   assert.deepEqual(host.told, []);
 });
 
+test("HEY-326: a frozen run that read more does not hide the live run that stalls the disk", async () => {
+  const host = rig();
+  await host.look();
+  host.table.set(13, { ...host.table.get(13)!, readBytes: 500 * MB });
+  host.state.frozen = [FIRST];
+  await host.looks(4, () => host.readBy(23, 100 * MB));
+  assert.deepEqual(host.told.map(({ unit }) => unit), [SECOND]);
+});
+
 test("HEY-326: what a command read before the stretch is not counted when it ends and its count passes to its parent", async () => {
   const host = rig();
   host.readBy(13, 8 * GB);
