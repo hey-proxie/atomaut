@@ -1,83 +1,35 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: settle every CLOSED row the board still shows at a live Status -- keyed on the board, never on a PR
-//
-// #2081: THE THIRD SETTLE PATH, AND THE ONLY ONE WHOSE POPULATION IS THE BOARD ITSELF.
-//
-// Measured 2026-09-23 08:31Z: 38 of the last 60 closed rows were not `Done`, from two causes that both
-// survived #1996 (which added the `Done` option the board had been missing):
-//
-//   A. CI's token cannot read Project 1 (#546), so every settle in CI is refused -- and `closeRowsExit`'s
-//      bridge turns that refusal into exit 0 with a DEGRADED line. The bridge is deliberate; what it cost
-//      was not measured until now: the DEGRADED branch is the ONLY branch CI ever takes, so trunk is green
-//      on every merge while no Status has moved in CI at all (trunk run 35836501174, six rows, one cause).
-//   B. A row closed by hand is settled by NOTHING, in any context. Both existing paths are keyed on a
-//      MERGED PR inside a window, and `gh issue close` puts a row in neither population. Of the 7 boarded
-//      rows still drifted after a hand-run sweep that day, 5 had been closed by hand.
-//
-// This answers both at once: the population is every CLOSED board item whose Status is not `Done`
-// (`closedRowsToSettle`), so a hand-closed row is in it by construction and a CI merge whose settle was
-// refused is picked up on the next pass. The decision lives in `settle-closed-status.ts`, which is pure
-// of `gh`; this file is the wiring, and it supplies the two things that carry a token.
-//
-// IT NEVER CLOSES A ROW. Its population is rows GitHub ALREADY reports closed; it changes a Status and
-// nothing else. That is the line between this and `close-rows-*`, whose own header names the risk
-// ("a tool that closed rows automatically would eventually close one whose work did not actually land").
-//
-// NO `gh pr list`, ANYWHERE IN THIS FILE OR ITS CLOSURE -- that is the row's done-when, not an incidental
-// property: reading a PR list is what makes a hand-closed row invisible.
-//
-// NO LAUNCH GATE (#1352), deliberately, and `close-rows-sweep.ts` is the precedent: this runs in CI's
-// plain clone as well as from a session's worktree, and the gate refuses a plain clone. The snapshot it
-// writes resolves from the git common dir, so a session running it from any worktree writes where every
-// other board mutation writes.
-//
-// Exit codes are the contract, and they are `close-rows-sweep.ts`'s, imported rather than restated:
-//   0  every drifted row settled -- or the board could not be read because the token cannot read the
-//      Project (#546), which is DEGRADED and must not turn trunk red for a ceiling it cannot lift
-//   2  the board could not be read for any OTHER cause. INCONCLUSIVE, never "fine".
-//   3  one or more Statuses did not move. NAMED, never counted.
-//
-//   node packages/agent-org/src/settle-closed-rows.ts
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { settleBoardRows, settleClosedStatus, boardReadRefusal, shortReadRefusal, floorReadRefusal } from "./settle-closed-status.ts";
-// A11-160: the code host reads the closed rows page by page; this file walks the pages and decides what an unreadable one means.
 import { rows } from "./plugins/rows.ts";
-// The repository this pass reads, from the one place that names it.
 import { REPO } from "./project-identity.ts";
-// The token-carrying halves, imported HERE (an entry point) and injected, so the decision module stays
-// pure -- #1009's rule, and the reason this command's Acceptance can run in the job with no token.
-// `PROJECT_NUMBER` rides the import this file already makes: the floor's population read narrows to the
-// Project from the ONE place that declares it, never from a literal here.
 import { fetchBoardItems, PROJECT_NUMBER } from "./board-snapshot.ts";
-// `EXIT` and `closeRowsExit` are the SAME contract both close paths take, imported rather than re-derived:
-// "a second copy of that decision is the exact 'fact stated twice' shape this repo keeps paying for."
 import { closeRowsExit, EXIT, LIVE_SETTLE_DEPS } from "./close-rows-for-merged-pr.ts";
 
 export const LOG_PREFIX = "SETTLE-BOARD";
 
 /**
- * #2719: THE SAFETY VALVE ON THE FLOOR'S CURSOR WALK -- NOT A POPULATION CAP, and the distinction is the
- * whole of this row. The search this replaced capped the POPULATION itself (GitHub refuses a search past
- * 1,000 results whatever `--limit` asks), so raising its number only moved the day it would fire again --
- * measured: it fired four days after being set at a number with "real headroom." `repository.issues` has
- * no such ceiling; this only bounds how many PAGES one run will walk before refusing rather than looping
- * forever on a page that never stops advancing. At 100 rows/page, 50 pages is 5,000 closed rows -- the
- * live population (measured 2026-09-27: 288 boarded closed rows) has to grow more than 17x before this
- * fires, and when it does the fix is to raise THIS number, never to reintroduce a search.
+ * This bounds how many pages one run walks, so a page that never stops advancing refuses instead of looping; it is not a cap on the population. When the walk reaches it, raise this number and never reintroduce a search, which GitHub caps at 1,000 results.
  */
 const CLOSED_ROWS_MAX_PAGES = 50;
 
+/**
+ * It has no launch gate, since CI runs it from a plain clone and the gate refuses one; the snapshot it writes resolves from the git common dir, as every other board mutation does.
+ * The token-carrying reads are imported here and injected into the pure decision module, so its Acceptance can run in the job with no token.
+ * A board read the token cannot make (degraded) exits 0, since it must not turn trunk red for a ceiling it cannot lift.
+ * The exit codes are the contract `close-rows-for-merged-pr.ts` defines, imported rather than restated.
+ * `fetchReady` is replaced with an empty list, not removed, because the floor's population is the caller's choice, and `shortReadRefusal` checks the population this pass acts on.
+ */
 function main() {
   refuseUnknownFlags([], { entry: import.meta.url, command: "node packages/agent-org/src/settle-closed-rows.ts" });
 
   let items;
   try {
-    // `fetchReady: () => []` REPLACES #747's floor rather than removing it -- `shortReadRefusal` below is
-    // this pass's own, over the population it acts on. `shortReadRefusal`'s header carries the measurement
-    // and the reasoning; the substitution is here because the floor's population is a CALLER's choice.
     items = fetchBoardItems({ fetchReady: () => [] });
   } catch (cause) {
     const { degraded, line } = boardReadRefusal(cause instanceof Error ? cause.message : String(cause));
@@ -85,8 +37,6 @@ function main() {
     process.exit(degraded ? EXIT.DONE : EXIT.CANNOT_ASK);
   }
 
-  // SEPARATE FROM THE BOARD READ, because they fail differently and one of them must stay loud --
-  // `floorReadRefusal`'s header carries the reasoning and the test that holds it.
   let boardedClosedRows;
   try {
     boardedClosedRows = closedRowsOnProject();
@@ -113,11 +63,10 @@ function main() {
 /**
  * The live settle for ONE row: the live mover, and the Status this pass ALREADY READ in place of a second
  * per-row read. `LIVE_SETTLE_DEPS.currentStatus` is `scopedStatus`, one `gh` request per row -- which is
- * exactly the read the board sweep above has already made for every row at once, so answering from it is
- * #1360's own instruction ("answers from data the caller ALREADY HOLDS ... never from a new read per
- * row"), not a weakening of it.
- * @param n @param {string | null} heldStatus
- * @returns
+ * exactly the read the board sweep above has already made for every row at once, so answering from it follows the rule to answer from data the caller already holds, never from a new read per row, and weakens nothing.
+ * It never closes a row: it changes a Status and nothing else.
+ * @param n the row to settle
+ * @param heldStatus the Status the board sweep already read for this row, or null
  */
 function settleOne(n: number, heldStatus: string | null): import("./settle-closed-status.ts").SettleOutcome {
   return settleClosedStatus(n, { ...LIVE_SETTLE_DEPS, currentStatus: () => heldStatus, prefix: LOG_PREFIX });
@@ -128,13 +77,14 @@ function settleOne(n: number, heldStatus: string | null): import("./settle-close
  * walked page by page over `repository.issues(states: CLOSED)` -- narrowed to this Project PER ISSUE,
  * because that connection carries no `project:` search qualifier -- rather than by a client-side guess at
  * what `projectItems` means. `gh api graphql`, never `gh pr list`: this pass's population must not depend
- * on any PR existing, which is the whole of #2081.
+ * on any PR existing, since reading a PR list is what makes a hand-closed row invisible.
  *
  * The code host's `closedRowPageOf` carries the query, the reasoning, the measurement and the per-page contract
  * (a page it cannot read to the end THROWS); this function is the walk over its pages, and it is the only thing
  * here that spends a token.
  *
- * @returns
+ * The board read and this one fail differently, so they are separate, and one must stay loud.
+ * It takes REPO and PROJECT_NUMBER from the modules that declare them, never a literal.
  */
 export function closedRowsOnProject(): number[] {
   const [owner, name] = REPO.split("/");
@@ -154,5 +104,4 @@ export function closedRowsOnProject(): number[] {
     + `pages -- refusing to report a population that might still be paging. Raise CLOSED_ROWS_MAX_PAGES.`);
 }
 
-// The entry guard `merge-guard.ts`/`close-rows-for-merged-pr.ts` use.
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

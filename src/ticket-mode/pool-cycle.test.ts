@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a pure read of a wait cycle; nothing is read or spawned
-// module: where the planner's round for a wait cycle is seated (A11-497): the cycle's smallest key, as the plan decides
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { WaitCycle } from "./board-view/wait-cycles.ts";

@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a run's record
-//
-// A11-258: a needs-human run that stopped on a requested change reads cleared once that review is lifted at the head it ended at and its open pull requests are mergeable, and not otherwise.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { liftedBlocks, pullAnswer } from "./pull-answer.ts";
@@ -12,11 +11,18 @@ const PR = "https://github.com/a11ign/agent-org/pull/1885";
 const OTHER = "https://github.com/a11ign/lab/pull/150";
 const QUESTION = "the reviewer's CHANGES_REQUESTED at h1 stands: a person must dismiss that review so the merge can proceed";
 
-/** A needs-human run parked on the requested changes of {@link PR}, at head h1. */
+/**
+ * A needs-human run parked on the requested changes of {@link PR}, at head h1.
+ * @param over the entry fields that differ from the parked run's own
+ */
 const blocked = (over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-1" }, phase: "finished", workspace: "w1", outcome: { kind: "needs-human", reason: QUESTION },
   review: [{ repo: "agent-org", url: PR }], pullStates: { [PR]: "open" }, outcomeHeads: { [PR]: "h1" }, outcomeBlocks: { [PR]: "h1" }, ...over }) as ViewEntry;
 
-/** The run with its pull request read now as `head`, with `review`, `mergeable`. */
+/**
+ * The run with its pull request read now, with `review` and `mergeable`.
+ * @param head the pull request as it reads now, its fields overriding the defaults (head h1, not approved, no review, mergeable)
+ * @param over the entry fields that differ from the parked run's own
+ */
 const read = (head: Partial<PullHead> = {}, over: Partial<ViewEntry> = {}): ViewEntry =>
   blocked({ pullHeads: { [PR]: { head: "h1", approved: false, review: "none", mergeable: true, ...head } }, ...over });
 

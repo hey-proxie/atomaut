@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the claim and the filing run on the FAKE code host (the filing is handed a `run` that refuses to run anything); nothing here reaches the network (#4603)
 /**
  * #4603: THE SWEEP PROTOCOL -- a declared freeze window for a repo-wide mechanical change, a 60-minute CI box that releases the lock on overrun, and follow-ups filed only
@@ -9,6 +10,8 @@
  *
  * THE CLAIM IS THE REAL ONE: `sessionEligibilityReason` over the fake code host's rows (A11-160, step 9: the sweep's reads and the row writes are the code host's), so the wiring in `row-claim.ts` is what is under test, not only the pure rule. Times there are relative to
  * the real clock with minutes to spare either side of every threshold; the exact boundaries are pinned on the pure `sweepWindowState`, whose clock is an argument.
+ * The host file is set before the tool is imported with `await import`, so the acceptance command runs as written.
+ * The argument list of the REST listing is held by plugins/github/rows/misc-rows.test.ts.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -23,12 +26,11 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-// THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE (`claimed-region-overlap.test.ts`'s shape): the host file is set FIRST and the tool imported AFTER it, so the acceptance command as
-// written -- no `$ATOMAUT_HOST` -- runs. `stateDir` is declared so the overrun's ledger line lands in the scratch directory and never in the host's own.
 const SCRATCH = mkdtempSync(join(tmpdir(), "sweep-window-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
+/** The state directory is named in the host file so the overrun's ledger line lands in the scratch directory, never the host's own. */
 const STATE_DIR = join(SCRATCH, "state");
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), stateDir: STATE_DIR, primary: "fixture",
@@ -58,7 +60,6 @@ const SWEEP = 4389;
 const ASKER = 5000;
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 
-// --- the pure state
 
 test("the constants are the numbers the row fixes", () => {
   assert.equal(SWEEP_CI_BOX_MINUTES, 60);
@@ -93,13 +94,17 @@ test("minutes left count down to the release and never read 0 while the window s
   assert.equal(left(61), 0);
 });
 
-// --- the fixtures for the real claim
 
 const rowBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n\nSweep: one rename, or concurrent edits conflict\n`;
 const plainBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n`;
 const listed = (number: number, body: string, session: string) => ({
   number, labels: [{ name: "in-progress" }, { name: `session:${session}` }], body, blockedBy: { nodes: [] },
 });
+/**
+ * A claim record comment, posted `minutesAgo` minutes before now by `session`. A sweep's window starts at its claim record, so a sweep with no claim record has no start.
+ * @param minutesAgo how long before now the claim was made, in minutes
+ * @param session the session that made the claim
+ */
 const claimRecord = (minutesAgo: number, session = "worker-4389") => ({
   body: `<!-- row-claim: claim record -->\n**Claim record** -- claimed by \`${session}\`.`, createdAt: new Date(Date.now() - minutesAgo * MIN).toISOString(), author: { login: "a11ign-ai-workers" },
 });
@@ -110,16 +115,19 @@ const sweepPr = (minutesAgo: number, files = ["src/a.ts"]) => ({
 
 afterEach(() => forgetActivation());
 
-/** The pull request the world holds for what the sweep's pull request is: open, naming the row it closes, with the files it changes. */
+/**
+ * The pull request the world holds for what the sweep's pull request is: open, naming the row it closes, with the files it changes.
+ * @param pr the sweep's pull request, as `sweepPr` makes it
+ */
 const pullOf = (pr: ReturnType<typeof sweepPr>) => ({ number: pr.number, body: pr.body, headRefName: pr.headRefName, labels: [] as string[], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: pr.created_at,
   comments: [] as string[], files: pr.files.map((file) => file.path) });
 
 const claimFor = () => sessionEligibilityReason(ASKER, "worker-5000", { repo: TRACKER, repos: [AGENT_ORG] });
+/** The failure ledger keeps one line per overrun, so the same ref is recorded once. */
 const ledger = () => { try { return readFileSync(join(STATE_DIR, FAILURE_LEDGER_FILE), "utf8"); } catch { return ""; } };
 
 const sweepRow = listed(SWEEP, rowBody("atomaut:src/"), "worker-4389");
 
-// --- (1) THE CLAIM RULE refuses inside a declared window
 
 test("(1) a claim INSIDE a declared window is refused, naming the sweep row and the minutes left -- though the sweep's pull request touches none of the asker's files", () => {
   claimWorld({ sweeps: [sweepRow], comments: [claimRecord(90)], prs: [sweepPr(30)] });
@@ -160,11 +168,10 @@ test("(1) `check` predicts the claim: the same refusal through `reportB4`, and i
 });
 
 test("(1) a sweep that could not be read refuses as INCONCLUSIVE, never as clear", () => {
-  claimWorld({ sweeps: [sweepRow], comments: [] }); // no comments on the sweep: it has no claim record, so its window has no start
+  claimWorld({ sweeps: [sweepRow], comments: [] });
   assert.match(claimFor() ?? "", /INCONCLUSIVE/);
 });
 
-// --- (2) OVERRUN: released by construction, recorded once, the holder told
 
 test("(2) a sweep that OVERRAN is RELEASED: the claim is no longer refused, the overrun is recorded ONCE and the holder is told to revert or split", () => {
   const { written } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(200)], prs: [sweepPr(61)] });
@@ -176,7 +183,6 @@ test("(2) a sweep that OVERRAN is RELEASED: the claim is no longer refused, the 
   assert.match(written.all[0], new RegExp(OVERRUN_ADVICE));
   assert.match(written.all[0], /revert or split; do not hold the lock/);
 
-  // a second claim, with the holder's notice now on the row: nothing is written again, and the ledger dedupes the same ref.
   const second = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(200), { body: `${OVERRUN_MARKER}\nnotice`, createdAt: new Date().toISOString() }], prs: [sweepPr(61)] });
   assert.equal(claimFor(), null);
   assert.deepEqual(second.written.all, [], "the marker on the row keeps the notice to one");
@@ -190,7 +196,6 @@ test("(2) the pure rule agrees: the same sweep refuses at 59 minutes and release
   assert.equal(ask(61), null);
 });
 
-// --- (3) STALLED: a row write, once
 
 test("(3) a sweep with NO pull request 15 minutes after its claim is reported as stalled on the row, once, and its freeze still holds", () => {
   const { written } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(16)], prs: [] });
@@ -215,7 +220,6 @@ test("(3) a report that cannot be written is one stderr line and never stops the
   assert.match(lines.join("\n"), /could not report #4389 stalled \(HTTP 502\)/);
 });
 
-// --- (4) FOLLOW-UPS ARE FILED ONLY AFTER THE MERGE
 
 const sweepsAt = (minutes: number | null) => [{ number: SWEEP, session: "worker-4389", files: ["atomaut:src/"], claimedAt: NOW - 120 * MIN, prOpenedAt: minutes === null ? null : NOW - minutes * MIN, reported: { stalled: false, overrun: false } }];
 
@@ -263,6 +267,12 @@ function filingWorld(prMinutesAgo: number, body: string) {
 /**
  * The fake code host the claim runs on: the sweep rows (claimed, with the comments the claim record is read from), the asker's row with the Region it asks for, and the open pull requests. It RECORDS the writes
  * the code host was asked for (`written`: the bodies of the comments posted on any row since), so a row write can be counted.
+ * The sweep's pull request is in the code repository, so its files are read there. Open pull requests are read over REST, which spends the core pool rather than the GraphQL pool the managers App shares.
+ * @param options the sweep rows, the comments, the pull requests and the asker's Region
+ * @param options.sweeps the sweep rows, each one claimed
+ * @param options.comments the comments the claim record is read from
+ * @param options.prs the open pull requests of the code repository
+ * @param options.asker the Region the asker's row names
  */
 function claimWorld({ sweeps, comments, prs = [], asker = ["atomaut:src/b.ts"] }: {
   sweeps: ReturnType<typeof listed>[]; comments: { body: string; createdAt: string; author?: { login: string } }[]; prs?: ReturnType<typeof sweepPr>[]; asker?: string[];
@@ -275,7 +285,6 @@ function claimWorld({ sweeps, comments, prs = [], asker = ["atomaut:src/b.ts"] }
     world.rows.set(sweep.number, fakeRow(world, sweep.number, { body: sweep.body, labels: sweep.labels.map((label) => label.name),
       comments: comments.map((comment, i) => ({ id: i + 1, body: comment.body, createdAt: comment.createdAt, author: comment.author?.login })) }));
   }
-  // The sweep's pull request is the CODE repository's (`AGENT_ORG`): the claim reads its files there, and the sweep's own read lists the open pull requests of the world.
   const codeRepoPulls = new Map<number, ReturnType<typeof pullOf>>();
   for (const pr of prs) {
     const pull = pullOf(pr);
@@ -312,8 +321,6 @@ test("(4) a read that fails refuses the filing as INCONCLUSIVE, never as clear",
   assert.equal(readSweepWindows({ repo: TRACKER, repos: [AGENT_ORG] }), null, "and so does a claim record that could not be read");
 });
 
-// agent-org#1005: the open pull requests are read over REST, the core pool, never `gh pr list`, which spends the GraphQL pool the managers App shares. THE ARGUMENT LIST is the plugin's to hold
-// (`plugins/github/rows/misc-rows.test.ts`, `openRestListingOf`); what is held here is that the pull request's opening time still starts the box, whatever the listing is read as.
 test("(5) the open pull requests are read as the REST listing of the code repository -- the pull request's opening time still starts the box", () => {
   const pr = sweepPr(30);
   const { world } = claimWorld({ sweeps: [sweepRow], comments: [claimRecord(90)], prs: [pr] });

@@ -1,22 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: GH_TOKEN
-// #1449: this file reads ci.yml's TEXT for the key `GH_TOKEN:` and never uses a token; that regex is what charged it.
-// A CI JOB THAT CAN REACH `gh` MUST CARRY GH_TOKEN — and reaching it is TRANSITIVE.
-//
-// 2026-09-07: the `board` job failed with `gh: To use GitHub CLI in a GitHub Actions workflow, set the
-// GH_TOKEN environment variable`, blocking the morning board PDF. The `ts` job has carried that env for
-// months, with a comment naming `board-style.test.ts` (retired 2026-09-10, guard triage 4 of 6 -- see
-// docs/operational-lessons.md) as the reason; when the board tests were split into their own job the env
-// did not travel with them. Third instance of the #125 shape — a fact stated in one place and relied on
-// in another, with nothing comparing them.
-//
-// THE OBVIOUS TEST WOULD HAVE FOUND NOTHING. Neither board test contains the string `gh` as a command:
-// `board-style.test.ts` imported `packages/agent-org/src/board-data.ts`, and it was `collect()` down there that shelled
-// out. So this walks each job's test glob AND every local import beneath it, to any depth, and asks
-// whether a `gh` spawn is reachable at all.
-// #621: `localImports` moved to `packages/guards/src/local-import-closure.ts`, SHARED with `acceptance-commands.ts`
-// -- which derives a test's requirements (token/corpus/history) from the identical closure walk. Two
-// independently-drifting copies of "what does this file import, one hop, locally" is this repo's own
-// most-recorded shape; see that module's header for why `pre-install-import-graph.test.ts` keeps its own.
+/**
+ * The regex in the last test accepts two spellings of the same module: `agent-org/src/...` where the tool sat in the monorepo, and `../...` since this file lives beside it.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -28,7 +14,12 @@ import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declaratio
 
 type Job = { name: string; globs: string[]; hasToken: boolean };
 
-/** The jobs of the project at `root` whose tests can reach a `gh` spawn and declare no GH_TOKEN. */
+/**
+ * The jobs of the project at `root` whose tests can reach a `gh` spawn and declare no GH_TOKEN.
+ * A CI job that can reach `gh` must carry GH_TOKEN, and reaching it is transitive, through local imports.
+ *
+ * @param root the project directory, holding `.github/workflows/ci.yml`
+ */
 function offendersAt(root: string): string[] {
   const offenders: string[] = [];
   for (const job of jobs(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))) {
@@ -48,6 +39,8 @@ function offendersAt(root: string): string[] {
  * and for the same reason: this package may not take a YAML dependency (ADR 0004). The ANTI-VACUITY
  * assertion below is what makes that safe — a parse that finds no jobs FAILS rather than passing over an
  * empty set, which is this repository's most-recorded defect and the one a source scrape invites.
+ *
+ * @param ciText the text of a ci.yml
  */
 function jobs(ciText: string): Job[] {
   const found: Job[] = [];
@@ -63,7 +56,12 @@ function jobs(ciText: string): Job[] {
   return found;
 }
 
-/** The files a shell glob like `packages/lab/src/packaging/board-*.test.ts` would match, under `root`. */
+/**
+ * The files a shell glob like `packages/lab/src/packaging/board-*.test.ts` would match, under `root`.
+ *
+ * @param root the project directory the glob is relative to
+ * @param glob a test glob from a ci.yml job, relative to `root`
+ */
 function filesMatching(root: string, glob: string): string[] {
   const dir = join(root, dirname(glob));
   if (!existsSync(dir)) return [];
@@ -72,7 +70,15 @@ function filesMatching(root: string, glob: string): string[] {
   return readdirSync(dir).filter((f) => pattern.test(f)).map((f) => join(dir, f));
 }
 
-/** Can a `gh` spawn be reached from this file, through any depth of local imports? */
+/**
+ * Can a `gh` spawn be reached from this file, through any depth of local imports?
+ * The walk follows local imports to any depth, since a test file may name no spawn itself and grepping the test files alone finds nothing.
+ * `localImports` is shared with `acceptance-commands.ts` rather than copied: two independently-drifting copies of the import walk is this repo's most-recorded defect shape.
+ * The spawns this guard reads are the token charge's (`SPAWNS_GH`), so a spelling only one of the two recognised would be missed by the other.
+ *
+ * @param entry the file to start the walk from
+ * @param seen the files this walk has already visited, so a cycle of imports ends
+ */
 function reachesGh(entry: string, seen = new Set<string>()): boolean {
   if (seen.has(entry) || !existsSync(entry)) return false;
   seen.add(entry);
@@ -85,19 +91,27 @@ const spawnOf = (command: string[]) =>
   `import { execFile } from "node:child_process";\nexecFile("${command[0]}", ${JSON.stringify(command.slice(1))}, () => {});\n`;
 const GH = ["g", "h"].join("");
 
-/** Runs `check` against a fixture project and removes it, whatever `check` does. */
+/**
+ * Runs `check` against a fixture project and removes it, whatever `check` does.
+ *
+ * @param boardEnv the env line the board job declares, such as `GH_TOKEN: ...`, or empty for none
+ * @param check the assertions to run, given the fixture's root directory
+ */
 function withFixture(boardEnv: string, check: (root: string) => void): void {
   const root = fixtureProject(boardEnv);
   try { check(root); } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
-/** (#3233) A project built here, not a11ign's checkout: the verdict is about the walker, not about a11ign's jobs. */
+/**
+ * (#3233) A project built here, not a11ign's checkout: the verdict is about the walker, not about a11ign's jobs.
+ *
+ * @param boardEnv the env line the board job declares, or empty for none
+ */
 function fixtureProject(boardEnv: string): string {
   const root = mkdtempSync(join(tmpdir(), "gh-token-jobs-project-"));
   const tests = join(root, "packages/lab/src/packaging");
   mkdirSync(tests, { recursive: true });
   mkdirSync(join(root, ".github/workflows"), { recursive: true });
-  // `board-x.test.ts` names no spawn itself; the one in `deep.mjs` is two local imports away.
   writeFileSync(join(tests, "board-x.test.ts"), 'import "./helper.mjs";\n');
   writeFileSync(join(tests, "helper.mjs"), 'import "./deep.mjs";\n');
   writeFileSync(join(tests, "deep.mjs"), spawnOf([GH, "issue", "list"]));
@@ -126,9 +140,6 @@ test("a ci.yml parses into its real jobs — a scrape that finds nothing must FA
 });
 
 test("a test reaches `gh` only TRANSITIVELY — the premise this guard rests on", () => {
-  // A test file naming no `gh` spawn, whose imports do: grepping the test files alone would find nothing,
-  // which is why the walk follows local imports to any depth. (The same shape, in a11ign's own
-  // board-document-chrome-resolver.test.ts, was the premise of this guard; its home is a11ign's #3233 row.)
   withFixture("", (root) => {
     const entry = join(root, "packages/lab/src/packaging/board-x.test.ts");
     assert.doesNotMatch(readFileSync(entry, "utf8"), SPAWNS_GH, "the entry names no spawn directly");
@@ -141,16 +152,12 @@ test("a job whose tests can reach a `gh` spawn is an offender until it declares 
     assert.deepEqual(offendersAt(root), ["board (via packages/lab/src/packaging/board-x.test.ts)"],
       "`ts` reaches no spawn and is not named; `board` reaches one and declares nothing");
   });
-  // POSITIVE CONTROL, same fixture but for the one env line: the emptiness below is the walker's verdict, not a
-  // walk that found nothing, because the run above found `board`.
   withFixture("GH_TOKEN: ${{ github.token }}", (root) => {
     assert.deepEqual(offendersAt(root), []);
   });
 });
 
 test("#1449: the walker reaches a gh spawn made through `execFile`, and not an `execFile` of another command", () => {
-  // The spawns this guard reads are the token charge's (acceptance-commands.ts): a job whose tests spawn gh through a
-  // spelling only one of the two recognised would be missed by the other.
   const dir = mkdtempSync(join(tmpdir(), "gh-token-jobs-"));
   try {
     const entry = join(dir, "spawns.mjs");
@@ -167,7 +174,6 @@ test("#1449: the walker reaches a gh spawn made through `execFile`, and not an `
 test("#1449: this guard reads the token charge's ONE spawn regex -- it imports SPAWNS_GH and declares none of its own", () => {
   const source = readFileSync(fileURLToPath(import.meta.url), "utf8");
   const code = source.split("\n").filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line)).join("\n");
-  // Two spellings of the same module: `agent-org/src/...` where the tool sat in the monorepo, `../...` since this file lives beside it.
   assert.match(code, /import\s*\{\s*SPAWNS_GH\s*\}\s*from\s*"(?:[^"]*agent-org\/src\/|\.\.\/)acceptance-commands(?:\/command-classes-and-declarations)?\.ts"/,
     "SPAWNS_GH must come from acceptance-commands (its command-classes-and-declarations module), the regex the token charge itself uses");
   assert.doesNotMatch(code, /\b(?:const|let|var)\s+SPAWNS_GH\b/,

@@ -1,18 +1,6 @@
 /**
- * agent-org#1398 (chairman class 3, a11ign/a11ign#928 comment 6154377194): THE REVIEWER'S HAND-OFF MUST BE ONE ITS APP CAN PERFORM, AND AN
- * ACCEPTANCE THAT FAILS AS WRITTEN IS `not convinced`.
- *
- * The door used to refuse `not convinced (environment)` with "hand the row to orchestrator", and the reviewer App has no Issues write, so
- * nothing reached anyone: agent-org#1378's reviewer tried twice and got `Resource not accessible by integration`. The verdict file is the
- * hand-off the reviewer CAN perform, so the refusal now sends the verdict back to be written with its command quoted, and the skill says a
- * failing Acceptance is `not convinced` with the command quoted, `(environment)` being for a failure that disappears outside the sandbox.
- *
- * NO CAPABILITY DECLARATION: nothing here reaches the network. `gh` is a shell stub first on `PATH` that answers from a temporary directory
- * and logs its first two arguments, so the door's own `gh` calls never reach the real client. The head is a fixed sha, so the door reads
- * no compare and no check run.
- *
- * THE CONTROLS ARE THE POINT: the quoted-command verdict posts, and a `convinced` that only uses the word is not refused. A door that
- * refuses everything passes the refusal case alone; these cases are what show it still lets a real verdict through.
+ * A reviewer's hand-off must be one its App can perform, and an Acceptance that fails as written is `not convinced`.
+ * Nothing here reaches the network, since `gh` is a shell stub first on `PATH`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -38,7 +26,13 @@ const QUOTED_COMMAND = "The Acceptance fails as written:\n\n```\n$ `node --test 
 
 interface Run { status: number | null; posted: string[]; stderr: string }
 
-/** Runs the door on a verdict file of `opener` and `body`, against a stub `gh` that reads the head from a file and posts nothing. */
+/**
+ * Runs the door on a verdict file of `opener` and `body`, against a stub `gh` that reads the head from a file and posts nothing.
+ *
+ * @param verdict the verdict word the door is given, such as `not-convinced`
+ * @param opener the verdict's first line, which names the head and the verdict
+ * @param body the rest of the verdict, where a quoted command would be
+ */
 function runDoor(verdict: string, opener: string, body: string): Run {
   const dir = mkdtempSync(join(tmpdir(), "env-verdict-"));
   try {

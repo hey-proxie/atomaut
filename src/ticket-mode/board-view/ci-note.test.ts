@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure wording over a view a test writes out
-// A11-261: the line a run's card gives its CI.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ciNote, type CiView } from "./ci-note.ts";

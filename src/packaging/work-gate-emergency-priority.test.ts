@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` is run: the tracker's history, the incident items and the label writes are the fake code host's world (A11-160, step 6), the rows are fixtures and the only files written are in a temporary directory
 /**
  * #5032 (chairman, 2026-10-11): ONLY THE CHAIRMAN SETS PRIORITY, EXCEPT IN AN EMERGENCY WHERE THE ORG IS BLOCKED -- `priority:emergency`, honoured while an org-blocking incident is open.
@@ -38,11 +39,11 @@ const LINK = (ref: string, reason = "every claim is refused") => `\nIncident: ${
 
 /**
  * The tracker as the gate asks it: who added each label of each row, each incident item, and what was written. `unreadable` makes every read throw. `reads` and `writes` are the code host's operations the gate called
- * (A11-160, step 6: the gate asks the code host by name, and the fake code host answers from this world); what the plugin sends to GitHub for them is asserted in `plugins/github/rows/gate-reads.test.ts`.
+ * (A11-160, step 6: the gate asks the code host by name, and the fake code host answers from this world); what the plugin sends to GitHub for them is asserted in `plugins/github/rows/gate-reads.test.ts`. `actors` holds, per label and row, the `labeled` actors oldest first, one per line; `items` is keyed `#889` or `owner/repo#889`.
  */
 type World = {
-  actors: Record<string, Record<number, string>>; // label -> row -> the `labeled` actors, oldest first, one per line
-  items: Record<string, { state: "open" | "closed"; labels: string[]; body: string }>; // `#889` or `owner/repo#889`
+  actors: Record<string, Record<number, string>>;
+  items: Record<string, { state: "open" | "closed"; labels: string[]; body: string }>;
   unreadable?: boolean;
   reads: unknown[][];
   writes: unknown[][];
@@ -56,10 +57,14 @@ const noGh = (): string => {
 
 afterEach(() => forgetActivation());
 
+/**
+ * Runs `body` in a fresh temporary directory, removed afterwards. The gate says IGNORED on stderr every tick, and that is not what is under test, so stderr is silenced.
+ * @param body the test's steps, given the temporary directory they may write to
+ */
 function withDir<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "work-gate-emergency-priority-"));
   const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (() => true) as typeof process.stderr.write; // the gate says IGNORED on stderr every tick, and that is not what is under test
+  process.stderr.write = (() => true) as typeof process.stderr.write;
   try { return body(dir); } finally { process.stderr.write = write; rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -201,7 +206,7 @@ test("an incident or history that cannot be READ fails closed: not honoured, and
   assert.deepEqual(down.told, []);
   seeded.unreadable = false;
   assert.deepEqual([...tick(rows, { dir, seeded, minutes: 5 }).hierarchy.emergencyRows ?? []], [300], "control: the same world, readable, honours it");
-  delete seeded.items["#889"]; // the history reads, the incident item does not
+  delete seeded.items["#889"];
   const half = tick(rows, { dir, seeded, minutes: 10 });
   assert.deepEqual([...half.hierarchy.emergencyRows ?? []], []);
   assert.deepEqual(seeded.writes, [], "an item that cannot be read is not a closed one");

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the rows `escalateStuck` reads, files and labels are the fake code host's (A11-160, step 7), and the repository declaration is injected as `repoOf`; nothing imported reaches `gh`
 /**
  * #3086: A STUCK `trunk-red` ORDER FOR A DECLARED CODE REPOSITORY (agent-org) WAS NEVER ESCALATED.
@@ -31,7 +32,10 @@ const FILED = 3101;
 const NAMED_ROWS = [56, 1317];
 
 afterEach(() => forgetActivation());
-/** The `run` the tick is handed: the rows are the fake's, so nothing may reach it. */
+/**
+ * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
+ * @param args the arguments of the command that would have run
+ */
 const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
 
 const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/agent-org" : null);
@@ -39,6 +43,10 @@ const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/
 /**
  * One escalation. `edits` are the rows that were already there and now wait on ceo (the label edits), `filed` the rows it created (their title, body and labels, in the order they were written),
  * and `written` whether it wrote anything at all. `open` are the rows already waiting on ceo.
+ * @param keys the stuck subjects to escalate, each one a `trunk-red` or epic order's key
+ * @param options the rows already waiting on ceo, and how a repository's name is read
+ * @param options.open the rows already waiting on ceo, each with its number and title
+ * @param options.repoOf the repository a declared key names, or `null` for a key the declaration does not list
  */
 function escalate(keys: string[], { open = [] as { number: number, title: string }[], repoOf = declared } = {}) {
   const { world, held } = hostHolding(open);
@@ -123,7 +131,7 @@ test("a refused read is reported and NOT recorded, so the next tick tries again"
   hostHolding().world.failures.set("readRowsByLabel", new Error("HTTP 502"));
   escalateStuck([`${MERGED}: x`], noRun, (line: string) => log.push(line), { repoOf: declared, record: (k: string) => recorded.push(k) });
   assert.match(log.join(""), /COULD NOT ESCALATE agent-org#56: HTTP 502/);
-  assert.deepEqual<string[]>(recorded, []); // typed, or the assertion narrows `recorded` to `never[]` for the push that follows
+  assert.deepEqual<string[]>(recorded, []);
   hostHolding();
   escalateStuck([`${MERGED}: x`], noRun, () => {}, { repoOf: declared, record: (k: string) => recorded.push(k) });
   assert.deepEqual(recorded, [MERGED], "CONTROL: a code host that answers records the key");

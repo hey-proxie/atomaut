@@ -1,11 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` and `git` call here is an injected seam; nothing imported reaches the real one
 /**
- * `wake.ts`, #4524: A CHAIRMAN ROW'S ORDER (`startFresh: true`) STARTS A FRESH ENGINEER ABOVE THE PILOT'S PACE LIMITS.
- *
- * Measured 2026-10-09: #4588 carried `priority:chairman` from the chairman, the gate put `startFresh: true` on its order, and `wake.ts` read
- * the field nowhere -- five ticks of `UNDELIVERED ... no engineer is idle and allowed to claim`. This drives the production entry (`deliver`)
- * with an EMPTY idle pool, as `wake-spawn-load-gate.test.ts` does, and the controls come first: the same order WITHOUT the flag is refused
- * for each pace limit, so a start with the flag is the flag's doing and not what the fixture always does.
+ * In the mixed batch, the plain row 4570 is asked before 4563 spends the tick's one allowance, so its refusal is the claim's and not the allowance's.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -134,13 +130,6 @@ test("#4524: the field survives the gate-to-wake hand-off (`parseOrders`)", () =
   assert.equal((parsed as { startFresh?: boolean }).startFresh, true);
 });
 
-// --- #4524, THE AMENDED HALF: A CHAIRMAN ROW THE CLAIM WOULD REFUSE IS TOLD TO THE ROW, AND A PR IN THE MERGE QUEUE IS A WAIT
-//
-// Measured 2026-10-09 20:36-20:42Z: #4629 carried `priority:chairman`, four ticks said `UNDELIVERED ... #4629 would be refused at the claim by the file-overlap
-// check (B4): overlaps #545 in a11ign/agent-org`, and the journal was the only place that was said -- the chairman read it as plain orders served first.
-// These drive the REAL spawner path (`deliver` -> `targetFor` -> `spawnWorker` -> `whyNoSpawn` -> `spawnClaimability`) over the fake code host (A11-160, step 9), so what is
-// asserted is the comment the row ends up holding, not what a helper returned.
-
 const REPOS = [{ key: "", repo: "a11ign/a11ign" }, { key: "agent-org", repo: "a11ign/agent-org" }];
 const WAKE_TS = "agent-org:src/wake.ts";
 const CHAIRMAN_ROW = 4524;
@@ -149,8 +138,12 @@ type OpenPr = { number: number; repo: string; files: string[]; };
 type Github = { world: FakeRowsWorld; host: ReturnType<typeof createFakeCodeHost>; posted: () => string[]; commentedRows: () => number[]; queueReads: number[]; };
 
 /**
- * The fake code host in place, seeded with what the claim's checks read (A11-160, step 9): each row's Region (as the row's body), the open pull requests of each code repository (and which are in the
+ * The fake code host in place, seeded with what the claim's checks read: each row's Region (as the row's body), the open pull requests of each code repository (and which are in the
  * merge queue), and the comments written so far, which are the rows' own comments. A row an order names must exist, as it does on GitHub; the home repository is the first tracker's.
+ * @param seed the rows, open pull requests and merge queue the fake host starts with
+ * @param seed.regions each row's Region files, by row number
+ * @param seed.prs the open pull requests, each in its code repository
+ * @param seed.queued the pull request numbers in the merge queue, in order
  */
 function github({ regions, prs, queued = [] }: { regions: Record<number, string[]>; prs: OpenPr[]; queued?: number[]; }): Github {
   const host = createFakeCodeHost();
@@ -165,7 +158,6 @@ function github({ regions, prs, queued = [] }: { regions: Record<number, string[
     world.rules.otherRepos.set(repo, open);
   }
   world.queue.entries = queued.map((pull, position) => ({ state: "QUEUED", enqueuedAt: new Date(world.now()).toISOString(), position, headSha: null, pull, pullId: null }));
-  // The merge queue is asked about by pull request number: the numbers it was asked about are what a test reads back.
   const queueReads: number[] = [];
   const rowsOf = host.rows as NonNullable<typeof host.rows>;
   const asked = rowsOf.isPullQueued;
@@ -182,7 +174,6 @@ const asChairman = orderFor(CHAIRMAN_ROW, { startFresh: true });
 test("#4524 MIXED BATCH: a chairman row B4 refuses is NOT skipped silently -- its refusal names the PR and is written on the row; the plain rows are untouched", () => {
   const gh = github({ prs: [WAKE_PR], regions: { [CHAIRMAN_ROW]: [WAKE_TS], 4563: ["agent-org:src/wakes-per-row.ts"], 4443: ["agent-org:src/work-gate.ts"], 4644: ["agent-org:src/herdr-agents.ts"], 4570: [WAKE_TS] } });
   const herdr = recordingHerdr();
-  // 4570 is a PLAIN row on the same file: it is asked BEFORE 4563 spends the tick's one allowance, so its refusal is the claim's and not the allowance's.
   const batch = [asChairman, orderFor(4570), orderFor(4563), orderFor(4443), orderFor(4644)];
   const got = deliver(batch, BUSY, [], { run: herdr.run, claimable: claimable() });
 
@@ -220,7 +211,6 @@ test("#4524: a PR IN THE MERGE QUEUE is a WAIT that names it -- written once, DE
   deliver([asChairman], BUSY, [], { run: recordingHerdr().run, claimable: claimable() });
   assert.equal(queued.posted().length, 1, "the next tick, still queued, writes nothing more");
 
-  // The PR left the queue by MERGING: it is no longer open, B4 clears, and the row starts -- nothing is reported as a refusal.
   for (const pull of queued.world.rules.otherRepos.get("a11ign/agent-org")?.values() ?? []) Object.assign(pull, { merged: true, mergedAt: new Date(queued.world.now()).toISOString() });
   queued.world.queue.entries = [];
   const herdr = recordingHerdr();
@@ -260,14 +250,11 @@ test("#4524: a row write that fails is SAID and does not change the claim's answ
   assert.match(said.join("\n"), /could not write #4524's claim refusal on the row \(HTTP 502\)/);
 });
 
-// --- #4524, THE THIRD REOPENING: THE CLAIM'S OWN REFUSAL OF A CHAIRMAN ROW IS TOLD TO THE ROW, AND THE ROW IS FIRST IN A MIXED BATCH WITH EVERY ENGINEER HOLDING A ROW ---
-//
-// Measured 2026-10-10 08:16-08:26Z (`journalctl --user -u a11ign-work-tick`): #4764 carried `priority:chairman`, "7 engineer sessions sit idle, each holding a row", and five
-// ticks said `UNDELIVERED ... no spawn: the claim of #4764 as worker-4764 did not hold (NOT CLAIMED: overlaps the Region of #4738, a row already claimed ...)`. Neither
-// suspect was the cause: `startFresh` lifts the allowance and the pool, and the refusal is the claim's, B4's second half, which no open pull request carries and so
-// `spawnClaimability` could not say. These drive the same `deliver` -> `targetFor` -> `spawnWorker` path with the claim as a seam answering in the claim's own words.
-
 const HELD_BY_4738 = "NOT CLAIMED: overlaps the Region of #4738, a row already claimed (`in-progress`) that has no open pull request declaring `Closes #4738` yet, and which declares: agent-org:src/engineer-route.ts";
+/**
+ * The claim's own refusal of a row, B4's second half: no open pull request carries it, so `spawnClaimability` could not say it.
+ * @param why the claim's own words for the overlap, such as the Region it overlaps
+ */
 const claimRefusing = (why: string): SpawnClaimer => ({ claim: (order, role) => ({ refusal: `the claim of ${order.causeKey.split("/").pop()} as ${role} did not hold (${why})` }), release: () => "" });
 const row4764 = orderFor(4764, { startFresh: true });
 

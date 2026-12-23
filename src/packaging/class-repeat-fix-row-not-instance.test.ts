@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call in this file is an injected fake tracker; nothing is read or filed (a11ign/agent-org#570)
-// #570: A FAILURE-CLASS REPEAT ROW IS THE FIX FOR ITS CLASS, NOT AN INSTANCE OF IT. `classRowArgv` filed it with `--label class:<id>` and `rowOf` counted every closed
-// row carrying one, so the row that answered a repeat became the next instance when it closed, was the newest, and offered `class-repeat` again (`hold-on-idle-row`, 2026-10-09:
-// #4674 closed at 22:43:55Z and the class "first tripped" at 22:43:55Z, quoting it as the third occurrence).
-//
-// POSITIVE CONTROLS: every "does not count" case has a twin over the same tracker that DOES count, so a reader that drops every row, or one that counts every row, is red.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLASS_ROW_MILESTONE, groupByClass, classRowArgv, readClassRepeat, type ClassGroup, type ClassRepeatFact } from "../class-repeat.ts";
@@ -18,12 +14,20 @@ const REPEAT_TITLE = "Failure class x repeated: make its guard stop it everywher
 const closed = (number: number, labels: string[], agoMs: number, title = `row ${number}`) =>
   ({ number, state: "closed", closed_at: new Date(NOW - agoMs).toISOString(), pull_request: false, labels, title });
 const real = (number: number, agoMs: number) => closed(number, ["defect", "class:x"], agoMs);
-/** the repeat row as it can reach the listing: labelled by the classifier (#4633) or by hand, though `classRowArgv` no longer labels it */
+/**
+ * the repeat row as it can reach the listing: labelled by the classifier or by hand, though `classRowArgv` no longer labels it
+ * @param number the row's number
+ * @param agoMs how long before `NOW` the row was closed, in milliseconds
+ * @param title the row's title, the repeat title by default
+ */
 const repeatRow = (number: number, agoMs: number, title = REPEAT_TITLE) => closed(number, ["defect", "class:x"], agoMs, title);
 
 const factOf = (issues: object[]): ClassRepeatFact => readClassRepeat(tracker(issues), REPO, { root: "/project", read: () => INDEX, now: NOW });
 
-/** A tracker that answers the issue listing as GitHub does for `state` and `labels`, and refuses any other call. */
+/**
+ * A tracker that answers the issue listing as GitHub does for `state` and `labels`, and refuses any other call.
+ * @param issues the issues the listing answers from
+ */
 function tracker(issues: object[]) {
   return (args: string[]) => {
     assert.equal(args[0], "api");
@@ -38,7 +42,10 @@ const groupsOf = (fact: ClassRepeatFact): ClassGroup[] => {
   assert.ok(!("unreadable" in fact), "the fake tracker is readable");
   return groupByClass(fact.index, fact.rows);
 };
-/** how many instances the gate counts for class x */
+/**
+ * how many instances the gate counts for class x
+ * @param issues the listing's rows
+ */
 const countOf = (issues: object[]): number => groupsOf(factOf(issues)).find((g) => g.id === "x")?.rows.length ?? 0;
 const readingOf = (issues: object[]) => classRepeatReadings({ now: NOW, classRepeat: factOf(issues) })[0];
 

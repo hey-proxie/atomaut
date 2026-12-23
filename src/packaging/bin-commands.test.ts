@@ -1,18 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`: the table is read as data and the bin is run as a child in a scratch directory.
-
-/**
- * #3068: `atomaut <command>` -- THE COMMAND TABLE AND THE BIN'S REFUSALS.
- *
- * `commands.ts` is the ONE table from a command name to the program under `src/` that runs it, read by `bin.ts` to dispatch and by
- * `acceptance-commands.ts` (#3063) to resolve a project script `atomaut <command>`. Pinned here:
- *   (c) an unknown name, and no name at all, REFUSE (exit 2) and list the commands -- there is no default command -- and they do it in a
- *       directory that holds no project, because refusing needs none;
- *   (d) every program whose header says `// command:` is in the table or is listed INTERNAL with a reason, and every entry names a real file.
- * POSITIVE CONTROLS: the programs found by the header scan are not an empty set (the INTERNAL ones are among them), and the
- * dispatch of a KNOWN name yields the program and the table's own fixed arguments, so the refusals are not simply "everything refuses".
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -29,10 +16,13 @@ const REFUSED = 2;
 const HEADER = /^\/\/ command:/m;
 const NOT_A_COMMAND = "(not a command)";
 const HEADER_WINDOW_LINES = 20;
-/** Far fewer than the tree has (63 when this was written); a count this low means the scan is looking in the wrong place. */
+/** Far fewer than the tree has; a count this low means the scan is looking in the wrong place. */
 const MIN_PROGRAMS_WITH_HEADER = 50;
 
-/** Every non-test `.mjs` under `src/`, as a path relative to it. */
+/**
+ * Every non-test `.mjs` or `.ts` file under `src/`, as a path relative to it.
+ * @param dir the directory to walk, `src/` when none is given
+ */
 function programs(dir = SRC): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -41,7 +31,10 @@ function programs(dir = SRC): string[] {
   });
 }
 
-/** The first `// command:` line of a program's first lines, or `undefined`: a header is a header, a mention of one further down is not. */
+/**
+ * The first `// command:` line of a program's first lines, or `undefined`: a header is a header, a mention of one further down is not.
+ * @param file the program's path, relative to `src/`
+ */
 function headerOf(file: string): string | undefined {
   return readFileSync(join(SRC, file), "utf8").split("\n").slice(0, HEADER_WINDOW_LINES).find((line) => HEADER.test(line));
 }
@@ -69,7 +62,10 @@ test("(d) INTERNAL is exactly the programs whose header says `(not a command)`, 
   }
 });
 
-/** A command's program is under `src/`, or is a bundled plugin's own (`../plugins/<name>/<file>`, A11-160): the one place the table may leave `src/`, and only into `plugins/`. */
+/**
+ * A command's program is under `src/`, or is a bundled plugin's own (`../plugins/<name>/<file>`): the one place the table may leave `src/`, and only into `plugins/`.
+ * @param file the program a command names, as `COMMANDS` gives it
+ */
 const staysInTree = (file: string): boolean => {
   const inPlugin = file.startsWith("../plugins/") && !file.slice("../plugins/".length).split("/").includes("..");
   return !file.startsWith("/") && (inPlugin || !file.split("/").includes(".."));
@@ -135,7 +131,10 @@ for (const [what, argv, pattern] of [
   });
 }
 
-/** What `atomaut messaging:check` does with `flags`, run in a new project whose `messaging` key names the voice and nothing else. */
+/**
+ * What `atomaut messaging:check` does with `flags`, run in a new project whose `messaging` key names the voice and nothing else.
+ * @param flags the arguments given after `messaging:check`
+ */
 function checkVoiceProject(...flags: string[]) {
   const project = mkdtempSync(join(tmpdir(), "bin-commands-"));
   try {

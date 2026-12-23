@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over a read
-// module: what the pool quotes of a conflicting pull request to a worker, given what the board did about its base (A11-286)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { PullFeedback } from "../plugins/contracts/code-host.ts";

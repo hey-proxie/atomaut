@@ -1,15 +1,5 @@
 // @ts-check
-// module: what the ticket-mode retro reads (A11-432) -- the last days' reviewer findings, cap and stand-off events and Needs-you causes, each tied to its run and repository
-//
-// A RUN IS THE OUTCOME LOG'S (A11-430): its id is `<key>@<first start>`, and its record names the repositories it worked in. An event of the queue's run log (`run-log.ts`) belongs to the run of
-// its ticket that started last before it, and is read once that run's record reaches it: a record is written when a round ends, so an event after a run's latest round (a round still running, or
-// a later run that has not ended a round yet) waits for the record that covers it, and is never given to an earlier run. An event no record covers is not read: a lesson must cite its runs.
-//
-// WHAT IS READ is what the board already keeps, so the retro makes no request of the tracker or the code host:
-// - a Needs-you event's reason, a question the answerer settled instead of a person (A11-438: the question was still asked, and only its answer is logged), and a run's `finished` reason when it ended on anything but a pull request, a check or a hand-back (whose Needs-you event says it);
-// - a round started by review feedback, red checks, a conflict or the CI budget, with the first line of what started it;
-// - the reviewer's `changes-requested` verdict, and a re-review's reasons when it was still not convinced;
-// - the cap's routing to the planner and the planner's Decision, and the stand-off's steps, with their detail.
+/** The retro makes no request of the tracker or the code host: it reads only what the board already keeps. */
 import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 
@@ -34,12 +24,19 @@ const UNREAD_ENDS: ReadonlySet<string> = new Set(["ready-pr", "done", "checked",
 /** The cap's steps that say something went wrong: the run reached the cap, and what the planner decided. Waiting on a ticket and resuming are not. */
 const CAP_STEPS: ReadonlySet<string> = new Set(["planner", "decided"]);
 
-/** The first start of run `run` (`<key>@<ms>`). PURE. */
+/**
+ * The first start of run `run` (`<key>@<ms>`). PURE.
+ * @param run the run's id
+ */
 const startOf = (run: string): number => Number(run.slice(run.lastIndexOf("@") + 1));
 
 /**
  * The retro's items by repository, from the runs active since `since` (their latest record is at or after it) and the run log's events since then: each event read by {@link itemOf}, given to
  * the run of its ticket that started last before it, and listed under each of that run's repositories, newest {@link ITEMS_MAX} kept, oldest first. PURE.
+ * @param given the records, the run log and the start of the window
+ * @param given.records the outcome records of the runs
+ * @param given.runLog each ticket's run events
+ * @param given.since when the retro's window starts, in ms
  */
 export function retroEvidence({ records, runLog, since }: { records: readonly OutcomeRecord[]; runLog: Readonly<Record<string, readonly RunEvent[]>>; since: number }): Map<string, RetroItem[]> {
   const runsOf = new Map<string, OutcomeRecord[]>();
@@ -59,7 +56,10 @@ function noteEvidence({ ticket, event, runsOf, byRepo }: { ticket: string; event
   for (const repo of record.repos) byRepo.set(repo, [...(byRepo.get(repo) ?? []), read]);
 }
 
-/** The source and text `event` gives the retro, or null when it is not one the retro reads. PURE. */
+/**
+ * The source and text `event` gives the retro, or null when it is not one the retro reads. PURE.
+ * @param event the run log's event
+ */
 export function itemOf(event: RunEvent): Readonly<{ source: string; text: string }> | null {
   switch (event.kind) {
     case "needs-you": return { source: "needs-you", text: event.reason };
@@ -134,13 +134,20 @@ function finishedItem(event: FinishedEvent): Readonly<{ source: string; text: st
   return UNREAD_ENDS.has(event.outcome) || event.reason === undefined ? null : { source: `finished:${event.outcome}`, text: event.reason };
 }
 
-/** Of one ticket's `runs`, the one that started last at or before `at`, when its record reaches `at`; undefined when none does. PURE. */
+/**
+ * Of one ticket's `runs`, the one that started last at or before `at`, when its record reaches `at`; undefined when none does. A record is written when a round ends, so an event after a run's latest round waits for the record that covers it and is never given to an earlier run. A lesson must cite its runs, so an event no record covers is not read. PURE.
+ * @param runs the outcome records of one ticket's runs
+ * @param at when the event happened, in ms
+ */
 function runAt(runs: readonly OutcomeRecord[], at: number): OutcomeRecord | undefined {
   const run = runs.filter((each) => startOf(each.run) <= at).sort((a, b) => startOf(b.run) - startOf(a.run))[0];
   return run !== undefined && at <= run.at ? run : undefined;
 }
 
-/** `text` on one line, cut to {@link ITEM_TEXT_MAX}. PURE. */
+/**
+ * `text` on one line, cut to {@link ITEM_TEXT_MAX}. PURE.
+ * @param text the text to shorten
+ */
 function oneLine(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > ITEM_TEXT_MAX ? `${line.slice(0, ITEM_TEXT_MAX - 1)}…` : line;

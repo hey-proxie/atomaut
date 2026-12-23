@@ -1,15 +1,7 @@
 // @ts-check
-// module: a role declared `github-apps` that makes calls and never as its app is a LEDGER INCIDENT, class `app-role-silent` (agent-org#790, parent a11ign/a11ign#4900)
-//
-// MEASURED 2026-10-10 (a11ign#4906): the switch merged at 22:18:30Z, the installed wrapper had been rendered at 22:05Z, so `app_declared()` was empty and every call went to the shared
-// account until a session re-ran `host:install` at 22:20Z. `host:check` said `gh: DIVERGED` throughout and nothing read it. The tick now re-renders that one file
-// (`rerenderGhWrapper`, host-units.ts); this is the detector for the case where it STILL does not take effect: a mint that fails (the fallback is the shared account, by design), a key
-// that cannot be read, an app nobody installed. The wrapper writes the account a call acted as, and `app:<role>` when it acted as the app, so "declared and silent" is a reading of its ledger.
-//
-// PURE, AND A LEAF (`gh-ledger/parse-ledger.ts`'s line parser and the failure ledger's event type): ledger text, the declared roles and the clock in, roles out. THE CALLER READS THE FILES AND WRITES THE EVENT.
-//
-// THE QUESTION IS "CALLS IN THE WINDOW, AND NONE OF THEM AS THE APP". A role that made no call in the window is NOT an incident (nothing to be silent about), and neither is a ledger nobody could read:
-// both are an empty list here, which is `silent: []` and not "every role is fine" -- the caller says an unreadable ledger on its own channel.
+/**
+ * PURE, AND A LEAF: it takes ledger text, the declared roles and the clock and returns roles; the caller reads the files and writes the event.
+ */
 import { parseLine, type LedgerEntry } from "./gh-ledger/parse-ledger.ts";
 import type { GithubRole } from "./host-config.ts";
 import type { FailureEvent } from "./failure-ledger.ts";
@@ -37,9 +29,10 @@ export type SilentRole = { role: GithubRole, calls: number, lastApp: string | nu
 
 const NO_WORKSPACE = "-";
 const INCIDENT_RESOURCE = "incident";
+/** The wrapper writes the account of a call that acted as an app as `app:<role>`. */
 const APP_ACCOUNT = "app:";
 const MINT_COMMAND = "app-token ";
-// The wrapper's caller field for a failed mint: `app-token <role> failed, <outcome>: <reason> (exit <n>)`, where the outcome names no colon (`plugins/github/wrapper/gh`, `app_token`).
+/** The wrapper writes `app-token <role> failed, <outcome>: <reason> (exit <n>)`, and its outcome names no colon, so the split is at the first colon. */
 const MINT_CALLER = /^app-token \S+ failed, [^:]*: (.*) \(exit (-?\d+)\)$/;
 
 const mintOf = (entry: LedgerEntry): MintFailure => {
@@ -49,6 +42,8 @@ const mintOf = (entry: LedgerEntry): MintFailure => {
 
 /**
  * The declared roles that made at least one call in the last `APP_ROLE_SILENT_MINUTES` and none of them as `app:<role>`, in the order they were declared.
+ *
+ * A role whose mint fails (the shared account answers instead, by design), whose key cannot be read or whose app nobody installed is what this catches. An unreadable ledger gives an empty list, which does not mean every role is fine: the caller reports that on its own channel.
  *
  * WHAT IS NOT A CALL: the wrapper's own `incident` line (a failed mint, command `app-token <role>`) names the app that did not answer, and the call it fell back for is its own line, so
  * counting both would make one call two. A line that does not parse (a half line left by a trim) is skipped, never read as a time.
@@ -144,6 +139,7 @@ function silentRoleOf(role: GithubRole, readings: Readings): SilentRole {
  * THE REF NAMES THE EPISODE: the role and the time of its last app line (`never` when the text holds none). `recordFailures` skips a (key, ref) already logged for ever, so the ref must be
  * stable while the role stays silent -- the tick sees one episode on every run -- and differ for the next one, which begins after an app line has shown the role working. A window
  * start would be new every tick, and a calendar day would hide a second episode the same day.
+ * @param silent the silent roles, as `appRoleSilent` returns them
  */
 export const appRoleSilentEvents = (silent: readonly SilentRole[]): FailureEvent[] =>
   silent.map(({ role, lastApp }) => ({ classKey: APP_ROLE_SILENT, ref: `${role}@${lastApp ?? "never"}` }));

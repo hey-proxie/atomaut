@@ -1,17 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the reads and the arm are the fake code host's rows (A11-160, step 6); the two reads whose answer core still parses (the queue's timeline and the open pull requests) are a `run` that answers from fixtures; nothing here spawns `gh`
 /**
- * a11ign#5125: A PULL REQUEST THE MERGE QUEUE EJECTED FOR A FAILURE THAT IS NOT ITS OWN IS RE-QUEUED BY THE GATE, ONCE, WHEN THE NEWEST MERGE GROUP IS GREEN.
- *
- * THE DEFECT, 2026-10-11: a11ign#5115, #5122 and #5124 were ejected (`failed_checks`) by one test that reads the world (`docs-release-pin-currency.real-tree.test.ts`: the newest release),
- * `main` was green again within the hour, and nothing re-queued them: auto-merge is cleared on ejection, so they sat approved, clean and unarmed until a person armed them by hand.
- *
- * Every case is reached from `readArmingOf`, the call the tick makes, with the real timeline shape behind a `run` and the merge-group runs, the `--log-failed` log and the arm in the fake code host's world; the orders are the real ones (`stalledPrOrders`).
- * The row's named cases are the first two tests:
- *   (1) the #5124 shape (ejected by the pin guard, diff unrelated) is re-queued once `main` is green;
- *   (2) a PR ejected by its own test wakes its holder with the failing test.
- * The third (the pin guard skips a PR that touches no pinned doc) is NOT here: it is a property of a11ign/a11ign's own file, `packages/guards/src/docs-release-pin-currency.real-tree.test.ts`
- * (`scopeOf`'s named cases), and runs in that repository's suite. Reading that file from here would grep a sibling checkout's source, and this host's checkout is `main`, which does not
- * hold the change until it merges.
+ * A PR's own test file counts as own by its name, even when the diff touches nothing else.
+ * The third case, the pin guard skipping a PR that touches no pinned doc, is not tested here: it runs in a11ign/a11ign's own suite, because this host's checkout of main does not hold the change until it merges.
+ * The re-queue asks no session, so a pull request with no holder is re-queued by the same call as one with a holder.
+ * A file named only inside node_modules is not the failure's file.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -42,8 +35,6 @@ const PIN_GUARD_TEST_NAME = "no tracked doc pins an a11ign release more than one
 const ON = withMachineryFlag(emptyCanaryState(), { name: REENQUEUE_EJECTED_FLAG, on: true });
 const OFF = emptyCanaryState();
 
-// --- the world: one ejected pull request, its timeline, its failed run's log, and the queue's runs
-
 type World = {
   number?: number;
   changed?: string[];
@@ -65,7 +56,10 @@ type World = {
 const GREEN_AFTER = [{ head_branch: "gh-readonly-queue/main/pr-5123-aaa", conclusion: "success", created_at: "2026-10-11T17:30:00Z" }];
 const RED_AFTER = [{ head_branch: "gh-readonly-queue/main/pr-5130-ddd", conclusion: "failure", created_at: "2026-10-11T17:30:00Z" }];
 
-/** The TAP failure of the pin guard, with the location its diagnostic block carries. */
+/**
+ * The TAP failure of the pin guard, with the location its diagnostic block carries.
+ * @param file the repository path the failure's location names
+ */
 const tapFailure = (file: string) => [
   `2026-10-11T17:14:00.0000000Z not ok 812 - ${PIN_GUARD_TEST_NAME}`,
   "2026-10-11T17:14:00.0000000Z   ---",
@@ -73,7 +67,10 @@ const tapFailure = (file: string) => [
   "2026-10-11T17:14:00.0000000Z   ...",
 ];
 
-/** `gh run view --log-failed`: one `job\tstep\tline` per line, the failing job and the roll-up that echoes it. */
+/**
+ * `gh run view --log-failed`: one `job\tstep\tline` per line, the failing job and the roll-up that echoes it.
+ * @param lines the failing job's own lines, before the job and step prefix is added
+ */
 const logFailed = (lines: string[]) => [
   ...lines.map((line) => `ts\tTest\t${line}`),
   "gate\tEvery job ran\t2026-10-11T17:15:00.0000000Z ##[error]a job reported 'ts', not success",
@@ -84,7 +81,10 @@ const QUEUE_EVENTS = (entries: number) => Array.from({ length: entries }, (_, at
   { __typename: "RemovedFromMergeQueueEvent", createdAt: at === entries - 1 ? REMOVED_AT : `2026-10-11T16:${30 + at * 20}:00Z`, reason: "failed_checks" },
 ]).flat();
 
-/** The pull request as the tick's list carries it: green on `gate`, ready, not held, with its changed files and comments. */
+/**
+ * The pull request as the tick's list carries it: green on `gate`, ready, not held, with its changed files and comments.
+ * @param world the fixture's overrides, each field defaulting to a clean pull request
+ */
 const prOf = (world: World = {}) => {
   const files = world.changed ?? ["src/unrelated.ts"];
   return {
@@ -94,7 +94,13 @@ const prOf = (world: World = {}) => {
   };
 };
 
-/** One tick's arming read, as `decide` is handed it. */
+/**
+ * One tick's arming read, as `decide` is handed it.
+ * @param world the fixture's overrides, as the pull request and the queue hold them
+ * @param options the tick's canary state and clock
+ * @param options.state the canary state the flag is read from
+ * @param options.now the clock in milliseconds
+ */
 function tick(world: World = {}, { state = ON, now = NOW }: { state?: ReturnType<typeof emptyCanaryState>; now?: number } = {}) {
   const gh = seeded(world);
   const port = fakePort();
@@ -119,6 +125,8 @@ function fakePort() {
 /**
  * THE WORLD: the pull request in the fake code host (its arm takes unless `armRefused`), the row its body closes (closed, with no blockers), the merge-group runs and the failed run's log it holds, and a `run` for the
  * two reads core still parses itself, whose arguments the code host builds: the pull request's queue timeline and the open pull requests as the armed rule reads them. `armed` lists the arms asked for.
+ * A closed row answers the blocker check like an open one.
+ * @param world the fixture's overrides, as the world holds them
  */
 function seeded(world: World = {}) {
   const number = world.number ?? 5124;
@@ -126,7 +134,6 @@ function seeded(world: World = {}) {
   const held = host.rowsWorld;
   held.repo = HOME;
   held.pulls.set(number, { number, body: world.body ?? "Closes: none -- test", headRefName: "agent/some-slug", labels: world.labels ?? [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "t", comments: [], armTakes: world.armRefused !== true });
-  // `blockerVerdict` asks each closing row for its blocked-by edges before the arm: a CLOSED row answers like an open one.
   for (const closed of /Closes #(\d+)/.exec(world.body ?? "")?.slice(1) ?? []) held.rows.set(Number(closed), fakeRow(held, Number(closed), { state: "CLOSED" }));
   held.gate.mergeGroupRuns = [{ id: 9001, head_branch: `gh-readonly-queue/main/pr-${number}-ccc`, conclusion: "failure", created_at: "2026-10-11T17:12:00Z" }, ...(world.groups ?? GREEN_AFTER)] as typeof held.gate.mergeGroupRuns;
   held.ci.logs.set("9001", logFailed(world.log ?? tapFailure(PIN_GUARD)));
@@ -140,8 +147,6 @@ function seeded(world: World = {}) {
 }
 
 const armCalls = (gh: ReturnType<typeof seeded>) => gh.armed;
-
-// --- the row's named cases
 
 test("the #5124 shape: ejected by the pin guard, diff unrelated, is re-queued once main's newest merge group is green, and no owner is woken", () => {
   const { arming, gh, port, orders, said } = tick();
@@ -163,15 +168,11 @@ test("a PR ejected by its own test wakes its holder with the failing test, and i
   assert.equal(own.orders[0].discriminator, "ejected");
   assert.match(own.orders[0].prompt, new RegExp(`Failing subtests: .*${PIN_GUARD_TEST_NAME}`), "with the failing test named");
   assert.match(own.said.join(""), /stays the owner's -- it fails in packages\/guards\/src\/docs-release-pin-currency\.real-tree\.test\.ts, which the pull request changes or covers/);
-  // THE CONTROL: the same fixture with the diff unrelated is the first test, so the branch above is reachable and the difference is the diff alone.
   assert.equal(tick({ changed: ["src/unrelated.ts"] }).arming.ejections.size, 0);
-  // ... and the PR's own test file is own by the file's name too.
   assert.equal(tick({ changed: [PIN_GUARD] }).arming.ejections.size, 1);
 });
 
 test("the #5115 shape: ejected, its row CLOSED by a sibling pull request in the other repository, NO holder, green and approved, is re-queued within one tick", () => {
-  // a11ign#5115: the row (#5109) was closed at 17:30 by agent-org#1007, so the pull request lost the session that held it, and three orders went to managers and none re-queued it.
-  // The re-queue is the gate's own act: it asks no session, so a pull request with nobody on it is re-queued by the same call as one with a holder.
   const body = "Closes #5109\n\nAcceptance: see .acceptance/agent~pm-brief-tests-first-5109.md";
   for (const [what, labels] of [["no label at all", []], ["a `session:` label of a session that no longer exists", ["session:worker-5109"]]] as const) {
     const { arming, gh, port, orders } = tick({ number: 5115, body, labels: [...labels], changed: [".agent-org/roles/product-manager.md", ".acceptance/agent~pm-brief-tests-first-5109.md"] });
@@ -180,13 +181,10 @@ test("the #5115 shape: ejected, its row CLOSED by a sibling pull request in the 
     assert.deepEqual(orders, [], `${what}: no manager is woken`);
     assert.deepEqual(port.comments.map((c) => c.decision.kind), ["pr-ejected-requeued"], `${what}: and the record says so`);
   }
-  // THE CONTROL: a HOLD (`hold:<who>`) is what keeps a pull request out of the candidates, and it is not the absence of a holder. The re-queue does not override one.
   const held = tick({ number: 5115, body, labels: ["hold:orchestrator"] });
   assert.deepEqual(armCalls(held.gh), [], "a held pull request is not armed by the gate");
   assert.equal(held.arming.ejections.size, 0, "it is not a candidate at all: the hold's own release is what brings it back");
 });
-
-// --- every other branch: reachable from the same call
 
 test("main is not green yet, or not known to be: the PR stays ejected and nothing is armed", () => {
   const running = [{ head_branch: "gh-readonly-queue/main/pr-5130-ddd", conclusion: null, created_at: "2026-10-11T17:30:00Z" }];
@@ -210,7 +208,6 @@ test("a log that names no file, or a diff that was not listed whole, is UNKNOWN,
   assert.equal(noFile.arming.ejections.size, 1);
   assert.deepEqual(armCalls(noFile.gh), []);
   assert.match(noFile.said.join(""), /names no file the failure is in/);
-  // THE CONTROL: the same PR with its whole diff listed is re-queued.
   assert.equal(tick({}).arming.ejections.size, 0);
   const gh = seeded();
   const evidence = new Map<number, EjectionEvidence>([[5124, { failedEntries: 1, log: logFailed(tapFailure(PIN_GUARD)), runs: GREEN_AFTER }]]);
@@ -235,11 +232,8 @@ test("the flag is OFF by default, and off arms and records nothing: today's orde
   assert.deepEqual(armCalls(off.gh), [], "no arm");
   assert.deepEqual(off.port.comments, [], "no record");
   assert.deepEqual(off.arming.stranded, []);
-  // THE CONTROL: the same world with the flag on re-arms, so "off" is the only difference.
   assert.equal(tick({}, { state: ON }).arming.ejections.size, 0);
 });
-
-// --- the detector
 
 test("a not-own ejection still unqueued 15 minutes on is counted as approved-unqueued and said ONCE on the pull request", () => {
   const stranded = tick({ groups: RED_AFTER });
@@ -247,18 +241,13 @@ test("a not-own ejection still unqueued 15 minutes on is counted as approved-unq
   assert.equal(stranded.port.comments.length, 1);
   assert.equal(stranded.port.comments[0].decision.kind, "pr-ejected-unqueued");
   assert.match(stranded.port.comments[0].decision.text, /<!-- ejected-unqueued: 2026-10-11T17:16:00Z -->/);
-  // not again: the marker is on the pull request the tick already read.
   const again = tick({ groups: RED_AFTER, recorded: true });
   assert.deepEqual(again.arming.stranded, [5124], "still counted");
   assert.deepEqual(again.port.comments, [], "and not said twice");
-  // younger than the clock: neither.
   const young = tick({ groups: RED_AFTER }, { now: Date.parse(REMOVED_AT) + 5 * 60_000 });
   assert.deepEqual([young.arming.stranded, young.port.comments], [[], []]);
-  // its own failure is the owner's order, not a stranding.
   assert.deepEqual(tick({ groups: RED_AFTER, changed: [PIN_GUARD] }).arming.stranded, []);
 });
-
-// --- the pure parts, each alone
 
 test("failedEntriesSincePush counts the trailing queue events and stops at a push", () => {
   const node = (type: string, reason?: string) => ({ __typename: type, reason });
@@ -285,7 +274,6 @@ test("jobFailuresOf: the file a failing job names, per job, the roll-up left out
   assert.deepEqual(jobFailuresOf(`lint\tRun\t2026-10-11T17:14:00Z ##[error]src/a.ts:3:1 Unexpected any\nts\tTest\t2026-10-11T17:14:00Z ok 1 - fine`),
     [{ job: "lint", file: "src/a.ts" }, { job: "ts", file: null }], "a job with no failing line is not outside: it is unnamed");
   assert.deepEqual(jobFailuresOf(""), []);
-  // a file named only inside node_modules is not the failure's file.
   assert.deepEqual(jobFailuresOf("ts\tTest\t2026-10-11T17:14:00Z not ok 1 - x\nts\tTest\t2026-10-11T17:14:00Z at /runner/work/r/r/node_modules/pkg/index.js:1:1"), [{ job: "ts", file: null }]);
 });
 
@@ -301,8 +289,6 @@ test("ownershipOfFailure: one own file is own, an unnamed one is unknown, and on
   assert.equal(verdict({}, ["README.md"]), "unknown", "no failing job but the roll-up");
 });
 
-// --- a row closed under an open half of itself (the row's reopened clause 2)
-
 const AGENT_ORG = "a11ign/agent-org";
 /** a11ign#5115 as the tick's list carries it: the half that stayed open, naming a row (#5109) agent-org#1007's merge closed. */
 const HALF_5115 = { number: 5115, isDraft: false, body: "Closes #5109\n\nAcceptance: see .acceptance/agent~pm-brief-tests-first-5109.md" };
@@ -311,10 +297,8 @@ const openRowsWithout = (...gone: number[]) => [5100, 5109, 5120, 5125].filter((
 test("a row closed under an open half is found: a11ign#5115 still names #5109, which is no longer on the tracker's open list", () => {
   const found = rowsClosedUnderOpenHalf({ prs: [HALF_5115], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME });
   assert.deepEqual(found, [{ row: `${HOME}#5109`, half: `${HOME}#5115` }]);
-  // THE CROSS-REPOSITORY FORM: the half is an atomaut pull request naming the row by its owner/repo.
   const named = { number: 1007, isDraft: false, repo: AGENT_ORG, body: `Closes ${HOME}#5109` };
   assert.deepEqual(rowsClosedUnderOpenHalf({ prs: [named], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME }), [{ row: `${HOME}#5109`, half: `${AGENT_ORG}#1007`, halfKey: "agent-org" }]);
-  // THE CONTROLS, each the same pull request with one thing changed, so the finding above is the open list's absence alone:
   const none = (over: object, rows: readonly any[] | null = openRowsWithout(5109)) => rowsClosedUnderOpenHalf({ prs: [{ ...HALF_5115, ...over }], trackers: [{ repo: HOME, rows }], homeRepo: HOME });
   assert.deepEqual(none({}, openRowsWithout()), [], "the row is open: nothing to say");
   assert.deepEqual(none({}, null), [], "the list was REFUSED: absence from a list nobody read is not closure");
@@ -337,14 +321,12 @@ test("the order's subject is the half's repository KEY, not the basename of its 
   const dir = mkdtempSync(join(tmpdir(), "closed-under-half-key-"));
   try {
     const HALF_ON = withMachineryFlag(emptyCanaryState(), { name: CLOSED_UNDER_HALF_FLAG, on: true });
-    // key `layer` for `acme/other`, and a second repository with the SAME basename under another owner and another key: the two must not share a routing identity.
     const half = (key: string, repo: string, closes: number) => ({ number: 7, isDraft: false, repo, repoKey: key, body: `Closes ${HOME}#${closes}` });
     const prs = [half("layer", "acme/other", 5101), half("layer2", "elsewhere/other", 5102)];
     const orders = closedUnderHalfOrders({ prs, trackers: [{ repo: HOME, rows: [] }], homeRepo: HOME, stateDir: dir, state: HALF_ON, log: () => {} });
     assert.deepEqual(orders.map((order) => order.subject).sort(), ["pr-layer#7", "pr-layer2#7"]);
     assert.equal(new Set(orders.map((order) => order.causeKey)).size, 2, "two halves, two routing identities");
     assert.match(orders.find((order) => order.subject === "pr-layer#7")!.prompt, /acme\/other#7/, "the prompt keeps the full repository");
-    // THE CONTROL: the primary's own half stays the bare number, and carries no key.
     const own = rowsClosedUnderOpenHalf({ prs: [HALF_5115], trackers: [{ repo: HOME, rows: openRowsWithout(5109) }], homeRepo: HOME });
     assert.equal("halfKey" in own[0], false);
   } finally {
@@ -360,7 +342,6 @@ test("the order carries its own cause, row-closed-under-open-half, and never rea
     assert.equal(orders.length, 1);
     assert.equal(orders[0].cause, "row-closed-under-open-half");
     assert.notEqual(orders[0].cause, "ready-row-unclaimable", "a refused claim and a closed row are two causes, and the trace reads them apart");
-    // THE CONTROL: the new cause is declared as a judgment finish cause, and `ready-row-unclaimable` is still declared as it was.
     assert.ok(CAUSES.includes("row-closed-under-open-half"));
     assert.ok(JUDGMENT_CAUSES.includes("row-closed-under-open-half"), "durable, so wake's expiry does not re-ask it");
     assert.ok(JUDGMENT_CAUSES.includes("ready-row-unclaimable"), "its one meaning, a refused claim, is unchanged");

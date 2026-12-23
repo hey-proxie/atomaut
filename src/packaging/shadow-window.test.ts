@@ -1,14 +1,3 @@
-/**
- * `shadow-window.ts` is the runner for ADR 0040 decision 5 (1) (row #2846, child 5d of #69): ONE tick of the
- * CANDIDATE gate over a COPY of the state, diffed against the orders the live tick RECORDED, appended to a diff
- * record. The live tick's recording is #2849's (`<stateDir>/shadow-reads/<tickUtcMs>.json` = `{ tick, args, orders }`);
- * these fixtures write that exact format into a real temp directory, and the candidate is a real module run as a real
- * child process, so "exits non-zero" and "reads the copy" are observed and not stubbed.
- *
- * POSITIVE CONTROLS, so no emptiness assertion here can pass on an empty population: the dropping candidate is
- * recorded as a difference naming the dropped cause key, the identical candidate records an EMPTY difference over a
- * non-empty order list, and the symlink-to-live case is refused.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -22,22 +11,26 @@ import { encodeShadowValue } from "../shadow-reads.ts";
 
 const RUNNER = fileURLToPath(new URL("../shadow-window.ts", import.meta.url));
 
-/** The order `decide` makes for a row in these fixtures; the candidate fixtures below make the same one. */
+/**
+ * The order `decide` makes for a row in these fixtures; the candidate fixtures below make the same one.
+ * @param row the row's number, used as the order's subject
+ */
 const orderFor = (row: string) => ({ causeKey: `row:${row}`, cause: "ready-row", session: "s", subject: row, discriminator: "d", prompt: "p" });
 const DECIDE = "(args) => args.rows.map((r) => ({ causeKey: `row:${r}`, cause: 'ready-row', session: 's', subject: r, discriminator: 'd', prompt: 'p' }))";
 
+/**
+ * The candidate modules the rig writes, each a `decide` the runner calls over the copy. `needsClosingsMap` calls `closings.get` on a Map, as `blockerClearedOrders` does: a Map flattened to `{}` makes it throw, and an empty one drops the order.
+ */
 const CANDIDATES = {
   identical: `export const decide = ${DECIDE};`,
   dropsFirst: `export const decide = (args) => (${DECIDE})(args).slice(1);`,
   exitsThree: "export function decide() { process.exit(3); }",
   throws: "export function decide() { throw new Error('candidate blew up'); }",
   notOrders: "export function decide() { return { not: 'an array' }; }",
-  // `decide` calls `closings.get` on a Map, as `blockerClearedOrders` does: a Map flattened to `{}` makes it throw, an empty one drops the order.
   needsClosingsMap: `export function decide(args) {
   const clearedAt = args.closings.get("2849");
   return clearedAt === undefined ? [] : [{ causeKey: "blocker-cleared:2849", cause: "blocker-cleared", session: "s", subject: "2849", discriminator: clearedAt, prompt: "p" }];
 }`,
-  // Reads the COPY through the env var the runner hands every candidate, one order per ledger line.
   readsCopyLedger: `import { readFileSync } from "node:fs";
 export function decide() {
   const dir = process.env.A11IGN_SHADOW_STATE_DIR;
@@ -48,17 +41,30 @@ export function decide() {
 
 type Rig = { root: string; live: string; copy: string; record: string; candidate: (name: keyof typeof CANDIDATES) => string };
 
-/** `writeTick` for each `[tick, rows]` pair, in the order given. */
+/**
+ * `writeTick` for each `[tick, rows]` pair, in the order given.
+ * @param live the live state directory to write into
+ * @param ticks the pairs: a tick's UTC milliseconds and the rows it decided
+ */
 function writeTicks(live: string, ticks: [number, string[]][]) {
   for (const [tickMs, rows] of ticks) writeTick(live, tickMs, rows);
 }
 
-/** Write one tick the way #2849's live tick leaves it. */
+/**
+ * Write one tick the way the live tick leaves it.
+ * @param live the live state directory to write into
+ * @param tickMs the tick's UTC milliseconds, which name its file
+ * @param rows the rows the tick decided
+ */
 function writeTick(live: string, tickMs: number, rows: string[]) {
   writeFileSync(join(live, READS_DIR, `${tickMs}.json`), JSON.stringify({ tick: tickMs, args: { rows }, orders: rows.map(orderFor) }));
 }
 
-/** Every file under `dir`, by relative path, with its bytes -- recursive, because the live directory has subdirectories. */
+/**
+ * Every file under `dir`, by relative path, with its bytes -- recursive, because the live directory has subdirectories.
+ * @param dir the directory to read
+ * @param prefix the relative path already reached, prepended to each name
+ */
 function tree(dir: string, prefix = ""): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of readdirSync(dir)) {
@@ -262,7 +268,12 @@ test("the command line records a tick, says QUIET when there is none, and exits 
   });
 });
 
-/** A tick whose `args` carries a Map with a blocker clearing, written by the tap's own encoder (`tagged`) or by the bare `JSON.stringify` it replaced. */
+/**
+ * A tick whose `args` carries a Map with a blocker clearing, written by the tap's own encoder when tagged, or by the bare `JSON.stringify` the tap used before.
+ * @param live the live state directory to write into
+ * @param given the tick's options
+ * @param given.tagged whether the args go through the tap's own encoder
+ */
 function writeClosingsTick(live: string, { tagged }: { tagged: boolean }) {
   const args = { closings: new Map([["2849", "2026-10-01T09:41:00Z"]]) };
   const orders = [{ causeKey: "blocker-cleared:2849", cause: "blocker-cleared", session: "s", subject: "2849", discriminator: "2026-10-01T09:41:00Z", prompt: "p" }];

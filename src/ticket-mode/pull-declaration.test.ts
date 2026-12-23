@@ -1,8 +1,8 @@
+/**
+ * A merged pull request's own declaration decides whether its ticket is complete, not the outcome's `partial`. The tests use the in-memory tracker and code host, never a real one.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned
-//
-// A11-181: a merged pull request's own declaration decides whether its ticket is complete, not the outcome's `partial`. On A11-155 the outcome's `partial` listed what was DONE while the body said `Closes`,
-// and the board put the ticket back after the tracker's integration closed it. Every pool test here runs the real pool over the contract's in-memory tracker and the in-memory code host, whose merged
-// pull requests carry the body a test seeds; the pure cases are `declare` and `recordDeclared` (the combining rules and what a declaration does to a run), and the card's words.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -24,7 +24,11 @@ const LAB_PR = "https://github.com/a11ign/lab/pull/150";
 const DONE_LIST = "The fleet steps, the freezes and held-out measure, the miss attribution, and the Re-measure section with the Gate verdict.";
 const STEP_ONE = "step 1 of 3: the board reads a body; steps 2 and 3 remain";
 
-/** NBF-1 over the in-memory tracker, in progress, and a code host that holds the merged pull requests a test seeds. */
+/**
+ * NBF-1 over the in-memory tracker, in progress, and a code host that holds the merged pull requests a test seeds.
+ *
+ * @param over the tracker functions to replace
+ */
 function world(over: Partial<TicketSource> = {}) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const undone: string[] = [];
@@ -40,7 +44,13 @@ function world(over: Partial<TicketSource> = {}) {
 }
 type World = ReturnType<typeof world>;
 
-/** The merged pull request at `url`, held by the code host with `body`, as GitHub holds it once it merges. */
+/**
+ * The merged pull request at `url`, held by the code host with `body`, as GitHub holds it once it merges.
+ *
+ * @param codeHost the code host that holds the pull request
+ * @param url the pull request's address
+ * @param body the pull request's body
+ */
 function seed(codeHost: World["codeHost"], url: string, body: string): void {
   const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
   codeHost.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
@@ -48,7 +58,18 @@ function seed(codeHost: World["codeHost"], url: string, body: string): void {
 
 type Finished = Readonly<{ urls?: readonly string[]; partial?: string; state?: PullState; by?: "integration" | "person" }>;
 
-/** NBF-1's run, finished on ready pull requests at `urls`, with the outcome's `partial` (none when undefined), the pull requests in `state`, and the ticket completed by `by` (not at all when none). */
+/**
+ * NBF-1's run, finished on ready pull requests at `urls`, with the outcome's `partial` (none when undefined), the pull requests in `state`, and the ticket completed by `by` (not at all when none).
+ *
+ * @param made the fixture, with its store and tracker
+ * @param made.store the queue store the run is in
+ * @param made.tracker the tracker the ticket is in
+ * @param options how the run finished
+ * @param options.urls the addresses of the ready pull requests
+ * @param options.partial the outcome's partial, or none
+ * @param options.state the state of the pull requests
+ * @param options.by who completed the ticket, or none
+ */
 function finishedOn({ store, tracker }: World, { urls = [PR], partial, state = "merged", by }: Finished = {}): void {
   const [entry] = store.get().entries;
   const outcome = { kind: "ready-pr" as const, prs: urls.map((url) => ({ repo: "announcement-emulator", url })), ...(partial === undefined ? {} : { partial }) };
@@ -73,7 +94,6 @@ async function captureStderr(act: () => Promise<void>): Promise<string[]> {
 const run = ({ store }: World): Entry => store.get().entries[0];
 const reads = ({ codeHost }: World): number => codeHost.calls.filter((call) => call.startsWith("readMergedFindings")).length;
 
-// ---- Acceptance: the merged pull request's own declaration decides ----
 
 test("A11-181: Closes with an outcome partial that lists what was done (A11-155): the ticket stays Done, nothing is put back or queued, the run reads Completed, and the card names both", async () => {
   const made = world();
@@ -173,7 +193,6 @@ test("HEY-202: two merged pull requests say Partial: step 1 of 2 and a third say
   assert.equal(made.tracker.ticketOf("NBF-1")?.status, "Done");
 });
 
-// ---- When the read cannot answer ----
 
 test("A11-181: a merged pull request the code host cannot read, under an outcome partial: nothing is put back or queued, the card says it is reading, and the next sweep acts once it can", async () => {
   const made = world();
@@ -226,7 +245,6 @@ test("A11-181: a code host that cannot read a merged pull request at all leaves 
   assert.deepEqual([made.undone, run(made).phase, run(made).steps?.map(({ step }) => step)], [["NBF-1"], "queued", [1]], "put back and queued on the outcome's words, as before");
 });
 
-// ---- The pure rules ----
 
 const read = (url: string, declaration: ReadDeclaration["declaration"]): ReadDeclaration => ({ url, declaration });
 const closes = { kind: "closes" } as const;
@@ -283,7 +301,6 @@ test("A11-181: what the merged pull requests declared goes with the partial it d
   }
 });
 
-// ---- The card ----
 
 const view = (fields: Partial<ViewEntry>): ViewEntry => ({ ticket: { key: "NBF-1" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ url: PR }] }, pullStates: { [PR]: "merged" }, ...fields });
 

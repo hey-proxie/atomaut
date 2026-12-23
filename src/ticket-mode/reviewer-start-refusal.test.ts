@@ -1,7 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: herdr's refusal to start a reviewer reaches the card, and the second identical refusal is a Needs you (A11-241)
-//
-// Built on `pool-fixture.ts`: a pool over the in-memory code host and a reviewer whose start herdr refuses. The finished run NBF-1 holds the pull request, so its card is the one a person reads.
+/**
+ * The sweep finds the pull requests that are gone only among the repositories it can list, so the test seeds every reviewed repository.
+ * `ticket:review` records its start in the reviewer memory file too.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -24,28 +26,48 @@ const NAME = "reviewer-nbl-ui-netbox-11";
 const HERDR_SAYS = "invalid_agent_name: agent name must start with a lowercase letter and contain only lowercase letters, digits, '-' or '_' (1-32 characters)";
 const OTHER_REASON = "agent_limit: too many agents";
 const NOT_HERDRS = "another instance (`pool-b`) holds the review of the pull request";
-/** What the reviewer plugin reports when herdr refuses the start: the workspace it opened is closed after, and its id differs every time. */
+/**
+ * What the reviewer plugin reports when herdr refuses the start: the workspace it opened is closed after, and its id differs every time.
+ *
+ * @param reason herdr's reason for refusing the start
+ * @param workspace the id of the workspace the plugin opened
+ */
 const refusedWith = (reason: string, workspace: string): string => `herdr refused to start "${NAME}" (${reason}) -- the workspace it opened (${workspace}) was closed`;
 
 type Run = Pick<Awaited<ReturnType<typeof refusedRun>>, "reviewer" | "pool">;
 
 let workspaces = 0;
 
-/** Two sweeps in a row over which herdr refuses for the same reason: the run reads Needs you. */
+/**
+ * Two sweeps in a row over which herdr refuses for the same reason: the run reads Needs you.
+ *
+ * @param run the run, with its view, whose two sweeps are made
+ */
 async function refusedTwice(run: Run & Pick<Awaited<ReturnType<typeof refusedRun>>, "view">): Promise<void> {
   await sweepRefused(run);
   await sweepRefused(run);
   assert.equal(runStatus(run.view()), "needs-you");
 }
 
-/** One sweep over which herdr refuses the start for `reason`, and closes a workspace of its own, as it does each time. */
+/**
+ * One sweep over which herdr refuses the start for `reason`, and closes a workspace of its own, as it does each time.
+ * A fake reviewer reports what it refuses when a pool is made, but herdr's refusal comes at a start, so the refusal is set here, not at the pool.
+ *
+ * @param run the run's reviewer, a fake that refuses the start, and its pool, which sweeps
+ * @param run.reviewer the fake reviewer whose start is refused
+ * @param run.pool the pool that makes the sweep
+ * @param reason herdr's reason for refusing the start
+ */
 async function sweepRefused({ reviewer, pool }: Run, reason: string = HERDR_SAYS): Promise<void> {
   workspaces += 1;
   reviewer.refuseWith(refusedWith(reason, `w${workspaces}`));
   await pool.reviewNewHeads();
 }
 
-/** The finished run NBF-1 holding pull request 11 of `REPO`, over a code host whose reviewer is asked to start for it. */
+/**
+ * The finished run NBF-1 holding pull request 11 of `REPO`, over a code host whose reviewer is asked to start for it.
+ * It is finished and holds the pull request, so its card is the one a person reads.
+ */
 async function refusedRun() {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false } });
@@ -64,7 +86,13 @@ async function refusedRun() {
   return { fixture, host, reviewer, pool, url, entry, view, memory, needsYouEvents, pull: host.pullAt(url)! };
 }
 
-/** One sweep over which the start is refused for a reason that is not herdr's. */
+/**
+ * One sweep over which the start is refused for a reason that is not herdr's.
+ *
+ * @param run the run's reviewer, which refuses the start, and its pool, which sweeps
+ * @param run.reviewer the fake reviewer whose start is refused
+ * @param run.pool the pool that makes the sweep
+ */
 async function sweepHeld({ reviewer, pool }: Run): Promise<void> {
   reviewer.refuseWith(NOT_HERDRS);
   await pool.reviewNewHeads();
@@ -119,7 +147,6 @@ test("A11-241: the count survives a restart of the pool, so the second refusal a
   const run = await refusedRun();
   await sweepRefused(run);
   assert.equal(run.memory().refusals.get(`${run.url}@h1`)?.count, 1, "on disk after the first refusal");
-  // The fake reviewer reports what it refuses when a pool is made, as a reviewer whose gate does not load does; herdr's refusal comes at a start, so it is set after.
   run.reviewer.refuseWith(null);
   const restarted = run.fixture.restart({ codeHost: run.host, reviewer: run.reviewer });
   await sweepRefused({ reviewer: run.reviewer, pool: restarted });
@@ -148,7 +175,6 @@ test("A11-241: a new head is a new review, so the old head's refusals are forgot
 
 test("A11-241: a pull request that is no longer open takes its refusal, and the Needs you, with it", async () => {
   const run = await refusedRun();
-  // Every repository the sweep lists has to be listable, or the sweep does not know which pull requests are gone.
   for (const repository of reviewedRepositoriesOf(run.fixture.settings.clones, await warmOrigins(run.fixture.settings.clones))) run.host.seedRepository(repository);
   await sweepRefused(run);
   await sweepRefused(run);
@@ -225,7 +251,6 @@ test("A11-241: a reviewer that runs for the head, however it was started (ticket
   await refusedTwice(run);
   run.reviewer.refuseWith(null);
   run.reviewer.start({ pr: run.url, head: "h1" });
-  // `ticket:review` records its start in the memory file too.
   const path = reviewerMemoryPath(run.fixture.settings.stateDir);
   const { memory } = readReviewerMemory(path);
   writeReviewerMemory(path, { ...memory, started: new Set([...memory.started, `${run.url}@h1`]) });

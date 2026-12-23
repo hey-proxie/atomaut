@@ -1,9 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads .github/workflows/ci.yml, release.yml, package.json and pnpm-lock.yaml; no network, no `gh`
-// Ticket A11-95: atomaut lints with `eslint` and the Clean Code plugin. The lint runs in its own `lint` job, installs from the lockfile so the ESLint tree is the one that was
-// reviewed, and `gate` needs it and reads its result. `ci-changeset-on-push.test.ts` runs `gate`'s script on every result, `lint` included; this file checks the rest of the shape.
-//
-// EACH CHECK IS A FUNCTION OVER THE PARSED FILES, returning what is wrong. Each is also run on a copy with exactly the thing it checks broken (a check that passes on
-// everything would pass the real files too), so a mutation that the check does not see turns the test red.
+/**
+ * Every check is also run on a copy with the thing it checks broken, since a check that passes on everything would pass the real files too.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -31,7 +30,10 @@ const EXACT_VERSION = /^\d+\.\d+\.\d+$/;
  * records its integrity. eslint-plugin-clean-code-book is one until the plugin moves to its next repository.
  */
 const VENDORED_LINT_TOOLS: readonly string[] = ["eslint-plugin-clean-code-book"];
-/** The pattern of a vendored pin for the tool `name`: `file:vendor/<name>-<version>.tgz`. */
+/**
+ * The pattern of a vendored pin for the tool `name`: `file:vendor/<name>-<version>.tgz`.
+ * @param name the lint tool's package name
+ */
 const vendoredPin = (name: string): RegExp => new RegExp(`^file:vendor/${name}-[0-9][\\w.+-]*\\.tgz$`);
 /** What a failure of the pin or lockfile check says the invariant is, and how a lint tool's version moves. */
 const LINT_PIN_INVARIANT = `the lint job installs a reviewed ESLint tree from the lockfile. So each of ${LINT_TOOLS.join(", ")} is in devDependencies with an exact version (no range), `
@@ -40,11 +42,18 @@ const LINT_PIN_INVARIANT = `the lint job installs a reviewed ESLint tree from th
 /** The pnpm `release.yml` pins: the lint job uses the same one, so a lockfile means one thing in both places. */
 const PNPM_RELEASE = /pnpm-version: (\S+)/.exec(read(".github/workflows/release.yml"))?.[1] ?? "";
 
-/** The `lint` job's steps. `runs` is the whole run text of every step, so a check reads a step's command wherever it sits. */
+/**
+ * The `lint` job's steps. `runs` is the whole run text of every step, so a check reads a step's command wherever it sits.
+ * @param ci the parsed `ci.yml`
+ */
 const lintJobOf = (ci: Workflow): Job => ci.jobs.lint ?? {};
 const runsOf = (job: Job): string[] => (job.steps ?? []).map((step) => step.run ?? "");
 
-/** The `lint` job exists, runs on every event `ci.yml` triggers on (no `if:`), installs from the frozen lockfile with no lifecycle scripts, and runs `npm run lint`. */
+/**
+ * The `lint` job exists, runs on every event `ci.yml` triggers on (no `if:`), installs from the frozen lockfile with no lifecycle scripts, and runs `npm run lint`.
+ * It installs from the lockfile so the ESLint tree is the one that was reviewed.
+ * @param ci the parsed `ci.yml`
+ */
 function lintJobProblems(ci: Workflow): string[] {
   if (!ci.jobs.lint) return ["ci.yml has no `lint` job"];
   const job = lintJobOf(ci);
@@ -59,7 +68,10 @@ function lintJobProblems(ci: Workflow): string[] {
   return problems;
 }
 
-/** `gate` needs the `lint` job, and its script reads that job's result, the same way it reads the others. */
+/**
+ * `gate` needs the `lint` job, and its script reads that job's result, the same way it reads the others.
+ * @param ci the parsed `ci.yml`
+ */
 function gateProblems(ci: Workflow): string[] {
   const problems: string[] = [];
   const needs = ci.jobs.gate?.needs;
@@ -76,7 +88,10 @@ function gateProblems(ci: Workflow): string[] {
 const LINT_SCRIPT = "node scripts/lint.ts";
 const LINT_SCOPE = ["src", "scripts", "plugins", "ui"];
 
-/** Each lint tool is in `devDependencies` with an EXACT specifier (no `^`, no `~`), and the lint script runs the scope `eslint.config.ts` covers. */
+/**
+ * Each lint tool is in `devDependencies` with an EXACT specifier (no `^`, no `~`), and the lint script runs the scope `eslint.config.ts` covers.
+ * @param pins the parsed `package.json`
+ */
 function pinProblems(pins: Pins): string[] {
   const problems: string[] = [];
   for (const name of LINT_TOOLS) {
@@ -90,21 +105,30 @@ function pinProblems(pins: Pins): string[] {
   return problems;
 }
 
-/** What is wrong with a vendored lint tool's pin `range`: not a `file:vendor/<name>-<version>.tgz` specifier for `name`, or a tarball that is not in the tree. */
+/**
+ * What is wrong with a vendored lint tool's pin `range`: not a `file:vendor/<name>-<version>.tgz` specifier for `name`, or a tarball that is not in the tree.
+ * @param name the lint tool's package name
+ * @param range the tool's pin in `devDependencies`
+ */
 function vendoredProblems(name: string, range: string): string[] {
   if (!vendoredPin(name).test(range)) return [`${name} is ${range} in devDependencies, not a file:vendor/${name}-<version>.tgz tarball`];
   return existsSync(`${REPO}${range.slice("file:".length)}`) ? [] : [`${name}'s tarball ${range.slice("file:".length)} is not in the tree`];
 }
 
-/** The lockfile agrees with the manifest on each lint tool: the same specifier, resolved to exactly that version. The install the lint job makes is the one that was reviewed. */
+/**
+ * The lockfile agrees with the manifest on each lint tool: the same specifier, resolved to exactly that version. The install the lint job makes is the one that was reviewed.
+ * A tool missing from the manifest is named by `pinProblems`, so it is not reported here.
+ * pnpm writes the peer suffix into `version` (`8.71.2(eslint@10.13.0)(typescript@6.0.3)`), so only the part before the first `(` is the version.
+ * @param lock the parsed `pnpm-lock.yaml`
+ * @param pins the parsed `package.json`
+ */
 function lockProblems(lock: Lock, pins: Pins): string[] {
   const devDependencies = lock.importers?.["."]?.devDependencies ?? {};
   return LINT_TOOLS.flatMap((name) => {
     const declared = pins.devDependencies?.[name];
-    if (declared === undefined) return []; // pinProblems names a tool missing from the manifest
+    if (declared === undefined) return [];
     const entry = devDependencies[name];
     if (!entry) return [`pnpm-lock.yaml does not list ${name}`];
-    // pnpm writes the peer suffix into `version` (`8.71.2(eslint@10.13.0)(typescript@6.0.3)`), so only the part before the first `(` is the version.
     const resolved = entry.version.split("(")[0];
     if (entry.specifier !== declared) return [`pnpm-lock.yaml has ${name} at specifier ${entry.specifier}, but package.json declares ${declared}`];
     return resolved === declared ? [] : [`pnpm-lock.yaml resolves ${name} to ${entry.version}, not the declared ${declared}`];
@@ -115,7 +139,12 @@ const ci = parse(read(".github/workflows/ci.yml")) as Workflow;
 const pins = JSON.parse(read("package.json")) as Pins;
 const lock = parse(read("pnpm-lock.yaml")) as Lock;
 const clone = <T>(value: T): T => structuredClone(value);
-/** A copy of the workflow whose `job` steps have `from` replaced by `to` in each `run`. */
+/**
+ * A copy of the workflow whose `job` steps have `from` replaced by `to` in each `run`.
+ * @param job the job whose steps are edited
+ * @param from the text, or pattern, replaced in each `run`
+ * @param to the text that replaces it
+ */
 const editedRun = (job: "lint" | "gate", from: string | RegExp, to: string): Workflow => {
   const edited = clone(ci);
   edited.jobs[job].steps = edited.jobs[job].steps?.map((step) => ({ ...step, run: step.run?.replace(from, to) }));
@@ -161,7 +190,10 @@ test("the gate check sees a gate that does not need lint, and one that does not 
   assert.match(gateProblems(notRead).join("\n"), /does not read/);
 });
 
-/** `10.13.0` -> `10.13.1`: a version the real files do not hold, derived so the copies below stay wrong however far a Dependabot update has moved the real ones. */
+/**
+ * `10.13.0` -> `10.13.1`: a version the real files do not hold, derived so the copies below stay wrong however far a Dependabot update has moved the real ones.
+ * @param version a `major.minor.patch` version
+ */
 const nextPatch = (version: string): string => {
   const [major, minor, patch] = version.split(".").map(Number);
   return `${major}.${minor}.${patch + 1}`;

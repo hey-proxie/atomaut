@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure
-// A11-366: what a reliability watch does as its ticket closes, its fix is installed and its figure is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { advance, newWatch, owesReopen, reopened, reopenStepDone, type Facts, type Watch } from "./watch.ts";

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the child processes refuse before any `gh` call: the ticket they name cannot be read, so nothing reaches GitHub or the tracker
 /**
  * A ticket worker's `pr:open` on a machine that runs only the ticket board. Its host file keeps `clones` and `tickets` and declares no `primary`
@@ -43,7 +44,11 @@ git(primary, "add", ".");
 git(primary, "commit", "-q", "-m", "init");
 git(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
 
-/** `pr:open create` in a child process, from the worker's worktree, with the env a test names. */
+/**
+ * `pr:open create` in a child process, from the worker's worktree, with the env a test names.
+ *
+ * @param env the environment variables the child runs with, beside `PATH` and `HOME`
+ */
 function prOpen(env: Record<string, string>): { status: number | null; stderr: string } {
   const run = spawnSync(process.execPath, [BIN, "pr:open", "create", "--draft", "--title", "t", "--body", "b"], {
     cwd: worktree, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: scratch, ...env },

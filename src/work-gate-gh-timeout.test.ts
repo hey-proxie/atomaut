@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is a stub first on PATH that sleeps; the real one is never reached
 /**
  * a11ign/a11ign#3737: A `gh` THAT NEVER RETURNS IS CUT AT A BOUND, NAMED, AND REFUSES ITS OWN LANE ONLY.
@@ -23,7 +24,10 @@ const HUNG_FOR_S = 60;
 /** What the test allows a cut call: the bound, plus the spawn and the kill, and far under the minute the stub sleeps. */
 const SLACK_MS = 5_000;
 
-/** A `gh` first on PATH: `pr list` hangs (`exec`, so the kill reaches the sleeper and not a shell that leaves it holding the pipe), `api` answers, anything else is refused. */
+/**
+ * A `gh` first on PATH: `pr list` hangs (`exec`, so the kill reaches the sleeper and not a shell that leaves it holding the pipe), `api` answers, anything else is refused.
+ * @param body the code that runs while the stub is first on PATH
+ */
 function withStubGh<T>(body: () => T): T {
   const dir = mkdtempSync(join(tmpdir(), "gate-gh-timeout-"));
   const outerPath = process.env.PATH;
@@ -82,7 +86,6 @@ test("(3) the cut does not silence a `gh` that answers, and a refusal that is no
 });
 
 test("(4) the bound is the named constant, the one `wake.ts`'s `defaultGh` cuts a `gh` at", () => {
-  // A11-160 (step 7): `defaultGh` is the code host's own runner, which the GitHub plugin cuts at its `GH_TIMEOUT_MS`.
   assert.match(moduleSource("wake/exit-and-limits.ts"), /export const defaultGh = \(args: string\[\]\) => rows\(\)\.ownRun\(args\);/, "positive control: `defaultGh` is the code host's own runner");
   const pluginBound = /export const GH_TIMEOUT_MS = (\d[\d_]*)/.exec(readFileSync(new URL("../plugins/github/gh.ts", import.meta.url), "utf8"))?.[1];
   assert.ok(pluginBound !== undefined, "positive control: the plugin's bound was found in plugins/github/gh.ts");

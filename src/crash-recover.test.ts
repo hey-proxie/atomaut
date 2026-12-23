@@ -1,6 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- a fixture git repository in a temp directory, an injected herdr listing and recorders; nothing real is touched (a11ign#5127)
-// #5127: after a hard crash the host restores truncated tracked files, moves empty git files aside and refetches, resumes dead panes with the right flags,
-// and does NOTHING on a clean boot. EACH "does nothing" ASSERTION SHARES A FIXTURE WITH ITS POSITIVE TWIN: the same tree with one thing changed that DOES fire.
+/** Git writes its objects read-only, so the test removes a loose object before it writes the empty file in its place. */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -83,7 +83,7 @@ test("an empty loose object is moved aside and refetched, fsck is clean, and the
   const { root, clone } = fixture();
   const sha = sh(clone, "rev-parse", "HEAD:notes.md").trim();
   const loose = join(clone, ".git/objects", sha.slice(0, 2), sha.slice(2));
-  rmSync(loose); // git writes objects read-only; the crash left a fresh empty file in its place
+  rmSync(loose);
   writeFileSync(loose, "");
   assert.equal(git(clone, ["cat-file", "-p", sha]).ok, false, "control: the corruption is real before the repair");
   assert.deepEqual(emptyGitFiles(join(clone, ".git")).filter((f) => f === loose), [loose]);

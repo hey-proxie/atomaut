@@ -1,16 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the rows `escalateStuck` reads and writes are the fake code host's (A11-160, step 7), and the repository declaration is injected as `repoOf`; nothing imported reaches `gh`
-/**
- * #622: A STUCK-CAUSE ROW THE TICK FILED IS CLOSED WHEN ITS `answer:ceo` IS REMOVED, NOT LEFT `parked` WITH NO WAIT.
- *
- * `fileRepositoryRow` files the row `answer:ceo` + `parked` + `out-of-release` (#4727) and removing `answer:ceo` is the answer, but the
- * only reader of the removal (`reaskCleared`) is for a LABEL row, so a filed row stayed open `parked` with no `Not-before:`, `Waiting-for:`,
- * `blockedBy` edge or `answer:<session>`: the shape `board-truth-audit`'s `parkedWithoutConditions` names to `product-manager`.
- *
- * THE CLAIMS, each with its control in the same fixture: the answered row is closed with a comment naming the cause key; a row still
- * carrying `answer:ceo` is not touched; a label row (the primary's own) is not closed by it; and a row that was moved on, or re-routed to
- * `answer:<session>`, is left. Make `closeAnsweredRow` never close and the first goes red; make it close whatever it finds and the
- * second, fourth and fifth do.
- */
 import { afterEach, test } from "node:test";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
@@ -23,13 +12,16 @@ const SHA = "0123abcd";
 const MERGED = `worker-3075/trunk-red/pr-agent-org#56/${SHA}`;
 const PRIMARY = `worker-3075/trunk-red/pr-56/${SHA}`;
 afterEach(() => forgetActivation());
-/** The `run` the tick is handed: the rows are the fake's, so nothing may reach it. */
+/**
+ * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
+ *
+ * @param args the arguments a `gh` call would have been given
+ */
 const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
 const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/agent-org" : null);
 
 type Row = { number: number; title: string; labels: { name: string }[] };
 
-/** The title the tick files for `MERGED`, read off a first escalation so the fixture does not restate its wording. */
 const filedTitle = (() => {
   const world = hostHolding([]);
   escalateStuck([`${MERGED}: x`], noRun, () => {}, { repoOf: declared });
@@ -39,10 +31,18 @@ const filedTitle = (() => {
 
 const row = (labels: string[], title = filedTitle, number = 3101): Row => ({ number, title, labels: labels.map((name) => ({ name })) });
 
-/** What a world holds, to say what a tick wrote: every row's state, labels, body and comments. */
+/**
+ * What a world holds, to say what a tick wrote: every row's state, labels, body and comments.
+ *
+ * @param world the fake code host's world
+ */
 const snapshot = (world: ReturnType<typeof hostHolding>) => JSON.stringify([...world.rows.values()]);
 
-/** A fake code host holding `open` as open rows, the next filed row being #9000. */
+/**
+ * A fake code host holding `open` as open rows, the next filed row being #9000.
+ *
+ * @param open the rows the fake holds open
+ */
 function hostHolding(open: Row[]) {
   const host = createFakeCodeHost();
   const { rowsWorld: world } = host;
@@ -52,7 +52,12 @@ function hostHolding(open: Row[]) {
   return world;
 }
 
-/** One tick over a key already escalated; `open` is every open row the fake holds, filtered by the label the tick asks for. */
+/**
+ * One tick over a key already escalated; `open` is every open row the fake holds, filtered by the label the tick asks for.
+ *
+ * @param key the cause key the tick is handed, already escalated
+ * @param open the open rows the fake holds
+ */
 function tick(key: string, open: Row[]) {
   const world = hostHolding(open);
   const before = snapshot(world);
@@ -74,7 +79,6 @@ test("an open filed stuck-cause row whose answer:ceo is gone is closed with a co
 
 test("a row still carrying answer:ceo is not touched", () => {
   assert.equal(tick(MERGED, [row([ESCALATION_LABEL, "parked", "out-of-release"])]).written, false);
-  // CONTROL: the same row, label gone, is the one closed.
   assert.equal(tick(MERGED, [row(["parked", "out-of-release"])]).closes.length, 1);
 });
 

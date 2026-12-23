@@ -1,17 +1,6 @@
-// #1227: PURE OF `gh`, and that is placement rather than style.
-//
-// `moveProjectStatus` lives in `row-claim.ts`, whose closure carries a `token`. Importing it here would
-// give every test that reaches this file a token requirement -- and `close-rows-on-merge.test.ts`
-// already has one, so the row's named acceptance command could never run in the job that runs acceptance
-// commands. #1009 records the rule: the fix is PLACEMENT, not weakening. `moveStatus` is injected and
-// the entry points supply it.
-
-// #1996: the resting state's name comes from ONE place, and that place is pure -- so importing it here
-// adds no `gh` to this file's closure and keeps the header's rule intact. The literal used to be spelled
-// here AND defaulted in `statusContradictions`, and the two agreed about a name the board did not offer.
-// #2081: `statusContradictions` comes from the same pure module, for the same reason -- the board-keyed
-// population below is the one that classifier already names, and a second filter over `state`/`status`
-// here would be the third copy of a rule this repo has already paid to consolidate twice.
+/**
+ * This file must stay pure of `gh`: it imports nothing whose closure carries a token, so `moveStatus` is injected and the entry points supply it. RESTING_STATUS and `statusContradictions` come from board-status-health.ts, the one module that spells their rules, and that module is pure of `gh` too.
+ */
 import { RESTING_STATUS, statusContradictions } from "./board-status-health.ts";
 
 export const PROJECT_UNREADABLE = "project-unreadable";
@@ -24,7 +13,7 @@ export type SettleableRow = { number: number, status: string | null };
 /**
  * THE BRIDGE'S WHOLE DECISION, PURE: a run is DEGRADED -- not failed -- only when it has refusals and EVERY one
  * is `project-unreadable`. `other` names the refusals that still fail the run; empty refusals are neither.
- * @returns
+ * @param unsettled the refusals the run collected
  */
 export function unsettledVerdict(unsettled: Refusal[]): { degraded: boolean; other: Refusal[]; } {
   const other = unsettled.filter((r) => r.cause !== PROJECT_UNREADABLE);
@@ -38,6 +27,8 @@ export function unsettledVerdict(unsettled: Refusal[]): { degraded: boolean; oth
  * with closed rows at a live Status **at the rate the org closes rows** -- measured during #1223/#1224 at
  * roughly one per twenty minutes. Two backfills cleared 316; neither closed the loop, because **a guard
  * that detects and a write that prevents are different things.**
+ *
+ * A Status read that fails refuses with its cause and the move is never tried: in CI the Project is unreadable until it is transferred, and the move would spend a second failed read per row.
  *
  * NEVER THROWS and never affects the close's outcome, the same trade `stripClaimLabels` makes: a row that
  * closed with a stale Status is strictly better than one left open because a board write failed.
@@ -60,6 +51,12 @@ export function unsettledVerdict(unsettled: Refusal[]): { degraded: boolean; oth
  * (`settle-closed-rows.ts`) is a third path, and a log that cannot tell it from a merge's settle cannot
  * answer whether the board pass is now doing all the work.
  *
+ * @param rowNumber the closed row whose Status is settled
+ * @param given the callbacks and the log prefix the move is made with
+ * @param given.moveStatus writes the resting Status and says whether it moved, or why not
+ * @param given.currentStatus reads the row's Status, or null when it is not known
+ * @param given.log writes one line for each outcome
+ * @param given.prefix names the path that did the work, at the start of each line
  * @returns `settled` is whether the row's Status is SETTLED -- moved, or not on the board so
  *   there is none to move -- and `refused` is empty then. A refused move carries its classified refusal there: a caller that discards it reports a
  *   repair that did not happen (both close-rows paths exited 0 with no Status moved until #1299), and a caller
@@ -76,8 +73,6 @@ export function settleClosedStatus(rowNumber: number, { moveStatus, currentStatu
   try {
     status = currentStatus(rowNumber);
   } catch (error) {
-    // #1360, `ceo`'s ruling: a Status read that fails REFUSES with its cause, and the move never reads again. In CI
-    // the Project is unreadable until #546, so letting the move try would spend a second failed read per row.
     const reason = `could not read #${rowNumber}'s Status before moving it to "${RESTING_STATUS}" -- `
       + `${(error as Error).message}`;
     log(`${prefix}: #${rowNumber} CLOSED but Status NOT moved -- ${reason}`);
@@ -108,7 +103,6 @@ export function settleClosedStatus(rowNumber: number, { moveStatus, currentStatu
  * four rows, one message). Anchored on the GraphQL error's own shape, `NOT_FOUND (<owner>.projectV2)`, so a
  * NOT_FOUND for anything else -- a repository, an item -- stays `other`.
  * @param message the refusal's reason, as `moveProjectStatus` reported it
- * @returns
  */
 export function refusalCause(message: string): Refusal["cause"] {
   return /NOT_FOUND \(\w+\.projectV2\): Could not resolve to a ProjectV2 with the number \d+/.test(message)
@@ -126,6 +120,10 @@ export function refusalCause(message: string): Refusal["cause"] {
  * THE CENSUS IS PRINTED WHATEVER THE VERDICT, for `statusCensus`'s reason: "no closed row is drifted" and
  * "no item was examined" are the same empty result, and a pass that settled nothing must say which it was.
  *
+ * @param items the board the caller read
+ * @param given the settle callback and the log
+ * @param given.settle moves one row's Status, given the Status the caller holds
+ * @param given.log writes one line for the census and the outcome of each row
  * @returns every row a move was issued for, and the
  *   classified refusal for each one whose Status did not move
  */
@@ -177,7 +175,6 @@ export function settleBoardRows(items: BoardItem[], { settle, log = console.log 
  * `number` and `state` are independently nullable, rather than an inherited property of one producer.
  *
  * @param items the board, as the caller read it
- * @returns
  */
 export function closedRowsToSettle(items: BoardItem[]): { atLiveStatus: SettleableRow[]; withNoStatus: SettleableRow[]; } {
   const { closedButLive, closedUnboarded } = statusContradictions(items);

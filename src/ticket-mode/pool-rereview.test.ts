@@ -1,8 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a finding answered without a commit is re-reviewed on the same head (A11-235) -- the sweep over a blocked head whose pull request description changed, or that a reply answered
-//
-// Built on `pool-fixture.ts`: a pool over the in-memory code host and reviewer, with the one run NBF-1 finished and holding the pull request. The reviewer reviews the head once, blocks it, and the worker
-// answers by editing the description (or replying) and ends its round, as a worker does on a finding that is a missing line of the description. Nothing here pushes a commit.
+/**
+ * A run's log begins with the fixture's own queueing event, which the test that reads its events skips. Nothing here pushes a commit.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -23,7 +23,14 @@ const FIXED = `${BODY}Outside-Region: src/a.ts — the type moved with it\n`;
 /** The clock of a test, in milliseconds: every look is stamped with it, so a reply is new only when it is posted after the head was last looked at. */
 const clock = { ms: 0 };
 
-/** A finished run NBF-1 that holds pull request 1 of `REPO`, over a code host that has the reviewer's first look at `HEAD` behind it: the reviewer started, ended and blocked. */
+/**
+ * A finished run NBF-1 that holds pull request 1 of `REPO`, over a code host that has the reviewer's first look at `HEAD` behind it: the reviewer started, ended and blocked.
+ * A re-review ends having posted nothing, since the door refuses a second `not convinced` at an equal patch.
+ * @param given what the run starts in
+ * @param given.held whether the run holds the pull request
+ * @param given.rounds the feedback rounds the run has had
+ * @param given.roundEnded whether its round has ended
+ */
 async function blockedRun({ held = true, rounds = 0, roundEnded = true }: { held?: boolean; rounds?: number; roundEnded?: boolean } = {}) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;
@@ -48,9 +55,7 @@ async function blockedRun({ held = true, rounds = 0, roundEnded = true }: { held
   clock.ms = 30 * MINUTE;
   const reply = (text: string, minute: number) => { pull.replies = [...pull.replies, { author: "worker-bot", at: minute * MINUTE, url: `${url}#c${minute}`, text }]; };
   const entry = () => fixture.store.get().entries[0];
-  /** The run's round that answers the block ends: the worker has edited and replied, and finished. */
   const endRound = () => fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", finishedAt: clock.ms }] });
-  /** The reviewer of a re-review ends having posted nothing, as the door refuses a second `not convinced` at an equal patch. */
   const settleRereview = async () => { reviewer.wrote(ref, doorRefusedCopy()); await pool.reviewNewHeads(); };
   if (roundEnded) endRound();
   return { fixture, host, reviewer, pool, pull, url, ref, reply, entry, endRound, settleRereview };
@@ -218,7 +223,6 @@ test("A11-235: a run handed back at the cap reads no replies on the sweeps that 
 
 test("A11-219: a re-review is logged as a round of the run's own, with how the block was answered, and at the cap the deciding agent's round is logged once, not a person (A11-495)", async () => {
   const { fixture, pool, pull, reply, settleRereview } = await blockedRun({ rounds: MAX_FEEDBACK_ROUNDS - 1 });
-  // The fixture's own queueing is the first event: this test is about what follows it, leaving out the record of each refused re-review (A11-290).
   const events = () => logOf(fixture.store.get(), "NBF-1").map(({ at: _at, ...event }) => event).slice(1).filter(({ kind }) => kind !== "rereview" && kind !== "standoff");
   pull.body = FIXED;
   await pool.reviewNewHeads();

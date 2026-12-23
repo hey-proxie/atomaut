@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no `gh` is run: the tracker's history is the fake code host's world (A11-160, step 6) in place of `gh api .../events`, the rows are fixtures and the only files written are in a temporary directory
-// #730 (a11ign#4885, #4879, epic #4437): A `priority:chairman` LABEL THE CHAIRMAN DID NOT ADD RECORDS ITS OWN LEDGER INCIDENT, ONCE PER ROW AND ACTOR.
-//
-// The gate already ignored the label and woke `ceo` with "record it as one"; nothing recorded it, so the incident existed only as a line `ceo` typed by hand and
-// the class-repeat counter never saw it. THE DETECTOR runs the REAL tick path (`offerHierarchyNow` over a temporary state directory, then `decide`) and reads the
-// file back through `parseFailureLedger` and `repeatsIn`, the pair `class-repeat` itself reads. Every "no line" test has a sibling that differs in the one thing
-// that writes one.
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,21 +23,38 @@ type Row = { number: number; title: string; labels: { name: string }[]; body: st
 const ready = (number: number): Row => ({ number, title: `row ${number}`, labels: [{ name: "ready" }, { name: LABEL }],
   body: `## Region\n\n\`\`\`\nsrc/row-${number}.ts\n\`\`\`\n\n## Acceptance\n\nA command.\n\n## Open-check\n\nA check.\n` });
 
-/** The tracker's history: `who(n)` is who labelled row n, a login per line, oldest first (the order GitHub lists the events in), or throws. */
+/**
+ * The tracker's history: `who(n)` is who labelled row n, a login per line, oldest first (the order GitHub lists the events in), or throws.
+ *
+ * @param who the logins that labelled row `n`, one per line, oldest first; it may throw
+ */
 const history = (who: (n: number) => string) => who;
 const noGh = (): string => {
   throw new Error("the fake code host acts on its own state: no gh is run");
 };
 afterEach(() => forgetActivation());
 
+/**
+ * The gate says IGNORED on stderr every tick, which these tests do not check, so stderr is silenced while `body` runs.
+ *
+ * @param body the test's steps, given the temporary directory they may write to
+ */
 function withDir<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "work-gate-chairman-label-ledger-"));
   const write = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (() => true) as typeof process.stderr.write; // the gate says IGNORED on stderr every tick, and that is not what is under test
+  process.stderr.write = (() => true) as typeof process.stderr.write;
   try { return body(dir); } finally { process.stderr.write = write; rmSync(dir, { recursive: true, force: true }); }
 }
 
-/** One tick through the real path: the hierarchy read and recorded, then the orders `decide` makes of it. */
+/**
+ * One tick through the real path: the hierarchy read and recorded, then the orders `decide` makes of it.
+ *
+ * @param rows the open rows the tick reads
+ * @param given the tick's inputs
+ * @param given.dir the temporary state directory
+ * @param given.run the reader of each row's label history
+ * @param given.minutes the minutes past the first tick at which this one runs
+ */
 function tick(rows: Row[], { dir, run, minutes }: { dir: string; run: (n: number) => string; minutes: number }) {
   holdHistory(rows, run);
   const hierarchy = offerHierarchyNow(rows, rows, { run: noGh, stateDir: dir, now: T0 + minutes * MIN });
@@ -50,7 +62,12 @@ function tick(rows: Row[], { dir, run, minutes }: { dir: string; run: (n: number
   return { hierarchy, ignoredOrders: orders.filter((order) => order.causeKey.startsWith("ceo/chairman-label-ignored/")) };
 }
 
-/** The fake code host whose world holds each row's label history as `who` gives it; a `who` that throws is a history the code host cannot read. */
+/**
+ * The fake code host whose world holds each row's label history as `who` gives it; a `who` that throws is a history the code host cannot read.
+ *
+ * @param rows the rows the fake holds
+ * @param who the logins that labelled each row, one per line, oldest first; it may throw
+ */
 function holdHistory(rows: Row[], who: (n: number) => string): void {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;

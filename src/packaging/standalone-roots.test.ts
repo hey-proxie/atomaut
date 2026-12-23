@@ -1,25 +1,7 @@
 /**
- * #2875 (child 5d-3 of #69): EVERY MODULE THAT MEANS THE PROJECT'S ROOT TAKES `HOME_CHECKOUT`, NOT `src` UP THREE.
- *
- * #2873 made `HOME_CHECKOUT` the host file's primary checkout, but six modules still computed their own project root from
- * `import.meta.url`, so the extracted gate, run standalone with `$ATOMAUT_HOST` set, read the home directory for lanes, owned-path
- * facts, git calls and review checkouts even once the import no longer died.
- *
- *   1. A SCAN of the non-test `packages/agent-org/src/*.mjs` finds no `import.meta.url` resolved three levels up in any of the
- *      three shapes the tree spells it, except `project-config.ts`'s own `beside` (the named `SELF`). The scan flags a fixture string of
- *      each shape first, so an empty result is not an empty scan.
- *   2. A CHILD `node` per module, with `$ATOMAUT_HOST` naming a fixture host whose primary checkout is a scratch directory and `src`
- *      copied to `<scratch>/tool/src`, prints the root-derived value, and it names the fixture checkout and not the directory above
- *      `tool`. With the variable unset the in-tree value is the product checkout, as before.
- *
- * #2879 (child 5d-4): `new URL("../../../", import.meta.url)` with a TRAILING SLASH is a third spelling of the same thing, in
- * `board-snapshot-scope.ts`, `host-units.ts` and `update-primary.ts`. #2875's census did not match it; the scan now does, and the
- * three modules take `HOME_CHECKOUT`. `host-units`'s `REPO_ROOT` is the PROJECT's checkout and not the tool's: what it reads there (`.agent-org/units`,
- * `package.json` scripts, git history) is the project's, and `SHIPPED_DIR` is the tool's own location and stays `import.meta.url`-relative.
- *
- * #2884 (child 5d-5): `lib/changed-packages.ts` spelled the same thing from `src/lib`, where up three was `packages/`. It was one of the tool's
- * declared copies and is gone with them (a11ign/agent-org#522): `src/lib` holds the six the gate's closure reaches, `walk-scope.ts` and the
- * `tree-wide-guard.ts` re-export now, and the scan still reads them. The toolchain's `changed-packages` is not read here: nothing in the tool imports it, and its root is its own install's.
+ * `host-units`'s `REPO_ROOT` is the project's checkout and not the tool's: what it reads there (`.agent-org/units`, `package.json` scripts, git history) is the project's, while `SHIPPED_DIR` stays `import.meta.url`-relative.
+ * The toolchain's `changed-packages` is not read here: nothing in the tool imports it, and its root is its own install's.
+ * This file spells the three-up path only by building it, so the tree-wide grep does not flag the file itself.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,9 +15,10 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
 import { snapshotDirFor } from "../board-snapshot-scope.ts";
 
-// Two trees: the PROJECT's checkout, which the fixtures copy from, and the TOOL's own `src`, which is what is scanned and copied.
+/** The PROJECT's checkout, which the fixtures copy from. */
 const REPO = HOME_CHECKOUT;
-const SRC = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
+/** The TOOL's own `src`, which is what is scanned and copied. */
+const SRC =fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const CHILD_TIMEOUT_MS = 60_000;
 
 /** The one file allowed to spell it: `resolveHomeCheckout`'s `beside`, the in-tree answer when `$ATOMAUT_HOST` is unset. */
@@ -52,8 +35,7 @@ function upThreeSpellings(source: string): boolean {
 }
 
 /**
- * Non-test `.mjs` and `.ts` under `src` AND `src/lib`, as paths relative to `src`. `lib/` held the tool's copies of product files (#2623) and holds
- * the one re-export now; a file placed there is read for the three-up spelling like any other, and none needs an exemption.
+ * Non-test `.mjs` and `.ts` under `src` AND `src/lib`, as paths relative to `src`. A file placed in `lib/` is read for the three-up spelling like any other, and none needs an exemption.
  */
 const nonTestModules = (): string[] =>
   [".", "lib"].flatMap((dir) => readdirSync(join(SRC, dir))
@@ -65,7 +47,6 @@ test("POSITIVE CONTROL: the scan flags a fixture string of each of the three sha
   assert.equal(upThreeSpellings('const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");'), true);
   assert.equal(upThreeSpellings('const R = new URL("../../..", import.meta.url).pathname;'), true);
   assert.equal(upThreeSpellings('const R = fileURLToPath(new URL("../../..", import.meta.url));'), true);
-  // Built, not spelled: this file must not itself carry the three-up spelling it tests for in the tree-wide grep.
   assert.equal(upThreeSpellings(`const R = fileURLToPath(new URL("${"../".repeat(3)}", import.meta.url));`), true, "the trailing-slash shape (#2879)");
   assert.equal(upThreeSpellings('const own = new URL("../host/", import.meta.url);'), false, "one level up is the tool's own directory");
   assert.equal(upThreeSpellings('const own = new URL("./board-report.ts", import.meta.url);'), false, "a path inside src is the tool's own location");
@@ -97,17 +78,18 @@ const FIXTURE_LANES = { lanes: [{ lane: "fixture-lane", owner: "fixture-owner", 
 const FIXTURE_FACTS = { owned: ["fixture-owned/"], facts: [{ id: "fixture-fact", states: ["x"] }] };
 const FIXTURE_ROOT_FILE = "FIXTURE-ROOT-FILE.md";
 
-/** A scratch project: a declaration, the two owner-maintained files, and a git history holding one root file. */
+/**
+ * A scratch project: a declaration, the two owner-maintained files, and a git history holding one root file.
+ * `cause-declaration.ts` requires the plugin the declaration names at import, and a second project cannot reach a11ign's `src` by relative path, so the fixture brings a plugin of its own that declares no causes.
+ * `project-roles.ts` refuses a project without its role briefs.
+ * The plugin goes where the copied declaration names it, since CI pins a project at a ref that may still say `causes.mjs`.
+ */
 function fixtureProject(): string {
   const checkout = join(scratch(), "fixture-project");
   mkdirSync(join(checkout, ".agent-org"), { recursive: true });
   mkdirSync(join(checkout, "docs"), { recursive: true });
   cpSync(join(REPO, ".agent-org/project.json"), join(checkout, ".agent-org/project.json"));
-  // `cause-declaration.ts` requires the plugin the declaration names at import. a11ign's imports the product's `src` by relative
-  // path, which a second project does not have, so the fixture project brings a plugin of its own, declaring no causes.
-  cpSync(join(REPO, ".agent-org/roles"), join(checkout, ".agent-org/roles"), { recursive: true }); // `project-roles.ts` refuses a project without its role briefs
-  // The plugin goes where the copied declaration names it: CI pins the project at a ref that may still say `causes.mjs`. A declaration with no
-  // `causes` key (the fixture's) names none, and an absent key is read as no causes (`cause-declaration.ts`), so there is nothing to bring.
+  cpSync(join(REPO, ".agent-org/roles"), join(checkout, ".agent-org/roles"), { recursive: true });
   const causes = JSON.parse(readFileSync(join(checkout, ".agent-org/project.json"), "utf8")).causes;
   if (causes !== undefined) {
     const pluginPath = join(checkout, ".agent-org", causes.module);
@@ -132,17 +114,24 @@ function scratch(): string {
   return dir;
 }
 
-/** `src` copied as the standalone repository lays it out, tests left behind: `<scratch>/tool/src`. */
+/**
+ * `src` copied as the standalone repository lays it out, tests left behind: `<scratch>/tool/src`.
+ * The toolchain is linked beside it, the tool's one declared dependency, so `tool/src` resolves its bare specifiers.
+ * A `package.json` with `"type":"module"` is written beside it, since without it tsx loads the `.ts` files as CommonJS.
+ */
 function standaloneTree(): { src: string; aboveTool: string } {
   const aboveTool = scratch();
   const src = join(aboveTool, "tool", "src");
   cpSync(SRC, src, { recursive: true, filter: (from) => !/\.test\.[mc]?[jt]s$/.test(from) });
-  linkToolchain(join(aboveTool, "tool")); // the tool's one declared dependency (a11ign/agent-org#522), where `tool/src` resolves a bare specifier
-  writeFileSync(join(src, "..", "package.json"), '{"type":"module"}'); // the standalone repository's own: without it tsx loads the `.ts` files as CommonJS
+  linkToolchain(join(aboveTool, "tool"));
+  writeFileSync(join(src, "..", "package.json"), '{"type":"module"}');
   return { src, aboveTool };
 }
 
-/** a11ign's own host file with its primary replaced: `wake` and `work-gate` read the whole file at import (`home`, `binDir`, `gh`), not only the primary. */
+/**
+ * a11ign's own host file with its primary replaced: `wake` and `work-gate` read the whole file at import (`home`, `binDir`, `gh`), not only the primary.
+ * @param checkout the project checkout the host file's primary points at
+ */
 function writeHost(checkout: string): string {
   const path = join(scratch(), "host.json");
   const host = JSON.parse(readFileSync(join(REPO, ".agent-org/host.json"), "utf8"));
@@ -155,9 +144,10 @@ type Module = {
   name: string; file: string; answer: string; expectedInFixture: (checkout: string) => unknown; expectedInTree: unknown;
 };
 
-// The project's owned-path facts as `loadFacts()` reads them in-tree. A project that declares none (the fixture) answers `null`, CANNOT_ASK
-// (`owned-path-signoff.ts`), and that is the expectation there: it follows the file, and does not assume it is there.
 const TREE_FACTS = join(REPO, "docs/owned-path-facts.json");
+/**
+ * The project's owned-path facts as `loadFacts()` reads them in-tree, or `null` when the file is absent (CANNOT_ASK in `owned-path-signoff.ts`): the expectation follows the file and does not assume it is there.
+ */
 const TREE_OWNED = existsSync(TREE_FACTS) ? JSON.parse(readFileSync(TREE_FACTS, "utf8")).owned : null;
 
 const MODULES: Module[] = [
@@ -179,7 +169,12 @@ const MODULES: Module[] = [
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
 ];
 
-/** Import `<src>/<file>` in a child and print `answer` as JSON. `host` undefined removes `$ATOMAUT_HOST` whatever this process holds. */
+/**
+ * Import `<src>/<file>` in a child and print `answer` as JSON. `host` undefined removes `$ATOMAUT_HOST` whatever this process holds.
+ * @param src the tree the module is imported from
+ * @param module the module, and the expression the child prints from it
+ * @param host the host file set as `$ATOMAUT_HOST`, or undefined to leave it unset
+ */
 function readIn(src: string, module: Module, host: string | undefined): unknown {
   const env = { ...process.env };
   delete env[HOST_ENV];
@@ -199,8 +194,6 @@ for (const module of MODULES) {
     assert.notDeepEqual(got, aboveTool, "that is the up-three answer");
   });
 
-  // The product layout runs with the variable unset and the module finds the project beside it; the standalone tool is run with it set to the real
-  // host file. Either way the module is read the way this process was launched, and must answer the project's own values.
   test(`${module.name}: read as this process was launched ($ATOMAUT_HOST as it is here), the in-tree value is unchanged`, () => {
     assert.deepEqual(readIn(SRC, module, process.env[HOST_ENV]), module.expectedInTree);
   });

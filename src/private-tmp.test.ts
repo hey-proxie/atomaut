@@ -1,9 +1,6 @@
 /**
- * #3854 (incident a11ign/a11ign#3846): every test run gets a private `TMPDIR`, removed when the run ends, and a test file that leaves anything in it is named.
- *
- * Two layers. The library functions are read directly, and the BEHAVIOUR is read by running real `rstest` children over fixture files (a leaker, a clean file,
- * a failing file), because a teardown that "also runs on a failed run" is a claim about rstest that no unit test of ours can make. The children keep their
- * runs under this file's own private TMPDIR through `A11Y_PRIVATE_TMP_BASE`, so the test never touches `~/.cache/atomaut/tmp`.
+ * The children run under this file's own private TMPDIR through `A11Y_PRIVATE_TMP_BASE`, so the test never touches `~/.cache/atomaut/tmp`.
+ * The directory names stay in host-config's UNIT_SAFE_PATH alphabet (no %), because they go into file: URLs and systemd unit lines.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,7 +31,10 @@ const REPO = fileURLToPath(new URL("..", import.meta.url));
 const SETUP = fileURLToPath(new URL("./private-tmp.ts", import.meta.url));
 const FILE_SETUP = fileURLToPath(new URL("./private-tmp-setup.ts", import.meta.url));
 
-// The nearest `node_modules/.bin/rstest` above the package: CI checks the tool out inside a monorepo whose `node_modules` is at the root, not beside `src/`.
+/**
+ * The nearest node_modules/.bin/rstest above the package: CI checks the tool out inside a monorepo whose node_modules is at the root, not beside src/.
+ * @param from the directory to search up from
+ */
 function findRstest(from: string): string {
   for (let dir = from; ; dir = dirname(dir)) {
     const candidate = join(dir, "node_modules", ".bin", "rstest");
@@ -44,14 +44,13 @@ function findRstest(from: string): string {
 }
 const RSTEST = findRstest(REPO);
 
-// The real config is read only when it is there: ci.yml's `agentOrg` job lays the tool out WITHOUT `scripts/` (a11ign/a11ign#3872), so a static import
-// of it would fail this whole file at load (and the config is imported only where it exists), and under `tsx --test` (what `pnpm run verify` runs) the file's other tests are still worth running.
 const CONFIG_PATH = join(REPO, "scripts", "rstest", "rstest.config.ts");
+/** The config is read only when it is on disk: CI's agentOrg job lays the tool out without scripts/, and a static import would fail this whole file at load. The file's other tests still run under tsx --test. */
 const config: { globalSetup?: string[]; setupFiles?: string[] } | undefined = existsSync(CONFIG_PATH)
   ? (await import(pathToFileURL(CONFIG_PATH).href)).default
   : undefined;
 
-// `os.tmpdir()` is already this file's private directory when the suite runs under its own config, which is what the LIVE test below asserts.
+/** Made under os.tmpdir(), which is this file's private directory when the suite runs under its own config, as the LIVE test asserts. */
 const scratch = mkdtempSync(join(tmpdir(), "private-tmp-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
@@ -87,7 +86,6 @@ test("a file's directory is made, named from its path and read back out of it", 
   assert.ok(existsSync(dir), "the directory is made");
   assert.equal(dir, join(runRoot, fileDirName("/p/src/a/b.test.ts", "/p")));
   assert.equal(testFileOf(fileDirName("/p/src/a/b.test.ts", "/p")), "src/a/b.test.ts");
-  // The name goes into `file:` URLs and systemd unit lines in the tests that build them from TMPDIR, so it stays in host-config's UNIT_SAFE_PATH alphabet (no `%`).
   for (const path of ["src/a/b.test.ts", "src/x@y/c@-d.test.mjs", "src/@/@@-/z.test.ts"]) {
     assert.match(fileDirName(`/p/${path}`, "/p"), /^[A-Za-z0-9_.@-]+$/);
     assert.equal(testFileOf(fileDirName(`/p/${path}`, "/p")), path);
@@ -120,9 +118,11 @@ test("findLeaks names a file whose directory holds something, not one whose dire
   assert.equal(existsSync(runRoot), false, "a run root with a nested tree is gone");
 });
 
-// ---- what each leaked entry is (agent-org#939: main went red twice on one `a11y-git-sandbox-*` and the report could not say what made it)
-
-/** The report line as it was before the details were appended: the new line must begin with it, so the log greps that read it keep matching. */
+/**
+ * The report line as it was before the details were appended: the new line must begin with it, so the log greps that read it keep matching.
+ * @param file the test file's path, as the report names it
+ * @param names the names of the entries it left in its TMPDIR
+ */
 const earlierLine = (file: string, names: string[]) => `  ${file} left ${names.length} in its TMPDIR: ${names.join(", ")}`;
 
 const NOW = Date.parse("2026-10-11T12:00:00.000Z");
@@ -186,7 +186,6 @@ test("NEGATIVE CONTROL: an entry that vanishes between the directory read and th
   const { base, runRoot, dir } = await leakerDir("detail-unreadable");
   mkdirSync(join(dir, "a-gone"));
   writeFileSync(join(dir, "b-kept"), "x");
-  // The race, made deterministic: the entry is removed after the directory read listed it and before it is described.
   const removingFirst: typeof describeEntry = async (parent, name, now) => {
     if (name === "a-gone") rmSync(join(parent, name), { recursive: true });
     return describeEntry(parent, name, now);
@@ -197,7 +196,6 @@ test("NEGATIVE CONTROL: an entry that vanishes between the directory read and th
   assert.match(leakReport(leaks)[1] ?? "", /left 2 in its TMPDIR: a-gone, b-kept; a-gone: vanished before it could be read; b-kept: file/);
   assert.deepEqual(await describeEntry(dir, "never-existed", NOW), { name: "never-existed", kind: "vanished" });
 
-  // `chmod 000` is not a barrier to root, so as root this half cannot be read and says so rather than passing on nothing.
   if (process.getuid?.() === 0) return console.warn("private-tmp.test: the unreadable-directory half is not read, because this process is root and can read a mode-000 directory");
   const locked = join(dir, "c-locked");
   mkdirSync(locked);
@@ -236,8 +234,6 @@ test("a tidy run and a directory holding only the runtime's caches report nothin
   await finishRun({ runRoot: reported.runRoot, base: reported.base, env: { [LEAK_POLICY_ENV]: "report" }, write });
 });
 
-// ---- the behaviour, through real rstest runs
-
 const LEAKER = `test("leaks a directory", () => { const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
   fs.mkdirSync(path.join(os.tmpdir(), "left-behind-dir")); });`;
 const TIDY = `test("makes a directory and removes it", () => { const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
@@ -249,6 +245,14 @@ const REPORT_ONLY = { [LEAK_POLICY_ENV]: "report" };
 
 type Run = { status: number | null; output: string; base: string; runs: string[] };
 
+/**
+ * Runs a real rstest child over fixture files in a directory of its own, because a teardown that "also runs on a
+ * failed run" is a claim about rstest that no unit test here can make.
+ * @param name the fixture directory's name
+ * @param files the fixture files, by name, with their source
+ * @param extraEnv variables added to the child's environment
+ * @returns the child's status and output, and the run roots it left in its base
+ */
 function runFixture(name: string, files: Record<string, string>, extraEnv: NodeJS.ProcessEnv = {}): Run {
   const dir = join(scratch, name);
   const base = join(dir, "base");
@@ -297,12 +301,12 @@ test("BY DEFAULT a leaking run is red, names the leaker, and still removes the r
   assert.equal(runFixture("policy-tidy", { "tidy.fixture.test.js": TIDY }).status, 0);
 });
 
-// ---- the wiring, read on THIS run
-
 /**
- * Why the LIVE test cannot be read here, or `undefined` when it can. The test reads a run of agent-org's OWN rstest config: the config must be on disk, and the
- * run root its globalSetup publishes must be in the environment. Under another runner there is nothing to read, so the test is skipped with its reason
- * and not failed (a11ign/a11ign#3872); the wiring is still read by every `rstest run` of this repository, which is the run that matters.
+ * Why the LIVE test cannot be read here, or `undefined` when it can. The config must be on disk, and the run root its globalSetup publishes must be in the environment.
+ * Under another runner there is nothing to read, so the test is skipped with its reason rather than failed; every rstest run of this repository still reads the wiring.
+ * @param input the config and the environment to read
+ * @param input.config the loaded config, or undefined when it is not on disk
+ * @param input.env the environment, which must publish the run root
  */
 function liveSkipReason(input: { config: unknown; env: NodeJS.ProcessEnv }): string | undefined {
   if (input.config === undefined) return "scripts/rstest/rstest.config.ts is not laid out beside this file (ci.yml's agentOrg job copies no scripts/)";

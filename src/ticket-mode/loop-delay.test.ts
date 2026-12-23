@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the histogram and the clock are injected; the one real monitor measures this worker's own loop; nothing is spawned
 import { test } from "node:test";
 import { type RecordableHistogram } from "node:perf_hooks";
@@ -6,7 +7,11 @@ import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor, type DelayHistogram, ty
 
 const MS = 1e6;
 
-/** A monitor over `delaysMs` whose clock and window timer the test moves. */
+/**
+ * A monitor over `delaysMs` whose clock and window timer the test moves.
+ * @param delaysMs the delays the stand-in histogram answers, in ms
+ * @param over any of the monitor's dependencies, to replace the stand-ins
+ */
 function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDeps> = {}) {
   const { histogram, asked } = histogramOf(delaysMs);
   let clock = 1_000;
@@ -17,14 +22,21 @@ function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDeps> = {}) {
   return { monitor, histogram, asked, tick: (ms: number) => { clock += ms; }, endWindow: () => endWindow(), windowMs: () => windowMs, stopped: () => stopped };
 }
 
-/** Adds `from` into `into` as Node does, except that a stand-in histogram (which has `values`, in ms) is recorded sample by sample: Node adds only its own. */
+/**
+ * Adds `from` into `into` as Node does, except that a stand-in histogram (which has `values`, in ms) is recorded sample by sample: Node adds only its own.
+ * @param into the histogram the minute is merged into
+ * @param from the histogram of one minute, real or a stand-in
+ */
 function mergeInto(into: RecordableHistogram, from: DelayHistogram): void {
   const values = (from as { values?: () => number[] }).values;
   if (values === undefined) into.add(from as unknown as RecordableHistogram);
   else for (const ms of values()) into.record(Math.round(ms * MS));
 }
 
-/** A histogram that answers the delays it is given, in ms, as Node's does in ns, and records what the monitor asked of it. */
+/**
+ * A histogram that answers the delays it is given, in ms, as Node's does in ns, and records what the monitor asked of it.
+ * @param delaysMs the delays the histogram holds at first, in ms
+ */
 function histogramOf(delaysMs: number[]) {
   const asked = { enabled: 0, disabled: 0, resets: 0 };
   let samples = [...delaysMs];
@@ -91,11 +103,17 @@ test("stop ends the window timer and the sampling", () => {
   assert.equal(asked.disabled, 1);
 });
 
-/** Holds this thread's loop for `ms`, as a synchronous spawn does, between two short turns of it. */
+/**
+ * Holds this thread's loop for `ms`, as a synchronous spawn does, between two short turns of it.
+ * @param ms how long the loop is held, in ms
+ */
 async function holdLoop(ms: number): Promise<void> {
   await new Promise((done) => { setTimeout(done, 30); });
   const until = performance.now() + ms;
-  while (performance.now() < until) { /* hold the loop */ }
+  while (performance.now() < until) {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // hold the loop
+  }
   await new Promise((done) => { setTimeout(done, 30); });
 }
 
@@ -112,7 +130,6 @@ test("the real monitor sees a loop held 300 ms", async () => {
 });
 
 test("the last hour's p50 and p99 are the percentiles of every sample in the finished windows and the one so far, not an average of the minutes'", () => {
-  // Minute one: 98 quiet samples and two 510 ms holds. Minute two (still running): 100 quiet samples. The hour has 200 samples and two holds, so its p99 is the 198th, a quiet one, where minute one's own p99 reads a hold.
   const quiet = Array.from({ length: 98 }, () => 10);
   const { monitor, histogram, tick, endWindow } = monitorOver([...quiet, 510, 510]);
   tick(LOOP_WINDOW_MS);

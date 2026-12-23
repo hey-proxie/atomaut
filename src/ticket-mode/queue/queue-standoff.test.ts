@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the queue's transitions are pure
-// module: the stand-off of a re-review that stays not convinced, and the two rounds that settle it (A11-290)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyQueue } from "../queue.ts";
@@ -25,7 +25,6 @@ test("A11-290: a not-convinced result opens the stand-off and is logged with the
   const opened = recordRereview(run(), "A11-270", RESULT, 100);
   assert.deepEqual(entryOf(opened).standoff, { url: URL, head: "h1", review: RESULT.review, reasons: "Still 340 KB.", reply: "Plan cannot be met.", decisions: null, stage: "open" });
   assert.deepEqual(logOf(opened, "A11-270").map(({ at: _at, ...event }) => event), [{ kind: "rereview", url: URL, head: "h1", verdict: "not-convinced", reasons: "Still 340 KB." }]);
-  // The planner's round has run and finished, having decided; the amended plan's re-review stays not convinced.
   const decided = plannerDecided(standoffRound(opened, "A11-270", "planner", "feedback", 200), "A11-270", { decision: "amended", reason: "r" }, 250);
   const finished = { ...decided, entries: [{ ...entryOf(decided), phase: "finished" as const }] };
   const again = recordRereview(finished, "A11-270", { ...RESULT, reasons: "Still 340 KB, after the amendment." }, 300);

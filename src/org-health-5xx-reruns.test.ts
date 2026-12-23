@@ -1,5 +1,8 @@
+/**
+ * A rerun the tick itself wrote is never counted as a person's, even when the host names a person as its author.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- every reading is a function of facts handed in; nothing here calls `gh`, git or the fleet.
-// agent-org#1218 (follow-up to #1180): org health counts the 5xx reruns, `required-red-on-5xx` and `manual-reruns`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SIGNALS } from "./org-health/thresholds.ts";
@@ -42,11 +45,11 @@ test("a missing ledger is zero reruns, and an unreadable or malformed one is unk
 test("manual-reruns counts a person's rerun of a run whose last error was a 5xx", () => {
   const ledger = [{ at: NOON, runId: 1, repo: "a11ign/a11ign" }];
   const seen = [
-    { runId: 2, at: NOON, log: text5xx, byPerson: true },                       // a miss: counted
-    { runId: 1, at: NOON, log: text5xx, byPerson: true },                       // the tick's own rerun, whoever the host names
-    { runId: 3, at: NOON, log: "##[error]expected 1 to equal 2", byPerson: true }, // a person rerunning a real failure
-    { runId: 4, at: NOON, log: text5xx, byPerson: false },                      // not a person
-    { runId: 5, at: YESTERDAY, log: text5xx, byPerson: true },                  // another day
+    { runId: 2, at: NOON, log: text5xx, byPerson: true },
+    { runId: 1, at: NOON, log: text5xx, byPerson: true },
+    { runId: 3, at: NOON, log: "##[error]expected 1 to equal 2", byPerson: true },
+    { runId: 4, at: NOON, log: text5xx, byPerson: false },
+    { runId: 5, at: YESTERDAY, log: text5xx, byPerson: true },
   ];
   const reading = manualRerunsReading({ now: NOON, seen, ledger });
   assert.equal(reading.signal, SIGNALS.MANUAL_RERUNS);

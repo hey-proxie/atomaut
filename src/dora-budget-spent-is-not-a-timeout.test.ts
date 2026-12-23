@@ -1,16 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the DORA reader runs on the fake code host's world and the clone is a throwaway git repository in a temporary directory; nothing here starts `gh` (a11ign/agent-org#754; A11-160, step 8)
 /**
- * `src/dora.ts`, a11ign/agent-org#754: THE RETRO SAYS WHICH LIMIT ENDED A READ, AND READS THE TAG COMMITS FROM THE CLONE.
- *
- * The retro of 2026-10-10 read `a11ign/agent-org: Lead time for changes: unknown -- its merged pull requests could not be read (gh pr list hit its time limit)`. Measured: the
- * release list, then 409 `commits/<tag>` calls (218 s together), then `gh pr list` with the 17 s of the 240 s budget that were left, which is less than the 24 s it takes. The
- * words `hit its time limit` were the same for that, for a call that ran its own 90 s, and for one never started, so the reader could not tell a slow `gh pr list` from a spent budget.
- *
- * PART ONE (the fixture): through the real `readRepository` and the real `githubReaders` over the fake code host's world, a repository that releases on every merge asks the code host for each tag's commit once when no clone
- * answers. THE WORDS (which limit ended a call: `was not started: ... budget is spent`, `timed out after N s`, `... all that was left of this repository's read budget`) are said by the budget that wraps the code host's
- * runner, and the fake has no runner: since A11-160 (step 8) those cases are held beside the operations over the plugin's own runner (`plugins/github/rows/dora-rows.test.ts`, moved from this file).
- * PART TWO: THE TAGS. At least `MIN_TAGS` tags in a real clone, half of them annotated; the reader that stands for `gh api .../commits/<tag>` is a spy. POSITIVE CONTROL: the same
- * fixture with no clone declared calls the spy once per tag, so a zero is not a spy that was never wired.
+ * The scratch directory this file makes must be removed when it exits, because a leftover entry made a merge-queue run eject an unrelated pull request.
  */
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -38,11 +29,12 @@ const REPOSITORY = { repo: "a11ign/frequent", release: { kind: "tag" as const },
 const scratch = tmpDirForFile("dora-budget-");
 const releaseRows = (count: number) => Array.from({ length: count }, (_, index) => ({ tag_name: `v${index}`, published_at: new Date(FIRST_RELEASE_AT + index * MS_PER_MINUTE).toISOString(), draft: false }));
 
-// PART ONE: the fixture
-
 afterEach(() => forgetActivation());
 
-/** The fake code host in place with `tags` published releases of `REPOSITORY`, each tag a commit of its own; `asked` is every ref the code host was asked the commit of. */
+/**
+ * The fake code host in place with `tags` published releases of `REPOSITORY`, each tag a commit of its own; `asked` is every ref the code host was asked the commit of.
+ * @param tags how many releases to publish
+ */
 function frequentRepository(tags: number) {
   const host = createFakeCodeHost();
   const dora = host.rowsWorld.reports.dora;
@@ -64,8 +56,6 @@ test("the fixture is a repository that releases on every merge: at least 100 tag
   assert.deepEqual(asked, releaseRows(TAGS).map((row) => row.tag_name), "the commit of every tag is asked of the code host, once, in the order the releases are listed");
 });
 
-// PART TWO: the tags are read from the clone
-
 const gitEnv = sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" });
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: gitEnv }).trim();
 
@@ -82,9 +72,10 @@ for (let index = 0; index < TAGS; index += 1) {
   else git(cloneDir, "tag", "-a", "-m", `v${index}`, `v${index}`);
 }
 /**
- * (#1623) A CLONE WITH NO TAGS, MADE AGAIN ONCE IF ITS DIRECTORY WAS REMOVED WHILE GIT WAS WRITING IT. Run 38911039522 failed at import with git's
- * `failed to copy file to '.../no-tags/.git/objects/64/...': No such file or directory`, so the file ran no case, and the teardown found `no-tags` gone. A clone
- * that fails that way is removed and made again; any other failure, or a second one, is thrown as it is.
+ * The directory can be removed while git writes it, so a clone that fails only that way is made again once; any other failure, or a second one, is thrown as it is.
+ * @param from the full clone the history is copied from
+ * @param to the directory the clone is made in
+ * @param clone makes the clone; the default runs `git clone --no-tags`
  */
 function cloneWithoutTags(from: string, to: string, clone: (from: string, to: string) => void = (src, dst) => execFileSync("git", ["clone", "-q", "--no-tags", src, dst], { env: sandboxGitEnv(), stdio: ["ignore", "ignore", "pipe"] })): void {
   for (let attempt = 1; ; attempt += 1) {
@@ -95,7 +86,11 @@ function cloneWithoutTags(from: string, to: string, clone: (from: string, to: st
   }
 }
 
-/** Rethrows `error` unless `attempt` is still under the retry budget and the clone directory was removed under git -- the only retry `retryAfterRemovedClone` allows. */
+/**
+ * Rethrows `error` unless `attempt` is still under the retry budget and the clone directory was removed under git -- the only retry `retryAfterRemovedClone` allows.
+ * @param attempt the clone's attempt number, counted from 1
+ * @param error what the clone threw
+ */
 function rethrowUnlessRetryable(attempt: number, error: unknown): void {
   if (!retryAfterRemovedClone({ attempt, error })) throw error;
 }
@@ -109,7 +104,12 @@ function retryAfterRemovedClone({ attempt, error }: { attempt: number; error: un
 const bareDir = join(scratch, "no-tags");
 cloneWithoutTags(cloneDir, bareDir);
 
-/** `readRepository` over the fixture's tags with `commitOf` standing for `gh api .../commits/<tag>`; returns what that was asked for and the commits the releases ended up with. */
+/**
+ * `readRepository` over the fixture's tags with `commitOf` standing for `gh api .../commits/<tag>`; returns what that was asked for and the commits the releases ended up with.
+ * @param given the clones to read from and the release rows to list
+ * @param given.clones the clones by repository, as `readRepository` takes them
+ * @param given.rows the releases to list, one per tag; defaults to every tag
+ */
 function readTags({ clones, rows = releaseRows(TAGS) }: { clones: Record<string, string>; rows?: Any[] }) {
   const asked: string[] = [];
   let placed: { id: string, commit: string | null }[] = [];
@@ -163,12 +163,14 @@ test("a tag the clone does NOT hold, even after the fetch, is asked of GitHub: t
   assert.deepEqual(placed.slice(0, TAGS).map((release) => release.commit), chain);
 });
 
-// PART THREE (#987): THE DIRECTORY THIS FILE MAKES IS REMOVED, OR THIS FILE FAILS. The merge-queue run 38150393779 left `dora-budget-*` holding 4 of its 5 entries
-// with all ten cases green, which ejected an unrelated pull request. These two are the helper's two halves, kept in the file that leaked.
-
 const FIXTURE = fileURLToPath(new URL("./lib/tmp-fixture.ts", import.meta.url));
 
-/** A child that makes a `tmpDirForFile` directory with a file in it and exits through `process.exit`, so the helper's `after` never gets to run. Returns the directory it made. */
+/**
+ * A child that makes a `tmpDirForFile` directory with a file in it and exits through `process.exit`, so the helper's `after` never gets to run. Returns the directory it made.
+ * @param name the child script's name, without its extension
+ * @param options the child's options
+ * @param options.exitFallback whether the child keeps the helper's exit fallback
+ */
 function childMakingADirectory(name: string, { exitFallback }: { exitFallback: boolean }): string {
   const script = join(scratch, `${name}.ts`);
   writeFileSync(script, `import { writeFileSync } from "node:fs";
@@ -203,7 +205,6 @@ test("a directory that cannot be removed does not stop the others, and is named 
   assert.ok(!existsSync(stuck));
 });
 
-// (#1623) THE CLONE'S DIRECTORY REMOVED WHILE GIT WRITES IT: made again once, and anything else is thrown as it is.
 test("a clone whose directory is removed while git writes it is made again once, and the second clone is the whole history", () => {
   const made = join(scratch, "removed-while-written");
   let calls = 0;

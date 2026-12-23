@@ -1,14 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every read here is the fake code host's rows (A11-160, step 6), seeded by the test; nothing imported reaches the real `gh`
 /**
- * #2416: THE `awaiting-evidence` PR LABEL -- no verdict order, no author prompt and a stale-wait order.
- *
- * ITS OWN FILE, and not a block in `work-gate.test.ts`, for #2324's reason: that file reaches `gh`, so the
- * token-less acceptance job refuses it and would verify nothing. Every read here is answered by the fake code host's rows.
- *
- * BOTH DIRECTIONS ARE PINNED. A `decide` that returned `[]` for a labelled draft satisfies every "no order"
- * assertion below, so each is beside its positive control: the SAME draft without the label still wakes its
- * reviewer, a red labelled one still wakes its author, a labelled one with a hand-posted verdict still has
- * that verdict read, and a labelled one quiet for 48h still reaches `product-manager`.
+ * Keep this file apart from `work-gate.test.ts`, which reaches `gh`: the token-less acceptance job refuses that file and would verify nothing here. Every read here is answered by the fake code host's rows.
+ * `draftOrder` asks the review question of every green pull request, draft or not, so the label must bind both.
+ * A REFUSAL is real whatever the pull request is waiting on, so the label does not hide it.
+ * A red build is the author's work whether or not evidence is pending.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,16 +31,28 @@ const HOUR = 3_600_000;
 const NOW = Date.parse("2026-09-25T12:00:00Z");
 const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
 
-// The identities are the test's own, not the host's (#1311): every draft here is written by `worker-judge`, a declared worker.
+/** The identities are the test's own, not the host's: every draft here is written by `worker-judge`, a declared worker. */
 const TEST_IDENTITIES = { exact: ["a11ign-ai-workers", "worker-judge"], pattern: [] };
 const decide = (args: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...args });
 
-/** A labelled pull request whose label age has been read, as `withEvidenceLabelAges` would leave it. */
+/**
+ * A labelled pull request whose label age has been read, as `withEvidenceLabelAges` would leave it.
+ * @param n the pull request number
+ * @param labelAgeHours how many hours the label has been on the pull request
+ * @param comments the comments the pull request carries
+ */
 function labelled(n: number, labelAgeHours: number, comments: Record<string, unknown>[] = []) {
   return { ...draft(n, GREEN, { labelled: true, comments }), awaitingSince: ago(labelAgeHours) };
 }
 
-/** A draft; `labelled` puts the label on it. */
+/**
+ * A draft; `labelled` puts the label on it.
+ * @param prNumber the pull request number
+ * @param rollup the status checks the pull request carries
+ * @param opts the label and the comments to put on it
+ * @param opts.labelled puts the label on it
+ * @param opts.comments the comments it carries
+ */
 function draft(prNumber: number, rollup: unknown[], opts: { labelled?: boolean; comments?: Record<string, unknown>[] } = {}) {
   return { number: prNumber, isDraft: true, headRefOid: HEAD, statusCheckRollup: rollup, isCrossRepository: false,
     author: { login: "worker-judge" }, comments: opts.comments ?? [],
@@ -54,7 +62,6 @@ function draft(prNumber: number, rollup: unknown[], opts: { labelled?: boolean; 
 const causes = (orders: { cause: string }[]) => orders.map((o) => o.cause);
 
 test("#2416 done-when 1: a settled draft carrying the label yields no verdict order; the same draft without it still does", () => {
-  // THE POSITIVE CONTROL, first: without it the negative is satisfied by a gate that never emits anything.
   const control = decide({ prs: [draft(7, GREEN)], readyRows: [] });
   assert.deepEqual(causes(control), ["draft-awaiting-verdict"]);
   assert.equal(control[0].session, "reviewer-7");
@@ -64,7 +71,6 @@ test("#2416 done-when 1: a settled draft carrying the label yields no verdict or
 });
 
 test("#2416: a READY pull request carrying the label is not asked for a verdict either", () => {
-  // `draftOrder` asks the review question of every green PR, draft or not (#2176), so the label must bind both.
   const ready = { ...draft(8, GREEN), isDraft: false };
   assert.deepEqual(causes(decide({ prs: [ready], readyRows: [] })), ["draft-awaiting-verdict"]);
   assert.deepEqual(decide({ prs: [{ ...ready, labels: [{ name: AWAITING_EVIDENCE_LABEL }] }], readyRows: [] }), []);
@@ -79,11 +85,9 @@ test("#2416: only the exact label counts -- a look-alike does not silence the re
 });
 
 test("#2416: the label removes the MACHINERY's order and nothing else -- red, and a hand-posted verdict, still act", () => {
-  // A red build is the author's work whether or not evidence is pending.
   const red = decide({ prs: [draft(3, RED, { labelled: true })], readyRows: [] });
   assert.deepEqual(causes(red), ["pr-checks-failing"]);
 
-  // Done-when 5: a reviewer prompted by hand still answers, and the answer is read.
   const convinced = draft(4, GREEN, { labelled: true,
     comments: [{ body: `Review of #4 at \`${HEAD.slice(0, 8)}\`, by \`reviewer\`: convinced.` }] });
   assert.deepEqual(causes(decide({ prs: [convinced], readyRows: [] })), ["draft-convinced-not-ready"]);
@@ -103,7 +107,12 @@ test("#2416: a labelled pull request costs no patch read; an unlabelled one stil
   assert.deepEqual(compares(), [`compareDiffOf main...${HEAD}`], "the control: the same draft unlabelled pays its one call, the compare of the head against main");
 });
 
-/** A green, unheld, ready pull request GitHub's review requirement is holding. */
+/**
+ * A green, unheld, ready pull request GitHub's review requirement is holding.
+ * @param prNumber the pull request number
+ * @param labelNames the names of the labels it carries
+ * @param decision the review decision GitHub reports for it
+ */
 function readyAwaitingReview(prNumber: number, labelNames: string[], decision = "REVIEW_REQUIRED") {
   return { number: prNumber, isDraft: false, headRefOid: HEAD, reviewDecision: decision, isCrossRepository: false,
     statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }],
@@ -112,11 +121,9 @@ function readyAwaitingReview(prNumber: number, labelNames: string[], decision = 
 
 test("#2416: `pr-review-blocked` does not send product-manager to prompt a reviewer for a labelled PR", () => {
   const codes = (prs: unknown[]) => reviewBlocked(prs, ["gate"]).map((b: { number: number; code: string }) => `${b.number}:${b.code}`);
-  // #3592: AWAITING_REVIEW is no longer reported for ANY pull request, so the control that used to be "unlabelled is reported" is the refusal below.
   assert.deepEqual(codes([readyAwaitingReview(20, [])]), [], "unlabelled is no longer reported either: its reviewer is started by `draft-awaiting-verdict`");
   assert.deepEqual(codes([readyAwaitingReview(23, [], "CHANGES_REQUESTED")]), ["23:REFUSED"], "the control: an unlabelled refusal is reported");
   assert.deepEqual(codes([readyAwaitingReview(21, [AWAITING_EVIDENCE_LABEL])]), []);
-  // A REFUSAL is real whatever the pull request is waiting on, so the label does not hide it.
   assert.deepEqual(codes([readyAwaitingReview(22, [AWAITING_EVIDENCE_LABEL], "CHANGES_REQUESTED")]), ["22:REFUSED"]);
 });
 

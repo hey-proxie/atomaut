@@ -1,17 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// The `pr:open` tests at the end import `pr-open.ts` in a child process, whose `defaultGh` spawns `gh` -- a path none of them take: `checkBody` is handed
-// the body and an injected `run`. Proved, not just declared: with `GH_TOKEN`/`GITHUB_TOKEN` unset and a fake `gh` first on `PATH` that logs and exits 97, the file
-// passes and the log is never written (see the PR body).
-
 /**
- * #4322: AN ACCEPTANCE THAT `cd`s INTO THE PROJECT'S OWN PRIMARY CHECKOUT WAS ACCEPTED AT FILING. CI has no such path (#4318's `acceptance`
- * job died three times on `cd: /home/agent/repos/a11y-witness: No such file or directory`) and on the host the line reads the PRIMARY
- * checkout, which carries the change only after the merge. 21 open rows had it.
- *
- * CONTROL FIRST: the population below is the three lines #4220 carries (its body, lines 25-27), plus the sibling rows that share them.
- * `refused` is derived from the check, and `POPULATION` is asserted non-empty and of the size the transcript gives, so an emptiness
- * assertion has its positive control in this file (guards-and-assertions.md).
+ * No test here reaches a real `gh`: `checkBody` is handed an injected `run`, and `pr-open.ts`'s `defaultGh`, which spawns `gh`, is never taken.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,13 +18,15 @@ const OTHER_REPO = "/home/agent/repos/agent-org";
 const scratch = mkdtempSync(join(tmpdir(), "primary-cd-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
-/** A row body whose Acceptance is `lines`, each its own command. */
+/**
+ * A row body whose Acceptance is `lines`, each its own command.
+ * @param lines the commands of the Acceptance, one per line
+ * @param extra text placed before the Open-check section, `""` for none
+ */
 function rowBody(lines: string[], extra = ""): string {
   return `## Region\n\n\`\`\`\nscripts/x.mjs\n\`\`\`\n\n## Acceptance\n\n\`\`\`bash\n${lines.join("\n")}\n\`\`\`\n\n${extra}## Open-check\n\nfalse today.\n`;
 }
 
-// The three lines of #4220's body (gh api repos/a11ign/a11ign/issues/4220 --jq .body | grep -n "cd /home/agent/repos/a11y-witness"),
-// the third being the `bash -c '...'` spelling. Copied from the row's pasted transcript, not retyped from memory.
 const FOUND_ON_4220 = [
   "cd /home/agent/repos/a11y-witness && node scripts/pnpm.mjs install --frozen-lockfile",
   "cd /home/agent/repos/a11y-witness && npx rstest run --config scripts/rstest/rstest.config.ts --include packages/nvda-speech/x.test.ts",
@@ -108,8 +100,6 @@ test("the seam `row-file` already calls, `acceptancePathsReason`, carries the re
   assert.equal(acceptancePathsReason(rowBody(["node --test src/x.test.ts"]), "row-file", { ...deps, primaryCheckout: PRIMARY }), null);
 });
 
-// DONE-WHEN 4 AND 5, in a child process: the checkout is READ FROM THE HOST'S DECLARATION (a project checked out elsewhere is protected
-// the same way), and the host is read once per process, at import, so it cannot be varied in this one.
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
 /** The smallest project declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's. */
@@ -130,7 +120,11 @@ const DECLARATION = {
   },
 };
 
-/** Runs `script(checkout)` in a child whose host declares a primary project checked out at a fresh scratch directory. */
+/**
+ * Runs `script(checkout)` in a child whose host declares a primary project checked out at a fresh scratch directory.
+ * The host is read once per process, at import, so each declaration runs in a child.
+ * @param script the code the child runs, given the checkout's path
+ */
 function underHost(script: (checkout: string) => string): { status: number | null; out: string } {
   const checkout = mkdtempSync(join(scratch, "checkout-"));
   mkdirSync(join(checkout, ".agent-org"));
@@ -157,12 +151,11 @@ test("the path is read from the host's declaration: a project checked out ELSEWH
   assert.equal(result.out.trim().split("\n").pop(), "[true,false]");
 });
 
-// agent-org#519: the body is no longer an acceptance source, so the child hands `checkBody` the body as the file its diff adds under `.acceptance/`.
+/**
+ * The body is no longer an acceptance source, so the child hands `checkBody` the body as the file its diff adds under `.acceptance/`.
+ */
 const ACCEPTANCE_FILE_DIFF_SOURCE = `const ACCEPTANCE_FILE_DIFF = (body) => ({ diff: { ok: true, files: [".acceptance/agent~example-1.md"], added: [".acceptance/agent~example-1.md"] }, readFile: () => body });`;
 
-// `pr-open`'s own `checkBody` is called here, in a child, with an injected `run` -- the entry point `pr:open` and the gate use, not the list under it, so
-// a `checkBody` that stops reaching the `acceptance` report fails this test. The import is dynamic and in the child: `pr-open.ts`'s `defaultGh` spawns
-// `gh`, a path nothing here takes (the `// no-token: gh` line at the top).
 test("`pr-open`'s `checkBody` refuses an Acceptance that cds into the primary checkout before the command runs, naming the same remedy", () => {
   const result = underHost((checkout) => `import { checkBody } from "./pr-open.ts";
     ${ACCEPTANCE_FILE_DIFF_SOURCE}

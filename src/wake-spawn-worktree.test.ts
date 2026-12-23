@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr`, `git` and `row-claim` call here is an injected seam (the claim's `exec`, the pane's `run`), and the tracker is the fake code host; nothing imported reaches the real one
 /**
  * #2405: A SPAWNED ENGINEER STARTS IN ITS ROW'S WORKTREE, BECAUSE THE SPAWNER CLAIMED THE ROW BEFORE ANY PANE EXISTED.
@@ -10,6 +11,9 @@
  * THE SUCCESS CASE IS THE POSITIVE CONTROL for the refusal and failure cases below it: each of those is the same
  * fixture with ONE thing changed, and each asserts the row is UNCLAIMED again against the fake board -- which the
  * success case shows is not simply always true.
+ *
+ * The host file is set before the `await import("./wake/fyi-queue.ts")` below, so a project that declares no second tracker cannot move this file's verdict.
+ * A spawn is refused before its claim unless the engineer brief is at an absolute path, and the fixture is shared with suites that never spawn, so the brief is written here.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -18,17 +22,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE PROJECT THIS RUNS AGAINST IS A RECORDED ONE (#4685; `claimed-region-overlap.test.ts`'s shape): the host file is set FIRST and the tool
-// imported AFTER it, so a project that declares no second tracker -- the fixture project CI runs against declares only `""` -- cannot move this
-// file's verdict. The keyed cases need a tracker KEY that is declared, because a name for an undeclared key is refused (`familyMember`).
-// The fixture is the overlap rule's recorded project with ONE tracker added, the one the machinery's own rows are in.
 const SCRATCH = mkdtempSync(join(tmpdir(), "wake-spawn-worktree-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const DECLARATION = join(PROJECT, ".agent-org", "project.json");
-// A SPAWN IS REFUSED BEFORE THE CLAIM WHEN THE ENGINEER BRIEF IS NOT AT ITS ABSOLUTE PATH (#869), so the recorded project holds one: a one-line file,
-// written here rather than into the fixture because `row-claim-file-overlap-rule/project` is shared with suites that never spawn.
 writeFileSync(join(PROJECT, ".agent-org", "roles", "engineer.md"), "# engineer brief (a fixture's one line)\n");
 const declared = JSON.parse(readFileSync(DECLARATION, "utf8")) as { tracker: { key: string; repo: string; board: { owner: string; number: number } }[] };
 declared.tracker.push({ key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 2 } });
@@ -83,7 +81,11 @@ function spawn(host: ReturnType<typeof fakeHost>, herdr: ReturnType<typeof fakeH
   });
 }
 
-/** A recording herdr that answers `workspace create` as the live org does, and can be made to fail one verb. */
+/**
+ * A recording herdr that answers `workspace create` as the live org does, and can be made to fail one verb.
+ * @param events the list each herdr call is appended to, as text
+ * @param failing the verb whose calls throw, when one is given
+ */
 function fakeHerdr(events: string[], failing?: string) {
   const calls: string[][] = [];
   const pane = startedPanes();
@@ -105,6 +107,16 @@ function fakeHerdr(events: string[], failing?: string) {
 /**
  * A host with a board and a filesystem, in memory. `claim` lands the row unless `claimExit` says otherwise;
  * `decline` gives it back. Everything the claimer does goes through `exec`, so a change of command line is red here.
+ * @param over the answers the host gives, each optional
+ * @param over.claimExit the exit code the row-claim command returns
+ * @param over.claimOutput the text the row-claim command prints
+ * @param over.existing the paths that exist at the start
+ * @param over.declineExit the exit code the decline command returns
+ * @param over.gitFails the git verb that fails
+ * @param over.branchOf the directories that are on a branch
+ * @param over.dirty whether the trees have uncommitted changes
+ * @param over.makeRowDir whether the claim creates the row's worktree
+ * @param over.rowDir the row's worktree directory
  */
 function fakeHost(over: { claimExit?: number; claimOutput?: string; existing?: string[]; declineExit?: number;
   gitFails?: string; branchOf?: Record<string, boolean>; dirty?: boolean; makeRowDir?: boolean; rowDir?: string } = {}) {
@@ -331,11 +343,10 @@ test("#2405 slugOf: a few words of the title, and `row` for a title with none", 
   assert.ok(slugOf("x".repeat(200)).length <= 40);
 });
 
-// --- #4685: A ROW OF ANOTHER TRACKER GETS ITS OWN SPARE, NAMED FOR (KEY, ROW)
-//
-// agent-org#515's mirror. The pool order for an `a11ign/agent-org` row is `engineers/ready-row-unclaimed/agent-org#481`; `rowOfOrder` read
-// only a bare number, so the order "named no row" and no engineer was ever started for the tracker the machinery's own rows are in.
-
+/**
+ * The keyed cases need the `agent-org` key that this file declares above, since a name for an undeclared key is refused.
+ * Such a name cannot be read back as a seat.
+ */
 const KEYED = { session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/agent-org#481",
   title: "A row of the machinery tracker", prompt: "Ready row agent-org#481 is unclaimed." };
 const PRIMARY_ORDER = { ...KEYED, causeKey: "engineers/ready-row-unclaimed/4568", title: "A row of the first tracker" };
@@ -366,12 +377,10 @@ test("#4685 (c) NEGATIVE CONTROL: agent-org#481 and the first tracker's #481 are
   assert.notEqual(keyed, primary);
   assert.equal(keyed, spareLabelForRow({ row: 481, key: "agent-org" }), "pure: the same input names the same address");
   assert.equal(keyed, claimNames({ key: "agent-org", number: 481 }).session, "and it is the name `row-claim` gives the same claim, so the session label agrees");
-  // A key the project does not declare names nothing, and so cannot be read back as a seat.
   assert.equal(spareLabelForRow({ row: 481, key: "capture" }), null);
 });
 
 test("#4685 (d) ACCEPTANCE: a keyed row is checked against ITS tracker's blockedBy edge, and the refusal names that repository", () => {
-  // The fake code host holds the first tracker's rows as its own and agent-org's as foreign ones, each with its own `blockedBy` edge (A11-160, step 9).
   const FIRST = homeProjectDeclaration().tracker.find((t) => t.key === "")?.repo ?? "";
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -391,7 +400,6 @@ test("#4685 (d) ACCEPTANCE: a keyed row is checked against ITS tracker's blocked
   assert.ok(calls.includes(`blockedByOf ${ATOMAUT_REPO}#481`), calls.join(" | "));
   assert.deepEqual(calls.filter((call) => call.includes(FIRST)), [], "the first tracker's row 481 was never read for the keyed order");
 
-  // The first tracker's row 481 has an open edge and agent-org's has none: the keyed order is NOT refused for it.
   keyedRow.blockedBy = [];
   mine.blockedBy = [600];
   assert.equal(check({ causeKey: KEYED.causeKey }), null);
@@ -415,7 +423,6 @@ test("#4685 (e) ACCEPTANCE: withSpareInstances offers a RUNNING keyed spare, aft
   const agents = [...heldBy(STANDING), { label: KEYED_ROLE, status: "idle" }, { label: "worker-9", status: "idle" },
     { label: "worker-capture-481", status: "idle" }];
   assert.deepEqual(withSpareInstances(STANDING, agents), [...STANDING, "worker-9", KEYED_ROLE]);
-  // The readers a spare's life depends on agree that it is one, and refuse the undeclared key's look-alike.
   assert.deepEqual(familyMember(KEYED_ROLE), { key: "agent-org", number: 481 });
   assert.equal(isSpareRole(KEYED_ROLE), true);
   assert.equal(isLiveSession(KEYED_ROLE), true);

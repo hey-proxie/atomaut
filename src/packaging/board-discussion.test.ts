@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 /**
  * #1290: the board edition publishes as a GitHub Discussion, not a PDF on a draft release.
@@ -6,6 +7,9 @@
  * argument lists it built (those, the GraphQL documents and their variables, are the plugin's: `plugins/github/rows/board-rows.test.ts`). The other half -- that `board-report.yml` carries no `--release` and no `contents: write`, so the
  * release path has STOPPED -- is an invariant of the project's workflow, not of the tool, and left this file
  * with #3233.
+ * The two spellings of an own day are asked separately, because one file needs one exemption and no more.
+ * `missedDays` is the one exemption: it steps UTC midnights forward from a stored date string, which is zone-free arithmetic, so only its body is removed and a UTC slice elsewhere in the file still fails.
+ * Every board script but the definition is checked in both spellings, so a day of its own cannot hide in a file the list does not name.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -54,8 +58,6 @@ function fakeGh({ categories = CATEGORIES, editions = [] as Node[], refuse = "" 
 const today = (id: string): Node => ({ id, title: editionTitle(DAY), url: `https://example.invalid/discussions/${id}` });
 const yesterday: Node = { id: "D_old", title: editionTitle("2026-09-13"), url: "https://example.invalid/discussions/old" };
 
-// --- the category ---
-
 test("the category resolves by SLUG, and an absent one REFUSES rather than falling back to General", () => {
   assert.equal(categoryIdFor(CATEGORIES), "DIC_board");
   const generalOnly = [{ id: "DIC_general", slug: "general" }];
@@ -68,8 +70,6 @@ test("with the category absent, publishing posts NOTHING -- it stops after the o
   assert.throws(() => publishEdition({ day: DAY, body: BODY }), /REFUSING to publish/);
   assert.deepEqual(gh.ops(), ["discussionCategoriesOf"]);
 });
-
-// --- one post per date ---
 
 test("no edition for the date: ONE createDiscussion, in board-editions, titled by the date, body verbatim", () => {
   const gh = fakeGh({ editions: [yesterday] });
@@ -111,8 +111,6 @@ test("a REFUSED edition read propagates -- it never reads as 'no edition yet' an
   assert.deepEqual(gh.ops(), ["discussionCategoriesOf", "discussionEditionsOf"]);
 });
 
-// --- the late path's question fails CLOSED ---
-
 test("todaysEditionExists: a lookup that cannot be asked answers YES, and says why", () => {
   const warnings: string[] = [];
   const warn = (line: string) => warnings.push(line);
@@ -131,29 +129,18 @@ test("todaysEditionExists: a lookup that cannot be asked answers YES, and says w
   assert.equal(warnings.length, 2, "a real answer warns about nothing");
 });
 
-// --- #1302: the edition's day is LONDON's, decided once ---
-
 test("#1302: editionDay is LONDON's date -- 23:30Z in BST files under the NEXT day, 23:30Z in GMT does not", () => {
-  // The reviewer's case on #1295: 00:30 London on 14 September is 23:30Z on the 13th. A UTC slice filed it
-  // under the 13th, so a republish found yesterday's Discussion and was permitted.
   assert.equal(editionDay(new Date("2026-09-13T23:30:00Z")), "2026-09-14", "BST: London is already on the 14th");
   assert.equal(editionDay(new Date("2026-12-13T23:30:00Z")), "2026-12-13", "GMT: London and UTC agree at 23:30Z");
-  // POSITIVE CONTROL: at 07:13Z, the scheduled run's hour, both zones give the same date. A test asserting only
-  // this would pass for either zone, which is why the BST case above is the one that decides.
   assert.equal(editionDay(new Date("2026-09-13T07:13:00Z")), "2026-09-13");
   assert.match(editionDay(), /^\d{4}-\d{2}-\d{2}$/, "the shape the Discussion title and the summary file name need");
 });
 
 test("#1302: no edition script computes its own day -- each imports editionDay, so the zone cannot split again", () => {
-  // Code only, comments stripped, so prose about the old UTC slice can neither satisfy nor fail this.
   const code = (file: string) => readFileSync(join(TOOL_SRC, file), "utf8").split("\n")
     .filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line)).map((line) => line.replace(/\s\/\/.*$/, "")).join("\n");
-  // #1355: THE TWO SPELLINGS OF AN OWN DAY ARE ASKED SEPARATELY, because one file needs one exemption and no more.
   const LONDON_DAY = /timeZone:\s*"Europe\/London",\s*year:/;
   const UTC_DAY = /toISOString\(\)\.slice\(0,\s*10\)/;
-  // board-schedule-liveness.ts's `missedDays` steps UTC midnights forward from a stored edition-date string and
-  // slices each back out: zone-free date arithmetic, examined on #1355 and not a copy. Only that function's body is
-  // removed, so a UTC slice anywhere else in the file -- the scheduled runs' days, today's day -- still goes red.
   const MISSED_DAYS = /^export function missedDays\(.*\n(?:.*\n)*?\}\n/m;
   const liveness = code("board-schedule-liveness.ts");
   assert.match(liveness, MISSED_DAYS, "missedDays is where #1355 examined it -- if it moved, re-examine the exemption");
@@ -168,9 +155,6 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
     assert.doesNotMatch(edition(file), UTC_DAY, `${file} computes a UTC day of its own instead of importing editionDay`);
     assert.match(edition(file), /\beditionDay\(/, `${file} must take its day from editionDay`);
   }
-  // A THIRD COPY ANYWHERE IN THE BOARD SCRIPTS: a day of its own, in EITHER spelling, in any `scripts/board-*.mjs` but the
-  // definition. Until #1442 only the London half could be globbed, because board-report.ts:290 titled the edition with a
-  // UTC slice; it takes editionDay now, so both halves are, and `missedDays` keeps its one exemption through `edition()`.
   const boardScripts = readdirSync(TOOL_SRC).filter((f) => /^board-.*\.ts$/.test(f) && f !== "board-discussion.ts");
   assert.ok(["board-schedule-liveness.ts", "board-summary-check.ts", "board-report.ts"].every((f) => boardScripts.includes(f)),
     `POSITIVE CONTROL: the glob reaches the files named above -- it found ${boardScripts.join(", ")}`);
@@ -179,8 +163,6 @@ test("#1302: no edition script computes its own day -- each imports editionDay, 
     assert.doesNotMatch(edition(path), LONDON_DAY, `${path} computes a London day of its own`);
     assert.doesNotMatch(edition(path), UTC_DAY, `${path} computes a UTC day of its own`);
   }
-  // POSITIVE CONTROLS for both patterns: the one definition matches the London half, and the UTC half matches the
-  // spelling it names, so a regex that matches nothing cannot make the loops above pass.
   assert.match(code("board-discussion.ts"), LONDON_DAY);
   assert.match("const day = new Date(t).toISOString().slice(0, 10);", UTC_DAY);
 });

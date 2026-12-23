@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
 /**
  * `packages/agent-org/src/wake.ts`, #2465: A REVIEWER THAT DIES UNDER AN OPEN PULL REQUEST IS CLEARED, AND ONLY WHEN
@@ -33,12 +34,19 @@ const DEAD = "reviewer-2453";
 const order = { session: DEAD, cause: "draft-awaiting-verdict", causeKey: `${DEAD}/draft-awaiting-verdict/pr-2453/abc12345` };
 const panes = (...labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
 const COMPLETE = panes("ceo", "orchestrator", "reviewer-2454");
-const PARTIAL = panes("reviewer-2454"); // the listing #spawnableReviewer's refusal was written for: no standing pane in it
+/** The listing the spawn refusal was written for: it holds no standing pane. */
+const PARTIAL = panes("reviewer-2454");
 
 type Line = Record<string, unknown>;
 type Registry = Record<string, { spawnedAt: number; absentTicks?: number; absentNoted?: string }>;
 
-/** `ticks` passes over `agents`, each fed the last one's registry. */
+/**
+ * `ticks` passes over `agents`, each fed the last one's registry.
+ * @param ticks how many passes to make
+ * @param agents the herdr panes each pass lists
+ * @param start the registry the first pass starts from
+ * @param run the herdr command runner, when a test needs one
+ */
 function passes(ticks: number, agents: { label: string; status: string }[], start: Registry, run?: (args: string[]) => string) {
   const seams = { lines: [] as Line[], warns: [] as string[], run };
   let registry = start;
@@ -51,7 +59,15 @@ function passes(ticks: number, agents: { label: string; status: string }[], star
   return { registry, cleared, lines: seams.lines, warns: seams.warns };
 }
 
-/** One teardown pass over an OPEN pull request, with the seams recorded; returns the registry to feed the next tick. */
+/**
+ * One teardown pass over an OPEN pull request, with the seams recorded; returns the registry to feed the next tick.
+ * @param agents the herdr panes the pass lists
+ * @param registry the registry the pass starts from
+ * @param seams the recorders for lines and warnings, and the herdr runner
+ * @param seams.lines the array each absence line is pushed onto
+ * @param seams.warns the array each warning is pushed onto
+ * @param seams.run the herdr command runner, when a test needs one
+ */
 function pass(agents: { label: string; status: string }[], registry: Registry, seams: { lines: Line[]; warns: string[]; run?: (args: string[]) => string }) {
   return endFinishedReviewers(agents, {
     registry, now: T0, run: seams.run ?? (() => ""), prState: () => "open",
@@ -162,11 +178,16 @@ test("#2465 THE TICK: a registered reviewer under an OPEN pr that herdr stops li
   }
 });
 
-// #2534: a workspace whose codex EXITED still carries the instance's label, with no agent in it.
+/** A workspace whose codex has exited still carries the instance's label, with no agent in it. */
 const AGENTLESS = [...COMPLETE, { label: DEAD, status: "unknown" }];
 const LIVE = [...COMPLETE, { label: DEAD, status: "working" }];
 
-/** A herdr whose `workspace list` shows `agents`, recording every `workspace close` it is asked for. */
+/**
+ * A herdr whose `workspace list` shows `agents`, recording every `workspace close` it is asked for.
+ * @param agents the panes the workspace list shows
+ * @param opts the failure to inject, each optional
+ * @param opts.closeFails when set, every close throws
+ */
 function herdr(agents: { label: string; status: string }[], opts: { closeFails?: boolean } = {}) {
   const closed: string[] = [];
   const run = (args: string[]) => {

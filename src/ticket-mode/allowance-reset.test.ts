@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes in a temporary folder; the pool is driven over them and nothing is spawned
-// A11-434 (step 2 of 2): a spent Claude allowance holds every new start until its reset, and the runs parked on it are resumed after it without a person
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -22,7 +22,11 @@ type Runs = Awaited<ReturnType<typeof liveRuns>>;
 /** NBF-1 and NBF-2 running, both refused at 13:00. */
 const twoRefused = async (): Promise<Runs> => refuse(await liveRuns(["NBF-1", "NBF-2"], 2), ["NBF-1", "NBF-2"]);
 
-/** Each of `keys` refused at 13:00 with the reset at 14:00 as its last reply, its agent idle, and the board's next pass made. */
+/**
+ * Each of `keys` refused at 13:00 with the reset at 14:00 as its last reply, its agent idle, and the board's next pass made.
+ * @param runs the live runs the keys belong to
+ * @param keys the tickets to refuse
+ */
 async function refuse(runs: Runs, keys: readonly string[]): Promise<Runs> {
   runs.set(T0);
   for (const key of keys) {
@@ -44,7 +48,12 @@ async function onLimitMenu(): Promise<Runs> {
   return runs;
 }
 
-/** `key` writes a final outcome and goes idle at `at`, and the board's next pass, a minute later, settles it: its slot is free. */
+/**
+ * `key` writes a final outcome and goes idle at `at`, and the board's next pass, a minute later, settles it: its slot is free.
+ * @param runs the live runs
+ * @param key the ticket that finishes
+ * @param at the time it goes idle
+ */
 async function finishAt(runs: Runs, key: string, at: number): Promise<void> {
   runs.set(at);
   writeFileSync(join(ticketDir(runs.settings, key), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
@@ -58,7 +67,6 @@ const sentTo = (runs: Runs, key: string): readonly string[][] =>
 test("A11-434 AC2: with the allowance spent until 14:00 and two tickets queued, a slot that frees at 13:10 starts no run before 14:00, and one starts after it", async () => {
   const runs = await refuse(await liveRuns(["NBF-1", "NBF-2", "NBF-3", "NBF-4"], 2), ["NBF-1"]);
   assert.equal(runs.store.get().allowance?.until, RESET, "the hold is the account's, recorded on the queue");
-  // NBF-2 finishes at 13:10: its slot is free.
   await finishAt(runs, "NBF-2", T0 + 9 * MIN);
   assert.equal(runs.entry("NBF-2").phase, "finished");
   for (let at = 0; at < 49; at += 1) await runs.advance(MIN);
@@ -80,7 +88,6 @@ test("A11-434 AC3: two runs parked on the allowance are both resumed after 14:00
     assert.deepEqual(sentTo(runs, key).map((args) => args[5]), [ALLOWANCE_BACK_PROMPT], `${key} is told to carry on, once`);
     assert.equal(runs.entry(key).phase, "running");
   }
-  // Each takes the prompt and works: its hold is dropped, and it runs on as any run does.
   for (const key of ["NBF-1", "NBF-2"]) {
     runs.say(key, "user", ALLOWANCE_BACK_PROMPT);
     runs.status(key, "working");
@@ -125,7 +132,6 @@ test("A11-434: the queue's hold on starts lapses at its reset, is never shortene
 
 test("A11-434: a held run stopped while the board reads its pane at the reset is not told to carry on", async () => {
   const runs = await onLimitMenu();
-  // The person stops the run while herdr answers the read of its limit menu.
   const shown = runs.herdr.screens;
   const read = shown.get.bind(shown);
   shown.get = (target: string) => {
@@ -140,7 +146,6 @@ test("A11-434: a held run that answers again before the reset drops the hold on 
   const runs = await refuse(await liveRuns(["NBF-1", "NBF-2", "NBF-3"], 2), ["NBF-1"]);
   await finishAt(runs, "NBF-2", T0 + 9 * MIN);
   assert.equal(runs.entry("NBF-3").phase, "queued");
-  // A person switches NBF-1 to usage credits at 13:20, and it works again.
   runs.say("NBF-1", "user", "3", T0 + 20 * MIN);
   runs.status("NBF-1", "working");
   await runs.advance(10 * MIN);
@@ -177,7 +182,6 @@ test("A11-434: after the reset, a held run whose transcript still ends on the li
   const runs = await onLimitMenu();
   const pane = String(runs.entry("NBF-1").pane);
   assert.notEqual(runs.entry("NBF-1").allowance, undefined);
-  // Before the reset the transcript decides: another dialog on the pane changes nothing yet.
   const update = "Update available! 0.162.1 -> 0.163.0\n\n  1. Update now\n  2. Skip\n\n  Press enter to continue";
   runs.store.set({ ...runs.store.get(), entries: runs.store.get().entries.map((each) => ({ ...each, fallbacks: ["unknown-dialog" as const] })) });
   runs.herdr.screens.set(pane, update);

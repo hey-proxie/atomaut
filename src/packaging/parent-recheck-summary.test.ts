@@ -1,18 +1,3 @@
-/**
- * #744: `trunk.yml`'s #616 parent re-check used to print `tail -40 /tmp/parent-test.log` when the
- * parent failed the suite now. A `node:test` TAP log's last forty lines are the trailing PASSING
- * subtests, never the failure -- measured live on #718 (2026-09-09): a genuine failure produced a step
- * output of `ok 4180`, `ok 4181`, `ok 4182`, not one of them a failure, and the decision downstream
- * correctly declined to act on a verdict naming no cause. Main stayed red for ninety minutes on a failure
- * anyone could have fixed, had the evidence named it.
- *
- * `summarizeTestLog` fixes the confirmed defect: it reads the TAP summary (`# fail N`) and the individual
- * `not ok <n>` lines, wherever they sit in the log, and reports `unknown` -- never `fail` -- when it
- * cannot actually name a failing subtest. `trunk-red.ts`'s own `attributionOf` already treats a
- * `recheck` that is not literally `"pass"` or `"fail"` as `unknown` (its own answer), so `unknown` was
- * already the safe answer this function needed to be ABLE to give; it just could not, because `tail -40`
- * never told it "I don't know", it told it "fail" with the wrong evidence attached.
- */
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
@@ -24,13 +9,11 @@ import { fileURLToPath } from "node:url";
 import { summarizeTestLog } from "../parent-recheck-summary.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 
-// The tool's OWN script (this file sits in src/packaging), not the project's copy of it.
+/** The tool's own script, which sits beside this file, not the project's copy of it. */
 const CLI = fileURLToPath(new URL("../parent-recheck-summary.ts", import.meta.url));
 
 /**
- * A REALISTIC node:test TAP log shape: a failure near the TOP (this is the whole point -- #718's own
- * incident had the failure buried among thousands of later-passing subtests), then thousands of passing
- * lines, then the real TAP summary at the end.
+ * A realistic node:test TAP log shape: a failure near the top, buried among thousands of later passing subtests, then the real TAP summary at the end.
  */
 function tapLogWithEarlyFailure(): string {
   const lines = ["TAP version 13", "# Subtest: some suite"];
@@ -56,7 +39,6 @@ test("#744 ACCEPTANCE: a failure near the TOP of a long log is still found and n
 
 test("#744 MUTATION: reproducing the OLD tail -40 behaviour against the SAME log names no failure -- proves "
   + "the confirmed defect was real, not assumed", () => {
-  // The exact command the workflow used to run: `tail -40 /tmp/parent-test.log`.
   const log = tapLogWithEarlyFailure();
   const last40 = log.split("\n").slice(-40);
   assert.ok(!last40.some((line) => /^not ok \d+/.test(line)),
@@ -93,8 +75,6 @@ test("CONTROL: a clean, real-shaped log with several genuine failures names ever
   assert.deepEqual(report.notOkLines, ["not ok 3 - first failure", "not ok 5 - second failure"]);
 });
 
-// --- CLI: the real script, invoked exactly as the workflow invokes it ---
-
 function withTempLog(content: string, fn: (path: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "parent-recheck-summary-"));
   const logPath = join(dir, "parent-test.log");
@@ -128,19 +108,11 @@ testEach("CLI: a real failing log prints the not-ok lines, the fail count, and R
   });
 });
 
-// --- THE UNCONFIRMED HYPOTHESIS, CHECKED FIRST, WITH A REAL REPRODUCTION ---
-//
-// #744's own acceptance: "the moving-origin/main hypothesis ... is checked first with a test that
-// reproduces it." The #616 re-check pins the WORKING TREE at the parent commit (`git worktree add /tmp/
-// parent "$BEFORE" --detach`) but shares the same underlying repository -- objects and refs, including
-// `refs/remotes/origin/main` -- with the checkout that created it. Pinning a tree does not pin a ref.
-
 /**
- * The identical three-commit shape both #744's hypothesis test and #775's fix-proof test need: BEFORE
- * (the commit a re-check will pin at, standing in for the commit immediately preceding a red push whose
- * own trunk-guard run was genuinely green), the push under investigation, and main moving on again
- * (anything landing between the original trunk-guard run and the re-check running now). Returns the real
- * repo paths and shas so each test can drive its own re-check mechanism against them.
+ * The three-commit shape the origin-move tests need: BEFORE (the commit a re-check pins at), the push under investigation, and main moving on again (anything landing between the trunk-guard run and the re-check).
+ * A linked worktree pins its tree but shares refs, including `origin/main`, with the checkout that made it, so a test reading `origin/main` from one can fail on a tree the push never touched.
+ * Returns the real repo paths and shas so each test can drive its own re-check mechanism against them.
+ * @param root the directory the origin repository and the checkout are made in
  */
 function buildOriginMoveFixture(root: string) {
   const origin = join(root, "origin.git");
@@ -180,14 +152,10 @@ test("#744 HYPOTHESIS, REPRODUCED: a worktree pinned at an OLD commit still sees
     const { primary, before, currentOriginMain } = buildOriginMoveFixture(root);
     const parentWorktree = join(root, "parent");
 
-    // THE OLD RE-CHECK: pin a linked worktree at BEFORE, exactly as trunk.yml's step did before #775.
     git(primary, ["worktree", "add", "--detach", parentWorktree, before]);
     const parentHead = git(parentWorktree, ["rev-parse", "HEAD"]).trim();
     assert.equal(parentHead, before, "the worktree's own tree is genuinely pinned at BEFORE");
 
-    // THE HYPOTHESIS: origin/main, read from inside that pinned worktree, is NOT `before` -- it is
-    // whatever origin/main is right now, because refs live in the shared repository, not the worktree's
-    // own checked-out tree.
     const originMainFromParentWorktree = git(parentWorktree, ["rev-parse", "origin/main"]).trim();
     assert.equal(originMainFromParentWorktree, currentOriginMain,
       "origin/main read from inside the pinned parent worktree must be the CURRENT tip, confirming the "
@@ -196,10 +164,6 @@ test("#744 HYPOTHESIS, REPRODUCED: a worktree pinned at an OLD commit still sees
       "and that current tip must differ from the commit the worktree is itself pinned at -- otherwise this "
       + "fixture proves nothing");
 
-    // CONCRETELY: any test in the parent's own suite that asserts `git rev-parse origin/main` equals
-    // `HEAD` (a real, common shape -- see this repo's own resolve-toward-main and tree-wide-guard checks)
-    // would PASS when BEFORE was originally tested (origin/main was BEFORE, then) and FAIL now, at the
-    // re-check, on a tree the push under investigation never touched.
     assert.notEqual(git(parentWorktree, ["rev-parse", "HEAD"]).trim(),
       git(parentWorktree, ["rev-parse", "origin/main"]).trim(),
       "HEAD and origin/main, read from the SAME pinned worktree, must disagree -- this is the exact "
@@ -210,10 +174,12 @@ test("#744 HYPOTHESIS, REPRODUCED: a worktree pinned at an OLD commit still sees
   }
 });
 
-// --- #775: THE FIX -- a fresh clone with origin/main explicitly pinned, never a linked worktree ---
-
-/** trunk.yml's own #775 fix, driven exactly as the real step now does (`git clone --quiet . /tmp/
- *  parent`, run from the checkout -- `primary` here stands in for that checkout). */
+/**
+ * The clone-and-pin step the re-check runs, as trunk.yml does it: a fresh clone with `origin/main` pinned at `before`. A linked worktree would share `origin/main` with the checkout, so it is never used.
+ * @param primary the checkout the clone is made from
+ * @param before the commit the re-check pins at
+ * @param parentClone the directory the clone is made in
+ */
 function reCheckViaClone(primary: string, before: string, parentClone: string) {
   git(primary, ["clone", "--quiet", primary, parentClone]);
   git(parentClone, ["update-ref", "refs/remotes/origin/main", before]);
@@ -235,8 +201,6 @@ test("#775 ACCEPTANCE: after the fix, origin/main read from inside the parent's 
       + "of the shared repository, which is what made #718's re-check answer a question about the wrong "
       + "moment in time");
 
-    // The same origin/main-relative assertion the #744 test above showed WOULD fail under the old
-    // mechanism now agrees, because both sides are honestly the same commit.
     assert.equal(git(parentClone, ["rev-parse", "HEAD"]).trim(),
       git(parentClone, ["rev-parse", "origin/main"]).trim(),
       "HEAD and origin/main, read from the fixed re-check's own clone, must agree -- the exact property "
@@ -253,7 +217,6 @@ test("#775 MUTATION: restoring the old `git worktree add --detach` form against 
     const { primary, before, currentOriginMain } = buildOriginMoveFixture(root);
     const parentWorktree = join(root, "parent-old-form");
 
-    // The OLD form, restored, against the SAME fixture the fix-proof test above used.
     git(primary, ["worktree", "add", "--detach", parentWorktree, before]);
 
     assert.notEqual(git(parentWorktree, ["rev-parse", "origin/main"]).trim(), before,

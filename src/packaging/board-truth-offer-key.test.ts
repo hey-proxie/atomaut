@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every input is injected (the canary and pairs IO, the audit fixture, the pure pair step); the file imports org-health.ts for its constants and functions but calls no gh and never reaches isAppLogin
 /**
  * agent-org#1670: THE BOARD-DISAGREES ORDER IS KEYED PER (ROW, QUESTION) PAIR, BEHIND `orgHealth.boardTruthPairKey` (default OFF).
@@ -44,7 +45,10 @@ function memoryIo(flags: Record<string, boolean> = {}): BoardTruthPairIo & { pai
   return io;
 }
 
-/** Drive the pure step through a list of (minutes-from-T0, pairs present) ticks; returns each tick's offered pairs and discriminators. */
+/**
+ * Drive the pure step through a list of (minutes-from-T0, pairs present) ticks; returns each tick's offered pairs and discriminators.
+ * @param ticks each tick as its minutes after T0, and the pair ids on the board at that tick
+ */
 function run(ticks: [number, string[]][]) {
   let pairs: BoardTruthPairs = {};
   return ticks.map(([minutes, present]) => {
@@ -63,7 +67,6 @@ describe("agent-org#1670: the pure pair step", () => {
   });
 
   it("does not re-offer a pair that leaves the board and returns inside the clear period, counted from its last sighting", () => {
-    // Last on the board at minute 0, absent at 10, back at 119: 119 minutes after the last sighting, inside the period.
     assert.deepEqual(run([[0, [PAIR]], [10, []], [BOARD_TRUTH_CLEAR_MINUTES - 1, [PAIR]]]), [[KEY], [], []]);
   });
 
@@ -73,7 +76,6 @@ describe("agent-org#1670: the pure pair step", () => {
   });
 
   it("keeps the pair's clock running from its last sighting on the board, not from its first", () => {
-    // Seen at 0, 100, 200 minutes: each sighting is inside the clear period of the one before, so none is re-offered.
     assert.deepEqual(run([[0, [PAIR]], [100, [PAIR]], [200, [PAIR]]]), [[KEY], [], []]);
   });
 });
@@ -84,7 +86,6 @@ describe("agent-org#1670: flag ON emits one reading per offered pair", () => {
   it("offers each standing pair on its own key, not the set", () => {
     const io = memoryIo({ [BOARD_TRUTH_PAIR_FLAG]: true });
     const offers = boardTruthPairOffers({ audit, now: T0, io, log: () => {} });
-    // In findings order: the audit lists 5577 first.
     assert.deepEqual(offers?.map((offer) => offer.discriminator), [`${SIGNAL}@5577wait-already-true`, `${SIGNAL}@1549state-label`]);
     const readings = boardTruthReadings({ audit, day: DAY, offers });
     assert.deepEqual(readings.map((reading) => reading.discriminator), [`${SIGNAL}@5577wait-already-true`, `${SIGNAL}@1549state-label`]);
@@ -227,7 +228,10 @@ const JOURNAL_2026_10_16 = [
   "2026-10-16T19:41:22.196Z 5661wait-already-true,5661wait-already-true",
 ];
 
-/** The pairs one journal discriminator names: `5577wait-already-true,1549state-label` is two. */
+/**
+ * The pairs one journal discriminator names: `5577wait-already-true,1549state-label` is two.
+ * @param discriminator the journal's set-keyed discriminator, its pairs separated by commas
+ */
 const pairsOf = (discriminator: string) => discriminator.split(",");
 
 describe("agent-org#1670: the 2026-10-16 journal, 31 distinct keys over 36 pairs", () => {

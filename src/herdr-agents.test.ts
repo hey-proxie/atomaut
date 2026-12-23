@@ -1,10 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: herdr -- every call here is a recording runner or a stub `herdr` put first on PATH; the real herdr is never reached
-/**
- * A11-379: THE ASYNC FORMS OF HERDR'S CALLS ANSWER AS THE SYNCHRONOUS ONES DO, AND DO NOT HOLD THE LOOP.
- *
- * `herdrRunAsync` runs the real program through `realExecAsync` (a stub `herdr` on PATH stands for it). `readAgentsAsync`, `openPaneAsync` and `closedNoteAsync` are held to their synchronous forms over the
- * same scripted herdr: the same calls, in the same order, and the same answer, for a success and for each refusal.
- */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,7 +10,11 @@ import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPan
 const cleanups: (() => void)[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
 
-/** A directory holding a `herdr` that runs `body` (a shell script), first on PATH until the test ends; its `log` file collects each call's arguments. */
+/**
+ * A directory holding a `herdr` that runs `body` (a shell script), first on PATH until the test ends; its `log` file collects each call's arguments.
+ *
+ * @param body the shell script the stub runs after logging its arguments
+ */
 function stubHerdr(body: string): { log: string; calls: () => string[] } {
   const dir = tmpDir("herdr-async-");
   const log = join(dir, "calls.log");
@@ -27,7 +26,11 @@ function stubHerdr(body: string): { log: string; calls: () => string[] } {
   return { log, calls: () => { try { return readFileSync(log, "utf8").split("\n").filter(Boolean); } catch { return []; } } };
 }
 
-/** What `fn` writes to this process's stderr while it runs. */
+/**
+ * What `fn` writes to this process's stderr while it runs.
+ *
+ * @param fn the call whose stderr is collected
+ */
 async function stderrOf(fn: () => Promise<unknown>): Promise<string> {
   const written: string[] = [];
   const original = process.stderr.write;
@@ -83,7 +86,11 @@ test("A11-379: the event loop goes on while herdr answers", async () => {
   assert.ok(ticks >= 5, `the loop ran ${ticks} times in the 400 ms herdr took`);
 });
 
-/** One scripted herdr: `answer` is what a call gets (a string, or an error to throw). Both runners record the calls they make. */
+/**
+ * One scripted herdr. Both runners record the calls they make.
+ *
+ * @param answer what a call gets: a string, or an error to throw
+ */
 function scripted(answer: (args: string[]) => string) {
   const calls: string[][] = [];
   const sync = (args: string[]): string => { calls.push(args); return answer(args); };
@@ -95,7 +102,14 @@ const PANE_GONE = Object.assign(new Error("Command failed: herdr pane read"), { 
 
 const listing = (...workspaces: { label: string; status: string; id?: string }[]) => JSON.stringify({ result: { workspaces: workspaces.map((w) => ({ label: w.label, agent_status: w.status, ...(w.id === undefined ? {} : { workspace_id: w.id }) })) } });
 
-/** The org's listing: the standing panes and `others`, with the panes in `gone` refused by `pane read` and those in `broken` failing for another reason. */
+/**
+ * The org's listing: the standing panes and `others`, with the panes in `gone` refused by `pane read` and those in `broken` failing for another reason.
+ *
+ * @param others the agents listed besides the standing panes
+ * @param options the panes that are refused or fail
+ * @param options.gone the pane ids that `pane read` refuses as no longer existing
+ * @param options.broken the pane ids whose read fails for another reason
+ */
 function herdrOf(others: { label: string; status: string; id: string }[], { gone = [] as string[], broken = [] as string[] } = {}) {
   return (args: string[]): string => {
     if (args[2] === "workspace" && args[3] === "list") return listing({ label: "ceo", status: "idle", id: "w1" }, { label: "orchestrator", status: "idle", id: "w2" }, ...others);

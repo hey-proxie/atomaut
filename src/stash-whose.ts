@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: list every git stash entry with the branch it was made on, since git alone will not say
 /**
  * WHOSE STASH IS THAT? — every entry with the branch it was made on (#290).
@@ -61,17 +62,16 @@ function main() {
 /**
  * Render one line per stash. PURE, so the formatting is testable without making real stashes — the
  * fixture that would be needed otherwise is two worktrees and a shared ref, which is the #290 test's
- * job rather than this one's.
+ * job rather than this one's. An unlabelled stash is called out here too, because the guard stops only
+ * new ones and every stash predating it is still in the pile and still anonymous.
  *
- * @returns
+ * @param entries the stash entries as `git stash list` prints them, each with its ref and subject
  */
 export function stashLines(entries: { ref: string; subject: string; }[]): string[] {
   if (entries.length === 0) return ["No stashes. The shared pile is empty."];
   return entries.map(({ ref, subject }) => {
     const { branch, label } = ownerOf(subject);
     const who = branch === null ? "branch UNKNOWN (unrecognised subject)" : `on ${branch}`;
-    // An unlabelled stash is called out HERE too, not only at creation: the guard stops new ones, and
-    // every stash predating it is still in the pile and still anonymous.
     const what = label === null ? "  <- NO MESSAGE: nothing says whose this is or what it holds" : `  ${label}`;
     return `${ref}  ${who}${what}`;
   });
@@ -84,7 +84,7 @@ export function stashLines(entries: { ref: string; subject: string; }[]): string
  * guard and one after. An unrecognised shape yields a null branch rather than a guess: "I could not tell"
  * and "made on no branch" are different answers, and only one of them should send somebody looking.
  *
- * @returns
+ * @param subject the stash's subject line, as `git stash list` prints it
  */
 export function ownerOf(subject: string): { branch: string | null; label: string | null; } {
   const wip = /^WIP on ([^:]+): /.exec(subject);

@@ -1,9 +1,7 @@
 /**
  * a11ign/a11ign#4407: A PROJECT REACHES AGENT-ORG BY A DECLARED NAME, NEVER BY A PATH UNDER `src/`.
  *
- * v0.88.0 renamed `src/*.mjs` to `.ts` (#435) and every a11ign pull request's `acceptance / run` threw
- * `ERR_MODULE_NOT_FOUND`, because `reusable-acceptance.yml` imported `src/acceptance-commands.ts` by path. The sweep is still
- * renaming files, so a project that holds a path repeats the failure with each release. `package.json` therefore carries an
+ * The sweep is still renaming files, so a project that holds a path repeats the failure with each release. `package.json` therefore carries an
  * `exports` map (subpath -> file) and a `bin`; this file pins WHAT IS DECLARED, which is the only contract.
  *
  * Three things are pinned, and each has its own control:
@@ -13,6 +11,7 @@
  *
  * A source file the declaration does not name may be renamed or moved and nothing here moves; removing a declared name fails.
  * To add a name to the interface, add it to the lists below AND to `package.json`: the test refuses either alone.
+ * The Node-resolution test uses `createRequire`, not `import.meta.resolve`, because rstest replaces the latter with an object that has no `resolve`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -48,7 +47,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 type Manifest = { name: string; exports?: Record<string, string> };
 
-/** Every way the declaration at `root` fails to deliver `declared`: the subpath missing, its file missing, or a name not exported. */
+/**
+ * Every way the declaration at `root` fails to deliver `declared`: the subpath missing, its file missing, or a name not exported.
+ * A renamed target passes once its map entry names the new file, so the name a project holds does not change.
+ */
 function interfaceProblems(root: string, declared: Readonly<Record<string, readonly string[]>>): string[] {
   const problems: string[] = [];
   const map = readManifest(root).exports ?? {};
@@ -92,7 +94,6 @@ test("the exports map holds exactly the declared subpaths", () => {
 
 test("Node resolves each declared subpath, through the package name, to the file the map names", () => {
   const map = readManifest(ROOT).exports ?? {};
-  // `createRequire`, not `import.meta.resolve`: rstest replaces the latter with an object that has no `resolve`, and Node's own resolver is the point.
   const resolveFromPackage = createRequire(join(ROOT, "package.json")).resolve;
   for (const subpath of Object.keys(DECLARED_EXPORTS)) {
     assert.equal(resolveFromPackage(`atomaut${subpath.slice(1)}`), join(ROOT, map[subpath] as string), subpath);
@@ -101,7 +102,6 @@ test("Node resolves each declared subpath, through the package name, to the file
 
 test("every declared subpath carries every name a project's callers use", () => {
   assert.deepEqual(interfaceProblems(ROOT, DECLARED_EXPORTS), []);
-  // POSITIVE CONTROL for the emptiness above: the walk visited every subpath and every name, so `[]` is a verdict and not a skipped loop.
   assert.equal(Object.values(DECLARED_EXPORTS).flat().length, 20);
 });
 
@@ -113,8 +113,7 @@ test("every declared subcommand is in the command table and names a program that
   }
 });
 
-// ---- the controls, on a fixture package, so that the real one is never mutated
-
+/** The controls run on a fixture package, so the real one is never mutated. */
 function fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "public-interface-"));
   mkdirSync(join(root, "src"));
@@ -161,7 +160,6 @@ test("CONTROL: renaming a DECLARED target without moving the map entry with it f
   try {
     renameSync(join(root, "src", "thing.mjs"), join(root, "src", "moved.mjs"));
     assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), ['./thing: "exports" names ./src/thing.mjs, which is no file']);
-    // ... and moving the map entry with it is the whole remedy: the name a project holds does not change.
     writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture", exports: { "./thing": "./src/moved.mjs" } }));
     assert.deepEqual(interfaceProblems(root, FIXTURE_DECLARES), []);
   } finally {

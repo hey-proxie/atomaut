@@ -1,14 +1,12 @@
 // @ts-check
-// module: the pull requests a run opened while it ran (A11-358) -- the address the hook records, and how the hook and the board read the record back
-//
-// A RUN THAT WROTE `working` HAS NO OUTCOME THAT LISTS ITS PULL REQUESTS, so the board knew none of the ones it had opened: toolchain#60, opened by A11-254's worker in another repository, had a review asking for changes and nothing watched it.
-// The PostToolUse hook appends the address a creating command printed to `opened-pulls.jsonl` beside the outcome file; the board reads it on every watch and keeps the addresses on the run (`Entry.opened`). Only the hook writes the file.
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { OPENED_FILE } from "./worker-files.ts";
 
-/** A pull request a run opened: its repository (`owner/name`) and its address. */
+/**
+ * A pull request a run opened: its repository (`owner/name`) and its address. A run that wrote `working` has no outcome that lists its pull requests, so this record is the board's only list of them.
+ */
 export type OpenedPull = Readonly<{ repo: string; url: string }>;
 
 /** A command that creates a pull request and prints its address: `gh pr create`, and the tool's own `pr:open create`, at the head of a command (after `cd x &&`, a pipe or a new line), not named inside another's arguments. */
@@ -26,6 +24,8 @@ export const createsPull = (command: string): boolean => CREATING.test(command);
 /**
  * The pull request a creating command made, read from what it printed: the last line that is a pull request address and nothing else, which is the new pull request's. Null when the command creates none, or printed no such line (it failed, or its
  * output was cut short before the address, or the address sits inside a longer line that is not the new pull request's): the caller tells the two apart with {@link createsPull}. PURE.
+ * @param command the command that ran
+ * @param response the Bash tool's response, read for its `stdout`
  */
 export function createdPullOf(command: string, response: unknown): OpenedPull | null {
   if (!createsPull(command)) return null;
@@ -33,7 +33,10 @@ export function createdPullOf(command: string, response: unknown): OpenedPull | 
   return found === undefined ? null : { repo: found[2], url: found[1] };
 }
 
-/** The text a Bash tool response holds: its `stdout` when it is an object, else the response itself when it is a string. PURE. */
+/**
+ * The text a Bash tool response holds: its `stdout` when it is an object, else the response itself when it is a string. PURE.
+ * @param response the Bash tool's response, a string or an object with `stdout`
+ */
 function outputOf(response: unknown): string {
   if (typeof response === "string") return response;
   const stdout = (response as { stdout?: unknown } | null)?.stdout;
@@ -42,7 +45,7 @@ function outputOf(response: unknown): string {
 
 /**
  * Append `pull` to the record in `ticketDir`, once: an address already there is not written again. Throws when the record cannot be written, and, while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every test worker and child),
- * when `ticketDir` is inside the live state directory: nothing is written (A11-550, as A11-84's `writeGhWrapper` holds the real bin directory). A test takes its ticket folder from a temporary directory.
+ * when `ticketDir` is inside the live state directory: nothing is written. A test takes its ticket folder from a temporary directory. Only the hook writes the file.
  */
 export function recordOpenedPull(ticketDir: string, pull: OpenedPull): void {
   if (process.env.ATOMAUT_UNDER_TEST !== undefined && insideLiveState(ticketDir)) {
@@ -85,7 +88,10 @@ export function readOpenedRecord(ticketDir: string): OpenedRecord {
   return { pulls, problem: pulls.length === lines.length ? null : `${lines.length - pulls.length} of ${lines.length} lines of ${OPENED_FILE} are not a pull request` };
 }
 
-/** The pull request a line of the record holds, as a list of none or one. */
+/**
+ * The pull request a line of the record holds, as a list of none or one.
+ * @param line one line of the record, a JSON object with `repo` and `url`
+ */
 function pullOf(line: string): readonly OpenedPull[] {
   try {
     const { repo, url } = JSON.parse(line) as Partial<OpenedPull>;

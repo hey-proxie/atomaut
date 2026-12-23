@@ -1,5 +1,4 @@
 // @ts-check
-// module: telling a plan attach that hit a network or server failure, which the board tries again, from a refusal, which goes to a person (A11-216)
 
 export const MS_PER_SECOND = 1_000;
 

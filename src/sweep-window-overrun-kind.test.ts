@@ -1,13 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host is the fake's (A11-160, step 9); nothing here reaches the network (agent-org#1314)
 /**
- * agent-org#1314: AN OVERRUN THAT RELEASED ITS SWEEP LOCK IS THE GUARD WORKING, so it is NOT a failure. `reportSweepWindows` writes the released overrun under
- * `sweep-window-released` -- a counter that is no class and no repeat -- and `sweep-overrun` is kept for the failure that follows it: a claim REFUSED on a swept Region after the
- * sweep's overrun notice (`recordOverrunRefusal`, ref = the refused row).
- *
- * POSITIVE AND NEGATIVE CONTROLS, NAMED: the release is read back from a ledger file (`parseFailureLedger`) and through `class-repeat` (`repeatsIn` + `groupByClass`) -- three
- * released overruns make NO `sweep-overrun` group, while the same three lines under `sweep-overrun` make one. The refusal control is the same claim with and without the notice.
- *
- * THE CLAIM IS THE REAL ONE: `sessionEligibilityReason` over the fake code host's rows, as in `sweep-window.test.ts`, so the refusal text is the one `row-claim` prints.
+ * The host file is set before `./sweep-window.ts` and `./row-claim.ts` are imported, since the project is resolved from it at import.
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +14,6 @@ import { sandboxGitEnv } from "./lib/git-env.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
-// THE PROJECT IS A RECORDED ONE, as in `sweep-window.test.ts`: the host file is set FIRST and the tool imported AFTER it.
 const SCRATCH = mkdtempSync(join(tmpdir(), "sweep-window-overrun-kind-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -55,16 +48,17 @@ const ASKER = 5000;
 const NOW = Date.UTC(2026, 9, 9, 18, 0, 0);
 const WINDOW_MS = 7 * 24 * 60 * MIN;
 
-// THE FAKE LEDGER: one scratch file per test, written by the real `recordFailures` and read back as text. The default ledger is the host's, which these tests never touch.
 let ledgerFiles = 0;
+/** A scratch ledger file for each call, written by the real `recordFailures` and read back as text. The default ledger is the host's, which these tests never touch. */
 const ledgerPath = () => join(SCRATCH, `ledger-${(ledgerFiles += 1)}`);
 const readBack = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
 const linesOf = (text: string, kind: string) => text.split("\n").filter((line) => line.startsWith(`${kind}\t`));
 
-// A sweep whose box is spent: claimed 200 minutes ago, no pull request, so the box started at the deadline for opening one (15 minutes after the claim).
+/**
+ * A sweep whose box is spent: claimed 200 minutes ago with no pull request, so its box started at the deadline for opening one, 15 minutes after the claim.
+ * @param number the sweep row's issue number
+ */
 const overrunSweep = (number: number) => ({ number, session: "worker-4389", files: ["atomaut:src/"], claimedAt: NOW - 200 * MIN, prOpenedAt: null, reported: { stalled: false, overrun: false } });
-
-// --- the release: `reportSweepWindows` writes `sweep-window-released`, never `sweep-overrun`
 
 test("(1) an overrun that released its lock writes NO sweep-overrun line; it writes sweep-window-released, read back from the ledger", () => {
   const path = ledgerPath();
@@ -97,15 +91,18 @@ test("(1) three released overruns make NO sweep-overrun group in class-repeat, w
   assert.deepEqual(groupByClass([], [], repeatsOf(asFailures)).map(({ id }) => id), [SWEEP_OVERRUN_KIND], "control: the same three lines as failures repeat");
 });
 
-// --- the failure: a claim REFUSED on a swept Region after the notice writes one sweep-overrun line
-
 const rowBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n\nSweep: one rename, or concurrent edits conflict\n`;
 const plainBody = (...files: string[]) => `## Region\n\n\`\`\`\n${files.join("\n")}\n\`\`\`\n`;
 const claimRecord = (minutesAgo: number, session = "worker-4389") => ({
   body: `<!-- row-claim: claim record -->\n**Claim record** -- claimed by \`${session}\`.`, createdAt: new Date(NOW - minutesAgo * MIN).toISOString(), author: { login: "a11ign-ai-workers" },
 });
 
-/** The fake code host a claim reads: the sweep row, its comments, and the asker's Region. No pull request, so the sweep's Region is counted by its claim, as B4 does. */
+/**
+ * The fake code host a claim reads: the sweep row, its comments, and the asker's Region. No pull request, so the sweep's Region is counted by its claim, as B4 does.
+ * @param options the world to build
+ * @param options.comments the comments the sweep row carries
+ * @param options.asker the asker's Region files
+ */
 function claimWorld({ comments, asker = ["atomaut:src/b.ts"] }: { comments: { body: string; createdAt: string; author?: { login: string } }[]; asker?: string[] }) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
@@ -116,8 +113,9 @@ function claimWorld({ comments, asker = ["atomaut:src/b.ts"] }: { comments: { bo
   substituteCodeHost(host);
   return world;
 }
+/** The claim's check, which reports an overrun it finds on the row: a claim call is not read-only. */
 const claimFor = () => sessionEligibilityReason(ASKER, "worker-5000", { repo: TRACKER, repos: [AGENT_ORG] });
-// THE READS THE RECORDER MAKES, as `row-claim` makes them: the code host is the fake's, so a conclusive read is what the control reads.
+/** The reads the recorder makes, as `row-claim` makes them; the fake code host makes each read conclusive. */
 const reads = { repo: TRACKER, repos: [AGENT_ORG] };
 
 test("(2) POSITIVE CONTROL: a claim REFUSED on the swept Region after the overrun notice writes ONE sweep-overrun line, ref = the refused row", () => {
@@ -137,7 +135,6 @@ test("(2) POSITIVE CONTROL: a claim REFUSED on the swept Region after the overru
 test("(2) NEGATIVE CONTROL: the same refusal with NO overrun notice on the sweep's row writes nothing", () => {
   const world = claimWorld({ comments: [claimRecord(200)] });
   const reason = claimFor();
-  // The claim reports the overrun it finds on the row, as it does for a real one (a `claim` call is not read-only); the control is the row as the REFUSAL found it, without that notice.
   world.rows.get(SWEEP)!.comments.length = 1;
   assert.ok(reason !== null, "the refusal is the same");
   assert.equal(readSweepWindows(reads)?.[0]?.reported.overrun, false, "control: the read is conclusive and NO notice is on the row");
@@ -164,15 +161,16 @@ test("(2) a read that throws records nothing and never throws into the claim tha
   assert.equal(lines.length, 0, "an unread holder is inconclusive: nothing is recorded, and nothing is reported as an error");
 });
 
-// --- the claim itself: `claimRow` refuses, and the call at row-claim.ts:1298 writes the line to the DEFAULT ledger (agent-org#1314's verdict)
-
-// `claimRow` reads the real clock, so the sweep's claim and its notice are placed against `Date.now()`, not the fixed NOW above.
+/**
+ * The time `minutesAgo` before the real now: `claimRow` reads the real clock, not the fixed NOW above.
+ * @param minutesAgo how many minutes before now
+ */
 const live = (minutesAgo: number) => new Date(Date.now() - minutesAgo * MIN).toISOString();
-// The asker's body carries the sections `claimRow` requires (the issue template's Acceptance and Open-check), as the chairman-yield test's `bodyOf` does.
+/** The sections `claimRow` requires of a row's body: the issue template's Acceptance and Open-check. */
 const TEMPLATE = "\n## Acceptance\n\n```bash\ntrue\n```\n\n## Open-check\n\n```\n$ true\n```\n";
 const liveClaim = (minutesAgo: number) => ({ ...claimRecord(0), createdAt: live(minutesAgo) });
 const notice = (minutesAgo: number) => ({ body: `${OVERRUN_MARKER}\nnotice`, createdAt: live(minutesAgo) });
-// THE DEFAULT LEDGER, which the host file places in SCRATCH: the test reads the path the claim writes, and asserts it is never the real one.
+/** The default ledger the claim writes, placed in SCRATCH by the host file: never the real one. */
 const LEDGER = stateEntryPath(FAILURE_LEDGER_FILE);
 const freshLedger = () => { assert.ok(LEDGER.startsWith(SCRATCH), `the default ledger is the scratch one: ${LEDGER}`); rmSync(LEDGER, { force: true }); };
 
@@ -183,8 +181,10 @@ const claimLive = (comments: { body: string; createdAt: string; author?: { login
   tracker: { key: "", repo: TRACKER },
 } as never) as { claimed: boolean; reason?: string };
 /**
- * The world a claim reads: the asker's Region and labels, the sweep row and its comments. A chairman asker carries the label, put there by the chairman. The code host is the fake (A11-160, step 9): the claim's own `run`
- * is for `git` alone, and a claim that reaches `gh` through it is a defect this test names.
+ * The world a claim reads: the asker's Region and labels, the sweep row and its comments. A chairman asker carries the label, put there by the chairman. The code host is the fake: the claim's own run is for git alone, and a claim that reaches gh through it throws.
+ * @param comments the comments the sweep row carries
+ * @param options the world's options
+ * @param options.chairman whether the asker carries the chairman's label
  */
 function claimGhWorld(comments: { body: string; createdAt: string; author?: { login: string } }[], { chairman = false } = {}) {
   const host = createFakeCodeHost();
@@ -197,7 +197,12 @@ function claimGhWorld(comments: { body: string; createdAt: string; author?: { lo
   substituteCodeHost(host);
   return { world, run: (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); } };
 }
-/** The claim on the swept Region, on a cleared default ledger: its verdict, and the ledger text it left. */
+/**
+ * The claim on the swept Region, on a cleared default ledger: its verdict, and the ledger text it left. With `noticeRefused`, the claim reports the refused comment and goes on, so the refusal that follows names no notice and is no failure.
+ * @param comments the comments the sweep row carries
+ * @param options the claim's options
+ * @param options.noticeRefused whether the code host refuses the overrun notice's comment
+ */
 function claimOnSweep(comments: { body: string; createdAt: string; author?: { login: string } }[], { noticeRefused = false }: { noticeRefused?: boolean } = {}) {
   freshLedger();
   const result = claimLive(comments, { noticeRefused });
@@ -216,8 +221,6 @@ test("(3) CONTROL: the same refused claim with NO overrun notice on the sweep wr
   const { result, text } = claimOnSweep([liveClaim(200)], { noticeRefused: true });
   assert.equal(result.claimed, false, "the refusal is the same");
   assert.match(result.reason ?? "", new RegExp(`overlaps the Region of #${SWEEP}`));
-  // The claim reports the overrun it finds (one release, and the holder is told); here the notice cannot be WRITTEN (the code host refuses the comment, which the claim reports and goes on past), so the refusal that
-  // follows has no notice to name, and it is no failure. Were the notice written, the refusal after it would be the failure the first case holds.
   assert.equal(linesOf(text, SWEEP_OVERRUN_KIND).length, 0, `no notice, no failure:\n${text}`);
   assert.equal(linesOf(text, SWEEP_WINDOW_RELEASED_KIND).length, 1, `the claim's own release, once:\n${text}`);
 });

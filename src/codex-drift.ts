@@ -1,5 +1,6 @@
-// A LEAF, `node:` IMPORTS ONLY, as `host-pnpm.ts` is: `host-units.ts` resolves the project it serves when it is imported, so a check that
-// needs only a binary's output and a config file lives where it can be asked without one. Its one other import is a TYPE, erased when it runs.
+/**
+ * A leaf that imports only `node:` modules and one type, as `host-pnpm.ts` does: `host-units.ts` resolves the project it serves when it is imported, so a check that needs only a binary's output and a config file can be asked without one.
+ */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,19 +12,22 @@ type Finding = { unit: string, problem: string, detail: string, manualFix?: bool
 /** The finding's problem when the client and the daemon are two builds that disagree on a version or a default no config declares. */
 export const CLIENT_DAEMON_DISAGREE = "CODEX CLIENT AND DAEMON DISAGREE";
 
-/** The command that owns every Codex and Claude Code version move (agent-org#462): the finding names it, so whoever reads the drift knows what to run. */
+/** The command that owns every Codex and Claude Code version move: the finding names it, so whoever reads the drift knows what to run. */
 export const CODEX_UPDATE_OWNER = "`atomaut agent-tool:update`";
 
 /** How long one read of `codex` may take: the check runs under the tick, and a wedged daemon must not hold it. */
 const CODEX_READ_TIMEOUT_MS = 10_000;
 
-/** The command that starts the daemon: the stopped daemon's repair (A11-500), and the words its finding says. */
+/** The command that starts the daemon: the stopped daemon's repair, and the words its finding says. */
 const DAEMON_START = ["app-server", "daemon", "start"] as const;
 
-/** A host with no `codex` is left for a person (A11-500): Codex has a pinned version, and installing it is a move of a pinned tool, which only its owner makes. */
+/** A host with no `codex` is left for a person: Codex has a pinned version, and installing it is a move of a pinned tool, which only its owner makes. */
 const CODEX_INSTALL: Repair = { item: "frozen", says: `install Codex at its pin with ${CODEX_UPDATE_OWNER}` };
 
-/** What a failed read said: the errno code when there is one, else the message's first line. @param {unknown} cause @returns {string} */
+/**
+ * What a failed read said: the errno code when there is one, else the message's first line.
+ * @param cause the error the failed read threw
+ */
 const causeOf = (cause: unknown): string => {
   const { code, message, stderr } = cause as { code?: unknown, message?: string, stderr?: unknown };
   const said = String(stderr ?? "").trim() || String(message ?? cause).split("\n")[0];
@@ -31,29 +35,12 @@ const causeOf = (cause: unknown): string => {
 };
 
 /**
- * DO THE CODEX CLI AND THE CODEX DAEMON AGREE (#4437)? They are two programs on two release schedules: the daemon updates itself
- * (`~/.codex/app-server-daemon`, trigger `scheduled`) while the CLI stays at whatever was installed, and builds a few releases apart
- * disagree on feature defaults. The first session that met the disagreement stopped on a dialog (`reviewer-lab-45`), and nothing
- * on the host said the two had drifted. Raised when (a) `codex app-server daemon version` reports a `cliVersion` different from the
- * `appServerVersion`, or (b) a feature whose default differs between the two builds' `features list` is not declared in the
- * config's `[features]` table, which is the one thing that decides it.
- *
- * A HOST WITH NO CODEX, A DAEMON THAT IS NOT RUNNING AND A CONFIG THAT CANNOT BE READ EACH RAISE A FINDING THAT SAYS WHICH: none of
- * the three is "the two agree". An absent config declares nothing, so (b) still fires on it and says the file does not exist.
- *
- * READS AND NEVER WRITES, as `codexTrustDrift` does (#3702): declaring a flag is a ruling, so the remedy names the line to add and
- * the value the client already runs with, and `host:check --install` does not apply it.
- *
- * The daemon's build is the `managedCodexPath` its own `version` output names, so a daemon updated to a release this check has
- * never heard of is still asked. `codex` is found on the PATH this process holds and then in `<home>/.local/bin`, because the tick
- * runs the check under a unit's PATH and a person runs `host:check` under theirs.
- * @param deps
- *   `home` is REQUIRED: the host's home, which this leaf does not resolve itself. `run` returns a program's stdout and throws as
- *   `execFileSync` does (`code: "ENOENT"` for a program that is not there).
- * @param deps.home `home` is REQUIRED: the host's home, which this leaf does not resolve itself.
- * @param deps.run `run` returns a program's stdout and throws as `execFileSync` does (`code: "ENOENT"` for a program that is not there).
- * @param deps.readCodexConfig the function
- * @returns
+ * Do the Codex CLI and the Codex daemon agree? They are two programs on two release schedules: the daemon updates itself while the CLI stays where it was installed, so builds a few releases apart can disagree on feature defaults.
+ * It only reads and never writes: declaring a flag is a ruling for a person, so the remedy names the line to add. The daemon's build is the `managedCodexPath` its own `version` output names, so a daemon on a release this check has never seen is still asked.
+ * @param deps the host's home and the two readers
+ * @param deps.home the host's home, which this leaf does not resolve itself
+ * @param deps.run returns a program's stdout and throws as `execFileSync` does (`code: "ENOENT"` for a program that is not there)
+ * @param deps.readCodexConfig reads the text of the Codex config file at a path, from the file system by default
  */
 export function codexClientDaemonDrift({ home, run = runProgram, readCodexConfig = (path: string) => readFileSync(path, "utf8") }: {
   home: string; run?: (program: string, args: string[]) => string; readCodexConfig?: (path: string) => string;
@@ -169,7 +156,7 @@ function owesDisagreement(seams: { skew: boolean, configFinding: Finding | null,
  * THE FEATURE DEFAULTS A `codex features list` PRINTS: `<name>  <stage>  <default>`, the stage being one or two words
  * (`stable`, `under development`), so the name is the first token and the default the LAST. A line whose last token is
  * not `true` or `false` is not a feature and is skipped.
- * @param text @returns {Map<string, boolean>}
+ * @param text the output of `codex features list`
  */
 export function codexFeatureDefaults(text: string): Map<string, boolean> {
   const defaults = new Map<string, boolean>();
@@ -185,8 +172,9 @@ export function codexFeatureDefaults(text: string): Map<string, boolean> {
 }
 
 /**
- * THE STOPPED DAEMON'S REPAIR (A11-500): `codex app-server daemon start`, through `asked`, the same reader the check asked with, so it is the `codex` the check found and a test's `run` is the only program it reaches.
+ * THE STOPPED DAEMON'S REPAIR: `codex app-server daemon start`, through `asked`, the same reader the check asked with, so it is the `codex` the check found and a test's `run` is the only program it reaches.
  * It never throws: a start that fails, or a `codex` that has gone, is its line.
+ * @param asked the reader the check asked with
  */
 function daemonStart(asked: ReturnType<typeof askerFor>): Repair {
   const command = `codex ${DAEMON_START.join(" ")}`;
@@ -200,7 +188,12 @@ function daemonStart(asked: ReturnType<typeof askerFor>): Repair {
   };
 }
 
-/** The reader of a program's output for `home`: `codex` is tried on the PATH and then in `<home>/.local/bin`, and a program that is not there is `absent`, not a failure. */
+/**
+ * The reader of a program's output for `home`: `codex` is tried on the PATH and then in `<home>/.local/bin`, and a program that is not there is `absent`, not a failure.
+ * The tick runs the check under a unit's PATH and a person runs `host:check` under theirs, so both places are tried.
+ * @param home the host's home, where `.local/bin` is looked in
+ * @param run returns a program's stdout and throws as `execFileSync` does
+ */
 function askerFor(home: string, run: (program: string, args: string[]) => string) {
   return (program: string, args: string[]): { text: string } | { absent: true } | { failure: string } => {
     for (const candidate of program === "codex" ? ["codex", join(home, ".local", "bin", "codex")] : [program]) {
@@ -222,6 +215,8 @@ function askOnce({ candidate, args, run }: { candidate: string; args: string[]; 
 
 /**
  * The features the config declares, with what the read said when it did not succeed: a missing file declares nothing (`configNote` says so), and an unreadable one is a finding.
+ * @param config the path of the Codex config file
+ * @param readCodexConfig reads the text of the file at a path
  */
 function readDeclaredFeatures(config: string, readCodexConfig: (path: string) => string): { declared: Set<string>, configNote: string, configFinding: Finding | null } {
   let declared: Set<string> = new Set();
@@ -242,7 +237,7 @@ function readDeclaredFeatures(config: string, readCodexConfig: (path: string) =>
  * `[features.a]` sub-table's `b = ...` (which is feature `a.b`). A line scan and not a TOML parser, as `codexTrustedProjects` is: a
  * spelling it does not find reads as undeclared, which is the safe way to be wrong. A key whose value is not a boolean is not a
  * declaration of a feature.
- * @param text @returns {Set<string>}
+ * @param text the text of the Codex config file
  */
 export function codexDeclaredFeatures(text: string): Set<string> {
   const declared = new Set<string>();
@@ -266,6 +261,15 @@ function prefixOfTable(table: string): string | null {
 /**
  * The one finding that the client and the daemon disagree: their versions when they differ, and the feature defaults that differ and the config does not declare. Its remedy is
  * words only: it names the line to add, and the value the client already runs with.
+ * @param given what the finding says
+ * @param given.unit the finding's unit name
+ * @param given.config the path of the Codex config file
+ * @param given.configNote what the config note says about a missing file, or empty
+ * @param given.skew whether the CLI's and the daemon's versions differ
+ * @param given.cliVersion the CLI's version
+ * @param given.appServerVersion the daemon's version
+ * @param given.undeclared the differing feature defaults the config does not declare
+ * @param given.configReadable whether the config could be read
  */
 function disagreementFinding({ unit, config, configNote, skew, cliVersion, appServerVersion, undeclared, configReadable }: {
   unit: string; config: string; configNote: string; skew: boolean; cliVersion: string; appServerVersion: string;
@@ -286,7 +290,10 @@ function disagreementFinding({ unit, config, configNote, skew, cliVersion, appSe
       + `${CODEX_UPDATE_OWNER} is the one owner of a version move (a daemon updating itself outside it is this drift), and it moves both.` };
 }
 
-/** @param program @param {string[]} args @returns {string} */
+/**
+ * @param program the program to run
+ * @param args its arguments
+ */
 function runProgram(program: string, args: string[]): string {
   return execFileSync(program, args, { encoding: "utf8", timeout: CODEX_READ_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
 }

@@ -1,12 +1,4 @@
 // @ts-check
-// module: the org's own runs over its After-merge checks (A11-302) -- the verifier run that checks an `agent` check after release, and the one-time migration pass that gives every check a session ran a runner of the org's. PURE
-//
-// THE ORG VERIFIES ITS OWN WORK. A check the board cannot watch is an `agent` check: once its ticket's change is in a release installed on the host, the board starts a short verifier run on Sonnet, with its own time limit, that carries the check's line and
-// its `Evidence:` spec, does what the line says, and records `passed`, `failed` or `superseded` with one line of evidence. The run's outcome is closed through the same route a person's close uses (`POST /api/after-merge/<KEY>/<n>`, `route.ts`), so
-// one set of rules governs every close. A failure files a follow-up through the ticket writer, as a failed check always has (`followUpText`).
-//
-// THE MIGRATION IS A PASS, NOT A SWEEP OF GUESSES. On release 47 checks stood open, 41 of them on "Chairman session". A one-time planner pass (a run of the same kind) re-reads each one and rewrites it as a `board` or an `agent` check, or marks it
-// superseded with a reason (a machine is frozen or no longer in use, the cutover plainly happened). A check the pass did not answer is given to an agent, so none is left on a runner that no longer exists.
 import { closeCheck, evidenceRefusal, isUnmigrated, type CheckRecord, type ChecksFile, type PlannedCheck } from "./checks.ts";
 import { plannedFrom, PLANNED_EVIDENCE_CHARS } from "./plan-section.ts";
 import { ESCALATION_IDS } from "../escalation.ts";
@@ -35,26 +27,37 @@ export const MIGRATION_BATCH = 10;
 /** The kinds of run the board starts for its checks: a writer run with one of these modes. */
 export const CHECK_RUN_MODES: readonly string[] = ["verify", "migrate"];
 
-/** Whether a writer run's mode is one of the board's check runs, which no person asked for and no page lists as a new-ticket request. PURE. */
+/**
+ * Whether a writer run's mode is one of the board's check runs, which no person asked for and no page lists as a new-ticket request. PURE.
+ * @param mode the writer run's mode
+ */
 export const isCheckRun = (mode: string): boolean => CHECK_RUN_MODES.includes(mode);
 
-// --- THE VERIFIER RUN ---
-
 /**
- * What a verifier run ends on: it saw the line hold, saw it not hold, found it no longer applies, or found this host lacks something the check needs (A11-361, `cannot-run-here`, naming the capability in `needs`). The last is
- * a routing problem: it closes nothing, fails nothing and files no ticket of its own. A `read-again` (HEY-220) says the data does not cover enough yet: it closes nothing either, and names when to look again (`readAgainAt`, in milliseconds).
+ * What a verifier run ends on: it saw the line hold, saw it not hold, found it no longer applies, or found this host lacks something the check needs (`cannot-run-here`, naming the capability in `needs`). The last is
+ * a routing problem: it closes nothing, fails nothing and files no ticket of its own. A `read-again` says the data does not cover enough yet: it closes nothing either, and names when to look again (`readAgainAt`, in milliseconds).
+ * The outcome is closed through the same route a person's close uses, so one set of rules governs every close.
  */
 export type VerifyOutcome = Readonly<{ kind: "passed" | "failed" | "superseded"; evidence: string } | { kind: "cannot-run-here"; needs: string; evidence: string } | { kind: "read-again"; readAgainAt: number; evidence: string }>;
 
 const VERIFY_KINDS: readonly unknown[] = ["passed", "failed", "superseded", "cannot-run-here", "read-again"] satisfies readonly VerifyOutcome["kind"][];
 
-/** Whether a verifier run's outcome kind is one of the five it may end on. */
+/**
+ * Whether a verifier run's outcome kind is one of the five it may end on.
+ * @param kind the outcome kind the run wrote
+ */
 const isVerifyKind = (kind: unknown): kind is VerifyOutcome["kind"] => VERIFY_KINDS.includes(kind);
 
-/** The request a verifier run is queued with: the check's id and line, which is all a person sees of it. PURE. */
+/**
+ * The request a verifier run is queued with: the check's id and line, which is all a person sees of it. PURE.
+ * @param check the check the run is for
+ */
 export const verifierRequest = (check: Pick<CheckRecord, "id" | "line">): string => `Verify ${check.id}: ${check.line}`.slice(0, 400);
 
-/** A verifier run's outcome read from its parsed file: its kind and one line of evidence (or the reason, for superseded), or why it is not one. PURE. */
+/**
+ * A verifier run's outcome read from its parsed file: its kind and one line of evidence (or the reason, for superseded), or why it is not one. PURE.
+ * @param outcome the outcome as the run wrote it, parsed
+ */
 export function verifyOutcomeOf(outcome: Readonly<Record<string, unknown>>): VerifyOutcome | string {
   const { kind, evidence } = outcome;
   if (!isVerifyKind(kind)) return `a verifier run ends on "passed", "failed", "superseded", "cannot-run-here" or "read-again", not ${JSON.stringify(kind)}`;
@@ -76,7 +79,11 @@ function readAgainOutcome(at: unknown, evidence: string): VerifyOutcome | string
   return Number.isFinite(readAgainAt) ? { kind: "read-again", readAgainAt, evidence } : "its read-again outcome names no `readAgainAt`: the ISO time to read the check again, such as \"2026-12-27T00:00:00Z\"";
 }
 
-/** The check a verifier run is for, as its brief quotes it: the ticket, the line, the plan's `Evidence:` and when the check was listed. PURE. */
+/**
+ * The check a verifier run is for, as its brief quotes it: the ticket, the line, the plan's `Evidence:` and when the check was listed. PURE.
+ * @param check the check the run is for
+ * @param dir the folder the run writes its outcome file in
+ */
 export function verifierBriefSections(check: CheckRecord, dir: string): string {
   const spec = check.evidence ?? "one line saying what you saw, and where";
   return `# Verify an After-merge check: ${check.id}
@@ -129,19 +136,21 @@ Write \`${dir}/outcome.json\` as the last thing you do, with exactly one of:
 The evidence is one line, with no line break.`;
 }
 
-// --- THE MIGRATION PASS ---
-
 /** One check the migration pass answered: rewritten as a check of the org's own (a planned check), or marked superseded with a reason. */
 export type MigrationEntry = Readonly<{ id: string } & ({ planned: PlannedCheck } | { superseded: string })>;
 
 const FIELD_NAMES = ["runner", "escalation", "observe", "pass", "window", "evidence"] as const;
 
-/** The request a migration pass is queued with. PURE. */
+/**
+ * The request a migration pass is queued with. PURE.
+ * @param ids the ids of the checks the pass is given
+ */
 export const migrationRequest = (ids: readonly string[]): string => `Migrate ${ids.length} After-merge checks: ${ids.join(", ")}`.slice(0, 400);
 
 /**
  * The entries of a migration pass's outcome (`{ "kind": "migrated", "checks": [ ... ] }`), each held to the rules of a plan's `${AFTER_MERGE_CHECKS_HEADING}` section: a runner of `board` (with its observe spec, pass and window), `agent` or `person` (with
  * an escalation item), or `superseded` with a reason. A bad entry refuses the whole outcome, naming it, so the run writes it again. PURE.
+ * @param outcome the outcome as the pass wrote it, parsed
  */
 export function migrationOf(outcome: Readonly<Record<string, unknown>>): MigrationEntry[] | string {
   const { checks } = outcome;
@@ -155,7 +164,11 @@ export function migrationOf(outcome: Readonly<Record<string, unknown>>): Migrati
   return entries;
 }
 
-/** One entry of the pass's outcome, read: its fields as a plan section writes them, held to the same rules (`plannedFrom`), or `superseded` with its reason. PURE. */
+/**
+ * One entry of the pass's outcome, read: its fields as a plan section writes them, held to the same rules (`plannedFrom`), or `superseded` with its reason. PURE.
+ * @param raw the entry as the pass wrote it
+ * @param index where the entry stands in the outcome, from 0
+ */
 function entryOf(raw: unknown, index: number): MigrationEntry | string {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return `entry ${index + 1} is not an object`;
   const entry = raw as Readonly<Record<string, unknown>>;
@@ -176,12 +189,22 @@ function entryOf(raw: unknown, index: number): MigrationEntry | string {
   return typeof planned === "string" ? planned : { id, planned };
 }
 
-/** The file with each of the checks `ids` that is still unmigrated given to an agent: the pass did not answer it, and a check must not stay on a runner that no longer exists. PURE. */
+/**
+ * The file with each of the checks `ids` that is still unmigrated given to an agent: the pass did not answer it, and a check must not stay on a runner that no longer exists. PURE.
+ * @param file the checks file
+ * @param ids the ids of the checks the pass did not answer
+ * @param now the time, in ms
+ */
 export function giveToAgent(file: ChecksFile, ids: readonly string[], now: number): ChecksFile {
   return applyMigration(file, ids.flatMap((id) => (file.checks[id] === undefined ? [] : [{ id, planned: { line: file.checks[id].line, runner: "agent" as const, evidence: file.checks[id].evidence ?? "do what the line says and quote what you saw" } }])), now);
 }
 
-/** The file with each answered check of the pass rewritten or closed superseded (by the board, with the pass's reason). A check already closed, or already migrated, stays as it was. PURE. */
+/**
+ * The file with each answered check of the pass rewritten or closed superseded (by the board, with the pass's reason). A check already closed, or already migrated, stays as it was. PURE.
+ * @param file the checks file
+ * @param entries the checks the pass answered
+ * @param now the time, in ms
+ */
 export function applyMigration(file: ChecksFile, entries: readonly MigrationEntry[], now: number): ChecksFile {
   return entries.reduce((next, entry) => {
     const check = next.checks[entry.id];
@@ -194,17 +217,30 @@ export function applyMigration(file: ChecksFile, entries: readonly MigrationEntr
   }, file);
 }
 
-/** The check rewritten as the pass says: its new runner, escalation item, watch (begun at `now`) and evidence, with what it was recorded as. Whatever the old runner had sent or marked overdue is cleared. PURE. */
+/**
+ * The check rewritten as the pass says: its new runner, escalation item, watch (begun at `now`) and evidence, with what it was recorded as. Whatever the old runner had sent or marked overdue is cleared. PURE.
+ * @param check the check as it stands
+ * @param planned the check as the pass planned it
+ * @param now the time, in ms
+ */
 function rewritten(check: CheckRecord, planned: PlannedCheck, now: number): CheckRecord {
   const kept = withoutKeys(check, "sentAt", "overdueAt", "handedOff", "observe", "escalation");
   return { ...kept, runner: planned.runner, ...(planned.escalation === undefined ? {} : { escalation: planned.escalation }), ...(planned.observe === undefined ? {} : { observe: { spec: planned.observe, from: now } }),
     ...(planned.window === undefined ? {} : { windowMs: planned.window }), evidence: planned.evidence, migrated: { from: check.runner, at: now } };
 }
 
-/** The open checks that still need the migration, oldest first: on the retired session runner, or a person's with no item of the escalation list. PURE. */
+/**
+ * The open checks that still need the migration, oldest first: on the retired session runner, or a person's with no item of the escalation list. PURE.
+ * @param file the checks file
+ */
 export const unmigratedChecks = (file: ChecksFile): CheckRecord[] => Object.values(file.checks).filter(isUnmigrated).sort((a, b) => a.listedAt - b.listedAt);
 
-/** The brief of a migration pass: the checks it re-reads, the rules of a runner, and the outcome file's shape. PURE. */
+/**
+ * The brief of a migration pass: the checks it re-reads, the rules of a runner, and the outcome file's shape. PURE.
+ * @param checks the checks the pass re-reads
+ * @param dir the folder the pass writes its outcome file in
+ * @param now the time, in ms
+ */
 export function migrationBriefSections(checks: readonly CheckRecord[], dir: string, now: number): string {
   const day = 24 * 60 * 60_000;
   const listed = checks.map((check) => `- \`${check.id}\` (${check.key}${check.url === null ? "" : `, ${check.url}`}; listed ${Math.floor((now - check.listedAt) / day)} days ago; recorded runner: ${check.runner}${check.owner === null ? ", no owner named" : `, owner: ${check.owner}`})\n  > ${check.line.split("\n").join(" ")}`).join("\n");

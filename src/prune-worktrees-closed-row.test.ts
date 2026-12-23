@@ -1,12 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `pruneWorktrees` here is handed its own `claim` and `rowsClosed`, and the one CLI run uses trees whose names carry no row number, so no `gh` is spawned; proven by running this file with `gh` shimmed to exit 4.
 /**
- * a11ign/a11ign#3850: A STAMPED TREE WHOSE ROW HAS CLOSED IS RELEASED, AND ONE RUN REMOVES A BOUNDED NUMBER.
- *
- * The incident (#3846): the 2026-10-06 run refused 269 of 336 worktrees as HELD, because `.a11y-owner` is a copy of a claim nobody releases.
- * A closed row plus enough git quiet is the evidence the session is gone; a tree that is dirty, unmerged or whose row is open must stay refused,
- * and a backlog of removable trees drains over several runs rather than all at once.
- *
- * Every tree is a real git worktree under one disposable base made here and removed in `after`; none of them can reach this checkout.
+ * Every tree is a real git worktree under one disposable base removed in `after`, so none of them can reach this checkout.
+ * The host is named before the `await import` lines run, because the tool's modules resolve their project when imported; a host the caller named is kept.
+ * Every removal writes a line to a log, and the fixtures point that log at the disposable base, so no fixture writes the host's log.
+ * The fixtures are aged past the command's activity window, but `git status` rewrites an index it finds racily clean, and that counts as activity: age the tracked file first, let one `git status` record it, then age the gitdir files to a time still newer than the file.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +17,7 @@ import { fileURLToPath } from "node:url";
 const BASE = realpathSync(mkdtempSync(join(tmpdir(), "prune-closed-row-")));
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 
-/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's (`prune-tmp-janitor.test.ts`'s). */
+/** The smallest declaration the tool's modules read at import: a project of nobody's, so nothing here is a11ign's. */
 const DECLARATION = {
   schema: 1,
   tracker: [{ key: "", repo: "acme/widgets", board: { owner: "acme", number: 1 } }],
@@ -45,7 +43,6 @@ const HOST = (() => {
   writeFileSync(host, JSON.stringify({ schema: 1, primary: "p", projects: [{ id: "p", checkout: project }] }));
   return host;
 })();
-// The tool's modules resolve their project when IMPORTED, so the host is named BEFORE they are, and only when the caller named none.
 if (!process.env.ATOMAUT_HOST) process.env.ATOMAUT_HOST = HOST;
 const { pruneWorktrees, formatAppliedReport, CLOSED_ROW_RELEASE_AGE_MS, ACTIVITY_WINDOW_MS, MAX_REMOVALS_PER_RUN, PAUSE_BETWEEN_REMOVALS_MS } =
   await import("./prune-worktrees.ts");
@@ -53,7 +50,6 @@ const { stampWorktree } = await import("./worktree-owner.ts");
 const { REMOVAL_LOG_ENV } = await import("./worktree-removal.ts");
 const { sandboxGitEnv } = await import("./lib/git-env.ts");
 
-// #2782: every removal writes a line, and a fixture must not write the host's log.
 process.env[REMOVAL_LOG_ENV] = join(BASE, "worktree-removals");
 
 const PRUNE_CLI = fileURLToPath(new URL("./prune-worktrees.ts", import.meta.url));
@@ -65,19 +61,30 @@ const NEVER_ASKED = () => { assert.fail("the row must not be read for a tree tha
 
 /** Every fixture was built moments ago, so "idle past the release age" is a `now` that far ahead, standing in for time passing. */
 const IDLE_PAST_AGE = () => Date.now() + CLOSED_ROW_RELEASE_AGE_MS + 60_000;
-/** Past the ten-minute command window (#220) and well inside the release age. */
+/** Past the ten-minute command window and well inside the release age. */
 const QUIET_BUT_NOT_LONG = () => Date.now() + ACTIVITY_WINDOW_MS + 60_000;
 
 let counter = 0;
 
-/** A fresh primary checkout with one held tree under `name`: the arrange every case below starts from. */
+/**
+ * A fresh primary checkout with one held tree under `name`: the arrange every case below starts from.
+ * @param name the held tree's directory and branch name
+ */
 function primaryWithHeld(name: string) {
   const primary = buildPrimary();
   const tree = heldTree(primary, name);
   return { primary, tree };
 }
 
-/** A tree a session CLAIMED and delivered nothing from: branched at main's tip, stamped, merged, clean -- HELD by `heldByOwner`. */
+/**
+ * A tree a session CLAIMED and delivered nothing from: branched at main's tip, stamped, merged, clean -- HELD by `heldByOwner`.
+ * @param primary the primary checkout: its root, and the commit `main` is at
+ * @param primary.root the primary checkout's directory
+ * @param primary.tip the commit `main` is at
+ * @param name the tree's directory and branch name
+ * @param options the tree's options
+ * @param options.stamped whether the owner stamps the tree as its own, yes by default
+ */
 function heldTree(primary: { root: string, tip: string }, name: string, { stamped = true } = {}) {
   const path = join(primary.root, name);
   git(primary.root, "worktree", "add", "--quiet", "-b", `agent/${name}`, path, primary.tip);
@@ -192,17 +199,16 @@ test("#3850: a DRY run never waits, and counts the limit the way a real run does
   assert.equal(report.unexamined, 1);
 });
 
-/** Letters, not digits: a branch ending in a number names a row, and a row is read over `gh`, which this file never spawns. */
+/**
+ * Letters, not digits: a branch ending in a number names a row, and a row is read over `gh`, which this file never spawns.
+ * @param count how many names to make
+ */
 const letterNames = (count: number) => Array.from({ length: count }, (_, i) => `wt-tree-${String.fromCharCode(97 + i)}`);
 
 test("#3850: THE CLI is the run -- `--apply` removes MAX_REMOVALS_PER_RUN, pauses between them, and reports the rest", () => {
   const primary = buildPrimary();
   const names = letterNames(MAX_REMOVALS_PER_RUN + 1);
   const trees = names.map((name) => heldTree(primary, name, { stamped: false }));
-  // The fixtures are seconds old and the ten-minute command window (#220) keeps such a tree, so age each one's gitdir files. The CLI's own
-  // `git status` REWRITES an index it finds racily clean (older than a file it records), and a rewritten index is itself "activity" (the
-  // reason `formatAppliedReport` is exported for tests that cannot go through argv). So: age the tracked file first, let one `git status` record it,
-  // then age the gitdir files to a time still NEWER than the file.
   const ago = (windows: number) => new Date(Date.now() - windows * ACTIVITY_WINDOW_MS).toISOString();
   for (const name of names) {
     const tree = join(primary.root, name);

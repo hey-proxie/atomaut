@@ -1,12 +1,7 @@
 // @ts-check
-// module: `ticket:capture`'s pure parts -- a size, a route, a capture's file name, the throwaway host file it starts the board from, and a PNG's size
-//
-// NOTHING IS STARTED OR WRITTEN HERE. `capture-command.ts` does that, and calls these to decide what it does. The host file is built in code, not copied
-// from a fixture, so the test that loads it through `readTicketSettings` breaks when a key is renamed, and the board's key is the one the settings reader
-// reads.
-//
-// THE ROUTE is a path of the board (Atomaut, A11-202): `/tickets`, `/runs`, `/runs/<key>`, `/settings/models`. `/` and `/settings` are paths too: the first lands on Tickets and the second on
-// Settings' first page. A route that is not a plain path is refused, so a capture never opens another address.
+/**
+ * Nothing is started or written here: `capture-command.ts` does that, and calls these to decide what it does.
+ */
 
 /** The size a capture is taken at when `--size` is not given: the size the worker brief asks for. */
 export const DEFAULT_SIZE = "1280x800";
@@ -20,10 +15,16 @@ export class CaptureRefusal extends Error {}
 /** The largest side a capture may ask for, in pixels: the browser's own viewport limit, far above any screen. */
 const MAX_SIDE = 16384;
 
-/** Whether `side` is a whole number of pixels a capture can be made at. */
+/**
+ * Whether `side` is a whole number of pixels a capture can be made at.
+ * @param side the width or height to check, in pixels
+ */
 const isSide = (side: number): boolean => side >= 1 && side <= MAX_SIDE;
 
-/** `WxH` as a size: whole, positive, and at most 16384 on each side. REFUSES anything else, naming the form. */
+/**
+ * `WxH` as a size: whole, positive, and at most 16384 on each side. REFUSES anything else, naming the form.
+ * @param text the size as typed, such as `1280x800`
+ */
 export function parseSize(text: string): Size {
   const match = /^(\d+)x(\d+)$/.exec(text);
   const width = Number(match?.[1]);
@@ -34,22 +35,37 @@ export function parseSize(text: string): Size {
   return { width, height };
 }
 
-/** The file a capture is written to: `<route>-<W>x<H>.png`, so the same route at two sizes never overwrite each other. PURE. */
+/**
+ * The file a capture is written to: `<route>-<W>x<H>.png`, so the same route at two sizes never overwrite each other. PURE.
+ * @param route the board route captured
+ * @param size the size the capture is taken at
+ */
 export function captureName(route: string, size: Size): string {
   return `${routeSlug(route)}-${size.width}x${size.height}.png`;
 }
 
-/** The route's name as a file name: `/settings` is `settings`, `/` is `board`, and anything else is its words joined by `-`. PURE. */
+/**
+ * The route's name as a file name: `/settings` is `settings`, `/` is `board`, and anything else is its words joined by `-`. PURE.
+ * @param route the board route
+ */
 export function routeSlug(route: string): string {
   return route.replace(/^\/+|\/+$/g, "").replace(/[^A-Za-z0-9]+/g, "-") || "board";
 }
 
-/** The address a paired browser opens to show `route` on the board at `uiPort`. PURE. */
+/**
+ * The address a paired browser opens to show `route` on the board at `uiPort`. PURE.
+ * @param uiPort the port the board's page is served on
+ * @param route the board route to show
+ */
 export function routeAddress(uiPort: number, route: string): string {
   return `http://127.0.0.1:${uiPort}${parseRoute(route)}`;
 }
 
-/** A route as the board names it: `/tickets` for the Tickets page, `/settings/models` for a Settings page. REFUSES anything that is not a plain path. */
+/**
+ * A route as the board names it: `/tickets` for the Tickets page, `/settings/models` for a Settings page. REFUSES anything that is not a plain path, so a capture never opens another address.
+ * `/` and `/settings` are paths too: the first lands on Tickets and the second on Settings' first page.
+ * @param route the route as typed, such as `/settings`
+ */
 export function parseRoute(route: string): string {
   if (!/^\/[A-Za-z0-9_\-/]*$/.test(route)) {
     throw new CaptureRefusal(`the route must be a path of the board such as /settings, not ${JSON.stringify(route)}`);
@@ -58,7 +74,7 @@ export function parseRoute(route: string): string {
 }
 
 /**
- * What is drawn once a page has read its data (A11-202): its heading, in the page's own column. The shell's skeleton is drawn in the heading's place while a page loads, and the redirect pages
+ * What is drawn once a page has read its data: its heading, in the page's own column. The shell's skeleton is drawn in the heading's place while a page loads, and the redirect pages
  * (`/`, `/settings`) have no column at all, so this waits through both. The same for every route.
  */
 export const READY_SELECTOR = "main .shell-page h1";
@@ -66,7 +82,14 @@ export const READY_SELECTOR = "main .shell-page h1";
 /**
  * The host file a throwaway instance and board start from. Only the machine facts a capture needs: this checkout as its one repository, the two ports, a
  * local exposure, the tracker's key read from a file, and the state and bin folders inside the throwaway directory, so no real host file, key or `gh`
- * wrapper is read or written. `readTicketSettings` loads it (`capture.test.ts`). PURE.
+ * wrapper is read or written. It is built in code, not copied from a fixture, so the test that loads it through `readTicketSettings` (`capture.test.ts`) breaks when a key is renamed. PURE.
+ * @param given the machine facts of the throwaway host
+ * @param given.checkout this checkout, the one repository
+ * @param given.stateDir the state folder inside the throwaway directory
+ * @param given.binDir the bin folder inside the throwaway directory
+ * @param given.port the instance's port
+ * @param given.uiPort the board's port
+ * @param given.keyPath the file the tracker's key is read from
  */
 export function captureHost({ checkout, stateDir, binDir, port, uiPort, keyPath }: Readonly<{
   checkout: string; stateDir: string; binDir: string; port: number; uiPort: number; keyPath: string;
@@ -97,7 +120,10 @@ export const HERDR_STUB = [
   "",
 ].join("\n");
 
-/** The size a PNG file was made at, read from its header, or null when the bytes are not a PNG. PURE. */
+/**
+ * The size a PNG file was made at, read from its header, or null when the bytes are not a PNG. PURE.
+ * @param bytes the file's bytes
+ */
 export function pngSize(bytes: Uint8Array): Size | null {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (bytes.length < 24 || signature.some((byte, index) => bytes[index] !== byte)) return null;

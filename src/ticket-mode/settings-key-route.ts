@@ -1,20 +1,4 @@
 // @ts-check
-// module: a person's read and change of one host setting through the board (A11-504) -- `GET /api/settings/keys?path=<dotted path>` and `POST /api/settings/set`
-//
-// NO SSH FOR A HOST SETTING. On 2026-12-05 `tickets.providers.tracker.ticketLabel` was unset, and setting it took ssh, a hand edit of `host.json` and a restart. `atomaut mcp`'s `config` reads and sets a key here.
-//
-// THE READ IS THE SETTINGS PAGE'S VIEW, MASKED HERE. The rows are `readSettingsView`'s, so a key reads as the page shows it. A secret's row, or a row whose key names a key path, token, secret or password, answers only
-// whether it is set and, for a file, whether the file exists: a path to a key never leaves the instance through this route, and a secret's file is stat'ed, never read.
-//
-// THE SET IS THE PAGE'S OWN WRITER, IN A FIXED ORDER. It previews with `previewEdit`, so a value the readers refuse (a schema error above all) is refused before anything is recorded or written. Without
-// `confirm: true` it answers the preview. With it, it records the old and new value in the named ticket's Decisions (`recordDecision`, A11-475's rule: record before acting), and only then saves with
-// `saveEdit`, which backs the file up to `host.json.bak`, keeps its mode and checks the whole new file again. `confirm: true` is the person's confirmation of that one key, so a dangerous key is
-// confirmed by the same call that the preview warned of. It writes with `plugins: true`, as `atomaut plugin` does, so a plugin's own setting the page keeps read-only (an object such as the tracker's
-// `key`) can be set too. A plugin's block, its `provider` and `enabled`, and the exposure block are refused here before the preview (`PLUGIN_ONLY`): choosing or switching a plugin, and where the
-// board is served, need `atomaut plugin`'s secret and tailnet steps. Any other key the page keeps read-only is refused with the page's sentence.
-// Only `host.json`: a `project.json` save leaves the project's checkout dirty (`PROJECT_NOTE`).
-//
-// THE TICKET HOOK REFUSES BOTH PATHS TO EVERY RUN (`BOARD_SETTINGS_ROUTE_REFUSAL`): a worker never reads the host's settings through the person's key, nor changes one.
 import type { Applies } from "./config-schema.ts";
 import { type DecisionDeps, recordDecision } from "./decision-route.ts";
 import { badName } from "./pool-answer.ts";
@@ -65,10 +49,18 @@ const isEditFile = (file: string): file is EditFile => file === "host.json" || f
 const isMasked = (file: string, key: string): boolean =>
   SECRET_NAME.test(key.slice(key.lastIndexOf(".") + 1)) || (isEditFile(file) && describedEntry(file, key)?.secret !== undefined);
 
-/** What a preview's words of a masked key say: `not set` as they are, any value as {@link maskedSetWords}. */
+/**
+ * What a preview's words of a masked key say: `not set` as they are, any value as {@link maskedSetWords}.
+ * @param words the preview's words for the key's value
+ * @param exists whether a path names an existing file
+ */
 const maskedPreviewWords = (words: string, exists: (path: string) => boolean): string => (words === "not set" ? words : maskedSetWords(words, exists));
 
-/** A masked value that is set, in words: whether the file it names exists, from the page's own words or a stat of a path. Never the value. */
+/**
+ * A masked value that is set, in words: whether the file it names exists, from the page's own words or a stat of a path. Never the value.
+ * @param words the words the page gives a set value, or a path to a file
+ * @param exists whether a path names an existing file
+ */
 function maskedSetWords(words: string, exists: (path: string) => boolean): string {
   const file = FILE_WORDS.exec(words)?.[1];
   if (file !== undefined) return `set (masked; the file ${file})`;
@@ -79,15 +71,33 @@ function maskedSetWords(words: string, exists: (path: string) => boolean): strin
 /** Whether `key` is `path` or sits under it. PURE. */
 const atOrUnder = (key: string, path: string): boolean => key === path || key.startsWith(`${path}.`);
 
-/** The Decisions entry of a set: the key, its old and new value in the preview's words (masked for a secret), and the person's reason. PURE. */
+/**
+ * The Decisions entry of a set: the key, its old and new value in the preview's words (masked for a secret), and the person's reason. PURE.
+ * @param key the dotted path of the setting
+ * @param old the value it had, in the preview's words
+ * @param now the value it is set to, in the preview's words
+ * @param reason the reason the person gave, if any
+ */
 const decisionText = (key: string, old: string, now: string, reason: string | undefined): string =>
   `Set \`${key}\` in host.json from \`${old}\` to \`${now}\`: ${reason === undefined || reason.trim() === "" ? "no reason given" : reason.trim()}`;
 
-/** The edit options of the host file the routes change: `plugins: true`, so a plugin's own setting is written as `atomaut plugin` writes it ({@link PLUGIN_ONLY} keeps what it alone sets). PURE. */
+/**
+ * The edit options of the host file the routes change: `plugins: true`, so a plugin's own setting is written as `atomaut plugin` writes it ({@link PLUGIN_ONLY} keeps what it alone sets). PURE.
+ * It is set so that a plugin's own read-only setting, such as the tracker's key object, can be changed too.
+ * @param deps the host file and the queue file the routes use
+ */
 const optionsOf = (deps: SettingsKeyDeps): EditOptions =>
   ({ hostPath: deps.hostPath, plugins: true, ...(deps.queuePath === undefined ? {} : { queuePath: deps.queuePath }), ...(deps.fs === undefined ? {} : { fs: deps.fs }) });
 
-/** The setting routes, or undefined for any other request: `GET /api/settings/keys?path=` reads, `POST /api/settings/set` sets. A malformed or refused set is a 400, a decision that cannot be recorded the decision route's own status. */
+/**
+ * The setting routes, or undefined for any other request: `GET /api/settings/keys?path=` reads, `POST /api/settings/set` sets. A malformed or refused set is a 400, a decision that cannot be recorded the decision route's own status.
+ * A worker's run is refused both paths (`BOARD_SETTINGS_ROUTE_REFUSAL`), so it never reads or changes the host's settings through the person's key.
+ * @param deps the host file, the page's view and the decision's tracker, or undefined when the board has none
+ * @param method the request's HTTP method
+ * @param path the request's path
+ * @param body the parsed JSON body of the request
+ * @param query the request's query string
+ */
 export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, method: string, path: string, body: Body, query: URLSearchParams): Promise<Answer | undefined> {
   if (deps === undefined) return undefined;
   if (method === "GET" && path === "/api/settings/keys") {
@@ -98,7 +108,13 @@ export async function settingsKeyRoute(deps: SettingsKeyDeps | undefined, method
   return undefined;
 }
 
-/** `POST /api/settings/set` with `{ key, value, ticket, reason?, who?, confirm? }`: preview, then (with `confirm: true`, for a value that changes) the decision recorded, then the key saved. */
+/**
+ * `POST /api/settings/set` with `{ key, value, ticket, reason?, who?, confirm? }`: preview, then (with `confirm: true`, for a value that changes) the decision recorded, then the key saved.
+ * The preview runs first, so a value the readers refuse (a schema error above all) is refused before anything is recorded or written. `confirm: true` is the person's confirmation of that one key, so a dangerous key is confirmed by the same call that the preview warned of.
+ * Only host.json is written here, since a project.json save leaves the project's checkout dirty. A key the page keeps read-only is refused with the page's own sentence.
+ * @param deps the host file, the page's view and the decision's tracker
+ * @param body the parsed JSON body of the request
+ */
 async function setKey(deps: SettingsKeyDeps, body: Body): Promise<Answer> {
   const refusal = setRefusal(body);
   if (refusal !== null) return refuse(400, refusal);
@@ -115,7 +131,11 @@ async function setKey(deps: SettingsKeyDeps, body: Body): Promise<Answer> {
   return recordThenSave(deps, body, change, preview.base, answer);
 }
 
-/** Why a set request is refused before anything is read, or null. PURE. */
+/**
+ * Why a set request is refused before anything is read, or null. PURE.
+ * A plugin's block, its `provider` and `enabled`, and the exposure block are refused here, since choosing or switching a plugin and where the board is served need `atomaut plugin`'s secret and tailnet steps.
+ * @param body the parsed JSON body of the set request
+ */
 function setRefusal(body: Body): string | null {
   if (typeof body.key !== "string" || !/^[A-Za-z0-9_.-]+$/.test(body.key)) return "key must be a dotted path of host.json, such as tickets.providers.tracker.ticketLabel";
   if (body.value === undefined) return `value must be the value ${body.key} is set to: any JSON value; removing a key is the Settings page's`;
@@ -128,7 +148,12 @@ function setRefusal(body: Body): string | null {
   return null;
 }
 
-/** The change as the set answers it and records it: the preview's words, masked for a secret, so a key path is never answered or written into a ticket. */
+/**
+ * The change as the set answers it and records it: the preview's words, masked for a secret, so a key path is never answered or written into a ticket.
+ * @param shown the change as the preview shows it
+ * @param ticket the key of the ticket whose Decisions record the change
+ * @param exists whether a path names an existing file
+ */
 function answerOf(shown: ChangeShown, ticket: string, exists: (path: string) => boolean): Omit<KeySet, "written"> {
   const masked = isMasked("host.json", shown.key);
   const old = masked ? maskedPreviewWords(shown.old, exists) : shown.old;
@@ -136,7 +161,15 @@ function answerOf(shown: ChangeShown, ticket: string, exists: (path: string) => 
   return { key: shown.key, old, new: now, changed: shown.changed, applies: shown.applies, inForce: shown.inForce, dangerous: shown.dangerous, ticket };
 }
 
-/** The decision recorded in the ticket's Decisions, then the change saved against the `base` the preview read; each failure says what was and was not done. */
+/**
+ * The decision recorded in the ticket's Decisions, then the change saved against the `base` the preview read; each failure says what was and was not done.
+ * The decision is recorded before the save, so no change is made without its record. The save backs the file up to `host.json.bak`, keeps its mode and checks the whole new file again.
+ * @param deps the host file, the page's view and the decision's tracker
+ * @param body the parsed JSON body of the set request
+ * @param change the key and the value to save
+ * @param base the file's content the preview read
+ * @param answer the change as the set answers it
+ */
 async function recordThenSave(deps: SettingsKeyDeps, body: Body, change: Readonly<{ key: string; value: unknown }>, base: string, answer: Omit<KeySet, "written">): Promise<Answer> {
   const decision = { text: decisionText(answer.key, answer.old, answer.new, body.reason as string | undefined), ...(typeof body.who === "string" ? { who: body.who } : {}) };
   const [status, written] = await recordDecision(deps.decision, answer.ticket, decision);
@@ -151,7 +184,13 @@ async function recordThenSave(deps: SettingsKeyDeps, body: Body, change: Readonl
   }
 }
 
-/** The rows of `view` at or under `path`, every row when it is null, and the near keys when none is. PURE apart from the stat of a masked path. */
+/**
+ * The rows of `view` at or under `path`, every row when it is null, and the near keys when none is. PURE apart from the stat of a masked path.
+ * The rows are the settings page's view, so a key reads as the page shows it.
+ * @param view the settings page's view of the host's keys
+ * @param path the dotted path to read, or null for every row
+ * @param exists whether a path names an existing file
+ */
 export function keysOf(view: View, path: string | null, exists: (path: string) => boolean): KeysRead {
   const all = view.groups.flatMap(({ rows }) => rows);
   const rows = (path === null ? all : all.filter(({ key }) => atOrUnder(key, path))).map((row) => keyRowOf(row, exists));
@@ -160,7 +199,12 @@ export function keysOf(view: View, path: string | null, exists: (path: string) =
   return { path, rows, near };
 }
 
-/** A row of the view as the read answers it. PURE apart from the stat of a masked path. */
+/**
+ * A row of the view as the read answers it. PURE apart from the stat of a masked path.
+ * A secret's row answers only whether it is set and, for a file, whether the file exists: a path to a key never leaves the instance through this route, and a secret's file is stat'ed, never read.
+ * @param row the row as the settings page's view gives it
+ * @param exists whether a path names an existing file
+ */
 function keyRowOf(row: Row, exists: (path: string) => boolean): KeyRow {
   const masked = row.secret || isMasked(row.file, row.key);
   const set = row.state === "enabled" || row.state === "disabled";

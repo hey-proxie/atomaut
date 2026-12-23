@@ -1,11 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the source is read off disk and the plugin catalog from the checkout; no module of the walk is imported and nothing is spawned
-//
-// NO SYNCHRONOUS SPAWN ON THE REQUEST PATH (A11-282). The instance answers requests on its request thread (`request-thread.ts`), so a `spawnSync`, `execFileSync` or `execSync`
-// in a module that thread runs holds every request again. This walks the run-time import graph from the request thread and from the bundled tracker plugins it activates: each
-// relative `.ts` import, re-export and literal `import()`, but not `import type` or an import whose names are all types. A reached module that spawns synchronously fails here
-// unless it is listed below with the reason it never does so on a read, and an edge listed below is not followed, with the reason what lies past it never runs on that thread.
-// A listed entry that no longer holds (not reached, no longer spawning, an edge no longer there) fails too, so the list says only what is true. At run time the request thread's
-// ledger counts what this cannot see (`/api/health`'s `requestThreadSyncCalls`; `request-thread-load.test.ts` holds it to 0).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
@@ -14,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { defaultCatalog } from "../plugins/registry.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+/** A synchronous spawn: one in a module the request thread runs holds every request on that thread again. */
 const SYNC_SPAWN = /\b(?:spawnSync|execFileSync|execSync)\s*\(/;
 
 /** The reached modules that spawn synchronously, each with why no read on the request thread runs it. Paths from the checkout's root. */
@@ -43,7 +38,10 @@ const IMPORT = /^\s*(?:import|export)\s+(?!type\b)([^'"]*?)from\s+["'](\.[^"']+\
 const SIDE_EFFECT = /^\s*import\s+["'](\.[^"']+\.ts)["']/gm;
 const DYNAMIC = /import\(\s*["'](\.[^"']+\.ts)["']\s*\)/g;
 
-/** Every module reached from `seeds`, and the edges cut on the way. */
+/**
+ * Every module reached from `seeds`, and the edges cut on the way. The walk sees only static imports, so the request thread's runtime ledger (`/api/health`'s `requestThreadSyncCalls`, which `request-thread-load.test.ts` holds to 0) counts the synchronous calls it misses.
+ * @param seeds the modules the walk starts from
+ */
 function walk(seeds: readonly string[]): Readonly<{ reached: Set<string>; cut: Set<string> }> {
   const reached = new Set<string>();
   const cut = new Set<string>();
@@ -69,7 +67,10 @@ function importsOf(file: string): string[] {
   return [...new Set(specifiers.map((specifier) => relative(CHECKOUT, resolve(CHECKOUT, dirname(file), specifier))))];
 }
 
-/** Whether an import clause names only types: `{ type A, type B }`. */
+/**
+ * Whether an import clause names only types: `{ type A, type B }`.
+ * @param clause the import's names as written, between its braces
+ */
 function typesOnly(clause: string): boolean {
   const names = /^\{([^}]*)\}\s*$/.exec(clause.trim());
   return names !== null && names[1].split(",").map((name) => name.trim()).filter(Boolean).every((name) => name.startsWith("type "));

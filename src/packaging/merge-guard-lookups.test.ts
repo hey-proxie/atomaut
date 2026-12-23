@@ -2,6 +2,7 @@
  * EVERY NETWORK/PROCESS LOOKUP THE RULES READ -- #455's split into `packages/agent-org/src/merge-guard/lookups.ts`.
  * `null` on failure, never an empty answer -- most of these need a live `gh`/`git` to exercise fully, so
  * only the offline-testable parsing is driven here; each rule's own test covers what the LOOKUP feeds it.
+ * The required contexts are read from `branches/main`, never the admin-only `branches/main/protection*`, which 404s for every agent credential.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,12 +34,6 @@ test("lookup returns the function's real result on success, including a falsy on
   assert.equal(lookup(() => null), null);
 });
 
-/**
- * THE REQUIRED CONTEXTS ARE THE CODE HOST'S (#2331, A11-160 step 5). What the GitHub plugin ASKS -- `branches/main` and never the admin-only `branches/main/protection*`, which 404s for every agent
- * credential -- and how it reads the answer (a protected branch that shows no list is null, not a default) are asserted in `plugins/github/rows/merge-guard-reads.test.ts` ("#2331: ..."), against a
- * `gh` that plays the non-admin credential. HERE the lookup runs on the fake code host: it hands the rule what the code host answered, `null` where the code host had no list, and `null` -- never `[]` --
- * where the read was refused.
- */
 test("lookupRequiredContexts hands the rule the contexts the code host answered, null for a branch that shows no list, and null for a refused read -- #2331's control", () => {
   const host = createFakeCodeHost();
   substituteCodeHost(host);

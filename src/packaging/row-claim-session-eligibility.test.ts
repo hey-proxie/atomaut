@@ -24,9 +24,10 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
-// --- the fake code host for the tests that go through `claimRow` (A11-160, step 7)
-
-/** `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot, which `moveStatus` stands in for. */
+/**
+ * `run` for a claim whose `gh` is the code host's: it is for `git` and the board snapshot, which `moveStatus` stands in for.
+ * @param cmd the shell command line the claim asks to run
+ */
 const noGh = (cmd: string): string => { throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`); };
 
 /** The Region the held rows of these tests declare, so a held row with no pull request is IN BUILD. */
@@ -54,9 +55,6 @@ test("no other held row, no region overlap: proceeds silently -- the common case
 });
 
 test("#989: an OPEN own PR no longer refuses -- red or green, it is not a row in build", () => {
-  // #476's own acceptance shape, INVERTED by #989. The PR here is open with a failing required check, and
-  // it still does not block: an open PR means the commit is PROPOSED, and an engineer does not wait on
-  // review. ceo granted this by hand three times on 2026-09-11 before ruling it the rule.
   assert.equal(scene({ held: [472], pulls: [{ number: 900, closes: [472], headRefOid: "abc" }] }).reason(), null);
 });
 
@@ -87,14 +85,6 @@ test("B2 is checked BEFORE B4 -- a row IN BUILD is reported without even asking 
   assert.deepEqual(refused.asked(...PULL_LOOKUPS), [], "B4's lookup is a separate round trip and should not run once B2 has already decided to refuse");
 });
 
-// --- #1886: the ROW BEING CLAIMED may itself carry an open `blockedBy` edge -- see
-// `row-claim-blocked-by-edge-rule.test.ts` for the pure-function coverage of `blocked-by-edge-rule.ts`
-// itself; these prove the WIRING into `sessionEligibilityReason`, end to end. ---
-
-// #1852 is the real reproduction (see #1886's own Region), but this file's `routedRun` fixture treats
-// issue 455/705 as the row being claimed and reads any OTHER issue number in an `issue view` call as a
-// HELD row `sessionEligibilityReason` is asking about on B2's behalf -- so these tests use 455, matching
-// every other test in this file, rather than the literal #1852.
 test("#1886's own acceptance shape: an open blockedBy edge on the row being claimed refuses it, naming "
   + "the blocking issue(s)", () => {
   const reason = scene({ blockers: [{ number: 1878, state: "OPEN" }, { number: 1883, state: "OPEN" }] }).reason();
@@ -124,9 +114,6 @@ test("MUTATION TARGET: --blocked-by=#N must not silently release a blockedBy-edg
   assert.deepEqual(fake.writes(), []);
 });
 
-// --- #710: the overlap check reads the DECLARED Region section, never every path the row's prose
-// mentions -- #705-vs-#698 is the real shape this measured against ---
-
 test("#710 REGRESSION FIXTURE: #705's real body cites a fixture file in prose that #698's real PR " +
   "actually changed -- and #705's own Region section never names it. Must NOT refuse", () => {
   const claimedBody = "## The fixture: what it would actually have taken\n\n"
@@ -139,7 +126,6 @@ test("#710 REGRESSION FIXTURE: #705's real body cites a fixture file in prose th
 });
 
 test("a failed lookup anywhere fails OPEN, never blocking a claim on a network error", () => {
-  // A HELD ROW IN BUILD, and an open blockedBy edge: the world that would refuse twice over, were any lookup answered.
   const refused = scene({ held: [472], blockers: [{ number: 1878, state: "OPEN" }] });
   for (const operation of Object.keys(refused.host.rows!)) refused.world.failures.set(operation, new Error("gh: rate limited"));
   assert.equal(refused.reason(), null, "the opposite direction from decideClaim's own lookups -- this protects the session's ability "
@@ -149,12 +135,7 @@ test("a failed lookup anywhere fails OPEN, never blocking a claim on a network e
   assert.ok(answered.reason(), "CONTROL: the same world, unrefused, refuses");
 });
 
-/**
- * END TO END THROUGH `claimRow` ITSELF -- proves the wiring in `writeRowLabels`, not just the pure
- * composition function above.
- */
 test("claimRow refuses a genuinely new claim when the session holds a row IN BUILD", () => {
-  // #989 reads the HELD row's body (does its Region name files); the CLAIMED row (#455) is unclaimed and has no `body` key, so #707's template check is skipped, as it was before #989.
   const fake = claimWorld({ rows: [{ number: 455 }, { number: 472, labels: [CLAIM_LABEL, "session:worker-judge"], body: HELD_BODY }] });
   const result = claimRow(455, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, false);
@@ -180,11 +161,6 @@ test("RESUMING a row this session already holds skips eligibility entirely -- no
 });
 
 test("RESUMING a row this session already holds still refuses on the row's own open blockedBy edge", () => {
-  // PR #1891 NOT CONVINCED (reviewer, 576a678b): the fix that shipped put the row-owned `blockedBy` read
-  // inside `sessionEligibilityReason`, called only from the `!alreadyMine` branch -- so this exact
-  // resumed-claim path (the one the test just above proves skips B2/B4) never read the edge at all, and
-  // `claimRow` returned `claimed: true` against a still-open blocker. This is the same reproduction
-  // reviewer gave against #1883, replayed here as a positive assertion rather than a manual repro.
   const fake = claimWorld({ rows: [{ number: 461, labels: [CLAIM_LABEL, "session:worker-judge"], blockedBy: [999] }] });
   const result = claimRow(461, "worker-judge", { run: noGh as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, false);
@@ -196,31 +172,7 @@ test("RESUMING a row this session already holds still refuses on the row's own o
   assert.deepEqual(listed, [], "the row-owned blockedBy check costs no B2 round trip -- B2/B4's own alreadyMine skip is unaffected by this fix");
 });
 
-/**
- * #741: `--blocked-by=#N` END TO END THROUGH `claimRow` -- releases B2 only with a measurement comment
- * already on the claimant's own open PR, and only while `#N` is confirmed open. See
- * `row-claim-blocked-by-rule.test.ts` for the pure-function coverage of `blocked-by-rule.ts` itself; this
- * proves the WIRING in `writeRowLabels` (the comment is posted on the RIGHT row, the label write still
- * happens, and a losing race never posts one).
- */
-// #989: `QUALIFYING_MEASUREMENT_COMMENT` went with #741's four tests. The fixture was the comment that
-// released B2 on a red own PR; B2 no longer refuses for that, so nothing in this file can qualify.
-// `row-claim-blocked-by-rule.test.ts` still owns the comment's own grammar, which is unchanged.
-
-/**
- * #741's OVERRIDE HAS NO SUBJECT AFTER #989, and that is a capability question rather than a rename.
- *
- * #741 let a session claim while its own PR was red for a reason outside its diff, by writing a
- * measurement comment ON THAT PR. #989 removes the refusal it was releasing: an open PR no longer blocks
- * anything, so the need is met by default and the flag has nothing left to excuse. **The refusal that
- * remains is a row IN BUILD -- which by definition has no PR for a measurement comment to live on.**
- *
- * Both halves are asserted below rather than left implied. Whether `--blocked-by` retires, or moves its
- * measurement comment onto the ROW, is product-manager's call on its own row; what this file must not do
- * is keep four tests passing about a path nobody can reach.
- */
 test("#989: #741's own case needs no flag now -- an open, RED own PR does not refuse at all", () => {
-  // The held row #472 has an open pull request that closes it: an open PR means the commit is PROPOSED, so it is not a row in build.
   const fake = claimWorld({ rows: [{ number: 700 }, { number: 472, labels: [CLAIM_LABEL, "session:worker-audit"], body: HELD_BODY }], pulls: [{ number: 900, closes: [472] }] });
   const result = claimRow(700, "worker-audit", { run: noGh as never, moveStatus: () => ({ moved: true }) });
   assert.equal(result.claimed, true, "the session's own PR is OPEN and that is no longer a refusal");
@@ -228,9 +180,6 @@ test("#989: #741's own case needs no flag now -- an open, RED own PR does not re
 });
 
 test("#989: --blocked-by cannot excuse a row IN BUILD, and says why rather than being ignored", () => {
-  // A row in build has no PR, so there is nowhere for #741's measurement comment to live. The refusal
-  // names that instead of silently declining to apply -- a flag that is quietly dropped and a flag that
-  // was never given produce the same output, which is the shape this repo has the longest record of.
   claimWorld({ rows: [{ number: 700 }, { number: 472, labels: [CLAIM_LABEL, "session:worker-audit"], body: HELD_BODY }] });
   const result = claimRow(700, "worker-audit", { run: noGh as never, moveStatus: () => ({ moved: true }), blockedBy: "#731" });
   assert.equal(result.claimed, false);
@@ -254,8 +203,6 @@ test("MUTATION TARGET: --blocked-by given while the refusal is B4 (file overlap)
   assert.doesNotMatch((result as { reason: string }).reason, /blocked-by/i);
 });
 
-// --- #2126: AN UNANSWERED REFUSAL IS WORK NEEDING ACTION, THROUGH `sessionEligibilityReason`
-
 /**
  * B2 caps WORK NEEDING THIS SESSION'S ACTION, and a pull request whose reviewer has asked for changes is
  * exactly that -- it is not waiting on anybody but its author. #989 is untouched and the four cases far
@@ -268,10 +215,25 @@ test("MUTATION TARGET: --blocked-by given while the refusal is B4 (file overlap)
 const REFUSED_HEAD = "6541b1ee3ca8332069db55e3144d93bbef4e6b0f";
 const VERDICT_HEAD = "dfe72936b50f0e6cb8a3d5f1a9c0e2b7d4f61a83";
 
-/** The session of every case below, holding row #472 whose commits ARE proposed by an open pull request (#900, which closes it) -- #989 clears it. `decision` and `reviews` are #900's, as the review-health read finds them. */
+/**
+ * The session of every case below, holding row #472 whose commits ARE proposed by an open pull request (#900, which closes it) -- #989 clears it. `decision` and `reviews` are #900's, as the review-health read finds them.
+ * @param decision the review decision of #900, which stays CHANGES_REQUESTED through bot merges because dismiss_stale_reviews is false
+ * @param reviews the reviews of #900, as the review-health read finds them
+ * @param options the settings of this case
+ * @param options.held the numbers of the rows the session holds, #472 when none is given
+ */
 const tooling = (decision: string | null, reviews: object[] = [], { held = [472] }: { held?: number[] } = {}) =>
   scene({ session: "worker-tooling", held, pulls: [{ number: 900, closes: held, headRefOid: REFUSED_HEAD, reviewDecision: decision, reviews }] });
 
+/**
+ * The claimed row is always 455, since the fixture reads any other issue number as a held row.
+ * @param given the scene a test sets up, every field optional
+ * @param given.session the session that asks, worker-judge by default
+ * @param given.claimedBody the body of the row being claimed
+ * @param given.held the numbers of the rows the session holds, each declaring a Region
+ * @param given.blockers the blockedBy edges of the claimed row, with their state
+ * @param given.pulls the open pull requests, what each closes and how it is reviewed
+ */
 function scene({ session = "worker-judge", claimedBody = "", held = [], blockers = [], pulls = [] }: Scene = {}) {
   const claimed = claimWorld({ rows: [{ number: 455, body: claimedBody, blockedBy: blockers.map((blocker) => blocker.number) },
     ...held.map((number) => ({ number, labels: [CLAIM_LABEL, `session:${session}`], body: HELD_BODY }))],
@@ -284,7 +246,6 @@ function scene({ session = "worker-judge", claimedBody = "", held = [], blockers
       if (reviews !== undefined) world.rules.reviews.set(number, { reviews });
     }
   } });
-  /** What `session` is told when it asks to start row #455 now, or `null` when it may. */
   const reason = (deps: { adoptedBranch?: string } = {}) => sessionEligibilityReason(455, session, { ghRun: noGh as never, ...deps });
   return { ...claimed, reason, asked: (...names: string[]) => claimed.ops().filter((op) => names.includes(op)) };
 }
@@ -292,6 +253,10 @@ function scene({ session = "worker-judge", claimedBody = "", held = [], blockers
 /**
  * The fake code host holding `rows` (a claimed row is `{ number, labels }`; `body` absent is a row whose answer carries no `body` key, so the template check is skipped as it was before #989) and the open pull
  * requests `pulls`, each closing the rows it names. The host is watched: `calls` are the operations asked, in order.
+ * @param given the rows, pulls and setup of the fake world
+ * @param given.rows the rows the host holds
+ * @param given.pulls the open pull requests, each closing the rows it names
+ * @param given.setup a function that edits the world after its rows and pulls are set
  */
 function claimWorld({ rows = [], pulls = [], setup }: { rows?: { number: number; labels?: string[]; body?: string; blockedBy?: number[] }[]; pulls?: { number: number; closes?: number[]; body?: string; files?: string[]; headRefName?: string }[]; setup?: (world: World) => void }) {
   const host = createFakeCodeHost();
@@ -325,7 +290,6 @@ test("#2126 (1): the session's own open PR reading CHANGES_REQUESTED refuses a f
 });
 
 test("#2126 (2): the same session with that PR reading APPROVED is ALLOWED -- #989 preserved", () => {
-  // THE POSITIVE CONTROL FOR THE CASE ABOVE, and the assertion that this row did not quietly restore #476.
   assert.equal(tooling("APPROVED").reason(), null);
 });
 
@@ -335,10 +299,6 @@ test("#2126 (2): REVIEW_REQUIRED is a pull request waiting on its REVIEWER, and 
 });
 
 test("#2126 (3): four bot merge commits and no author commit do NOT clear the refusal", () => {
-  // #2107's real shape: the verdict sits at `dfe72936` and the head is `6541b1ee`, four automated
-  // `Merge branch 'main'` commits later, with zero author commits. A guard keyed on head identity would
-  // find no verdict at the current head at all; `reviewDecision` still reads CHANGES_REQUESTED because
-  // `dismiss_stale_reviews` is false.
   const reason = tooling("CHANGES_REQUESTED", [verdict("CHANGES_REQUESTED", VERDICT_HEAD, "reviewer")]).reason();
   assert.ok(reason, "the refusal outlived four head moves that no author made");
   assert.match(reason as string, /#900/);
@@ -362,9 +322,6 @@ test("#2126 (4): contradictory verdicts at the SAME head are not refused -- they
 });
 
 test("#2126 (4): the escalation is the DISPUTE's doing -- remove one side and the same claim is refused", () => {
-  // THE POSITIVE CONTROL FOR THE ESCAPE. Identical fixture with the APPROVED dropped: no dispute, so the
-  // refusal stands and nothing is escalated. Without this, the clearance above proves only that some
-  // fixture goes quiet.
   const undisputed = tooling("CHANGES_REQUESTED", [verdict("CHANGES_REQUESTED", REFUSED_HEAD, "reviewer")]);
   assert.ok(undisputed.reason());
   assert.deepEqual(undisputed.asked(...ESCALATION_WRITES), [],
@@ -374,17 +331,12 @@ test("#2126 (4): the escalation is the DISPUTE's doing -- remove one side and th
 });
 
 test("#2126: the review-health read is ONE `pr list`, whatever the session holds", () => {
-  // #989 took two calls per held row OUT of this path; a clause that put one back per row would undo the
-  // measurement that justified it. Three held rows, three open pull requests, one review-health call.
   const held = tooling("APPROVED", [], { held: [472, 473, 474] });
   assert.equal(held.reason(), null);
   assert.equal(held.asked("openPullReviewsOf").length, 1, "one call, not one per row");
 });
 
 test("#2126: a row IN BUILD is still reported without ANY `pr list` round trip", () => {
-  // The existing B2-before-B4 expectation, restated for the new read: this clause's lookup is a `pr list`
-  // too, and a row in build has no open pull request for it to ask about. If this goes red the clause has
-  // started spending a round trip on rows it can never say anything about.
   const inBuild = scene({ session: "worker-tooling", held: [472] });
   assert.match(String(inBuild.reason()), /#472 is IN BUILD/);
   assert.deepEqual(inBuild.asked(...PULL_LOOKUPS), []);
@@ -398,8 +350,6 @@ test("#2126: a FAILED review-health read refuses nothing, the way every lookup h
   assert.equal(refused.reason(), null,
     "this clause can only ever CREATE a refusal, so an unanswerable read must not manufacture one");
 });
-
-// --- #2769: `--adopt` TELLS B4 WHICH BRANCH IT IS RE-STAMPING, so the row's own `Closes: none` split PR is not a competitor ---
 
 const SPLIT_REGION_FILE = "packages/agent-org/src/row-claim.ts";
 const SPLIT_BRANCH = "agent/reachable-region-2760";

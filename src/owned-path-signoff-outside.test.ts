@@ -1,6 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: DeclarationReading -- every input that reaches the verdict is injected (`eligible`, `facts`, `outsideSwitches`), so no declaration is read and no gh call runs
-// agent-org#1598 (the epic "agent-org stands alone", a11ign#928; a11ign#5549): the outside home of a project's `ownedPaths` job. Each test names its positive control: a shadow verdict that
-// blocks nothing, or an outside pull request that meets no request, proves nothing unless the same fixture, made an agent's, is asked and refused.
+/**
+ * The verdict's kind over the fixture's owned path depends on the project's real facts file, which the tick reads, so the first shadow record asserts only its shape.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { OUTSIDE_OWNED_PATHS_FLAG, loadFacts, outsideOwnedPathsOn, ownedPathsJobOf, ownedPathsVerdict, shadowOwnedPathsVerdict } from "./owned-path-signoff.ts";
@@ -87,7 +89,6 @@ test("(1598 f) the job's verdict is the `ownedPaths` check alone: its conclusion
 });
 
 test("(1598 g) the tick: `outside.ownedPaths` records a shadow verdict beside the job's for the agent pull request only, withholds nothing, and arms exactly as it would without it", () => {
-  // the verdict's kind over the fixture's owned path depends on the project's real facts file (the tick reads it), so the first record asserts only its shape; the last asserts a pass over an unowned path
   const real = loadFacts();
   const prs = [agentPr({ number: 1 }), forkPr({ number: 2 })];
   const said: string[] = [];

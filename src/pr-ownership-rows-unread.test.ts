@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `withPrOwners`, `ownerOfPr` and `unresolvedOwnerEvents` over in-memory rows and pull requests; nothing here reaches `gh`, `git` or the network
-/**
- * agent-org#1271: A TICK WHOSE OPEN ROWS WERE NOT READ RECORDS NO `owner-unresolved` FAILURE.
- *
- * a11ign#928 tripped `owner-unresolved` on a pull request that had been MERGED before the ledger recorded it. An empty open-rows list (the read refused, or
- * nothing read at all) reached the `ceo` rung, and `unresolvedOwnerEvents` filed it as the owner ladder failing, which it did not: a rows read that was
- * refused and a pull request nobody could be named for are different readings, and the ledger treated them as one.
- *
- * THE FIRST CASE IS THE ONE THAT WAS RED ON `main`: an ended-label pull request whose closing row is closed, read with no open rows at all. The second
- * is the same pull request with one unrelated open row read, which resolves `owner-gone` and records nothing. The third is the control that the recorder
- * was not simply turned off: an unlabelled pull request naming no row, with rows read, still records `owner-unresolved`.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { withPrOwners } from "./work-gate/pr-owners.ts";

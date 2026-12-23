@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure readers over facts in memory
-// A11-302: the board watches a window over one source and passes the check when it closes clean, fails it on the first breach (citing the event), or hands it to an agent when it cannot say
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { RunEvent } from "../queue/run-log.ts";
@@ -13,7 +13,12 @@ const DAY = 24 * HOUR;
 /** When the check was listed, and when its change was installed (the window began): the clock of every test starts here. */
 const BEGAN = 100 * DAY;
 
-/** An open board check watching `spec`, its window begun at {@link BEGAN} unless `began` says otherwise (null: not begun). */
+/**
+ * An open board check watching `spec`, its window begun at {@link BEGAN} unless `began` says otherwise (null: not begun).
+ * @param spec the observe spec the check watches
+ * @param over the fields of the check's observe that replace the defaults
+ * @param began when the window began, or null when it has not begun
+ */
 const watching = (spec: ObserveSpec, over: Partial<CheckRecord["observe"] & object> = {}, began: number | null = BEGAN): CheckRecord => ({
   id: "A11-294#1", key: "A11-294", url: null, line: "a line", owner: null, runner: "board", listedAt: BEGAN - DAY, state: "open",
   observe: { spec, from: BEGAN - DAY, ...(began === null ? {} : { began }), ...over },
@@ -23,14 +28,17 @@ const facts = (over: Partial<ObserveFacts> = {}): ObserveFacts => ({ dependencyT
 const queueWith = (runLog: Record<string, readonly RunEvent[]>, entries: unknown[] = []): Pick<Queue, "entries" | "runLog"> => ({ entries, runLog }) as unknown as Pick<Queue, "entries" | "runLog">;
 const closedBy = (file: ChecksFile) => file.checks["A11-294#1"];
 
-/** The spec as a plan writes it, with its Pass and Window. */
+/**
+ * The spec as a plan writes it, with its Pass and Window.
+ * @param observe the Observe line of the plan
+ * @param pass the Pass condition, `absent` or `present`
+ * @param window the Window, such as `7d`
+ */
 const spec = (observe: string, pass: string, window: string): ObserveSpec => {
   const read = parseObserve(observe, { pass, window });
   assert.ok(typeof read === "object", `${observe} parses: ${String(read)}`);
   return read;
 };
-
-// --- THE PLAN'S WORDS ---
 
 test("A11-302: the five windowed sources parse with their pass condition and window, and the first four specs take neither", () => {
   assert.deepEqual(parseObserve("run-log finished \"lost in a restart\"", { pass: "absent", window: "7d" }), { kind: "run-log", event: "finished", match: "lost in a restart", pass: "absent", windowMs: 7 * DAY });
@@ -62,8 +70,6 @@ test("A11-302: a spec is described as the ticket's Run detail says what the boar
   assert.equal(isWindowed(spec("doctor here herdr", "absent", "1h")), true);
   assert.equal(isWindowed({ kind: "wake" }), false);
 });
-
-// --- THE RUN LOG ---
 
 const lost = (at: number, key = "A11-310"): Record<string, readonly RunEvent[]> => ({ [key]: [{ kind: "finished", outcome: "needs-human", reason: "lost in a restart", at }] });
 
@@ -99,8 +105,6 @@ test("A11-302: run-log, present: the first matching event passes it, and a windo
   assert.match(handed.handedOff ?? "", /^the window of 2 d closed and the board did not see a needs-you event in the run log$/);
 });
 
-// --- THE MERGE QUEUE ---
-
 const removed = (url: string, head: string, removals: number, jobs: string[]) => ({ ticket: { key: "A11-320" }, queueHeads: { [url]: { head, step: "round", removals, jobs } } });
 const POOL = "https://github.com/a11ign/agent-org/pull/1960";
 
@@ -127,8 +131,6 @@ test("A11-302: merge-queue, absent: a window that closes with no new removal pas
   assert.match(closed.result ?? "", /^no removal from a11ign\/agent-org's merge queue naming "request-thread-load" from 1970-04-11 00:00 to 1970-04-18 00:00 \(7 d window, read 2 times\)$/);
 });
 
-// --- CI HISTORY ---
-
 const ciRun = (id: number, at: number): Sighting => ({ id: `a11ign/agent-org#${id}`, at, text: `CI run https://github.com/a11ign/agent-org/actions/runs/${id} failed on main` });
 
 test("A11-302: ci-history, absent: a failed run after the window began fails the check, citing the run; one from before does not; a window with none passes", () => {
@@ -143,8 +145,6 @@ test("A11-302: ci-history, absent: a failed run after the window began fails the
   const clean = closedBy(watchWindows(fileOf(check), reader([ciRun(1, BEGAN - HOUR)]), BEGAN + 7 * DAY));
   assert.deepEqual([clean.state, clean.closedBy], ["passed", "board"]);
 });
-
-// --- THE DOCTOR ---
 
 const passingLine = (name: string, detail = ""): DoctorLine => ({ name, ok: true, detail });
 const failingLine = (name: string, detail = ""): DoctorLine => ({ name, ok: false, detail });
@@ -171,8 +171,6 @@ test("A11-302: doctor, absent: the named check failing fails the check, citing t
   assert.equal(closedBy(begun).state, "open");
   assert.equal(closedBy(watchWindows(begun, healthyDoctor(), BEGAN + HOUR)).state, "passed");
 });
-
-// --- A RELEASE'S ASSETS ---
 
 const release = (tag: string, at: number, assets: string[]): Release => ({ tag, at, assets });
 
@@ -204,8 +202,6 @@ test("A11-302: release-assets: a window that closes before enough releases came,
   assert.deepEqual([short.runner, short.handedOff], ["agent", "the window of 7 d closed and the board saw 1 of 3 releases in 7 d"]);
   assert.equal(closedBy(watchWindows(fileOf(check), facts(), BEGAN + 7 * DAY)).runner, "agent", "no reader on this host");
 });
-
-// --- THE WINDOW ITSELF ---
 
 test("A11-302: a window begins when the change is installed, not when the check was listed, and an installed change fixes its start for good", () => {
   const check = watching(spec("run-log finished \"lost in a restart\"", "absent", "7d"), {}, null);

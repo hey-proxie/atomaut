@@ -1,35 +1,9 @@
 // @ts-check
-// module: the description of every key the machine's `host.json` (and its `tickets` block) and each project's `.agent-org/project.json` accept
-//
-// DATA ONLY, AND IT IMPORTS NOTHING. The readers keep their own validation (`host-config.ts`, `project-config.ts`, `settings.ts`, and the modules that
-// read a key of their own): this file says what each key is, what it is for and what breaks when it is wrong, so the Settings page can show it. It
-// is NOT the validator, and a key is not accepted because it is here. `config-schema.test.ts` ties the two together: a key a reader reads with no
-// entry here fails it, and so does an entry for a key no reader reads.
-//
-// A key whose name starts with an underscore is prose in the file, read by nothing, and has no entry.
-//
-// THE NOTATION. A dotted path. `[]` is one element of a list (`tickets.deny[].pattern`). `<name>` is any key of a map (`clones.<name>`), and `<role>`
-// is one of `github.identity`'s roles, shown once for each key the file names.
-//
-// WHICH READERS. The keys of the three validators (`host-config.ts` for the host file's top level and `units` and `beforeTick` of a project,
-// `settings.ts` for the `tickets` block, `project-config.ts` for a project's declaration) and the keys of the four readers the org's plan names
-// beside them (`workers.haikuBrief`, `workers.ceoOneShot`, `workers.orchestratorOneShot` and `emergencyPriority`). Other modules read further keys of
-// these files (`machineryCanary`, `crashRecover`, `messaging`, `causes`, `roles`, `vocabulary`, `units.reports` and the other `units` names). They are
-// not described here, and the page does not show them: that is the follow-up the Settings epic names.
-//
-// THE FIELDS. `absent` says what a key with no value in its file means: `off` (a switch that is off), `default` (the built-in `default` applies) or
-// `unset` (nothing applies, and the feature it names is not on). `switch` marks a key whose value of `false` turns it off. `secret` marks a key that
-// names a file of secret content: the page shows its path and whether the file exists, never its contents. `also` names further paths a key covers
-// when it takes one of several shapes (`tickets.pick` is "assigned", `{ team }` or `{ project }`), so the drift test accepts each shape's keys.
-//
-// THE `edit` FIELD. Each entry says whether a save may change it. An editable entry names how the page reads its value (`input`), when a saved change is
-// in force (`applies`, the vocabulary below) and, for a key whose wrong value can break the machine, a sentence saying what (`dangerous`). A key that
-// cannot be edited says why: a container is changed through its keys, a list as a whole, and a key whose only reader does not refuse a bad value is
-// shown, not changed. `config-schema.test.ts` pins the set of dangerous keys and that every editable entry has `applies`.
-//
-// `applies` is what the readers do with the key, as far as this file records it: `now` (read each time it is used), `board` (read when `ticket:serve`
-// and `ticket:ui` start, so a restart), `unit` (read when the named units are rendered, so a reinstall and a restart), `none` (a running queue does not
-// read it, as `tickets.max` once the queue file holds its own `max`).
+/**
+ * It is data only and imports no reader: the readers keep their own validation, and a key is not accepted because it is here.
+ * config-schema.test.ts fails when a key a reader reads has no entry here, and when an entry names a key no reader reads.
+ * A key whose name starts with an underscore is prose, read by nothing, and has no entry.
+ */
 import { FLEET_COMMAND_ROWS } from "./config-schema-fleet.ts";
 import { IDLE_FILL_ROWS } from "./config-schema-idle-fill.ts";
 import { INSTALLED_UNIT_ROWS } from "./config-schema-installed-units.ts";
@@ -43,13 +17,22 @@ export type File = "host.json" | "project.json" | "choice.json";
 
 /** How the page reads a value to send: text, a number, true or false, or a JSON value (a list or an object). */
 export type Input = "text" | "number" | "boolean" | "json";
+/**
+ * When a saved value is read: `now` each time it is used, `board` when ticket:serve and ticket:ui start, `unit` when the named units are rendered (so a reinstall and a restart), and `none` when a running queue does not read it (tickets.max, once the queue file holds its own max).
+ */
 export type Applies = "now" | "board" | "unit" | "none";
-/** Whether a save may change the entry, and how. `unit` names the units a change is in force after; `note` says what else applies. */
+/**
+ * Whether a save may change the entry, and how. `unit` names the units a change is in force after; `note` says what else applies. A key whose only reader does not refuse a bad value is shown, not changed. Each editable entry needs `applies`, and config-schema.test.ts pins the set of dangerous keys.
+ */
 export type Edit =
   | Readonly<{ editable: true; input: Input; applies: Applies; unit?: string; note?: string; dangerous?: string }>
   | Readonly<{ editable: false; why: string }>;
 
-/** The in-force sentence of an editable entry, from its `applies`: what must restart before the value is read. The review of a change and the row of a key say it alike. */
+/**
+ * The in-force sentence of an editable entry, from its `applies`: what must restart before the value is read. The review of a change and the row of a key say it alike.
+ * @param edit the entry's editable edit, whose unit and note the sentence names
+ * @param applies when the key's value is read, which chooses the sentence
+ */
 export function inForceOf(edit: Extract<Edit, { editable: true }>, applies: Applies): string {
   const note = edit.note === undefined ? "" : ` ${edit.note}.`;
   if (applies === "now") return `in force now.${note}`;
@@ -62,6 +45,7 @@ export function inForceOf(edit: Extract<Edit, { editable: true }>, applies: Appl
 export const GROUPS = ["Tracker", "Code host", "Publisher", "Reviewer", "Exposure", "Conventions plugin", "Workers", "Events", "Project", "Machine"] as const;
 export type Group = (typeof GROUPS)[number];
 
+/** What a key with no value in its file means: `off` for a switch that is off, `default` when the built-in default applies, `unset` when nothing applies and the feature it names is not on. */
 export type Absent = "off" | "default" | "unset";
 
 export type SchemaEntry = Readonly<{
@@ -75,6 +59,7 @@ export type SchemaEntry = Readonly<{
   default: string | null;
   /** A key that turns something on or off: its value of `false` is off. */
   switch?: true;
+  /** A key that names a file of secret content: the page shows its path and whether the file exists, never its contents. */
   secret?: "path" | "keychain";
   /** The exact command that sets a `secret` entry's value (A11-163), shown with a copy button: `{value}` is the setting's value, `{value|fallback}` takes `fallback` when the file holds none. Each secret entry needs one. */
   setCommand?: string;
@@ -86,7 +71,7 @@ export type SchemaEntry = Readonly<{
   /** At install. `atInstall`: the value the Plugins page's dialog suggests (HEY-239), a file's path, never a secret. `placeholder`: the `<…>` words the printed command holds for a value only the person can write (HEY-268). */
   atInstall?: string;
   placeholder?: string;
-  /** Further paths this key covers, for a key that takes one of several shapes. */
+  /** Further paths this key covers, for a key that takes one of several shapes: the drift test accepts each shape's keys. */
   also?: readonly string[];
   explanation: string;
   /** What goes wrong when the value is wrong. */
@@ -109,7 +94,6 @@ const ROUTES_WORDS = "haiku/high, sonnet/medium, sonnet/high";
 
 /** Every key the readers named in the header accept, in the order the page shows them. Children follow their parent. */
 export const SCHEMA: readonly SchemaEntry[] = [
-  // ---- host.json, its top level
   { key: "schema", file: HOST, group: "Machine", type: "the number 1", absent: "unset", default: null,
     explanation: "The version of the host file's format. The only one this tool reads is 1.", breaks: "The host file is refused by name, and nothing on the machine starts.", edit: { editable: false, why: "the format version: a change refuses the whole file" } },
   { key: "home", file: HOST, group: "Machine", type: "absolute path", absent: "unset", default: null,
@@ -206,7 +190,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The logins whose incident labels count.", breaks: "Not a non-empty list of text is said, and the built-in list stands.", edit: { editable: false, why: "read by a module that logs a bad value and carries on, so no reader refuses an edit" } },
   { key: "emergencyPriority.incidentKeys", file: HOST, group: "Workers", type: "non-empty list of keys", absent: "default", default: "the built-in list of blocking incident keys",
     explanation: "The incident keys that count as blocking the organisation.", breaks: "Not a non-empty list of text is said, and the built-in list stands.", edit: { editable: false, why: "read by a module that logs a bad value and carries on, so no reader refuses an edit" } },
-  // ---- tickets.providers: the named provider blocks, one per concern, each naming its provider (A11-144). The old key an alias stands for is `aliasOf`.
   { key: "tickets.providers", file: HOST, group: "Machine", type: "object of provider blocks", absent: "default", default: "each block's provider as below",
     explanation: "The named blocks, one per concern of ticket mode: tracker, codeHost, publish, reviewer and exposure. Each names its provider and takes that provider's settings beside it. A block left out takes its provider's default, and doctor says which.", breaks: "A block that is not one of the five is refused by name, and so is a setting its provider does not take.", edit: { editable: false, why: "an object of blocks: edit one of its keys" } },
   { key: "tickets.providers.tracker", file: HOST, group: "Tracker", type: "object with a provider", absent: "default", default: "{ \"provider\": \"linear\" }",
@@ -243,7 +226,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "local serves the board and the terminal on loopback only. tailscale serves them on the tailnet, over HTTPS and never Funnel, on tailnetPorts.", breaks: "Any other name is refused by name.", edit: { editable: false, why: "choosing or switching a provider goes through the Plugins section's controls, or `atomaut plugin`: it may need secrets or installs" } },
   { key: "tickets.providers.exposure.enabled", file: HOST, group: "Exposure", type: "true or false", absent: "default", default: "true", switch: true,
     explanation: "The exposure plugin's switch. Absent is true. `false` keeps the block's settings and serves the board on loopback only.", breaks: "Any value but true or false is refused by name.", edit: { editable: false, why: "changed with atomaut plugin enable or disable, which keeps the block's settings" } },
-  // ---- the tickets block of host.json
   { key: "tickets.max", file: HOST, group: "Workers", type: "whole number of 1 or more", absent: "default", default: "3",
     explanation: "How many workers run at once. A new one also waits while the 1-minute load average is above the core count. The queue keeps its own number once the page changes it.", breaks: "Not a whole number of 1 or more is refused by name when the board starts.", edit: { editable: true, input: "number", applies: "board" } },
   { key: "tickets.port", file: HOST, group: "Exposure", type: "whole number of 1 or more", absent: "default", default: "4747",
@@ -404,7 +386,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The login of the account that posts the review comment, such as ci-bot. A bot's login matches with or without its [bot] ending.", breaks: "A blank login is refused by name.", edit: { editable: false, why: "a list is changed as a whole: edit tickets.reviewComments" } },
   { key: "tickets.reviewComments[].startsWith", file: HOST, group: "Code host", type: "text", absent: "unset", default: null,
     explanation: "The text the review comment's body starts with, once blank space at its start is left out, such as Review finished.", breaks: "A blank text is refused by name.", edit: { editable: false, why: "a list is changed as a whole: edit tickets.reviewComments" } },
-  // ---- project.json
   { key: "schema", file: PROJECT, group: "Project", type: "the number 1", absent: "unset", default: null,
     explanation: "The version of the project's declaration. The only one this tool reads is 1.", breaks: "The declaration is refused by name, and the project's commands do not run.", edit: { editable: false, why: "the format version: a change refuses the whole declaration" } },
   { key: "tracker", file: PROJECT, group: "Project", type: "non-empty list of { key, repo, board }", absent: "unset", default: null,
@@ -483,7 +464,6 @@ export const SCHEMA: readonly SchemaEntry[] = [
     explanation: "The unit files the project keeps in its own folder.", breaks: "A name that is not a .service or .timer is refused by name.", edit: { editable: true, input: "json", applies: "board" } },
   { key: "beforeTick", file: PROJECT, group: "Project", type: "one command, no shell syntax", absent: "default", default: "none",
     explanation: "The command the host runs before each tick, so the primary keeps moving.", breaks: "A shell line, or a systemd specifier, is refused by name, and the command fails at the tick.", edit: { editable: true, input: "text", applies: "board", dangerous: "A command run on this machine before each tick: a failing one stops the primary's ticks, and it runs with the host's rights." } },
-  // ---- choices the page's controls change; saved in choice.json, not in a file a person edits
   { key: "model", file: CHOICE, group: "Workers", type: "opus, sonnet or haiku", absent: "default", default: "opus",
     explanation: "The model a ticket queued from now on runs on, unless its batch chooses another.", breaks: "A model the board does not offer is not saved; the saved one stands.", edit: { editable: false, why: "the page's own controls change it, through POST /api/choice" } },
   { key: "effort", file: CHOICE, group: "Workers", type: "low, medium, high, xhigh or max", absent: "default", default: "high",

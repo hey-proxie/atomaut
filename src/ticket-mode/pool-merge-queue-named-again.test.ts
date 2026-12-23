@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host and the clock are injected fakes; nothing is spawned
-// module: a pull request the board put back in the merge queue, then removed from it for another reason, says why on the card (A11-437) -- before, its record kept no line, and it sat out of the queue with no reason shown
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";

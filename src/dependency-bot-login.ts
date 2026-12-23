@@ -1,9 +1,6 @@
-// module: the login a dependency bot opens a pull request as, in a leaf that imports nothing (a11ign/agent-org#705)
-//
-// MOVED OUT OF `work-gate/pr-orders.ts`, NOT REWRITTEN: that file imports from `../work-gate.ts` (the cycle its header describes), and
-// `failure-recorders.ts` keeps the work gate out of the hand-fix ledger's writer set on purpose, so the ledger could not share the
-// pattern from there (#560). It lives here with NO imports so that it can be read from either side; `pr-orders.ts` re-exports it, so
-// nothing that reads it from there changes.
+/**
+ * Imports nothing, on purpose: `work-gate/pr-orders.ts` imports the work gate, and the hand-fix ledger's writers must stay out of the work gate, so a leaf that imported it back would make a cycle.
+ */
 
 /**
  * THE LOGIN A DEPENDENCY BOT OPENS A PULL REQUEST AS (#4624). `gh pr list --json author` spells Dependabot `app/dependabot` (measured on

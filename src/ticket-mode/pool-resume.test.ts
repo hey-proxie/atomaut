@@ -1,6 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock, the fleet job service and the restart reads are injected; the pool is driven over fakes and nothing is spawned
-// A11-279: a run's agent is reached by its pane, never its name; after a restart (a new boot, a new herdr start, the instance's own start) a run left at a prompt with no outcome is resumed in that pass;
-// a run whose workspace is gone starts again first; an idle run is resumed once, then given one fresh agent (A11-490), then handed to a person
+/**
+ * herdr 0.9.3 refuses an agent called by its name, so every call that reaches an agent names its pane.
+ */
 import { FROZEN_FILE } from "./host-pressure/relief.ts";
 import { runUnitName } from "./run-scope/scope.ts";
 import { test } from "node:test";
@@ -32,7 +34,6 @@ const INTERRUPTED = "⎿  Interrupted · What should Claude do instead?\n\n> ";
 const PANES = { "NBF-1": "w1:p1", "NBF-2": "w2:p1" } as const;
 test("A11-279: herdr restarts under two live runs: both are resumed at their panes in the next pass, carry on, and end on their own outcomes, with no person", async () => {
   const run = await liveRuns();
-  // herdr's service starts again: it brings each session back interrupted, and Claude waits at its prompt.
   run.held.herdr = "2";
   for (const key of ["NBF-1", "NBF-2"] as const) {
     run.status.set(herdrName(key), "idle");
@@ -44,7 +45,6 @@ test("A11-279: herdr restarts under two live runs: both are resumed at their pan
     assert.deepEqual(run.entry(key).resume, { at: T0 + 30_000, after: "restart" });
     assert.equal(reasonOf(run.entry(key)).line, `Resumed after a restart at ${clockOf(T0 + 30_000)}; ${key}: step 2 of 7`, "the card says so");
   }
-  // They take the prompt and work; the same restart is not seen twice.
   for (const key of ["NBF-1", "NBF-2"]) run.status.set(herdrName(key), "working");
   await run.advance(30_000);
   await run.advance(30_000);
@@ -55,7 +55,6 @@ test("A11-279: herdr restarts under two live runs: both are resumed at their pan
   }
   await run.advance(30_000);
   for (const key of ["NBF-1", "NBF-2"]) assert.deepEqual([run.entry(key).phase, run.entry(key).outcome?.kind, run.entry(key).resume], ["finished", "checked", undefined], key);
-  // A11-279 (g): every call that reached an agent named its pane; herdr 0.9.3 refuses a name, and so does the fixture.
   assert.ok(run.agentCalls().length > 0);
   for (const args of run.agentCalls()) assert.match(args[4] ?? "", /^w\d+:p\d+$/, args.join(" "));
 });
@@ -66,7 +65,6 @@ test("A11-279: an instance that starts up resumes the idle run with no outcome a
   await made.pool.tick();
   for (const key of ["NBF-1", "NBF-2"]) made.status.set(herdrName(key), "working");
   await made.pool.tick();
-  // NBF-1's agent stopped at its prompt with no outcome written while the instance was down; NBF-2 is working.
   made.status.set(herdrName("NBF-1"), "idle");
   clock += MIN;
   const next = made.restart({});
@@ -85,7 +83,6 @@ test("A11-279: on a new boot a run whose workspace is gone is queued again at th
   const made = poolFixture({ keys: ["NBF-1", "NBF-2", "NBF-3"], max: 2, now: () => clock, restartReads: reads });
   await made.pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2", "NBF-3"].map((key) => made.entry(key).phase), ["running", "running", "queued"]);
-  // The host rebooted: herdr brought NBF-2 back, and NBF-1's workspace is gone.
   held.boot = "boot-2";
   made.status.set(herdrName("NBF-2"), "working");
   clock += MIN;
@@ -236,7 +233,6 @@ test("A11-279: a resume prompt herdr refuses is on the card, is not counted as t
   await run.advance(30_000);
   assert.equal(run.entry("NBF-1").resume?.refused, "agent target w1:p1 is busy");
   assert.equal(resumeLine(run.entry("NBF-1")), "could not be prompted: agent target w1:p1 is busy");
-  // herdr keeps refusing past the ten minutes: the board tries again, at most once a minute, and never hands the run back for a prompt that never arrived.
   for (let i = 0; i < 12; i += 1) await run.advance(MIN);
   assert.equal(run.entry("NBF-1").phase, "running", "not handed back: no prompt reached it");
   const tries = run.refusing.tried;
@@ -371,7 +367,6 @@ test("HEY-126: a restart's resume prompt herdr refused is tried again though the
 
 test("A11-279: a run whose workspace came back under a new id is reached at its new pane, and one whose workspace is still listed keeps its own", async () => {
   const run = await liveRuns(["NBF-1", "NBF-2"]);
-  // herdr restored NBF-1 in a new workspace: the label is listed there, and its old one is gone.
   const label = herdrName("NBF-1");
   const status = run.status.get(label)!;
   run.status.delete(label);
@@ -408,11 +403,17 @@ test("A11-279: a restart read that fails once keeps the record, so the next good
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
 const BUS_OFF = { DBUS_SESSION_BUS_ADDRESS: "disabled:" };
 
-/** The calls that opened a workspace, with the `--env` pairs each carried, in order. */
+/**
+ * The calls that opened a workspace, with the `--env` pairs each carried, in order.
+ * @param calls the herdr calls made, each as its arguments
+ */
 const createdWith = (calls: readonly string[][]) => calls.filter((args) => args.includes("workspace") && args.includes("create"))
   .map((args) => Object.fromEntries(args.flatMap((arg, at) => (args[at - 1] === "--env" ? [[arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)]] : []))));
 
-/** The `agent start` calls: the pane each started in and what followed `--` (the first prompt, then the flags). */
+/**
+ * The `agent start` calls: the pane each started in and what followed `--` (the first prompt, then the flags).
+ * @param calls the herdr calls made, each as its arguments
+ */
 const startsOf = (calls: readonly string[][]) => calls.filter((args) => args[2] === "agent" && args[3] === "start").map((args) => ({ pane: args[args.indexOf("--pane") + 1], tail: args.slice(args.indexOf("--") + 1) }));
 
 test("A11-279: herdr restarts under two live runs and restores both panes without their environment: both are started again with it, resume their sessions with the resume prompt, and carry on, with no person", async () => {
@@ -429,7 +430,6 @@ test("A11-279: herdr restarts under two live runs and restores both panes withou
   for (const key of restarted) {
     const entry = run.entry(key);
     assert.notEqual(entry.pane, PANES[key], `${key} is in a new pane`);
-    // The decision's test: ATOMAUT_TICKET inside the resumed pane is the run's own, with its branch and the host file.
     assert.deepEqual(run.herdr.envs.get(entry.pane ?? ""), { ...BUS_OFF, ATOMAUT_TICKET: key, ATOMAUT_TICKET_BRANCH: key.toLowerCase(), ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" }, `${key}: the environment inside the resumed pane`);
     assert.equal(run.herdr.envs.has(PANES[key]), false, `${key}: its old pane is gone`);
     assert.deepEqual(run.entry(key).resume, { at: T0 + 30_000, after: "restart", environment: "restored" });
@@ -440,7 +440,6 @@ test("A11-279: herdr restarts under two live runs and restores both panes withou
   const resumed = startsOf(run.herdr.calls).slice(-2);
   assert.deepEqual(resumed.map(({ tail }) => tail.slice(0, 3)), [[RESUME_PROMPT, "--resume", "session-t-nbf-1"], [RESUME_PROMPT, "--resume", "session-t-nbf-2"]], "each resumes its own session, its first prompt the resume prompt");
   assert.deepEqual(resumed.map(({ pane }) => pane), [run.entry("NBF-1").pane, run.entry("NBF-2").pane]);
-  // They take the prompt and work; the restart is not seen twice; they end on their own outcomes.
   for (const key of restarted) run.status.set(herdrName(key), "working");
   await run.advance(30_000);
   await run.advance(30_000);
@@ -469,7 +468,6 @@ test("A11-279: an environment that cannot be read leaves the run alone, and a ru
   await restartIdle(unread);
   assert.deepEqual([unread.resumes("w1:p1").length, unread.entry("NBF-1").pane, unread.entry("NBF-1").resume?.environment], [1, "w1:p1", undefined], "resumed in place, not started again");
 
-  // herdr reported no Claude session for the run, and its folder holds no transcript.
   const made = await liveRuns(["NBF-1"], {}, (herdr) => herdr.loseSessions());
   await restartIdle(made);
   assert.equal(made.resumes("w1:p1").length, 1, "the prompt is sent where it is: the run is not killed");
@@ -507,12 +505,16 @@ async function restoredWithoutEnvironment() {
   return { run, before };
 }
 
-/** `keys` started and seen working, each with a `working` note written at T0, on a clock a test moves, by one pool over `deps`. */
+/**
+ * `keys` started and seen working, each with a `working` note written at T0, on a clock a test moves, by one pool over `deps`.
+ * @param keys the keys of the runs to start
+ * @param deps what the pool is built with, over the fixture's fakes
+ * @param beforeStart is given the fixture's herdr before the first pass, to set its screens or sessions
+ */
 async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], deps: Partial<PoolDeps> = {}, beforeStart: (herdr: ReturnType<typeof poolFixture>["herdr"]) => void = () => {}) {
   let clock = T0;
   const { held, reads } = movableReads();
   const made = poolFixture({ keys, max: 3, now: () => clock, restartReads: reads });
-  /** Set to herdr's reason to have it refuse every prompt with it; `tried` counts the prompts it refused. */
   const refusing: { reason: string | null; tried: number } = { reason: null, tried: 0 };
   const herdr = (args: string[]): string => {
     if (refusing.reason !== null && args[3] === "prompt") refusing.tried += 1;
@@ -608,7 +610,10 @@ function createAnswer(create: Readonly<{ answer: "fake" | "cut" | "refused" | "s
   return { status: 1, stdout: "", stderr: "{\"error\":{\"code\":\"invalid_cwd\"}}\n", signal: null };
 }
 
-/** herdr's service restarts and restores the pane without its environment, with the agent idle at its prompt, and one pass runs. */
+/**
+ * herdr's service restarts and restores the pane without its environment, with the agent idle at its prompt, and one pass runs.
+ * @param run the live run whose herdr restores its pane
+ */
 async function restartIdle(run: Awaited<ReturnType<typeof liveRuns>>): Promise<void> {
   run.restartHerdrAt("2");
   run.herdr.restoreWithoutEnvironment();
@@ -646,7 +651,6 @@ test("A11-279: a run that is working when herdr restores its pane without the en
   assert.deepEqual([createdWith(run.herdr.calls).length, run.entry("NBF-1").pane, run.entry("NBF-1").resume], [before, "w1:p1", undefined], "a working agent is not interrupted");
   await run.advance(30_000);
   assert.equal(createdWith(run.herdr.calls).length, before, "still working, still not started again");
-  // Its turn ends with its working note and no newer outcome.
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
   assert.deepEqual(run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.ATOMAUT_TICKET, "NBF-1");

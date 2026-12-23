@@ -1,17 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in; nothing here reaches `gh`, `git` or the network
-/**
- * agent-org#1370: A REJECTED REVIEW ON A PULL REQUEST WHOSE WORKER HAS ENDED GOES TO A FRESH WORKER, NOT A MANAGER. With `prs.ownerRouting` ON, a
- * refusal (`pr-review-blocked`) on a pull request `ownerOfPr` reads as `owner-gone` is ordered to the worker pool, carrying the reviewer's words.
- * Before this row it was addressed to the ended session's label, which `route` refuses for a session that no longer exists, and the owner-gone
- * ladder's `product-manager` is the fallback every other owner-gone order takes. Neither is a worker.
- *
- * THE ORDER PATH IS `decide`, as in `dependency-bot-follow-up-routing.test.ts`. Every case runs twice: flag ON, and flag OFF, where the same pull
- * request is ordered as it was before this row. The flag-off run is the POSITIVE CONTROL that the pull request really earns the refusal order, so
- * an empty result with the flag on is the routing's, not an empty fixture's.
- *
- * MUTATION (the row's Done-when): returning `DEAD_OWNER_FALLBACK` (`product-manager`) under the flag, in place of the fresh worker, turns the first
- * test red, because no `engineers` refusal exists and a `product-manager` one does.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
@@ -33,7 +21,11 @@ const SETTLED = (name: string) => ({
 });
 const GREEN = [SETTLED("lint"), SETTLED("typecheck"), SETTLED("test"), SETTLED("gate")];
 
-/** A pull request a declared worker opened, its label naming the ENDED session, closing a row nobody holds, and refused at HEAD by a reviewer. */
+/**
+ * A pull request a declared worker opened, its label naming the ENDED session, closing a row nobody holds, and refused at HEAD by a reviewer.
+ * @param number the pull request's number
+ * @param over the fields that override the defaults of the refused pull request
+ */
 const prOf = (number: number, over: Pr = {}): Pr => ({
   number, repo: "a11ign/agent-org", repoKey: "agent-org", headRefOid: HEAD, headRefName: `agent/dead-owner-refusal-${number}`,
   isDraft: false, statusCheckRollup: GREEN, updatedAt: "2026-10-13T08:00:00Z", mergeable: "MERGEABLE", mergeStateStatus: "BLOCKED",

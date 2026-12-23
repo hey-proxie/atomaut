@@ -1,7 +1,8 @@
+/**
+ * Only an item of the escalation list reaches a person, and a refused stop is held only for the bound every refusal has.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text, and the board's reading of an outcome is a pure function; nothing is spawned
-//
-// A11-257: only an item of the escalation list reaches a person. A planner or a worker that stops on any other question is refused by the Stop hook, told to settle it in the plan or the pull request, and held only
-// for the bound every refusal has. A stop that names an item is allowed, and the board's card starts with the item's words.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -14,7 +15,11 @@ import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, PUBLISH_FILE, QUESTION_FILE
 
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
 
-/** A planning run's ticket dir: its outcome, the list its brief gave, and the ticket A11-257's plan folder holding `files` (file name to text). */
+/**
+ * A planning run's ticket dir, with its outcome and the list its brief gave, and the plan folder holding `files`.
+ * @param outcome the outcome the run wrote
+ * @param files the plan folder's files, file name to text
+ */
 function planningRun(outcome: object, files: Record<string, string>) {
   const dir = tmpDir("ticket-hook-escalation-");
   write(dir, outcome);
@@ -25,7 +30,11 @@ function planningRun(outcome: object, files: Record<string, string>) {
   return { dir, planDir };
 }
 
-/** The agent writing its outcome again after a refusal: a file newer than the one refused. */
+/**
+ * The agent writing its outcome again after a refusal: a file newer than the one refused.
+ * @param dir the ticket dir the outcome is written in
+ * @param outcome the outcome written again
+ */
 function writeAgain(dir: string, outcome: object): void {
   const later = Date.now() / 1000 + 5;
   write(dir, outcome);
@@ -81,7 +90,6 @@ test("A11-275: a worker that stops needs-human on an ask only the person's sessi
 const sessionWait = (wait: object): object => ({ kind: "working", reason: "waiting on the maintainer", waitingOn: [wait], until: "2099-01-01T00:00:00Z" });
 
 test("A11-460: a working outcome that waits on a person's session without naming an item of the list is refused, as a needs-human is", () => {
-  // The A11-444 shape: the plan held a step for "the maintainer confirms that doctor shows all three guards retired", and the worker waited on the session though `atomaut doctor` prints it.
   const dir = tmpDir("ticket-hook-escalation-");
   const doctor = "run `atomaut doctor` on the agents host and confirm all three guards are retired";
   write(dir, sessionWait({ session: doctor }));
@@ -159,7 +167,7 @@ test("A11-257: a list of plan folders the hook cannot read is not 'no question':
   for (const broken of ["{not json", JSON.stringify({ key: "A11-257" }), JSON.stringify([{ key: "A11-257" }])]) {
     const run = planningRun({ kind: "planned" }, { [QUESTION_FILE]: "Which wording?\n" });
     writeFileSync(join(run.dir, FINDINGS_GIVEN_FILE), broken);
-    writeFileSync(join(run.dir, FINDINGS_RETRIED_FILE), "{}\n"); // the blocker-findings retry is spent, so only this check speaks
+    writeFileSync(join(run.dir, FINDINGS_RETRIED_FILE), "{}\n");
     const verdict = stopVerdict(run.dir);
     assert.equal(verdict.code, 0, broken);
     assert.match(verdict.say.join("\n"), /so the plan's QUESTION\.md files were not checked against the escalation list and the stop is ALLOWED/, `${broken}: the skip is said out loud, not silent`);

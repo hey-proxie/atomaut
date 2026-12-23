@@ -1,13 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `herdr` and `git` call here is an injected seam; nothing imported reaches the real one
-/**
- * `wake.ts`, agent-org#1520: A RED DEPENDENCY PULL REQUEST WITH NO ROW GETS AN ENGINEER.
- *
- * a11ign#5528 was red for eight hours with its `pr-checks-failing` order UNDELIVERED: every engineer had held a row (`one instance, one row`,
- * #2407), so `route` refused them all, and the spawn path refused the order for naming no row. Nothing started a process for a pull request.
- *
- * DRIVEN THROUGH `deliver`, the production entry, with each host reading as an injected seam (as `run` is). THE CONTROL IS FIRST: the same pool
- * and order, with the pool's engineers holding rows, starts one process; the refusal on main is what the other cases below change.
- */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
@@ -15,7 +7,7 @@ import { MAX_SPAWNS_PER_TICK } from "./wake/pull-request-spawn-orders.ts";
 import { withOneShotLanes } from "./wake/release-line-and-seats.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 
-/** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
+/** Tests that are not about the clear's five-second settle skip it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
   settlingDeliver(orders, agents, roster, { ...deps, sleep: noSettle });
@@ -23,13 +15,13 @@ const deliver: typeof settlingDeliver = (orders, agents, roster, deps) =>
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const reading = (load: number, cores = 16) => () => ({ load, cores });
 
-/** Every engineer in the pool has held a row, so none of them may take a row-less order (#2407). */
+/** Every engineer in the pool has held a row, so none of them may take a row-less order. */
 const everyoneHeldARow = () => "has held #2131: one instance, one row (#2407)";
 
 const POOL = ["worker-1", "worker-2"];
 const IDLE_POOL = agents({ "worker-1": "idle", "worker-2": "idle", ceo: "working" });
 
-/** a11ign#5528, red: the pull request is the unit, and it names no row. */
+/** A red pull request that names no row: the pull request is the unit of work. */
 const redPullRequest = {
   session: "engineers", cause: "pr-checks-failing", causeKey: "engineers/pr-checks-failing/pr-5528/abcdef12",
   prompt: "Pull request #5528 has red checks on its head.",
@@ -105,14 +97,14 @@ test("#1520: a row-less pull request is never asked about a claim, since it has 
 });
 
 /**
- * #1533: the tick hands the orchestrator's one-shot lane its row readers, as it does the ceo's. With them a plain ready `lane:orchestrator` PATH row becomes an order to
- * `engineers` with `briefRole: "orchestrator"`; a `fleet-gated` row keeps the gate's order. Before the readers were passed, every row kept the gate's order.
- * A row is a path row only when its Region declares a file (agent-org#1714), so the plain fixture declares one.
+ * The order the tick raises for a ready orchestrator row, which the one-shot lane may convert into an order to engineers.
+ * @param row the row's number
  */
 const ORCHESTRATOR_ORDER = (row: number) => ({
   session: "orchestrator", cause: "ready-row-unclaimed", causeKey: `orchestrator/ready-row-unclaimed/agent-org#${row}`,
   prompt: `Ready row agent-org#${row} is unclaimed. Claim it as \`<you>\`.\n`,
 });
+/** A row is a path row only when its Region declares a file, and this one declares README.md. */
 const PLAIN_ROW = { body: "## Region\n\nREADME.md\n\n## Acceptance\n\n```bash\nnpx rstest run src/x.test.ts\n```\n", labels: [] as string[] };
 const GATED_ROW = { ...PLAIN_ROW, labels: ["fleet-gated"] };
 

@@ -77,11 +77,7 @@ test("#429: with the row's own four entries, the conformance FAIL is selected, n
 test("#429 ACCEPTANCE, MUTATION TARGET, COMPOSED EXACTLY AS THE ISSUE DEMONSTRATES IT: a promotion PASS "
   + "recorded an HOUR AFTER the conformance FAIL must NOT displace it -- both carry a verdict, so this is "
   + "the case a bare 'does it have a verdict' filter still gets wrong", () => {
-  // The issue's own repro, verbatim: "adding one newer entry of a different kind... BEFORE latest:
-  // rules-real-pages FAIL. AFTER latest: promote PASS." Before this fix, sorting all four by `at` alone
-  // -- or even filtering only to "carries a verdict" -- picks this PASS, because it genuinely IS newer
-  // and genuinely DOES carry one.
-  const promotionRecordedAfter = { ...PROMOTION_MAIN, at: "2026-09-07T13:26:00Z" }; // one hour after CONFORMANCE_MAIN
+  const promotionRecordedAfter = { ...PROMOTION_MAIN, at: "2026-09-07T13:26:00Z" };
   const selected = latestVerdictGate([...FOUR_ENTRIES, promotionRecordedAfter]);
   assert.equal(selected, CONFORMANCE_MAIN,
     "a promote run, however new and however PASS, is not a conformance result and must never win the "
@@ -115,7 +111,7 @@ test("#429 ACCEPTANCE, MUTATION TARGET: a `rules-real-pages` run that printed NO
   + "slot even though it is the right KIND and the newest by far", () => {
   const inconclusiveRun = {
     command: "npm run lab:job -- -e job=rules-real-pages -e ref=main",
-    at: "2026-09-09T09:00:00Z", // newer than every entry in FOUR_ENTRIES
+    at: "2026-09-09T09:00:00Z",
     output: "1 capture(s) have a census this run does not trust: a real second CDP target existed and "
       + "none was confirmed to be the page navigated to.\nNothing to report either way.",
   };
@@ -140,12 +136,9 @@ test("#429: two verdict-carrying entries at the identical timestamp is decided b
 });
 
 test("#429: `rules-real-pages-update` is a DIFFERENT job -- the one that rewrites the baseline -- and never takes the slot", () => {
-  // worker-capture's review of #946: the name ended at `\b`, so `-update` matched, and its PASS recorded a day
-  // after the conformance FAIL held the slot. #429's own shape, one job over in `lab-job.yml`'s catalogue.
   const update = { command: "npm run lab:job -- -e job=rules-real-pages-update -e ref=main",
     at: "2026-09-08T09:00:00Z", output: "PASS — the baseline was rewritten from this run" };
   assert.equal(latestVerdictGate([...FOUR_ENTRIES, update]), CONFORMANCE_MAIN);
-  // The control: the same job, quoted, IS the conformance gate, so the fix narrowed the name and nothing else.
   const quoted = { ...CONFORMANCE_MAIN, command: "npm run lab:job -- -e job=\"rules-real-pages\" -e ref=main", at: "2026-09-08T10:00:00Z" };
   assert.equal(latestVerdictGate([...FOUR_ENTRIES, update, quoted]), quoted);
 });

@@ -10,6 +10,7 @@
  * the 2026-09-07 `rules-real-pages` FAIL, the 2026-09-14 release-gate stage and standalone run, and the real
  * `promote` and capture-only entries. Variants are built from the release-gate record by the one change each
  * names. `board-gates.ts` reads no file and starts no process, so this runs in CI's acceptance job.
+ * A pnpm record's banner carries the working directory and a second line, where npm's is one line, so a reader that knew only npm's shape kept the slot on an older reading.
  */
 import { test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
@@ -20,11 +21,12 @@ import { gateVerdicts, isConformanceGate, latestVerdictGate, worstVerdict } from
 
 type Gate = { command: string; at: string; output: string; reportedBy?: string };
 const GATES = join(HOME_CHECKOUT, "docs/board/reported/gates");
-// The records are the project's committed history. The fixture project carries none (only `.gitkeep`), so there every test here is SKIPPED by
-// name and nothing is read; wherever they exist, the file runs whole, and a partly present set fails loudly on the read that is missing.
+/**
+ * The records are the project's committed history, and the fixture project carries none, so every test here is skipped there.
+ * Where they exist, a partly present set fails on the read that is missing.
+ */
 const HAVE_RECORDS = existsSync(join(GATES, "npm-run-lab-job-e-job-release-gate-e-ref-8efe61c413bab57a3b0-97866055.json"));
 const test = HAVE_RECORDS ? nodeTest : nodeTest.skip;
-// The placeholder is read only by the skipped tests, so it is never inspected.
 const record = (name: string): Gate => HAVE_RECORDS ? JSON.parse(readFileSync(join(GATES, name), "utf8")) : ({} as Gate);
 
 const FAIL_0907 = record("npm-run-lab-job-e-job-rules-real-pages-e-ref-main-b43b4151.json");
@@ -50,7 +52,6 @@ test("#1539 FIXTURE: the records are the ones 9d1d3114 committed, and say what t
 });
 
 test("#1539 ACCEPTANCE, MUTATION TARGET: only the release-gate record newer than the 09-07 FAIL -- the row reads PASS 86 of 86", () => {
-  // THE CONTROL FIRST: without it, the 09-07 FAIL holds the slot, which is the state this row exists to change.
   assert.equal(latestVerdictGate([FAIL_0907]), FAIL_0907);
   const selected = latestVerdictGate([FAIL_0907, RELEASE_GATE_0914]);
   assert.equal(selected, RELEASE_GATE_0914,
@@ -76,8 +77,6 @@ test("#1539 NEGATIVES: promote, capture-only and rules-real-pages-update never t
 });
 
 test("#2896: a release-gate record written by `pnpm run` -- the banner with the working directory after it -- still takes the slot", () => {
-  // pnpm 10.34.5 prints `> <package>@<version> <script> <cwd>` and then a second `> <script body>` line, where npm printed the first alone.
-  // A reader that knew only npm's shape saw NO banner in a pnpm record and kept the slot on an older reading, which is the safe direction and the wrong answer.
   const banner = "> a11ign-monorepo@0.0.0 rules:real-pages";
   const pnpm: Gate = { ...RELEASE_GATE_0914, at: LATER,
     output: RELEASE_GATE_0914.output.replace(banner, `${banner} /home/agent/repos/a11y-witness\n> tsx packages/lab/scripts/check-real-page-findings.ts`) };

@@ -1,34 +1,3 @@
-// #4629: THE ENGINEER ROUTE. A new engineer's model and effort were Sonnet/high for every row unless a human put `tier:haiku` on it. This module routes each row by atomic questions
-// over the row's own text, and `tierOfRow` (wake.ts) asks it beside `haikuTierProfile`.
-//
-// THE PROVIDER IS OPTIONAL (chairman, #4627). Asked through `decide` (#4628), so there is one client, one switch (`model-routing` in `.agent-org/decisions.json`) and one log. With no
-// provider, no key, the use switched off, a refusal, a timeout or a floor not met, the route is {@link fallbackRoute}: the Region's file count and the Acceptance's shape. The
-// fallback NEVER picks Haiku -- that stays `tier:haiku`'s, a human's.
-//
-// THE PROVIDER ONLY CLASSIFIES. It answers four questions; {@link composeRoute}, which is pure, turns what it said into a route. Nothing the provider says can start anything
-// but a worker the row was already going to get, one rung cheaper, and a worker's own CEILINGS (the Haiku switch and its refusals) are asked of the same code `tier:haiku` uses.
-//
-// #4764: THE ROUTE MUST NEVER COST MORE THAN THE RULE IT REPLACED, AND NOW IT IS MEASURED. A `covered` question ("does the Acceptance fully cover the Done-when?") was answered `no` on 55
-// of 55 provider decisions, because this org's Done-when lists always run past the Acceptance command, and composing it as a gate pinned every provider route to Sonnet/high: dearer than the fallback.
-// It is gone; "the Acceptance is a command" is a fact of the row's text, which {@link whyHeld} already reads. Each provider route logs the route the fallback WOULD have taken beside
-// it, and {@link routeCostReading} raises a ledger incident when the provider's last {@link GUARD_DECISIONS} routes averaged dearer than that.
-//
-// #4875: THE ROUTE IS COMPOSED ON THE PROVIDER'S PROBABILITIES, NOT ON ITS CONFIDENCE. Confidence is `(p_max - 1/n) / (1 - 1/n)`, so a floor of 0.7 on a yes/no demanded p >= 0.85 and discarded
-// "80% mechanical" as not given; and a Score split across ADJACENT levels, both of which qualify for Sonnet/medium, had a low confidence too. {@link composeRoute} reads P(mechanical =
-// yes), P(score <= k) and P(subsystems = yes) against the named thresholds below, each scaled to the cost of being wrong: moving DOWN a tier is cheap to be wrong about, because
-// `engineer-escalation.ts` (#4630) catches it. The confidence floor still decides which answers the WINDOW reads ({@link adjustWindow}) and applies to every other use; it no longer discards a routing answer.
-//
-// #4902: HAIKU IS CHOSEN ON SIZE AND CONTAINMENT, NOT ON `mechanical`. Measured on the decision log (2026-10-10, 30 records), P(mechanical = yes) had a median of 0.10 and none reached 0.65, so a
-// gate on it sent nothing to Haiku: our rows describe a change rather than list every edit. {@link takesHaiku} reads P(score <= 2), or P(score <= 3) with subsystems and debugging both unlikely.
-// `mechanical` is still asked and logged, and decides only an unscored row in a small Region.
-//
-// #4904: THE ROUTE CAN BE ONE QUESTION. With `routing.question: "choice"` in the project's declaration (`project-config.ts`) the provider is asked, in the SAME call as the four, ONE choice over the
-// configured routes: "the cheapest route that finishes this row in one pass, with no move up to a stronger route". The four still run and are logged for `route-accuracy` and the window; they no
-// longer decide. {@link acceptPick} takes the pick with UNEVEN thresholds (a pick cheaper than the fallback at P >= `cheaperMinP`, a dearer one at P >= `dearerMinP`), because a wrong cheap
-// start costs one move up (#4630) and a wrong dear one costs the row's whole price; anything else, an off-list answer or a failed call is {@link fallbackRoute}, unchanged. `traits` (and an absent
-// block) is today's composition, byte for byte. A `tier:<route>` label beats the provider for any configured route; a row nothing may lower is still never lowered.
-//
-// THE STATE IS STRUCTURED AND TRIMMED: the title, the Region's entries, the Acceptance's command text and the Done-when list. Never the row's body, which an agent wrote.
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -76,9 +45,6 @@ const HAIKU_MAX_SCORE = 3;
 /** The score a row is at most when it is Haiku's on size alone (#4902). */
 const HAIKU_SMALL_SCORE = 2;
 const MEDIUM_SCORE = 3;
-// THE ROUTING THRESHOLDS (#4875, the chairman's starting values, to be calibrated from the probabilities the decision log now keeps). Each is a probability, and each is LOW on purpose:
-// a row sent down a tier wrongly is caught by the escalation (a Haiku start costs about $0.10 and a restart; a Sonnet/high row's median cost is $1.01), so the price of being wrong
-// is small and the price of never trying is the cost of every row.
 /** Haiku/high on SIZE: P(score <= {@link HAIKU_SMALL_SCORE}) of at least this (#4902). */
 export const HAIKU_MIN_P_SMALL = 0.6;
 /** Haiku/high on CONTAINMENT: P(score <= {@link HAIKU_MAX_SCORE}) of at least this... */
@@ -106,26 +72,27 @@ const ACCEPTANCE_CHARS = 600;
 const DONE_WHEN_ITEMS = 8;
 const DONE_WHEN_CHARS = 200;
 const ID_PREFIX = "row-";
-/** The decision log's id for a row: `row-<n>` for the first tracker's, `row-<key>-<n>` for another's -- the spelling its worker is named by. */
+/**
+ * The decision log's id for a row: `row-<n>` for the first tracker's, `row-<key>-<n>` for another's -- the spelling its worker is named by.
+ * @param row the row, read for its tracker key and its number
+ * @param row.key the tracker key of another tracker's row, absent for the first tracker's
+ * @param row.number the row's number
+ */
 const idOf = ({ key, number }: Pick<RouteRow, "key" | "number">): string => `${ID_PREFIX}${key === undefined || key === "" ? "" : `${key}-`}${number}`;
 
-// --- the criteria: what each answer means, with rows whose outcome is known (#4764 change 3 and #4752, the method of #4627's 07:45Z direction) ---
-//
-// THE PROVIDER WAS UNSURE BECAUSE IT WAS TOLD LITTLE: `score` came back under the floor on 34 of 55 provider decisions and `subsystems` on 30 (the decision log, 2026-10-10),
-// from five bare level phrases and two bare yes/no glosses. TypeSafe's own guidance (docs.typesafe.ai/primitives/advanced, /confidence, /primitives/choice, /primitives/score) is a
-// Choice option with `what`, `not_for` and `examples`, a Score level with a `summary` and its `signals`, and examples taken from real cases whose answer is known. Every example
-// here is a row of ours: its number and the merge that settled the answer.
-//
-// THE STRUCTURE IS SENT AS STRUCTURE (#4752): the API's schema takes a string, an object or an array for each option and level, and `wire()` passes what it is given. #4764 had to
-// render the same data into one string per option because `wire()` typed them as text; `Described` (triage-provider.ts) is the widening, and the shape is TypeSafe's own.
-// "Outcome known" is MERGED and what it changed: `merged` is `git diff --numstat <merge>^1 <merge>` less the `.acceptance/` and `.changeset/` files, as "<n> files, +<added> -<removed>".
-// First-pass CI is not in any log this module can read.
+/**
+ * One example row of ours whose merge settled an answer. The examples are real rows whose answer is known. `merged` is `git diff --numstat` of that merge, less the
+ * `.acceptance/` and `.changeset/` files; first-pass CI is in no log this module can read.
+ */
 type Example = { row: string; what: string; merged: string };
 type Level = { summary: string; signals: readonly string[]; examples: readonly Example[] };
 type Option = { what: string; notFor: string; examples: readonly Example[] };
 type YesNo = Readonly<Record<"yes" | "no", Option>>;
 
-/** The five levels of a `score`, level 1 first: a level's position IS its score (agent-org#564). */
+/**
+ * The five levels of a `score`, level 1 first: a level's position IS its score (agent-org#564). The levels are sent as structure, not as one text each,
+ * because the wire takes what it is given.
+ */
 export const SCORE_LEVEL_DATA: readonly [Level, Level, Level, Level, Level] = Object.freeze([
   { summary: "one stated edit in one file",
     signals: ["the Region names one source file (and its test)", "the Done-when is one assertion", "the row quotes the text or the value to change"],
@@ -190,9 +157,21 @@ export const DEBUGGING_DATA: YesNo = Object.freeze({
 });
 
 const exampleText = ({ row, what, merged }: Example): string => `${row}: ${what} (merged: ${merged})`;
-/** TypeSafe's Choice option shape: `what`, `not_for` and `examples` (docs.typesafe.ai/primitives/advanced, "Structured Choice options"). */
+/**
+ * TypeSafe's Choice option shape: `what`, `not_for` and `examples` (docs.typesafe.ai/primitives/advanced, "Structured Choice options").
+ * @param option the option's guidance
+ * @param option.what the rule the option is for
+ * @param option.notFor when it is not the answer
+ * @param option.examples the rows of ours it was settled by
+ */
 const optionOf = ({ what, notFor, examples }: Option) => ({ what, not_for: notFor, examples: examples.map(exampleText) });
-/** TypeSafe's Score level shape: a `summary` and its `signals` (docs.typesafe.ai/primitives/advanced, "Structured Score levels"), with the examples that settled it. */
+/**
+ * TypeSafe's Score level shape: a `summary` and its `signals` (docs.typesafe.ai/primitives/advanced, "Structured Score levels"), with the examples that settled it.
+ * @param level the score level's guidance
+ * @param level.summary the level's one-line description
+ * @param level.signals what in the row shows the level
+ * @param level.examples the rows of ours it was settled by
+ */
 const levelOf = ({ summary, signals, examples }: Level) => ({ summary, signals: [...signals], examples: examples.map(exampleText) });
 const optionsOf = ({ yes, no }: YesNo) => ({ yes: optionOf(yes), no: optionOf(no) });
 
@@ -201,7 +180,10 @@ function scoreLevels(): ScoreLevels {
   return [levelOf(one), levelOf(two), levelOf(three), levelOf(four), levelOf(five)];
 }
 
-/** The four atomic questions. Every fallback is the answer that does NOT lower the route; {@link fallbackRoute} decides what a fallback row gets. */
+/**
+ * The four atomic questions. Every fallback is the answer that does NOT lower the route; {@link fallbackRoute} decides what a fallback row gets.
+ * The provider scores a level by its position in `levels`, from zero, and `decide` hands the callers the 1-based level, so `fallback: 5` is the last description.
+ */
 export const QUESTIONS: Readonly<Record<keyof Answers, Question>> = Object.freeze({
   mechanical: { type: "choice", criteria: optionsOf(MECHANICAL_DATA), fallback: "no",
     instructions: "Is this row MECHANICAL: a rename, a move, a sweep or a one-line fix where every edit is stated by the row itself and nothing is left to design?" },
@@ -209,12 +191,9 @@ export const QUESTIONS: Readonly<Record<keyof Answers, Question>> = Object.freez
     instructions: "Does this row need reasoning ACROSS SUBSYSTEMS: its Region spans modules that interact, so a change in one must be understood against another?" },
   debugging: { type: "choice", criteria: optionsOf(DEBUGGING_DATA), fallback: "yes",
     instructions: "Does this row require DEBUGGING AN UNKNOWN FAILURE: the cause is not stated in the row and has to be found before anything is fixed?" },
-  // The provider scores a level by its POSITION in `levels` (from zero); `decide` hands the callers the 1-based level, so `fallback: 5` is the last description.
   score: { type: "score", fallback: 5, levels: scoreLevels(),
     instructions: "Complexity of the row, as the level whose summary and signals fit it. Signals: file count, whether the Acceptance is a command, whether the Done-when is checkable." },
 });
-
-// --- the route as ONE choice (#4904) ---
 
 /**
  * What each route is, for the provider: the shape of {@link SCORE_LEVEL_DATA} (`what`, signals, `not_for`, examples), the examples ROWS OF OURS whose merge is known. The cheap route is the
@@ -246,8 +225,6 @@ const isSmallRegion = (regionFiles: number): boolean => regionFiles > 0 && regio
 const SONNET_MEDIUM: TierProfile = Object.freeze({ kind: "claude", model: "sonnet", effort: MEDIUM_EFFORT, autocompactWindow: AUTOCOMPACT_WINDOW_TOKENS,
   why: "a small row with a command Acceptance (" + homeProjectDeclaration().tracker[0].repo + "#4629): medium effort is enough to build it" });
 
-// --- the guard against paying more than the fallback (#4764) ---
-
 /**
  * What a route costs, as a RUNG and not as dollars: the cheapest first. The guard compares the provider's routes with the fallback's over the same rows, so only the order of the
  * rungs is claimed. The one number to tune, if a price reading ever says Haiku and Sonnet/medium are not one rung apart each.
@@ -257,6 +234,7 @@ const ROUTE_COST: Readonly<Record<Route, number>> = Object.freeze({ "haiku/high"
 export const GUARD_DECISIONS = 20;
 /** The failure-ledger class key (an event kind, like `main-red`). */
 export const ROUTE_COSTLIER_THAN_FALLBACK = "route-costlier-than-fallback";
+/** The outcome line's `[fallback would be X]` stays last in the line, because {@link routeCostReading} anchors on it. */
 const WOULD_BE = /^route (\S+)(?: window \d+k(?: \([^)]*\))?)? via jev .*\[fallback would be (\S+)\]$/;
 const isRoute = (value: string): value is Route => Object.hasOwn(ROUTE_COST, value);
 
@@ -269,18 +247,25 @@ type HaikuAsk = { profile: TierProfile } | { refused: string };
 type RouteDeps = DecisionDeps & { /** For a test: the Haiku switch file. */ haikuSwitchPath?: string;
   /** For a test, or a caller that has read it: the project's `routing` block. Absent is the home project's declaration, and that unreadable is {@link ABSENT_ROUTING}. */ routing?: RoutingDeclaration };
 
-/** THE `--autocompact` WINDOW A ROUTE'S START GETS (#4738), read off its profile: no profile is the ordinary one, at {@link AUTOCOMPACT_WINDOW_TOKENS}. */
+/**
+ * THE `--autocompact` WINDOW A ROUTE'S START GETS (#4738), read off its profile: no profile is the ordinary one, at {@link AUTOCOMPACT_WINDOW_TOKENS}.
+ * @param routed the route whose window is read
+ * @param routed.profile its profile, when it has one
+ */
 export const windowOf = ({ profile }: Pick<Routed, "profile">): number => profile?.autocompactWindow ?? AUTOCOMPACT_WINDOW_TOKENS;
 const decided = (route: Route, via: Via, why: string, profile: TierProfile | null): Routed => ({ route, via, why, profile });
 const ordinary = (via: Via, why: string): Routed => decided("sonnet/high", via, why, null);
-/** A route the provider did not decide: its `why` IS the reason it did not (the switch off, the API's status, a timeout, an answer under the floor), so a fallback is never silent. */
+/**
+ * A route the provider did not decide: its `why` IS the reason it did not (the switch off, the API's status, a timeout, an answer under the floor), so a fallback is never silent.
+ * @param routed the route the provider did not decide
+ * @param reason why it did not
+ */
 const withReason = (routed: Routed, reason: string): Routed => ({ ...routed, reason, why: reason });
 
-// --- THE WINDOW (a11ign/a11ign#4738, the chairman's "use 1b" on #4627) ---
-//
-// A route sets the context window as well as the model and effort, because a row that touches many files compacts mid-edit in the ordinary one. It is sized in two steps:
-// {@link fallbackWindow} from the Region alone (always, so no provider is needed), then {@link adjustWindow} by the provider's `score` and `subsystems` answers one rung either way,
-// and only when the answer was given at or over the floor AND `model-routing-window` is on in `.agent-org/decisions.json`. The rungs and the clamp are `worker-profile.ts`'s.
+/**
+ * THE WINDOW. A route sets the context window as well as the model and effort, because a row that touches many files compacts mid-edit in the ordinary one. It is sized in two steps:
+ * {@link fallbackWindow} from the Region alone (always, so no provider is needed), then {@link adjustWindow} by the provider's `score` and `subsystems` answers, one rung either way.
+ */
 
 /** One large module read costs about this many tokens: layer-edges.mjs ~11k and ADR 0040 ~16k (the figures `worker-profile.ts` measured), at the middle. */
 const FILE_READ_TOKENS = 12_000;
@@ -298,13 +283,9 @@ const SMALLER_SCORE = 2;
 const WINDOW_SWITCH = "model-routing-window";
 const TOKENS_PER_K = 1_000;
 
-// --- HAIKU BY DEFAULT, SONNET ON EVIDENCE (a11ign#5110, the chairman's direction of 2026-10-11) ---
-//
-// THE SPEC DECIDES MORE THAN THE MODEL (the chairman's notes: Haiku 0/15 without a written spec, 7/9 with one; 3/12 one-shot to 11/12 with a suite it may run), so a row that carries a test
-// is Haiku's by default and the provider becomes a VETO: Sonnet only when it picks a Sonnet route at P >= `routing.sonnetVetoMinP` (the project's bar, 0.7 when absent). This inverts `cheaperMinP`/`dearerMinP`, where
-// Haiku needed 0.5 against a fallback and only 16 of 70 picks reached it. The move UP is not here: it is a fresh Sonnet start on evidence (`wake.ts`, {@link HAIKU_DEFAULT_CI_FAILURES}).
-// Behind `routing.haikuDefault` in `.agent-org/decisions.json`, so the revert is that key off.
-/** The key in `.agent-org/decisions.json` that makes a Tests-first row Haiku's unless the provider vetoes. */
+/**
+ * The key in `.agent-org/decisions.json` that makes a Tests-first row Haiku's unless the provider vetoes.
+ */
 const HAIKU_DEFAULT_SWITCH = "routing.haikuDefault";
 /** A Haiku worker is moved to a fresh Sonnet session after this many distinct red heads of its pull request ("tests still failing after 3 fix attempts"); `engineer-escalation.ts`'s own cap is 2. */
 export const HAIKU_DEFAULT_CI_FAILURES = 3;
@@ -322,10 +303,14 @@ const TEST_FILE = /(?:\.(?:test|spec)\.[a-z]+$|(?:^|\/)test_[^/]+$|_test\.[a-z]+
 /**
  * A TESTS-FIRST ROW: one whose Region names a test file, so the worker has an oracle it may run (the Acceptance is a command, which {@link whyHeld} already requires of any lowered row).
  * ASSUMPTION, said so: the companion row that defines "Tests-first" more narrowly has not landed, and this is the reading a Region alone can give.
+ * @param row the row, read for its Region
  */
 export const isTestsFirst = (row: Pick<RouteRow, "body">): boolean => regionEntries(row.body).some((entry) => TEST_FILE.test(splitRegionEntry(entry).path));
 
-/** The Region's entries, one per file named; a directory (a trailing slash) counts as more than the small-row limit, because it names every file under it. */
+/**
+ * The Region's entries, one per file named; a directory (a trailing slash) counts as more than the small-row limit, because it names every file under it.
+ * @param body the row's body text
+ */
 export function regionEntries(body: string): string[] {
   return (extractRegionSection(body) ?? "").split("\n")
     .map((line) => line.replace(/^\s*(?:[-*]\s+)?/, "").replace(/`/g, "").trim())
@@ -335,26 +320,33 @@ export function regionEntries(body: string): string[] {
 /**
  * THE ROUTE OF ONE ROW. Overrides decide before the provider is asked: a `tier:haiku` label (the Haiku profile, or the ordinary one when the existing refusals say so) and a row nothing
  * may lower. Otherwise the four questions go through `decide`; any failure takes {@link fallbackRoute}. Every route is a decision-log line, and a provider route's line carries the
- * route the fallback would have taken (`[fallback would be X]`), which the guard ({@link routeCostReading}) compares.
+ * route the fallback would have taken (`[fallback would be X]`), which the guard ({@link routeCostReading}) compares. A start that reuses a remembered answer spends nothing, so it
+ * writes one short line that no guard reads.
+ * @param row the row being routed
+ * @param deps the decision, log and clock dependencies
  */
 export async function routeEngineer(row: RouteRow, deps: RouteDeps): Promise<Routed> {
   const { routed: chosen, provided, reused } = await routeOnly(row, deps);
   const routed = sizeWindow(chosen, row, provided, deps);
-  // A reused route was logged by the start that asked (#4990): this start spent nothing, so it writes one short line and no guard reads it.
   if (reused === true) {
     recordOutcome("model-routing", idOf(row), REUSED_LINE, deps);
     return routed;
   }
   const window = `${windowLabel(windowOf(routed))}${routed.windowWhy === undefined ? "" : ` (${routed.windowWhy})`}`;
   const wouldBe = routed.via === "jev" ? ` [fallback would be ${fallbackRoute(row)}]` : "";
-  // `[fallback would be X]` stays LAST: `routeCostReading` anchors on it.
   const picked = routed.picked === undefined ? "" : ` ${pickedText(routed.route, routed.picked)}`;
   recordOutcome("model-routing", idOf(row), `route ${routed.route} window ${window} via ${routed.via} (${routed.why})${picked}${wouldBe}`, deps, routed.reason);
   if (routed.via === "jev") guardRouteCost(deps);
   return routed;
 }
 
-/** THE ROUTE WITH ITS WINDOW. {@link clampWindow} has the last word, so a Haiku route is at its ceiling whatever the Region size or the provider says. */
+/**
+ * THE ROUTE WITH ITS WINDOW. {@link clampWindow} has the last word, so a Haiku route is at its ceiling whatever the Region size or the provider says.
+ * @param routed the route, before its window is sized
+ * @param row the row whose Region is read
+ * @param provided the provider's answers, when it gave any
+ * @param deps the dependencies the switch is read from
+ */
 function sizeWindow(routed: Routed, row: RouteRow, provided: Provided | null, deps: RouteDeps): Routed {
   const sizing = sizeOf(row, provided, deps);
   const model = routed.profile?.model ?? "sonnet";
@@ -382,6 +374,10 @@ function windowSwitchOn(deps: RouteDeps): boolean {
 /**
  * THE PROVIDER'S READING OF A SIZE, PURE. One rung UP when either answer says the row is larger (`subsystems` yes, or a score of at least {@link LARGER_SCORE}); one rung DOWN only
  * when BOTH are given and say smaller, because a compaction mid-edit costs more than the rung does. An answer that was not given (`null`) counts for nothing in either direction.
+ * @param tokens the window the Region gives
+ * @param answers the provider's answers
+ * @param answers.score the complexity score, when it was given
+ * @param answers.subsystems whether the row spans interacting modules, when it was given
  */
 function adjustWindow(tokens: number, { score, subsystems }: Pick<Answers, "score" | "subsystems">): number {
   const larger = subsystems === true || (score !== null && score >= LARGER_SCORE);
@@ -391,7 +387,10 @@ function adjustWindow(tokens: number, { score, subsystems }: Pick<Answers, "scor
   return SONNET_WINDOW_RUNGS[moved];
 }
 
-/** WITH NO PROVIDER: the ordinary window for a row under {@link LARGE_ROW_FILES} files and {@link MULTI_REPOSITORIES} repositories, the next rung from either, the largest from {@link LARGEST_ROW_FILES} or {@link LARGEST_REPOSITORIES}. */
+/**
+ * WITH NO PROVIDER: the ordinary window for a row under {@link LARGE_ROW_FILES} files and {@link MULTI_REPOSITORIES} repositories, the next rung from either, the largest from {@link LARGEST_ROW_FILES} or {@link LARGEST_REPOSITORIES}.
+ * @param body the row's body text
+ */
 export function fallbackWindow(body: string): { tokens: number; basis: string } {
   const { files, repositories } = regionSize(body);
   const [ordinaryRung, largeRung, largestRung] = SONNET_WINDOW_RUNGS;
@@ -400,30 +399,46 @@ export function fallbackWindow(body: string): { tokens: number; basis: string } 
   return { tokens: largest ? largestRung : large ? largeRung : ordinaryRung, basis: `the Region names files=${files} repositories=${repositories}` };
 }
 
-/** The Region's files (a directory counts as {@link DIRECTORY_FILES}) and the repositories its entries are keyed to; a bare path is the project's first repository. */
+/**
+ * The Region's files (a directory counts as {@link DIRECTORY_FILES}) and the repositories its entries are keyed to; a bare path is the project's first repository.
+ * @param body the row's body text
+ */
 export function regionSize(body: string): RegionSize {
   const keys = new Set(regionEntries(body).map((entry) => splitRegionEntry(entry).key));
   return { files: regionFileCount(body), repositories: keys.size };
 }
 
-/** The files a Region names, with a directory counted as {@link DIRECTORY_FILES}. */
+/**
+ * The files a Region names, with a directory counted as {@link DIRECTORY_FILES}.
+ * @param body the row's body text
+ */
 function regionFileCount(body: string): number {
   return regionEntries(body).reduce((total, entry) => total + (entry.endsWith("/") ? DIRECTORY_FILES : 1), 0);
 }
 
-/** The route's profile at `tokens`: a profile it already has with the window set, or for the ordinary route no profile at all while the window is the ordinary one (byte-identical to before). */
+/**
+ * The route's profile at `tokens`: a profile it already has with the window set, or for the ordinary route no profile at all while the window is the ordinary one (byte-identical to before).
+ * @param routed the route whose profile is set
+ * @param tokens the window it is set to
+ */
 function profileAt(routed: Routed, tokens: number): TierProfile | null {
   if (routed.profile !== null) return { ...routed.profile, autocompactWindow: tokens };
   if (tokens === AUTOCOMPACT_WINDOW_TOKENS) return null;
   return ordinaryTierProfile({ autocompactWindow: tokens, why: `the ordinary profile at a ${windowLabel(tokens)} window (${homeProjectDeclaration().tracker[0].repo}#4738)` });
 }
 
-/** WITH NO PROVIDER: at most {@link SMALL_ROW_FILES} files and a command Acceptance is Sonnet/medium, anything else Sonnet/high. Never Haiku. */
+/**
+ * WITH NO PROVIDER: at most {@link SMALL_ROW_FILES} files and a command Acceptance is Sonnet/medium, anything else Sonnet/high. Never Haiku.
+ * @param row the row, read for its Region and Acceptance
+ */
 export function fallbackRoute(row: Pick<RouteRow, "body">): Route {
   return regionFileCount(row.body) <= SMALL_ROW_FILES && regionEntries(row.body).length > 0 && acceptanceCommands(row.body) !== null ? "sonnet/medium" : "sonnet/high";
 }
 
-/** The Acceptance's command text, or `null` for a row whose Acceptance is not a command. */
+/**
+ * The Acceptance's command text, or `null` for a row whose Acceptance is not a command.
+ * @param body the row's body text
+ */
 function acceptanceCommands(body: string): string | null {
   const section = extractAcceptanceSection(body);
   return section.kind === "commands" ? section.commands.join("\n") : null;
@@ -440,17 +455,23 @@ type Remembered = { key: string; decision: Decision };
 /**
  * WHAT THE PROVIDER WAS SHOWN, hashed (#4990): the row's id, title, body and labels, and the questions as they were posted. A changed Region, label or guidance is another key and asks
  * again; `routeState` is not hashed alone, because it clips the body and a change past the clip would then be read as the same row.
+ * @param row the row whose text is hashed
+ * @param questions the questions as they are posted
  */
 const askedKey = (row: RouteRow, questions: unknown): string =>
   createHash("sha256").update(JSON.stringify({ id: idOf(row), title: row.title, body: row.body, labels: [...row.labels], questions })).digest("hex");
 
-/** Where the memory is: beside the decision log, as the cost guard's ledger is. No log, no memory: a start with nowhere to remember asks every time. */
+/**
+ * Where the memory is: beside the decision log, as the cost guard's ledger is. No log, no memory: a start with nowhere to remember asks every time.
+ * @param deps the decision log path, which the memory sits beside
+ */
 const memoryPathOf = (deps: Pick<RouteDeps, "logPath">): string | undefined => (deps.logPath === undefined ? undefined : join(dirname(deps.logPath), ROUTE_MEMORY_FILE));
 
 /**
  * THE GUARD, RUN AFTER A PROVIDER ROUTE IS LOGGED. Reads the decision log, and when the provider's last {@link GUARD_DECISIONS} routes averaged dearer than the fallback's it appends
  * a {@link ROUTE_COSTLIER_THAN_FALLBACK} event to the failure ledger beside the log (the same state directory). It NEVER throws: the route lowers cost and must not cost a start, and a
  * log or a ledger that cannot be used is reported on the diagnostic, so a guard that could not look is not read as a guard that found nothing.
+ * @param deps the log path, the clock, the diagnostic and the reader
  */
 function guardRouteCost(deps: Pick<RouteDeps, "logPath" | "now" | "diagnostic" | "read">): void {
   const { logPath, diagnostic = (line: string) => { process.stderr.write(`${line}\n`); } } = deps;
@@ -468,6 +489,8 @@ function guardRouteCost(deps: Pick<RouteDeps, "logPath" | "now" | "diagnostic" |
 /**
  * THE LEDGER EVENT, or none. The ref names the UTC day, because `recordFailures` skips a (key, ref) already logged for ever: a regression standing for a week is one line a day, and a
  * regression that was fixed and came back is a new one.
+ * @param reading the guard's reading of the log
+ * @param now the time, in milliseconds
  */
 export function routeCostEvents(reading: RouteCostReading, now: number): FailureEvent[] {
   if (reading.kind !== "read" || !reading.costlier) return [];
@@ -477,7 +500,8 @@ export function routeCostEvents(reading: RouteCostReading, now: number): Failure
 /**
  * THE PROVIDER'S ROUTES AGAINST THE FALLBACK'S, over the last {@link GUARD_DECISIONS} `via jev` outcome lines that name the route the fallback would have taken (`[fallback would
  * be X]`). A line without it (written before #4764) is not a comparison and is not counted, so the guard cannot fire on a log that never carried one. `costlier` is a MEAN strictly
- * above: a provider that is dearer on some rows and cheaper on others is the provider working.
+ * above: a provider that is dearer on some rows and cheaper on others is the provider working. The route must never cost more than the rule it replaced, so the guard reads the two over the same rows.
+ * @param lines the decision log's lines, as values
  */
 export function routeCostReading(lines: readonly unknown[]): RouteCostReading {
   const pairs = decisionsIn(lines).filter((d) => d.use === "model-routing")
@@ -491,7 +515,10 @@ export function routeCostReading(lines: readonly unknown[]): RouteCostReading {
   return { kind: "read", compared: pairs.length, providerMean, fallbackMean, costlier: providerMean > fallbackMean };
 }
 
-/** A log line as a value, or `undefined` for one that is not JSON (a half-written tail): `decisionsIn` skips it, so one bad line does not stop the count. */
+/**
+ * A log line as a value, or `undefined` for one that is not JSON (a half-written tail): `decisionsIn` skips it, so one bad line does not stop the count.
+ * @param line one line of a log
+ */
 function jsonOrNothing(line: string): unknown {
   try {
     return JSON.parse(line);
@@ -503,15 +530,25 @@ function jsonOrNothing(line: string): unknown {
 type Chosen = { routed: Routed; /** The provider's answers, when it gave any: the window reads them too. */ provided: Provided | null; /** An earlier start's provider answer, reused (#4990). */ reused?: boolean };
 const alone = (routed: Routed): Chosen => ({ routed, provided: null });
 
-/** The labels that name a route: `tier:haiku` is `haiku/high`'s since #4629, and `tier:<model>-<effort>` is every route's (#4904). */
+/**
+ * The labels that name a route: `tier:haiku` is `haiku/high`'s since #4629, and `tier:<model>-<effort>` is every route's (#4904).
+ * @param route the route the labels name
+ */
 const labelsOf = (route: Route): string[] => [...(route === "haiku/high" ? [HAIKU_TIER_LABEL] : []), `tier:${route.replace("/", "-")}`];
 
-/** A route no cheaper than `route` that is configured: a composed route a project did not configure moves UP to the next one it did, never down. `sonnet/high` is always configured. */
+/**
+ * A route no cheaper than `route` that is configured: a composed route a project did not configure moves UP to the next one it did, never down. `sonnet/high` is always configured.
+ * @param route the composed route
+ * @param routes the routes the project configured
+ */
 const atLeast = (route: Route, routes: readonly Route[]): Route => ROUTES.find((own) => routes.includes(own) && ROUTE_COST[own] >= ROUTE_COST[route]) ?? "sonnet/high";
 
 type Verdict = { route: Route; via: Via; because: Because; why: string };
 
-/** A `choice` decision's line always says why: the reasons that asked nobody (a label, a refusal, no provider) are the `via` itself, with nothing picked and nothing spent. */
+/**
+ * A `choice` decision's line always says why: the reasons that asked nobody (a label, a refusal, no provider) are the `via` itself, with nothing picked and nothing spent.
+ * @param chosen the route taken, before its pick is written
+ */
 const withPicked = (chosen: Chosen): Chosen => (chosen.routed.picked !== undefined ? chosen
   : { ...chosen, routed: { ...chosen.routed, picked: { pick: null, because: chosen.routed.via, probabilities: null, ms: 0 } } });
 
@@ -521,6 +558,12 @@ async function routeOnly(row: RouteRow, deps: RouteDeps): Promise<Chosen> {
   return routing.question === "choice" ? withPicked(chosen) : chosen;
 }
 
+/**
+ * A `tier:<route>` label beats the provider for any configured route, and a row nothing may lower is never lowered.
+ * @param row the row being routed
+ * @param routing the project's `routing` block
+ * @param deps the decision, log and clock dependencies
+ */
 async function chooseRoute(row: RouteRow, routing: RoutingDeclaration, deps: RouteDeps): Promise<Chosen> {
   const labelled = labelledRoute(row.labels, routing.routes);
   if (labelled !== null) return alone(overridden(row, labelled, deps));
@@ -529,13 +572,20 @@ async function chooseRoute(row: RouteRow, routing: RoutingDeclaration, deps: Rou
   return routing.question === "choice" ? routeByChoice(row, routing, deps) : routeByTraits(row, routing, deps);
 }
 
-/** The route a row's labels name among the CONFIGURED ones. Two labels name the dearer: a label never lowers a row below what another one asks. */
+/**
+ * The route a row's labels name among the CONFIGURED ones. Two labels name the dearer: a label never lowers a row below what another one asks.
+ * @param labels the row's labels
+ * @param routes the routes the project configured
+ */
 function labelledRoute(labels: readonly string[], routes: readonly Route[]): { route: Route; label: string } | null {
   const named = routes.flatMap((route) => labelsOf(route).filter((label) => labels.includes(label)).map((label) => ({ route, label })));
   return named.sort((a, b) => ROUTE_COST[b.route] - ROUTE_COST[a.route])[0] ?? null;
 }
 
-/** Why NO route may lower this row, or `null`. The same refusals `tier:haiku` has: a route lowers cost and never what a row is allowed to touch. */
+/**
+ * Why NO route may lower this row, or `null`. The same refusals `tier:haiku` has: a route lowers cost and never what a row is allowed to touch.
+ * @param row the row whose labels, Region and Acceptance are read
+ */
 function whyHeld(row: RouteRow): string | null {
   const refusing = [`${LANE_PREFIX}ceo`, NEEDS_CHAIRMAN_LABEL].find((label) => row.labels.includes(label));
   if (refusing !== undefined) return `the row carries ${refusing}`;
@@ -544,7 +594,14 @@ function whyHeld(row: RouteRow): string | null {
   return null;
 }
 
-/** A label decides before the provider is asked. Haiku goes through the code `tier:haiku` always used; a Sonnet route is refused for a row nothing may lower, as Haiku is. */
+/**
+ * A label decides before the provider is asked. Haiku goes through the code `tier:haiku` always used; a Sonnet route is refused for a row nothing may lower, as Haiku is.
+ * @param row the row being routed
+ * @param labelled the route a label names, with the label
+ * @param labelled.route the route it names
+ * @param labelled.label the label itself
+ * @param deps the dependencies the Haiku switch is read from
+ */
 function overridden(row: RouteRow, { route, label }: { route: Route; label: string }, deps: RouteDeps): Routed {
   if (route === "haiku/high") {
     const haiku = haikuProfileOf(row, deps.haikuSwitchPath);
@@ -557,21 +614,29 @@ function overridden(row: RouteRow, { route, label }: { route: Route; label: stri
   return route === "sonnet/medium" ? decided(route, "override", label, SONNET_MEDIUM) : ordinary("override", label);
 }
 
-/** Haiku's profile through the code `tier:haiku` uses, so its switch and its refusals are not restated here. */
+/**
+ * Haiku's profile through the code `tier:haiku` uses, so its switch and its refusals are not restated here.
+ * @param row the row being routed
+ * @param switchPath the Haiku switch file, when one is set
+ */
 function haikuProfileOf(row: RouteRow, switchPath: string | undefined): HaikuAsk {
   let refused = "no reason was logged";
   const profile = haikuTierProfile({ number: row.number, labels: [...row.labels, HAIKU_TIER_LABEL], body: row.body }, { switchPath, log: (line) => { refused = line.replace(/^.*gets the ordinary profile: /, ""); } });
   return profile === null ? { refused } : { profile };
 }
 
-/** The `traits` composition, as it was before #4904 and byte for byte. */
+/**
+ * The `traits` composition, as it was before #4904 and byte for byte. The why line names the probabilities that composed the route, so "sonnet/high" is never just the ordinary
+ * profile. A distribution not given is a null, not a zero, and `composeRoute` says what its absence means.
+ * @param row the row being routed
+ * @param routing the project's `routing` block
+ * @param deps the decision, log and clock dependencies
+ */
 async function routeByTraits(row: RouteRow, routing: RoutingDeclaration, deps: RouteDeps): Promise<Chosen> {
   const { decision, reused } = await decideOnce(row, QUESTIONS, deps);
   if (decision.via === "none") return alone(withReason(profiled(fallbackRoute(row), "fallback", row, deps.haikuSwitchPath), decision.reason ?? "the provider gave no answer and no reason"));
   const composed = atLeast(composeRoute(readingsOf(decision.answers), { regionFiles: regionFileCount(row.body) }), routing.routes);
   const routed = profiled(composed, "jev", row, deps.haikuSwitchPath);
-  // The line says which probabilities composed the route, so "sonnet/high" is never just "the ordinary profile": the person reading sees what held it there. A distribution that was
-  // not given is a null, not a zero, and says why; `composeRoute` says what each one's absence means.
   const refusedHaiku = composed === "haiku/high" && routed.profile === null ? `; ${routed.why}` : "";
   const why = `the provider's probabilities: ${readingLines(decision.answers).join(", ")}${refusedHaiku}`;
   const unread = (Object.keys(QUESTIONS) as (keyof Answers)[]).filter((name) => decision.answers[name].probabilities === undefined);
@@ -583,6 +648,11 @@ async function routeByTraits(row: RouteRow, routing: RoutingDeclaration, deps: R
  * THE ROUTE A SET OF PROBABILITIES COMPOSES, PURE (#4875, on #4764's rungs). Probably debugging an unknown failure holds a row at Sonnet/high ({@link HOLD_AT_P_DEBUGGING}). Otherwise,
  * in order: Haiku/high ({@link takesHaiku}: size and containment), Sonnet/medium ({@link takesMedium}), and ANYTHING ELSE is Sonnet/high as before. A question whose distribution was not given never lowers
  * a row, except that an unscored mechanical row in a small Region may go to Haiku and a debugging question not given does not hold one.
+ * It reads probabilities, not confidence, so an answer split across adjacent levels still counts. Each threshold is low on purpose: a row sent down a tier wrongly is caught by the escalation
+ * (`engineer-escalation.ts`), so being wrong costs little.
+ * @param readings the provider's probabilities
+ * @param size the row's size
+ * @param size.regionFiles the files its Region names
  */
 export function composeRoute(readings: Readings, { regionFiles }: { regionFiles: number }): Route {
   if (readings.debugging !== null && readings.debugging >= HOLD_AT_P_DEBUGGING) return "sonnet/high";
@@ -594,6 +664,12 @@ export function composeRoute(readings: Readings, { regionFiles }: { regionFiles:
  * HAIKU IS CHOSEN ON SIZE AND CONTAINMENT, NOT ON MECHANICALNESS (#4902): our rows describe changes rather than listing every edit, so P(mechanical) had a median of 0.10 and never
  * reached 0.65, and nothing went to Haiku. Either the row is probably tiny (P(score <= 2)), or it is probably small AND contained (P(score <= 3), no subsystems, not debugging). A
  * distribution not given never qualifies a row on the containment branch. `mechanical` is logged and only decides an UNSCORED row in a small Region, as before.
+ * @param readings the provider's probabilities
+ * @param readings.mechanical P(mechanical = yes)
+ * @param readings.subsystems P(subsystems = yes)
+ * @param readings.debugging P(debugging = yes)
+ * @param readings.score P(score = each level)
+ * @param regionFiles the files the Region names
  */
 function takesHaiku({ mechanical, subsystems, debugging, score }: Readings, regionFiles: number): boolean {
   if (score === null) return mechanical !== null && mechanical >= HAIKU_MIN_P_MECHANICAL && isSmallRegion(regionFiles);
@@ -602,13 +678,22 @@ function takesHaiku({ mechanical, subsystems, debugging, score }: Readings, regi
   return contained && scoreAtMost(score, HAIKU_MAX_SCORE) >= HAIKU_MIN_P_SCORE;
 }
 
-/** P(score <= `level`): the sum of the distribution's levels 1 to `level`, which is what a row split across ADJACENT levels is worth to a tier that takes both. */
+/**
+ * P(score <= `level`): the sum of the distribution's levels 1 to `level`, which is what a row split across ADJACENT levels is worth to a tier that takes both.
+ * @param distribution P(level) for each score level, keyed by the level
+ * @param level the highest level counted
+ */
 export function scoreAtMost(distribution: Readonly<Record<string, number>>, level: number): number {
   const total = Object.entries(distribution).filter(([at]) => Number(at) <= level).reduce((sum, [, p]) => sum + p, 0);
   return Number(total.toFixed(PROBABILITY_PLACES));
 }
 
-/** A score that is probably at most {@link MEDIUM_SCORE}, and subsystems not probably yes (not given passes: a row this small is not reasoned across modules by default). */
+/**
+ * A score that is probably at most {@link MEDIUM_SCORE}, and subsystems not probably yes (not given passes: a row this small is not reasoned across modules by default).
+ * @param readings the provider's probabilities
+ * @param readings.subsystems P(subsystems = yes)
+ * @param readings.score P(score = each level)
+ */
 function takesMedium({ subsystems, score }: Readings): boolean {
   if (score === null || scoreAtMost(score, MEDIUM_SCORE) < MEDIUM_MIN_P_SCORE) return false;
   return subsystems === null || subsystems < MEDIUM_MAX_P_SUBSYSTEMS;
@@ -616,7 +701,11 @@ function takesMedium({ subsystems, score }: Readings): boolean {
 
 /**
  * THE PROVIDER ASKED ONCE PER ROW BODY (#4990). A start whose key matches a remembered provider answer reuses it and asks nothing. Any other start asks through `decide`, and only an
- * answer the provider gave is remembered: a fallback is not, so the next start asks again. `reused` tells the caller the route is an earlier start's.
+ * answer the provider gave is remembered: a fallback is not, so the next start asks again. `reused` tells the caller the route is an earlier start's. The provider is asked through
+ * `decide`, so there is one client, one switch and one log.
+ * @param row the row being routed
+ * @param questions the questions to ask
+ * @param deps the decision, log and clock dependencies
  */
 async function decideOnce(row: RouteRow, questions: Readonly<Record<string, Question>>, deps: RouteDeps): Promise<{ decision: Decision; reused: boolean }> {
   const key = askedKey(row, questions);
@@ -627,7 +716,11 @@ async function decideOnce(row: RouteRow, questions: Readonly<Record<string, Ques
   return { decision, reused: false };
 }
 
-/** What goes to the provider: structured fields and nothing else, each cut to a length. {@link MAX_STATE_BYTES} still has the last word. */
+/**
+ * What goes to the provider: structured fields and nothing else, each cut to a length. The row's body is never sent, because an agent wrote it.
+ * {@link MAX_STATE_BYTES} still has the last word.
+ * @param row the row being routed
+ */
 export function routeState(row: RouteRow): Record<string, unknown> {
   const clip = (text: string, chars: number): string => text.slice(0, chars);
   return {
@@ -638,14 +731,21 @@ export function routeState(row: RouteRow): Record<string, unknown> {
   };
 }
 
-/** The Done-when's items: the numbered or bulleted lines under that heading. */
+/**
+ * The Done-when's items: the numbered or bulleted lines under that heading.
+ * @param body the row's body text
+ */
 export function doneWhenItems(body: string): string[] {
   return (extractLabeledSection(body, "Done-when") ?? "").split("\n")
     .map((line) => line.replace(/^\s*(?:\d+[.)]|[-*])\s+/, "").trim())
     .filter((line) => line !== "");
 }
 
-/** The provider's answer remembered for this key, or `null`. A memory that cannot be read is `null` and says so: the start asks, which costs a call and never a route. */
+/**
+ * The provider's answer remembered for this key, or `null`. A memory that cannot be read is `null` and says so: the start asks, which costs a call and never a route.
+ * @param key the key of what the provider was shown
+ * @param deps the decision, log and clock dependencies
+ */
 function rememberedDecision(key: string, deps: RouteDeps): Decision | null {
   const path = memoryPathOf(deps);
   if (path === undefined || !existsSync(path)) return null;
@@ -658,7 +758,12 @@ function rememberedDecision(key: string, deps: RouteDeps): Decision | null {
   }
 }
 
-/** Remembers a provider answer under its key. A memory that cannot be written costs the next start a call, so it is said, and never thrown. */
+/**
+ * Remembers a provider answer under its key. A memory that cannot be written costs the next start a call, so it is said, and never thrown.
+ * @param key the key of what the provider was shown
+ * @param decision the provider's answer
+ * @param deps the decision, log and clock dependencies
+ */
 function rememberDecision(key: string, decision: Decision, deps: RouteDeps): void {
   const path = memoryPathOf(deps);
   if (path === undefined) return;
@@ -677,6 +782,12 @@ function profiled(route: Route, via: Via, row: RouteRow, haikuSwitch: string | u
   return "profile" in haiku ? decided(route, via, "a mechanical row with a command Acceptance", haiku.profile) : ordinary(via, `Haiku was composed but refused: ${haiku.refused}`);
 }
 
+/**
+ * The route as one choice (#4904). The four questions still run and are logged for the window and the route-accuracy reading; they no longer decide the route.
+ * @param row the row being routed
+ * @param routing the project's `routing` block
+ * @param deps the decision, log and clock dependencies
+ */
 async function routeByChoice(row: RouteRow, routing: RoutingDeclaration, deps: RouteDeps): Promise<Chosen> {
   const fallback = fallbackRoute(row);
   const clock = deps.now ?? Date.now;
@@ -701,7 +812,10 @@ async function routeByChoice(row: RouteRow, routing: RoutingDeclaration, deps: R
 
 /**
  * THE VETO, PURE (a11ign#5110): on a Tests-first row Haiku is the route unless the provider picked a CONFIGURED Sonnet route at P >= `routing.sonnetVetoMinP`. A pick that is Haiku, a
- * Sonnet pick under the bar, and no pick at all are each Haiku, and each says which. `null` is a project that did not configure Haiku: it has nothing to default to.
+ * Sonnet pick under the bar, and no pick at all are each Haiku, and each says which. `null` is a project that did not configure Haiku: it has nothing to default to. The spec decides more
+ * than the model, so a row with a test is Haiku's by default and the provider is only a veto.
+ * @param answer the provider's answer to the route question, or `null` when there is none
+ * @param routing the configured routes and the Sonnet veto bar
  */
 function haikuDefaultVerdict(answer: Answer | null, routing: Pick<RoutingDeclaration, "routes" | "sonnetVetoMinP">): Verdict | null {
   if (!routing.routes.includes("haiku/high")) return null;
@@ -715,7 +829,13 @@ function haikuDefaultVerdict(answer: Answer | null, routing: Pick<RoutingDeclara
   return { route: "haiku/high", via: "jev", because: "haiku-default", why: `a Tests-first row is Haiku's unless the provider picks Sonnet at P >= ${routing.sonnetVetoMinP}; ${said}` };
 }
 
-/** The verdict as a start. A Haiku route its switch or its refusals hold is NOT sent to Sonnet/high: the row takes the fallback it would have had, which is never dearer than the rule this replaced. */
+/**
+ * The verdict as a start. A Haiku route its switch or its refusals hold is NOT sent to Sonnet/high: the row takes the fallback it would have had, which is never dearer than the rule this replaced.
+ * @param verdict the verdict to take
+ * @param fallback the row's fallback route
+ * @param row the row being routed
+ * @param deps the dependencies the Haiku switch is read from
+ */
 function takeVerdict(verdict: Verdict, fallback: Route, row: RouteRow, deps: RouteDeps): Routed {
   const { route, via, why } = verdict;
   if (route === "haiku/high") {
@@ -730,7 +850,11 @@ function takeVerdict(verdict: Verdict, fallback: Route, row: RouteRow, deps: Rou
 /**
  * THE PROVIDER'S PICK AGAINST THE FALLBACK, PURE (#4904). A pick that is not a configured route is `invalid-option`. A pick that IS the fallback stands, since nothing moves. A pick CHEAPER
  * than the fallback needs P >= `cheaperMinP` and a DEARER one P >= `dearerMinP`; short of it the route is the fallback, `low-confidence`. A pick with no distribution has no probability to
- * read, which is not a probability of zero but is never enough to move a route either.
+ * read, which is not a probability of zero but is never enough to move a route either. The two thresholds are uneven because a wrong cheap start costs one move up, and a wrong dear
+ * one costs the row's whole price.
+ * @param answer the provider's pick
+ * @param fallback the row's fallback route
+ * @param routing the configured routes and the two thresholds
  */
 export function acceptPick(answer: Answer, fallback: Route, routing: Pick<RoutingDeclaration, "routes" | "cheaperMinP" | "dearerMinP">): Verdict {
   const taken = (because: Because, why: string): Verdict => ({ route: fallback, via: "fallback", because, why });
@@ -746,7 +870,10 @@ export function acceptPick(answer: Answer, fallback: Route, routing: Pick<Routin
   return { route: pick, via: "jev", because: "jev", why: `the provider picked ${pick} at P=${showProbability(probability)} (${rule})` };
 }
 
-/** The flag's reading from `.agent-org/decisions.json`; an unreadable file is OFF, which is what the route was before. */
+/**
+ * The flag's reading from `.agent-org/decisions.json`; an unreadable file is OFF, which is what the route was before.
+ * @param deps where the switches come from
+ */
 export function haikuDefaultOn(deps: Pick<RouteDeps, "switches" | "switchesPath" | "diagnostic" | "state" | "read">): boolean {
   const switches = deps.switches ?? (deps.switchesPath === undefined ? {} : readSwitches(deps.switchesPath, { diagnostic: deps.diagnostic ?? printDiagnostic, state: deps.state ?? processState, read: deps.read ?? readFileSync }));
   return (switches as Record<string, boolean | undefined>)[HAIKU_DEFAULT_SWITCH] === true;
@@ -756,6 +883,8 @@ export function haikuDefaultOn(deps: Pick<RouteDeps, "switches" | "switchesPath"
  * THE ONE QUESTION (#4904): a `choice` whose options are the configured routes, each carrying its guidance. `fallback` is the row's own {@link fallbackRoute}, which is what `decide` hands
  * back for an answer it could not read. `minConfidence: 0` because the floor is not this question's gate: {@link acceptPick} reads the pick's own probability against the two thresholds,
  * and a floor that replaced the pick would hide the probability the log must keep.
+ * @param routing the configured routes and their guidance
+ * @param fallback the row's fallback route
  */
 export function routeQuestion(routing: Pick<RoutingDeclaration, "routes" | "guidance">, fallback: Route): Question {
   const criteria = Object.fromEntries(routing.routes.map((route) => {
@@ -765,7 +894,10 @@ export function routeQuestion(routing: Pick<RoutingDeclaration, "routes" | "guid
   return { type: "choice", criteria, fallback, minConfidence: 0, instructions: ROUTE_INSTRUCTIONS };
 }
 
-/** The project's `routing` block: the caller's, else the home declaration's. A declaration that cannot be read routes as before, and says so: the route lowers cost and must not cost a start. */
+/**
+ * The project's `routing` block: the caller's, else the home declaration's. A declaration that cannot be read routes as before, and says so: the route lowers cost and must not cost a start.
+ * @param deps the caller's `routing` block and diagnostic, when given
+ */
 function routingOf(deps: Pick<RouteDeps, "routing" | "diagnostic">): RoutingDeclaration {
   if (deps.routing !== undefined) return deps.routing;
   try {
@@ -776,8 +908,10 @@ function routingOf(deps: Pick<RouteDeps, "routing" | "diagnostic">): RoutingDecl
   }
 }
 
-// The line's bracket, `[pick <route|none>; ran <route>; because <why>; P <route>=<p> ...|not given; <n>ms]`: what the route question said and what ran. {@link pickedOf} is its one reader, so a
-// replay of past decisions against new thresholds (the REQUEST line keeps the provider's whole `answers` too) reads the same text the writer wrote.
+/**
+ * The route question's bracket, `[pick <route|none>; ran <route>; because <why>; P <route>=<p> ...|not given; <n>ms]`: what the route question said and what ran. {@link pickedOf} is its
+ * one reader, so a replay of past decisions against new thresholds reads the text the writer wrote. The REQUEST line keeps the provider's whole `answers` too.
+ */
 const PICKED_LINE = /\[pick (\S+); ran (\S+); because (\S+); P (.*?); (\d+)ms\]/;
 
 function pickedText(ran: Route, { pick, because, probabilities, ms }: Picked): string {
@@ -785,7 +919,10 @@ function pickedText(ran: Route, { pick, because, probabilities, ms }: Picked): s
   return `[pick ${pick ?? "none"}; ran ${ran}; because ${because}; P ${given}; ${Math.round(ms)}ms]`;
 }
 
-/** The route question's bracket out of an outcome line, or `null` for a line that has none (a `traits` line, or one written before #4904). */
+/**
+ * The route question's bracket out of an outcome line, or `null` for a line that has none (a `traits` line, or one written before #4904).
+ * @param outcome an outcome line of the decision log
+ */
 export function pickedOf(outcome: string): (Picked & { ran: string }) | null {
   const [, pick, ran, because, given, ms] = PICKED_LINE.exec(outcome) ?? [];
   if (ran === undefined) return null;
@@ -793,19 +930,33 @@ export function pickedOf(outcome: string): (Picked & { ran: string }) | null {
   return { pick: pick === "none" ? null : pick, ran, because: because as Because, probabilities, ms: Number(ms) };
 }
 
-/** P(yes), or `null` when no distribution was read. A distribution that does not name `yes` is a probability of zero: the provider put nothing there. */
+/**
+ * P(yes), or `null` when no distribution was read. A distribution that does not name `yes` is a probability of zero: the provider put nothing there.
+ * @param answer the provider's answer to one question
+ * @param answer.probabilities its distribution, when one was read
+ */
 const pYes = ({ probabilities }: Answer): number | null => (probabilities === undefined ? null : probabilities.yes ?? 0);
 
+/**
+ * The probabilities the route reads, taken from the provider's answers.
+ * @param answers the provider's answers, by question
+ */
 function readingsOf(answers: Record<string, Answer>): Readings {
   return { mechanical: pYes(answers.mechanical), subsystems: pYes(answers.subsystems), debugging: pYes(answers.debugging), score: answers.score.probabilities ?? null };
 }
 
-/** Why a question has no distribution: the reason it was malformed, or, for an answer that was well formed and carried none, that. */
+/**
+ * Why a question has no distribution: the reason it was malformed, or, for an answer that was well formed and carried none, that.
+ * @param answer an answer that has no distribution
+ */
 const whyUnread = (answer: Answer): string => (answer.confidence === undefined ? answer.reason ?? "no reason" : "the answer carried no readable probabilities");
 
 const showProbability = (p: number): string => p.toFixed(3);
 
-/** One reading per rung the route turns on, as it is printed on the route's line. */
+/**
+ * One reading per rung the route turns on, as it is printed on the route's line.
+ * @param answers the provider's answers, by question
+ */
 function readingLines(answers: Record<string, Answer>): string[] {
   const { mechanical, subsystems, debugging, score } = readingsOf(answers);
   const yes = (name: "mechanical" | "subsystems" | "debugging", p: number | null): string => `P(${name}=yes)=${p === null ? `not given (${whyUnread(answers[name])})` : showProbability(p)}`;
@@ -813,7 +964,11 @@ function readingLines(answers: Record<string, Answer>): string[] {
   return [yes("mechanical", mechanical), yes("subsystems", subsystems), yes("debugging", debugging), ...[...new Set([HAIKU_MAX_SCORE, MEDIUM_SCORE])].map(levels)];
 }
 
-/** THE WINDOW'S ANSWERS (unchanged by #4875): the values given at or over the floor, and why each one that was not given was not. */
+/**
+ * THE WINDOW'S ANSWERS (unchanged by #4875): the values given at or over the floor, and why each one that was not given was not. The confidence floor applies to the window and every
+ * other use, not to the route.
+ * @param raw the provider's answers, by question
+ */
 function windowAnswers(raw: Record<string, Answer>): Provided {
   const given = (name: keyof Answers) => (raw[name].fellBack ? null : raw[name].value);
   const answers: Answers = { mechanical: asBool(given("mechanical")), subsystems: asBool(given("subsystems")), debugging: asBool(given("debugging")),
@@ -822,16 +977,15 @@ function windowAnswers(raw: Record<string, Answer>): Provided {
   return { answers, notGiven: Object.fromEntries(notGiven) };
 }
 
-/** What came of a route, appended to the same log: `merged-first-pass` or `not-first-pass`, so the floor is tuned from results. */
+/**
+ * What came of a route, appended to the same log: `merged-first-pass` or `not-first-pass`, so the floor is tuned from results.
+ * @param row the row's number
+ * @param outcome the outcome line
+ * @param deps the log path, clock and diagnostic
+ */
 export function recordRouteOutcome(row: number, outcome: string, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
   recordOutcome("model-routing", `${ID_PREFIX}${row}`, outcome, deps);
 }
-
-// --- THE WINDOW AGAINST ITS COMPACTIONS, PER ROUTE (a11ign/a11ign#4738 item 4) ---
-//
-// The window a route chose is on its outcome line already. The compactions, the cost and the pull request are MEASURED in the trace store, so they are joined to it at read time and not
-// copied into a second log that would then disagree; the one thing the log adds is the verdict, `window too small`, which is a DEFINITION (more than {@link WINDOW_TOO_SMALL_COMPACTIONS}
-// compactions in one session) and so is written once per row. `node src/engineer-route.ts [--log <decisions>] [--store <events.ndjson>] [--record]` prints it.
 
 /** A row that compacts more than this many times in one session had a window too small for it. */
 export const WINDOW_TOO_SMALL_COMPACTIONS = 2;
@@ -843,13 +997,21 @@ type WindowReading = { row: number; route: string; windowK: number; outcome: str
 /** What the trace store measured of a row: its most compactions in one session and its priced cost. */
 type WindowFacts = { compactions: number; costUsd: number };
 
-/** Whether a row's compactions are a window too small. A row the store has no sessions for (`undefined`) is not one: absence is not a reading. */
+/**
+ * Whether a row's compactions are a window too small. A row the store has no sessions for (`undefined`) is not one: absence is not a reading.
+ * @param facts what the trace store measured of the row
+ */
 export const isWindowTooSmall = (facts: WindowFacts | undefined): boolean => facts !== undefined && facts.compactions > WINDOW_TOO_SMALL_COMPACTIONS;
 
+/**
+ * The `node src/engineer-route.ts` report: one line per route and window. The compactions, cost and pull request are measured in the trace store and joined here at read time, not
+ * copied into a second log that could then disagree. The trace store is imported here, not at the top, so the work tick that imports this module does not load it for a report it never
+ * prints. Run `node src/engineer-route.ts [--log <decisions>] [--store <events.ndjson>] [--record]` to print it.
+ * @param argv the command-line arguments after the script
+ */
 async function windowReportMain(argv: readonly string[]): Promise<void> {
   const flag = (name: string): string | undefined => argv[argv.indexOf(name) + 1];
   const logPath = (argv.includes("--log") ? flag("--log") : undefined) ?? decisionLogPathFrom(stateEntryPath("wake-ledger"));
-  // Dynamic, so the work tick that imports this module does not load the trace store for a report it never prints.
   const [{ eventsForRow, readStore, repriceEvents }, { defaultStore }, { measuresOf }] = await Promise.all([import("./trace/store.ts"), import("./trace/otel-receiver.ts"), import("./trace/haiku-tier-report.ts")]);
   const lines = readFileSync(logPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as unknown);
   const events = repriceEvents(readStore((argv.includes("--store") ? flag("--store") : undefined) ?? defaultStore()));
@@ -868,12 +1030,23 @@ async function windowReportMain(argv: readonly string[]): Promise<void> {
   }
 }
 
-/** The verdict on a row, appended once to the decision log: `window too small` with what it measured. */
+/**
+ * The verdict on a row, appended once to the decision log: `window too small` with what it measured.
+ * @param row the row's number
+ * @param verdict the window it was at, and the compactions the trace store measured
+ * @param verdict.window the window, as `18k`
+ * @param verdict.compactions the compactions it took
+ * @param deps the log path, clock and diagnostic
+ */
 export function recordWindowTooSmall(row: number, { window, compactions }: { window: string; compactions: number }, deps: Pick<DecisionDeps, "logPath" | "now" | "diagnostic">): void {
   recordOutcome("model-routing", `${ID_PREFIX}${row}`, `${WINDOW_TOO_SMALL}: ${compactions} compactions at ${window}`, deps);
 }
 
-/** One line per route and window: the rows, their compactions (total and the most one took), the cost, the outcomes the log holds, and how many were too small. */
+/**
+ * One line per route and window: the rows, their compactions (total and the most one took), the cost, the outcomes the log holds, and how many were too small.
+ * @param readings one reading per row, from the decision log
+ * @param facts what the trace store measured, by row
+ */
 export function windowReportLines(readings: readonly WindowReading[], facts: ReadonlyMap<number, WindowFacts>): string[] {
   const groups = new Map<string, WindowReading[]>();
   for (const reading of readings) groups.set(`${reading.route} window ${reading.windowK}k`, [...(groups.get(`${reading.route} window ${reading.windowK}k`) ?? []), reading]);
@@ -887,7 +1060,10 @@ export function windowReportLines(readings: readonly WindowReading[], facts: Rea
   });
 }
 
-/** ONE READING PER ROW from the decision log's lines: the LAST route line (a row routed twice took the later), the last outcome that is neither a route nor a verdict, and whether the verdict is there. */
+/**
+ * ONE READING PER ROW from the decision log's lines: the LAST route line (a row routed twice took the later), the last outcome that is neither a route nor a verdict, and whether the verdict is there.
+ * @param lines the decision log's lines, as values
+ */
 export function windowReadings(lines: readonly unknown[]): WindowReading[] {
   const byRow = new Map<number, WindowReading>();
   for (const line of lines as { use?: unknown; id?: unknown; outcome?: unknown }[]) {

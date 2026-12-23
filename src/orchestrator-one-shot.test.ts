@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `deliver` is handed a recording `run` for herdr, a fake claimer and a `readRow` seam; nothing here reaches `gh` or `herdr`
 /**
  * a11ign/agent-org#832 (Phase 1b of a11ign/a11ign#4505): A `lane:orchestrator` ROW IS RUN BY A ONE-SHOT SEAT THAT CARRIES THE ORCHESTRATOR BRIEF,
@@ -8,6 +9,7 @@
  * held while one run is live and spawned when none is; `SPAWN_CAUSES` is still exactly one cause; the spawn path writes a record of the spawn BEFORE the claim and
  * the REAL `laneReason` honours the very record it wrote (a standing non-orchestrator session is still refused); with the flag off nothing is written; and
  * `ROUTED_TO`, `FLEET_LAB_PATTERNS` and `fleetOrLabAcceptance` are the text they were.
+ * `isPathRow` is the ceo lane's predicate, imported and not copied. The one-shot cause is admitted for engineers alone, and the pilot refuses an order addressed to `orchestrator`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -53,7 +55,11 @@ const NO_REGION_BODY = "## Acceptance\n\n```bash\nnpx rstest run src/x.test.ts\n
 const ROOT_FILES = new Set(["README.md"]);
 /** The row the order's `causeKey` names, as `wake.ts`'s `rowRefOfOrder` reads it. */
 const ROW_OF = () => ({ key: "agent-org", number: 832 });
-/** The lane's reader for a row of the given body and labels, with the flag ON. */
+/**
+ * The lane's reader for a row of the given body and labels, with the flag ON.
+ * @param body the row's body text
+ * @param labels the row's labels
+ */
 const LANE = (body: string, labels: string[] = []) => ({ enabled: () => true, rowOf: ROW_OF, rootFiles: ROOT_FILES, readRow: () => ({ body, labels }) });
 
 /** A scratch directory and its record file; removed by the caller's `finally`. */
@@ -62,7 +68,17 @@ function scratch() {
   return { dir, path: join(dir, "lane-stand-ins.json"), done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-/** One tick's delivery of `orders` through the real `deliver`, with a claimer that notes what the record file held when the claim was made. */
+/**
+ * One tick's delivery of `orders` through the real `deliver`, with a claimer that notes what the record file held when the claim was made.
+ * @param orders the orders to deliver
+ * @param given the record's path and the row's behaviour
+ * @param given.path the lane stand-ins record file
+ * @param given.body the row's body, a path row by default
+ * @param given.live the seats already running
+ * @param given.enabled whether the flag is on
+ * @param given.write the writer of the record, the real one unless given
+ * @param given.refuseClaim whether the claim is refused
+ */
 function drive(orders: readonly object[], { path, body = PLAIN_BODY, live = [], enabled = true, write, refuseClaim = false }:
   { path: string; body?: string; live?: { label: string; status: string }[]; enabled?: boolean; write?: typeof writeStandIn; refuseClaim?: boolean }) {
   const fakeHerdr = herdr();
@@ -128,7 +144,6 @@ test("flag ON: the order is addressed to engineers with the sibling cause and br
     const prompt = String(run.prompt(SEAT));
     assert.match(prompt, /roles\/orchestrator\.md/);
     assert.doesNotMatch(prompt, /engineer\.md/);
-    // THE NEGATIVE CONTROL: the ordinary engineer order, same path, same seat shape, names engineer.md.
     const engineer = drive([{ ...GATE_ORDER, session: "engineers" }], { path: scratchHandle.path });
     const control = String(engineer.prompt(SEAT));
     assert.match(control, /roles\/engineer\.md/);
@@ -152,7 +167,6 @@ test("flag ON, a fleet-or-lab row is never converted, with a run live or not: it
       assert.equal(fleet.calls.filter((a) => a.join(" ").includes("workspace create")).length, 0, "no pane was opened");
       assert.deepEqual(readStandIns(scratchHandle.path).map((r) => r.seat), ["worker-agent-org-831"], "and no record was written for the row");
     }
-    // THE CONTROL: the same live run with a row that does not reach the hardware IS spawned for it.
     assert.deepEqual(drive([GATE_ORDER], { path: scratchHandle.path, body: PLAIN_BODY, live }).got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`]);
   } finally {
     scratchHandle.done();
@@ -177,7 +191,6 @@ test("a path-less lane:orchestrator row keeps the gate's order: a Region naming 
   assert.equal(sessionOf(DECISION_BODY), "orchestrator", "a Region that says the deliverable is not a commit keeps it");
   assert.equal(sessionOf(NO_REGION_BODY), "orchestrator", "a body with no Region section keeps it");
   assert.equal(sessionOf(PLAIN_BODY), "engineers", "THE CONTROL: a row whose Region declares a file IS converted, as before");
-  // The predicate is the ceo lane's, imported and not copied (agent-org#1714, done-when 2).
   const source = readFileSync(new URL("./orchestrator-one-shot.ts", import.meta.url), "utf8");
   assert.match(source, /import \{ isPathRow, oneShotFactory, /);
   assert.doesNotMatch(source, /function isPathRow\(/);
@@ -194,7 +207,6 @@ test("flag ON: an IDLE standing engineer is never given the one-shot order; the 
     const got = deliver(ready as never, [{ label: "worker-capture", status: "idle" }, ...held.slice(1)], STANDING, { sleep: () => {}, run: fakeHerdr.run, claimer, oneShot, claimable: () => null });
     assert.deepEqual(got.sent, [`${SEAT} <- ${KEY} (STARTED sonnet/high)`], JSON.stringify(got));
     assert.equal(fakeHerdr.prompt("worker-capture"), undefined, "the idle standing seat was not typed into");
-    // THE CONTROL: the plain engineer order for the same row IS offered to the idle standing seat.
     const plain = herdr();
     const control = deliver([{ ...GATE_ORDER, session: "engineers" }] as never, idle, STANDING, { sleep: () => {}, run: plain.run });
     assert.match(control.sent.join("\n"), /^worker-capture <- /);
@@ -229,7 +241,6 @@ test("SPAWN_CAUSES is still exactly [\"ready-row-unclaimed\"], and a fixture cop
   const widened = source.replace('Object.freeze(["ready-row-unclaimed"])', `Object.freeze(["ready-row-unclaimed", "${ONE_SHOT_SPAWN_CAUSES[0]}"])`);
   assert.notEqual(widened, source, "the negative control's fixture really differs");
   assert.deepEqual(problems(widened), ["SPAWN_CAUSES is not exactly [\"ready-row-unclaimed\"]"]);
-  // And the pilot still refuses an order addressed to `orchestrator`: the new cause is admitted for `engineers` alone.
   assert.match(String((spawnableRole({ ...GATE_ORDER, cause: ONE_SHOT_SPAWN_CAUSES[0], session: "orchestrator" }, [], STANDING) as { refusal: string }).refusal), /pilot covers the engineer pool/);
   const role = spawnableRole({ session: "engineers", causeKey: KEY, cause: ONE_SHOT_SPAWN_CAUSES[0] }, [], STANDING);
   assert.deepEqual(role, { role: SEAT }, "a one-shot run takes the spare named for its row even when a standing address is free");
@@ -274,14 +285,12 @@ test("flag OFF: no record is written (the writer is not called); the control tha
     const noRecordWhenOff = ({ enabledInTransform }: { enabledInTransform: boolean }) => {
       const calls: object[] = [];
       const write = ((record: object) => { calls.push(record); }) as unknown as typeof writeStandIn;
-      // A flag read as OFF by the order's gate (`enabled`), with the transform's own switch as the variable the control breaks.
       drive([GATE_ORDER], { path: scratchHandle.path, enabled: enabledInTransform, write });
       assert.deepEqual(calls, [], "the writer was called with the flag off");
       return calls;
     };
     noRecordWhenOff({ enabledInTransform: false });
     assert.throws(() => {
-      // THE CONTROL: the same assertion over a spawn path that does not honour the flag fails, so the case above is not vacuous.
       noRecordWhenOff({ enabledInTransform: true });
     }, /the writer was called with the flag off/);
     assert.deepEqual(readStandIns(scratchHandle.path), [], "and the real writer was never reached either");
@@ -301,11 +310,13 @@ test("the flag is exactly `true` in the host declaration: absent, false, a strin
   assert.ok(said.some((line) => /not true or false/.test(line)) && said.some((line) => /could not be read/.test(line)), "a flag meant to be on and not read is said");
 });
 
-// --- the rules `ceo` kept out of this row's reach: their text is what it was
-
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
-/** The text of `ROUTED_TO`, `fleetOrLabAcceptance` and `FLEET_LAB_PATTERNS`' derivation, as source text and as the values the patterns hold. */
+/**
+ * The text of `ROUTED_TO`, `fleetOrLabAcceptance` and `FLEET_LAB_PATTERNS`' derivation, as source text and as the values the patterns hold.
+ * @param workGate the work gate's source text
+ * @param acceptance the acceptance commands' source text
+ */
 function untouchedRules(workGate: string, acceptance: string): Record<string, string> {
   const routed = /^export const ROUTED_TO = .*;$/m.exec(workGate)?.[0] ?? "";
   const start = acceptance.indexOf("export function fleetOrLabAcceptance(");
@@ -326,7 +337,6 @@ test("ROUTED_TO, FLEET_LAB_PATTERNS and fleetOrLabAcceptance are byte-identical 
   const workGate = workGateSource();
   const acceptance = moduleSource("acceptance-commands.ts");
   assert.deepEqual(untouchedRules(workGate, acceptance), PINNED);
-  // THE NEGATIVE CONTROLS: an edit to each of the three source texts moves its own digest and no other.
   const edited = untouchedRules(workGate.replace('Object.freeze(["orchestrator"])', 'Object.freeze(["orchestrator", "worker-capture"])'), acceptance);
   assert.notEqual(edited.ROUTED_TO, PINNED.ROUTED_TO);
   assert.equal(edited.fleetOrLabAcceptance, PINNED.fleetOrLabAcceptance);

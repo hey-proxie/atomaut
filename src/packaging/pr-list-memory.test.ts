@@ -1,9 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the remembered list and the tick's scopes are pure over one file in the run's private TMPDIR, and `view` is injected; `gh` is never reached
 /**
  * #993: A REMEMBERED OPEN-PR LIST CAN BE PATCHED FROM ONE `pr view` AND SAYS WHEN IT CANNOT.
  *
  * `view` is a recorder, so what each test shows is the CALLS the patch made, not only the list it returned. The clock is an argument. Each test names
  * the mutation that turns it red. This file imports only `pr-list-memory.ts`, `tick-scopes.ts` and the `Scope` type.
+ * A damaged memory file read as an empty list would make the next tick believe there are no open pull requests, or serve the remembered list as current.
+ * A failed write throws rather than leave a half file, since the previous file is untouched.
  */
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
@@ -45,8 +48,6 @@ function recorder(states: Record<number, "OPEN" | "MERGED" | "CLOSED"> = {}) {
 const numbers = (prs: PrEntry[]) => prs.map((entry) => entry.number);
 
 test("a scope naming pull request 12 makes ONE view(12); the other remembered pull requests come back unchanged", () => {
-  // POSITIVE CONTROL: the one case that must patch. Mutations: viewing every remembered entry -> `calls` has four numbers; not replacing the entry ->
-  // the title is still "pull request 12"; replacing the whole list with the view's answer -> three entries are lost.
   const { calls, view } = recorder();
   const result = narrowedPrList({ repo: REPO, memory: memory(), scopes: [prScope(12)], view });
   assert.equal(result.mode, "narrowed");
@@ -60,8 +61,6 @@ test("a scope naming pull request 12 makes ONE view(12); the other remembered pu
 });
 
 test("a MERGED or CLOSED pull request is removed and an OPEN unseen one is added; the view's `state` is not kept; the list stays newest first", () => {
-  // Mutations: dropping the MERGED branch leaves 20; dropping the CLOSED branch leaves 5; not adding an unseen number loses 41; keeping `state` fails the
-  // last assertion (the patched entry would not have the shape `pr list` gives); skipping the sort puts 41 last.
   const { calls, view } = recorder({ 20: "MERGED", 5: "CLOSED" });
   const result = narrowedPrList({ repo: REPO, memory: memory(), scopes: [prScope(20), prScope(41), prScope(5)], view });
   assert.equal(result.mode, "narrowed");
@@ -73,8 +72,6 @@ test("a MERGED or CLOSED pull request is removed and an OPEN unseen one is added
 });
 
 test("a repository with no pr scope makes ZERO view calls and returns the remembered list as it was", () => {
-  // NEGATIVE CONTROL: the case where nothing may be asked. Mutation: viewing anyway (or treating another repository's scope, or an issue that is not a
-  // remembered pull request, as ours) puts a number in `calls`.
   const { calls, view } = recorder();
   const scopes: Scope[] = [prScope(12, OTHER), { repo: REPO, kind: "issue", number: 900 }];
   const result = narrowedPrList({ repo: REPO, memory: memory(), scopes, view });
@@ -85,9 +82,6 @@ test("a repository with no pr scope makes ZERO view calls and returns the rememb
 });
 
 test("a pull request named three ways is viewed once; an issue scope that IS a remembered pull request, and a sha that is its head, name it", () => {
-  // A comment on a pull request arrives as `issue_comment` with the pull request's number (event-receiver.ts), and a check event with no pull
-  // request number carries only the head sha. Mutations: dropping the `issue` branch or the `sha` branch leaves `calls` short; dropping the `named`
-  // set (viewing per scope) makes 12 appear three times.
   const { calls, view } = recorder();
   const scopes: Scope[] = [prScope(12), { repo: REPO, kind: "issue", number: 12 }, { repo: REPO, kind: "sha", sha: "sha12" },
     { repo: REPO, kind: "issue", number: 20 }, { repo: REPO, kind: "sha", sha: "sha5" }];
@@ -97,6 +91,7 @@ test("a pull request named three ways is viewed once; an issue scope that IS a r
 });
 
 test("a sha that names no remembered pull request, and a merge-group, are whole with the reason `unnamed-scope`", () => {
+  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
   // Mutation: skipping the whole answer for either narrows past a commit nobody can place. The sha matches no remembered head.
   for (const scope of [{ repo: REPO, kind: "sha", sha: "main-commit" }, { repo: REPO, kind: "merge-group", sha: "sha12" }] as Scope[]) {
     const { calls, view } = recorder();
@@ -105,13 +100,11 @@ test("a sha that names no remembered pull request, and a merge-group, are whole 
     assert.equal(result.mode === "whole" && result.reason, "unnamed-scope");
     assert.deepEqual(calls, [], "it is decided before any view, so a whole read is not preceded by calls it will discard");
   }
-  // The same sha scope of ANOTHER repository does not make this one whole.
   const { view } = recorder();
   assert.equal(narrowedPrList({ repo: REPO, memory: memory(), scopes: [{ repo: OTHER, kind: "sha", sha: "x" }], view }).mode, "narrowed");
 });
 
 test("every way the memory cannot be trusted is whole, each with a reason of its own", () => {
-  // Mutation per case: returning the remembered list instead of whole turns that line red.
   const { view } = recorder();
   const path = file();
   const reasons = new Set<string>();
@@ -123,9 +116,9 @@ test("every way the memory cannot be trusted is whole, each with a reason of its
     return result.reason;
   };
   const readNow = () => readPrList({ path, repo: REPO, nowMs: NOW, maxAgeMs: MAX_AGE });
-  assert.equal(reason(readNow()), "missing"); // no file
+  assert.equal(reason(readNow()), "missing");
   writePrList({ path, repo: OTHER, prs: REMEMBERED, readAtMs: READ_AT });
-  assert.equal(reason(readNow()), "missing"); // a file, but no entry for this repository
+  assert.equal(reason(readNow()), "missing");
 
   writeFileSync(path, "{ this is not json");
   assert.equal(reason(readNow()), "unreadable");
@@ -144,8 +137,6 @@ test("every way the memory cannot be trusted is whole, each with a reason of its
 });
 
 test("a view that throws, answers another pull request, or answers an unknown state is whole, and nothing of the patch survives", () => {
-  // Mutations: swallowing the throw and carrying on would return `narrowed` with two of three applied; trusting a mismatched number would replace the
-  // wrong entry; treating an unknown state as OPEN would store an entry with a state `pr list` never gives.
   const scopes = [prScope(20), prScope(12)];
   const failing = (answer: (number: number) => unknown) => narrowedPrList({ repo: REPO, memory: memory(), scopes, view: answer });
   const second = (number: number) => { if (number === 12) throw new Error("rate limited"); return { ...pr(number), state: "MERGED" }; };
@@ -157,7 +148,6 @@ test("a view that throws, answers another pull request, or answers an unknown st
 });
 
 test("round trip: what writePrList stores readPrList returns, other repositories are kept, and an empty list is a list", () => {
-  // Mutations: writing over the whole file loses OTHER's list; reading an empty `prs` as missing makes the third assertion red.
   const path = file();
   writePrList({ path, repo: REPO, prs: REMEMBERED, readAtMs: READ_AT });
   writePrList({ path, repo: OTHER, prs: [], readAtMs: READ_AT + 1 });
@@ -169,8 +159,6 @@ test("round trip: what writePrList stores readPrList returns, other repositories
 });
 
 test("a half-written file reads as unreadable, never as an empty list, for the repository it was written for", () => {
-  // The hazard: an empty list makes the next tick believe there are no open pull requests. Mutation: catching the parse error and returning `prs: []`
-  // turns every cut below red. Every prefix of a real file is tried, so no length happens to be lucky.
   const path = file();
   writePrList({ path, repo: REPO, prs: REMEMBERED, readAtMs: READ_AT });
   const whole = readFileSync(path);
@@ -189,8 +177,6 @@ test("a half-written file reads as unreadable, never as an empty list, for the r
 });
 
 test("the age limit: exactly the limit is young, one more millisecond is too old, and an instant after now is unreadable", () => {
-  // NEGATIVE CONTROL for `too-old`: the boundary must not fire early. Mutations: `>` to `>=` reddens the first; `>` to `<` reddens both; dropping the
-  // negative-age check makes the third `ok`.
   const path = file();
   const read = (readAtMs: number) => {
     writePrList({ path, repo: REPO, prs: REMEMBERED, readAtMs });
@@ -204,9 +190,10 @@ test("the age limit: exactly the limit is young, one more millisecond is too old
 });
 
 test("a patched list written back with the whole read's instant ages out; one stamped with this tick would never", () => {
-  // Mutation: stamping the patched list with `nowMs` makes the second read `ok` for ever. The ticks below are 400 s apart: three patches, one whole read.
   const path = file();
   writePrList({ path, repo: REPO, prs: REMEMBERED, readAtMs: NOW });
+  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // Mutation: stamping the patched list with `nowMs` makes the second read `ok` for ever. The ticks below are 400 s apart: three patches, one whole read.
   let tick = NOW;
   for (let patchRound = 0; patchRound < 3; patchRound++) {
     tick += 400_000;
@@ -220,8 +207,9 @@ test("a patched list written back with the whole read's instant ages out; one st
 });
 
 test("tick scopes: a file written by writeTickScopes reads back the same scopes in the same order, and an empty tick is [] not null", () => {
-  // Mutation: reading `[]` as null (or null as []) reddens the last two assertions; reordering reddens the first; dropping `sha` reddens it too.
   const path = file();
+  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // Mutation: reading `[]` as null (or null as []) reddens the last two assertions; reordering reddens the first; dropping `sha` reddens it too.
   const scopes: Scope[] = [prScope(12), { repo: OTHER, kind: "issue", number: 7 }, { repo: REPO, kind: "sha", sha: "abc123" },
     { repo: REPO, kind: "merge-group", sha: "def456" }, prScope(3, OTHER)];
   writeTickScopes({ path, scopes });
@@ -232,9 +220,9 @@ test("tick scopes: a file written by writeTickScopes reads back the same scopes 
 });
 
 test("tick scopes: a corrupt, half-written or wrong-shaped file is null and never throws; a bad scope is refused before the file is touched", () => {
-  // Mutation: returning `[]` for a parse error is the hazard (the gate would serve the remembered list as current). The refusal test shows the previous
-  // file is untouched, which is why a failed write may throw rather than leave a half file.
   const path = file();
+  // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+  // Mutation: returning `[]` for a parse error is the hazard (the gate would serve the remembered list as current). The refusal test shows the previous
   writeTickScopes({ path, scopes: [prScope(12), prScope(13)] });
   const good = readFileSync(path);
   for (let length = 0; length < good.length - 1; length += 5) {

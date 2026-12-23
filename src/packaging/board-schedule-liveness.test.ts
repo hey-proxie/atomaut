@@ -1,15 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: REPO
-//
-// #827's mechanism, and the declaration is checked rather than asserted. This file imports exactly one
-// symbol -- `scheduleNeverFired` -- and calls exactly that; `REPO` arrives through the module's import
-// closure (`board-schedule-liveness.ts` -> `board-data.ts:82`), never through anything this file
-// invokes. Every input is injected: `events`, `createdAt`, `now` and `graceHours` are all arguments.
-// So reaching `REPO` is not part of what is tested here, which is the condition the declaration names.
-//
-// A CONSUMER assertion reaches `REPO` on purpose and must NOT carry this line -- declaring it there
-// would make a consumer test a unit test wearing its name. `livenessVerdict`'s own consumer coverage
-// lives in `board-liveness.test.ts`, which declares `// no-token: gh` for the same reason and not this
-// one.
 /**
  * `board-schedule-liveness.ts`'s comment/summary inference (`livenessVerdict`, tested in
  * `board-liveness.test.ts`) is BLIND to a workflow that has never fired and is still young -- #272,
@@ -21,6 +11,9 @@
  * discipline `board-liveness.test.ts`'s own header states: the state this checks for is indistinguishable
  * from "everything is fine, nothing happening", so the verdict must be provable without a network or a
  * clock.
+ * A failed lookup stays null, because `true` would report a network blip as a dead schedule and `false` would report a dead schedule as healthy.
+ * The declaration above holds because this file calls only `scheduleNeverFired`, which takes every input injected, so `REPO` is reached only through the import closure.
+ * A consumer assertion must not carry that declaration, because it would make a consumer test a unit test wearing its name.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +21,7 @@ import assert from "node:assert/strict";
 import { scheduleNeverFired } from "../board-schedule-liveness.ts";
 
 const NOW = new Date("2026-09-08T08:00:00Z");
-const CREATED_YESTERDAY = "2026-09-06T16:23:01.000+01:00"; // ~40h before NOW
+const CREATED_YESTERDAY = "2026-09-06T16:23:01.000+01:00";
 
 test("a workflow that HAS fired on schedule at least once reads false, whatever else its history holds", () => {
   const events = ["workflow_dispatch", "schedule", "workflow_dispatch"];
@@ -57,8 +50,6 @@ test("NULL: one millisecond short of the boundary is still too new", () => {
 });
 
 test("MUTATION target: a lookup failure (either side null) is NULL, never coerced to true or false", () => {
-  // Collapsing this into `true` would report a network blip as a dead schedule; collapsing it into `false`
-  // would report a dead schedule as healthy on the exact day the lookup happens to fail. Neither is honest.
   assert.equal(scheduleNeverFired({ events: null, createdAt: CREATED_YESTERDAY, now: NOW }), null);
   assert.equal(scheduleNeverFired({ events: ["workflow_dispatch"], createdAt: null, now: NOW }), null);
   assert.equal(scheduleNeverFired({ events: null, createdAt: null, now: NOW }), null);
@@ -77,13 +68,6 @@ test("a custom graceHours is honoured, for a caller that wants a tighter or loos
     "with a 3-hour grace, the same age is still too new to judge");
 });
 
-// --- #1263: a GHOST scheduled run is registered, never runs, and must not read as "it has fired"
-//
-// #1253 measured the shape: a workflow run GitHub creates and never schedules, `queued` forever with zero
-// jobs and `updated_at` frozen at `created_at`. It carries its trigger's `event`, so a reader asking only
-// "is there a schedule event in the history" answers `false` here -- "the schedule has fired" -- on the
-// strength of a run that did nothing. The two on #1253 were still stuck 90 minutes after creation.
-
 test("#1263: a GHOST scheduled run does NOT count as the schedule having fired", () => {
   const events = [{ event: "workflow_dispatch", status: "completed", conclusion: "success" },
     { event: "schedule", status: "queued", conclusion: null }];
@@ -92,7 +76,6 @@ test("#1263: a GHOST scheduled run does NOT count as the schedule having fired",
 });
 
 test("#1263 POSITIVE CONTROL: a COMPLETED scheduled run still counts", () => {
-  // Without this, the change above is satisfied by a function that always says "never fired".
   const events = [{ event: "workflow_dispatch", status: "completed", conclusion: "success" },
     { event: "schedule", status: "completed", conclusion: "success" }];
   assert.equal(scheduleNeverFired({ events, createdAt: CREATED_YESTERDAY, now: NOW }), false);

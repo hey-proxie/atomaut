@@ -1,5 +1,4 @@
 // @ts-check
-// module: the 33 After-merge lines the board listed on 2026-10-25, each with its ticket, as the runs recorded them (A11-277) -- a test fixture
 
 /** Each line the board's After-merge list held on 2026-10-25, read from its queue: almost all of them read "owner not named" before A11-277. */
 export const BOARD_LINES_2026_10_25: readonly (readonly [key: string, line: string])[] = [

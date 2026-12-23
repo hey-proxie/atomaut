@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`: every host, project and unit directory is a temp directory this file builds and deletes.
 
 /**
  * #3039: PROJECT RESOLUTION NEVER GUESSES.
@@ -13,7 +12,8 @@
  *
  * The module resolves `HOME_CHECKOUT` at import, so a standalone tree with the variable unset cannot even be imported by a test. This file
  * therefore seeds the variable with a scratch host before its dynamic imports when (and only when) the ambient one has none, and drives
- * the functions with explicit arguments.
+ * the functions with explicit arguments. Nothing here reaches the network or a real `gh`, since every host, project and unit directory is a temp directory.
+ * The code host is the fake one, because `hostUnitDrift` also compares the routing wrapper, which belongs to the code host plugin.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -52,6 +52,10 @@ function checkoutWithDeclaration(): string {
   writeFileSync(join(checkout, ".agent-org/project.json"), JSON.stringify(DECLARATION));
   return checkout;
 }
+/**
+ * A fresh temporary directory, deleted after the run. The working directory the cases pass is one of these, outside any repository,
+ * since a standalone tool answers the repository it runs in when that holds a declaration.
+ */
 function scratch(): string {
   const dir = mkdtempSync(join(tmpdir(), "home-checkout-refusal-"));
   scratchDirs.push(dir);
@@ -69,7 +73,6 @@ if (process.env[HOST_ENV] === undefined) {
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project-config.ts");
 const { hostUnitDrift, hostUnitsInstall, hostVariableAsRun, unitsWithoutHostEnv } = await import("../host-units.ts");
 const { parseHostConfig } = await import("../host-config.ts");
-// A11-160: `hostUnitDrift` also compares the routing wrapper, which is the code host plugin's: this file is about units, so the code host is the fake's.
 const { substituteCodeHost } = await import("../plugins/active.ts");
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
 substituteCodeHost(createFakeCodeHost());
@@ -82,7 +85,6 @@ test("the variable's name here is the one the tool reads", async () => {
 for (const [what, env] of [["unset", {}], ["empty", { [HOST_ENV]: "" }]] as const) {
   test(`${what} ${HOST_ENV} with no declaration beside the tool REFUSES by name, the path it would have guessed, and the remedy`, () => {
     const beside = scratch();
-    // The working directory is pinned to one in no repository (#3532): a standalone tool answers the repository it is run in when that holds a declaration, and the suite runs from the project's root.
     assert.throws(() => resolveHomeCheckout({ env, beside, cwd: scratch() }), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal);
       assert.equal((error as any).field, HOST_ENV);
@@ -156,7 +158,10 @@ test("the unit is read AS IT RUNS: an empty value, or a later bare `Environment=
   assert.equal(unitsWithoutHostEnv(hostDir({ installed: unitWithHostEnv, dropIns: { "reset.conf": "[Service]\nEnvironment=\n" } })).length, 1);
 });
 
-/** `hostUnitsInstall` with every effect recorded, so "REFUSES, writing nothing" is a count and not a claim. */
+/**
+ * `hostUnitsInstall` with every effect recorded, so "REFUSES, writing nothing" is a count and not a claim.
+ * @param dir the host directory that `hostDir` built
+ */
 function install(dir: ReturnType<typeof hostDir>) {
   const effects: string[] = [];
   const run = () => hostUnitsInstall({ ...dir, systemctl: (args: string[]) => { effects.push(`systemctl ${args.join(" ")}`); return ""; },

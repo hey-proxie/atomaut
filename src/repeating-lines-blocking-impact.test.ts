@@ -1,18 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- no gh and no journalctl here: the lines come from blocking-impact.ts's own formatter, the allowlist is read from disk, and the ticks are text
-/**
- * `repeating-lines.allowlist.json`, agent-org#818: THE BLOCKING-IMPACT READOUT BELOW ITS INCIDENT THRESHOLD IS NOT A REPEATING FAULT.
- *
- * Measured 2026-10-11T01:43Z in the tick journal: `blocking-impact: worker-agent-org-741 shelves 2 rows: #742 #792` repeated for 59 ticks while its
- * pull request waited in review, and was offered to `orchestrator` three times in an hour. The line is the readout `blocking-impact.ts` prints
- * for every holder every tick. The FAULT form of the same count is its own incident at `BLOCKING_MIN_ROWS` (5) for `BLOCKING_MIN_MINUTES` (30):
- * the line gains `(episode open)` and is recorded in the failure ledger. So the below-threshold form is allowlisted, and the episode form is not.
- *
- * THE LINES ARE THE FORMATTER'S OWN OUTPUT (`holdingLines`), so a change to the wording fails here rather than silently stopping the match.
- * The keyed form is a literal: `holdingLines` prints numbers only (`#N`), and the keyed spelling is the one the SHELVED entry also covers (a11ign#4617).
- *
- * THE CONTROLS GO BOTH WAYS: the below-threshold forms ARE offered at 40 ticks with an empty allowlist (so "not offered" below could not pass on a
- * fixture that never repeated), and the episode form and a line with no row list are still offered with the shipped one.
- */
+/** The below-threshold readout is not a fault, so the shipped allowlist covers it; the episode form (`(episode open)`, at BLOCKING_MIN_ROWS rows for BLOCKING_MIN_MINUTES, recorded in the failure ledger) is an incident and is not allowed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { holdingLines, type Episode, type Holding } from "./blocking-impact.ts";
@@ -24,7 +12,10 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const at = (i: number) => `2026-10-11T${pad(Math.floor((i * TICK_MINUTES) / 60))}:${pad((i * TICK_MINUTES) % 60)}:00+00:00`;
 const row = (i: number, unit: string, message: string) => `${at(i)} agents ${unit}[1]: ${message}`;
 
-/** `TICKS` complete ticks each printing `line`, as `journalctl -o short-iso` would. */
+/**
+ * `TICKS` complete ticks each printing `line`, as `journalctl -o short-iso` would.
+ * @param line the text each tick prints
+ */
 function ticksOf(line: string) {
   return parseTicks(Array.from({ length: TICKS }, (_, tickIndex) => [
     row(tickIndex, "systemd", "Starting a11ign-work-tick.service - a11ign: ask work-gate whether there is work..."),
@@ -33,7 +24,14 @@ function ticksOf(line: string) {
   ].join("\n")).join("\n"));
 }
 
-/** The line `holdingLines` prints for one holder, with its episode open when `open`. */
+/**
+ * The line `holdingLines` prints for one holder, with its episode open when `open`. The formatter builds it, so a wording change fails the tests here rather than silently stopping the allowlist match.
+ * @param holder the worker that shelves the rows
+ * @param rows the numbers of the rows it shelves
+ * @param options the rows it is behind and whether its episode is open
+ * @param options.heldRows the rows it is behind, which the readout names
+ * @param options.open true when its episode is open
+ */
 function readoutOf(holder: string, rows: number[], { heldRows = [], open = false }: { heldRows?: number[]; open?: boolean } = {}): string {
   const holdings = new Map<string, Holding>([[holder, { rows, heldRows }]]);
   const episodes: Record<string, Episode> = open ? { [holder]: { since: 0, rows, heldRows, fired: true } } : {};
@@ -44,6 +42,7 @@ function readoutOf(holder: string, rows: number[], { heldRows = [], open = false
 const UNKEYED = readoutOf("worker-agent-org-741", [742, 792]);
 const BEHIND = readoutOf("worker-4899", [752, 796], { heldRows: [4899] });
 const BEHIND_SEVERAL = readoutOf("worker-4899", [752, 796], { heldRows: [4899, 4900] });
+/** `holdingLines` prints only `#N`, so the keyed spelling is written out here; the allowlist's shelved entry covers that spelling too. */
 const KEYED = "blocking-impact: worker-agent-org-741 shelves 2 rows: agent-org#742 agent-org#792";
 const KEYED_BEHIND = "blocking-impact: worker-4899 shelves 2 rows behind agent-org#4899: agent-org#752 agent-org#796";
 const EPISODE = readoutOf("worker-agent-org-741", [742, 792, 800, 801, 802], { open: true });

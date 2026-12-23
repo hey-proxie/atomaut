@@ -1,12 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none
-//
-// #1409: no `gh` is reached here. What the tool asks of GitHub is a named operation of the code host's rows (A11-160, step 9) and every case runs on the fake code host's world (pull requests it is given); the
-// reads of git are injected through `run`, or are the real ones over a disposable repository. What the argument lists say and how the pages are read is `plugins/github/rows/pullwork-rows.test.ts`.
 /**
- * `packages/agent-org/src/stranded-branches.ts` finds a pushed branch that has NEVER had a PR of any state and still
- * carries commits `origin/main` lacks -- see that file's own header for the incident
- * (`agent/ssh-key-defaults`, a finished security fix, pushed and invisible for eleven hours) and why the
- * obvious `git rev-list --count` check is defeated by squash merges on the wider population.
+ * No `gh` is reached here: every case runs on the fake code host's world. An `Acceptance:` command may never use `gh`, because the acceptance job runs author-written commands under read-only, tracker-less credentials. What the real pulls API answers is not checked here; `npm run branches:stranded` checks it live. The four-hour threshold is safe because update-branch stopped PRs drifting unattended, so an old PR is genuinely abandoned rather than merely stale. A stale closure keeps its branch, since the work on it is rebuilt from the branch. A hand-written fixture row is not evidence of what the queue does, so `_source` must say whether each row is recorded or why it is constructed.
  */
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,13 +24,21 @@ let host = createFakeCodeHost();
 beforeEach(() => { host = createFakeCodeHost(); substituteCodeHost(host); });
 afterEach(() => forgetActivation());
 const world = () => host.rowsWorld;
-/** Seeds `count` pull requests, oldest first, each from `agent/x<offset + i>`; `over` is laid on each. */
+/**
+ * Seeds `count` pull requests, oldest first, each from `agent/x<offset + i>`; `over` is laid on each.
+ * @param count how many pull requests to seed
+ * @param offset the number the first one starts from
+ * @param over the fields laid on each, given its index
+ */
 function seedPulls(count: number, offset = 0, over: (index: number) => Parameters<typeof fakePull>[2] = () => ({})) {
   for (let i = 0; i < count; i += 1) fakePull(world(), offset + i + 1, { headRefName: `agent/x${offset + i}`, createdAt: new Date(Date.UTC(2026, 8, 1) + (offset + i) * 1000).toISOString(), ...over(offset + i) });
 }
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
 
+/**
+ * Builds a real repository with a bare remote as `origin`, since `for-each-ref` on `refs/remotes/origin/*` needs a real remote-tracking namespace, which a purely local repo lacks.
+ */
 function buildFixtureRepo() {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "a11y-stranded-fixture-")));
   git(root, "init", "--quiet", "-b", "main");
@@ -46,8 +49,6 @@ function buildFixtureRepo() {
   git(root, "commit", "-q", "-m", "base");
   const baseSha = git(root, "rev-parse", "HEAD").trim();
 
-  // Simulate a REMOTE by making a bare clone and adding it as `origin` -- `for-each-ref
-  // refs/remotes/origin/*` needs a real remote-tracking namespace, which a purely-local repo does not have.
   const bareRoot = realpathSync(mkdtempSync(join(tmpdir(), "a11y-stranded-bare-")));
   git(bareRoot, "init", "--quiet", "--bare", "-b", "main");
   git(root, "remote", "add", "origin", bareRoot);
@@ -58,7 +59,7 @@ function buildFixtureRepo() {
 
   const emptyBranch = "agent/no-pr-empty";
   git(root, "checkout", "-q", "-b", emptyBranch, baseSha);
-  git(root, "push", "-q", "origin", emptyBranch); // pushed, no PR, but tip === main's tip
+  git(root, "push", "-q", "origin", emptyBranch);
 
   const squashBranch = "agent/squash-merged";
   pushedWork(root, baseSha, { branch: squashBranch, file: "squashed.txt", text: "landed via a real PR, squash-merged\n", message: "will get a PR in the mocked run()" });
@@ -69,13 +70,15 @@ function buildFixtureRepo() {
 }
 
 /**
- * A disposable repo with THREE remote-tracking branches: `agent/no-pr-stranded` (genuinely ahead of main,
- * the shape this tool must catch), `agent/no-pr-empty` (no PR either, but ZERO commits ahead -- not a
- * candidate), and `agent/squash-merged` (represents a branch this repo's own `gh pr list` would report a
- * PR for -- the caller supplies that via the mocked `run`, not from this fixture, since PR state lives on
- * GitHub, not in git).
+ * Cuts `branch` at `baseSha`, commits `file` on it and pushes it to origin.
+ * @param root the fixture repository's directory
+ * @param baseSha the commit the branch is cut from
+ * @param spec the branch to push and the one commit it gets
+ * @param spec.branch the branch's name
+ * @param spec.file the file the commit writes
+ * @param spec.text what the file is written with
+ * @param spec.message the commit message
  */
-/** Cuts `branch` at `baseSha`, commits `file` on it and pushes it to origin. */
 function pushedWork(root: string, baseSha: string, spec: { branch: string, file: string, text: string, message: string }): void {
   git(root, "checkout", "-q", "-b", spec.branch, baseSha);
   writeFileSync(join(root, spec.file), spec.text);
@@ -89,32 +92,25 @@ function cleanup(root: string, bareRoot: string) {
   rmSync(bareRoot, { recursive: true, force: true });
 }
 
-
-// #1643: THE FIXTURE'S OUTPUT, RECORDED -- so a test of the PARSING does not pay to rebuild the repository.
-//
-// `buildFixtureRepo` is a real `git init` + bare remote + three pushed branches: 264ms measured, and eight
-// tests were each paying it. But what those tests assert is what this module DOES WITH the text git
-// returns -- strip `origin/`, drop `main`, count ahead -- and that logic never touches git. Injecting the
-// text exercises it identically, in microseconds.
-//
-// THE RECORDING IS NOT TRUSTED, IT IS PINNED. `CONTRACT` below builds the real repository once and asserts
-// that the real commands return exactly these strings. If git's output shape ever moves, that one test
-// fails and every fake here is known to be stale -- which is the difference between a fixture and a guess,
-// and the reason this is not simply "mock git and hope".
 const BRANCHES = { stranded: "agent/no-pr-stranded", empty: "agent/no-pr-empty", squash: "agent/squash-merged" };
 
-/** Exactly what the module's own `for-each-ref` prints for that topology. Its pattern is
- * `refs/remotes/origin/agent` and `.../lead` -- NOT `origin/*` -- so `origin/HEAD` and `main` never
- * appear, which is why the parsing has nothing to exclude them and does not try. */
+/**
+ * What the module's own `for-each-ref` prints for that topology. Its pattern names only the `agent` and `lead` refs, so `origin/HEAD` and `main` never appear and the parsing has nothing to exclude.
+ */
 const RECORDED_FOR_EACH_REF = `origin/${BRANCHES.empty}\norigin/${BRANCHES.stranded}\n`
   + `origin/${BRANCHES.squash}\n`;
 
-/** Exactly what `git rev-list --count origin/main..origin/<branch>` prints, per branch. */
+/**
+ * Exactly what `git rev-list --count origin/main..origin/<branch>` prints, per branch. Squash merges leave `rev-list --count` ahead of main, so a commit count alone cannot find stranded work.
+ */
 const RECORDED_AHEAD: Record<string, string> =
   { [BRANCHES.stranded]: "1\n", [BRANCHES.empty]: "0\n", [BRANCHES.squash]: "1\n" };
 
-/** A `run` that answers from the recording instead of spawning git. Refuses anything unrecorded rather
- * than returning "" -- an unknown command answering empty is how a mocked seam silently stops testing. */
+/**
+ * A `run` that answers from the recording instead of spawning git. It refuses anything unrecorded rather than returning "", since an unknown command answering empty is how a mocked seam silently stops testing. The recording is pinned by the CONTRACT test, which runs the module against real git, so a drifted ref fails there.
+ * @param cmd the program the module would run
+ * @param args the arguments it runs the program with
+ */
 function recordedRun(cmd: string, args: string[]): string {
   if (cmd === "git" && args[0] === "for-each-ref") return RECORDED_FOR_EACH_REF;
   if (cmd === "git" && args[0] === "rev-list") {
@@ -131,9 +127,6 @@ test("CONTRACT: real git and the recording give this module the SAME answers", (
   try {
     const realRun = (cmd: string, args: string[]) =>
       rawExecFileSync(cmd, args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
-    // THROUGH THE MODULE, not by re-typing its command: a contract test that spells the args itself proves
-    // only that MY spelling matches MY recording. Both sides go in the same front door, so if the module
-    // ever changes which refs it asks for, this fails instead of passing about a command nothing runs.
     assert.deepEqual(fetchPushedBranches({ run: recordedRun }).sort(),
       fetchPushedBranches({ run: realRun }).sort(),
       "the recorded for-each-ref output has drifted from what git prints -- every fake below is now stale");
@@ -143,8 +136,6 @@ test("CONTRACT: real git and the recording give this module the SAME answers", (
     }
   } finally { cleanup(root, bareRoot); }
 });
-
-// --- fetchPushedBranches: real git, real remote-tracking refs ---
 
 test("fetchPushedBranches lists agent/* and lead/* branches, origin/ prefix stripped, main excluded", () => {
   const branches = fetchPushedBranches({ run: recordedRun });
@@ -156,8 +147,6 @@ test("MUTATION: git itself failing is a thrown error, never an empty (= nothing-
   const run = () => { throw new Error("git: not a repository"); };
   assert.throws(() => fetchPushedBranches({ run }), /could not list pushed branches/);
 });
-
-// --- fetchAllPRHeadRefs: the vacuity guard, mirroring fetchLabels/fetchOpenIssues exactly ---
 
 test("fetchAllPRHeadRefs reads the head refs of the pull requests the code host holds into a Set", () => {
   fakePull(world(), 1, { headRefName: "agent/x" });
@@ -177,8 +166,6 @@ test("a pull request in ANY state has a head ref: open, merged and closed alike 
   assert.deepEqual([...fetchAllPRHeadRefs().refs].sort(), ["agent/closed", "agent/merged", "agent/open"]);
 });
 
-/** Measured live at 402 PRs / 399 refs: reporting the Set's size as a PR count is a real number about
- * the quantity NEXT TO the one named. */
 test("ROWS AND REFS ARE DIFFERENT NUMBERS -- a branch reused across two PRs is two rows, one ref", () => {
   fakePull(world(), 1, { headRefName: "agent/x" });
   fakePull(world(), 2, { headRefName: "agent/x" });
@@ -188,13 +175,6 @@ test("ROWS AND REFS ARE DIFFERENT NUMBERS -- a branch reused across two PRs is t
   assert.equal(refs.size, 2, "head refs collapsed");
 });
 
-/**
- * THE REASON THIS FILE CHANGED. The 400-PR cap fired for real on 2026-09-09 at 402 PRs and the audit
- * could not run. A bigger number moves the cliff; walking to the end removes it. The assertion that
- * matters is that a page which comes back FULL is followed by another request — the failure this
- * replaces was precisely a full response read as a complete one. (That the pages are REST and ASCENDING
- * is the code host's, `plugins/github/rows/pullwork-rows.test.ts`.)
- */
 test("PAGINATES TO THE END: a full page is followed by another request, and a short page ends the walk", () => {
   seedPulls(2 * PR_PAGE_SIZE + 2);
   const { refs, calls } = fetchAllPRHeadRefs();
@@ -234,10 +214,6 @@ test("MUTATION: a page failing PART WAY THROUGH the walk is refused, never the p
     + "every PR on the pages never read");
 });
 
-/**
- * Whether an answer is JSON, a list, and a list of entries with a head ref is the code host's to read (`pullHeadRefsPageOf`, held in the plugin's tests, where a `null` ref arrives and is refused rather than
- * read as a branch named 'null'). What THIS tool does with the words the code host refuses in is to throw them under its own name: never a page read as empty, which would read every pushed branch as stranded.
- */
 test("MUTATION: a page the code host cannot read is a thrown error carrying its words, never a silent empty Set", () => {
   seedPulls(3);
   for (const words of ["gh's PR list (page 1) was not JSON -- refusing to guess. First 200 chars: not json at all", "gh's PR list (page 1) was not an array -- refusing to guess. Got: {}", "PR entry 0 on page 1 has no head ref -- refusing to guess. Got: {\"ref\":null}"]) {
@@ -252,11 +228,6 @@ test("CONTROL: genuinely zero PRs anywhere is accepted as a real, empty Set", ()
   assert.equal(calls, 1);
 });
 
-/**
- * #321 AT ITS SECOND CALL SITE. The at-the-cap refusal lived in `fetchAllPRHeadRefs`, and `fetchOpenPRs`
- * — which uses the same constant, and has `--close` behind it — never had one. Moving the all-PRs
- * listing to pagination would have taken the guard out of the file entirely.
- */
 test("MUTATION (#321): fetchOpenPRs landing EXACTLY at the limit is refused, not read as 'a lot of open PRs'", () => {
   seedPulls(PR_LIST_LIMIT);
   assert.throws(() => fetchOpenPRs(), /exactly \d+ OPEN PRs.*cannot tell whether/s);
@@ -274,8 +245,6 @@ test("fetchOpenPRs lists only the OPEN pull requests: a merged and a closed one 
   assert.deepEqual(fetchOpenPRs().map((pr) => pr.headRefName), ["agent/open"]);
 });
 
-// --- branchesWithNoPR: pure ---
-
 test("branchesWithNoPR keeps only branches absent from the PR head-ref set", () => {
   const pushed = ["agent/a", "agent/b", "lead/c"];
   const prHeadRefs = new Set(["agent/a"]);
@@ -284,11 +253,9 @@ test("branchesWithNoPR keeps only branches absent from the PR head-ref set", () 
 
 test("branchesWithNoPR: a branch with ANY PR state (open, closed, merged) is excluded -- the caller decides which states go into the Set, this function only subtracts", () => {
   const pushed = ["agent/squash-merged"];
-  const prHeadRefs = new Set(["agent/squash-merged"]); // caller already included closed/merged PRs
+  const prHeadRefs = new Set(["agent/squash-merged"]);
   assert.deepEqual(branchesWithNoPR(pushed, prHeadRefs), []);
 });
-
-// --- aheadCount: real git, and this is where the squash-merge trap would resurface if misused ---
 
 test("aheadCount reads commits ahead of main for a genuinely stranded branch", () => {
   assert.equal(aheadCount(BRANCHES.stranded, { run: recordedRun }), 1);
@@ -303,8 +270,6 @@ test("MUTATION: aheadCount throws rather than guessing when git cannot answer", 
   assert.throws(() => aheadCount("agent/does-not-exist", { run }), /could not compute how far/);
 });
 
-// --- strandedCandidates: pure, stage 2 of the filter ---
-
 test("strandedCandidates keeps only branches with a POSITIVE ahead-count", () => {
   const noPR = ["agent/stranded", "agent/empty"];
   const counts = new Map([["agent/stranded", 3], ["agent/empty", 0]]);
@@ -317,15 +282,11 @@ test("strandedCandidates treats a missing map entry as zero, not as a crash", ()
   assert.deepEqual(strandedCandidates(noPR, counts), []);
 });
 
-// --- THE SQUASH-MERGE TRAP, end to end: the exact defeat this file's header describes ---
-
 test("THE TWO-STAGE FILTER: a squash-merged branch is excluded by stage 1, before stage 2's rev-list-count would have wrongly flagged it", () => {
   const { root, bareRoot, strandedBranch, emptyBranch, squashBranch } = buildFixtureRepo();
   try {
     const run = (cmd: string, args: string[]) => rawExecFileSync(cmd, args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
     const pushed = fetchPushedBranches({ run });
-    // The squash-merged branch DID have a PR (closed, in this shape) -- supplied here exactly as
-    // fetchAllPRHeadRefs would report it from a real `gh pr list --state all`.
     const prHeadRefs = new Set([squashBranch]);
     const noPR = branchesWithNoPR(pushed, prHeadRefs);
     assert.ok(!noPR.includes(squashBranch), "a branch with a PR of ANY state must never reach stage 2");
@@ -339,21 +300,12 @@ test("THE TWO-STAGE FILTER: a squash-merged branch is excluded by stage 1, befor
   } finally { cleanup(root, bareRoot); }
 });
 
-// --- The CLI, end to end, with NO road to GitHub (#1409) ---
-//
-// It ran `node packages/agent-org/src/stranded-branches.ts` in this checkout and accepted ANY of its three exit codes, so its PR
-// listing paged the live pulls API on every local run (worker-capture's census on #1275) -- and with no token it
-// still passed, on exit 2. Now the CLI's `main` runs in-process inside the fixture repo above, so its `git` reads that repo's own
-// refs, and what it asks of GitHub is the fake code host's: the pull requests it is given. Each documented exit code is
-// driven and asserted EXACTLY, which the live version could not do.
-//
-// WHAT THIS CANNOT CATCH: the real pulls API's answer -- its paging and its `head.ref` field. The page walk and
-// its refusals are driven above and in `plugins/github/rows/pullwork-rows.test.ts`; the live read is the audit itself,
-// `npm run branches:stranded`, which no local test runs.
-
 const SCRIPT = fileURLToPath(new URL("../stranded-branches.ts", import.meta.url));
 
-/** `main` over the fixture repo's git, with what it printed on each stream and the pages of pull requests it asked the code host for. */
+/**
+ * `main` over the fixture repo's git, with what it printed on each stream and the pages of pull requests it asked the code host for.
+ * @param cwd the directory `main` runs its git in
+ */
 function runCli(cwd: string) {
   const out: string[] = [];
   const err: string[] = [];
@@ -402,25 +354,11 @@ test("the CLI exits 0 when every pushed branch has a PR or nothing main lacks", 
   } finally { cleanup(root, bareRoot); }
 });
 
-/**
- * A PULL REQUEST LIVES FOUR HOURS — B1, and what it REFUSES to close is the substance.
- *
- * Closing a PR is the most destructive action in this toolset, so the tests below are weighted the way
- * the risk is: one for the action, four for the refusals. p90 to merge is 2.5 h and the median is 12
- * minutes; the two PRs closed by hand at 02:00Z had been open ~25 hours at 373 and 392 commits behind,
- * and neither was ever going to merge.
- *
- * **`update-branch` changed what "old" means**, and without that the threshold reads as aggressive: PRs no
- * longer drift unattended, so an old PR is one that is genuinely ABANDONED rather than merely stale.
- */
 test("THE BOUNDARY: 3h59m is spared and 4h01m is closed — the row's own mutation", () => {
   const spared = decideForPR({ number: 1, ageHours: 3 + 59 / 60 }, { maxAgeHours: 4 });
   const closed = decideForPR({ number: 2, ageHours: 4 + 1 / 60 }, { maxAgeHours: 4 });
   assert.equal(spared.action, "keep");
   assert.equal(closed.action, "close");
-  // The rendering matters AT the boundary, which is exactly where somebody checks whether the sweep was
-  // right. `toFixed(1)` rendered both as "4.0h", so a spared PR read "4.0h old, under the 4h line" — a
-  // number contradicting its own sentence in the one place it would be read closely.
   assert.match(spared.why, /3h59m/);
   assert.match(closed.why, /4h01m/);
 });
@@ -438,21 +376,14 @@ test("`blocked` OUTRANKS THE CLOCK — a person refused it, and a sweep does not
 });
 
 test("GREEN AND BEHIND IS THE TRAIN'S, waiting its turn — B3's interaction, decided here", () => {
-  // #460 asks for this to be settled in the row rather than discovered at 4h01m. While syncing is
-  // serialised a PR can legitimately wait hours through no fault of its own, and closing it would punish
-  // it for the queue's latency. B3 is temporary; this rule is not.
   const queued = decideForPR({ number: 5, ageHours: 9, checksGreen: true, behind: 12 }, { maxAgeHours: 4 });
   assert.equal(queued.action, "keep");
   assert.match(queued.why, /waiting its turn/);
-  // But RED and behind is not waiting on the train — the train skips red PRs, so nothing is coming for it.
   const abandoned = decideForPR({ number: 6, ageHours: 9, checksGreen: false, behind: 12 }, { maxAgeHours: 4 });
   assert.equal(abandoned.action, "close");
 });
 
 test("THE CLOSURE COMMENT SAYS STALE, NAMES THE BRANCH, AND SAYS IT IS KEPT", () => {
-  // A sweep that closed AND deleted would have destroyed #172's work, which turned out to be sound and
-  // was re-derived from the branch in an hour. "Stale" and "rejected" need different words because the
-  // recoveries are opposite: rebuild this, versus do not.
   const comment = staleClosureComment({ number: 7, headRefName: "agent/example-row" }, "9h00m old");
   assert.match(comment, /STALE by the lifetime sweep, not rejected/);
   assert.match(comment, /agent\/example-row/, "the comment must name the branch somebody has to rebuild from");
@@ -460,14 +391,13 @@ test("THE CLOSURE COMMENT SAYS STALE, NAMES THE BRANCH, AND SAYS IT IS KEPT", ()
   assert.doesNotMatch(comment, /reject(ed|ing) (this|the) work/i);
 });
 
-/** Two stale open pull requests (10 hours old at the sweep's clock, nothing waiting on them) in the code host's world. */
+/**
+ * The sweep's clock. `seedStale` makes stale open pull requests 10 hours older than it, with nothing waiting on them.
+ */
 const SWEEP_NOW = new Date("2026-09-08T10:00:00Z");
 const seedStale = (numbers: number[]) => numbers.forEach((number) => fakePull(world(), number, { headRefName: `agent/old-${number}`, createdAt: "2026-09-08T00:00:00Z", mergeStateStatus: "DIRTY" }));
 
 test("THE SWEEP IS DRY BY DEFAULT — closing is a thing somebody types", () => {
-  // `corpus-prune-orphans.mjs` (#195) set this shape and it matters more here: a scheduled job that
-  // forgot a flag must not close pull requests. Without `--close` this names what it WOULD close and
-  // touches nothing.
   seedStale([9]);
   const closing = sweepPullRequests({ now: SWEEP_NOW });
   assert.equal(closing.length, 1, "a 10h-old PR nothing is waiting on is past the line");
@@ -487,8 +417,6 @@ test("WITH --close IT COMMENTS FIRST, CLOSES SECOND, AND LEAVES THE BRANCH TO TH
 });
 
 test("checksGreen is NOT read from statusCheckRollup — that field unions superseded runs", () => {
-  // Measured tonight: the rollup reported three PRs as failing whose latest run had succeeded, and two
-  // sessions read them as red (#450). A sweep that CLOSES on a wrong red is the worst consumer of it.
   const now = new Date("2026-09-08T10:00:00Z");
   const behind = prForDecision({ number: 1, headRefName: "b", createdAt: "2026-09-08T00:00:00Z",
     isDraft: false, labels: [], mergeStateStatus: "BEHIND" }, now);
@@ -499,22 +427,6 @@ test("checksGreen is NOT read from statusCheckRollup — that field unions super
   assert.equal(dirty.checksGreen, false, "DIRTY is the PR's own problem; the train will not touch it");
 });
 
-/**
- * THE FIXTURE ACCEPTANCE — `ceo`'s ruling, 2026-09-08.
- *
- * A row whose evidence is the live queue proves itself twice: its pure decision runs in the acceptance
- * job against **recorded API output committed beside the test**, and the live run is pasted on the row by
- * the owner with a clock, as evidence rather than as the check.
- *
- * **An `Acceptance:` command may never use `gh`** — the acceptance job runs author-written commands under
- * read-only, tracker-less credentials, always, because granting it a token would hand every PR body one.
- *
- * **And a fixture holds the cases that matter, which a live run cannot promise.** Tonight's queue held two
- * PRs, neither four hours old: a live dry-run could not have exercised a single closure, and would have
- * reported `0 past it` as though that proved something. The fixture carries the boundary a minute either
- * side, a draft, a `blocked` PR, the green-and-behind case decided rather than discovered, and #172's
- * actual shape.
- */
 test("THE FIXTURE: every decision, against recorded gh output committed beside this test", () => {
   const fixture = JSON.parse(readFileSync(
     fileURLToPath(new URL("./fixtures/open-prs-lifetime.json", import.meta.url)), "utf8"));
@@ -522,8 +434,6 @@ test("THE FIXTURE: every decision, against recorded gh output committed beside t
   const decided = new Map<number, ReturnType<typeof decideForPR>>(fixture.prs
     .map((pr: { number: number }) => [pr.number, decideForPR(prForDecision(pr, now), { maxAgeHours: 4 })]));
 
-  // Guard the guard: a fixture that failed to load, or a filter that matched nothing, would make every
-  // assertion below vacuous -- and this file's own subject is a sweep that must never act on an empty set.
   assert.equal(decided.size, 8, "the fixture must carry all eight rows");
 
   assert.equal(decided.get(901)?.action, "keep", "3h59m is under the line");
@@ -532,21 +442,13 @@ test("THE FIXTURE: every decision, against recorded gh output committed beside t
   assert.equal(decided.get(904)?.action, "keep", "a person labelled it `blocked`; a clock does not overrule that");
   assert.equal(decided.get(905)?.action, "keep", "green and behind is the train's, waiting its turn");
   assert.equal(decided.get(906)?.action, "close", "25h and DIRTY -- nothing is coming for it (#172's shape)");
-  // The two RECORDED rows were minutes old when captured, so both are kept. That is not a weak assertion:
-  // it is the fixture proving the recorded half is real queue data rather than more constructed rows.
   assert.equal(decided.get(486)?.action, "keep");
   assert.equal(decided.get(485)?.action, "keep");
 });
 
 test("the fixture says which rows are RECORDED and which are CONSTRUCTED", () => {
-  // A fixture that blurs the two invites a reader to believe a hand-written row is evidence of what the
-  // queue does. `_source` is required on every row, and at least one must be real recorded output.
   const fixture = JSON.parse(readFileSync(
     fileURLToPath(new URL("./fixtures/open-prs-lifetime.json", import.meta.url)), "utf8"));
-  // CLASSIFIED, not measured by length. The first version required `_source.length > 8` and rejected the
-  // literal "recorded" -- exactly eight characters -- so the guard refused precisely the rows it most
-  // wants to exist. A length heuristic standing in for a decision is the shape this repository names; the
-  // question is which of two kinds a row is, and a constructed one owes a reason.
   for (const pr of fixture.prs) {
     const source = String(pr._source ?? "");
     const classified = source === "recorded"
@@ -560,16 +462,13 @@ test("the fixture says which rows are RECORDED and which are CONSTRUCTED", () =>
   assert.match(fixture._recordedAt, /^\d{4}-\d{2}-\d{2}T/, "a recording without a date cannot be aged");
 });
 
-// --- #1480: a --close that fails part-way exits with its own code, naming what had already landed
-//
-// The closure comment and the close were two unguarded calls in a loop, so a throw on either escaped `main` and Node
-// exited 1, this script's CANDIDATE(S), with PRs already commented on or closed. Driven through `main` in-process
-// over the fake code host: a write the case names is refused (`onWrite`), every write is recorded as it is attempted.
-
 const FIRST_PR = 9;
 const SECOND_PR = 10;
 
-/** `main --close` over two stale PRs; the one call that throws is named `"<verb> <number>"` (`list`, `comment 9`, `close 10`), or none. */
+/**
+ * `main --close` over two stale PRs; the one call that throws is named `"<verb> <number>"` (`list`, `comment 9`, `close 10`), or none. A throw that escaped `main` would exit 1, the code for candidates, so the failure is caught and given its own exit code.
+ * @param failAt the call that throws, named as above, or null when none does
+ */
 function driveClose(failAt: string | null) {
   host = createFakeCodeHost();
   substituteCodeHost(host);

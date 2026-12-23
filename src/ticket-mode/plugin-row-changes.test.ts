@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure, and a scratch state folder: no plugin runs and nothing is read from GitHub
-//
-// A11-274: the board says a plugin's failing doctor row once on its log (the `merge flow` row's repositories without the merge flow, to the chairman's session), again when what it says changes, and once when it passes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";

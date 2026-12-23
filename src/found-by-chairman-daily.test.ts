@@ -1,9 +1,5 @@
-// no-token: CORRECTION_KIND -- every read here is an injected ledger; the live line is the next daily retrospective, quoted on the row
-// a11ign/a11ign#4453: chairman corrections per UTC day beside the spend pace (epic #4437's headline metric).
-//
-// POSITIVE CONTROLS (the vacuity failure from both sides): each "not counted" case has a twin counted over the same window, so a counter that returns 0 for
-// everything is red on the twin and one that counts every line is red on the exclusion. `unknown`, `no baseline` and `0` are asserted to differ in the same
-// pair of cases. Mutations, both directions, are pasted in the pull request.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: CORRECTION_KIND -- every read here is an injected ledger; the live line is the next daily retrospective, quoted on the row a11ign/a11ign#4453: chairman corrections per UTC day beside the spend pace (epic #4437's headline metric).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { FailureEntry } from "./failure-ledger.ts";
@@ -11,21 +7,24 @@ import { CORRECTION_KIND, correctionsLine, correctionsPerDay } from "./found-by-
 import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
 import { renderReport } from "./org-retro.ts";
 
-// A run on 2026-10-09 reads the seven whole UTC days 2026-10-02 .. 2026-10-08.
 const NOW = new Date("2026-10-09T06:00:00Z");
 const UNIDENTIFIED = "unidentified-caller-order";
 
 const entry = (classKey: string, at: string, ref = `${classKey}@${at}`): FailureEntry => ({ classKey, at: Date.parse(at), ref });
 const correction = (at: string) => entry(CORRECTION_KIND, at);
 /**
- * @param report @returns {Record<string, number | string>} day -> count
- * @param report.days the days
+ * @param report the result of `correctionsPerDay`
+ * @param report.days the days of the window, each with its count
+ * @returns day -> count
  */
 const byDay = ({ days }: ReturnType<typeof correctionsPerDay>) => Object.fromEntries(days.map(({ day, count }) => [day, count]));
-/** the ledger text `parseFailureLedger` reads */
+/**
+ * the ledger text `parseFailureLedger` reads
+ * @param entries the entries to write, one line each
+ */
 const ledgerText = (entries: FailureEntry[]) => entries.map((e) => `${e.classKey}\t${e.at}\t${e.ref}\n`).join("");
 
-// The earliest line of every ledger below, so only the days a test means are `no baseline`.
+/** The earliest line of every ledger below, so only the days a test means are `no baseline`. */
 const FIRST = entry("main-red", "2026-10-01T00:00:00Z");
 
 test("the window is the seven whole UTC days before the run's day, oldest first", () => {

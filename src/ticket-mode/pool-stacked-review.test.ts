@@ -1,8 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a stacked pull request is reviewed once its own checks are green, and keeps its review when it is retargeted to main (A11-370)
-//
-// Built on `pool-fixture.ts`. The reviewer starts when a head's required checks have settled green and no review is on it: nothing in that rule reads the pull request's BASE, so what kept agent-org#1984 (stacked on #1982) unreviewed was that
-// `ci.yml` never ran on it (`ci-stacked-triggers.test.ts`). These tests hold the rest of the claim: a green head on a stacked base is started, and the retarget the board makes when the base merges changes the base and not the head, so the review stands.
+/**
+ * The board moves the base of a stacked pull request to main when the one below merges, and the head does not change.
+ * A retarget is an `edited` event that starts no ci run, and `gate` is a check on the head, so the head's checks stay settled.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -15,7 +16,12 @@ const REPO = "a11ign/nbl-ui-netbox";
 const HEAD = "h1";
 const STACK_BASE = "admin/a11-363-health-figures";
 
-/** A finished run NBF-1 holding pull request 1 of `REPO`, whose base is `base`, with checks `settled` or not. */
+/**
+ * A finished run NBF-1 holding pull request 1 of `REPO`, whose base is `base`, with checks `settled` or not.
+ * @param options how the stacked pull request is set up
+ * @param options.base the branch the pull request is stacked on
+ * @param options.settled whether the pull request's checks have settled green
+ */
 async function stackedRun({ base = STACK_BASE, settled = true }: { base?: string; settled?: boolean } = {}) {
   await loadReviewerGate();
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => 10 * 60_000 });
@@ -52,9 +58,7 @@ test("A11-370: retargeting a reviewed stacked pull request to main keeps its rev
   pull.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 20 * 60_000 }];
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 1);
-  // The board moves the base when the one below merges (A11-106, A11-248's restack): the base changes, the head does not.
   pull.base = "main";
-  // The retarget is an `edited` event, which starts no ci run (A11-403): `gate` is a check on the head, so the checks the head had stay settled while the review stands.
   assert.equal(host.pullAt(url)?.head, HEAD);
   await pool.reviewNewHeads();
   await pool.reviewNewHeads();

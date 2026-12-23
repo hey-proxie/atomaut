@@ -1,7 +1,8 @@
-// no-token: row-file.ts -- this file calls only promoteRefusalReason with injected seams (`code`, `checkoutOf`, `hasTopLevel`, `present`) and
-// regionPathTokens; no gh-using function of row-file.ts is reached, so it needs no token.
-// #877: promoting a backlog row to Ready asks the question `--ready` filing asks (#855): does the repository have the Region's directory?
-// Every read is injected, so no test spawns git or reads a host declaration beyond the recorded fixture below.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: row-file.ts -- this file calls only promoteRefusalReason with injected seams (`code`, `checkoutOf`, `hasTopLevel`, `present`) and regionPathTokens; no gh-using function of row-file.ts is reached, so it needs no token.
+/**
+ * Every read is injected, so no test spawns git or reads a host declaration beyond the recorded fixture. `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` at import, so the variable is set before `./row-file/roadmap-and-milestone-checks.ts` is imported.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -9,7 +10,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
-// `project-config.ts` resolves the home checkout from `$ATOMAUT_HOST` AT IMPORT, so it is named before `row-file.ts` is imported.
 const SETUP = tmpDirForFile("ready-region-repo-promote-877-");
 const FIXTURE = fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
 const host = JSON.parse(readFileSync(fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url)), "utf8"));
@@ -35,7 +35,6 @@ const row = (region: string) => `## Region\n\n${region}\n\n## Acceptance\n\n\`\`
 const promote = (region: string, over: Partial<typeof deps> = {}) => promoteRefusalReason(row(region), 877, { ...deps, ...over });
 
 test("POSITIVE CONTROL: promoting a row whose Region directory the repository lacks is refused, naming the directory and the holder", () => {
-  // MUTATION TARGET: with the directory read skipped (`hasTopLevel` never consulted) this is null and the test is red.
   const reason = promote("```\npackages/guards/src/x.test.ts\n```", { checkoutOf: (key) => (key === "" ? "primary" : `clone:${key}`) });
   assert.ok(reason !== null, "an absent-directory Region must be refused at promotion");
   assert.match(reason, /REFUSING to promote/);

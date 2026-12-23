@@ -1,14 +1,7 @@
-// no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the tick is handed a fake `run` and a fake `release`, and the one test that runs the real
-// release puts a fake `gh` first on its PATH.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- importing `work-gate.ts` reaches `defaultRun`, and this file never lets it run: the tick is handed a fake `run` and a fake `release`, and the one test that runs the real release puts a fake `gh` first on its PATH.
 /**
- * #4189: A KEYED PULL REQUEST HELD AFTER ITS `Waiting-for: merged` WAS ALREADY TRUE IS LIFTED BY THE NEXT TICK, through the path the tick takes (`waitTickFacts`, then
- * `liftedWaits` inside `orgHealthNow`) and not through `liftableHolds` alone, which `gate-lifts-resolved-holds.test.ts` already covers.
- *
- * THE INCIDENT (2026-10-08): agent-org#401 was labelled `hold:worker-4175` at 17:21:14Z with `Waiting-for: merged a11ign/agent-org#400`, and #400 had merged at 17:20:57Z, so the wait was
- * true BEFORE the hold existed. It stood 77 minutes until `ceo` lifted it by hand. The shape is `holdAfterMerge` below: the hold comment is dated after the blocker's merge.
- *
- * `HOST` is the declaration `declaredRepoKeys()` reads (`ATOMAUT_HOST`, as the row's Acceptance sets it); a host that declares no `agent-org` key makes every keyed case below red for a
- * reason that has nothing to do with the gate, which is why `the host declares the key the cases use` is a test of its own.
+ * `declaredRepoKeys()` reads the keyed repositories from `ATOMAUT_HOST`, as the row's Acceptance sets it; a host that declares no `agent-org` key makes every keyed case below red for a reason that has nothing to do with the gate.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,10 +24,23 @@ const HELD = 401;
 
 type Release = { number: number; session: string; repoKey: string | undefined };
 
-/** The hold comment `pr-hold.ts` writes, dated `at`, declaring `lines`. */
+/**
+ * The hold comment `pr-hold.ts` writes.
+ *
+ * @param at when the comment was posted, in milliseconds
+ * @param lines the `Waiting-for:` lines it declares
+ */
 const marker = (at: number, lines: string[]) => ({ author: { login: "a11ign-ai-workers" }, createdAt: ISO(at), body: `${WAIT_MARKER}\nHeld by \`worker-4175\`.\n${lines.map((line) => `Waiting-for: ${line}`).join("\n")}` });
 
-/** A pull request of the keyed repository, as `tagged` (work-gate.ts) leaves it: `repoKey` and `repo` on the raw item. */
+/**
+ * A pull request of the keyed repository, as `tagged` (work-gate.ts) leaves it: `repoKey` and `repo` on the raw item.
+ *
+ * @param labels the label names the pull request carries
+ * @param waits the `Waiting-for:` lines of its hold comment
+ * @param options the hold's time and the fields merged over the raw item
+ * @param options.heldAt when the hold comment is posted, in milliseconds
+ * @param options.extra fields that replace the defaults of the raw item
+ */
 function keyedPr(labels: string[], waits: string[], { heldAt, extra = {} }: { heldAt: number; extra?: Record<string, unknown> }) {
   return { number: HELD, repoKey: KEY, repo: REPO, labels: labels.map((name) => ({ name })), body: "", comments: [marker(heldAt, waits)], updatedAt: ISO(heldAt), ...extra };
 }
@@ -46,6 +52,13 @@ const OPENED: Issue = { state: "open", merged_at: null, closed_at: null };
 /**
  * One tick of `orgHealthNow`, with `release` recording what it was asked to release and answering `ok`. `keyed` is the declared repositories' open pull requests, which the gate hands
  * over as `keyedPrsRead` and never inside `prsRead`, the first repository's own list (work-gate.ts `pullRequestsOfOthers`).
+ *
+ * @param options the open pull requests the tick reads
+ * @param options.prs the first repository's pull requests
+ * @param options.keyed the declared repositories' open pull requests
+ * @param issues the issues `gh` answers for, keyed by `<owner>/<repo>/issues/<n>`
+ * @param flags how the fake release answers
+ * @param flags.ok whether `release` reports success
  */
 function tick({ prs = [], keyed = [] }: { prs?: Record<string, unknown>[]; keyed?: Record<string, unknown>[] }, issues: Record<string, Issue>, { ok = true }: { ok?: boolean } = {}) {
   const asked: Release[] = [];
@@ -62,7 +75,11 @@ function tick({ prs = [], keyed = [] }: { prs?: Record<string, unknown>[]; keyed
   return { asked, reads, orders: orders as { session: string; subject: string }[] };
 }
 
-/** A `gh` that answers `repos/<owner>/<repo>/issues/<n>` from `issues` and refuses anything else, as an unreadable reference. */
+/**
+ * A `gh` that answers `repos/<owner>/<repo>/issues/<n>` and refuses anything else, as an unreadable reference.
+ *
+ * @param issues the issues it answers for, keyed by `<owner>/<repo>/issues/<n>`
+ */
 function fakeRun(issues: Record<string, Issue>) {
   const reads: string[] = [];
   const run = (args: string[]) => {
@@ -82,8 +99,6 @@ test("the host declares the key the cases use (positive control for every keyed 
   assert.ok(homeProjectDeclaration().code.some((entry) => entry.key === KEY), `the host's declaration has no \`${KEY}\` code key; the Acceptance sets ATOMAUT_HOST`);
 });
 
-// --- the failing case, and its positive control
-
 test("THE INCIDENT: a keyed PR labelled AFTER its blocker merged is lifted by the next tick, with its key", () => {
   const holdAfterMerge = keyedPr(["hold:worker-4175"], [`merged ${FULL}`], { heldAt: MERGED_AT + 17_000 });
   const { asked, orders } = tick({ keyed: [holdAfterMerge] }, { [`${REPO}/issues/${BLOCKER}`]: MERGED });
@@ -102,8 +117,6 @@ test("the bare spelling on a keyed PR names the PR's own repository, and is lift
   assert.deepEqual(tick({ keyed: [bare] }, { [`${REPO}/issues/${BLOCKER}`]: MERGED }).asked, LIFTED);
 });
 
-// --- negative controls, each silent
-
 const NEGATIVES: { name: string; pr: Record<string, unknown>; issues: Record<string, Issue> }[] = [
   { name: "the blocker is still open", pr: keyedPr(["hold:worker-4175"], [`merged ${FULL}`], { heldAt: MERGED_AT }), issues: { [`${REPO}/issues/${BLOCKER}`]: OPENED } },
   { name: "the PR also carries an `answer:*` label", pr: keyedPr(["hold:worker-4175", "answer:ceo"], [`merged ${FULL}`], { heldAt: MERGED_AT }), issues: { [`${REPO}/issues/${BLOCKER}`]: MERGED } },
@@ -120,8 +133,6 @@ for (const { name, pr, issues } of NEGATIVES) {
     assert.deepEqual(tick({ keyed: [pr] }, issues).asked, []);
   });
 }
-
-// --- the release is aimed at the PR's repository
 
 test("the lift calls `release` with the item's `repoKey`, and a first-repository PR of the same number is released without one", () => {
   const first = { number: HELD, labels: [{ name: "hold:worker-9" }], body: "", comments: [marker(MERGED_AT + 17_000, [`merged #${BLOCKER}`])], updatedAt: ISO(MERGED_AT) };

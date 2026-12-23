@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure: `decide` over in-memory pull requests and the identities passed in, and `machineryValues` over in-memory facts; nothing here reaches `gh`, `git` or the network
 /**
  * agent-org#1667: A SAME-REPOSITORY PULL REQUEST WITH A `session:` LABEL THAT `reviewTrustOf` CLASSES OUTSIDE IS A SESSION'S OWN, AND THE GATE SAYS SO.
@@ -56,12 +57,20 @@ const prOf = (number: number, over: Pr = {}): Pr => ({
   labels: [SESSION_LABEL], closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "REVIEW_REQUIRED", ...UNDECLARED_AUTHOR, ...over,
 });
 
-/** A not-convinced verdict at HEAD whose only finding is that no CI Acceptance run is available. The id lets `verdictBodyOf` find the body. */
+/**
+ * A not-convinced verdict at HEAD whose only finding is that no CI Acceptance run is available.
+ * @param number the pull request the verdict is on
+ * @param id the comment's id, which lets `verdictBodyOf` find the body
+ */
 const NO_RUN_VERDICT = (number: number, id = 9001) => ({
   id, author: { login: "reviewer-bot" }, createdAt: "2026-10-17T08:40:00Z",
   body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, "Not convinced: the acceptance is not met.", "", "- no CI Acceptance run is available for this head."].join("\n"),
 });
-/** A not-convinced verdict with a second finding beside the missing run: NOT woken on. */
+/**
+ * A not-convinced verdict with a second finding beside the missing run: NOT woken on.
+ * @param number the pull request the verdict is on
+ * @param id the comment's id, which lets `verdictBodyOf` find the body
+ */
 const MIXED_VERDICT = (number: number, id = 9002) => ({
   id, author: { login: "reviewer-bot" }, createdAt: "2026-10-17T08:40:00Z",
   body: [`**Review of #${number} at \`${HEAD.slice(0, 8)}\``, "Not convinced: the acceptance is not met.", "", "- no CI Acceptance run is available for this head.", "- the test does not reach the gate."].join("\n"),
@@ -138,7 +147,6 @@ test("SIGNAL: the reader names a classed pull request only with the flag on, and
 });
 
 test("CLOCK: the signal counts a pull request classed OUTSIDE at 10 minutes and not at 9", () => {
-  // The minutes are written out, not taken from the constant, so a constant moved to 9 is a red test (the constant is pinned below too).
   assert.equal(SESSION_PR_OUTSIDE_MINUTES, 10);
   const T0 = Date.parse("2026-10-17T09:00:00Z");
   const facts = (outside: number[] | null) => ({ claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, sessionPrOutside: outside });

@@ -1,4 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the board is a real `createBoard` with the tracker, the code host and the pool injected; the monitor and the ledger are fakes, but for the request thread's, under which this Node runs `sh -c true` twice
+/**
+ * Call `childProcess.spawnSync` through the module object, since the wrappers are put on it and a named import keeps the original.
+ * The `startHealth` case runs in a process of its own, because `startHealth` puts its ledger on the process's `node:child_process` once.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import childProcess, { spawnSync } from "node:child_process";
@@ -72,7 +77,6 @@ test("the request thread's health is both loops, how old the board thread's snap
 test("the request thread counts and says each synchronous spawn after it listens, and none before", () => {
   const said: string[] = [];
   const health = startRequestHealth({ latest: () => ({ snapshot: { loop: READING, blocking: [], githubCalls: null }, receivedAt: 0 }), now: () => 0, err: (line) => said.push(line) });
-  // Through the module object, as the wrappers are put on it: a named import of this test file's bundle keeps the original.
   childProcess.spawnSync("sh", ["-c", "true"]);
   assert.equal(health.view().requestThreadSyncCalls, 0, "a spawn before it listens is its start's");
   assert.deepEqual(said, []);
@@ -82,7 +86,6 @@ test("the request thread counts and says each synchronous spawn after it listens
   assert.match(said.join(""), /^ERROR request thread: synchronous sh at \S+\n$/);
 });
 
-// A11-363: the rolling figures cross from the board thread to the request thread in the snapshot, and `/api/health` serves them beside the watchdog's record.
 const CALLS = { linear: { calls: 400, failures: 2, failuresPer100: 0.5 }, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 100, failures: 0, failuresPer100: 0 } };
 const POOL = {
   runs: { sinceLastStartMs: 60_000, startable: 2, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null },
@@ -139,7 +142,6 @@ test("the last hour's reading is kept for a few seconds, because the snapshot th
 });
 
 test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
-  // In a process of its own: `startHealth` puts its ledger on the process's `node:child_process`, as the instance does once.
   const dir = tmpDir("health-counting-");
   const probe = join(dir, "probe.mjs");
   writeFileSync(probe, [

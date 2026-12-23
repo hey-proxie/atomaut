@@ -1,14 +1,6 @@
-// PURE. No `gh`, no network, no `execFileSync` -- and that is the point rather than a style.
-//
-// #1219: the classification below could have lived beside `readyRowsMissingStatus` in
-// `board-snapshot.ts`, which is where its sibling is. It does not, because that file's import closure
-// carries a `token` requirement (`fetchReadyIssueNumbers` shells out to `gh`), and a test importing it
-// inherits that requirement whether or not it calls anything -- so the row's own acceptance command
-// would be REFUSED by `pr-open` in the job that runs acceptance commands, which has no token.
-//
-// That is #1009's lesson applied before the refusal rather than after it: the fix is PLACEMENT, not
-// weakening. The classifier is pure and lives where a pure test can reach it; `board-snapshot.ts`
-// imports it and supplies the items it fetched.
+/**
+ * Pure: no `gh`, no network and no `execFileSync`, because a token requirement here would reach every test that imports this file.
+ */
 
 /**
  * A board item, typed to what the PRODUCER actually emits rather than to what this file finds convenient. `tsc` caught the narrower version: `board-snapshot.ts` can return `number: null` and `state: null` for a draft item, and a type here that forbade them would have made the two modules' `BoardItem`s structurally incompatible -- two copies of one type, disagreeing. The nulls are real and the classifier already handles them: a row with no state is an offender in neither direction, which is what the third clause of the test asserts.
@@ -42,10 +34,10 @@ export const RESTING_STATUS = "Done";
  * disagree, so a fifth writer cannot appear without this list learning about it.
  */
 export const WRITTEN_STATUSES = Object.freeze([
-  "Backlog", // row-file.ts `boardingFor` -- a row filed without `--ready`
-  "Ready", // row-file.ts `boardingFor`, and row-claim.ts's promotion
-  "In progress", // row-claim.ts, on claim
-  RESTING_STATUS, // settle-closed-status.ts, on close
+  "Backlog",
+  "Ready",
+  "In progress",
+  RESTING_STATUS,
 ]);
 
 /**
@@ -58,6 +50,7 @@ export const WRITTEN_STATUSES = Object.freeze([
  * ONE DIRECTION ONLY, deliberately. A name the board offers and nothing writes (`Blocked`,
  * `Fleet-gated`) is not a defect and reporting it would bury the one that is under permanent noise.
  *
+ * A failed read must not wear the drift's clothes: `null` here would report every written name as missing, which reads as "the board lost its whole vocabulary" when it means "nobody asked it".
  * @param offered the live `Status` option names, in the board's own order
  * @param [vocabulary]
  * @param vocabulary.written the readonly list of string
@@ -65,8 +58,6 @@ export const WRITTEN_STATUSES = Object.freeze([
  */
 export function vocabularyDrift(offered: string[], { written = WRITTEN_STATUSES }: { written?: readonly string[]; } = {}): { missing: string[]; } {
   if (!Array.isArray(offered)) {
-    // A failed read must not wear the drift's clothes: `null` here would report every written name as
-    // missing, which reads as "the board lost its whole vocabulary" when it means "nobody asked it".
     throw new TypeError("board-status-health: vocabularyDrift needs the live option names as an array -- "
       + `got ${offered === null ? "null" : typeof offered}. A read that failed is not a board that drifted (#1996).`);
   }
@@ -86,6 +77,7 @@ export function vocabularyDrift(offered: string[], { written = WRITTEN_STATUSES 
  * not test. A one-directional pin is satisfied by whichever half you did not look at — the same shape
  * #1193 found in a manifest six hours earlier, in the instrument that was watching for it.
  *
+ * A closed row with no Status is kept in its own list rather than dropped, because the two remedies differ: a row at a live Status needs its Status corrected, and a row with none needs boarding or a decision that it should not be on the board.
  * @param items the list of BoardItem
  * @param [vocabulary] the Status names, injected so this file
  *   states no board's column names as fact -- a renamed column must fail LOUDLY at the caller, not
@@ -101,15 +93,6 @@ export function statusContradictions(items: BoardItem[], { done = RESTING_STATUS
     i.state === "CLOSED" && i.status !== null && i.status !== done
     && (live === undefined || live.includes(i.status)));
   const openButDone = items.filter((i) => i.state === "OPEN" && i.status === done);
-  // #1228: A THIRD OUTCOME, never folded into either. `i.status !== null` above is right for the
-  // OFFENDER question -- a row nobody boarded is not the same defect as one boarded at the wrong column
-  // -- but "not that defect" became "not reported at all": during #1224 three such rows existed while
-  // this reported 41, and the truth was 44. Two sessions predicted 44 and 41 from one board and both
-  // were right about different questions.
-  //
-  // SEPARATE BECAUSE THE REMEDIES DIFFER. A row at a live Status needs its Status corrected; a row with
-  // none needs BOARDING, or a decision that it should not be on the board at all. One list with two
-  // remedies is the exemption-table-as-a-list defect, so this is a third list rather than a wider filter.
   const closedUnboarded = items.filter((i) => i.state === "CLOSED" && i.status === null);
   return { closedButLive, openButDone, closedUnboarded };
 }

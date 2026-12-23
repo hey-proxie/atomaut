@@ -1,13 +1,13 @@
 // @ts-check
-// module: Claude Code's transcripts -- which session a folder ran in, and where a session's transcript is (its tokens are read by `outcomes/round-tokens.ts`)
 
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /**
  * The transcript of one Claude session, wherever Claude Code filed it. A session is filed under the project Claude Code resolves for its folder,
- * which for a worktree under an already-known directory is that directory's project, not one named after the worktree (measured 2026-10-13: a
- * worker in `<work>/.tickets/SMOKE-1/smoke` wrote to `-Users-…-repos-work/<id>.jsonl`). So it is found by the session id herdr reports.
+ * which for a worktree under an already-known directory is that directory's project, not one named after the worktree. So it is found by the session id herdr reports.
+ * @param root the folder that holds Claude Code's project folders
+ * @param sessionId the session id herdr reports for the worker
  */
 export function findTranscript(root: string, sessionId: string): string | null {
   if (!existsSync(root)) return null;
@@ -18,7 +18,10 @@ export function findTranscript(root: string, sessionId: string): string | null {
   return null;
 }
 
-/** Claude Code's name for a folder's project: every character but a letter or a digit becomes `-`. */
+/**
+ * Claude Code's name for a folder's project: every character but a letter or a digit becomes `-`.
+ * @param folder the folder's path
+ */
 const projectName = (folder: string): string => folder.replace(/[^A-Za-z0-9]/g, "-");
 
 /** The bytes of a transcript read to find the folder its session ran in, which Claude Code records on its first messages. */
@@ -26,8 +29,10 @@ const TRANSCRIPT_HEAD_BYTES = 65_536;
 
 /**
  * The id of the newest Claude session that ran in `folder`, or null. A worker starts in its ticket's folder, and Claude Code files its session
- * under that folder's own project (seen 2026-10-16: `-Users-…-work--tickets-NBF-1463`, each transcript recording that folder as its `cwd`).
+ * under that folder's own project.
  * Only that project is read, and a session is taken only when its transcript records `folder`: the newest is the ticket's latest worker.
+ * @param root the folder that holds Claude Code's project folders
+ * @param folder the ticket folder a worker started in
  */
 export function findFolderSession(root: string, folder: string): string | null {
   const dir = join(root, projectName(folder));

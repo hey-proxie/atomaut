@@ -1,13 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every input is injected (the lint's three machine questions, Jev's answer, the comment list) or is the fake code host's rows; no lookup reaches GitHub.
 /**
- * THE SPEC LINT (a11ign#5117, the Haiku push): a spec at promotion is refused for vague or oversized content, Jev WARNS on ambiguity, and a worker's
- * "underspecified" stop is counted by FIELD in the daily retro.
- *
- * Why the content and not the presence of sections: Haiku's runs failed on missing detail 3.3x as often as Sonnet's, and a written spec took it from 0/15 to
- * 7/9. A refusal that names no field cannot be acted on, so every test below pins WHICH field a finding names.
- *
- * Every refusal has a twin: the same fixture with the one fault repaired is clean. A rule that fires always cannot pass its twin, and a rule that never
- * fires cannot pass its refusal. The mutations run against this file are listed in the pull request, one per rule.
+ * The lint checks content, not the presence of sections, because Haiku's runs failed on missing detail more often than Sonnet's.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,8 +23,6 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 
 afterEach(() => forgetActivation());
-
-// --- fixtures
 
 const GOOD = [
   "files:",
@@ -63,7 +55,12 @@ const parsed = (text: string): SpecValue => {
   if (!result.ok) throw new Error(`fixture does not parse, line ${result.line}: ${result.reason}`);
   return result.value;
 };
-/** The GOOD spec with `from` replaced by `to`: one fault per fixture, so a finding is attributable. */
+/**
+ * The GOOD spec with `from` replaced by `to`: one fault per fixture, so a finding is attributable.
+ * @param from the text of the GOOD spec to replace
+ * @param to the text put in its place
+ * @param over the lint's dependencies to override
+ */
 const lintWith = (from: string, to: string, over: Partial<LintDeps> = {}) => {
   assert.ok(GOOD.includes(from), `fixture drift: ${from}`);
   return lintSpec(parsed(GOOD.replace(from, to)), deps(over));
@@ -74,8 +71,6 @@ const rulesOf = (result: { findings: { rule: string }[] }): string[] => result.f
 test("the good spec is clean, and nothing in it was left unchecked (positive control for every refusal below)", () => {
   assert.deepEqual(lintSpec(parsed(GOOD), deps()), { findings: [], unchecked: [] });
 });
-
-// --- THE READER: the subset of YAML the block is written in
 
 test("the reader reads mappings, lists, `- key:` items, quoted values, booleans, flow lists and comments", () => {
   const value = parsed([
@@ -128,8 +123,6 @@ test("`spec` blocks are found by their fence, and only a fence named exactly `sp
   const body = `## What\n\n\`\`\`spec\nfiles:\n  - a\n\`\`\`\n\n\`\`\`yaml\nfiles: []\n\`\`\`\n\n\`\`\`spec\nrun: x\n\`\`\`\n`;
   assert.deepEqual(specBlocksOf(body), ["files:\n  - a\n", "run: x\n"]);
 });
-
-// --- THE SIX REFUSALS, each naming its field
 
 test("a listed file that does not exist and is not `new: true` is refused, naming its entry", () => {
   const result = lintWith("atomaut:src/spec-lint.ts", "atomaut:src/ghost.ts");
@@ -243,8 +236,6 @@ test("a missing required field names the field: `files`, `tests`, `run`", () => 
   assert.ok(rulesOf(result).every((rule) => rule === "missing"));
 });
 
-// --- THE ROW BODY, THE REFUSAL TEXT, AND THE FLAG
-
 const rowBody = (block: string) => `## What it is\n\nprose\n\n\`\`\`spec\n${block}\n\`\`\`\n\n## Region\nsrc/a.ts\n`;
 
 test("a row with no block is `none`, and is refused only when the CALLER says it is a build row", () => {
@@ -278,8 +269,6 @@ test("`rows.specLint` is on only when exactly `true`: absent, false, a string, a
   for (const text of ['{}', '{"rows":{}}', '{"rows":{"specLint":false}}', '{"rows":{"specLint":"true"}}', "not json", ""]) assert.equal(specLintFlagOf(text), false, text);
 });
 
-// --- THE DEFAULT ANSWERS: bash, PATH and the checkout
-
 const MACHINE_ANSWERS = [
   { name: "bash -n parses a valid line", answer: () => bashParses("echo ok && true"), expected: true },
   { name: "bash -n refuses a line that does not parse", answer: () => bashParses("if then fi ("), expected: false },
@@ -305,8 +294,6 @@ test("the checkout's answers: a file under a declared root exists, a missing one
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-// --- JEV: A WARNING, NEVER A BLOCK
 
 test("below the threshold the verdict warns: it labels `spec:review` and wakes product-manager", () => {
   assert.equal(SPEC_REVIEW_THRESHOLD, 3);
@@ -348,9 +335,10 @@ test("`reviewSpec` asks once with the question and the spec, returns the verdict
   assert.match(down.reason, /could not be asked \(503 from the provider\)/);
 });
 
-// --- THE FEEDBACK LOOP
-
 const NOW = Date.parse("2026-10-11T18:00:00Z");
+/**
+ * The window: a stop said before `since` is not counted, and the code host is asked for comments from `since`.
+ */
 const WINDOW = { since: NOW - 24 * 60 * 60 * 1000, until: NOW };
 const comment = (body: string, at = "2026-10-11T12:00:00Z", row = 6001) => ({ body, created_at: at, issue_url: `https://api.github.com/repos/a11ign/a11ign/issues/${row}` });
 
@@ -399,8 +387,6 @@ test("the lines say `unknown` for a refused read, `none` for none, and the count
   assert.equal(lines.length, 2);
 });
 
-// --- THE RETRO PRINTS IT
-
 const emptyReads = { merged: null, openPrs: null, journal: null, ledger: null, turns: null, handFixes: null };
 
 test("the retro prints \"Underspecified stops by field\" on its next run, `unknown` when nothing was read", () => {
@@ -415,7 +401,6 @@ test("the retro prints \"Underspecified stops by field\" on its next run, `unkno
 
 test("the live read asks each declared tracker for its comments once, and ONE refused list makes the whole reading `null`", () => {
   const declaration = { repo: "a11ign/a11ign", tracker: [{ repo: "a11ign/a11ign" }, { repo: "a11ign/agent-org" }] } as unknown as Parameters<typeof readUnderspecified>[0]["declaration"];
-  // A11-160 (step 9): the comments are the code host's, read from the fake's rows. The window's start (24 hours before `now`) is what the code host is asked for, so a stop said before it is not counted and one inside it is.
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   const said = (id: number, body: string, createdAt: string) => ({ id, body, createdAt });

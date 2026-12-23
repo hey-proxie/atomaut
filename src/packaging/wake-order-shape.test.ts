@@ -1,14 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every order here is built by a pure function from a fixture; nothing reaches gh or herdr
 /**
- * #3444 (half 2 of 2): AN ORDER TO A LIVE INSTANCE CARRIES ONLY WHAT CHANGED, AND A SPAWNED ENGINEER'S FIRST ORDER NO LONGER REPEATS THE BRIEF IT IS
- * TOLD TO READ. Chairman, 2026-10-04, on `worker-3390`'s transcript: a follow-up was the header plus a cause text restating why the cause exists and a
- * dated incident, and the first order was 1,142 of 1,711 bytes of paragraphs `engineer.md` now says once (#3441).
- *
- * THE ORDERS ARE THE REAL ONES, built by the gate's own functions from fixtures, never a copy of their text. `wake-followup-header.test.ts` drives
- * the same header through `deliver` and `clearThenPrompt`; this file is about what the text SAYS.
- *
- * THE BOUNDS ARE STARTING VALUES. The row asks for <= 500 bytes a follow-up; the shortest honest text MEASURED is stated beside each (`MEASURED_*`)
- * so the next person moves the bound to what the text costs and not to what was once typed.
+ * The orders are built by the gate's own functions from fixtures and are never copied, so a change to their text is seen here.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -33,9 +26,13 @@ import { diskHeadroomOrders } from "../work-gate/causes/org-health-host.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 
 const bytes = (text: string) => Buffer.byteLength(text);
+/**
+ * The bound is a starting value, so a later editor moves it to what the text costs, not to what was once typed.
+ */
 const FOLLOW_UP_BOUND = 500;
-/** THE NUDGE CANNOT REACH 500 AND STILL SPELL THE FIELDS (row #3444 allows this): the five row spellings plus the header are ~240 bytes before one word of
- * instruction, and the shortest text that keeps them measured 695 (canRelease) / 689. The bound is that measurement, not the row's starting value. */
+/**
+ * The five field spellings and the header leave no room under 500 bytes, and the shortest text that keeps them measured 695 bytes. The bound is that measurement, not the row's starting value.
+ */
 const NUDGE_BOUND = 700;
 const ISO_DATE = /\b20\d\d-\d\d-\d\d\b/;
 const THREE_PARAGRAPHS = ["Work autonomously", "ENDING YOUR TURN WITH A QUESTION", "IF IT IS GENUINELY NOT YOURS"];
@@ -47,12 +44,9 @@ const heldRow = (n: number, session: string, extra: Record<string, unknown> = {}
 const closed = (...numbers: number[]) => ({ blockedBy: { nodes: numbers.map((number) => ({ number, state: "CLOSED" })) } });
 const followUp = (text: string, label = "worker-3390") => addressed({ session: label, prompt: text }, label, { followUp: true });
 
-// --- (1) THE TWO FOLLOW-UPS THE ROW MEASURED, to the instance it measured them on
-
 const BLOCKER_CLEARED = followUp(blockerClearedOrders([heldRow(3390, "worker-3390", closed(3384))], TODAY)[0].prompt);
 const NUDGE = followUp(idleNudgePrompt({ row: 3390, branch: "agent/an-order-to-a-3444", idleMinutes: 50, releaseMinutes: 120, canRelease: true }));
 
-/** The two sentences the row quotes as the ones that must be GONE; the dates are in the sentence because the sentence is the incident. */
 const QUOTED_INCIDENTS = ["#1908's last blocker closed", "twelve sessions waited correctly"];
 const STILL_STAND = "first order and its brief still stand";
 
@@ -80,16 +74,18 @@ test("#3444 (1) CONTROL: the bound and the scan can fail -- the text this row re
   assert.match(before, ISO_DATE);
 });
 
-// --- (2) A SPAWNED ENGINEER'S FIRST ORDER
-
 const SPAWNED = { row: 3390, worktree: "/home/agent/repos/wt-3390", branch: "agent/an-order-to-a-3390", launchDir: "/home/agent/repos/wt-3390" };
 const spawnedOrder = (label = "worker-3390", extra: object = {}) =>
   addressed({ session: "engineer", title: "An order to a live instance", prompt: "x" }, label, { spawned: SPAWNED, ...extra });
+/**
+ * The bound is on the preamble without its calm-arm paragraph, which is taken off before the length is read, so a preamble that grew elsewhere still breaks it. The paragraph's own shape is pinned in `wake-calm-arm.test.ts`.
+ */
 const MEASURED_SPAWNED_BYTES = 660;
 
 /**
- * `order` with the engineer brief named by its path in the repository. A spawned order carries the absolute path, whose length is the machine's (under the
- * runner, the temp directory's), so a byte bound read over it measured the machine and not the text (HEY-77).
+ * Rewrites the engineer brief's absolute path to its repository path. A spawned order carries the absolute path, whose length is the machine's, so a byte bound read over it would measure the machine and not the text.
+ *
+ * @param order the spawned order text, with the brief named by its absolute path
  */
 function withRepositoryBriefPath(order: string): string {
   assert.ok(order.includes(engineerBriefAbsolute()), "the order names the brief by the absolute path that is replaced");
@@ -103,8 +99,6 @@ test("#3444 (2) a spawned engineer's first order is its identity, row, worktree,
   }
   for (const paragraph of THREE_PARAGRAPHS) assert.ok(!text.includes(paragraph), `does not repeat: ${paragraph}`);
   const portable = withRepositoryBriefPath(text);
-  // #4070: ROW 3390 IS EVEN, SO THIS IS A CALM-ARM PREAMBLE, which ends with one more paragraph. The bound is on the preamble itself, so the paragraph is
-  // taken off before it is read; a preamble that grew elsewhere still breaks it, and the paragraph's own shape is pinned in `wake-calm-arm.test.ts`.
   const calmTail = text.endsWith(CALM_FINISH_PARAGRAPH) ? bytes(`\n\n${CALM_FINISH_PARAGRAPH}`) : 0;
   assert.ok(bytes(portable) - calmTail <= MEASURED_SPAWNED_BYTES, `${bytes(portable) - calmTail} bytes without the calm paragraph (was 1,714)`);
 });
@@ -120,13 +114,9 @@ test("#3444 (2) CONTROL: a standing seat's first order DOES carry the three para
   for (const paragraph of THREE_PARAGRAPHS) assert.ok(text.includes(paragraph), paragraph);
 });
 
-// --- (3) A CLEARED STANDING SEAT AND A REVIEWER'S FIRST ORDER: A GOLDEN CAPTURED BEFORE THE CHANGE
-
 /**
- * CAPTURED at agent-org `2588da2`, BEFORE this change, by calling `addressed` with the order text `ORDER TEXT.`. "Unchanged" is a comparison and not a
- * belief. THE ONE EXCEPTION IS NAMED, not hidden: the row's done-when 2 takes the count of dated incidents in order text to 0, and this wrapper held one
- * (`Measured 2026-09-21: product-manager ended two consecutive turns this way ...`), so the comparison is against the golden WITH THAT SENTENCE CUT and
- * nothing else. The sentence moved into the comment above `autonomyParagraphs`.
+ * The golden was captured from `addressed` before the change, so the test compares text and does not assume it is unchanged.
+ * It holds one dated sentence that the change removes, so the comparison is against the golden with that sentence cut and nothing else.
  */
 const GOLDEN = {
   standing: "You are `worker-tooling`, an org session in this repository. Use that name wherever a command asks which session you are (`--session=worker-tooling`).\n\nORDER TEXT.\n\nWork autonomously to the end: nobody is at this terminal to answer you. If something genuinely blocks you, say so on the row and message `product-manager` -- never stop and wait on a human. If you cannot claim the row (already taken, or the claim refuses), that is an answer: report it and stop, rather than working outside a claim.\n\nENDING YOUR TURN WITH A QUESTION IS THE SAME AS STOPPING. Nobody reads this terminal, so \"want me to file it?\" and not filing it are the same outcome -- except the first also looks like progress. IF THE ACTION IS IN YOUR LANE, TAKE IT AND REPORT WHAT YOU DID. Measured 2026-09-21: `product-manager` ended two consecutive turns this way, the second holding a COMPLETE, EVIDENCED ROW DRAFT (two incidents, commit hashes, timestamps) and asking permission to file it -- when filing is the first line of its own brief. The row did not get filed.\nIF IT IS GENUINELY NOT YOURS, that is not a question either: say what you would do, name who owns it, and route it -- `answer:<session>` on the row for a ruling, or the row itself for work. Then end your turn. The gate will bring you back when something changes; waiting is never your job, and polling a pull request for a verdict that has its own cause is a turn spent on a question the tick already answers.",
@@ -149,15 +139,11 @@ test("#3444 (3) a cleared standing seat's and a reviewer's first order is byte-f
   }
 });
 
-// --- (4) ATTRIBUTION
-
 test("#3444 (4) a transcript that opens on a follow-up is attributed by `sessionOf`, and one that opens on nothing is not", () => {
   assert.equal(sessionOf(BLOCKER_CLEARED), "worker-3390");
   assert.equal(sessionOf(NUDGE), "worker-3390");
   assert.equal(sessionOf("Your blocker #3384 closed; continue #3390."), null, "CONTROL: the shortest honest order, with no name, is NOT attributed");
 });
-
-// --- (5) THE POPULATION: EVERY ORDER BUILDER, RENDERED FROM A FIXTURE, SCANNED FOR A DATE IN ITS TEXT
 
 const backlogRow = (n: number, extra: Record<string, unknown> = {}) => ({ number: n, title: "a row", labels: [{ name: "backlog" }, { name: "lane:any" }], ...extra });
 const comment = (id: string, body: string) => ({ id, body });
@@ -165,7 +151,8 @@ const CLAIMED_COMMENTS = [{ number: 2099, comments: [comment("IC_claim", "<!-- r
   comment("IC_constraint", "## CONSTRAINT\n\n`ceo`'s ruling: this row may NOT be implemented by granting a token.")] }];
 const PRIMARY = { sha: "9c6ab2463000", originSha: "1f4e9c7a3b5d", behind: 2, ahead: 0, dirty: ["a.mjs"] };
 const LOW_DISK = [{ mounts: ["/"], resource: "inodes" as const, free: 10, total: 100, fraction: 0.1 }];
-const STALE_WAIT = [{ item: { number: 5, title: "t" }, wait: { key: "closed #1", text: "closed #1" }, setter: "worker-1", remove: ["`hold:x`"] }] as unknown as Parameters<typeof staleWaitOrders>[0]; // only the fields the order text reads
+/** Only the fields the order text reads are filled in. */
+const STALE_WAIT = [{ item: { number: 5, title: "t" }, wait: { key: "closed #1", text: "closed #1" }, setter: "worker-1", remove: ["`hold:x`"] }] as unknown as Parameters<typeof staleWaitOrders>[0];
 const BRANCH = { branch: "agent/worktree-prune-unit-2000", head: "1f4e9c7a3b5d8e2016243c5f7a9b0d1e2f3a4b5c", row: 2000 };
 const TOO_MANY_ROWS = Array.from({ length: 52 }, (_, i) => ({ number: 900 + i, labels: [{ name: "backlog" }] }));
 
@@ -204,7 +191,9 @@ test("#3444 (5) POSITIVE CONTROL: the scan finds a date in an order that has one
   assert.equal(datedIn(RENDERED["blocker-cleared"]).length, 0);
 });
 
-/** THE ROW'S OWN ENUMERATION, run over the source (done-when 2): a builder the fixtures above cannot reach is still counted here. */
+/**
+ * Counts the order-text sites by reading the source, so a builder the fixtures above cannot reach is still counted.
+ */
 const SITE_FILES = ["../work-gate.ts", "../claims/idle-claimant.ts", "../claims/claim-stall.ts", "../wake.ts", "../work-gate/org-health.ts", "../work-gate/pr-orders.ts",
   "../work-gate/lab-job-orders.ts", "../work-gate/pr-owners.ts",
   "../ticket-mode/seat-prompt/delivered-text.ts", "../ticket-mode/seat-prompt/handoff-queue.ts"];

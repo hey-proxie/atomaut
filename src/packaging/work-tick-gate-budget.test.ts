@@ -1,14 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches the network or a real `gh`. The tick under test runs from a temporary `src/` whose `work-gate.ts` and `wake.ts`
-// are stubs, with the PATH pointed at an empty directory, so no `herdr` is found and no order can reach a session.
-
 /**
- * #1080: THE GATE HAS A WALL BUDGET, AND AN OVERRUN NAMES THE READ IT WAS IN.
- *
- * The work-tick unit has `TimeoutStartSec=600`, and the gate had no deadline inside it: one slow read spent the whole unit timeout, the tick was killed
- * (2026-10-12 00:09:50Z, a11ign#928) and it yielded nothing, with no line saying which read it was in. The gate now gets `GATE_BUDGET_MS`, the tick
- * writes one line naming the unfinished read, and what the gate printed in whole order lines goes on to `wake` as a partial result.
+ * Nothing here may reach the network, a real `gh` or a session.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -21,6 +14,9 @@ import { EXIT, GATE, GATE_BUDGET_MS, WAKE_ROOM_MS, gateBudgetLine, wholeOrderLin
 import { completionPath } from "../lib/tick-completion.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
+/**
+ * The unit's TimeoutStartSec is the wall clock the gate budget must leave room under: one slow read otherwise spent the whole timeout and the tick was killed with no line saying which read it was in.
+ */
 const UNIT = join(SRC, "..", "host", "work-tick.service.in");
 
 test("#1080 (a): the gate's budget leaves the unit's TimeoutStartSec room for the wake step", () => {
@@ -33,16 +29,20 @@ test("#1080 (a): the gate's budget leaves the unit's TimeoutStartSec room for th
 });
 
 /**
- * A tick from a temporary `src/`, as in `work-tick-crash-exit.test.ts`, with the gate's budget replaced by `budgetMs` in the COPY (the real constant
- * is five minutes, and a test that waited for it would not be a test). The copy's replacement is asserted, so a renamed constant fails here and not
- * silently by running at the full budget.
+ * Runs a tick from a temporary `src/` with the gate's budget replaced by `given.budgetMs` in the copy; the real budget is five minutes, and a test that waited for it would not be a test.
+ * The copy's replacement is asserted, so a renamed constant fails here and not silently by running at the full budget.
+ * The copy gets a package.json that makes it an ES module, since tsx reads a loose .ts as CommonJS without it.
+ * @param given the tick's inputs
+ * @param given.gate the source of the copy's work-gate.ts
+ * @param given.wake the source of the copy's wake.ts
+ * @param given.budgetMs the gate budget the copy runs with, in milliseconds
  */
 function tickWith({ gate, wake, budgetMs = GATE_BUDGET_MS }: { gate: string; wake: string; budgetMs?: number; }) {
   const dir = mkdtempSync(join(tmpdir(), "tick-budget-"));
   try {
     const src = join(dir, "src");
     mkdirSync(src);
-    writeFileSync(join(src, "package.json"), '{"type":"module"}'); // tsx reads a loose .ts as CommonJS without it
+    writeFileSync(join(src, "package.json"), '{"type":"module"}');
     const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
     for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
     const tick = readFileSync(join(SRC, "work-tick.ts"), "utf8");
@@ -71,7 +71,6 @@ function tickWith({ gate, wake, budgetMs = GATE_BUDGET_MS }: { gate: string; wak
 const WAKE_ECHO = 'let data = ""; process.stdin.on("data", (chunk) => { data += chunk; }); process.stdin.on("end", () => process.stdout.write(`GOT:${JSON.stringify(data)}\\n`));';
 
 test("#1080 (b): a gate that outlives its budget gets one line naming the unfinished read and the finished count", () => {
-  // One read finishes (a synchronous child, written when it returns); one is in flight (an async child, written before it starts) when the kill comes.
   const gate = [
     'import { execFile, execFileSync } from "node:child_process";',
     'execFileSync(process.execPath, ["-e", "0"]);',

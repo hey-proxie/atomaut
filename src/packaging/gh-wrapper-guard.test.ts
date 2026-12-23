@@ -1,12 +1,12 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every write is into a temp directory this file builds, the wrapper is rendered and never run, the minter is a stub, and nothing reaches `gh`, `herdr` or the network
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
-// (the tests import `host-units.ts`, which reads git history to say where an orphaned unit came from)
-//
-// A11-84: THE ROUTING WRAPPER HAS ONE WRITER, AND THAT WRITER REFUSES A WRAPPER THAT NAMES NO APP. The incident: from 19:39Z to 20:59Z on 2026-10-17 `~/.local/bin/gh`
-// held a rendering with an EMPTY App role table, so no App token was minted for any role. Each refusal of `writeGhWrapper` is tested with a stub write that must
-// not be called; the replay of the incident (four roles installed, a host declaring none) is refused and leaves the installed bytes as they were; the legitimate
-// cases still write; and the detector and the start-up say what they find.
-import "./host-units-project.ts"; // FIRST: it names the fixture project the tool resolves at import
+/**
+ * Import `host-units-project.ts` first: it names the fixture project the tool resolves at import.
+ * The tests import `host-units.ts`, which reads git history to say where an orphaned unit came from.
+ */
+import "./host-units-project.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,13 +20,14 @@ import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { createWrapper, wrapperRoles } from "../../plugins/github/wrapper.ts";
 
-// THE RULES ARE THE PLUGIN'S AND THE WRITER IS CORE'S (A11-160): this file runs core's one writer, installer, tick and start-up over the GitHub plugin's real wrapper, which each call is handed
-// explicitly (`wrapper`). The shims below keep the calls as they were written, with the minter stubbed through the wrapper's own `exec`.
-
 /** What a mint probe is given, and what it answers: the script, the role and the environment it is run with. */
 type MintRun = (script: string, role: string, env: Record<string, string>) => { status: number | null; stdout: string; stderr: string };
 const noMint: MintRun = () => ({ status: null, stdout: "", stderr: "a mint is not asked in this test" });
-/** The GitHub plugin's wrapper, its template read from disk and its minter stubbed by `run`. */
+/**
+ * The GitHub plugin's wrapper, its template read from disk and its minter stubbed by `run`.
+ * The rules are the plugin's: core's writer, installer, tick and start-up are each handed this wrapper, and its minter runs through its own exec.
+ * @param run the stand-in for the minter, which a test that does not mint leaves unasked
+ */
 const githubWrapper = (run: MintRun = noMint): CodeHostWrapper => createWrapper({ exec: (_file, args, options) => run(args[0], args[1], { ...options?.env }), readFile: (path) => readFileSync(path, "utf8"), env: {} });
 type Host = ReturnType<typeof parseHostConfig>;
 const writeGhWrapper = (request: Parameters<typeof core.writeGhWrapper>[0]) => core.writeGhWrapper({ wrapper: githubWrapper(), ...request });
@@ -35,9 +36,18 @@ const ghWrapperDivergence = (deps: Parameters<typeof core.ghWrapperDivergence>[0
 const rerenderGhWrapper = (deps: Parameters<typeof core.rerenderGhWrapper>[0] = {}) => core.rerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
 const tickRerenderGhWrapper = (deps: Parameters<typeof core.tickRerenderGhWrapper>[0] = {}) => core.tickRerenderGhWrapper({ wrapper: githubWrapper(), ...deps });
 const startupGhWrapper = ({ run = noMint, ...deps }: Parameters<typeof core.startupGhWrapper>[0] & { run?: MintRun } = {}) => core.startupGhWrapper({ wrapper: githubWrapper(run), ...deps });
-/** The wrapper's own mint probe for `role`, as the instance's start-up and doctor ask it. */
+/**
+ * The wrapper's own mint probe for `role`, as the instance's start-up and doctor ask it.
+ * @param role the App role whose token is minted
+ * @param options the host declaration and the stand-in minter
+ * @param options.host the host declaration whose inputs the wrapper is built from
+ * @param options.run the stand-in for the minter
+ */
 const mintFailure = (role: string, { host, run }: { host: Host; run: MintRun }) => githubWrapper(run).mintFailure(wrapperInputsOf(host), role);
-/** The wrapper as the plugin renders it for a host. */
+/**
+ * The wrapper as the plugin renders it for a host.
+ * @param host the host declaration to render the wrapper for
+ */
 const wrapperText = (host: Host) => githubWrapper().file(wrapperInputsOf(host)).expected as string;
 
 const baseHost = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")) as Record<string, unknown>;
@@ -54,7 +64,11 @@ function installed(roles: string[]) {
   return { root, target, host: (declared: string[]) => hostOf(root, declared), text: () => readFileSync(target, "utf8") };
 }
 
-/** A scratch host declaration (never the live one): its bin directory under `root`, and the apps it declares. */
+/**
+ * A scratch host declaration (never the live one): its bin directory under `root`, and the apps it declares.
+ * @param root the temporary folder that holds the bin directory
+ * @param roles the App roles the host declares, none for a host with no apps
+ */
 function hostOf(root: string, roles: string[]) {
   return parseHostConfig(JSON.stringify({
     ...baseHost(), binDir: join(root, "bin"),
@@ -63,9 +77,16 @@ function hostOf(root: string, roles: string[]) {
   }), "scratch host.json");
 }
 
-/** The rendered wrapper for `roles`, as text. */
+/**
+ * The rendered wrapper for `roles`, as text.
+ * @param root the temporary folder the host declaration is built under
+ * @param roles the App roles the host declares
+ */
 const rendered = (root: string, roles: string[]) => wrapperText(hostOf(root, roles));
-/** The same wrapper with its minter at a shipped checkout's path, outside any temporary directory: what production writes. */
+/**
+ * The same wrapper with its minter at a shipped checkout's path, outside any temporary directory: what production writes.
+ * @param text the rendered wrapper whose minter paths are repointed
+ */
 const shippedCheckout = (text: string) => text
   .replace(/(A11Y_APP_TOKEN_SCRIPT:-)[^}\n]*\}/, "$1/opt/agent-org/plugins/github/app-token.ts}")
   .replace(/(A11Y_GH_FLAG_SCRIPT:-)[^}\n]*\}/, "$1/opt/agent-org/plugins/github/author-flag.ts}");
@@ -186,8 +207,6 @@ test("A11-84: `wrapperRoles` reads the role table of a rendered wrapper, empty a
   assert.equal(wrapperRoles("#!/bin/sh\nexec /usr/bin/gh \"$@\"\n"), null, "a copy from before #4900 names no table");
 });
 
-// --- the minter probe: one role's mint, with the minter the installed wrapper would run
-
 const ok: MintRun = () => ({ status: 0, stdout: "ghs_token\n", stderr: "" });
 
 test("A11-84: `mintFailure` runs the wrapper's own minter with the declared app and a token directory of its own, and names the first line the minter printed", () => {
@@ -207,8 +226,6 @@ test("A11-84: `mintFailure` runs the wrapper's own minter with the declared app 
   assert.equal(mintFailure("workers", { host, run: spaced }), "the minter exited 0", "a token is one word; a stdout of two is no token");
   assert.equal(mintFailure("scheduler", { host, run: () => { throw new Error("a role the host does not declare is not minted"); } }), null);
 });
-
-// --- the instance's start-up
 
 test("A11-84 START-UP: a diverged wrapper is said LOUDLY and re-rendered through the one writer, and a role that mints is said nothing", () => {
   const installedWrapper = installed([]);

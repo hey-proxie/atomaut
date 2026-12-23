@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run`; the claim is a fake; nothing here reaches gh
 /**
  * #4182 (#4055 next wave, item 3): HALF OF NEW WORKERS GET THE ROUND-TRIPS PARAGRAPH, ASSIGNED BY THE SECOND BIT OF THE ROW NUMBER, SO IT IS INDEPENDENT OF THE CALM ARM.
@@ -26,8 +27,6 @@ const readyOrder = (row: number) => ({ session: "engineers", cause: "ready-row-u
 const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
 const spawnedOrder = (row: number) => addressed(readyOrder(row), `worker-${row}`, { spawned: claimed(row) });
 
-// --- (1) independence
-
 test("#4182 over rows 4000 to 4099 each of the four cells holds exactly 25 rows, and the cells are the ones CELLS names", () => {
   const counts = new Map<string, number>();
   for (let row = 4000; row < 4100; row += 1) {
@@ -45,8 +44,6 @@ test("#4182 the same row is the same arm on every call, and tripsArmOf is not ar
   const agreeing = Array.from({ length: 100 }, (_, i) => 4000 + i).filter((row) => (armOf(row) === ARM.CALM) === (tripsArmOf(row) === TRIPS_ARM.BATCHED));
   assert.equal(agreeing.length, 50, "NEGATIVE CONTROL: the two assignments agree on half the rows, not on all (a copy of armOf) or none (its inverse)");
 });
-
-// --- (2) the paragraph's place
 
 test("#4182 the paragraph is the LAST text of a batched order, after the calm paragraph on a row that is both, and in no control order", () => {
   const both = spawnedOrder(CELLS.calmBatched);
@@ -84,8 +81,6 @@ test("#4182 an order that is not a row's first contact carries neither paragraph
     assert.equal(occurrences(text, "No one watches this session live."), 0);
   }
 });
-
-// --- (3) through deliver, and the ledger
 
 const herdr = () => {
   const calls: string[][] = [];

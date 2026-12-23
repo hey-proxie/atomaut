@@ -1,6 +1,7 @@
-// IDLE IS A SIGNAL (#3943): no engineer holds a row, and open rows exist that are not waiting on a date. A PURE LEAF over rows the tick already read: it
-// makes no call, so `org-health.ts` can import it and the test can hand it fixtures. WHAT COUNTS AS A REASON is each row's own declared field, read by
-// the readers the gate reads them with (`waitingOn`, `parseWaits`, `STATE_LABELS`), never by a second regex of this file's own.
+/**
+ * This file makes no call, so `org-health.ts` can import it and tests can hand it fixtures.
+ * What counts as a reason is each row's own declared field, read by the gate's own readers (`waitingOn`, `parseWaits`, `STATE_LABELS`), never by a second regex here.
+ */
 import { CLAIM_LABEL, STATE_LABELS } from "./claims/claim-labels.ts";
 import { SESSION_PREFIX, LANE_PREFIX } from "./project-vocabulary.ts";
 import { waitingOn } from "./waiting-condition.ts";
@@ -8,10 +9,9 @@ import { parseWaits } from "./wait-condition.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 /**
- * THE CLOSED LIST OF REASONS A ROW IS NOT BEING BUILT. Every one but `READY_UNOFFERED` is a STATE the org chose and says on the row; that one is the claim
- * that the gate's own offer is wrong (a ready row nothing explains while nobody works), the only reason that is a defect. `SHELVED` and `BLOCKED_LABEL`
- * are the two the row's text did not list: the gate shelves a ready row for a template gap or a branch already on `origin` (`partitionUnclaimed`'s
- * `blocked`), and the `blocked` state label has no referent a reader can follow. Each would otherwise have been `READY_UNOFFERED`, which is false.
+ * THE CLOSED LIST OF REASONS A ROW IS NOT BEING BUILT. Every reason but `READY_UNOFFERED` is a state the org chose and says on the row, so `READY_UNOFFERED`
+ * is the only one that is a defect. `SHELVED` and `BLOCKED_LABEL` are not in the row's own text: the gate shelves a ready row for a template gap or an origin
+ * branch, and the `blocked` label has no referent a reader can follow, so without them a row would read `READY_UNOFFERED`, which is false.
  */
 export const IDLE_REASONS = Object.freeze({
   NO_STATE_LABEL: "NO_STATE_LABEL", TWO_STATE_LABELS: "TWO_STATE_LABELS", BACKLOG: "BACKLOG", PARKED: "PARKED", EPIC: "EPIC",
@@ -39,7 +39,11 @@ const SHELVED_TEXT_CHARS = 100;
  * counted and never named. `findings` may be empty (an idle org with nothing open is FINISHED, not stalled; the caller reads it clear). A refused read is
  * `{ kind: "unread" }` and never an idle org: `openRows: null` or `engineers: null` is a read that did not return.
  * `shelved` is `partitionUnclaimed(...).blocked`'s `number -> reason`, which the tick already computed: no call is made here.
- * @returns
+ * @param given the tick's reads and the gate's shelving, as one object
+ * @param given.now the time the reading is taken at, in epoch milliseconds
+ * @param given.engineers the names of the engineer seats, or null when the roster read was refused
+ * @param given.openRows the open rows the tick read, or null when that read was refused
+ * @param given.shelved the shelving reason of each row number, from `partitionUnclaimed(...).blocked`
  */
 export function idleWithOpenRowsReading({ now, engineers, openRows, shelved = new Map() }: { now: number; engineers: readonly string[] | null; openRows: OpenRow[] | null; shelved?: ReadonlyMap<number, string>; }): IdleRows {
   if (openRows === null) return { kind: "unread", why: "the open rows could not be read, so an idle org cannot be told from a refused read" };
@@ -59,8 +63,11 @@ export function idleWithOpenRowsReading({ now, engineers, openRows, shelved = ne
  * THE REASON ONE NOT-DATE-HELD ROW IS NOT BEING BUILT. THE ORDER IS THE DESIGN: the row's state label first (a `backlog` row is not offered for being
  * `backlog`, whatever else it also carries), then what the row DECLARES (an edge, an answer owed, a `Waiting-for:`, a lane), then what the gate
  * decided about it (`shelved`), and only a ready row none of those explains is `READY_UNOFFERED`.
- * @param row @param {{ now: number, engineers: ReadonlySet<string>, shelved: ReadonlyMap<number, string> }} ctx
- * @returns
+ * @param row the open row whose reason is read
+ * @param ctx the reading's context, as one object
+ * @param ctx.now the time the reading is taken at, in epoch milliseconds
+ * @param ctx.engineers the names of the engineer seats
+ * @param ctx.shelved the gate's shelving reason of each row number
  */
 function reasonOf(row: OpenRow, { now, engineers, shelved }: { now: number; engineers: ReadonlySet<string>; shelved: ReadonlyMap<number, string>; }): { kind: string; reason: string; } {
   const labels = names(row);
@@ -76,8 +83,12 @@ function reasonOf(row: OpenRow, { now, engineers, shelved }: { now: number; engi
  * The reasons a `ready` row can carry, in the order they are read. `waitingOn`'s answer is read once: its `row` kind is the native `blockedBy` edge (open
  * blockers only), its `answer` kind the `answer:<session>` label. A `Waiting-for:` is reported by its TEXT and not evaluated: whether its condition has
  * come true is `stale-wait`'s question, which needs reads this signal must not add.
- * @param row @param {{ now: number, engineers: ReadonlySet<string>, shelved: ReadonlyMap<number, string>, labels: string[] }} ctx
- * @returns
+ * @param row the open row whose declared reason is read
+ * @param ctx the reading's context, as one object
+ * @param ctx.now the time the reading is taken at, in epoch milliseconds
+ * @param ctx.engineers the names of the engineer seats
+ * @param ctx.shelved the gate's shelving reason of each row number
+ * @param ctx.labels the row's label names
  */
 function declaredReasonOf(row: OpenRow, { now, engineers, shelved, labels }: { now: number; engineers: ReadonlySet<string>; shelved: ReadonlyMap<number, string>; labels: string[]; }): { kind: string; reason: string; } {
   const waiting = waitingOn(row, new Date(now).toISOString().slice(0, 10), now);
@@ -95,6 +106,7 @@ function declaredReasonOf(row: OpenRow, { now, engineers, shelved, labels }: { n
 /**
  * The gate's own shelving text, said by kind. A B4 overlap names the pull request or row it overlaps (`overlaps #3920, which ...`); any other shelving
  * (a template gap, a branch on `origin`) is `SHELVED` with its text cut to one clause.
+ * @param text the gate's shelving text for the row
  */
 function gateReasonOf(text: string) {
   const overlap = /^overlaps (?:the Region of )?(\S*#\d+)/.exec(text);
@@ -105,7 +117,8 @@ function gateReasonOf(text: string) {
 /**
  * The first date-held reading of a row: `Not-before:` in the future, by `waitingOn`'s own reader. `blockedBy` is stripped so a row that is ALSO blocked
  * still reads its date, which is the more specific wait and the one that clears by itself.
- * @param row @param {number} now
+ * @param row the open row to read
+ * @param now the time the date is read at, in epoch milliseconds
  */
 function isDateHeld(row: OpenRow, now: number) {
   const rest = withoutKeys(row, "blockedBy");
@@ -117,7 +130,8 @@ function isDateHeld(row: OpenRow, now: number) {
  * IS THIS OPEN ROW HELD BY AN ENGINEER? A `session:<engineer>` label, or a claim (`in-progress`) that names NO session at all: an unnamed holder is not
  * proof of an idle org, so it counts as held and the signal stays quiet (absence is not proof). A claim whose session label names a seat that is NOT an
  * engineer (`orchestrator` holding a lab row) is a lead's and does not count.
- * @param row @param {ReadonlySet<string>} engineers
+ * @param row the open row to read
+ * @param engineers the names of the engineer seats
  */
 function heldByEngineer(row: OpenRow, engineers: ReadonlySet<string>) {
   const sessions = names(row).filter((label) => label.startsWith(SESSION_PREFIX)).map((label) => label.slice(SESSION_PREFIX.length));
@@ -128,7 +142,8 @@ function heldByEngineer(row: OpenRow, engineers: ReadonlySet<string>) {
 /**
  * THE ONE LINE, grouped by reason with counts first (`31 unoffered (8 date-held): 16 BACKLOG, 5 PARKED | BACKLOG #1 #2 ...; PARKED #3`), so the reader sees the
  * shape before the numbers. `READY_UNOFFERED` is put FIRST in the detail, being the only reason that is a defect.
- * @param findings @param {number} dateHeld
+ * @param findings the findings to group, one per unoffered row
+ * @param dateHeld how many rows are date-held, counted and never named
  */
 export function idleLine(findings: IdleFinding[], dateHeld: number) {
   const groups = new Map<string, IdleFinding[]>();

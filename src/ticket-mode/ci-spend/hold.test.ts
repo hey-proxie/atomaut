@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure transitions over a queue a test writes out
-// A11-261: a run held for its ticket's CI spend is stopped and queued again as the update drain stops one, held back for two passes of the board, started again resuming its session, and told why.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, find, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";

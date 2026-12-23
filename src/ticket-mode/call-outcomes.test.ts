@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the clock and the fetch are injected; nothing is spawned or sent
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -74,7 +75,6 @@ test("A11-399: the network is up since a crash only when a call succeeded after 
   let clock = 10 * CALL_WINDOW_MS;
   const ledger = createCallLedger(() => clock);
   const crashedAt = clock;
-  /** One millisecond on, `service` is called and fails or not; whether the network is up since the crash then. */
   const upAfter = (service: "linear" | "github", { failed }: { failed: boolean }): boolean => {
     clock += 1;
     ledger.record(service, failed);

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the doctor is a stand-in; no child is started
-// A11-504: GET /api/doctor answers the host doctor's lines, a 503 with why when its child gave none, and one doctor for calls that overlap
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DoctorLine } from "./after-merge/observe.ts";

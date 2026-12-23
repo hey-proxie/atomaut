@@ -1,12 +1,7 @@
 /**
- * #188: A GUARD WHOSE WRONG ANSWERS ARE ABSORBED BY ANOTHER MECHANISM HAS NO FAILURE SIGNAL.
- * #455's split into `packages/agent-org/src/merge-guard/reconciliation.ts`.
- *
- * #182 was caught only because strict branch protection refused what the guard passed -- its own
- * wrongness was invisible until somebody happened to run `gh pr update-branch` right after. This records
- * every live verdict and, once a PR is terminal, compares it against the real outcome -- AGREED as
- * explicitly as DISAGREED, because a log that only records conflicts cannot tell "the two agreed" from
- * "the two were never compared".
+ * A log that only records conflicts cannot tell "the two agreed" from "the two were never compared", so AGREED is recorded as explicitly as DISAGREED.
+ * A verdict recorded after the PR resolved is not a disagreement, because main keeps moving and a merged head can read "behind" a tip it never needed to be tested against.
+ * The write fails on a directory, not on permission bits, which differ across CI and a laptop.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -27,7 +22,10 @@ function withTempLogDir(fn: (dir: string) => void): void {
   }
 }
 
-/** Narrows `reconcile`'s discriminated union so a test can read `.record`'s fields. */
+/**
+ * Narrows `reconcile`'s discriminated union so a test can read `.record`'s fields.
+ * @param result what `reconcile` returned
+ */
 function recordOf(result: ReturnType<typeof reconcile>) {
   assert.ok(result.record, `expected a record, got: ${result.reason}`);
   return result.record;
@@ -119,9 +117,6 @@ test("reconcile REFUSES when nothing was ever recorded for this PR", () => {
 });
 
 test("reconcile REFUSES a verdict recorded AFTER the PR already resolved — a stale post-mortem question", () => {
-  // Measured live against #191 minutes after this was written: `guard said REFUSED (ANCESTRY, STALE) ...
-  // DISAGREED` for a PR that merged cleanly, because main had kept moving and the merged head read
-  // "behind" a tip it never needed to be tested against.
   const result = reconcile({
     prNumber: 191,
     recordedVerdict: { code: 1, reasonKinds: ["ANCESTRY", "STALE"], at: AFTER_RESOLUTION },
@@ -134,8 +129,6 @@ test("reconcile REFUSES a verdict recorded AFTER the PR already resolved — a s
 });
 
 test("MUTATION: a write failure is never a silent no-op", () => {
-  // A directory used as a file path makes the write fail deterministically without touching real
-  // permissions bits, which behave differently across CI and a laptop.
   withTempLogDir((dir) => {
     assert.throws(() => recordVerdict(dir, 165, { code: 0, reasons: [] }),
       /could not write the log/,

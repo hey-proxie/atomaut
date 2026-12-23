@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `gh` is never reached: a stub `gh` is put first on PATH and counts the calls it is asked.
 /**
  * agent-org#1145: A READ AFTER A HOLD IS RELEASED IN A CHILD PROCESS IS ASKED OF GITHUB AGAIN.
@@ -20,8 +21,6 @@ const savedPath = process.env.PATH;
 const savedLog = process.env.GH_STUB_LOG;
 const savedUnreadable = process.env.GH_STUB_UNREADABLE_LABELS;
 
-/** A stub `gh` that logs its argv and answers `answer-<n>` (its own call count). A pull request's labels read as an empty list, as the release needs, unless
- * `GH_STUB_UNREADABLE_LABELS` is set, which makes the child's read fail so the release exits non-zero. */
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "release-forgets-reads-"));
   log = join(dir, "calls.log");

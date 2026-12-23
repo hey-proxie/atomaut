@@ -1,18 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #775: A BARE `rstest run` AGAINST AN AGENT-ORG TEST IS REFUSED WHERE THE ROW IS FILED. The `node:test` shim lives only in
-// `scripts/rstest/rstest.config.ts`, so `npx rstest run <file>` there prints "No test suites found" and the row can never pass; a11ign#4900,
-// #4902 and #4904 carried it inside an hour, and a worker cannot amend a row under its own claim.
-//
-// CASES 1 AND 2 GO THROUGH `fileRefusalReason` (what `createIssue` calls), so a predicate that is right and not wired into `row-file` is red
-// here (case 6 breaks if the call is removed); cases 3 to 5 ask the rule directly, being a pure function of the body.
-//
-// THE THREE SPELLINGS of an agent-org path are `cd ~/repos/agent-org`, `cd /home/agent/repos/agent-org` and the `agent-org:` Region prefix,
-// and each has its control. NEGATIVES ARE ASKED THROUGH `bare` (the rule's own refusal), never `=== null`: `acceptancePathsReason` stats the checkout it runs
-// in, and CI's is the project root with the tool at packages/agent-org, so a whole-result `null` is true on a workstation and false there (#778's first run).
-// THE CONTROLS ARE THE REASON THE RULE CAN BE TRUSTED: case 1's refusals cannot be "every rstest run is refused"
-// because cases 2 and 3 accept the same command with a config and in another repository; case 4 is `node --test`, the form the row's own
-// Acceptance uses.
+/**
+ * The refusal runs at filing, because a worker cannot amend a row under its own claim.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -22,6 +12,7 @@ import { fileRefusalReason } from "../row-file/issue-body-and-region-checks.ts";
 import { promoteRefusalReason } from "../row-file/roadmap-and-milestone-checks.ts";
 import { bareRstestRunReason } from "../row-claim/template-fields-rule.ts";
 
+/** The node:test shim lives only in this config, so a bare `rstest run` finds no suites and the row can never pass. */
 const CONFIG = "--config scripts/rstest/rstest.config.ts";
 /** A test file of this tree. Every Region below declares it and the config, because `acceptancePathsReason` stats the checkout it runs in, and CI's is not this one's layout. */
 const FILE = "src/packaging/row-file.test.ts";
@@ -31,7 +22,11 @@ const row = (region: string, acceptance: string) => `## Region\n\n\`\`\`\n${regi
 const KEYED = `agent-org:src/row-claim/template-fields-rule.ts\nagent-org:${FILE}\nagent-org:scripts/rstest/rstest.config.ts`;
 const BARE_REGION = `packages/lab/src/packaging/x.ts\npackages/lab/src/packaging/x.test.ts\n${FILE}\nscripts/rstest/rstest.config.ts`;
 
-/** Is this the rule's own refusal? Asked of the whole `fileRefusalReason`, so a refusal of another rule is not mistaken for it, nor for its absence. */
+/**
+ * Is this the rule's own refusal? Asked of the whole `fileRefusalReason`, so a refusal of another rule is not mistaken for it, nor for its absence.
+ * A whole-result null is not asked for: `acceptancePathsReason` stats the checkout it runs in, and CI's checkout has a different layout.
+ * @param reason the refusal text, or null when the rule accepted the row
+ */
 const bare = (reason: string | null) => /runs `rstest run` against atomaut without/.test(String(reason));
 
 const ATOMAUT_COMMANDS = {

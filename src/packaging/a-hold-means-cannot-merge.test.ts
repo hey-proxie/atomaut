@@ -39,20 +39,13 @@
  * about the project's WORKFLOWS (`auto-arm.yml` calls `arm-pr`, `ci.yml` re-runs on `labeled`) are the
  * project's to make, not the tool's, and left this file with #3233.
  *
+ * Nothing here calls `gh`: `mergeSafetyVerdict` takes its facts from its caller, and a lookup added inside it makes this file refuse to run without a token.
+ *
  * And the ordinary case must be untouched. A hold that fires routinely is routed around; this
  * repository's own record of that is `A11Y_SKIP_VERIFY=1` reached for six times in one evening.
  */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #827. Every function here is called with FIXTURES and returns a verdict: `armabilityOf`, `holdersOf`,
-// `disarmVerdict`, `sweepDecision`, `armDecision`, and `mergeSafetyVerdict`, whose whole design is that
-// the facts are looked up by its caller and passed in -- `ciGateFacts` does the `gh` calls, and nothing
-// in this file invokes it. The closure walk reaches `gh` through `merge-guard.ts`'s module graph rather
-// than through anything these tests execute.
-//
-// The declaration is verified against the entry's own code, so if `mergeSafetyVerdict` ever starts doing
-// its own lookups this refuses rather than trusting the comment -- which is the point of declaring it
-// here rather than leaving the file permanently unrunnable in CI.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -65,7 +58,11 @@ const HEAD = "1c81c2076c750203a1b49b152736e1fa57269b68";
 import { sweepDecision } from "../auto-arm-sweep.ts";
 import { armDecision } from "../arm-pr.ts";
 
-/** A file of the TOOL's own tree, `src` up one from here. */
+/**
+ * A file of the TOOL's own tree, `src` up one from here.
+ *
+ * @param file the path of the file, relative to `src`
+ */
 const readTool = (file: string) => readFileSync(fileURLToPath(new URL(`../${file}`, import.meta.url)), "utf8");
 
 test("THE ORDINARY CASE IS UNTOUCHED -- an unheld PR with check runs still arms, exactly as today. A "
@@ -103,7 +100,6 @@ test("DISARM IS VERIFIED FROM THE STATE, NEVER THE EXIT CODE -- `gh pr merge --d
 
 test("ONE PREDICATE, TWO CALLERS -- the hole opened because `is this PR held` was written twice and only "
   + "one copy was correct. A second CORRECT copy would be the same shape with a longer fuse", () => {
-  // Both readers agree by construction, because there is only one of them.
   assert.equal(sweepDecision({ labels: ["hold:x"], checkRunCount: 9 }).arm,
     armabilityOf({ labels: ["hold:x"] }).arm);
   assert.match(readTool("auto-arm-sweep.ts"), /from "\.\/pr-hold-state\.ts"/);
@@ -130,13 +126,6 @@ test("UNREADABLE IS NOT UNHELD -- arm-pr refuses when it cannot read the labels,
   assert.match(verdict.reason, /Unreadable is not unheld/);
 });
 
-/**
- * THE NAMESPACE SPLIT, 2026-09-09. `session:<name>` meant BOTH "this row/PR is mine" and "this PR is
- * held", and ceo's 12:2xZ ruling put an ownership label on every PR its author opened -- so on 2026-09-09
- * orchestrator hand-labelled twelve of their own PRs and every one of them was, to this predicate, HELD.
- * #725 was about to apply that label to every armed PR in the org. Holds moved to `hold:<name>`; rows
- * keep `session:`, and `row-claim.ts` is deliberately unchanged.
- */
 test("holdersOf reads `hold:` and NOT `session:` -- an ownership label is not a hold, which is the "
   + "collision this namespace exists to end", () => {
   assert.deepEqual(holdersOf(["hold:a", "ready", "hold:b", "blocked"]), ["hold:a", "hold:b"]);
@@ -149,19 +138,6 @@ test("holdersOf reads `hold:` and NOT `session:` -- an ownership label is not a 
 });
 
 
-/**
- * THE READ-BACK MUST SEE ITS OWN WRITE, and until the rename it could not have.
- *
- * `takeHold` wrote `session:${session}` and read the result back through `row-claim`'s
- * `claimStatus(...).sessions`. Both spellings were `session:`, so it worked by coincidence of vocabulary
- * rather than by design -- and the moment the hold moved to `hold:` the write and the read would have
- * been asking about different labels. That failure has a particularly bad shape: `takeHold` would print
- * THE WRITE DID NOT LAND AS INTENDED after a write that landed perfectly, on every hold, and the operator
- * would go looking at GitHub for a problem that was in the reader.
- *
- * So this asserts the round trip as CODE rather than as a claim: the label the writer builds is the label
- * the reader recognises, and the reader returns the session name the writer was given.
- */
 test("the label pr-hold WRITES is the label pr-hold READS BACK, and it yields the session name again", () => {
   const written = `${HOLD_PREFIX}worker-capture`;
   assert.deepEqual(holdersOf([written, "ready"]), [written]);
@@ -174,20 +150,6 @@ test("MUTATION: the row vocabulary and the hold vocabulary do not overlap -- one
     `HOLD_PREFIX is ${HOLD_PREFIX}; if either prefix contains the other the split is cosmetic`);
 });
 
-/**
- * THE SCOPE OF THE HOLD, AND IT MOVED. This test read the opposite until 2026-09-09: it asserted that
- * `mergeSafetyVerdict` -- the only required context on this repository -- consulted no label, and said in
- * its own message that if it ever failed, the heading was the thing to update rather than the assertion
- * to delete. That is what happened.
- *
- * Before: a hold was enforced at ARM time only. `pr-hold` disarmed and `armabilityOf` refused to re-arm,
- * so a hold TAKEN through the tool worked -- and a hold placed on a PR that was already armed stopped
- * nothing, because GitHub's auto-merge consults no label and `gate` read head-vs-tip. Eleven of the
- * twelve PRs one session labelled that day merged, labelled and armed.
- *
- * After: `gate` refuses a `hold:` label outright, so the label stops a merge rather than only stopping an
- * arming -- which is what everybody already believed it did.
- */
 test("THE REQUIRED GATE REFUSES A HELD PR, and the refusal names the holder and the way out", () => {
   const verdict = mergeSafetyVerdict({
     pr: { number: 819, headRefOid: HEAD }, branchTip: HEAD, prLabels: ["hold:ceo", "ready"] });
@@ -216,13 +178,6 @@ test("MUTATION: UNREADABLE LABELS ARE CANNOT_ASK, NOT UNHELD -- and the message 
   assert.doesNotMatch(verdict.reasons[0], /IS HELD by/);
 });
 
-/**
- * #690's RULE, ONE FIELD FURTHER. `labeled`/`unlabeled` reach a CLOSED PR exactly as `edited` does, and
- * `gate` is deliberately ungated (`if: always()`), so a merged PR still carrying its `hold:` label would
- * go permanently red on its own head. That red blocks nothing, lands in the report of non-success checks
- * on merged heads, and trains people to skip the section — which is how one real red sat on seven merged
- * PRs for ninety minutes.
- */
 test("A CLOSED PR IS NEVER REFUSED FOR A HOLD -- it cannot merge, so the refusal protects nothing and "
   + "the red would be permanent", () => {
   const held = { prLabels: ["hold:ceo"], branchTip: HEAD };

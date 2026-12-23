@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker, the code host and the clock are all injected; nothing is spawned
-//
-// A11-239: the board completes a ticket whose last step's merged body says `Partial: none; this is the last step.` (agent-org#1877, A11-219). These cases run the real pool over the in-memory tracker and
-// code host, which needs the project's history; the grammar's own cases are in `partial-says-nothing-remains.test.ts`, which does not.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";

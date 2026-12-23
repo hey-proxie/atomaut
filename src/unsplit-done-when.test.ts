@@ -1,14 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// #4640 (class `row-not-finishable`; the chairman, 2026-10-09: READY MEANS FINISHABLE): a Done-when item naming a future time, a seat's or the chairman's act,
-// or another row's outcome is a row no engineer can finish from claim to merge, so `row-file` refuses it unless that part is its own row, and offers the split.
-//
-// NO NETWORK AND NO CORPUS: the bodies, the labels, the blocked-by list and the clock are fixtures. The wiring case drives `createIssue` with a `spawnGh` that
-// counts creates and a `run` that answers nothing, so a refusal asserts ZERO creates and a stray read would show.
-//
-// POSITIVE CONTROLS, NAMED (an emptiness assertion points at where its population is): every refusal class is paired with `ALREADY_DATA` (the same item, the wait
-// carried as data, NOT refused) and with `CITED` (the same names, no wait on them, NOT refused). Case 1 is the non-empty population for the refusals; case 4 is
-// the row's OWN Done-when, which must pass; case 6 breaks the wiring by reading a body the classifier refuses and requires `createIssue` to say so.
+/**
+ * No test reads the network or the real corpus: the bodies, labels, blocked-by list and clock are fixtures. A Done-when item that waits on a future time, a seat's act or another row's outcome is refused, because no engineer can finish such a row from claim to merge. Waiting data excuses an item only when it is about that item.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createIssue } from "./row-file/roadmap-and-milestone-checks.ts";
@@ -54,7 +48,6 @@ test("2. CONTROL: a wait that is ALREADY DATA on the row is not refused, per cla
   assert.deepEqual(kindsOf(bodyWith("1. Once #4438 merges, go."), { blockedBy: [4438] }), []);
   assert.deepEqual(kindsOf(bodyWith("1. Once #4438 merges, go.", "Waits-on-done-when: 4438.1\n")), []);
   assert.deepEqual(kindsOf(bodyWith("1. Once #4438 merges, go.", "Waiting-for: merged #4438\n")), []);
-  // the data must be about THIS item: an edge onto another row does not excuse #4438, and a Not-before does not excuse a seat's act
   assert.deepEqual(kindsOf(bodyWith("1. Once #4438 merges, go."), { blockedBy: [9] }), ["row-outcome"]);
   assert.deepEqual(kindsOf(bodyWith("1. ceo approves.", "Not-before: 2026-10-12\n")), ["seat-act"]);
   assert.deepEqual(kindsOf(bodyWith("1. Read it on day 3.", "Waiting-for: soon\n")), ["future-time"], "an UNREADABLE Waiting-for is not data");
@@ -106,8 +99,6 @@ test("6. WIRED IN: `createIssue` refuses an unsplit body before anything is file
     process.stderr.write = write;
   }
 });
-
-// --- a11ign/agent-org#719: the FOURTH kind. A live check is a reading, filed as the verify row, and is NEVER a refusal at `row-file`. ---
 
 const LIVE_CHECK = ["1. One record per use is quoted on #4627.", "1. The `trunk` log line names the verify row after the merge.", "1. The switch reads on in the field.",
   "1. Use 1 is live in a11ign.", "1. The published version carries the fix.", "1. Version 1.4.2 is published.", "1. The count is correct in production."];

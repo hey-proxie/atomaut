@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: herdr -- every probe here runs a stub `herdr` put first on PATH in a child process; the real herdr is never reached
 /**
  * agent-org#1487: A PROBE OF AN ENDED SEAT WRITES NOTHING TO THE TICK'S JOURNAL, AND ANY OTHER REFUSAL STILL DOES.
@@ -40,12 +41,22 @@ import { defaultRun } from ${JSON.stringify(PROMPT_SESSION)};
 defaultRun(["--session", "org", "agent", "get", "worker-1"]);
 `;
 
-/** A refused probe whose stderr answers the herdr refusal `code` with `message`. */
+/**
+ * A refused probe whose stderr answers the herdr refusal `code` with `message`.
+ * @param mode the argument the child runs with, `listing` or `thrown`
+ * @param code the herdr error code the stub answers with
+ * @param message the message that goes with the code
+ */
 function refusedProbe(mode: string, code: string, message: string) {
   return probe(mode, JSON.stringify({ error: { code, message } }));
 }
 
-/** Runs the driver in `mode` with a stub `herdr` that answers `body` on stderr and exits 1, as a refused probe does. */
+/**
+ * Runs the driver in `mode` with a stub `herdr` that answers `body` on stderr and exits 1, as a refused probe does.
+ * @param mode the argument the child runs with, `listing` or `thrown`
+ * @param body the text the stub writes on stderr
+ * @param driver the source of the child that runs, `DRIVER` by default
+ */
 function probe(mode: string, body: string, driver: string = DRIVER) {
   const dir = mkdtempSync(join(tmpdir(), "herdr-stderr-"));
   try {

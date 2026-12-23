@@ -1,13 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter; no `gh` starts and nothing reaches the network or any account's config.
-// agent-org#1666 (a11ign/agent-org tracker row): a failed App-token mint must not AUTHOR (`pr create`, `pr merge`, `pr review`) as the shared account.
-//
-// The rule has two switches' worth of sides, each pinned by RUNNING the installed wrapper:
-//   1. `gh.refuseFallbackAuthor` ON, and a mint that keeps failing: the authoring call is minted again (`A11Y_APP_AUTHOR_MINTS`, default 3), then REFUSED:
-//      non-zero, nothing sent (the stub that would have authored never ran), the reason on stderr, one incident line per failed mint. A READ still goes out as
-//      the account, as it always has.
-//   2. ON and the mint works on a later try: the call goes out on the App's token.
-//   3. OFF (the default, and every host until the switch is thrown): the failing mint falls back, exactly as before.
-// And the health signal `gh-author-fallback` trips on an account-attributed authoring call that is at most ten minutes old, and not on a read or an app's call.
+/**
+ * A failed App-token mint must not author (`pr create`, `pr merge`, `pr review`) as the shared account.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,7 +29,10 @@ const HOST = {
 };
 const parse = (extra: Record<string, unknown>) => parseHostConfig(JSON.stringify({ ...HOST, ...extra }), "host.json");
 const LEAF = fileURLToPath(new URL("../../plugins/github/author-flag.ts", import.meta.url));
-/** The wrapper as the GitHub plugin renders it for a host (A11-160: the renderer is the plugin's). */
+/**
+ * The wrapper as the GitHub plugin renders it for a host.
+ * @param host the parsed host config the wrapper is rendered for
+ */
 const renderedFor = (host: ReturnType<typeof parseHostConfig>) => renderWrapper(wrapperInputsOf(host)) as string;
 const WORKERS_APP = { mode: "github-apps", appId: "id-workers", keyPath: "/nonexistent-1666/workers.pem", installationId: "777" };
 const MINT_401 = "app token: token: POST answered 401";
@@ -100,8 +98,6 @@ function host() {
 }
 const tokenOf = (stdout: string) => /^token=(\S+)/.exec(stdout)?.[1];
 
-// ---- the switch's reading
-
 test("#1666: the switch is the flag `machinery:flag` names, and it reads ON only when the record says `on: true`", () => {
   assert.equal(REFUSE_AUTHOR_FALLBACK_FLAG, "gh.refuseFallbackAuthor");
   assert.equal(CANARY_STATE_FILE, "machinery-canary.json");
@@ -121,8 +117,6 @@ test("#1666: an authoring call is `pr create`, `pr merge` or `pr review`, and no
     assert.equal(isAuthoringCall(a, b), false, `${a} ${b} is not an authoring call`);
   }
 });
-
-// ---- 1. flag ON, every mint fails: the authoring call is minted again, then refused, nothing sent
 
 test("#1666 POSITIVE CONTROL: switch ON and a mint that keeps failing REFUSES `pr create`: retried 3 times, non-zero, nothing sent, the reason on stderr, one incident per mint", () => {
   const sandbox = canaryHost();
@@ -159,8 +153,6 @@ test("#1666: the retry count is `A11Y_APP_AUTHOR_MINTS`: five mints before the r
   assert.equal(sandbox.lines().length, 5, "one incident line per failed mint");
 });
 
-// ---- 2. flag ON, a mint that works on a later try: the call goes out on the App's token
-
 test("#1666 POSITIVE CONTROL: switch ON and a mint that fails twice then works sends `pr create` on the App's token, as `app:workers`", () => {
   const sandbox = canaryHost();
   const call = sandbox.run({ MINT_FAIL_TIMES: "2" }, "pr", "create", "--title", "t");
@@ -172,8 +164,6 @@ test("#1666 POSITIVE CONTROL: switch ON and a mint that fails twice then works s
   assert.deepEqual(lines.slice(0, 2).map((p) => p?.resource), ["incident", "incident"], "two incidents, one per failed mint");
   assert.deepEqual(lines.slice(2).map((p) => p?.account), ["app:workers"], "the call's own line names the App, so the pool is not charged to the account");
 });
-
-// ---- 3. flag OFF: the failing mint falls back, as before
 
 test("#1666 NEGATIVE CONTROL: switch OFF (no canary state at all) and a failing mint: `pr create` falls back to the account, as today, and says nothing on stderr", () => {
   const sandbox = host();
@@ -194,8 +184,6 @@ test("#1666 NEGATIVE CONTROL: a switch written OFF is the same as an absent one"
   assert.deepEqual([call.status, call.stdout], [0, "token=none args=pr merge 955\n"], "the merge falls back: the switch is off");
   assert.equal(sandbox.mints(), 1);
 });
-
-// ---- 4. the signal: an account-attributed authoring call, within ten minutes
 
 test("#1666: the signal is on the standard list, and the wrapper's own switch lines do not count toward it", () => {
   assert.ok(STANDARD_MACHINERY_SIGNALS.includes(MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK), "`--signals` may name it, and a flag turned on watches it by default");
@@ -239,21 +227,31 @@ test("#1666: the wrapper's OFF-switch authoring call is the one the signal count
   assert.equal(values.values[MACHINERY_SIGNALS.GH_AUTHOR_FALLBACK], 1);
 });
 
-// ---- 5. the reader that feeds the signal: the three ledgers, the roles the host declares `github-apps`, and unread
-
 const AT = "2026-10-16T21:19:30Z";
 const AT_MS = Date.parse(AT);
 const WORKERS_LEDGER = "/home/h/workers/gh/gh-calls.tsv";
 const LEADS_LEDGER = "/home/h/leads/gh/gh-calls.tsv";
 const REVIEWER_LEDGER = "/home/h/reviewer/gh/gh-calls.tsv";
+/**
+ * A role declared `github-apps` falls back to the account when its mint fails. Only the workers' account call is such a fallback: the scheduler's, the leads' and the reviewer's are user-account roles, whose account is their own.
+ * @param role the role the host declares, which names its App
+ */
 const APP = (role: string) => ({ mode: "github-apps", appId: `id-${role}`, keyPath: `/nonexistent-1666/${role}.pem` });
-/** A `read` that serves the files it is given, fails with the code given for the paths named in `fail`, and throws ENOENT for any other path. */
+/**
+ * A `read` that serves the files it is given, fails with the code given for the paths named in `fail`, and throws ENOENT for any other path.
+ * @param files the file contents, by path
+ * @param fail the error code, by path, for the paths that fail
+ */
 const ledgerReader = (files: Record<string, string>, fail: Record<string, string> = {}) => ((path: string) => {
   if (path in fail) throw Object.assign(new Error(`${fail[path]}: ${path}`), { code: fail[path] });
   if (!(path in files)) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
   return files[path];
 }) as unknown as typeof readFileSync;
-/** An account's authoring line in a workspace (`-` is a call with no workspace id: the scheduler's). */
+/**
+ * An account's authoring line in a workspace.
+ * @param workspace the workspace id, `-` for a call with none (the scheduler's)
+ * @param command the command the call ran
+ */
 const accountCall = (workspace: string, command = "pr create --title t") => `${AT}\t${ACCOUNT}\tcore\t1\t0\t${command}\t${workspace}\tcaller`;
 
 test("#1666: the reader counts an account's authoring call only for a role the host declares github-apps, in each of the three ledgers", () => {
@@ -263,7 +261,6 @@ test("#1666: the reader counts an account's authoring call only for a role the h
     [REVIEWER_LEDGER]: accountCall("w1", "pr review 5 --approve"),
   };
   const workersOnly = parse({ github: { identity: { workers: APP("workers") } } });
-  // POSITIVE CONTROL: the workers' account call is a fallback. The scheduler's, the leads' and the reviewer's are user-accounts roles: their account is their own.
   assert.deepEqual(authorFallbackTimes({ host: workersOnly, reviewerDir: "/home/h/reviewer/gh", read: ledgerReader(files) }), [AT_MS]);
   const everyRole = parse({ github: { identity: { workers: APP("workers"), managers: APP("managers"), reviewer: APP("reviewer"), scheduler: APP("scheduler") } } });
   assert.deepEqual(authorFallbackTimes({ host: everyRole, reviewerDir: "/home/h/reviewer/gh", read: ledgerReader(files) }), [AT_MS, AT_MS, AT_MS, AT_MS], "declare the others and each of their account calls is counted: the workers', the scheduler's, the leads' and the reviewer's");

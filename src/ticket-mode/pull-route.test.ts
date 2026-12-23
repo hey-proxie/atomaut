@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host and the tracker are the fakes in memory; nothing is spawned and no network is reached
-// A11-477: the board's pull request routes read one in full, and close one only after the ticket's decision and its carry-over
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -18,7 +18,12 @@ const DECIDED = "## Problem\n\nSuperseded.\n\n## Decisions (the chairman, 2026-1
 const SHA = (digit: string) => digit.repeat(40);
 const WORK = { branch: "scratch/a11-477-close-check", commits: [{ sha: SHA("1"), subject: "feat: one" }, { sha: SHA("2"), subject: "test: two" }], files: ["scratch/a11-477.md", "src/a.ts"] };
 
-/** A fake tracker holding A11-1 with `description`, a fake code host holding pull request 7 of `a11ign/lab` open with `WORK` (with `pull` laid over it), and the route over them. */
+/**
+ * A fake tracker holding A11-1 with `description`, a fake code host holding pull request 7 of `a11ign/lab` open with `WORK` (with `pull` laid over it), and the route over them.
+ * @param description the text of the ticket's description
+ * @param source the tracker operations to replace in the fake tracker
+ * @param pull the fields laid over pull request 7
+ */
 function board(description = DECIDED, source: Partial<TicketSource> = {}, pull: Partial<FakePull> = {}) {
   const tracker = createFakeTracker([fakeTicket("A11-1", { description })]);
   const host = createFakeCodeHost();

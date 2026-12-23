@@ -1,10 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the instance is this checkout's own `ticket:serve` on a throwaway host (`scripts/loop-load.ts`), with stand-ins first on PATH: a `gh` and a `herdr` held until the test opens its gate, a `systemctl` and a `tailscale` that log their arguments and exit 0; its tracker's `fetch` is offline
-//
-// PROVED UNDER LOAD (A11-282), BY ORDER AND NOT BY A CLOCK (A11-297). The instance's tick runs every second, and its synchronous read of herdr's start from the service manager (`systemctl --user show`, `pool-resume.ts`) holds the board thread (the GitHub plugin's `gh` is asynchronous since A11-356, and the tick's herdr listings since A11-282, and they hold nothing). Here that call returns only
-// when the test says so: the test waits for a sweep's call to start, reads every route the request thread answers while it has not returned, and only then opens the gate. A read that
-// came back is therefore a read answered while the board thread was held, whatever the runner's speed; a request thread that waited on the board thread would never answer (the read
-// gives up after READ_TIMEOUT_MS and the test fails on it). Every `/api/health` read carrying the one board snapshot's reading shows the board thread posted nothing meanwhile.
-// `node scripts/loop-load.ts` still prints the p50, p99 and max of the same reads against a `gh` that sleeps 2 s, for a person to read; no test asserts on it.
+/**
+ * The held call returns only when this test opens its gate, after every read is answered, so a read that came back was answered while the board thread was held, whatever the runner's speed.
+ * The late writer writes only once the `stopped` file exists, so a writer still alive after `stop()` would write into a directory the test's cleanup removes.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -34,7 +33,6 @@ test("while a synchronous call holds the board thread, every read the request th
     await waitFor("a synchronous call holding the board thread", () => callsIn(holdLog).includes("held"));
     const healths: Health[] = [];
     const heldAt = Date.now();
-    // Each round reads every route at once: the held call cuts itself after HELD_CALL_LIMIT_MS, so the reads must fit well inside it.
     for (let round = 0; round < ROUNDS; round += 1) {
       const reads = await Promise.all(LOCAL_ROUTES.map(async (route) => [route, await timedRead(instance.port, route)] as const));
       reads.forEach(([route, read]) => {
@@ -49,7 +47,6 @@ test("while a synchronous call holds the board thread, every read the request th
     assert.equal(new Set(split.map((health) => health.loop.board.at)).size, 1, "the board thread posted no snapshot while the reads were answered (it was held by the stand-in's synchronous call: if that call did not hold it, this is where that shows): every health carries the one snapshot's reading");
     assert.deepEqual(split.map((health) => health.requestThreadSyncCalls).filter((calls) => calls !== 0), [], "no synchronous spawn on the request thread");
 
-    // A write is the board thread's: it waits behind the held call, and lands once the gate opens.
     const paused = fetch(`http://127.0.0.1:${instance.port}/api/paused`, { method: "POST", headers: { "x-ticket-token": instance.key }, body: JSON.stringify({ paused: true }) });
     instance.releaseGh();
     assert.equal((await paused).status, 200, "a write is forwarded to the board thread, and answered when it is free");
@@ -57,7 +54,6 @@ test("while a synchronous call holds the board thread, every read the request th
     const queue = JSON.parse((await timedRead(instance.port, "/api/queue")).body) as { paused?: boolean };
     assert.equal(queue.paused, true, "the next read shows the write: the board thread posts its snapshot before it answers");
 
-    // A second instance on the same host file finds the port taken: it refuses with 2 and says why, and runs no second pool. Under launchd it exits 0, so neither service manager restarts it (HEY-123).
     await assertSecondInstanceRefused(instance.env, 2);
     await assertSecondInstanceRefused({ ...instance.env, ATOMAUT_REFUSED_EXIT: "0" }, 0);
   } finally {
@@ -65,7 +61,11 @@ test("while a synchronous call holds the board thread, every read the request th
   }
 });
 
-/** A second `atomaut ticket:serve` in `env`, whose port the first one holds: it exits `expected`, says why, and does not start its request thread again. */
+/**
+ * A second `atomaut ticket:serve` in `env`, whose port the first one holds: it exits `expected`, says why, and does not start its request thread again. Under launchd it exits 0, so no service manager restarts it.
+ * @param env the environment the second instance starts with
+ * @param expected the exit code it must end with
+ */
 async function assertSecondInstanceRefused(env: NodeJS.ProcessEnv, expected: number): Promise<void> {
   const second = spawn(process.execPath, [BIN, "ticket:serve"], { env, stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
@@ -93,14 +93,15 @@ test("A11-282: while the tick's herdr listing is held, the board thread goes on:
 });
 
 /**
- * Puts in place a stand-in `systemctl` that, on the tick's next call, starts in the background a writer that waits for `stopped` and then writes into the state folder, and records
- * the writer's pid. Answers the pid file.
+ * Puts in place a stand-in `systemctl` that, on the tick's next call, starts in the background a writer that waits for `stopped` and then writes into the state folder, and records the writer's pid in the file it answers.
+ * The writer polls for at most a minute, so a run that fails here leaves it behind for no longer than that.
+ * It holds none of the stand-in's output, so the tick's call returns at once.
+ * The stand-in is renamed into place, not written over, since the tick may be running the one it replaces.
+ * @param dir the instance's own directory, where the stand-in and the state folder go
  */
 function placeLateWriter(dir: string): string {
   const [script, pidFile, stopped, late] = [join(dir, "late-writer.sh"), join(dir, "late-writer.pid"), join(dir, "stopped"), join(dir, "state", "late-writer", "wrote")];
-  // The writer polls for at most a minute, so a run that fails here leaves it behind for no longer than that. It holds none of the stand-in's output, so the tick's call returns at once.
   writeFileSync(script, `i=0\nwhile [ ! -e '${stopped}' ] && [ "$i" -lt 1200 ]; do sleep 0.05; i=$((i + 1)); done\nmkdir -p '${dirname(late)}' && echo late > '${late}'\n`);
-  // Renamed into place, not written over: the tick may be running the stand-in it replaces.
   const standIn = join(dir, "systemctl.next");
   writeFileSync(standIn, `#!/bin/sh\n[ -e '${pidFile}' ] || { sh '${script}' < /dev/null > /dev/null 2>&1 & echo $! > '${pidFile}.next' && mv '${pidFile}.next' '${pidFile}'; }\nexit 0\n`, { mode: 0o755 });
   renameSync(standIn, join(dir, "stub", "systemctl"));
@@ -112,8 +113,6 @@ test("A11-449: once stop() resolves, no process the instance started is left to 
   const instance = await startThrowawayInstance(tmpDir("request-thread-stop-"));
   let writer = 0;
   try {
-    // A program the instance runs (the tick asks the service manager every second) starts a process of its own that writes to the state folder: the stand-ins and the
-    // `ticket:serve` behind `bin.ts` are such processes, and `stop()` once waited for `bin.ts` alone.
     const pidFile = placeLateWriter(instance.dir);
     await waitFor("the instance starting the late writer", () => existsSync(pidFile));
     writer = Number(readFileSync(pidFile, "utf8"));
@@ -121,7 +120,6 @@ test("A11-449: once stop() resolves, no process the instance started is left to 
   } finally {
     await instance.stop();
   }
-  // By order, not by a clock: the writer writes only once this file exists, so a writer still alive now would write after stop() resolved, into a directory the test's cleanup removes.
   writeFileSync(join(instance.dir, "stopped"), "");
   assert.equal(isRunning(writer), false, `the instance's process ${writer} outlived stop(), and writes to ${join(instance.dir, "state")} after it`);
 });

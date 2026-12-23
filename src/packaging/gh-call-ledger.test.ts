@@ -1,11 +1,9 @@
-// no-token: gh -- the wrapper is RUN here, against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and
-// nothing reaches the network or any account's config.
-//
-// #3466: THE `gh` WRAPPER RECORDS EVERY CALL, so the burner of a GraphQL pool can be named (#3448 asked for it by
-// measurement, and nothing recorded per-call cost). THE WRAPPER IS RUN, NOT READ, with the two things it spends injected the way
-// `host-units.test.ts` injects its account paths: the exec (`A11Y_GH_REAL`, a stub that prints what a call prints) and the
-// clock (`A11Y_GH_LEDGER_NOW`). The positive control for every "a line was written" assertion is the stub's own marker: a
-// wrapper that never reached the stub also writes nothing.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here, against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
+
+/**
+ * The ledger keeps the first 160 characters of a caller's command line, so the test calls its script by a short path.
+ */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +16,8 @@ import { callerScript, SESSION_SHELL, renderReport, topCallers } from "../gh-led
 import { parseLedger, parseLine } from "../gh-ledger/parse-ledger.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
-const STUB_EXIT = 7; // a status nothing else here returns, so it can only have come from the stub
+/** A status nothing else here returns, so a failure carrying it can only have come from the stub. */
+const STUB_EXIT = 7;
 const NOW = "2026-10-04T14:00:00Z";
 const WORKERS = "a11ign-ai-workers";
 const COST = 3;
@@ -41,6 +40,9 @@ const WRAPPER = (() => {
  * is what stdout carries for a graphql call, so a test chooses whether the response names a cost.
  * (agent-org#1395) It answers `-i` as `gh` does: a status line and the pool's headers (`STUB_USED`, `STUB_RESET`, `STUB_RESOURCE`) and a blank line before the body.
  * The `-i` the WRAPPER adds is not an argument the caller made, so the echoed line names the call as the caller made it; a test of its own pins that `-i` arrives.
+ * The wrapper is run, not read, with its exec and its clock injected through the environment. The read cache is off here,
+ * since this file pins the ledger and a cached read repeats stdout but not the stderr of the call that filled it.
+ * `direct` runs the stub without the wrapper, which the wrapper must be indistinguishable from.
  */
 const host = () => {
   const root = mkdtempSync(join(tmpdir(), "gh-ledger-3466-"));
@@ -60,13 +62,11 @@ const host = () => {
     `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
   const ledger = join(cfg, "gh-calls.tsv");
   const env = (extra: Record<string, string> = {}) => ({ PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg,
-    // (#4148) the read cache is OFF here: this file pins the LEDGER, and a cached read repeats stdout but not the stderr of the call that filled it (`gh-read-cache.test.ts` pins that)
     A11Y_GH_LEDGER_NOW: NOW, A11Y_GH_READ_CACHE: "off", STUB_BODY: GRAPHQL_BODY, ...extra });
   const run = (extra: Record<string, string>, ...args: string[]) => {
     const result = spawnSync("sh", [WRAPPER, ...args], { encoding: "utf8", env: env(extra), input: "" });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
   };
-  /** The same call with NO wrapper: the stub run directly, which is what the wrapper must be indistinguishable from. */
   const direct = (extra: Record<string, string>, ...args: string[]) => {
     const result = spawnSync("sh", [stub, ...args], { encoding: "utf8", env: env(extra), input: "" });
     return { status: result.status, stdout: result.stdout, stderr: result.stderr };
@@ -79,7 +79,6 @@ test("#3466: a `gh api graphql` call appends ONE line naming account, resource, 
   const sandbox = host();
   try {
     writeFileSync(join(sandbox.root, "fake-caller.sh"), `#!/bin/sh\nsh "${WRAPPER}" api graphql -f query='{rateLimit{cost}}'\n`);
-    // A SHORT path, from inside its directory: the ledger keeps the first 160 characters of the parent's cmdline, so an absolute path under a long TMPDIR would cut the script's name away.
     const result = spawnSync("sh", ["fake-caller.sh"], { cwd: sandbox.root, encoding: "utf8", env: sandbox.env({ HERDR_WORKSPACE_ID: "w3" }) });
     assert.equal(result.stdout, `args=api graphql -f query={rateLimit{cost}}\n${GRAPHQL_BODY}`, "POSITIVE CONTROL: the stub ran and its output came through");
     assert.equal(sandbox.lines().length, 1, "one call, one line");
@@ -138,7 +137,13 @@ test("#3466: the pool is read off the command where gh says it, and MARKED infer
   } finally { rmSync(sandbox.root, { recursive: true, force: true }); }
 });
 
-/** What the stub received, which the echoed line does not say: the wrapper's `-i` is taken off it there. */
+/**
+ * What the stub received, which the echoed line does not say: the wrapper's `-i` is taken off it there.
+ *
+ * @param sandbox the host the stub and the ledger live in
+ * @param extra the environment variables for this run
+ * @param args the gh arguments, as the caller gives them
+ */
 const received = (sandbox: ReturnType<typeof host>, extra: Record<string, string>, ...args: string[]) => {
   writeFileSync(join(sandbox.root, "argv.txt"), "");
   const spy = join(sandbox.root, "spy");
@@ -172,7 +177,6 @@ test("agent-org#1395: `-i` is NOT added where it would change the call, and a he
     const own = sandbox.run(extra, "api", "graphql", "-i");
     assert.match(own.stdout, /^HTTP\/2\.0 200 OK\r\n/, "a head the CALLER asked for is theirs and stays in what they read");
     assert.equal(parseLine(sandbox.lines().at(-1) ?? "")?.used, undefined, "and is not read into the ledger either: the wrapper did not ask for it");
-    // no head at all (a call that failed before GitHub answered), and a head of another pool
     const headless = sandbox.run({ STUB_BODY: "{}" }, "api", "graphql");
     assert.equal(headless.stdout, "args=api graphql\n{}", "no status line, so the copy is written back as it was");
     assert.equal(parseLine(sandbox.lines().at(-1) ?? "")?.used, undefined);
@@ -237,7 +241,7 @@ test("#3466: a ledger that CANNOT be written never fails or alters the call", ()
   const sandbox = host();
   try {
     const bare = sandbox.direct({}, "api", "graphql");
-    for (const ledger of [join(sandbox.root, "no", "such", "dir", "gh-calls.tsv"), sandbox.root /* a directory */]) {
+    for (const ledger of [join(sandbox.root, "no", "such", "dir", "gh-calls.tsv"), sandbox.root]) {
       assert.deepEqual(sandbox.run({ A11Y_GH_LEDGER: ledger }, "api", "graphql"), bare, `ledger at ${ledger}`);
     }
     const failing = sandbox.run({ A11Y_GH_LEDGER: sandbox.root, STUB_STATUS: String(STUB_EXIT) }, "api", "graphql");

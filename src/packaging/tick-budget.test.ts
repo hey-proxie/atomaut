@@ -1,7 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-//
-// Nothing here reaches GitHub. The org-health reads run in a child process whose PATH is one temporary directory holding a stub `gh` that logs each call and prints `[]`.
-// ERASABLE TYPESCRIPT ONLY (no enum, namespace or parameter property): node strips the types itself.
+/** ERASABLE TYPESCRIPT ONLY (no enum, namespace or parameter property): node strips the types itself. */
 
 /**
  * (agent-org#1225) THE ORG-HEALTH PHASE OF THE TICK HAS A CEILING ON ITS `gh` SPAWNS, AND THE CEILING ONLY GOES DOWN.
@@ -28,7 +27,10 @@ const FIXTURE = fileURLToPath(new URL("./fixtures/org-health/project", import.me
 const BASELINE = fileURLToPath(new URL("../../docs/gh-call-baseline.json", import.meta.url));
 const REPO = "a11ign/agent-org";
 
-/** The one child script: it runs the org-health phase exactly as the gate does, with the io the gate's own tests use, and nothing else. */
+/**
+ * The one child script: it runs the org-health phase exactly as the gate does, with the io the gate's own tests use, and nothing else.
+ * It is written as a .ts file beside a package.json that says "module": node reads a loose .ts as CommonJS without it.
+ */
 const PROBE = `import { orgHealthTogether } from ${JSON.stringify(join(SRC, "work-gate", "org-health.ts"))};
 const NOW = Date.parse("2026-10-03T16:00:00Z");
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
@@ -37,7 +39,10 @@ orgHealthTogether({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs, de
   { repo: ${JSON.stringify(REPO)}, openRowsRead: [], claimedComments: [], now: NOW });
 `;
 
-/** The `gh` the child finds on its PATH: it records its arguments, one line per call, and answers an empty list. */
+/**
+ * The `gh` the child finds on its PATH: it records its arguments, one line per call, and answers an empty list.
+ * A stub the probe never reaches logs nothing, so a count of zero would pass any ceiling: the fixture's release and board reads must reach it.
+ */
 const STUB_GH = `#!/bin/sh\necho "$*" >> "$STUB_LOG"\necho "[]"\n`;
 
 test("the org-health phase spawns gh no more often than the ceiling docs/gh-call-baseline.json records for it, and the stub saw real calls", () => {
@@ -58,7 +63,7 @@ test("the org-health phase spawns gh no more often than the ceiling docs/gh-call
     writeFileSync(host, JSON.stringify({ schema: 1, home: dir, binDir: bin, primary: "fixture",
       projects: [{ id: "fixture", checkout: join(dir, "project") }],
       gh: { workers: join(dir, "workers"), leads: join(dir, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-    writeFileSync(join(dir, "package.json"), '{"type":"module"}'); // node reads a loose .ts as CommonJS without it
+    writeFileSync(join(dir, "package.json"), '{"type":"module"}');
     writeFileSync(join(dir, "probe.ts"), PROBE);
 
     const env = { PATH: bin, STUB_LOG: log, ATOMAUT_HOST: host };
@@ -66,7 +71,6 @@ test("the org-health phase spawns gh no more often than the ceiling docs/gh-call
     assert.equal(run.status, 0, `the org-health phase threw on the fixture:\n${run.stderr}`);
 
     const spawns = existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean).length : 0;
-    // CONTROL: a stub that was never reached counts zero, which would pass any ceiling. The fixture's release and board reads must reach it.
     assert.ok(spawns > 0, "the stub gh logged no call, so a count of zero is a probe that never ran and not a phase that asks nothing");
     assert.ok(spawns <= ceiling, `the org-health phase spawned gh ${spawns} times, above the ceiling ${ceiling} in docs/gh-call-baseline.json: a rise needs its own reason, and a cut lowers the ceiling there`);
   } finally {

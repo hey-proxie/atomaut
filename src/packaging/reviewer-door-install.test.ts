@@ -1,17 +1,11 @@
-/**
- * The reviewers' verdict door RESOLVES and is KEPT CURRENT (#3316, found on #3311).
- *
- * `reviewer-3311` finished a review and could not post it: `pr-review-verdict: command not found`. Two defects behind one
- * symptom -- `~/reviewer/bin` is on no PATH while every order printed the bare name, and the installed copy was 7,227 bytes
- * against a 15,704-byte source because `install-reviewer-bin.sh` was called by nothing and `host:check` never read the install.
- */
+/** `./host-units-project.ts` must be the first tool import: it makes a fixture project the tool's before `host-units.ts` resolves one. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import "./host-units-project.ts"; // FIRST of the tool imports: it makes a fixture project the tool's before `host-units.ts` resolves one (#3233)
+import "./host-units-project.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 
 const { reviewerDoorDrift, reviewerDoorInstall, reviewerDoorState } = await import("../host-units/gh-wrapper-and-notes.ts");
@@ -23,12 +17,12 @@ const here = (relative: string) => fileURLToPath(new URL(relative, import.meta.u
 const INSTALLER = here("../../plugins/github/reviewer/install-reviewer-bin.sh");
 const WAKE = here("../wake.ts");
 const PR_ORDERS = here("../work-gate/pr-orders.ts");
-/** The door the active code host ships (A11-160: the door is the code host's, and core's tests run on the fake's, which posts nothing; the GitHub plugin's own door is `plugins/github/verdict-door.test.ts`'s). */
+/** The door the active code host ships. Core's tests run on the fake code host, which posts nothing; the GitHub plugin's own door is tested in `plugins/github/verdict-door.test.ts`. */
 const REVIEWER_DOOR_SOURCE = activeCodeHost().verdictDoor!.source;
-/** The door as it stood before #3030, 7,227 bytes: the very file the reviewers were running on 2026-10-03. */
+/** The door as it stood before the fix: the file the reviewers were running when their posts failed. */
 const PRE_3030 = readFileSync(here("./fixtures/reviewer-door/pr-review-verdict.pre-3030.sh"), "utf8");
 const INCIDENT_BYTES = 7227;
-// Only `home` is read; the rest of the host config is not what these tests are about.
+/** Only `home` is read; the rest of the host config is not what these tests are about. */
 const NO_HOST = { host: { home: "/nonexistent-home" } } as unknown as Parameters<typeof reviewerDoorPath>[0];
 
 /** The spelling the installer writes to, READ from its default and not restated: `${A11Y_REVIEWER_BIN:-$HOME/reviewer/bin}/pr-review-verdict`. */
@@ -54,8 +48,6 @@ function plant(reviewerBin: string, text: string): string {
   writeFileSync(target, text);
   return target;
 }
-
-// --- 1. a drifted installed door is REPORTED
 
 test("the positive control IS the incident: the pre-#3030 door is 7,227 bytes and the shipped one is not", () => {
   assert.equal(Buffer.byteLength(PRE_3030), INCIDENT_BYTES);
@@ -88,7 +80,6 @@ test("1. an absent door is NOT INSTALLED, and an unreadable source is neither CU
 });
 
 test("1. `host:check` is WIRED to it: hostUnitDrift carries the door finding, and drops it once CURRENT", () => {
-  // THE MUTANT: deleting `...reviewerDoorDrift(deps)` from `hostUnitDrift` kills every direct call above and none of the command run.
   inTemporaryBin((reviewerBin) => {
     const target = plant(reviewerBin, PRE_3030);
     const asked = { reviewerBin, systemctl: () => "LANG=C\n", shippedDir: reviewerBin, installedDir: reviewerBin };
@@ -98,8 +89,6 @@ test("1. `host:check` is WIRED to it: hostUnitDrift carries the door finding, an
     assert.deepEqual(mine(asked), []);
   });
 });
-
-// --- 2. no order prints a spelling that does not resolve
 
 test("the spelling orders print is the installer's default, read from the script", () => {
   assert.equal(installerDefault(), "$HOME/reviewer/bin/pr-review-verdict");
@@ -113,12 +102,16 @@ test("the spelling orders print is the installer's default, read from the script
 });
 
 /**
- * Every line of code that tells a reviewer to post: it names the door, by the bare name or through the constant. A comment and the
- * constant's own definition do not. A line that regressed to the bare name still names the door, which is what makes it findable.
+ * Matches a line of code that tells a reviewer to post by the bare door name or the constant, but not a comment or the constant's own definition.
+ * A line that regressed to the bare name still matches, so it can be found.
+ * @param line the source line to check
  */
 const instructsToPost = (line: string) => /pr-review-verdict(?!\.sh)|\$\{REVIEWER_DOOR\}/.test(line)
   && !/^\s*(\*|\/\/|\/\*)/.test(line) && !/^\s*(export )?const REVIEWER_DOOR =/.test(line);
-/** A line in an order that names the door by a spelling that cannot resolve: the bare name, not preceded by the install path. */
+/**
+ * A line in an order that names the door by a spelling that cannot resolve: the bare name, not preceded by the install path.
+ * @param line the line of an order to check
+ */
 const bareDoorName = (line: string) => /(^|[\s`])pr-review-verdict(?=[\s`])/.test(line.replace(/\$HOME\/reviewer\/bin\/pr-review-verdict/g, ""));
 
 test("2. the detector refuses the bare name and accepts the installed path (both directions)", () => {
@@ -135,8 +128,6 @@ test("2. every order in wake.ts and pr-orders.ts that tells a reviewer to post n
     assert.equal(bareDoorName(text), false, `${file}:${line} prints the bare name`);
   }
 });
-
-// --- 3. the install is reachable
 
 test("3. host:install's door step leaves a byte-identical, executable door at the declared path, and keeps what it replaced", () => {
   inTemporaryBin((reviewerBin) => {

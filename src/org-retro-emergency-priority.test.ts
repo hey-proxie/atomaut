@@ -1,16 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `buildReport` takes every read as a value, so nothing here reaches `gh`
-/**
- * agent-org#990 (follow-up to a11ign/a11ign#5032 / agent-org#988): THE RETRO PRINTS THE EMERGENCY-PRIORITY LEDGER LINES OF 24H. The gate writes
- * `emergency-priority-used` once per honoured use and `emergency-priority-not-honoured` once per misuse, and nothing read them, so the chairman's
- * retro could not show how often the emergency path was used or misused.
- *
- * Every figure is checked by hand against the fixture below. Inside the window (`NOW - 1h` unless said otherwise):
- *   used        #300:INC-1          (counted)
- *   used        #301:INC-1          (counted: a second row)
- *   used        #300:INC-1          (a repeated ref at `NOW - 3h`: the same use, counted once)
- *   not-honoured #300:ceo:why       (a misuse: counted apart from the uses)
- * One use OUTSIDE it (`NOW - 25h`, on #302), counted nowhere. So the report reads 2 uses and 1 misuse.
- */
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board's dependency sweep over the fake code host, an in-memory queue, a stub tracker and a state directory that is temporary
-// A11-428: the board's own sweep asks the writer for the fix of a check held as red on main, queues the one ticket it made, asks again after a run that made none, and asks nothing when the machine turned it off
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
@@ -22,13 +22,17 @@ const CHECK = "checks (unit)";
 const URL_1 = `https://github.com/${REPO}/pull/1800`;
 const HEAD = "1a2b3c4d".padEnd(40, "0");
 
-/** A run held on `checks (unit)` with no owner, as the watch records it (A11-428). */
+/** A run held on `checks (unit)` with no owner, as the watch records it. */
 const held = (): Entry => ({
   ticket: { key: "A11-500" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" },
   checkHeads: { [URL_1]: { head: HEAD, step: "not-ours", note: `${CHECK} is red on main / not this run's`, notOurs: { [CHECK]: null }, unowned: { [CHECK]: ["not ok 3 - migrate-host collects no tests"] } } },
 }) as unknown as Entry;
 
-/** The board's sweep over a queue holding the held run, with `tickets.fixRedMain` as given. */
+/**
+ * The board's sweep over a queue holding the held run, with `tickets.fixRedMain` as given.
+ * @param given the board's settings for the test
+ * @param given.fixRedMain whether the board asks the writer for a fix of a check red on main
+ */
 function board({ fixRedMain }: { fixRedMain: boolean }) {
   const stateDir = tmpDir("main-red-sweep-");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });

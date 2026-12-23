@@ -1,18 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the children this file starts run against a scratch project with no `messaging` key and a scratch HOME, so they stop before any secret, lock, `gh` or network call
-
-/**
- * #3485: THE CHAIRMAN-MESSAGING UNITS IN TOOL FORM START, AND ARE NOT ONLY READ.
- *
- * #3443 rendered `chairman-listen` and `chairman-watch` in tool form (`WorkingDirectory=<tool checkout>`, `ExecStart=/usr/bin/node src/messaging/<x>.mjs`),
- * but both programs took the project root from `process.cwd()`, and the tool's checkout holds no `.agent-org/`: exit 2, which `Restart=on-failure` with
- * `RestartPreventExitStatus=2` does not restart. Its property test walked the shipped templates as TEXT, so nothing ran a rendered unit until the host act did.
- *
- * So this file does what a unit does: it renders the shipped template with the real `toolForm`, reads the unit's `WorkingDirectory`, `ExecStart` and
- * `Environment=` lines BACK, and starts that `ExecStart` as a child process from that directory with exactly that environment. The mutant is the
- * pre-fix tool: a copy of the tool whose root is `process.cwd()` again, which must exit 2 and name the declaration it looked for under the tool directory.
- *
- * `toolForm` is rendered in a child (see `RENDER`) so this file does not import `host-units.ts`, which would charge it with a `history` requirement it has no use for.
- */
 import { toolNodeModules } from "./tool-node-modules.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -77,9 +64,8 @@ const { localImports } = await import("../lib/local-import-closure.ts");
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
 /**
- * Run in a CHILD, not imported: `host-units.ts` calls `git log --all`, so a test that imports it derives a `history` requirement (#2174, `work-gate.test.ts`'s
- * ratchet) and its pull request owes `History: full` (#497). This file never reaches git: it needs only `toolForm`'s rendering, which is the real one run here.
- * The child resolves the tool's modules at import, so `ATOMAUT_HOST` is the scratch host's.
+ * Run in a child and not imported, since `host-units.ts` calls `git log --all` and importing it would give this file a history requirement it does not need.
+ * The child resolves the tool's modules at import, so `ATOMAUT_HOST` must be the scratch host's.
  */
 const RENDER = `
 const [, , hostUnits, hostConfig, name, hostFile, project, tool] = process.argv;
@@ -93,10 +79,16 @@ const values = templateValues(host, { prefix: "acme-", boardReportWorkflow: "boa
 process.stdout.write(toolForm(name + ".service.in", renderTemplate(template, values, name), { tool, checkout: project, beforeTicks: [] }));
 `;
 
-/** @returns the shipped template `name` as a unit of THIS host, in tool form for `tool` (the real `toolForm`, not a copy of its lines) */
+/**
+ * Renders the shipped template `name` as a unit of this host in tool form, using the real `toolForm` and not a copy of its lines.
+ * It runs as a script file and not with `-e`, since the tool's modules check `process.argv[1]` for a path before their CLI half runs.
+ * @param name the shipped template's name, such as `chairman-listen`
+ * @param host the scratch host the unit is rendered for
+ * @param tool the checkout the unit runs from
+ * @returns the rendered unit text
+ */
 function renderedToolForm(name: string, host: Scratch, tool: string): string {
   const modules = ["host-units/shipped-unit-texts-and-declarations.ts", "host-config.ts"].map((file) => pathToFileURL(join(SRC, file)).href);
-  // A script FILE and not `-e`: the tool's modules guard their CLI half on `process.argv[1]` being a path, which under `-e` is the first argument.
   const script = join(dirname(host.project), "render.mjs");
   writeFileSync(script, RENDER);
   const run = spawnSync(process.execPath, [script, ...modules, name, host.hostFile, host.project, tool],
@@ -107,7 +99,11 @@ function renderedToolForm(name: string, host: Scratch, tool: string): string {
 
 type Started = { workingDirectory: string; execStart: string; env: Record<string, string>; status: number | null; stdout: string; stderr: string };
 
-/** Starts the unit's `ExecStart` as a child from the unit's `WorkingDirectory` with the unit's environment. `%h/.local/bin/node` is the unit's; it is run as the node of this process. */
+/**
+ * Starts the unit's `ExecStart` as a child from the unit's `WorkingDirectory` with the unit's environment. `%h/.local/bin/node` is the unit's; it is run as the node of this process.
+ * @param unit the rendered unit text
+ * @param home the scratch HOME that `%h` stands for
+ */
 function startUnit(unit: string, home: string): Started {
   const [workingDirectory] = directiveOf(unit, "WorkingDirectory");
   const [execStart, ...extra] = directiveOf(unit, "ExecStart");
@@ -119,12 +115,21 @@ function startUnit(unit: string, home: string): Started {
   return { workingDirectory, execStart, env, status: run.status, stdout: run.stdout, stderr: run.stderr };
 }
 
-/** The unit's single value for `directive`: the test's own reading of the unit, so a unit with two (or none) is a failure of the rendering and says so. */
+/**
+ * The unit's single value for `directive`: the test's own reading of the unit, so a unit with two (or none) is a failure of the rendering and says so.
+ * @param unit the rendered unit text
+ * @param directive the directive's name, such as `ExecStart`
+ */
 function directiveOf(unit: string, directive: string): string[] {
   return unit.split("\n").filter((line) => line.startsWith(`${directive}=`)).map((line) => line.slice(directive.length + 1));
 }
 
-/** `Environment=` lines as systemd reads them, with `%h` the unit's HOME: only what the unit declares, which is the point (nothing of THIS process's reaches the child). */
+/**
+ * `Environment=` lines as systemd reads them, with `%h` the unit's HOME: only what the unit declares, which is the point (nothing of THIS process's reaches the child).
+ * The unit's `NODE_COMPILE_CACHE` puts node's compile cache under `%h/.cache`, which the home check ignores; secrets and state live under `.config` and `.local`.
+ * @param unit the rendered unit text
+ * @param home the scratch HOME that `%h` stands for
+ */
 function environmentOf(unit: string, home: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const assignment of directiveOf(unit, "Environment")) {
@@ -140,7 +145,11 @@ const UNITS = [
   { name: "chairman-watch", entry: "src/messaging/watch.ts", stdout: /^$/ },
 ];
 
-/** A copy of the tool whose messaging root is `process.cwd()` again: the shape `v0.13.0` shipped, made by undoing this row's one line in the copy. */
+/**
+ * A copy of the tool whose messaging root is `process.cwd()`, made by undoing the one line that sets it to the home checkout.
+ * The unit resolves its packages from its WorkingDirectory, so the copy needs a `package.json` and `node_modules` too.
+ * @param entry the tool's entry file, relative to its root, such as `src/messaging/listen.ts`
+ */
 function preFixTool(entry: string): string {
   const tool = join(scratch(), "tool");
   for (const file of closureOf(join(TOOL_ROOT, entry))) {
@@ -148,7 +157,6 @@ function preFixTool(entry: string): string {
     mkdirSync(dirname(target), { recursive: true });
     copyFileSync(file, target);
   }
-  // The unit's program resolves its packages from its WorkingDirectory, so the copy is given what a checkout of the tool has: its `package.json` and `node_modules`.
   writeFileSync(join(tool, "package.json"), '{"type":"module"}');
   symlinkSync(toolNodeModules(), join(tool, "node_modules"));
   const copied = join(tool, entry);
@@ -159,7 +167,10 @@ function preFixTool(entry: string): string {
   return tool;
 }
 
-/** The tool's own files this entry imports, so a copy of the tool can run it (the files; `preFixTool` adds `node_modules`). */
+/**
+ * The tool's own files this entry imports, so a copy of the tool can run it (the files; `preFixTool` adds `node_modules`).
+ * @param entry the absolute path of the tool's entry file
+ */
 function closureOf(entry: string): Set<string> {
   const files = new Set<string>();
   const visit = (file: string): void => {
@@ -182,7 +193,6 @@ for (const { name, entry, stdout } of UNITS) {
     assert.equal(started.status, 0, `${started.execStart}: ${started.stderr}`);
     assert.equal(started.stderr, "");
     assert.match(started.stdout.split("\n").filter((line) => line.startsWith("messaging:")).join("\n"), stdout, "messaging OFF is the step it reaches");
-    // `.cache` is node's own compile cache (the unit's `NODE_COMPILE_CACHE=%h/.cache/...`); the program's secrets and state live under `.config` and `.local`.
     assert.deepEqual(readdirSync(host.home).filter((entry) => entry !== ".cache"), [], "(4) messaging off constructs nothing: no secret, lock or state directory under the scratch HOME, and no network");
     assert.equal(JSON.parse(readFileSync(join(host.project, ".agent-org/project.json"), "utf8")).messaging, undefined, "(4) the project has no `messaging` key, so nothing starts a poller");
   });

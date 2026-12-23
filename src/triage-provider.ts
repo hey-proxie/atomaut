@@ -1,19 +1,7 @@
-// #4384: THE TRIAGE SEAM. Jev (TypeSafe's System One model) is an OPTIONAL reader of a wake order: atomaut is a project-agnostic tool (ADR 0040), and a host
-// that does not want a third-party model reading its orders declares `triage: { provider: "none" }` or no `triage` at all, and gets today's behaviour exactly.
-//
-// THIS MODULE ROUTES NOTHING. `triageOrder` returns `{ route, via, reason }` as DATA for the wake path to use (row B); nothing here edits, sends or labels, and Jev
-// only routes or digests, it never acts. The one Jev client in the tool is this one (#4187's sheet scorer imports it).
-//
-// FIVE ATOMIC QUESTIONS, COMPOSED IN CODE (#4631). #4385's one broad question (`wake|digest|drop` over the order's cause) came back under the 0.7 line 69% of the time, so
-// the provider is asked five yes/no questions over a handful of structured fields and {@link compose} turns the answers into a route. Every question's fallback is the
-// answer that WAKES, so a question the provider could not answer confidently costs a turn and never an order. The state is whitelisted by {@link STATE_FIELDS}: no order
-// text can reach the provider, because no field of it is named there.
-//
-// A FAILED READ NEVER DROPS AN ORDER. Every way this can go wrong -- no provider, no key, a refusal, a timeout, a malformed answer, a confidence under the floor,
-// an order whose cause cannot be read -- answers `wake`, because a router that is unsure must cost a turn and not an order.
-//
-// THE KEY is read by `readKey(path)` at call time, once per process, and lives only in the closure that builds the request header. It is never printed, logged or
-// returned; a key that cannot be read is recorded as the reason `triage-unavailable` and nothing else (not the error's text, which names the path).
+/**
+ * This module routes nothing: `triageOrder` returns data for the wake path to act on, and it is the only Jev client in the tool.
+ * Nothing here edits, sends or labels: Jev only routes or digests.
+ */
 import { readFileSync } from "node:fs";
 import { attempt } from "./lib/attempt.ts";
 import { decide, type Answer, type Decision, type DecisionUse, type Question } from "./decision-provider.ts";
@@ -67,7 +55,7 @@ export type Said = { value?: string; confidence?: number };
  * `answers` wherever a floor replaced it with a fallback, so a floor can be tuned from a replay.
  */
 export type Triage = { route: Label; via: "jev" | "none"; confidence?: number; reason: string; answers?: Record<string, string>; said?: Record<string, Said>; probabilities?: Readings };
-/** The only fields of an order that are ever sent: a whitelist, so a field added to {@link TriageOrder} later is not sent by accident. */
+/** The only fields of an order that are ever sent: a whitelist, so a field added to {@link TriageOrder} later is not sent by accident. No order text reaches the provider, because no field of it is named here. */
 const STATE_FIELDS = ["cause", "causeKey", "session", "lastDeliveredMinutesAgo", "mainRed", "chairmanDirection"] as const;
 /** What is true of THIS process: the triage key, read at most once, a failure included. A test passes a fresh one. */
 export class TriageState {
@@ -130,6 +118,8 @@ const hasCause = (order: TriageOrder): boolean => typeof order.cause === "string
 /**
  * THE ONE JEV CLIENT (#4628): the key, the request and the timeout for every use of the provider, `triageOrder` and `decide` alike. Never throws. A host that declares no
  * `jev` provider, or whose key cannot be read, gets `{ failed }` without a request leaving the process.
+ * @param request what goes to the provider: the state and the questions
+ * @param deps the host, the reader and the state of this process
  */
 export async function askProvider(request: ProviderRequest, deps: TriageDeps): Promise<ProviderReply> {
   const { host, fetch: fetchFn = fetch, readKey = readKeyFile, diagnostic = printDiagnostic, state = processState, timeoutMs = TIMEOUT_MS } = deps;
@@ -142,6 +132,11 @@ export async function askProvider(request: ProviderRequest, deps: TriageDeps): P
 
 /**
  * One `POST`, or a reason it failed. Never throws: a timeout, a refusal and a body that is not JSON all come back as `{ failed }`.
+ * The key is never printed, logged or returned: it lives only in the request header.
+ * @param request what goes to the provider: the state and the questions
+ * @param key the triage key, read by the caller
+ * @param fetchFn the fetch used for the POST
+ * @param timeoutMs how long to wait before the call counts as failed
  */
 async function ask(request: ProviderRequest, key: string, fetchFn: typeof fetch, timeoutMs: number): Promise<ProviderReply> {
   const controller = new AbortController();
@@ -171,6 +166,12 @@ function requestBody({ state, questions }: ProviderRequest) {
 
 /**
  * The key, or `undefined` once it cannot be had. The attempt is made ONCE per process, a failure included (`keyFailed` is what makes the diagnostic one line and not one per order), and that line says only that triage is unavailable.
+ * A read error is kept out of the diagnostic line, since it names the path.
+ * @param keyPath where the key file is
+ * @param deps the reader, the diagnostic line and the state of this process
+ * @param deps.readKey reads the key from its file
+ * @param deps.diagnostic writes the one line for a key that cannot be read
+ * @param deps.state what is known of the process, including the key once it is read
  */
 function keyFor(keyPath: string, { readKey, diagnostic, state }: Required<Pick<TriageDeps, "readKey" | "diagnostic" | "state">>): string | undefined {
   const read = () => {
@@ -178,17 +179,16 @@ function keyFor(keyPath: string, { readKey, diagnostic, state }: Required<Pick<T
     if (key === "") throw new Error("empty");
     return key;
   };
-  // The error is NOT carried into the line: a read error names the path, and the line is the only thing this module says about the key.
   return state.keyOnce(read, () => diagnostic(`atomaut: ${TRIAGE_UNAVAILABLE}: the triage key could not be read, so every order wakes as it did before triage`));
 }
 
-/** The answer to every question as the string it was, or its fallback: `decide` always returns a value per question. */
+/**
+ * The answer to every question as the string it was, or its fallback: `decide` always returns a value per question.
+ * @param decision the decision `decide` returned
+ */
 const valuesOf = (decision: Decision): Record<QuestionName, string> =>
   Object.fromEntries(QUESTION_NAMES.map((name) => [name, String(decision.answers[name].value)])) as Record<QuestionName, string>;
 
-// THE THRESHOLDS (#4889, the chairman's starting values, to be calibrated from the probabilities `probabilities` now carries). The composition reads P(yes), never the floored value:
-// a flat floor over five answers meant an order was held only when ALL of them cleared 0.7 (p >= 0.85 for a binary choice), so about 1 in 200 digested. Each is a probability, and the
-// price of being wrong is low: a digest drops nothing, it is delivered with the seat's next order or within the hour.
 /** A digest needs P(informational only) of at least this... */
 export const DIGEST_MIN_P_INFORMATIONAL = 0.65;
 /** ...AND P(asks something only this seat can answer) BELOW this. */
@@ -207,6 +207,11 @@ const readingsOf = (decision: Decision): Record<QuestionName, number | null> =>
 /**
  * P(yes) of one answer. The provider's distribution when it gave one (a distribution that does not name `yes` is a probability of zero: it put nothing there); otherwise what its `choice` and
  * `confidence` say, since a binary choice's confidence is `(p_max - 0.5) / 0.5`; and `null`, "not given" and never zero, when it gave neither a distribution nor a readable choice.
+ * @param answer the provider's answer to one question
+ * @param answer.probabilities the provider's distribution over yes and no, when it gave one
+ * @param answer.confidence how sure the provider was of its choice
+ * @param answer.value the value the provider gave
+ * @param answer.asked the provider's own choice, when a floor replaced `value`
  */
 function pYes({ probabilities, confidence, value, asked }: Answer): number | null {
   if (probabilities !== undefined) return probabilities.yes ?? 0;
@@ -224,6 +229,10 @@ function pYes({ probabilities, confidence, value, asked }: Answer): number | nul
  * `.agent-org/decisions.json` as well would quietly turn off a triage somebody set up. The red main's OWN order (its cause is {@link RED_MAIN_CAUSE}) and a chairman
  * direction wake BEFORE anything is asked. `mainRed` is the TRUNK's state and every order of a tick carries it, so it is a fact the provider is told and not a reason to
  * skip it: an order about something else, sent while main is red, is asked, and `names-red-main` is the question that wakes it (a11ign/a11ign#4887).
+ * A failed read never drops an order: every failure answers wake, because a router that is unsure must cost a turn and not an order.
+ * A host that declares no jev provider wakes every order, as it did before triage.
+ * @param order the order to route, with the structured facts a provider may see
+ * @param deps the host's declaration, the reader and the state of this process
  */
 export async function triageOrder(order: TriageOrder, deps: TriageDeps): Promise<Triage> {
   const { provider, keyPath } = deps.host.triage ?? { provider: "none" };
@@ -243,6 +252,10 @@ export async function triageOrder(order: TriageOrder, deps: TriageDeps): Promise
  * DIGEST when P(informational only) >= {@link DIGEST_MIN_P_INFORMATIONAL}, P(asks this seat) < {@link DIGEST_MAX_P_ASKS}, and neither P(red main) nor P(chairman direction) reaches
  * {@link DIGEST_MAX_P_GUARD}; or when the state holds a delivery of this cause inside {@link REPEAT_WINDOW_MINUTES} and P(repeat) >= {@link DIGEST_MIN_P_REPEAT} with the same two guards
  * clear (an answer the facts contradict is not a reason to hold an order). Otherwise WAKE; a probability not given is never read as "no". There is no `drop`: held is held.
+ * A wrong digest costs little: a digest drops nothing and is delivered with the seat's next order or within the hour.
+ * The four thresholds are starting values, to be calibrated from the probabilities a reply carries.
+ * @param readings the probability of yes for each question
+ * @param repeatAgeMinutes the minutes since this cause was last delivered to the seat, or null when not known
  */
 export function compose(readings: Readings, repeatAgeMinutes: number | null | undefined): { route: "wake" | "digest"; reason: string } {
   const guards = ["names-red-main", "names-chairman-direction"] as const;
@@ -257,7 +270,11 @@ export function compose(readings: Readings, repeatAgeMinutes: number | null | un
   return { route: "digest", reason: "informational only, and it asks nothing of this seat" };
 }
 
-/** The reason an order wakes: the first condition of a digest that its readings do not meet. `null` when it meets them all. */
+/**
+ * The reason an order wakes: the first condition of a digest that its readings do not meet. `null` when it meets them all.
+ * @param readings the probability of yes for each question
+ * @param deciding the questions whose readings decide the digest, in the order they are read
+ */
 function whyNotDigest(readings: Readings, deciding: readonly QuestionName[]): string | null {
   const limits: Record<string, number> = { "names-red-main": DIGEST_MAX_P_GUARD, "names-chairman-direction": DIGEST_MAX_P_GUARD, "asks-this-seat": DIGEST_MAX_P_ASKS };
   for (const name of deciding) {
@@ -268,17 +285,23 @@ function whyNotDigest(readings: Readings, deciding: readonly QuestionName[]): st
   return null;
 }
 
-/** What the provider said to every question, as the raw value and confidence it gave and not the fallback that may have replaced it. */
+/**
+ * What the provider said to every question, as the raw value and confidence it gave and not the fallback that may have replaced it.
+ * `asked` is the provider's own value when a floor replaced its answer.
+ * @param decision the decision `decide` returned
+ */
 function saidOf(decision: Decision): Record<QuestionName, Said> {
   return Object.fromEntries(QUESTION_NAMES.map((name) => {
     const { value, asked, confidence } = decision.answers[name];
-    // `asked` is the provider's value when a floor replaced it; with a confidence and no `asked`, `value` is the provider's own. With neither, nothing came back.
     const raw = asked ?? (confidence === undefined ? undefined : value);
     return [name, { ...(raw === undefined ? {} : { value: String(raw) }), ...(confidence === undefined ? {} : { confidence }) }];
   })) as Record<QuestionName, Said>;
 }
 
-/** The lowest confidence among the answers the provider gave (an answer under the floor included), or `undefined` when it gave none. */
+/**
+ * The lowest confidence among the answers the provider gave (an answer under the floor included), or `undefined` when it gave none.
+ * @param decision the decision `decide` returned
+ */
 function weakest(decision: Decision): number | undefined {
   const given = Object.values(decision.answers).flatMap((a) => (a.confidence === undefined ? [] : [a.confidence]));
   return given.length === 0 ? undefined : Math.min(...given);

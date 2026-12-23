@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- importing `work-gate.ts` reaches `defaultRun` (`execFileSync("gh", ...)`), and this file never lets it run: `orgHealthNow` is handed the clock, the last merge, the fleet reading, the lab-job read, the waits and the log.
 /**
  * THE PRIMARY MILESTONE HAS A CLOCK OF ITS OWN (#4231, the chairman's rule of 2026-10-08, root cause 3). The outcome clock (#3486) runs on open PRs and CLAIMED rows
@@ -27,9 +28,10 @@ const PRIMARY = { number: 10, title: "v3 — Ready for a first outside adopter",
   description: "THE PRIMARY GOAL (chairman, 2026-10-08). Make a11ign adoptable.\n\nPrimary: yes" };
 const ORDINARY = { number: 7, title: "Out of release", dueOn: null, description: "Rows deliberately outside every release." };
 
-// #4378: the project declares which repositories are `adopterFacing: false` (a11ign/a11ign at the pin), and from then on the primary milestone's clock counts a row only
-// when its Region names an adopter-facing path -- a row with no readable Region is "unknown", never counted, so the milestone reads as no open row. Every row here carries
-// one under `packages/cli/`, a releasable path of the project's own repository, so each is the adopter-facing row the clock was written to count.
+/**
+ * The primary clock counts a row only when its Region names an adopter-facing path, and a row with no readable Region is unknown, never counted.
+ * Every fixture row carries this Region under packages/cli/, a releasable path of the project's own repository, so each one is counted.
+ */
 const ADOPTER_REGION = "## Region\n\n```\npackages/cli/src/example.ts\n```\n";
 const withRegion = (body: string) => (body === "" ? ADOPTER_REGION : `${body}\n\n${ADOPTER_REGION}`);
 
@@ -40,14 +42,22 @@ const row = (number: number, { labels = [], createdMinutesAgo, body = "", milest
   blockedBy: { nodes: (blockedBy ?? []).map((n) => ({ number: n, state: "OPEN" })) },
 });
 
-/** The three rows the row's own test names, the NEWEST opened `idle` minutes ago: parked (oldest), date-held, backlog. */
+/**
+ * The three rows the row's own test names, the NEWEST opened `idle` minutes ago: parked (oldest), date-held, backlog.
+ * @param idle minutes since the newest of the three rows was opened
+ * @param milestone the milestone the rows belong to
+ */
 const threeRows = (idle: number, milestone: unknown = PRIMARY): Row[] => [
   row(101, { labels: ["parked", "lane:any"], createdMinutesAgo: idle + 300, milestone }),
   row(102, { labels: ["ready", "lane:any"], createdMinutesAgo: idle + 200, body: "Not-before: 2026-10-20", milestone }),
   row(103, { labels: ["backlog", "lane:any"], createdMinutesAgo: idle, milestone }),
 ];
 
-/** An open pull request with every field the tick reads, declaring what it closes in its body. */
+/**
+ * An open pull request with every field the tick reads, declaring what it closes in its body.
+ * @param number the pull request's number
+ * @param body the pull request body, with its closing declaration
+ */
 const pr = (number: number, body: string) => ({ number, isDraft: false, headRefOid: "a".repeat(40), baseRefName: "main", statusCheckRollup: [], author: { login: "a11ign-ai-workers" },
   comments: [], labels: [], files: [], changedFiles: 0, body, reviewDecision: "", headRefName: `agent/x-${number}`, title: `pr ${number}`, createdAt: iso(ago(5)), updatedAt: iso(ago(5)),
   mergeStateStatus: "CLEAN", mergeable: "MERGEABLE", reviews: [], closingIssuesReferences: [] });
@@ -55,7 +65,13 @@ const pr = (number: number, body: string) => ({ number, isDraft: false, headRefO
 const decideArgs = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 const QUIET_FLEET = { captures24h: 3, lastCaptureAt: ago(10) };
 
-/** One org-health tick as `main` runs it. `lastMerge` is minutes ago, or `null` for a refused read of it. */
+/**
+ * One org-health tick as `main` runs it. `lastMerge` is minutes ago, or `null` for a refused read of it.
+ * @param given the tick's inputs: the rows, the pull requests and the last merge
+ * @param given.rows the open rows the tick read, or null for a refused read
+ * @param given.prs the open pull requests the tick read, or null for a refused read
+ * @param given.lastMerge minutes since the last merge, or null for a refused read of it
+ */
 function tick({ rows, prs = [], lastMerge = 600 }: { rows: Row[] | null; prs?: Record<string, unknown>[] | null; lastMerge?: number | null }) {
   const said: string[] = [];
   const orders = orgHealthNow(
@@ -66,7 +82,6 @@ function tick({ rows, prs = [], lastMerge = 600 }: { rows: Row[] | null; prs?: R
   return { clock: orders.filter((order: { subject: string }) => order.subject === SUBJECT), said };
 }
 
-// --- the failing case, and the controls that differ from it by one thing
 
 test("POSITIVE CONTROL: three open rows (parked, date-held, backlog), no claim and no PR for 121 minutes, trips and names the oldest row and its state", () => {
   const { clock } = tick({ rows: threeRows(121) });
@@ -113,7 +128,6 @@ test("the clock starts at the NEWEST row opening: rows older than 120 minutes bu
   assert.deepEqual(tick({ rows }).clock, []);
 });
 
-// --- which row, and whose move
 
 test("the oldest row's state is said: parked, date-held, backlog, blocked by #n, ready-unclaimed, and who owes the next move", () => {
   const cases: [string, Row, RegExp, RegExp][] = [
@@ -155,7 +169,6 @@ test("the order is keyed on the milestone and the named row, so a changed named 
   assert.match(first.discriminator, /101/);
 });
 
-// --- clear, and why
 
 test("no milestone marked `Primary: yes`: no order, and the reading says why", () => {
   assert.deepEqual(tick({ rows: threeRows(300, ORDINARY) }).clock, []);
@@ -175,7 +188,6 @@ test("`Primary: yes` is a line of its own: a description that merely mentions it
   assert.deepEqual(tick({ rows: threeRows(300, mention) }).clock, []);
 });
 
-// --- unknown is never clear
 
 test("an unreadable open-row list is an UNKNOWN reading on stderr, never a clear one", () => {
   const { clock, said } = tick({ rows: null });

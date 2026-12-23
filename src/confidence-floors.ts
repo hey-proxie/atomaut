@@ -1,21 +1,6 @@
-// agent-org#1205: THE FLOOR IS SET FROM WHAT THE DECISION LED TO, NOT FROM ONE FLAT NUMBER. Every answer carries the provider's confidence, and what came of the routing that
-// answer belonged to (its outcome line in the decision log) is the only evidence of whether that confidence was right. For each question this reads the routings and picks the
-// LOWEST floor at which the answers at or above it were right at {@link RIGHT_RATE}. Where the sample is too small, or no floor reaches the rate, the flat floor stands and the
-// reading SAYS so: a floor is never invented.
-//
-// PURE. The log lines come in as parsed JSON; nothing here reads a file, a switch or the provider. The result is data, and a caller writes it where the floor code reads it.
-//
-// WHAT IS RIGHT. A routing's own outcome is applied to each of its answers: `merged-first-pass` is right, `not-first-pass` and `escalated` are wrong. Every other outcome is no
-// verdict: a reused route, a refusal, an override, or a route closed without a merge, which says nothing about the route. A routing with a confidence and no verdict is UNJOINED,
-// and it is counted and named.
-//
-// COMPACTIONS AND TURNS. A first-pass merge whose session compacted more than {@link COMPACTIONS_TOO_MANY} times had a window too small for it, and one that took more than
-// {@link TURNS_TOO_MANY} turns ran past the escalation cap (engineer-escalation.ts), so both are wrong. The figures are measured in the trace store, and the log line carries neither: this
-// module does not read the store, so the caller passes them in by routing id. A routing with no figure is judged by its outcome alone, and a figure only ever turns a right verdict
-// wrong, never a missing verdict into one.
-//
-// THE JOIN. A routing is its REQUEST line and the outcome lines written after it for the same `use` and `id`, up to the next request for that id. The request is the routing; an
-// outcome written later closes nothing else, and a later request starts a new routing of its own.
+/**
+ * Nothing here reads a file, a switch or the provider: the log lines come in as parsed JSON, and a caller writes the result where the floor code reads it.
+ */
 
 import { ESCALATE_TURNS } from "./engineer-escalation.ts";
 import { WINDOW_TOO_SMALL_COMPACTIONS } from "./engineer-route.ts";
@@ -54,7 +39,13 @@ export type Measured = { compactions?: number; turns?: number };
 /**
  * THE FLOOR OF EACH QUESTION OF `options.use`, read from the decision log's parsed lines. Every routing is either judged (its outcome gives a verdict, applied to each of its
  * answers) or unjoined (it carries a confidence and no verdict, so it is named and counted). A question with no judged answers gets the flat floor with a reason, never a guess.
- * `measured` maps a routing's `id` to what the trace store measured of it (see the header).
+ * The routing's outcome is the only evidence of whether its confidence was right. A first-pass merge over either cap is wrong, since its window or its escalation cap was too small for it.
+ * The trace store measures those figures and this module does not read it, so the caller passes them in by routing id; a figure only ever turns a right verdict wrong.
+ * @param lines the decision log's lines, parsed
+ * @param options the routing kind and the floors to read
+ * @param options.use the routing kind (`use`) whose floors are read
+ * @param options.flatFloor the floor that stands when no reading can be made, `FLAT_FLOOR` by default
+ * @param options.measured what the trace store measured of each routing, by its id
  */
 export function calibrateFloors(lines: readonly unknown[], options: { use: string; flatFloor?: number; measured?: ReadonlyMap<string, Measured> }): Calibration {
   const flat = options.flatFloor ?? FLAT_FLOOR;
@@ -86,14 +77,18 @@ export function calibrateFloors(lines: readonly unknown[], options: { use: strin
   return { judged: judged.length, floors, unjoined };
 }
 
-/** The one reading for a question's judged answers: the lowest floor on the grid that keeps at least {@link MIN_SAMPLE} answers, right at {@link RIGHT_RATE}. */
+/**
+ * The one reading for a question's judged answers: the lowest floor on the grid that keeps at least {@link MIN_SAMPLE} answers, right at {@link RIGHT_RATE}.
+ * The flat floor stands when the sample is too small or no floor reaches the rate, so a floor is never invented. Higher floors keep fewer answers, so once one is short every higher one is too.
+ * @param samples the judged answers of one question
+ * @param flat the floor that stands when no reading is made
+ */
 function readingFor(samples: readonly Sample[], flat: number): FloorReading {
   if (samples.length < MIN_SAMPLE) {
     return { floor: flat, calibrated: false, reason: `${samples.length} judged answers, under the minimum of ${MIN_SAMPLE}: the flat ${flat} stands`, sample: samples.length };
   }
   for (const floor of FLOOR_GRID) {
     const above = samples.filter((s) => s.confidence >= floor);
-    // Higher floors keep fewer answers, so once one is short every higher one is too.
     if (above.length < MIN_SAMPLE) break;
     const rightRate = above.filter((s) => s.right).length / above.length;
     if (rightRate >= RIGHT_RATE) {
@@ -108,7 +103,10 @@ function confidenceOf(routing: Routing, question: string): number | undefined {
   return isRecord(answer) && typeof answer.confidence === "number" ? answer.confidence : undefined;
 }
 
-/** The last verdict the routing's outcomes give: a later judged outcome is what it led to, and a reuse written after it is not. */
+/**
+ * The last verdict the routing's outcomes give: a later judged outcome is what it led to, and a reuse written after it is not.
+ * @param outcomes the routing's outcome labels, in file order
+ */
 function verdictOfRouting(outcomes: readonly string[]): boolean | undefined {
   for (const outcome of [...outcomes].reverse()) {
     const verdict = verdictOf(outcome);
@@ -117,13 +115,21 @@ function verdictOfRouting(outcomes: readonly string[]): boolean | undefined {
   return undefined;
 }
 
-/** Right (`true`), wrong (`false`), or no verdict (`undefined`) for one outcome label. */
+/**
+ * Right (`true`), wrong (`false`), or no verdict (`undefined`) for one outcome label. Only a first-pass merge is right: a reused route, a refusal, an override, or a route
+ * closed without a merge says nothing about the route.
+ * @param outcome the outcome label a routing was closed with
+ */
 export function verdictOf(outcome: string): boolean | undefined {
   if (outcome === FIRST_PASS_MERGED) return true;
   return WRONG_OUTCOMES.has(outcome) ? false : undefined;
 }
 
-/** The routings of `use` in file order. A request opens one; an outcome line closes nothing, it is added to the routing its `id` last opened. */
+/**
+ * The routings of `use` in file order. A request opens one; an outcome line closes nothing, it is added to the routing its `id` last opened.
+ * @param lines the decision log's lines, parsed
+ * @param use the routing kind to read
+ */
 function routingsIn(lines: readonly unknown[], use: string): Routing[] {
   const routings: Routing[] = [];
   const open = new Map<string, Routing>();

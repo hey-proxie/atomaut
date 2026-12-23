@@ -26,10 +26,19 @@ export type CanaryState = { flags: Record<string, FlagRecord>, samples: CanarySa
 
 export const emptyCanaryState = (): CanaryState => ({ flags: {}, samples: [], memo: {} });
 
-/** @returns whether a flag is ON: a flag nobody turned on, or one the gate turned off, is OFF. Absence of the record is OFF, so a change reads `false` until it is switched on. */
+/**
+ * Whether a flag is ON: a flag nobody turned on, or one the gate turned off, is OFF. Absence of the record is OFF, so a change reads `false` until it is switched on.
+ * @param state the canary state as it was read
+ * @param name the flag's name
+ * @returns whether the flag is on
+ */
 export const machineryFlagOn = (state: CanaryState, name: string): boolean => state.flags[name]?.on === true;
 
-/** @returns the state of a file's text; an absent file is empty, and one that is not the shape THROWS (a state read wrong would forget a flag that is on). */
+/**
+ * The state of a file's text; an absent file is empty, and one that is not the shape THROWS (a state read wrong would forget a flag that is on).
+ * @param text the file's text, or null when the file is absent
+ * @returns the state the text holds
+ */
 export function parseCanaryState(text: string | null): CanaryState {
   if (text === null || text.trim() === "") return emptyCanaryState();
   const raw = JSON.parse(text) as Partial<CanaryState>;

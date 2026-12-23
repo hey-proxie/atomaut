@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearContext -- every herdr call is the injected `run` or a stub `herdr` on PATH; nothing here reaches gh
 /**
  * #2483: A PER-ROW INSTANCE IS NEVER `/clear`ed (chairman, via `ceo`, 2026-09-25). A spawned `worker-<n>` and a
@@ -81,16 +82,12 @@ function recorder() {
 const order = (session: string) => ({ session, cause: "changes-requested", causeKey: `${session}/changes-requested/pr-2456/k`,
   prompt: "Your PR has a refusal to answer." });
 
-// --- THE PREDICATE: ONE PLACE, THE TWO EXISTING READERS ---
-
 test("#2483 the predicate: an instance by either reader is one; every standing seat is not (positive control inside)", () => {
   for (const label of INSTANCES) assert.equal(isPerRowInstance(label), true, `${label} is an instance`);
   for (const label of [...STANDING, "worker-capture", "worker-judge", "reviewer", "reviewer-2"]) {
     assert.equal(isPerRowInstance(label), false, `${label} is a standing seat (or the retired reviewer-2) and is cleared`);
   }
 });
-
-// --- PATH 1: `deliver` ---
 
 test("#2483 deliver: an order to a spawned worker or a reviewer instance sends no /clear, and the line says so", () => {
   const recording = recorder();
@@ -120,8 +117,6 @@ test("#2483 deliver CONTROL: ceo, product-manager, orchestrator and worker-tooli
   assert.ok(got.sent.every((line) => !line.includes(NO_CLEAR_NOTE)), "a standing seat's line is not marked no-clear");
 });
 
-// A queued handoff to `reviewer-<n>` is not driven here: its causeKey (`handoff/<session>/<id>`) names no pull request,
-// so `reviewerMismatch` refuses it before any clear question arises. That is a separate defect, filed on the row.
 test("#2483 a queued handoff to a spawned worker is delivered without a clear; one to ceo is still cleared", () => {
   const now = 10 * 60 * 60 * 1000;
   const handoff = (session: string) =>
@@ -135,8 +130,6 @@ test("#2483 a queued handoff to a spawned worker is delivered without a clear; o
   assert.equal(deliverHandoffs(handoff("ceo"), agents(["ceo"]), ROSTER, { run: ceo.run, now }).ids.length, 1);
   assert.deepEqual(ceo.cleared(), ["ceo"], "the control: a standing seat's queued order is cleared");
 });
-
-// --- PATH 2: `clearThenPrompt`, which every `prompt:session` takes ---
 
 test("#2483 clearThenPrompt: an instance gets its text and no /clear", () => {
   for (const label of INSTANCES) {
@@ -165,9 +158,11 @@ test("#2483 clearBeforeOrder says whether a clear was sent, and passes a refusal
   assert.match(String(got.refusal), /orchestrator: \/clear refused/);
 });
 
-// --- THE CLI: what `prompt:session` prints, with a stub `herdr` ---
-
-/** `prompt:session <label>` against a stub herdr that lists `label` idle and records every call. */
+/**
+ * `prompt:session <label>` against a stub herdr that lists `label` idle and records every call.
+ * A git stub that fails keeps the test off the host's `~/reviews` and the primary's refs, since a reviewer's tree is re-pointed with real git before an order goes.
+ * The host declaration comes from `ATOMAUT_HOST`, since without it the child dies on a ProjectDeclarationRefusal before it reaches herdr.
+ */
 function cli(label: string) {
   const dir = mkdtempSync(join(tmpdir(), "no-clear-"));
   try {
@@ -176,14 +171,10 @@ function cli(label: string) {
     const workspaces = JSON.stringify({ result: { workspaces: [{ label, agent_status: "idle" }] } });
     writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
     chmodSync(herdr, STUB_MODE);
-    // #2771: a reviewer's tree is re-pointed with real git before the order goes. A `git` that fails makes that a refusal,
-    // which this test is not about, and keeps it off the host's `~/reviews` and the primary's refs.
     const git = join(dir, "git");
     writeFileSync(git, "#!/bin/sh\nexit 1\n");
     chmodSync(git, STUB_MODE);
     const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
-      // The host declaration is found through $ATOMAUT_HOST, and HOME is a scratch dir with none beside it: without it the
-      // child dies on a ProjectDeclarationRefusal before it reaches herdr, and this test asserts on herdr's calls.
       encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
     });
     return { out: res.stdout, err: res.stderr, status: res.status,
@@ -202,8 +193,6 @@ test("#2483 prompt:session to a reviewer instance sends no /clear and does not c
   assert.ok(!got.out.includes("cleared context"), "the line no longer claims a clear it did not send");
 });
 
-// --- THE LEDGER: a no-clear line is a line older readers read the same ---
-
 test("#2483 the ledger line records no-clear after the recipient, and the key and the dedupe are untouched", () => {
   const at = Date.now();
   const key = "worker-4/changes-requested/k";
@@ -214,8 +203,6 @@ test("#2483 the ledger line records no-clear after the recipient, and the key an
   const read = readLedger("x", (() => ledgerLine(at, key, undefined, { noClear: true })) as never, at);
   assert.deepEqual([...read], [key], "the reader still counts it as one delivered cause");
 });
-
-// --- #2688: A PER-ROW INSTANCE OVER THRESHOLD IS `/compact`ED, NEVER `/clear`ED ---
 
 test("#2688 instanceCacheRead: the live proxy read straight from the instance's own transcript, null when none names it", () => {
   const dir = transcriptRootFor("worker-11", 130_321);

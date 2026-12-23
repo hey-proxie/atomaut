@@ -1,15 +1,7 @@
 /**
- * #563: there was no safe way to edit a tracker comment, so every edit was hand-rolled — and one wrote a
- * 404's JSON body over the comment it was fixing.
- *
- * The mechanism, and it is the reason this file exists rather than a convention: **`gh api` prints a
- * well-formed, parseable error document to STDOUT and exits non-zero.** A command substitution takes the
- * stdout and drops the status, so the failure arrives as a *plausible value* — valid JSON, non-empty, and
- * `sed` rewrites it happily. Nothing downstream can tell it from content.
- *
- * THE MUTATION IS `NOTHING IS WRITTEN`. "It refused" and "it wrote the error and then complained" are
- * indistinguishable from an exit code, which is why these assert on the WRITE never being reached rather
- * than on a thrown error alone.
+ * `gh api` prints a well-formed error document to stdout and exits non-zero, so a command substitution keeps the failure as a plausible value that `sed` rewrites happily.
+ * An exit code cannot tell a refusal from a write followed by a complaint, so these tests assert that nothing is written, not only that an error is thrown.
+ * The read checks both the status and the shape of the answer, because `gh`'s exit contract can change and the shape alone caught the incident that dropped the status.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,13 +15,16 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
 afterEach(() => forgetActivation());
 
-// A11-160, step 9: the comment is the CODE HOST's. The endpoint (`issues/comments/{id}`, the one the incident got wrong) and what GitHub's answer is made of (a body, or an error document) are read by the
-// plugin (`plugins/github/rows/class-comment-ops.test.ts`); here the code host answers in the contract's words, and what this tool does with each answer is what is asserted.
 const A_404_SAID = { kind: "not-a-comment", said: "Not Found", got: '{"message":"Not Found","documentation_url":"https://docs.github.com/rest"}' } as const;
 const A_404_STDOUT = JSON.stringify({ message: "Not Found", documentation_url: "https://docs.github.com/rest" });
 const NO_RUN = (): string => { throw new Error("the fake code host runs nothing"); };
 
-/** The fake code host in place with comment `id` on a row of its world, saying `body`; `written()` is every write (`editComment`) the tool made. */
+/**
+ * The fake code host in place with comment `id` on a row of its world; `written()` is every write (`editComment`) the tool made.
+ *
+ * @param id the number of the comment on the row
+ * @param body the comment's text when it is read
+ */
 function commentOn(id: number, body: string) {
   const host = createFakeCodeHost();
   const watched = watchedRows(host);
@@ -40,8 +35,6 @@ function commentOn(id: number, body: string) {
   world.rows.set(546, row);
   return { world, comment: row.comments[0]!, written: () => watched.calls.filter(({ op }) => op === "editComment").map(({ request }) => ({ id: request.id, body: request.body })) };
 }
-
-// --- the shape check ---
 
 test("a comment answer yields its body", () => {
   assert.equal(bodyOfCommentRead({ kind: "body", body: "the original text" }, 42), "the original text");
@@ -62,8 +55,6 @@ test("a response that is not JSON at all THROWS rather than becoming a body", ()
   assert.throws(() => bodyOfCommentRead({ kind: "not-json", head: "<html>502</html>" }, 42), /was not JSON.*<html>502<\/html>/);
 });
 
-// --- the read checks BOTH the status and the shape ---
-
 test("a comment of the code host is read as its body", () => {
   commentOn(42, "the original text");
   assert.equal(readComment(42, { run: NO_RUN }), "the original text");
@@ -77,14 +68,10 @@ test("a NON-ZERO exit throws, and surfaces the error document without returning 
 });
 
 test("a ZERO exit carrying an error document ALSO throws — the shape survives a dropped status", () => {
-  // The status is the reliable signal and `gh`'s exit contract can change; the shape is what caught this
-  // when the original incident dropped the status entirely. Both, never either.
   const { world } = commentOn(546, "the original text");
   world.tail.classes.commentReads.set(546, A_404_SAID);
   assert.throws(() => readComment(546, { run: NO_RUN }), /is not a comment/);
 });
-
-// --- THE MUTATION: a failed read must abort the write ---
 
 test("THE MUTATION: pointing at a comment that does not exist writes NOTHING", () => {
   const { world, comment, written } = commentOn(7, "the original text");
@@ -102,8 +89,6 @@ test("a zero-exit 404 document also writes nothing", () => {
   assert.deepEqual(written(), []);
   assert.equal(comment.body, "the original text");
 });
-
-// --- compare-and-swap ---
 
 test("an edit with no --expect refuses, and says why a read is not optional", () => {
   const refusal = editRefusal({ current: "a", expect: undefined, next: "b" })!;

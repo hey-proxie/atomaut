@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here spawns `gh`: the git spawns only build two temporary checkouts and read their HEAD, and the install stubs every write and every removal
 /**
  * (#1505) `host:check` AND `host:install` NAME WHAT THEY READ. Two directories on one host gave one reading `1 problem` and another `14 files not
@@ -6,6 +7,8 @@
  * its units is a PROBLEM line, not silence.
  *
  * Imports `host-units-project.ts` first, for the fixture project's `ATOMAUT_HOST` and its two units.
+ * An unreadable project directory withholds the install remedy, since `host:install` would act on contents nobody could read.
+ * A missing project directory is silence, since the missing-unit check reports it.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,7 +38,11 @@ function git(dir: string, args: string[]): string {
   return execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnv() }).trim();
 }
 
-/** An installed directory holding copies of `names`, read from the fixture project's units. */
+/**
+ * An installed directory holding copies of `names`, read from the fixture project's units.
+ * @param names the unit files to copy from the fixture project
+ * @param extra the names of empty files to add beside them
+ */
 function installedWith(names: string[], extra: string[] = []): string {
   const installed = tmpDir("installed-units-");
   for (const name of names) copyFileSync(join(PROJECT_UNITS, name), join(installed, name));
@@ -51,7 +58,6 @@ test("#1505: the first line of the project-units reading names the checkout and 
   mkdirSync(units, { recursive: true });
   for (const name of PROJECT_FILES) writeFileSync(join(units, name), "");
   assert.equal(projectUnitsLine(units), `project units read from ${realpathSync(dir)} @ ${sha}, ${PROJECT_FILES.length} files\n`);
-  // A directory that is not in a checkout still says which directory it read, so the line is never silent about a missing HEAD.
   const bare = tmpDir("no-checkout-");
   assert.equal(projectUnitsLine(bare), `project units read from ${bare} @ no HEAD (not a git checkout), 0 files\n`);
   assert.equal(projectUnitsLine(null), "project units: none read -- this run reads no project units directory.\n");
@@ -84,25 +90,20 @@ test("#1505: host:install prints the project reading as its first line, and list
 test("#1505: a project units directory that holds none of its units, with units installed, is a PROBLEM line", () => {
   const installed = installedWith(PROJECT_FILES);
   const empty = tmpDir("empty-project-units-");
-  // POSITIVE CONTROL: the empty directory raises the PROBLEM, and the driftReport carries the line the operator reads.
   const findings = emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: installed });
   assert.equal(findings.length, 1);
   assert.match(driftReport(findings), /host units: 1 problem\(s\)\.\n {2}\S+: PROJECT UNITS EMPTY/);
-  // NEGATIVE CONTROL: the same installed units, with the project's own units present, raise nothing.
   assert.deepEqual(emptyProjectUnitsFinding({ projectUnitsDir: PROJECT_UNITS, installedDir: installed }), []);
-  // And an empty directory with nothing installed is not a problem: there is nothing for an install to delete.
   assert.deepEqual(emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: tmpDir("nothing-installed-") }), []);
 });
 
 test("#1505: a project units directory that exists and cannot be read is a PROBLEM line, never silence; a missing one is silence", () => {
   const installed = installedWith(PROJECT_FILES);
-  // POSITIVE CONTROL: an unreadable directory (EACCES) is reported as unknown, not as safe.
   const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
   const unreadable = emptyProjectUnitsFinding({ projectUnitsDir: PROJECT_UNITS, installedDir: installed, readDir: (() => { throw denied; }) as never });
   assert.equal(unreadable.length, 1);
   assert.equal(unreadable[0].problem, "PROJECT UNITS UNREADABLE");
   assert.match(driftReport(unreadable), /host units: 1 problem\(s\)\.\n {2}\S+: PROJECT UNITS UNREADABLE/);
-  // NEGATIVE CONTROL: a directory that is not there is silence here, since the missing-unit check asks that.
   const missing = Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
   assert.deepEqual(emptyProjectUnitsFinding({ projectUnitsDir: PROJECT_UNITS, installedDir: installed, readDir: (() => { throw missing; }) as never }), []);
 });
@@ -110,14 +111,12 @@ test("#1505: a project units directory that exists and cannot be read is a PROBL
 test("#1505: an unreadable installed directory is unknown, not an empty install; an unreadable project directory withholds the install remedy", () => {
   const empty = tmpDir("empty-project-units-");
   const installed = installedWith(PROJECT_FILES);
-  // POSITIVE CONTROL: the installed directory cannot be read, so whether it holds this project's units is unknown -- reported, not read as none.
   const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
   const onlyInstalledDenied = (path: unknown) => { if (String(path) === installed) throw denied; return readdirSync(String(path)); };
   const findings = emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: installed, readDir: onlyInstalledDenied as never });
   assert.equal(findings.length, 1);
   assert.equal(findings[0].problem, "PROJECT UNITS UNREADABLE");
   assert.equal(findings[0].unit, installed);
-  // The install remedy is withheld for an unreadable finding: `host:install` acts on exactly the contents that could not be read.
   const report = driftReport(findings);
   assert.match(report, /host units: 1 problem\(s\)\./);
   assert.doesNotMatch(report, /pnpm run host:install/, "no install is named as the remedy while the contents are unknown");

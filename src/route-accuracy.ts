@@ -1,27 +1,4 @@
-// agent-org#688 (use 4 of a11ign/a11ign#4627): THE ROUTING PROVIDER'S ACCURACY, MEASURED. `provider-confidence.ts` says how SURE the provider was; nothing said whether it was RIGHT, and that one fact decides whether a
-// confidence floor protects anything. A merged diff is a ground truth that already exists (the criteria in `engineer-route.ts` are themselves written from "the merge that settled the answer"), so this joins each
-// row's latest `model-routing` decision to its merged diff and reports, for `score` and `mechanical`, how often the answer matched, by the confidence the provider gave it.
-//
-// THE ANSWER MEASURED IS THE ONE THE PROVIDER GAVE. An answer the floor held back was replaced by the fallback (`score` 5, `mechanical` no), but `settle` keeps the provider's own value as `asked`: that is
-// what is scored, since "was it right" is a question about the provider and not about the fallback. An answer with no confidence (a 422, a refusal, a timeout) was never the provider's and is counted apart.
-//
-// HELD OUT. A row named as an example in the criteria was SHOWN to the provider with its answer, so its decision proves nothing: it is excluded and counted, never scored. The held-out set is every row any of the
-// four questions' examples names, since all four sets are sent in one request.
-//
-// TWO TRUTHS, BOTH NAMED, BOTH CHOICES. They are the weakest part of this reading, so they are stated where a reader meets them:
-//   `score`: the level of the NEAREST EXAMPLE in {@link SCORE_LEVEL_DATA}, by files and changed lines each on a log scale. The levels' examples overlap on both axes taken singly (level 5's smallest is 11 files, 435 lines,
-//   inside level 3's and level 4's line spans), so a bracket on one axis does not name one level; the nearest example does, and a tie goes to the LOWER level.
-//   `mechanical`: the diff is at most {@link MECHANICAL_MAX_FILES} files and {@link MECHANICAL_MAX_LINES} changed lines. The criteria's `yes` examples are 6, 22 and 2 lines; its `no` examples are 394 to 496. The
-//   line is set just over the largest "a few stated edits" example (8 files, 47 lines): a diff that small can still have been designed (a short new module), so `mechanical` agreement is a size reading, not a proof.
-//
-// A SAMPLE UNDER {@link MIN_SAMPLE} IS NOT A RATE. It prints `n=<k>, not a rate`: one row moves a rate of four by 25 points, and a floor tuned on that would be tuned on noise.
-//
-// A DECISION WITH NO MERGED PULL REQUEST IS COUNTED AND NAMED, never dropped (an open row, or one merged in a repository not given), and a row asked more than once counts once with its ask count printed.
-//
-// THE PROVIDER IS OPTIONAL (chairman, #4627): with no log there are no decisions and the reading says so, quietly.
-//
-// THE CRITERIA ARE HANDED IN, NOT IMPORTED. `engineer-route.ts` resolves the host's checkout when it is imported, so a top-level import would make this reading, and its test, refuse on a machine with no
-// `ATOMAUT_HOST` for a question that is only about lines it is handed. The CLI imports it when it runs and passes {@link criteriaOf}'s view of it.
+/** Do not import `engineer-route.ts` at the top of this file: it resolves the host's checkout when imported, so this reading and its test would refuse on a machine with no `ATOMAUT_HOST`, for a question that is only about the lines it is handed. */
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -31,7 +8,7 @@ import { sandboxGitEnv } from "./lib/git-env.ts";
 /** The confidence buckets' inner edges: under 0.4, 0.4 to 0.55, 0.55 to 0.7, 0.7 and over. The last is the floor the host runs at (`minConfidence`), so "under 0.7 against 0.7 and over" is the floor's own question. */
 export const BUCKET_EDGES = Object.freeze([0.4, 0.55, 0.7]);
 export const FLOOR = BUCKET_EDGES[BUCKET_EDGES.length - 1];
-/** The fewest decisions a bucket needs before its agreement is printed as a rate. */
+/** The fewest decisions a bucket needs before its agreement is printed as a rate. One row moves a rate of four by 25 points, so a smaller sample is printed as a count. */
 export const MIN_SAMPLE = 10;
 /** The largest diff a `mechanical: yes` is true of: files, and lines added plus removed (the criteria's own measure, less `.acceptance/` and `.changeset/`). */
 export const MECHANICAL_MAX_FILES = 8;
@@ -83,6 +60,10 @@ const ROW_NAME = /^a11ign#(\d+)$/;
 type CriteriaExample = { row: string; merged: string };
 type CriteriaData = { score: readonly { examples: readonly CriteriaExample[] }[]; others: readonly { examples: readonly CriteriaExample[] }[] };
 
+/**
+ * The limits are set just over the largest "a few stated edits" example (8 files, 47 lines). A diff that small can still have been designed, so agreement on this question is a size reading, not a proof.
+ * @param diff the files and lines the merged diff changed
+ */
 export const truthMechanical = (diff: Pick<MergedDiff, "files" | "lines">): boolean => diff.files <= MECHANICAL_MAX_FILES && diff.lines <= MECHANICAL_MAX_LINES;
 
 const edgeLabel = (edge: number): string => String(edge);
@@ -101,8 +82,6 @@ const bucketFrom = (label: string, { n: sampleCount, agreed, near }: Tally, { wi
   nearRate: withNear && sampleCount >= MIN_SAMPLE ? near / sampleCount : undefined,
 });
 
-// --- the table ---
-
 const pct = (share: number): string => `${Math.round(share * PERCENT)}%`;
 const rowsText = (list: readonly { row: number; asks: number }[]): string => {
   const shown = list.slice(0, NAMED_ROWS).map(({ row, asks }) => `row-${row}${asks > 1 ? ` (asked ${asks} times)` : ""}`).join(", ");
@@ -110,15 +89,12 @@ const rowsText = (list: readonly { row: number; asks: number }[]): string => {
 };
 const cell = (bucket: Bucket, at: "rate" | "nearRate"): string => bucket.n === 0 ? "-" : bucket[at] === undefined ? `n=${bucket.n}, not a rate` : `${pct(bucket[at] as number)} of ${bucket.n}`;
 
-// --- the merges, from git ---
-
 const MERGE_SUBJECT = /^Merge pull request #\d+ from \S+\/(\S+)$/;
 const NOT_COUNTED = [".acceptance/", ".changeset/"];
 
 type Run = (repo: string, args: string[]) => string;
 const gitIn: Run = (repo, args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnv(), maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "pipe"] });
 
-// THE CLI. The host and the criteria are imported when it runs, for the reason the header gives.
 const EXIT = { REPORTED: 0, CANNOT_READ: 2 };
 
 async function main(): Promise<void> {
@@ -157,7 +133,10 @@ function cannotRead(message: string): never {
   process.exit(EXIT.CANNOT_READ);
 }
 
-/** An absent log is the provider never having been asked, so the reading is empty; any other failure to read it is not that. */
+/**
+ * An absent log is the provider never having been asked, so the reading is empty; any other failure to read it is not that.
+ * @param path the decision log's file
+ */
 function readLog(path: string): string[] {
   try {
     return readFileSync(path, "utf8").split("\n");
@@ -170,6 +149,11 @@ function readLog(path: string): string[] {
 /**
  * THE MERGED DIFF OF EACH WANTED ROW across `repos`: every first-parent merge of `ref` whose branch ends in the row's number. A row merged more than once (a follow-up, a fix) is the union of its files and
  * the sum of its lines, with the merge count kept so it is printed. A path is namespaced by repository, so two repositories' `src/index.ts` are two files.
+ * @param rows the row numbers whose merges are wanted
+ * @param repos the checkouts to read merges from
+ * @param options the reading's options
+ * @param options.ref the ref whose first-parent merges are read, `origin/main` by default
+ * @param options.run the git runner, which reads a checkout's output
  */
 export function mergesOf(rows: ReadonlySet<number>, repos: readonly string[], { ref = "origin/main", run = gitIn }: { ref?: string; run?: Run } = {}): Map<number, MergedDiff> {
   const files = new Map<number, Set<string>>();
@@ -197,7 +181,10 @@ function mergeEntry({ repo, entry, rows, files, lines, merges, run }: MergeEntry
   merges.set(row, (merges.get(row) ?? 0) + 1);
 }
 
-/** The row a merge's branch was cut for: `agent/<slug>-<row>`. A tail naming another tracker (`…-agent-org-688`) is that tracker's row. */
+/**
+ * The row a merge's branch was cut for: `agent/<slug>-<row>`. A tail naming another tracker (`…-agent-org-688`) is that tracker's row.
+ * @param subject a merge commit's subject line
+ */
 export function rowOfMergeSubject(subject: string): number | undefined {
   const slug = MERGE_SUBJECT.exec(subject)?.[1];
   const digits = slug === undefined ? undefined : /-(\d+)$/.exec(slug);
@@ -206,7 +193,12 @@ export function rowOfMergeSubject(subject: string): number | undefined {
   return OTHER_TRACKERS.some((tracker) => before.endsWith(tracker)) ? undefined : Number(digits[1]);
 }
 
-/** `git diff --numstat <merge>^1 <merge>` less `.acceptance/` and `.changeset/`: the paths and the lines added plus removed of each (a binary file is 0 lines). */
+/**
+ * `git diff --numstat <merge>^1 <merge>` less `.acceptance/` and `.changeset/`: the paths and the lines added plus removed of each (a binary file is 0 lines).
+ * @param repo the checkout the merge is in
+ * @param merge the merge commit's hash
+ * @param run the git runner
+ */
 function numstat(repo: string, merge: string, run: Run): { path: string; lines: number }[] {
   return run(repo, ["diff", "--numstat", `${merge}^1`, merge]).split("\n").filter((line) => line !== "").map((line) => {
     const [added, removed, ...path] = line.split("\t");
@@ -214,7 +206,10 @@ function numstat(repo: string, merge: string, run: Run): { path: string; lines: 
   }).filter(({ path }) => !NOT_COUNTED.some((prefix) => path.startsWith(prefix)));
 }
 
-/** THE TABLE the CLI prints. */
+/**
+ * THE TABLE the CLI prints.
+ * @param reading the whole accuracy reading to print
+ */
 export function formatRouteAccuracy(reading: AccuracyReading): string {
   if (reading.decisions === 0) return "no provider decisions in the log";
   const out: string[] = [
@@ -262,6 +257,11 @@ function unmeasuredRows(reading: AccuracyReading): string[] {
 /**
  * THE JOIN AND THE READING, PURE. `decisions` are {@link routingDecisionsIn}'s, `merges` the merged diff of each row that has one. Each row counts once by its latest decision (ties by input order); a row
  * the criteria name is held out, a row without a merge is unjoined, and every other row's answers are scored against the diff.
+ * A merged diff is the ground truth that already exists, since the criteria were themselves written from the merge that settled each answer.
+ * @param decisions the provider's routing decisions, one per ask
+ * @param merges the merged diff of each row that has one
+ * @param criteria the criteria's view from {@link criteriaOf}
+ * @param unreadable the count of log lines that could not be read
  */
 export function routeAccuracy(decisions: readonly RoutingDecision[], merges: ReadonlyMap<number, MergedDiff>, criteria: Criteria, unreadable = 0): AccuracyReading {
   const latest = new Map<number, RoutingDecision>();
@@ -326,7 +326,12 @@ function scoreAnswer(given: Given, diff: MergedDiff, criteria: Criteria): { agre
   return { agreed: given.value === truth ? 1 : 0, near: Math.abs(given.value - truth) <= 1 ? 1 : 0 };
 }
 
-/** THE SCORE A DIFF EARNS: the level of the nearest example by files and lines each on a log scale, the lower level on a tie. */
+/**
+ * THE SCORE A DIFF EARNS: the level of the nearest example by files and lines each on a log scale, the lower level on a tie. The nearest example names the level, since the levels' examples overlap on each axis taken alone.
+ * @param diff the files and lines the merged diff changed
+ * @param criteria the criteria's view from {@link criteriaOf}
+ * @param criteria.scoreExamples each score level's example sizes, in level order
+ */
 export function truthScore(diff: Pick<MergedDiff, "files" | "lines">, { scoreExamples }: Pick<Criteria, "scoreExamples">): number | undefined {
   const at = (n: number): number => Math.log(n + LOG_SCALE_OFFSET);
   let best: { level: number; distance: number } | undefined;
@@ -342,6 +347,10 @@ export function truthScore(diff: Pick<MergedDiff, "files" | "lines">, { scoreExa
 /**
  * THE CRITERIA'S VIEW from `engineer-route.ts`'s data: each score level's examples as sizes (`"11 files, +404 -31"` is 11 files and 435 lines; an example whose merge text is not a size, such as a row that
  * had no diff of its own, has none), and the a11ign rows every example names. `others` are the options of the three other questions, whose examples were sent in the same request.
+ * Those rows are held out of the reading: the provider was shown their answers with the examples, so their decisions prove nothing.
+ * @param data the criteria's data from `engineer-route.ts`
+ * @param data.score each score level's examples
+ * @param data.others the options of the three other questions
  */
 export function criteriaOf({ score, others }: CriteriaData): Criteria {
   const sizeOf = ({ merged }: CriteriaExample): { files: number; lines: number }[] => {
@@ -355,6 +364,7 @@ export function criteriaOf({ score, others }: CriteriaData): Criteria {
 /**
  * THE PROVIDER'S ROUTING DECISIONS out of the decision log, a line being its raw text or already parsed. Only a `model-routing` REQUEST that was `via: "jev"` is one: an outcome line carries no answers, and a
  * request every answer of which failed (`via: "none"`) is the provider not answering. A line that names a request and is not the shape `decision-provider` writes is counted, not dropped.
+ * @param lines the decision log's lines, each its raw text or already parsed
  */
 export function routingDecisionsIn(lines: readonly unknown[]): { decisions: RoutingDecision[]; unreadable: number } {
   const decisions: RoutingDecision[] = [];
@@ -379,7 +389,10 @@ function parseDecision(raw: string): { ok: true; line: unknown } | { ok: false }
   try { return { ok: true, line: JSON.parse(raw) }; } catch { return { ok: false }; }
 }
 
-/** The provider's answer to one question, or `undefined` when it gave none: a held-back answer is its `asked`, and an answer with no confidence was never the provider's. */
+/**
+ * The provider's answer to one question, or `undefined` when it gave none: a held-back answer is its `asked`, and an answer with no confidence was never the provider's.
+ * @param raw one question's answer as the log wrote it
+ */
 function givenOf(raw: unknown): Given | undefined {
   if (!isRecord(raw) || typeof raw.confidence !== "number" || !Number.isFinite(raw.confidence)) return undefined;
   const value = raw.fellBack === true ? raw.asked : raw.value;

@@ -1,4 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- each connection is a fixed target; the one "instance" listens on a Unix socket in a temporary directory for a test's length
+/**
+ * A socket's path is cut at 104 bytes on macOS, and the suite's own TMPDIR is longer than that, so the socket's directory is made under /tmp.
+ * Start anyway is an override of an overlap wait that only the machine's own board offers, so the proxy never passes it on.
+ * A draft's approve and discard are no route the page calls any more, because the board makes the tickets.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingHttpHeaders } from "node:http";
@@ -33,7 +39,6 @@ test("the instance is sent its own host, the key and the JSON body over the tunn
       res.end(JSON.stringify(req.url?.split("?")[0] === "/api/config" ? { terminal: TERMINAL, max: 2 } : { entries: [], max: 2, paused: false }));
     });
   });
-  // A short directory: a socket's path is cut at 104 bytes on macOS, and the suite's own TMPDIR is longer than that.
   const dir = mkdtempSync("/tmp/ao-proxy-");
   const socket = join(dir, "board.sock");
   await new Promise<void>((done, fail) => { server.on("error", fail); server.listen(socket, done); });
@@ -80,7 +85,6 @@ test("only the routes the page calls are passed on, by the method it calls them 
   for (const path of ["/api/writer/w1/stop", "/api/writer/w1/dismiss", "/api/writer/dismiss-finished"]) {
     assert.equal(passedOn("POST", path), true, path);
   }
-  // A11-124: the board makes the tickets, so a draft's approve and discard are no route the page calls any more.
   for (const path of ["/api/writer/w1/drafts/d1/approve", "/api/writer/w1/drafts/d1/discard"]) {
     assert.equal(passedOn("POST", path), false, `${path} is no route`);
   }
@@ -201,9 +205,7 @@ test("A11-132: the Settings edits are passed on to the machine's own instance, a
 });
 
 test("every run action the page can send to an instance is passed on, so no button is refused by the proxy", () => {
-  // The verbs are board-view's `RunAction`, written out as a record so a verb added to the type fails to compile here until it is listed (A11-202: the page that listed them in its own source is gone).
   const verbs: Record<RunAction, true> = { remove: true, stop: true, retry: true, close: true, approve: true, respond: true, talk: true, dismiss: true, "apply-edit": true, "discard-edit": true, "start-anyway": true };
-  // Start anyway is an override of an overlap wait that only the machine's own board offers: the proxy has never passed it on.
   for (const verb of Object.keys(verbs).filter((v) => v !== "start-anyway")) assert.equal(passedOn("POST", `/api/queue/NBF-1/${verb}`), true, verb);
   assert.equal(passedOn("POST", "/api/queue/NBF-1/start-anyway"), false, "the one override that stays on this machine");
 });
@@ -330,7 +332,11 @@ test("A11-270: one run's full read is passed on as a GET only, and never kept as
   assert.deepEqual(await proxy(up.remotes, "personal", run, instance.forward, store), [502, { error: CANNOT_REACH_INSTANCE }], "nothing was kept for the run");
 });
 
-/** An instance that packs its answer when asked to (`Accept-Encoding: gzip`), and says what it was asked. */
+/**
+ * An instance that packs its answer when asked to (`Accept-Encoding: gzip`), and says what it was asked.
+ * @param answer the body the instance answers with
+ * @param encoding whether it packs the answer, when asked to
+ */
 async function packing(answer: string, encoding: "gzip" | "none" = "gzip") {
   const asked: (string | string[] | undefined)[] = [];
   const server = createServer((req, res) => {

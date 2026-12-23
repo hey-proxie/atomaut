@@ -59,7 +59,6 @@ test("A11-275: a ticket with no After-merge part gets one after its Before-merge
 
 test("A11-275: no move, or a ticket with no Before-merge part, leaves the description as it is", () => {
   assert.equal(withMoves(TICKET, [], "2026-10-25"), TICKET);
-  // A Done-when with no parts is all Before merge (A11-484): one with only an After-merge part has no Before-merge part.
   const afterOnly = "## Done-when\n\n### After merge\n\n- a line\n";
   assert.equal(withMoves(afterOnly, [{ line: "a line", reason: "unreachable", who: "x" }], "2026-10-25"), afterOnly);
 });

@@ -1,17 +1,24 @@
 // @ts-check
-// module: the queue's record of a Claude Code safety prompt the pool declined on a run (A11-174)
 
 import { type Entry, replace, type Queue } from "./queue-entries-and-outcomes.ts";
 
 /**
- * The pool answered a Claude Code safety prompt on this run No (A11-174): it is recorded, with the count of declines so far, and the run is not waiting on a person.
+ * The pool answered a Claude Code safety prompt on this run No: it is recorded, with the count of declines so far, and the run is not waiting on a person.
  * `told` is false until the agent has been sent why ({@link toldDeclined}).
+ * @param queue the queue to record the decline in
+ * @param key the key of the run's ticket
+ * @param prompt the declined prompt's command, warning and agent
+ * @param now when the prompt was declined
  */
 export function declinedPrompt(queue: Queue, key: string, prompt: Pick<NonNullable<Entry["declined"]>, "command" | "warning" | "agent">, now: number): Queue {
   return replace(queue, key, ({ prompt: _read, ...entry }) => ({ ...entry, waiting: false, declined: { ...prompt, at: now, count: (entry.declined?.count ?? 0) + 1, told: false } }));
 }
 
-/** The agent of a run with a declined safety prompt was told which command was refused and why. */
+/**
+ * The agent of a run with a declined safety prompt was told which command was refused and why.
+ * @param queue the queue holding the run
+ * @param key the key of the run's ticket
+ */
 export function toldDeclined(queue: Queue, key: string): Queue {
   return replace(queue, key, (entry) => (entry.declined === undefined ? entry : { ...entry, declined: { ...entry.declined, told: true } }));
 }

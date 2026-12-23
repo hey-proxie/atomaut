@@ -1,7 +1,8 @@
+/**
+ * Every case passes its own declaration, since a read of the host's declaration would answer with the host's trackers.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none
-//
-// #4078: which tracker a row belongs in. `rowTracker` is PURE, so every case states its own declaration: a function that quietly read
-// the host's declaration would answer the host's trackers whatever these say, and the cases below would not agree with it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowTracker, trackerNamed } from "./row-tracker.ts";
@@ -12,7 +13,10 @@ const HOME = { key: "", repo: "example/product", board: { owner: "example", numb
 const ORG = { key: "agent-org", repo: "example/agent-org", board: { owner: "example", number: 9 } };
 const TWO = [HOME, ORG];
 
-/** A declaration that is NOT a11ign's, naming `tool` as the tool's repository, so a hidden read of the host's would disagree with it. */
+/**
+ * A declaration that is NOT a11ign's, naming `tool` as the tool's repository, so a hidden read of the host's would disagree with it.
+ * @param tool the repository the tool itself lives in
+ */
 const declarationWith = (tool: string) => ({
   code: [{ key: "", repo: "example/product" }, { key: "agent-org", repo: tool }, { key: "worker", repo: "example/worker" }, { key: "control", repo: "example/control" }],
   dora: [
@@ -120,7 +124,12 @@ test("#4078: a key that is not declared is refused, naming every key that IS", (
   assert.match(named.refusal, /"" \(example\/product\), "agent-org" \(example\/agent-org\)/);
 });
 
-/** The three readings that are given a declaration answer with the tool's repository `declaration` and `trackers` name: `tool`. */
+/**
+ * The three readings that are given a declaration answer with the tool's repository `declaration` and `trackers` name: `tool`.
+ * @param declaration the declaration the readings are given
+ * @param trackers the declared trackers
+ * @param tool the repository the tool itself lives in
+ */
 function assertReadsTool(declaration: typeof DECLARATION, trackers: typeof TWO, tool: string): void {
   assert.equal(rowTracker(["agent-org:src/x.ts"], declaration, trackers).tracker.repo, tool);
   assert.deepEqual(productRegionsOf(declaration).map((region) => region.key), ["", "worker"], `${tool} is left out of the product paths`);

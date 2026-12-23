@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; the hook's record is a file in the run's own state folder
-// A11-358: a run whose worker wrote `working` and waits on a pull request that is blocked is told of it at once, not at its `until`; the pull requests a run opened are its own and watched; a review that stands for an hour gets one fresh agent (A11-490), then reads Needs you
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
@@ -26,7 +26,12 @@ const T0 = Date.UTC(2026, 9, 27, 10, 0, 0);
 const TOOLCHAIN = "a11ign/toolchain";
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 const CHANGES: Partial<PullFeedback> = { verdictAtHead: "changes-requested" };
-/** The reason a run ended `needs-human` with, or "" for a run that ended any other way. */
+/**
+ * The reason a run ended `needs-human` with, or "" for a run that ended any other way.
+ *
+ * @param entry the run
+ * @param entry.outcome the run's outcome, when it has one
+ */
 const reasonOf = ({ outcome }: Entry): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 
 test("A11-358: a changes-requested review on a pull request the run waits on to merge reaches the worker at once, not at its until", async () => {
@@ -273,7 +278,6 @@ async function promptHeldWithTheRunDue() {
   assert.equal(run.run().phase, "running", "refused prompts end nothing by themselves before the hour");
   herdr.mode = "hold";
   await run.pass(5 * MIN);
-  /** Change NBF-1 on the queue while herdr is still answering, let herdr answer, and let the watch go on. */
   const meanwhile = async (change: (entry: Entry) => Entry) => {
     run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => (entry.ticket.key === "NBF-1" ? change(entry) : entry)) });
     herdr.release();
@@ -283,7 +287,17 @@ async function promptHeldWithTheRunDue() {
   return { run, meanwhile };
 }
 
-/** NBF-1 as the board holds it once its worker wrote `working` and went idle: a pool over a code host that holds toolchain#60, and the clock a test moves. `waits` is what the worker declared, `until` when. */
+/** NBF-1 as the board holds it once its worker wrote `working` and went idle: a pool over a code host that holds toolchain#60, and the clock a test moves.
+ *
+ * @param options what the test sets up, all optional
+ * @param options.waits what the worker declared it waits on; the pull request merged by default
+ * @param options.until when the worker's wait ends, as an ISO time
+ * @param options.feedback what the code host says of the pull request
+ * @param options.state whether the pull request is open or merged
+ * @param options.refusePrompts whether herdr refuses every prompt
+ * @param options.tickets the tickets the pool fixture is given, by key
+ * @param options.promptAsync answers a prompt sent through the async herdr seam; the fixture answers when none is given
+ */
 async function waitingRun({ waits, until = "2026-10-28T10:00:00Z", feedback = {}, state = "open", refusePrompts = false, tickets = {}, promptAsync }: { waits?: readonly object[]; until?: string; feedback?: Partial<PullFeedback>; state?: "open" | "merged"; refusePrompts?: boolean; tickets?: Record<string, unknown>; promptAsync?: (args: string[]) => Promise<string> } = {}) {
   let clock = T0;
   const host = createFakeCodeHost();
@@ -297,7 +311,6 @@ async function waitingRun({ waits, until = "2026-10-28T10:00:00Z", feedback = {}
     }
     return made.herdr.run(args);
   };
-  /** With `promptAsync`, a prompt goes to it through the async seam; everything else herdr is asked is the fixture's. */
   const herdrAsync: PoolDeps["herdrAsync"] = async (args) => (promptAsync !== undefined && args.includes("prompt") ? promptAsync(args) : made.herdr.run(args));
   const pool = made.restart({ codeHost: host, herdr: throwing, ...(promptAsync === undefined ? {} : { herdrAsync }) });
   await pool.tick();

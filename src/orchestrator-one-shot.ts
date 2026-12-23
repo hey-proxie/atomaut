@@ -1,17 +1,7 @@
 // @ts-check
-// module: a `lane:orchestrator` row run by a ONE-SHOT seat that carries the orchestrator brief, behind `workers.orchestratorOneShot` (a11ign/agent-org#832, Phase 1b of a11ign/a11ign#4505)
-//
-// WHAT IT IS. The lane's behaviour is {@link oneShotFactory} in `ceo-one-shot.ts`, the factory the ceo's lane is built from too (#914 Change 2): a ready `lane:orchestrator` row becomes an
-// order addressed to `engineers` whose cause is {@link ONE_SHOT_SPAWN_CAUSES}' and which carries `briefRole: "orchestrator"`, behind `workers.orchestratorOneShot`, OFF by default and
-// byte-identical when off. This module names the lane and re-exports the factory's pieces under the names `wake.ts` and the tests use. The cause is a SIBLING of `SPAWN_CAUSES`, never a widening.
-//
-// WHICH ROWS (a11ign/agent-org#1527). A row labelled `fleet-gated`, or whose Acceptance or body names a `FLEET_LAB_PATTERNS` command, is NOT converted: its order keeps the gate's
-// session, the standing `orchestrator`, as it does with the flag OFF. A spawned seat has no inventory and no control host, so it cannot reach the plane and only ends on the stop hook's bound.
-// A row whose body cannot be read keeps the gate's order too (fail closed). The claim of a converted row is recorded under `orchestrator` (#947's `laneReason`), and a row under a future
-// `Fleet-hold-until` is held. It does not edit `ROUTED_TO`, `FLEET_LAB_PATTERNS` or `fleetOrLabAcceptance`.
-//
-// WHICH ROWS, PATH-LESS (a11ign/agent-org#1714). A row whose body is not a PATH row keeps the gate's order too: its Region names no file, or says its deliverable is not a commit
-// (`isPathRow`, the ceo lane's predicate, imported and not copied). A seat spawned for such a row has no file to commit, so it can only end on the stop hook's bound (#1646).
+/**
+ * It does not edit `ROUTED_TO`, `FLEET_LAB_PATTERNS` or `fleetOrLabAcceptance`.
+ */
 import { fleetOrLabAcceptance } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { isPathRow, oneShotFactory, type OneShot, type OneShotRow } from "./ceo-one-shot.ts";
 
@@ -32,7 +22,10 @@ export const ONE_SHOT_SPAWN_CAUSES: readonly string[] = orchestrator.causes;
 /** The role brief the spawned seat is sent to read; one of `SPAWN_BRIEF_ROLES`. */
 export const ONE_SHOT_BRIEF_ROLE = "orchestrator";
 
-/** Whether the host declaration turns the one-shot lane on: `workers.orchestratorOneShot` is exactly `true`. */
+/**
+ * Whether the host declaration turns the one-shot lane on: `workers.orchestratorOneShot` is exactly `true`.
+ * The lane is off by default and byte-identical when off.
+ */
 export const orchestratorOneShotEnabled = orchestrator.enabled;
 
 /** Is this an order of a one-shot run, as {@link withOrchestratorOneShot} writes it? Addressed to `engineers` and carrying one of {@link ONE_SHOT_SPAWN_CAUSES}. */
@@ -42,6 +35,8 @@ export const isOneShotOrder = orchestrator.isOrder;
  * THE TICK'S ORDERS, with the gate's order for a ready `lane:orchestrator` row turned into a one-shot run's when the flag is ON and the row is one the lane may run (see the
  * header: not `fleet-gated`, and no fleet or lab command in its Acceptance). The same array comes back when it is OFF. With NO reader handed, no row is converted: the call site
  * has not said how to read a row, and an order that cannot be asked about keeps the gate's session.
+ * A spawned seat has no inventory and no control host, so it cannot reach the plane and only ends on the stop hook's bound: that is why a `fleet-gated` row, or one whose Acceptance or body names a fleet or lab command, keeps the gate's session.
+ * A row whose body is not a path row keeps it too, since a seat for such a row has no file to commit.
  *
  * @param orders the tick's orders, as the gate made them
  * @param seams the one-shot lane's seams: the flag's reading, the row an order is about, the row's labels and body, and the tree's root files
@@ -91,6 +86,7 @@ export const createOrchestratorOneShot: (opts: {
 /**
  * THE CLAIMER A ONE-SHOT RUN'S SPAWN USES: `inner`'s, preceded by {@link OneShot.hold} and {@link OneShot.stand}, and followed by {@link OneShot.forget} when the claim is refused or
  * the spawn is undone after it. See {@link oneShotFactory}'s `claimer`, which this is.
+ * The claim of a converted row is recorded under `orchestrator`, and a row under a future `Fleet-hold-until` is held.
  *
  * @param rowOf the row an order is about (`wake.ts`'s `rowRefOfOrder`); a parameter, so this module does not import the file that imports it
  * @param live the labels present now, which {@link OneShot.hold} reads for a run that is live

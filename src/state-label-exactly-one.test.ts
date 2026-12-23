@@ -1,15 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh` call is a fake `run`; the host is a recorded fixture project, and nothing here reaches GitHub, a runner or the fleet.
 /**
- * a11ign/a11ign#3942: EVERY OPEN ROW CARRIES EXACTLY ONE STATE LABEL.
- *
- * WHAT HAPPENED (measured 2026-10-07 from each row's timeline): fifteen open rows carried no state label and `ready:audit`'s `labelless rows` passed every one, because
- * each still held `out-of-release` or `lane:any`. Fourteen were the decline-with-answer shape: a claim, then `declineRow --answer`, whose one edit removed `in-progress`,
- * `started`, `was-ready` and `session:*` and added `answer:<session>` and nothing else; `answer:` clears itself by being REMOVED, so the answerer's correct act left no
- * state at all. The fifteenth (#1740) was a bare `gh issue create`. Eight more rows held TWO states (`backlog` beside `parked` or `epic`).
- *
- * POSITIVE CONTROLS: every "finds nothing" below has, beside it, a row in the same builder that DOES violate, so `[]` is never the only assertion over an empty population.
- * MUTATIONS, each run by hand and recorded on the row: the answer branch adding no `backlog` (the 14-row test goes red), `stateLabelFindings` never finding (the leaf cases and the
- * signal go red), always finding (the single-state controls go red), `writeDeclineLabels` without its state re-read (the refusal test goes red and no other).
+ * Every open row carries exactly one state label. `row-file` adds the state label last, so a filing has a gap of 12 to 13 seconds with none, which the grace excuses.
+ * The `process.env.ATOMAUT_HOST` assignment must come before the dynamic `await import(...)` lines below, because the tool resolves the fixture project at import.
  */
 import { after, afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +16,6 @@ import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
 import { REPO } from "./project-identity.ts";
 
-// The project is a recorded one, as `org-health-auto-off-refusal.test.ts`: the host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "state-label-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -48,8 +40,6 @@ afterEach(() => forgetActivation());
 
 const row = (number: number, labels: string[], state?: string) => ({ number, labels, ...(state ? { state } : {}) });
 
-// --- the rule: one pure function over the six names
-
 test("STATE_LABELS is the six names, and the spellings the vocabulary and the gate declare agree with them", () => {
   assert.deepEqual([...STATE_LABELS].sort(), ["backlog", "blocked", "epic", "in-progress", "parked", "ready"]);
   assert.ok(STATE_LABELS.includes(BACKLOG_LABEL) && STATE_LABELS.includes(BLOCKED_LABEL) && STATE_LABELS.includes(PARKED_LABEL),
@@ -58,8 +48,8 @@ test("STATE_LABELS is the six names, and the spellings the vocabulary and the ga
 
 test("each shape the timelines show is a finding, one case each, with the kind and the held states", () => {
   const found = stateLabelFindings([
-    row(3643, ["out-of-release", "lane:any", "priority"]),           // the 14-row shape: the answer label removed, nothing left
-    row(1740, ["meta"]),                                            // the bare create
+    row(3643, ["out-of-release", "lane:any", "priority"]),
+    row(1740, ["meta"]),
     row(1520, ["backlog", "parked", "lane:any"]),
     row(69, ["backlog", "epic"]),
     row(2628, ["backlog", "parked", "epic"]),
@@ -87,11 +77,6 @@ test("a CLOSED row carrying none is NOT a finding (it has no lane to be in), and
   assert.equal(stateLabelFindings([row(5, ["out-of-release"])]).length, 1);
 });
 
-// --- a row being filed is not a row in no state (#4048)
-
-// `row-file` adds the state label last, so a filing has a 12 to 13 s gap with none; the tick read in it three times on 2026-10-08 (#4043, #4044, #4047).
-// MUTATIONS, run by hand and recorded on the row: the grace never excusing (the 13 s case goes red), always excusing (the 10-minute, MANY and malformed-`createdAt`
-// controls go red), `MANY` excused too (the two-state case goes red), an unparseable `createdAt` read as new (the malformed case goes red).
 const NOW = Date.parse("2026-10-08T06:03:46Z");
 const created = (secondsAgo: number) => new Date(NOW - secondsAgo * 1000).toISOString();
 const dated = (number: number, labels: string[], createdAt?: string) => ({ number, labels, ...(createdAt === undefined ? {} : { createdAt }) });
@@ -140,16 +125,23 @@ test("`rowsBeingFiled` names exactly the rows the grace excused, so a reader can
   assert.deepEqual(stateLabelFindings(rows, { now: NOW }).map((f) => f.number), [11, 13, 15], "and the findings are the complement");
 });
 
-// --- the decline path never writes a row to no state
-
 const noGh = (cmd: string): string => { throw new Error(`a decline reached \`${cmd}\` through its run: GitHub is the code host's`); };
 const CLAIMED = ["in-progress", "started", "was-ready", "session:worker-7", "out-of-release", "lane:any"];
 const RECORD = [claimRecordComment({ session: "worker-7", nothing: "the claim named no branch and no worktree" })];
+/**
+ * Declines row 3643 as `worker-7` on the fake board `b`. The plain decline writes `backlog` itself, so a refusal of its re-read is for a write that did not land.
+ * @param b the fake board the decline runs on
+ * @param options the decline's own options, such as `answer` or `blockedReason`
+ */
 const decline = (b: ReturnType<typeof board>, options: Record<string, unknown> = {}) =>
   declineRow(3643, "worker-7", { run: b.run as never, fetchComments: () => RECORD, moveStatus: (() => ({ moved: true })) as never, recordGone: () => {}, ...options });
 /**
- * The fake code host holding row 3643: REACTIVE, because the decline re-reads the row after its edit (A11-160, step 7: the rows are the code host's). `held` is the row itself, so a test changes its labels as the
+ * The fake code host holding row 3643: REACTIVE, because the decline re-reads the row after its edit, and the rows are the code host's. `held` is the row itself, so a test changes its labels as the
  * answerer would; `edits` are the edits the decline made, as the labels removed and added. With `dropAdds` set the edit exits well, removes what it was told and adds nothing.
+ * @param labels the labels the row starts with
+ * @param options the row's starting state, and whether its edits add labels
+ * @param options.state whether the row starts `OPEN` or `CLOSED`
+ * @param options.dropAdds when set, an edit adds nothing
  */
 function board(labels: string[], { state = "OPEN", dropAdds = false }: { state?: "OPEN" | "CLOSED"; dropAdds?: boolean } = {}) {
   const host = createFakeCodeHost();
@@ -169,8 +161,7 @@ test("THE 14-ROW SHAPE: claim, decline with `answer`, the answer label removed -
   assert.deepEqual(fakeBoard.edits[0].added, ["answer:product-manager", BACKLOG_LABEL], "`backlog` is written in the SAME edit, not left for the answerer to remember");
   assert.deepEqual(stateLabelFindings([{ number: 3643, labels: fakeBoard.held.labels }]), [], "released, still waiting on the answer: one state");
   assert.ok(!fakeBoard.held.labels.includes("ready"), "and not `ready`, which `answer:` does not keep out of the pool");
-  fakeBoard.held.labels = fakeBoard.held.labels.filter((label) => label !== "answer:product-manager"); // the answerer's one correct act
-  assert.deepEqual(stateLabelFindings([{ number: 3643, labels: fakeBoard.held.labels }]), [], "answered: STILL one state, which is what #3643's timeline did not do");
+  fakeBoard.held.labels = fakeBoard.held.labels.filter((label) => label !== "answer:product-manager");  assert.deepEqual(stateLabelFindings([{ number: 3643, labels: fakeBoard.held.labels }]), [], "answered: STILL one state, which is what #3643's timeline did not do");
   assert.deepEqual(fakeBoard.held.labels.filter((label) => STATE_LABELS.includes(label)), ["backlog"]);
 });
 
@@ -196,8 +187,7 @@ test("a blocked, a closed and a plain decline keep their present outcome", () =>
 });
 
 test("the re-read REFUSES to report DECLINED over an open row left with no state, and a closed one is let through", () => {
-  const stateless = ["in-progress", "started", "session:worker-7", "lane:any"]; // never ready, no other state: the plain decline asks for `backlog`
-  // agent-org#1568: the plain decline now writes `backlog` itself, so the re-read's refusal is for a write that did not land
+  const stateless = ["in-progress", "started", "session:worker-7", "lane:any"];
   const fakeBoard = board(stateless, { dropAdds: true });
   assert.throws(() => decline(fakeBoard), /did NOT durably land.*still missing backlog/s);
   const landed = board(stateless);
@@ -206,8 +196,6 @@ test("the re-read REFUSES to report DECLINED over an open row left with no state
   assert.equal(decline(board(stateless, { state: "CLOSED" })).declined, true, "CONTROL: the same labels on a closed row decline");
   assert.equal(decline(board([...stateless, "backlog"])).declined, true, "CONTROL: with a state beside the claim the same decline lands");
 });
-
-// --- the audit and the tick name the rows by number
 
 test("`ready:audit` prints NO STATE LABEL / TWO STATE LABELS by number, with the count examined against the count reported", () => {
   const host = createFakeCodeHost();
@@ -262,14 +250,10 @@ test("the TICK trips the signal for rows in none or in two, naming each number, 
     "a caller that does not ask is silent");
 });
 
-// --- the migration the row orders must not turn a legitimate state into a different finding
-
 test("a row in `parked` alone is reached (a state of its own, so migrating `backlog`+`parked` to `parked` is not UNREACHABLE); one with no cause label still is", () => {
   assert.deepEqual(invisibleRows([{ number: 1520, title: "parked", labels: ["parked", "lane:any"] }]), []);
   assert.deepEqual(invisibleRows([{ number: 1521, title: "none", labels: ["lane:any"] }]).map((r: { number: number }) => r.number), [1521], "CONTROL: a row with no cause label is found");
 });
-
-// --- row-file refuses a second state
 
 test("`row-file` refuses a `--label` that would give the row a second state label, and a plain filing still gets exactly one", () => {
   for (const second of ["parked", "epic", "blocked", "in-progress", "Parked"]) {

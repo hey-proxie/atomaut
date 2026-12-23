@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the calls go to a server on the loopback address of this process; nothing leaves the machine
-//
-// A11-359: the board's pooled keep-alive sockets to Linear went stale and were reset (`ECONNRESET`, `UND_ERR_SOCKET`). `freshFetch` opens a connection for each call and closes it after, so a socket is never used twice.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -29,7 +28,6 @@ async function serve(answer: (request: IncomingMessage, connection: { requests: 
 }
 
 test("A11-359: every call is made on a connection of its own, which is closed after it: a server that resets the first reuse of a socket never sees one", async () => {
-  // Linear's side: a connection that has served one request is closed by the far end when it is used again.
   const world = await serve((_request, connection, socket, respond) => {
     if (connection.requests > 1) socket.destroy();
     else respond(200, "{}", { "content-type": "application/json" });

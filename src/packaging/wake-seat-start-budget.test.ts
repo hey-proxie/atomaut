@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is an injected `run` and the roster is a fixture file, so nothing here reaches gh
 /**
  * agent-org#1052: `startAbsentSeats` SHARES THE TICK'S START BUDGET (agent-org#1025), so a herdr restart that leaves N persistent seats absent
@@ -17,7 +18,7 @@ import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 const scratch = tmpDirForFile("seat-start-budget-1052-");
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";
-// `listingIsComplete` wants the standing panes in herdr's answer, or it reads the listing as partial and starts nothing
+/** The panes herdr's answer must list: `listingIsComplete` reads a listing without them as partial and starts nothing. */
 const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]];
 
 let rosters = 0;
@@ -32,6 +33,8 @@ function rosterWith(names: string[]): string {
 /**
  * A herdr that remembers what was created, and whose `agent start` number `n` (from 0) takes `startsTake[n]` ms of the injected clock. `now` is
  * the clock `startAbsentSeats` is handed, so the budget sees the same wait a real timed-out start would cost.
+ * @param labels the workspaces herdr already has, as a label and its agent status
+ * @param startsTake how long each `agent start` takes, in milliseconds, in the order the starts are made
  */
 function clockedHerdr(labels: [string, string][], startsTake: number[] = []) {
   let clock = 1_000_000;
@@ -83,7 +86,6 @@ test("DONE-WHEN 1: three absent seats of 30 s each -- two are started, the third
   assert.match(lines[2], /^SEATS DEFERRED: liaison-c waits for the next tick: this tick's agent starts have used their 60 s start budget\.$/);
   assert.equal(herdr.written().filter((c) => c[3] === "create").length, 2, "and the deferred seat opened no workspace to close again");
 
-  // The next tick reads herdr again: a and b are now present, c is the only absent seat, so it is the one started (with a budget of its own).
   const again = startAbsentSeats({ run: herdr.run, now: herdr.now, env: {}, checkout: CHECKOUT, sessionsPath: roster });
   assert.deepEqual(again.map((line) => line.split(" ").slice(0, 3).join(" ")), ["SEAT STARTED liaison-c"]);
   assert.deepEqual(herdr.started(), ["liaison-a", "liaison-b", "liaison-c"]);

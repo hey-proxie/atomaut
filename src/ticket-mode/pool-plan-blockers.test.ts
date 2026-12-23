@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-// A11-272, step 3: a plan whose step needs another ticket's work writes that ticket in its `## Blocked by` section, and the board records it as a blocker when it attaches the plan, so the queue orders the two before any
-// run starts. The 2026-10-25 shape: A11-231's step 2 needed A11-229's step 3 (here NBF-1 and NBF-2).
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +25,12 @@ const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((
 const plan = (middle: string) => `# Step 2 waits on ${BLOCKER}\n\n${middle}## Paths\n\n- \`atomaut:src/fit.ts\`\n`;
 const BLOCKED_BY = `## Blocked by\n\nBlocked-by: ${BLOCKER}\nstep 2 needs ${BLOCKER}'s step 3\n\n`;
 
-/** A pool of one slot over a tracker that holds NBF-1, which is being planned, and NBF-2, which is queued behind it; the planner has left `text` as NBF-1's plan, and the next tick attaches it. */
+/**
+ * A pool of one slot over a tracker that holds NBF-1, which is being planned, and NBF-2, which is queued behind it; the planner has left `text` as NBF-1's plan, and the next tick attaches it.
+ * A run the pass starts is listed working, as its agent is, since a pass a start wakes would otherwise read the run as gone from herdr.
+ * @param text the plan the planner leaves for NBF-1
+ * @param over wraps the tracker before the pool uses it; the default uses the tracker as it is
+ */
 async function planning(text: string, over: (tracker: ReturnType<typeof createFakeTracker>) => TicketSource = (tracker) => tracker) {
   const root = tmpDir("ticket-plan-blockers-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
@@ -46,7 +50,6 @@ async function planning(text: string, over: (tracker: ReturnType<typeof createFa
   writeFileSync(join(dir, "plan", `${PLANNED}-0001-plan-fit.md`), text);
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(PLANNED), "idle");
-  // A run the pass starts is listed working, as its agent is: the passes a start wakes would otherwise read it as gone from herdr.
   const tick = async () => {
     clock.now += 60_000;
     for (const key of [PLANNED, BLOCKER]) if (!status.has(herdrName(key))) status.set(herdrName(key), "working");

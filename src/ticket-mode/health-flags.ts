@@ -1,13 +1,13 @@
 // @ts-check
-// module: what the board's header and `doctor` flag in the health figures (A11-363) -- a loop p99 over 100 ms, call failures over 1%, any watchdog restart in the last day, reviewer restarts over 10% of starts (A11-519)
-//
-// PURE, AND IMPORTS TYPES ONLY, because the board's UI bundles it: the header and `doctor` say the same words for the same figures. The 100 ms is the after-merge target of A11-282, the figure the header has always warned at.
+/**
+ * Imports types only and is pure, because the board's UI bundles it: the header and `doctor` say the same words for the same figures.
+ */
 import type { CallService } from "./call-outcomes.ts";
 import type { HealthFigures } from "./health-figures.ts";
 import type { ReviewerFigures } from "./reviewer-restarts.ts";
 import type { WatchdogView } from "./watchdog-record.ts";
 
-/** The loop p99 the header and `doctor` flag above, in ms. */
+/** The loop p99 the header and `doctor` flag above, in ms: the after-merge target, which the header has always warned at. */
 export const LOOP_P99_WARN_MS = 100;
 /** The failures per 100 calls the header and `doctor` flag above. */
 export const CALL_FAILURES_WARN_PER_100 = 1;
@@ -23,10 +23,17 @@ const NAMED_HEADS = 3;
 /** How each service is named where a person reads its figure: here and in the board's header line. */
 export const SERVICE_WORDS: Readonly<Record<CallService, string>> = { linear: "Linear", github: "GitHub", herdr: "herdr" };
 
-/** A delay as the flags say it: whole ms below a second, seconds with one decimal place from a second up. */
+/**
+ * A delay as the flags say it: whole ms below a second, seconds with one decimal place from a second up.
+ * @param ms the delay, in milliseconds
+ */
 const delay = (ms: number): string => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
 
-/** The flags the figures and the watchdog's record call for, in the order the header shows them. Nothing is flagged when a figure is not there. PURE. */
+/**
+ * The flags the figures and the watchdog's record call for, in the order the header shows them. Nothing is flagged when a figure is not there. PURE.
+ * @param figures the health figures the board read, or null or undefined when none is there
+ * @param watchdog the watchdog's record: its restarts in the last day, its last restart, and why it cannot be read, if it cannot
+ */
 export function healthFlags(figures: HealthFigures | null | undefined, watchdog: Pick<WatchdogView, "restartsLastDay" | "last" | "unreadable"> | null | undefined): readonly HealthFlag[] {
   const flags: HealthFlag[] = [];
   if (figures !== null && figures !== undefined) {

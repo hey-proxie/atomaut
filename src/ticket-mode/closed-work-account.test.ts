@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected for the pool tests; the rest is pure text
-//
-// A11-249 step 2: a ticket whose pull request was closed unmerged with work not on its base is briefed with that work, and its plan must say for each commit and file carried over (where) or dropped (why). The check refuses a plan
-// that does not, a closed pull request that held nothing asks for no account, and the planner's, the worker's and the reviewer's texts carry the list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -85,7 +83,10 @@ test("A11-249: a long list of items is named in part, with a count of the rest",
   assert.ok(refusal.endsWith("file results/f11.json (#14) and 28 more"), refusal);
 });
 
-/** A ticket folder holding the records `files` (name to text) under `closed-pulls`. */
+/**
+ * A ticket folder holding the records `files` (name to text) under `closed-pulls`.
+ * @param files the record files to write, by file name, with their text
+ */
 function folderWith(files: Record<string, string>): string {
   const dir = tmpDir("closed-account-");
   mkdirSync(join(dir, CLOSED_PULLS_DIR), { recursive: true });
@@ -131,12 +132,14 @@ test("A11-249: the planning briefs, single and batch, and the worker's brief car
   assert.ok(!briefText({ ticket: TICKET, folder: "/f", ticketDir: "/d", attachments: [], clones: { a: "/a" }, worktreeCommand: "wt", prOpenCommand: "pr:open" }).includes("Work from closed pull requests"));
 });
 
-// Through the pool: a planning run of NBF-1, whose folder holds the records the board kept, ends on a plan.
 const fake = createFakeTracker();
 const reasonOf = (outcome: Outcome | undefined): string => (outcome?.kind === "needs-human" ? outcome.reason : "");
 const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-/** A pool with NBF-1 started as a planning run, `records` kept in its folder first, and a tracker that records what it is asked to attach. */
+/**
+ * A pool with NBF-1 started as a planning run, `records` kept in its folder first, and a tracker that records what it is asked to attach.
+ * @param records the closed-work records the board kept for the ticket
+ */
 async function planning(...records: ClosedWorkRecord[]) {
   const attached: string[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords, download: fake.download, attachPlan: async (key) => { attached.push(key); return null; } };
@@ -156,7 +159,11 @@ async function planning(...records: ClosedWorkRecord[]) {
   return { made, dir, end, brief: () => readFileSync(join(dir, "brief.md"), "utf8") };
 }
 
-/** Write a record the board's sweep would have, under the ticket's folder. */
+/**
+ * Write a record the board's sweep would have, under the ticket's folder.
+ * @param dir the ticket's folder
+ * @param record the record to write, as JSON, with its list file
+ */
 function keep(dir: string, record: ClosedWorkRecord): void {
   mkdirSync(join(dir, CLOSED_PULLS_DIR), { recursive: true });
   writeFileSync(join(dir, CLOSED_PULLS_DIR, `a11ign-announcement-emulator-${record.number}.json`), JSON.stringify(record));

@@ -1,23 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: say whether today's board edition exists as a Discussion (exit 0 yes, 1 no, 2 could not ask)
-// THE BOARD EDITION'S CARRIER: a GitHub Discussion, one per date, in the `board-editions` category (#1290).
-//
-// It was a PDF on a DRAFT release until 2026-09-13, and the chairman moved it for reasons measured that
-// day: a draft release creates no tag, is visible only to write-access accounts, and is the least portable
-// object on a repository move -- with the transfer two days out. Six releases existed against eight edition
-// dates. The WORDS do not change; `board-document.ts` still produces them. Only the carrier does.
-//
-// THE CATEGORY IS RESOLVED BY SLUG ON EVERY RUN, NEVER TYPED AS AN ID. An id is per-repository; the transfer
-// creates a new repository, where "Board editions" has to be created again by hand -- no API mutation
-// creates a category -- and it gets a new id there. An id written into this file would point at nothing.
-//
-// AND AN ABSENT CATEGORY REFUSES. It does not fall back to General and does not post uncategorised: a board
-// document published into the wrong category looks exactly like success, which is the failure this row was
-// filed to remove, one level down.
-//
-//   node packages/agent-org/src/board-discussion.ts --exists     the workflow's republish precondition
-//   node packages/agent-org/src/board-discussion.ts --outside-on  exit 0 when the project has switched `outside.board` on, 1 when not (agent-org#1574)
 import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
@@ -41,13 +25,15 @@ export const EDITION_CATEGORY_SLUG = "board-editions";
  * freshness refusal then told the operator to rewrite the summary, and doing so updated yesterday's edition.
  * At the scheduled 08:13 London run the two zones agree, so nothing that runs on schedule changes.
  *
- * @param [now]
+ * @param now the moment to file under a day, defaulting to now
  * @returns YYYY-MM-DD in Europe/London
  */
 export const editionDay = (now: Date = new Date()): string => new Intl.DateTimeFormat("en-CA",
   { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 
-/** ONE POST PER DATE, TITLED BY THE DATE -- the title is the key both republish and the late path look up.
+/**
+ * ONE POST PER DATE, TITLED BY THE DATE -- the title is the key both republish and the late path look up.
+ * @param day the date the edition is for, as YYYY-MM-DD
  */
 export const editionTitle = (day: string) => `Board report — ${day}`;
 
@@ -58,7 +44,12 @@ const [OWNER, NAME] = REPO.split("/");
 /**
  * Create the date's edition, or UPDATE it in place when it exists -- a republish replaces the document the
  * board has rather than adding a second post beside it, as `gh release upload --clobber` did for the PDF.
- * @returns
+ *
+ * The edition is a Discussion, not a draft release: a draft creates no tag, is visible only to write-access accounts, and is the least portable object on a repository move.
+ * @param args the date, the document's body, and the runner
+ * @param args.day the date the edition is for
+ * @param args.body the edition's document
+ * @param args.run the `gh` runner, or the default
  */
 export function publishEdition({ day, body, run = gh }: { day: string; body: string; run?: Run; }): { url: string; action: "created" | "updated"; } {
   const { repositoryId, categoryId, edition } = lookUpEdition({ day, run });
@@ -72,6 +63,11 @@ export function publishEdition({ day, body, run = gh }: { day: string; body: str
 
 /**
  * The repository, the category and the date's edition if it exists. Every failure THROWS.
+ *
+ * The category is resolved by slug on every run, never typed as an id: an id is per-repository, and a repository move gives the category a new one.
+ * @param args the date and the runner
+ * @param args.day the date the edition is for
+ * @param args.run the `gh` runner, or the default
  */
 export function lookUpEdition({ day, run = gh }: { day: string; run?: Run; }) {
   const repository = rows().discussionCategoriesOf({ owner: OWNER, name: NAME, run }).repository;
@@ -82,8 +78,9 @@ export function lookUpEdition({ day, run = gh }: { day: string; run?: Run; }) {
 
 /**
  * PURE. The category's id, or a refusal saying what to do -- never another category's id.
- * @param nodes @param {string} [slug]
- * @returns
+ * An absent category refuses rather than falling back to General or posting uncategorised: a board document published into the wrong category looks exactly like success.
+ * @param nodes the repository's Discussion categories
+ * @param slug the slug to find, by default `board-editions`
  */
 export function categoryIdFor(nodes: { id: string; slug: string; }[], slug: string = EDITION_CATEGORY_SLUG): string {
   const found = nodes.find((n) => n.slug === slug);
@@ -97,7 +94,8 @@ export function categoryIdFor(nodes: { id: string; slug: string; }[], slug: stri
 /**
  * PURE. The edition titled for this date, or null. TWO is a refusal: an update has to land on the edition
  * the board already has, and with two of them either choice could be the wrong one.
- * @param nodes @param {string} title
+ * @param nodes the Discussions in the category
+ * @param title the title the edition carries
  */
 export function editionFor(nodes: { id: string; title: string; url: string; }[], title: string) {
   const matches = nodes.filter((n) => n.title === title);
@@ -113,6 +111,10 @@ export function editionFor(nodes: { id: string; title: string; url: string; }[],
  * Does the date's edition exist? A FAILED LOOKUP READS AS "YES", deliberately: the late path asks this to
  * stop a late edition CREATING a document beside one the board already has, so the safe answer when GitHub
  * cannot be asked is the one that refuses. The reason is printed, so the refusal is not a mystery.
+ * @param args the date, the runner, and the seam a warning is said through
+ * @param args.day the date the edition is for
+ * @param args.run the `gh` runner, or the default
+ * @param args.warn the seam a warning is said through
  */
 export function todaysEditionExists({ day, run = gh, warn = (line) => console.error(line) }: { day: string; run?: Run; warn?: (line: string) => void; }) {
   try {
@@ -134,12 +136,18 @@ export const OUTSIDE_BOARD_FLAG = "outside.board";
  * THE SECOND ACTOR DOES NOTHING, AND ONLY A SCHEDULED RUN IS ONE. With the flag on, two schedules write the same day's edition (the project's job and the outside home), and whichever runs
  * second finds it written. A `workflow_dispatch` is a person asking for the work (the republish path replaces a document on purpose), and a run outside Actions has no event: neither is skipped.
  * With the flag off nothing changes for anyone, which is the shipped state.
+ * @param args whether the outside home is on, and the environment the run reads
+ * @param args.on whether `outside.board` is on
+ * @param args.env the environment the run reads its event from
  */
 export const scheduledRunFindsWorkDone = ({ on, env = process.env }: { on: boolean; env?: Record<string, string | undefined>; }): boolean => on && env.GITHUB_EVENT_NAME === "schedule";
 
 /**
  * The URL of the date's edition Discussion, or null when there is none OR GitHub could not be asked. A failed ask is "not found" here, unlike {@link todaysEditionExists}: that one stops a
  * late edition from creating a second document, and this one decides whether to skip work, where skipping on a failed read would publish nothing and say it was done.
+ * @param args the date and the runner
+ * @param args.day the date the edition is for
+ * @param args.run the `gh` runner, or the default
  */
 export function editionUrlIfPublished({ day, run = gh }: { day: string; run?: Run; }): string | null {
   try {
@@ -153,6 +161,9 @@ const EXIT_ABSENT = 1;
 const EXIT_CANNOT_ASK = 2;
 const EXIT_OFF = 1;
 
+/**
+ * The status discriminates: the republish step refuses on 1 and 2 alike, but "absent" and "could not ask" send the reader to different places, so they are different codes as well as different words.
+ */
 function main() {
   refuseUnknownFlags(["--exists", "--outside-on"], { entry: import.meta.url, command: "node packages/agent-org/src/board-discussion.ts" });
   if (process.argv.includes("--outside-on")) {
@@ -169,8 +180,6 @@ function main() {
   try {
     found = lookUpEdition({ day });
   } catch (error) {
-    // THE STATUS DISCRIMINATES. The republish step refuses on 1 and 2 alike, but "absent" and "could not
-    // ask" send the reader to different places, so they are different codes as well as different words.
     console.error(`CANNOT ASK whether the ${day} board edition exists: `
       + String((error as Error)?.message ?? error));
     process.exit(EXIT_CANNOT_ASK);

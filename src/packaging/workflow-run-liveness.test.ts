@@ -1,21 +1,5 @@
 /**
- * A COMMIT REACHED main OUTSIDE ITS PR, AND THE LOCAL GATE WAS GREEN THROUGHOUT (#118).
- *
- * Three guards prove CI is correctly CONFIGURED — `board-schedule.test.ts` (the crons exist),
- * `workflow-path-coverage.test.ts` (#70: every source directory is reachable by some filter), and
- * `npm test` (the code that decides is right). Measured 2026-09-06: none of them can see that a
- * workflow's expected run never happened. Two commits reached `main` outside their PR; `ci.yml` arrived
- * and `lint.yml` (retired the same day) went, and every one of those three guards stayed green.
- *
- * `merge-guard.ts` (#161) already answers the run-half of this correctly, for one PR given its number.
- * This generalises it into a check runnable for any commit that has already reached `main` — the shape
- * that actually failed silently — reusing `lookupRequiredContexts`/`lookupCheckRuns`/`checkReasons`
- * rather than re-deriving them, since a second copy of "how do I know a check actually ran" is exactly
- * this repo's own most-repeated defect.
- *
- * THREE OUTCOMES, never two: TESTED, NOT TESTED, and CANNOT TELL — the last one is not a comfortable
- * default. A lookup failure read as "fine" is how "verified" comes to mean "unexamined", in the one
- * place recording what actually shipped.
+ * A failed lookup is CANNOT TELL and never TESTED, because a lookup failure read as fine is how "verified" comes to mean "unexamined". A commit with no pull request never had branch protection's required checks run against it, so it is NOT TESTED. Zero check runs for a pull request that exists is the state that reads as CLEAN in mergeStateStatus, so runs stays an empty list there, never null. A revert can associate one commit with an earlier pull request too, so the higher-numbered pull request decides.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,8 +13,6 @@ const green = () => REQUIRED.map((name) => ({
 }));
 
 test("THE #118 CASE: a commit with no associated pull request at all is NOT TESTED", () => {
-  // The exact incident this row was filed against — a commit reaching main outside the PR flow, so
-  // branch protection's required checks never had anything to run against.
   const liveness = commitLiveness({ sha: SHA, pulls: [], required: REQUIRED, runs: null });
   assert.equal(liveness.code, EXIT.NOT_TESTED);
   assert.equal(liveness.pr, null);
@@ -48,8 +30,6 @@ test("a commit whose PR ran every required context is TESTED", () => {
 });
 
 test("a commit whose PR has ZERO check runs is NOT TESTED — #148's shape, generalised", () => {
-  // `runs: []`, not `null` — the PR exists and GitHub was successfully asked, and the answer was
-  // "nothing, ever". This is the state that reads as CLEAN in `mergeStateStatus`.
   const liveness = commitLiveness({
     sha: SHA, pulls: [{ number: 148, headRefOid: "d5c2436601abcdef" }], required: REQUIRED, runs: [],
   });
@@ -69,9 +49,6 @@ test("a commit whose PR is missing one required context is NOT TESTED, and names
 });
 
 test("more than one associated pull request: the most recently opened one decides", () => {
-  // A revert can re-land an earlier PR's diff and get associated with both. The one that actually
-  // produced THIS push is the higher-numbered one -- an older PR's stale, possibly-empty run list must
-  // not be read as this commit's own testedness.
   const liveness = commitLiveness({
     sha: SHA,
     pulls: [{ number: 90, headRefOid: "old00000" }, { number: 205, headRefOid: "new00000" }],
@@ -82,8 +59,6 @@ test("more than one associated pull request: the most recently opened one decide
 });
 
 test("`[]` AND `null` ARE DIFFERENT ANSWERS for pulls, exactly as they are for runs in merge-guard", () => {
-  // "no PR produced this commit" and "I could not ask which PR did" demand opposite responses. Collapsing
-  // a failed lookup into an empty array would report the least-examined commit as the clearest finding.
   const noPr = commitLiveness({ sha: SHA, pulls: [], required: REQUIRED, runs: null });
   assert.equal(noPr.code, EXIT.NOT_TESTED, "an empty pulls list is a FINDING");
 
@@ -103,7 +78,6 @@ test("a failed required-contexts or check-runs lookup is CANNOT TELL, and names 
   assert.match(v2.reasons[0], /check runs for pull request #148/);
 });
 
-// #1009: the waiting case AT THE LIVENESS PATH, over the same imported population.
 test("#1009 CONSUMER: `workflow-run-liveness` renders it as a wait too", () => {
   const verdict = commitLiveness({
     sha: "d5c2436601abcdef",

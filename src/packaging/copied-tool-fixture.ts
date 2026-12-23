@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- copies files and reads two JSON documents; nothing here reaches `gh`, `herdr` or `git`
 /**
  * (#3057) A COPY OF THE TOOL BESIDE A COPY OF THE PROJECT, for the tests that must run an entry point in a tree of their own.
@@ -62,9 +63,11 @@ export function installedClackPrompts(): string {
   return realpathSync(dirname(createRequire(import.meta.url).resolve("@clack/prompts/package.json")));
 }
 
-/** The directory of the `smol-toml` this checkout resolves: an offline install of the tool is given it, as it is given the toolchain (A11-221, the atomic reviewer's Codex trust reads Codex's config with it). */
+/**
+ * The directory of the `smol-toml` this checkout resolves: an offline install of the tool is given it, as it is given the toolchain (A11-221, the atomic reviewer's Codex trust reads Codex's config with it).
+ * Its `exports` does not name `package.json`, so the package root is the nearest folder above its entry point that holds one.
+ */
 export function installedSmolToml(): string {
-  // Its `exports` does not name `package.json`, so the package root is found from its entry point: the nearest folder above it that holds a `package.json`.
   let folder = dirname(createRequire(import.meta.url).resolve("smol-toml"));
   while (!existsSync(join(folder, "package.json"))) folder = dirname(folder);
   return realpathSync(folder);
@@ -80,24 +83,26 @@ const LOADS_CODE_HOST_ROWS = join("src", "plugins", "rows.ts");
 
 /**
  * Copies `files` (absolute paths in this checkout) and the project's declaration under `copyRoot`.
+ * The code host is a plugin the program loads when it runs, not an import the closure can see, so a program that asks for its rows gets the GitHub plugin too.
+ * The tool's own package.json says "type": "module"; without it the copy's `.ts` files load as CommonJS under node.
+ * A closure that imports nothing from the toolchain gets no `node_modules`, which the gate's test relies on; one that does gets only that dependency.
+ * @param entry the program to run, in this checkout; its copy is found under `copyRoot` at the same relative path
+ * @param files the files to copy, as absolute paths in this checkout
+ * @param copyRoot the folder the copy is made in
  * @returns the copy of `entry`, and the environment that makes the copy its own project
  */
 export function copyToolAndProject(entry: string, files: Iterable<string>, copyRoot: string): { entry: string; env: Record<string, string> } {
   const copied = [...files];
   for (const file of copied) copyInto(join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, file)), file);
-  // The code host is a plugin the program loads when it runs, not an import the closure can see: the GitHub plugin (which declares no dependency and imports core's types only) goes with a program that asks for its rows.
   if (copied.some((file) => relative(TOOL_ROOT, file) === LOADS_CODE_HOST_ROWS)) {
     for (const path of pluginFilesUnder(join("plugins", "github"))) copyInto(join(copyRoot, TOOL_DIR, path), join(TOOL_ROOT, path));
   }
-  // The tool's own package.json says "type": "module"; without it the copy's `.ts` files load as CommonJS under node.
   writeFileSync(join(copyRoot, TOOL_DIR, "package.json"), '{"type":"module"}');
   for (const [file, root] of projectFiles()) copyInto(join(copyRoot, file), join(root, file));
   const hostSource = process.env[HOST_ENV] ?? join(HOME_SETTINGS, ".agent-org/host.json");
   const host = withoutStateDir(readFileSync(hostSource, "utf8"));
   const hostPath = join(copyRoot, ".agent-org/host.json");
   writeFileSync(hostPath, JSON.stringify({ ...host, projects: [{ id: host.primary, checkout: copyRoot }] }));
-  // DERIVED, never assumed: a closure that imports nothing from the toolchain (the gate's, #2174) is copied into a tree with NO `node_modules`, which is
-  // the premise of its test; one that does gets the one dependency and nothing else.
   if (copied.some((file) => /\b(?:from|import)\s*\(?\s*["']@a11ign\/toolchain\//.test(readFileSync(file, "utf8")))) linkToolchain(copyRoot);
   return { entry: join(copyRoot, TOOL_DIR, relative(TOOL_ROOT, entry)), env: { [HOST_ENV]: hostPath, HOME: copyRoot } };
 }

@@ -1,15 +1,5 @@
 /**
- * A11-83 (from the 2026-10-17 incident on agent-org#1738): THE DOOR RETRIES ONE FAILED TOKEN MINT, AND NAMES A FAILURE IT DOES NOT RETRY.
- *
- * `reviewer-agent-org-1738` posted its verdict through the door and the post failed with HTTP 401: the reviewer App token had never been minted,
- * and the wrapper refused the call (`app_refuse` in plugins/github/wrapper/gh). The door now posts once more when that is the cause, after the failed-mint memo is
- * cleared so the second post is a mint and not the memo's refusal; a second failure exits 6 and names the cause.
- *
- * NO CAPABILITY DECLARATION: nothing here reaches the network. `gh` is a shell stub first on `PATH`. Its `pr review` answers from a list of
- * failures, one per call in order (a call past the list succeeds), and logs whether the failed-mint memo was on disk when it was called.
- *
- * THE CONTROLS ARE THE POINT. A door that always retries passes every retry case, and one that never retries passes every failure case, so the
- * retry cases sit beside a failure the door must not retry: the same call, the same stub, a different cause.
+ * Nothing here reaches the network: `gh` is a shell stub first on `PATH`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +20,12 @@ const EXIT_NOT_POSTED = 6;
 
 interface Run { status: number | null; stderr: string; reviewCalls: number; memoAtCall: string[] }
 
-/** Runs the door once. `failures` is what each `pr review` call says on stderr before it exits 1, in call order; a call past the list posts. */
+/**
+ * Runs the door once. `failures` is what each `pr review` call says on stderr before it exits 1, in call order; a call past the list posts.
+ * @param failures the stderr line of each `pr review` call in turn, and an exit 1 for it
+ * @param options the run's settings
+ * @param options.memo whether the failed-mint memo is on disk when the door starts
+ */
 function runDoor(failures: string[], { memo = true }: { memo?: boolean } = {}): Run {
   const dir = mkdtempSync(join(tmpdir(), "door-mint-"));
   try {
@@ -43,7 +38,6 @@ function runDoor(failures: string[], { memo = true }: { memo?: boolean } = {}): 
     writeFileSync(join(dir, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
     writeFileSync(join(dir, "reviews.json"), "[]");
     writeFileSync(join(dir, "failures"), failures.map((line) => `${line}\n`).join(""));
-    // ONE LOG LINE PER CALL. `pr review` records the memo's state and its own count; the reads answer from the JSON above, through the door's own `--jq`.
     writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
 D="${dir}"
 a="$*"; printf '%s\\n' "$a" >> "$D/log"

@@ -1,14 +1,5 @@
-// no-token: gh -- the audit reaches `gh` only through the code host's rows; every read in this file is the fake code host
-// a11ign/a11ign#4232 (chairman, 2026-10-08, root cause 1): A HANDOFF WRITTEN AS A SENTENCE MOVES NOBODY. `ceo`'s 10:22Z comment on #4090 asked `product-manager` to file a defect; no
-// order was sent and no row existed for ten hours. The board-truth audit now reads the last day's comments by org accounts and flags (1) a comment that hands off in prose with no
-// row filed and no `answer:<session>` label by the same author within 15 minutes, and (2) a reading comment with no `Defect-row:` field.
-//
-// POSITIVE AND NEGATIVE CONTROL for each: the flagged case is the real comment text; its twin differs by ONE fact (a row filed, a label added, a field line, a fence).
-// The flagged cases are the controls for every "not flagged" below: the same audit, the same comment, flagged when the fact is absent.
-//
-// A11-160, STEP 8: THE DAY'S READS (the org accounts' comments, the issues filed in the day, a row's `labeled` events) AND THE TABLE'S POST ARE THE CODE HOST'S ROWS, so the cases that read them seed the fake code host's world
-// (rows with comments, an author and a filing time; the labels applied) and read what the table or the audit makes of it. The REST paths and `--jq` filters those reads send are the plugin's
-// (`plugins/github/rows/board-rows.test.ts`).
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the audit reaches `gh` only through the code host's rows; every read in this file is the fake code host a11ign/a11ign#4232 (chairman, 2026-10-08, root cause 1): A HANDOFF WRITTEN AS A SENTENCE MOVES NOBODY. `ceo`'s 10:22Z comment on #4090 asked `product-manager` to file a defect; no order was sent and no row existed for ten hours. The board-truth audit now reads the last day's comments by org accounts and flags (1) a comment that hands off in prose with no row filed and no `answer:<session>` label by the same author within 15 minutes, and (2) a reading comment with no `Defect-row:` field.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { PROSE_QUESTIONS, boardTruthAudit, postDaysTable, proseAudit, readProseFacts } from "../board-truth-audit.ts";
@@ -31,7 +22,10 @@ const COMMENT_4090 = [
   "**Asked of `product-manager`:** (1) file the defect: the Action's multi-line `urls` scans one page on Windows. (2) Close #4090 on this reading.",
 ].join("\n");
 
-/** @param body @param {string} [login] */
+/**
+ * @param body the comment's text
+ * @param login the account that posted it, AUTHOR by default
+ */
 const comment = (body: string, login = AUTHOR) => ({ body, createdAt: new Date(AT).toISOString(), author: { login }, url: "https://github.com/a11ign/a11ign/issues/4090#issuecomment-1" });
 /**
  * @param input @returns {typeof PROSE_QUESTIONS[keyof typeof PROSE_QUESTIONS][]} the questions the audit raised for one comment on #4090
@@ -113,6 +107,12 @@ test("absence is not proof: unread evidence lists the handoff question UNREAD an
 /**
  * The fake code host holding the day's read: `comments` are what the org accounts posted (each on its row), `created` the rows filed in the day (who filed them, when, and the title they carry) and `events` the labels
  * applied to row #4090. The row #4090 itself was filed long before the day. `calls` is every operation of the rows that was called, with the request; `record` is what was posted on the day's record row, #928.
+ * The day's reads and the table's post are the code host's rows, so the cases that read them seed the fake host through this helper.
+ * @param given the day's facts
+ * @param given.comments what the org accounts posted, each on its row
+ * @param given.created the rows filed in the day
+ * @param given.events the labels applied to row #4090
+ * @param given.table the comment bodies already on the record row #928
  */
 function dayOf({ comments, created = [], events = [], table = [] }: { comments: any[]; created?: { author: string; createdAt: string; text: string }[]; events?: any[]; table?: string[] }) {
   const host = createFakeCodeHost();

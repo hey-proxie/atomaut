@@ -1,29 +1,6 @@
-// WHAT AN AGENT-ORG PULL REQUEST SAYS A CONSUMER REPOSITORY'S DECLARATION MUST CARRY BEFORE IT MAY CLOSE A ROW (agent-org#873, class
-// `closed-on-merge-not-outcome`, a11ign/a11ign#4953).
-//
-// WHY A GRAMMAR. agent-org#782 added `routing.question`, said in its acceptance file that a11ign's declaration was "not in this change", closed the
-// directing row on merge (a11ign/a11ign#4904) and the option was inert in a11ign for seven hours: 76 routes by `traits`. Nothing read that sentence.
-// The refusal reads a STRUCTURED line instead, one per option, in the acceptance file:
-//
-//     Consumer-declaration: <owner/repo>:<path> <key>=<value>
-//
-// for example, from line start (a mention inside prose or backticks is not a line and is not read):
-//
-//     Consumer-declaration: acme/consumer:.agent-org/project.json routing.question=choice
-//
-// `<key>` is a dotted path into the JSON file at `<path>` on `<owner/repo>`'s default branch; `<value>` is the rest of the line, trimmed. The one
-// other form, `Consumer-declaration: none -- <reason>`, states that there is none and is not a declaration (a `none` without a reason is malformed).
-// A line of the kind `Closes: none -- <reason>` has another label and is not this grammar's.
-//
-// THE PARSER RETURNS THE DECLARATIONS AND THE ERRORS, NEVER A BOOLEAN. A line that begins with the label and does not fit the grammar is an ERROR
-// that names its line number and text and is never skipped: a typo that read as "no declaration" would be the fault this module exists to refuse.
-// An acceptance file with no such line is read exactly as before (`{ declarations: [], errors: [] }`).
-//
-// WHAT IS NOT BUILT: a regex over the prose "not in this change". That sentence is how one author wrote it once. AN AUTHOR WHO ADDS AN OPTION AND
-// WRITES NO LINE IS NOT SEEN HERE, because nothing can tell that the option is one a consumer must use; that stays the detector's, by another route.
-//
-// A LEAF: it imports nothing from this package, so the refusal (`closes-mismatch-check.ts`) and the detector that reads the SAME declaration share one
-// grammar in one place.
+/**
+ * It imports nothing from this package, so the refusal (`closes-mismatch-check.ts`) and the detector that reads the same declaration share one grammar in one place.
+ */
 
 /** The keyword every declaration line begins with (not named `*_LABEL`: the gh-call inventory reads that suffix as a row label). */
 export const CONSUMER_DECLARATION_KEYWORD = "Consumer-declaration:";
@@ -45,18 +22,21 @@ export type ConsumerDeclaration = {
 export type ConsumerDeclarationError = { line: number, text: string, reason: string };
 export type ConsumerDeclarations = { declarations: ConsumerDeclaration[], errors: ConsumerDeclarationError[] };
 
-// A line START, with an optional list marker. A label met mid-line is prose describing the mechanism, and is not read.
+/** A label met mid-line is prose describing the mechanism, not a declaration. */
 const LINE = /^\s*(?:[-*]\s+)?Consumer-declaration:(.*)$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-// The path and every key segment are a closed character set: the path goes into a request URL, and a pull request's text is adversarial input.
+/** The path and every key segment are a closed character set, since the path goes into a request URL and a pull request's text is adversarial input. */
 const PATH = /^[A-Za-z0-9_.\-/]+$/;
 const KEY_SEGMENT = /^[A-Za-z0-9_-]+$/;
 const NONE_WITH_REASON = /^none\s+--\s+\S/;
 
 /**
  * Pure. Every declaration line of `text`, and every line that began as one and could not be read.
+ * A line that begins with the label and does not fit is an error, never skipped, because a typo that read as no declaration would pass silently.
+ * Prose is not read: a sentence saying a declaration was missing was once ignored, so each option needs its own structured line.
+ * An option added with no line is not seen here, because nothing can tell that a consumer must use it; the detector checks that by another route.
+ * The key is read from the JSON at `<path>` on the default branch of `<owner/repo>`.
  * @param text the acceptance file's text
- * @returns
  */
 export function parseConsumerDeclarations(text: string): ConsumerDeclarations {
   const declarations: ConsumerDeclaration[] = [];
@@ -111,6 +91,8 @@ export function valueAtKey(json: unknown, key: string): { found: true, value: un
 /**
  * Pure. Does the file's `value` equal what the declaration wrote? A string is compared whole; a number or boolean by its JSON spelling
  * (`true`, `0.7`); an array, object or `null` by `JSON.stringify` -- so a declaration can name them, and none passes by accident.
+ * @param actual the value the file holds at the key
+ * @param wanted what the declaration wrote, as text
  */
 export function valueMatches(actual: unknown, wanted: string): boolean {
   if (typeof actual === "string") return actual === wanted;

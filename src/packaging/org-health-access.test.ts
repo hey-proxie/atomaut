@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: the reading is a function of values handed in, `readTeamAccess` reads the teams the fake code host holds (A11-160, step 8) and a fake `read` of the declaration, and `orgHealthNow` is given a `teamAccess` seam; nothing here reaches `gh`
 /**
  * `src/org-health.ts`, a11ign/a11ign#3634: THE `bots` TEAM'S LEVEL ON EVERY REPOSITORY IT REACHES IS READ AGAINST THE PROJECT'S DECLARATION, and a read that cannot run is UNKNOWN, never clear.
@@ -5,6 +6,7 @@
  * POSITIVE CONTROL: the 2026-10-05 reading as the row recorded it, `a11ign/auth-capture-check` at `admin` for `bots` while six declared repositories are `push`. It trips and names
  * that repository; every "clear" and every "unknown" below is only worth anything because it does, and each is run beside the same listing with one field changed.
  * THE REPOSITORIES ARE WRITTEN OUT AS LITERALS, never derived from the declaration under test.
+ * The module under test resolves the project it serves at import, so ATOMAUT_HOST must be set before the dynamic imports.
  */
 import { test, after, afterEach } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -14,7 +16,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The module under test resolves the project it serves at import, so it is handed the fixture project (which declares no `teamAccess`, so the gate's default reader makes no call here).
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-access-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -83,7 +84,6 @@ test("#3634: a read that could not run, an empty listing and an unreadable decla
   assert.match(empty.detail, /reaches no repository/);
   assert.equal(teamAccessReading({ access: { unreadable: "the declaration could not be read (CANNOT_TELL)" } }).status, "unknown");
   assert.equal(teamAccessReading({ access: { teams: [] } }).status, "unknown");
-  // a trip stands over a team that was not read, and an unread team beside a clean one stays unknown
   const mixed = { teams: [...(access(clean) as { teams: unknown[] }).teams, { team: "ci", layer: "push", declared: DECLARED, reached: null, why: "HTTP 404" }] } as never;
   assert.equal(teamAccessReading({ access: mixed }).status, "unknown");
 });
@@ -95,8 +95,8 @@ test("#3634: the listing parser reads the highest true level and refuses a parti
   assert.deepEqual(parseTeamListing(""), []);
 });
 
-// #4467: a team deliberately kept below the layer on one repository. `a11ign/.github` is the real case: `bots` stays off it, the declaration lists it, and the exception says so.
 const WITH_DOTGITHUB = ["a11ign/.github", ...DECLARED];
+/** `bots` is kept off `a11ign/.github` on purpose: the declaration lists the repository, and the exception says so. */
 const KEPT_OFF = { "a11ign/.github": "none" };
 const readKeptOff = (reached: unknown, exceptions: Record<string, string> | null = KEPT_OFF) => teamAccessReading({
   access: { teams: [{ team: "bots", layer: "push", exceptions: exceptions ?? undefined, declared: WITH_DOTGITHUB, reached, why: "" }] } as never });
@@ -161,7 +161,10 @@ const fakeRead = (files: Record<string, string>) => (path: string) => {
   if (!(path in files)) throw new Error(`ENOENT: ${path}`);
   return files[path];
 };
-/** The fake code host in place, watched, holding what each team reaches (`org/team` -> repository -> level); a team it holds nothing of cannot be asked about, which is a refused read. `run` is never used by it. */
+/**
+ * The fake code host in place, watched, holding what each team reaches (`org/team` -> repository -> level); a team it holds nothing of cannot be asked about, which is a refused read. `run` is never used by it.
+ * @param teams each team's reach: repository to level, keyed by `org/team`
+ */
 function codeHostWith(teams: Record<string, Record<string, string>>) {
   const watched = watchedRows(createFakeCodeHost());
   substituteCodeHost(watched.host);

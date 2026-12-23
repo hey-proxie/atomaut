@@ -1,12 +1,11 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: isAppLogin -- every input is handed in (`io`, `facts`, `options`, a throwaway state directory); the only reach to `isAppLogin` is `ledgerSpender`, which none of these tests calls, and nothing reaches GitHub, git or herdr
 /**
- * a11ign#5444 (agent-org#1424): THE CANARY'S BAR IS BUILT FROM THE DAY, NOT FROM ONE QUIET HOUR.
- *
- * THE DEFECT, 2026-10-13: `rows.closedUnderOpenHalf` was turned on and reverted 34 minutes later on `claims-refused` "0 in the hour before, 3 since: reached 3 (2x and +3)". A zero
- * hour set the bar at the org's own base rate, so three ordinary refusals reverted a flag that never touches a claim. The bar now takes the higher of the hour and the day's hourly mean.
- *   (1) 0 before, 3 after, 24 h mean 3/h: `ok`, through the real `signalReading`, and through the tick that keeps the samples (`machineryCanaryTick`);
- *   (2) 0 before, 20 after, same mean: still `degraded` (the storm test);
- *   (3) a day unread, or less than half recorded: today's rule, pinned.
+ * The bar takes the higher of the hour and the day's hourly mean, since a zero hour alone would set it at the org's base rate.
+ * A day unread, or less than half recorded, has no baseline, so today's rule stands.
+ * A signal first recorded inside the hour before a flag has zero events for its unrecorded part, so its `before` is a number and the bar is `minRise`.
+ * A signal with an older sample but a gap in the hour before has no baseline, so its `before` is unknown.
+ * The board truth count is the offers the tick made, and `null` is unknown, never zero.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -22,7 +21,11 @@ const CLAIMS = MACHINERY_SIGNALS.CLAIMS_REFUSED;
 const OPTIONS = { ...DEFAULT_CANARY_OPTIONS };
 const FLAG = "rows.closedUnderOpenHalf";
 
-/** One hour of samples ending `hoursBefore` hours before the flag was turned on: `0` for the quiet hour, `perHour` for every other. */
+/**
+ * One hour of samples ending `hoursBefore` hours before the flag was turned on: `0` for the quiet hour, `perHour` for every other.
+ * @param hoursBefore how many hours before the flag's start the hour ends
+ * @param value the refusals counted in that hour, or `null` when the signal was not read
+ */
 const hourSample = (hoursBefore: number, value: number | null): CanarySample => ({
   from: ON - (hoursBefore + 1) * HOUR, to: ON - hoursBefore * HOUR, values: { [CLAIMS]: value },
 });
@@ -82,7 +85,7 @@ test("#5444 (4) THROUGH THE TICK: a quiet hour after a day at 3 an hour does not
   assert.ok(earliest.from <= ON - 24 * HOUR, `the samples reach back a day (earliest from ${new Date(earliest.from).toISOString()})`);
 
   files.set(`${dir}/${CANARY_STATE_FILE}`, JSON.stringify(withMachineryFlag(state(), { name: FLAG, on: true, signals: [CLAIMS] })));
-  tickAt(0, refusals); // the quiet hour, which the flag's first tick starts
+  tickAt(0, refusals);
   for (const minute of [10, 20, 30]) {
     refusals.push(ON + (minute - 5) * MINUTE);
     tickAt(minute, refusals);
@@ -95,68 +98,43 @@ test("#5444 (4) THROUGH THE TICK: a quiet hour after a day at 3 an hour does not
   assert.match(reading?.detail ?? "", /24 h mean/);
 });
 
-/**
- * agent-org#1684 (a11ign#5667): A SIGNAL FIRST RECORDED INSIDE THE HOUR BEFORE THE FLAG IS NEW, AND ITS BEFORE IS A NUMBER.
- *
- * THE DEFECT, 2026-10-17: `prs.ownerlessAsk` (signal `ownerless-pr-unreached`) was added in the release that turned its flag on, so no hour before `onAt` ever fills and
- * `before` was `unknown` for ever: the canary could not revert it. A new signal's unrecorded part of the hour before is ZERO events, so the bar is `minRise`.
- *   (1) 6 of the 60 min before recorded at 0, then a quiet hour: `before` is the number 0, `ok`, and the flag PASSES;
- *   (2) the same, then `minRise` events in the hour after: `degraded`, and the flag REVERTS;
- *   (3) NEGATIVE CONTROL: the same 6 minutes, but the signal also has a sample from 3 hours before `onAt`: a gap in an old signal, still `unknown` with `before: null`;
- *   (4) NEGATIVE: no sample of the signal at all in the hour before: still `unknown`.
- */
 test("a signal first recorded inside the hour before the flag reads a number for before", () => {
   const sixMinutesBefore = (value: number | null): CanarySample => ({ from: ON - 6 * MINUTE, to: ON, values: { [CLAIMS]: value } });
   const quietHour: CanarySample = { from: ON, to: ON + HOUR, values: { [CLAIMS]: 0 } };
   const reading = (samples: CanarySample[]) => signalReading({ signal: CLAIMS, samples, onAt: ON, now: ON + HOUR, options: OPTIONS });
 
-  // (1) POSITIVE: a number, and the flag passes after a quiet hour.
   const quiet = reading([sixMinutesBefore(0), quietHour]);
   assert.equal(quiet.status, "ok", quiet.detail);
   assert.equal(quiet.before, 0, "the recorded count of the hour before is a number, not `null`");
   const passed = evaluateFlag({ record: { on: true, signals: [CLAIMS], onAt: ON, verdict: "watching", decidedAt: null, readings: [], incident: null }, samples: [sixMinutesBefore(0), quietHour], now: ON + HOUR, options: OPTIONS });
   assert.equal(passed.verdict, "passed", JSON.stringify(passed.readings));
 
-  // (2) THE GUARD BITES: `minRise` events in the hour after revert the flag.
   const storm: CanarySample = { from: ON, to: ON + HOUR, values: { [CLAIMS]: OPTIONS.minRise } };
   const degraded = reading([sixMinutesBefore(0), storm]);
   assert.equal(degraded.status, "degraded", degraded.detail);
   const reverted = evaluateFlag({ record: { on: true, signals: [CLAIMS], onAt: ON, verdict: "watching", decidedAt: null, readings: [], incident: null }, samples: [sixMinutesBefore(0), storm], now: ON + HOUR, options: OPTIONS });
   assert.equal(reverted.verdict, "reverted", JSON.stringify(reverted.readings));
 
-  // (3) NEGATIVE CONTROL: an OLDER sample makes the 6 minutes a gap in an old signal, which is no baseline.
   const older: CanarySample = { from: ON - 4 * HOUR, to: ON - 3 * HOUR, values: { [CLAIMS]: 0 } };
   const gap = reading([older, sixMinutesBefore(0), quietHour]);
   assert.equal(gap.status, "unknown", gap.detail);
   assert.equal(gap.before, null);
 
-  // (4) NEGATIVE: nothing of the signal was read in the hour before, so nothing was clean.
   assert.equal(reading([quietHour]).status, "unknown");
   assert.equal(reading([sixMinutesBefore(null), quietHour]).status, "unknown");
 });
 
-/**
- * a11ign#5681 (agent-org#1716): THE BOARD TRUTH SIGNAL IS SOURCED, SO A FLAG THAT MAKES BOARD OFFERS CAN BE REVERTED.
- *
- * THE DEFECT: `machineryValues` recorded `board-disagrees-with-reality` as `null` every tick, so a flag that made offers noisily never read `degraded` and the canary
- * could not revert it. The count is the offers the tick made (its tripped readings of the signal); `null` is unknown, and never zero.
- *   (1) `machineryValues` records the count the tick handed over: 2 offers, 0 offers, and `null` when the audit was not read or not handed over;
- *   (2) THE BAR: a flag whose only signal this is reads `degraded` once the tick made `minRise` offers after a quiet hour, and `ok` after a quiet one;
- *   (3) THROUGH THE TICK: `orgHealthTick` hands the count over: one disagreeing row (the pairs flag off) is 1, a clean board is 0, a board not read is `null`.
- */
 test("board-disagrees-with-reality is a number when the audit was read", () => {
   const BOARD = MACHINERY_SIGNALS.BOARD_TRUTH;
   const base: CanaryFacts = { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: { runs: [] } as any };
   const recorded = (boardTruthOffers: number | null | undefined) =>
     machineryValues({ facts: { ...base, ...(boardTruthOffers !== undefined && { boardTruthOffers }) }, since: ON - HOUR, now: ON, memo: {} }).values[BOARD];
 
-  // (1) RECORDED
   assert.equal(recorded(2), 2);
   assert.equal(recorded(0), 0, "no offer made is a number, zero");
   assert.equal(recorded(null), null, "the audit was not read: unknown, never zero");
   assert.equal(recorded(undefined), null, "facts that carry no count are unknown too");
 
-  // (2) THE BAR
   const sixMinutesBefore = (value: number | null): CanarySample => ({ from: ON - 6 * MINUTE, to: ON, values: { [BOARD]: value } });
   const quietHour: CanarySample = { from: ON, to: ON + HOUR, values: { [BOARD]: 0 } };
   const offers: CanarySample = { from: ON, to: ON + HOUR, values: { [BOARD]: OPTIONS.minRise } };
@@ -167,7 +145,6 @@ test("board-disagrees-with-reality is a number when the audit was read", () => {
   assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(0), quietHour], now: ON + HOUR, options: OPTIONS }).verdict, "passed");
   assert.equal(evaluateFlag({ record, samples: [sixMinutesBefore(0), offers], now: ON + HOUR, options: OPTIONS }).verdict, "reverted");
 
-  // (3) THROUGH THE TICK
   const audit = { findings: [{ question: "wait-already-true", number: 5577, field: "status", detail: "", route: "" }], unread: [] };
   const quiet = { now: ON, lastMergedAt: ON - MINUTE, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null, copies: [] };
   const handed = (boardTruth: unknown) => {

@@ -1,4 +1,14 @@
-// #4385: routing manager wakes by the triage provider. A fake provider (or a fake `fetch` under the real one), a fake ledger and a private directory only: no network, no key.
+/**
+ * Uses only fakes: no network call is made and no key is read.
+ * A red main's own order wakes without asking anyone, and any other order sent while main is red is asked.
+ * A chairman direction always wakes without asking anyone.
+ * A repeat digests only when the same seat was delivered that cause within the hour.
+ * The hold is composed on P(informational only), so "asks nothing of this seat" alone no longer holds an order.
+ * A provider's own reading that main is red or that a chairman direction is given wakes the order, whatever the other answers say.
+ * An outcome line is written only when a held order was delivered and is offered again to the same seat within 24 hours, the last instant included.
+ * A held order still undelivered, a wake delivered outright, and an order offered to another seat write no outcome line.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -32,7 +42,11 @@ async function offeredTwice(mode: Triage["route"]): Promise<string> {
   await routeOrders([order(1)], deps(path, { triage: fakeProvider(mode).triage, now: () => T0 + 3 * HOUR }));
   return path;
 }
-/** A provider that answers `route` for everything and counts what it was asked. */
+/**
+ * A provider that answers `route` for everything and counts what it was asked.
+ * @param route the route every order is given
+ * @param confidence the confidence the answer reports
+ */
 function fakeProvider(route: Triage["route"], confidence = 0.95) {
   const asked: string[] = [];
   const triage = (async (o: { causeKey?: string }) => { asked.push(String(o.causeKey)); return { route, via: "jev", confidence, reason: "fake" }; }) as unknown as RouteDeps["triage"];
@@ -108,26 +122,20 @@ test("each case the row names, composed in code over a fake provider, with its n
     return { route: out.deliver.length === 1 ? "wake" : "digest", asked: real.bodies.length };
   };
   const repeatedAt = (minutesAgo: number) => ({ facts: { deliveries: [{ at: T0 - minutesAgo * MINUTE, key: order(1).causeKey, session: "product-manager" }] } });
-  // the red main's OWN order wakes, and asks nobody; any other order sent while main is red is asked, and digests (#4887)
   const redMainOwn = { session: "product-manager", causeKey: "product-manager/trunk-red/pr-4/abcd1234", prompt: "main is red" };
   assert.deepEqual(await route(INFORMATIONAL, { facts: { mainRed: true } }, redMainOwn), { route: "wake", asked: 0 });
   assert.deepEqual(await route(INFORMATIONAL, { facts: { mainRed: true } }), { route: "digest", asked: 1 }, "NEGATIVE CONTROL: another cause, main red, is asked and digests");
   assert.deepEqual(await route(INFORMATIONAL, { facts: { mainRed: false } }), { route: "digest", asked: 1 }, "CONTROL: the same order with main green digests");
   assert.deepEqual(await route({ ...INFORMATIONAL, "names-red-main": "yes" }, { facts: { mainRed: true } }), { route: "wake", asked: 1 }, "while main is red, the question is what wakes it");
-  // a chairman direction always wakes, and asks nobody
   assert.deepEqual(await route(INFORMATIONAL, {}, { ...order(1), startFresh: true }), { route: "wake", asked: 0 });
-  // a repeat inside the hour digests; outside it, or with no delivery on record, it does not
   assert.deepEqual(await route({ repeat: "yes" }, repeatedAt(59)), { route: "digest", asked: 1 });
   assert.deepEqual(await route({ repeat: "yes" }, repeatedAt(60)), { route: "wake", asked: 1 });
   assert.deepEqual(await route({ repeat: "yes" }, { facts: { deliveries: [] } }), { route: "wake", asked: 1 });
-  // informational only digests; one that asks something of this seat, and an ordinary order, wake
   assert.deepEqual(await route(INFORMATIONAL), { route: "digest", asked: 1 });
   assert.deepEqual(await route({ ...INFORMATIONAL, "asks-this-seat": "yes" }), { route: "wake", asked: 1 });
   assert.deepEqual(await route({ "asks-this-seat": "yes" }), { route: "wake", asked: 1 });
-  // composed on P(informational only) (#4889): "asks nothing of this seat" alone no longer holds an order, and five quiet answers do not
   assert.deepEqual(await route({ "asks-this-seat": "no" }), { route: "wake", asked: 1 }, "p(informational) is 0.025");
   assert.deepEqual(await route({}), { route: "wake", asked: 1 }, "CONTROL: it asks something of this seat, and nothing says it can wait");
-  // the provider's own reading of a red main or a chairman direction wins over the rest
   assert.deepEqual(await route({ ...INFORMATIONAL, "names-red-main": "yes" }), { route: "wake", asked: 1 });
   assert.deepEqual(await route({ ...INFORMATIONAL, "names-chairman-direction": "yes" }), { route: "wake", asked: 1 });
 });
@@ -174,19 +182,15 @@ test("a digested order that comes back inside a day leaves ONE needed-action lin
 
 test("no outcome line for what did not need one: not delivered yet, delivered outright, another seat, or more than a day later", async () => {
   const outcomesOf = (path: string) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((line) => line.includes('"outcome"')).length : 0);
-  // held and never delivered: the gate emits it every tick, and that is not an outcome
   const stillHeld = await offeredTwice("digest");
   assert.equal(outcomesOf(stillHeld), 0);
-  // delivered outright (a wake), then offered again: it was never held
   const woken = await offeredTwice("wake");
   assert.equal(outcomesOf(woken), 0);
-  // held and delivered to one seat, offered to another with the same key
   const otherSeat = digestFile();
   await routeOrders([order(1)], deps(otherSeat, { triage: fakeProvider("digest").triage }));
   settleRidden("c", [order(1).causeKey], { digestPath: otherSeat, ledgerAppend: () => {}, now: () => T0 + MINUTE });
   await routeOrders([{ ...order(1), session: "ceo" }], deps(otherSeat, { triage: fakeProvider("wake").triage, now: () => T0 + 2 * HOUR }));
   assert.equal(outcomesOf(otherSeat), 0);
-  // the day itself counts, a millisecond past it does not
   for (const [past, lines] of [[0, 1], [1, 0]] as const) {
     const path = digestFile();
     await routeOrders([order(1)], deps(path, { triage: fakeProvider("digest").triage }));
@@ -307,7 +311,11 @@ test("every asked order leaves a line, held or delivered, with route, via and co
   ]);
 });
 
-/** One order asked of the REAL provider over a fake `fetch`, and the `asked` line it left. */
+/**
+ * One order asked of the REAL provider over a fake `fetch`, and the `asked` line it left.
+ * @param reply the fake `fetch`'s answer, called for each request
+ * @param extra fields that override the provider's deps
+ */
 async function askedLine(reply: () => unknown, extra: Partial<RouteDeps["triageDeps"] & object> = {}) {
   const path = digestFile();
   const real = realProvider(reply);

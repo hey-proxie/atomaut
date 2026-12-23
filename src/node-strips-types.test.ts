@@ -1,5 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: nothing here reaches a remote -- every `node` asked is a stand-in script in a scratch directory, and the units are fixture text or the shipped templates read from disk.
 /**
+ * `ATOMAUT_HOST` is set before the tool is imported, because `host-units.ts` resolves the project it serves at import: the imports below are dynamic for that reason.
  * `src/node-strips-types.ts` and `org-health`'s `node-cannot-strip` (a11ign/a11ign#4390, ADR 0043 Decision 8): A `node` THE HOST RUNS THAT CANNOT STRIP TYPES IS RAISED, NAMING THE BINARY AND ITS CALLER.
  *
  * THE FIXTURE IS THE DISTRO BUILD'S OWN READING: a stand-in `node` whose `-p process.features.typescript` prints `false` (Ubuntu's `nodejs 22.22.1+dfsg`) against ones printing `strip` and
@@ -15,7 +17,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// `host-units.ts` resolves the project it serves at import, so the host file is set FIRST and the tool imported AFTER it (the recorded fixture project `org-health.test.ts` explains, #3233).
 const SCRATCH = mkdtempSync(join(tmpdir(), "node-strips-types-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -34,7 +35,12 @@ const { orgHealthNow } = await import("./work-gate/org-health.ts");
 const SIGNAL = "node-cannot-strip";
 const NOW = Date.parse("2026-10-09T12:00:00Z");
 
-/** A `node` that prints `printed` for any argument and exits with `status`, in its own directory so it can also be the only entry of a PATH. */
+/**
+ * A `node` that prints `printed` for any argument and exits with `status`, in its own directory so it can also be the only entry of a PATH.
+ * @param name the directory's name under the scratch directory
+ * @param printed the text the stand-in prints
+ * @param status the exit status, zero by default
+ */
 function standIn(name: string, printed: string, status = 0): string {
   const dir = join(SCRATCH, name);
   mkdirSync(dir, { recursive: true });
@@ -141,8 +147,6 @@ test("POSITIVE CONTROL for the discovery: the shipped templates are rendered, an
 test("an unread fact is unknown and never clear", () => {
   assert.equal(nodeCannotStripReading({ fact: null }).status, "unknown");
 });
-
-// ---- the wiring: proved through org-health, not the new module alone
 
 const QUIET = { now: NOW, lastMergedAt: NOW - 60 * 60_000, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {}, drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };
 

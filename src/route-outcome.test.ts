@@ -1,7 +1,8 @@
-// #4627 use 4: what came of a routed row, written when it closes. A temp directory and injected dependencies only: no network, no key, no `gh`.
-// EVERY CLAIM HAS ITS NEGATIVE CONTROL: the line that is written beside the row for which nothing is, and the second close-out beside the first.
-// The routed rows are routed by the REAL `routeEngineer`, so the route line this module looks for is the one production writes, not a copy of its format.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected
+/**
+ * A temp directory and injected dependencies only: no network, no key, no `gh`.
+ */
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +18,10 @@ const rowOf = (number: number): RouteRow => ({ number, title: "Rename a helper",
 const ON = { "model-routing": true } as const;
 const MERGED_CLEAN: RouteOutcomeFacts = { mergedPr: true, rejectedReviews: 0, escalated: false, compactions: 0 };
 
-/** A host with a decision log and the routes of `routed` rows already in it, written by the production router with no provider declared (a fallback route line). */
+/**
+ * A host with a decision log and the routes of `routed` rows already in it, written by the production router with no provider declared (a fallback route line).
+ * The routes are written by the real `routeEngineer`, so the route line read here is the one production writes, not a copy of its format.
+ */
 async function rig(routed: readonly number[] = []) {
   const dir = tmpDir("route-outcome-");
   const logPath = join(dir, "decisions");
@@ -29,8 +33,6 @@ async function rig(routed: readonly number[] = []) {
   const outcomesOf = (row: number) => lines().filter((line) => line.id === `row-${row}` && (ROUTE_OUTCOMES as readonly unknown[]).includes(line.outcome)).map((line) => line.outcome);
   return { dir, logPath, deps, said, text, lines, outcomesOf };
 }
-
-// --- the vocabulary, from facts ---
 
 test("routeOutcomeOf: each string of the vocabulary comes from its facts, and one fact away is the neighbouring string", () => {
   const cases: [string, RouteOutcomeFacts, RouteOutcome][] = [
@@ -61,8 +63,6 @@ test("routeOutcomeOf: a count that is not a count is refused, never read as no r
   }
   assert.equal(routeOutcomeOf({ ...MERGED_CLEAN, rejectedReviews: 0 }), "merged-first-pass", "the control: zero is a count");
 });
-
-// --- the write ---
 
 test("recordClosedRow: a routed row gets its outcome, once, and the window report reads it as the row's outcome", async () => {
   const rigged = await rig([4999]);
@@ -113,21 +113,17 @@ test("recordClosedRow: a second close-out of the row writes nothing (control: th
 });
 
 test("recordClosedRow: with the provider absent the log is left as it is, and a host with no log is not given one", async () => {
-  // No log at all: the file is not created, which `recordRouteOutcome` alone would do.
   const none = await rig();
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, none.deps), null);
   assert.equal(existsSync(none.logPath), false);
   assert.deepEqual(none.said, [], "an absent log is quiet: it is not a fault");
-  // No log path at all (a caller that was given none).
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, { ...none.deps, logPath: undefined }), null);
-  // A log that holds other decisions and not this row's.
   const other = await rig();
   mkdirSync(other.dir, { recursive: true });
   recordOutcome("wake-triage", "ready-row-unclaimed/4999", "followed", other.deps);
   const before = other.text();
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, other.deps), null);
   assert.equal(other.text(), before);
-  // The control: the same call, once the row is routed.
   await routeEngineer(rowOf(4999), { host: {}, ...other.deps });
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, other.deps), "merged-first-pass");
 });
@@ -138,7 +134,6 @@ test("recordClosedRow: a host with the use switched off writes nothing, whicheve
   for (const off of [{}, { "model-routing": false }] as const) assert.equal(recordClosedRow(4999, MERGED_CLEAN, { ...rigged.deps, switches: off }), null);
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, { ...rigged.deps, switches: undefined }), null, "switches nobody read are off, as `decide` has them");
   assert.equal(rigged.text(), before);
-  // The same answer when the caller hands the switch FILE: absent is off, a file that says so is on.
   const withFile = { ...rigged.deps, switches: undefined, switchesPath: decisionSwitchesPath(rigged.dir) };
   assert.equal(recordClosedRow(4999, MERGED_CLEAN, withFile), null, "no switches file");
   assert.equal(rigged.text(), before);
@@ -158,11 +153,16 @@ test("recordClosedRow: a half-written tail does not stop the read, and facts nob
   assert.match(rigged.said[0], /row 5001 has no outcome written/);
 });
 
-// --- two close-outs of one row at the same instant: the report keeps the LAST outcome, so the pair must not both write ---
-
 const REJECTED_TWICE: RouteOutcomeFacts = { ...MERGED_CLEAN, rejectedReviews: 2 };
 
-/** A `read` that runs `rival` at the `nth` read of the log, the way a second process's whole close-out lands between this one's steps. `stale` hands back what the log said BEFORE it. */
+/**
+ * A `read` that runs `rival` at the `nth` read of the log, the way a second process's whole close-out lands between this one's steps. `stale` hands back what the log said BEFORE it.
+ * @param logPath the log the read is of
+ * @param nth which read of the log the rival runs at
+ * @param rival what the other close-out does
+ * @param options how the read behaves
+ * @param options.stale whether the rival's read returns what the log said before it
+ */
 function readWithRival(logPath: string, nth: number, rival: () => void, { stale }: { stale: boolean }) {
   let calls = 0;
   return ((path: string, encoding: "utf8") => {
@@ -176,7 +176,6 @@ function readWithRival(logPath: string, nth: number, rival: () => void, { stale 
 test("recordClosedRow: a rival close-out that arrives while this one holds the row writes nothing, so the row has one outcome (control: this one's)", async () => {
   const rigged = await rig([31]);
   let rivalSaid: RouteOutcome | null | undefined;
-  // The SECOND read of the log is the one inside the lock, so the rival lands exactly where the check and the append meet.
   const read = readWithRival(rigged.logPath, 2, () => { rivalSaid = recordClosedRow(31, REJECTED_TWICE, rigged.deps); }, { stale: false });
   assert.equal(recordClosedRow(31, MERGED_CLEAN, { ...rigged.deps, read }), "merged-first-pass");
   assert.equal(rivalSaid, null, "the rival found the row held");
@@ -188,7 +187,6 @@ test("recordClosedRow: a rival close-out that arrives while this one holds the r
 test("recordClosedRow: a rival that landed between the first read and the lock is found by the read inside it (control: without it the row would take two)", async () => {
   const rigged = await rig([32]);
   let rivalSaid: RouteOutcome | null | undefined;
-  // The FIRST read returns what the log said before the rival wrote, so this close-out believes the row is owed.
   const read = readWithRival(rigged.logPath, 1, () => { rivalSaid = recordClosedRow(32, REJECTED_TWICE, rigged.deps); }, { stale: true });
   assert.equal(recordClosedRow(32, MERGED_CLEAN, { ...rigged.deps, read }), null, "the row already had its outcome by the time this one held it");
   assert.equal(rivalSaid, "not-first-pass");

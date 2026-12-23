@@ -1,15 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the fake code host's rows stand for GitHub (A11-160, step 6), and the status page is a local server; nothing reaches GitHub, git or herdr
 /**
- * #3723: THE GATE READS GITHUB'S OWN STATUS, so a runner outage is held as ONE signal and not woken as a hundred reds.
- *
- * THE DEFECT, 2026-10-05 (Actions degraded from 19:11:58Z): #3709's `ci` jobs sat queued 15 minutes and were abandoned, lab#4's `arm` job was
- * cancelled with an empty steps list, a11ign/toolchain#3 was ejected from the merge queue for a `gate` job that never got a runner. Each was an
- * order that woke an owner to re-run something that failed to START. Measured on the real jobs (`gh api .../actions/runs/<id>/jobs`): `conclusion:
- * "cancelled"`, `runner_name: ""`, zero steps -- the shape `neverStarted` reads below.
- *
- * THE CONTROLS ARE THE ROW'S: a red that RAN still goes out (a job with steps), a failure the gate cannot classify goes out, a status page that
- * cannot be read holds nothing, and the next reading with every component operational delivers what was held. Each assertion that something is
- * HELD also asserts the order exists without the incident, so none passes because the fixture never made an order.
+ * A runner outage is held as ONE signal, not woken as a hundred reds.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -41,10 +33,15 @@ const prOf = (over: Record<string, unknown> = {}) => ({
   number: 3709, headRefOid: "0123abcd00000000", isDraft: false, headRefName: "agent/some-slug-3709", labels: [{ name: "session:worker-3709" }],
   author: { login: "a11ign-ai-workers" }, isCrossRepository: false, closingIssuesReferences: [], comments: [], reviews: [], reviewDecision: "APPROVED", statusCheckRollup: [check("gate")], ...over,
 });
-let seen: object[] = []; // the pull requests the last `ordersOf` made orders from: what `holdForGithubIncident` is handed to find the one an order names
+/** The pull requests the last `ordersOf` made orders from: what `holdForGithubIncident` is handed to find the one an order names. */
+let seen: object[] = [];
 const ordersOf = (...prs: object[]) => { seen = prs; return decide({ prs, readyRows: [], nowMs: NOW }) as Order[]; };
 
-/** The three components the row names, each `operational` unless a test says otherwise, as `summary.json` carries them. */
+/**
+ * The three components the row names, each `operational` unless a test says otherwise, as `summary.json` carries them.
+ * @param actions the status the Actions component reports
+ * @param extra fields spread over the summary last, so they replace its own, such as the incidents
+ */
 const summary = (actions = "degraded_performance", extra: Record<string, unknown> = {}) => JSON.stringify({
   components: [{ name: "Actions", status: actions }, { name: "API Requests", status: "operational" }, { name: "Git Operations", status: "operational" },
     { name: "Copilot", status: "major_outage" }],
@@ -53,7 +50,7 @@ const summary = (actions = "degraded_performance", extra: Record<string, unknown
 const INCIDENT = githubIncidentOf({ status: 200, body: summary() });
 const CLEAR = githubIncidentOf({ status: 200, body: summary("operational", { incidents: [] }) });
 
-/** What GitHub holds for a job id or a run id, as the REAL jobs answered on 2026-10-05; anything else is a refusal, which no order may be held on. */
+/** What GitHub holds for a job id or a run id; anything else is a refusal, which no order may be held on. */
 const NEVER_STARTED = { conclusion: "cancelled", runner_name: "", steps: 0 };
 const RAN = { conclusion: "failure", runner_name: "GitHub Actions 1000051907", steps: 12 };
 
@@ -66,6 +63,7 @@ const hold = (orders: Order[], incident: Incident, answers: Record<string, unkno
 /**
  * Puts the fake code host in place of GitHub, holding `answers`: `actions/jobs/<id>` is an Actions job, `actions/runs?event=merge_group` the queue's runs and `actions/runs/<id>/jobs` the jobs of one run.
  * `asked` lists each Actions job read by id.
+ * @param answers the fake reply for each GitHub path the tests read, keyed by that path
  */
 function hostHolding(answers: Record<string, unknown>) {
   const host = createFakeCodeHost();
@@ -111,7 +109,7 @@ test("DONE-WHEN 1: under an incident a job cancelled with no steps, a check that
 });
 
 test("DONE-WHEN 1: a merge-queue ejection whose only failing job has an empty steps list is held (a11ign/toolchain#3, measured)", () => {
-  const orders = ordersOf(ejectedPr()).filter((o) => o.cause === "pr-checks-failing"); // the PR is green and unreviewed, so a reviewer's order stands beside it
+  const orders = ordersOf(ejectedPr()).filter((o) => o.cause === "pr-checks-failing");
   assert.equal(orders.length, 1, "control: the ejection IS an order without the incident");
   assert.match(orders[0].causeKey, /\/ejected\/2026-10-05T20:42:05Z$/);
   const answers = {
@@ -208,8 +206,6 @@ test("a held order is classified once per job per tick, however many orders name
   assert.deepEqual(calls, ["111"], "one read of job 111, though two orders name it");
 });
 
-// ---- THE FETCH: bounded, off the critical path, fails open
-
 /**
  * The status page, as a CHILD process: `settle()` blocks the gate's own thread until the bound, so a server in the test's process could never answer it.
  * That is also the real shape -- the fetch is a separate process precisely so the gate's synchronous reads do not stand in its way.
@@ -229,7 +225,7 @@ test("DONE-WHEN 5: the bound is 3 s, and a status page that takes longer starts 
   try {
     const began = performance.now();
     const status = startGithubStatus({ url, timeoutMs: 300, file: join(dir, "status.json") });
-    const firstRead = performance.now() - began; // what the gate's first read would have waited: starting the fetch is all it pays
+    const firstRead = performance.now() - began;
     assert.ok(firstRead < 250, `starting the fetch took ${Math.round(firstRead)} ms; it must not wait for the page`);
     const reading = status.settle() as { state: string, wallMs?: number };
     assert.equal(reading.state, "unknown", "no answer by the bound is unknown, never a hold");

@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
-// A11-272: a run whose worker waits on another ticket gives up its slot and its files: the board records the ticket as its blocker, closes the run and queues it behind the ticket, which starts on the
-// files, and the run resumes its own session once the ticket is done. The 2026-10-25 shape: A11-231 waited on A11-229, which needed A11-231's files (here NBF-1 and NBF-2, whose herdr names the fake numbers).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
@@ -95,7 +94,12 @@ async function waitingRun() {
   return { ...run, source };
 }
 
-/** The board's pool over a tracker that holds both tickets, with NBF-1 and NBF-2 queued on the same files: NBF-1 starts, and NBF-2 is held behind its files. */
+/**
+ * The board's pool over a tracker that holds both tickets, with NBF-1 and NBF-2 queued on the same files: NBF-1 starts, and NBF-2 is held behind its files.
+ * A run the pass starts is listed working, as its agent is: the passes a start wakes would otherwise read it as gone from herdr.
+ * @param source the tracker the pool reads
+ * @param keys the keys of the tickets the pool is given
+ */
 async function deadlock(source: TicketSource & Partial<ReturnType<typeof createFakeTracker>>, keys = [WAITER, BLOCKER]) {
   let clock = T0;
   const made = poolFixture({ keys, now: () => clock, source, max: 3 });
@@ -103,7 +107,6 @@ async function deadlock(source: TicketSource & Partial<ReturnType<typeof createF
   await made.pool.tick();
   made.status.set(herdrName(WAITER), "working");
   await made.pool.tick();
-  /** The worker of `key` writes `outcome` and goes idle; the pool ticks, and the reading it starts is there for the next tick. */
   const write = async (key: string, outcome: Record<string, unknown>) => {
     const file = join(ticketDir(made.settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
@@ -111,7 +114,6 @@ async function deadlock(source: TicketSource & Partial<ReturnType<typeof createF
     made.status.set(herdrName(key), "idle");
     await pass();
   };
-  // A run the pass starts is listed working, as its agent is: the passes a start wakes would otherwise read it as gone from herdr.
   const pass = async () => {
     clock += 60_000;
     for (const entry of made.store.get().entries) if (!made.status.has(herdrName(entry.ticket.key))) made.status.set(herdrName(entry.ticket.key), "working");

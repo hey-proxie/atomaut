@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every read is the fake code host's rows (a world held in memory, with refused reads named); the `run` the reader takes is one that throws, and nothing reaches `gh`
 /**
  * a11ign/agent-org#483, part 2: THE `NOTE` SAYS WHY THE CLOSED-ANSWER-ROWS READ FAILED.
@@ -25,7 +26,10 @@ import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 
 afterEach(() => forgetActivation());
 
-/** What `closedAnswerRows` writes to stderr while it runs; the real `write` is put back whatever happens. */
+/**
+ * What `closedAnswerRows` writes to stderr while it runs; the real `write` is put back whatever happens.
+ * @param run the call whose answer and stderr lines are captured
+ */
 function said(run: () => unknown): { lines: string[]; answer: unknown } {
   const write = process.stderr.write;
   const lines: string[] = [];
@@ -43,6 +47,7 @@ const GARBLED = "not json";
 /**
  * The fake code host holding one `answer:` label, with the closed issues read answering `answers[0]` and the closed pull requests read `answers[1]`: `NOBODY`, `NOT_A_LIST`, `GARBLED`, or an `Error` the read
  * throws. `calls` names the reads asked, in order: `label list`, `issues`, `pullRequests`.
+ * @param answers the closed issues read's answer, then the closed pull requests read's; a read given none answers `NOBODY`
  */
 const runWith = (...answers: (string | Error)[]) => {
   const host = createFakeCodeHost();
@@ -97,7 +102,6 @@ test("#483: the reason is the failing call's, not the previous one's, and a refu
   assert.match(first.lines[0], /pr list/);
   assert.match(first.lines[0], /HTTP 502/);
   assert.doesNotMatch(first.lines[0], /second line/, "the first line only");
-  // the next read answers, and a later refusal that is not its own reads as no reason rather than the stale one
   assert.deepEqual(readClosedAnswerRows(runWith(NOBODY, NOBODY).run), []);
   const unreadable = said(() => closedAnswerRows(null));
   assert.match(unreadable.lines[0], NOTE);

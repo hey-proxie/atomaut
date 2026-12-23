@@ -1,9 +1,4 @@
 // @ts-check
-// module: a needs-human run whose blocker merged lets go of its workspace, so the merge acts on it as on any finished run (A11-258); so does a run that stopped without an outcome (A11-274)
-//
-// A run that ends `needs-human` is parked, and the next-step and plan-count sweeps skip a parked run (`queue/queue-next-step.ts`), so a `Partial:` merge was never followed by the next step, and a `Closes` merge left
-// the workspace open under the old question. The tracker refresh calls {@link adoptNamedBlockers} right after it reads the pull requests' states, and {@link releaseMergedBlockers} once the merged bodies are read
-// and the tracker's early completion is put back, ahead of the sweeps that queue the next step and complete the ticket. What the run is about and when it is let go is `board-view/blocker-cleared.ts`'s.
 import { isReleasable, namedBlockers } from "./board-view/blocker-cleared.ts";
 import { pullLabel } from "./board-view/pull-label.ts";
 import { parsePull } from "./board-view/pull-url.ts";
@@ -21,7 +16,9 @@ import type { NamingPull } from "../plugins/contracts/code-host.ts";
 /**
  * Record the pull requests a finished `needs-human` run that holds none names in its reason, as the pull requests it is about (its `review` pull requests, which `settledByPulls`, the declaration read, the next step and the
  * completion all read), once all of them have merged or closed with one merged (`namedBlockers`). `read` is what the tracker says now, and each run's earlier read is still in its `pullStates`, so this runs between the
- * tracker's answer and the record of it. A run that holds a pull request, or names none, is left as it is.
+ * tracker's answer and the record of it. A run that holds a pull request, or names none, is left as it is. The tracker refresh calls it right after it reads the pull requests' states.
+ * @param ctx the pool
+ * @param read the states the tracker reads now, by ticket key and then by pull request address
  */
 export function adoptNamedBlockers(ctx: PoolContext, read: ReadonlyMap<string, Readonly<Record<string, string>>>): void {
   const { store } = ctx;
@@ -43,12 +40,17 @@ const NAMING_READ_MS = 10 * 60_000;
 /** What the code host read of a run's ticket's pull requests: `key` is the run's, `pulls` the ones found, and `now` the time of the read. */
 type NamingRead = Readonly<{ key: string; pulls: readonly NamingPull[]; now: number }>;
 
-/** Whether the pull request at `url` has merged or closed in the record `states`. PURE. */
+/**
+ * Whether the pull request at `url` has merged or closed in the record `states`. PURE.
+ * @param states the pull request states recorded on a run, by address
+ * @param url the pull request's address
+ */
 const ended = (states: Entry["pullStates"], url: string): boolean => states?.[url] === "merged" || states?.[url] === "closed";
 
 /**
- * Whether `entry` is a run to look for a person's pull request for (HEY-108): finished on a `needs-human`, for a ticket the tracker has not settled, that holds no pull request (a person who pushed the branch and opened the pull request
+ * Whether `entry` is a run to look for a person's pull request for: finished on a `needs-human`, for a ticket the tracker has not settled, that holds no pull request (a person who pushed the branch and opened the pull request
  * with the run's own body, "Closes KEY", is the case: the run never opened it, so nothing ties it to the run), or holds one that is still open, whose merge the tracker may never link (a repository that moved). PURE.
+ * @param entry the run to ask about
  */
 const looksForPulls = (entry: Entry): boolean => entry.phase === "finished" && entry.outcome?.kind === "needs-human" && !SETTLED.has(entry.trackerState ?? "")
   && (pullsOf(entry).length === 0 || pullsOf(entry).some(({ url }) => !ended(entry.pullStates, url)));
@@ -57,12 +59,17 @@ const looksForPulls = (entry: Entry): boolean => entry.phase === "finished" && e
  * Adopt, for each finished `needs-human` run that holds no pull request, the pull requests its code host says have a `Closes` or `Refs` line naming its ticket (`ticketPullsOf`), as the run's `review` pull requests, with the
  * states the host read of them in its `pullStates`: the tracker may not link them (a repository that moved), and `settledByPulls`, the next step and the completion read them from there. A run that holds a pull request still open has the
  * state the host reads of it recorded the same way, so its merge is seen without the tracker. `ctx` is the pool. Runs after `recordPullStates`, which replaces `pullStates`.
+ * @param ctx the pool
  */
 export async function adoptNamingPulls(ctx: PoolContext): Promise<void> {
   for (const entry of ctx.store.get().entries.filter(looksForPulls)) await readNaming(ctx, entry);
 }
 
-/** Ask the code host for `entry`'s ticket's pull requests, if {@link NAMING_READ_MS} has passed since `ctx` last did, and record what it says. */
+/**
+ * Ask the code host for `entry`'s ticket's pull requests, if {@link NAMING_READ_MS} has passed since `ctx` last did, and record what it says.
+ * @param ctx the pool
+ * @param entry the run whose ticket's pull requests are asked for
+ */
 async function readNaming(ctx: PoolContext, entry: Entry): Promise<void> {
   const { key } = entry.ticket;
   if (!takeTurn(ctx, key)) return;
@@ -71,7 +78,11 @@ async function readNaming(ctx: PoolContext, entry: Entry): Promise<void> {
   else recordHeldStates(ctx, entry, read);
 }
 
-/** Whether `ctx` may ask the code host about `key` now, and, when it may, the time it did: the next ask is {@link NAMING_READ_MS} on. */
+/**
+ * Whether `ctx` may ask the code host about `key` now, and, when it may, the time it did: the next ask is {@link NAMING_READ_MS} on.
+ * @param ctx the pool
+ * @param key the ticket key asked about
+ */
 function takeTurn(ctx: PoolContext, key: string): boolean {
   const last = ctx.namingReads.get(key);
   if (last !== undefined && ctx.now() - last < NAMING_READ_MS) return false;
@@ -81,7 +92,9 @@ function takeTurn(ctx: PoolContext, key: string): boolean {
 
 /**
  * The pull requests the host says are `entry`'s ticket's (`ticketPullsOf`) that are this run's: not one of a plan step already merged, the step this run is stacked on, or one the log saw merge before this run started, which are an
- * earlier run's work (A11-153), and not one closed unmerged, which is no work of the run (`runPullUrls`). `ctx` is the pool. None when the host cannot be asked.
+ * earlier run's work, and not one closed unmerged, which is no work of the run (`runPullUrls`). `ctx` is the pool. None when the host cannot be asked.
+ * @param ctx the pool
+ * @param entry the run whose pull requests are asked for
  */
 async function ownPullsNaming(ctx: PoolContext, entry: Entry): Promise<readonly NamingPull[]> {
   const found = await ticketPullsOf(ctx, entry.ticket.key);
@@ -93,6 +106,8 @@ async function ownPullsNaming(ctx: PoolContext, entry: Entry): Promise<readonly 
 /**
  * Record the pull requests of `read` as the pull requests of its run, with their states, and say so. The run's `review` names a repository by its name alone, as {@link adoptNamedBlockers} records it. A run that was given a pull request
  * while the host was asked keeps it. `ctx` is the pool.
+ * @param ctx the pool
+ * @param read the host's pull requests of the run's ticket, with the time of the read
  */
 function adopt(ctx: PoolContext, read: NamingRead): void {
   const { key, pulls } = read;
@@ -103,7 +118,12 @@ function adopt(ctx: PoolContext, read: NamingRead): void {
   log(`${key}: ${pulls.map(({ url }) => pullLabel(url)).join(", ")}, opened by a person and naming it with Closes/Refs, adopted`);
 }
 
-/** Record the state `read` has of each pull request `entry` holds that has not ended, which the tracker may not link: a state the tracker read as merged or closed stands. A pull request `entry` does not hold is left out. `ctx` is the pool. */
+/**
+ * Record the state `read` has of each pull request `entry` holds that has not ended, which the tracker may not link: a state the tracker read as merged or closed stands. A pull request `entry` does not hold is left out. `ctx` is the pool.
+ * @param ctx the pool
+ * @param entry the run whose held pull requests are recorded
+ * @param read the host's pull requests of the run's ticket, with the time of the read
+ */
 function recordHeldStates(ctx: PoolContext, entry: Entry, read: NamingRead): void {
   const held = new Set(pullsOf(entry).map(({ url }) => url).filter((url) => !ended(entry.pullStates, url)));
   const heldRead = { ...read, pulls: read.pulls.filter(({ url }) => held.has(url)) };
@@ -111,22 +131,30 @@ function recordHeldStates(ctx: PoolContext, entry: Entry, read: NamingRead): voi
   update(ctx, (queue) => withMergedLogged(replace(queue, read.key, (current) => ({ ...current, pullStates: { ...current.pullStates, ...stateRecord(heldRead.pulls) } })), heldRead));
 }
 
-/** The states of `pulls`, by address. PURE. */
+/**
+ * The states of `pulls`, by address. PURE.
+ * @param pulls the pull requests, each with its state
+ */
 const stateRecord = (pulls: readonly NamingPull[]): Record<string, NamingPull["state"]> => Object.fromEntries(pulls.map(({ url, state }) => [url, state]));
 
-/** `queue` with a `merged` event logged for each pull request of `read` that merged and the log has not seen merge, as `recordPullStates` does for the tracker's reads. PURE. */
+/**
+ * `queue` with a `merged` event logged for each pull request of `read` that merged and the log has not seen merge, as `recordPullStates` does for the tracker's reads. PURE.
+ * @param queue the queue to log into
+ * @param read the host's pull requests of the run's ticket, with the time of the read
+ */
 const withMergedLogged = (queue: Queue, read: NamingRead): Queue =>
   read.pulls.filter(({ state, url }) => state === "merged" && !logHas(queue, read.key, (event) => event.kind === "merged" && event.url === url))
     .reduce((logged, { url }) => logEvent(logged, read.key, read.now, { kind: "merged", url }), queue);
 
 /**
- * Close the workspace of each parked `needs-human` run, or run that stopped without an outcome (A11-274), whose pull requests all merged (`isReleasable`), so the sweeps after this one queue its next step or complete its ticket.
+ * Close the workspace of each parked `needs-human` run, or run that stopped without an outcome, whose pull requests all merged (`isReleasable`), so the sweeps after this one queue its next step or complete its ticket.
  * Herdr refusing the close is logged and leaves the run parked, and the next sweep asks again.
+ * A parked run is skipped by the next-step and plan-count sweeps, so a merge left in it was never followed by the next step, and this runs ahead of those sweeps. A run that stopped without an outcome asked nothing, so no blocker cleared.
+ * @param ctx the pool
  */
 export async function releaseMergedBlockers(ctx: PoolContext): Promise<void> {
   for (const entry of ctx.store.get().entries.filter(isReleasable)) {
     const key = entry.ticket.key;
-    // A run that stopped without an outcome asked nothing, so no blocker cleared: its pull requests merged.
     const merged = `${entry.outcome?.kind === "needs-human" ? "the blocker cleared: " : ""}${mergedPullUrls(entry).map(pullLabel).join(", ")} merged`;
     const closed = await attemptAsync(() => close(ctx, key));
     if (closed.ok) log(`${key}: ${merged}; its workspace was closed`);

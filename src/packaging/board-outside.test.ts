@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
-// agent-org#1574: nothing here reaches GitHub. The reads run on the fake code host's rows (A11-160, step 8: they took an injected `run` answering `gh` argument lists), and the CLI tests put a fake `gh` first on PATH and hold no token.
 /**
  * agent-org#1574: THE OUTSIDE HOME OF THE BOARD REPORT, SHIPPED OFF, AND ITS SECOND ACTOR DOES NOTHING.
  *
@@ -8,6 +8,8 @@
  *   - the SECOND ACTOR, through the real commands with a fake `gh`: on a scheduled run with the flag on and the day's work done, each command writes nothing; with the work NOT done, or on a
  *     dispatch, or with the flag off, the same command goes on to write. The `postAbsence` marker is the summary check's own guard.
  *   - the WORKFLOW'S SHAPE (`.github/workflows/board-outside.yml`): the mint only after the flag is read on, no fallback to `GITHUB_TOKEN`, the tool at a release tag and never a branch.
+ *
+ * Nothing here reaches GitHub: the reads run on the fake code host, and the CLI tests put a fake gh first on PATH with no token.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,7 +31,10 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
 afterEach(() => forgetActivation());
 
-/** The fake code host serving the project's tracker, holding row #20 (the board report's issue) with the comments given, and the calls made to its rows. */
+/**
+ * The fake code host serving the project's tracker, holding row #20 (the board report's issue) with the comments given, and the calls made to its rows.
+ * @param comments the comments the issue holds, each with its body and creation time
+ */
 function tracker(comments: { body: string; createdAt: string }[] = []) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
@@ -43,8 +48,6 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const DAY = "2026-10-16";
 const scratch = () => tmpDir("board-outside-");
-
-// the flag
 
 function flagWith(contents: string | null): { on: boolean; said: string[] } {
   const dir = scratch();
@@ -74,8 +77,6 @@ test("#1574: only a SCHEDULED run with the flag on is a second actor", () => {
   assert.equal(scheduledRunFindsWorkDone({ on: true, env: {} }), false, "a run outside Actions has no event");
   assert.equal(scheduledRunFindsWorkDone({ on: false, env: { GITHUB_EVENT_NAME: "schedule" } }), false, "flag off: every actor behaves as it did");
 });
-
-// the reads that say "done"
 
 test("#1574: the report is posted when a comment of today's title is on the issue, and a failed read is not 'posted'", () => {
   const now = new Date("2026-10-16T07:10:00Z");
@@ -123,16 +124,22 @@ test("#1574: the summary check posts once however many actors run it, in either 
   assert.match(freshTracker.bodies()[1], /no summary for 2026-10-17/);
 });
 
-// the commands, run for real against a fake gh
-
-/** A project the tool serves: a directory holding the real project's declaration and the switches under test, with a fake `gh` first on PATH that logs every call. */
+/**
+ * A project the tool serves: a directory holding the real project's declaration and the switches under test, with a fake `gh` first on PATH that logs every call.
+ * The host file names this project, since the monorepo's `beside` layout would otherwise answer first.
+ * @param program the tool's source file to run, relative to src
+ * @param args the command-line arguments
+ * @param given the switches under test
+ * @param given.flag the value of `outside.board` in the declaration
+ * @param given.event the GitHub event name, or none outside Actions
+ * @param given.posted whether a comment of today's title is already on the issue
+ * @param given.edition whether a Discussion of today's title already exists
+ */
 function runCommand(program: string, args: string[], { flag, event, posted, edition }: { flag: boolean; event: string | undefined; posted: boolean; edition: boolean; }) {
   const project = scratch();
   mkdirSync(join(project, ".agent-org"));
-  // Everything the declaration names (roles, plugins) is the real project's, linked; only the switches are the test's own.
   for (const name of readdirSync(join(HOME_CHECKOUT, ".agent-org"))) if (name !== "decisions.json") symlinkSync(join(HOME_CHECKOUT, ".agent-org", name), join(project, ".agent-org", name));
   writeFileSync(join(project, ".agent-org", "decisions.json"), JSON.stringify({ "outside.board": flag }));
-  // The tool serves the project the HOST file names, in whichever layout it runs (the monorepo's `beside` would otherwise answer first): a host file of one project, this one.
   const bin = scratch();
   const host = join(scratch(), "host.json");
   writeFileSync(host, JSON.stringify({ schema: 1, home: project, binDir: bin, gh: { workers: bin, leads: bin, leadsHeader: [], leadsWorkspaces: [] }, primary: "test", projects: [{ id: "test", checkout: project }] }));
@@ -201,8 +208,6 @@ test("#1574: board-discussion --outside-on answers by its exit code, and a flag 
   assert.equal(runCommand("board-discussion.ts", ["--outside-on"], { flag: false, event: undefined, posted: false, edition: false }).status, 1);
   assert.equal(runCommand("board-discussion.ts", ["--no-such-flag"], { flag: true, event: undefined, posted: false, edition: false }).status, 2, "an older tag's answer");
 });
-
-// the workflow's shape
 
 type Step = { id?: string; name?: string; if?: string; uses?: string; env?: Record<string, string>; run?: string; with?: Record<string, string> };
 type Workflow = { on: { schedule: { cron: string }[]; workflow_dispatch: unknown }; permissions: Record<string, string>; jobs: { act: { permissions: Record<string, string>; steps: Step[] } } };

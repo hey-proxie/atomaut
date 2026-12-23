@@ -1,29 +1,7 @@
 // @ts-check
-// THE TICK'S SNAPSHOT (#4148): ONE cheap question per repository per tick -- "did anything change?" -- asked of REST with an ETag, where an unchanged answer is a
-// 304 that costs NO point, instead of every reader of the tick asking GitHub's GraphQL for the same pull requests and rows again.
-//
-// THE READS THEMSELVES ARE ANSWERED BY `plugins/github/wrapper/gh`, not here: every reader (the gate, its batch worker, `wake.ts`, `row-claim`, a session) reaches GitHub through that
-// wrapper, so a cache there reaches all of them and no reader had to learn it. What this file does is the one thing the wrapper cannot do in shell: decide, per
-// repository, whether the entries stored under it are still true. It keeps a GENERATION per repository (`<counter> <verified-at>` in
-// `$GH_CONFIG_DIR/read-cache/gen/<repository>`): the counter moves when a probe says the repository changed, `verified-at` moves every time the probes ran and
-// found none. A process the tick started (`A11Y_TICK_SNAPSHOT` set) is served an entry stored under the current counter, never past `A11Y_TICK_SNAPSHOT_MAX_AGE`
-// of the last verification; a session is never served one (the wrapper's header says why).
-//
-// WHAT A PROBE CAN SEE, and so what a snapshot can miss. Two endpoints per repository:
-//   - `issues?state=all&sort=updated&direction=desc&per_page=5`: a pull request IS an issue to this endpoint, and every comment, label, edit, close, reopen, review
-//     and push moves one to the top with a new `updated_at`, so the first page's bytes (and its ETag) change. `state=all` and not `open`, because a CLOSE must be seen
-//     and a closed item leaves an open list without changing it.
-//   - `actions/runs?per_page=10`: a workflow run starting, finishing or being re-run, which does NOT touch the pull request's `updated_at` and is what `statusCheckRollup` is made of.
-// WHAT THEY CANNOT SEE: a check or status posted by something that is not Actions, and a change to a repository setting. Both are bounded by `MAX_UNCHANGED_SECONDS`: a repository
-// is re-read at least that often whatever the probes say, and by the wrapper's own 150 s. An unreadable probe (anything but 200/304/404) counts as a CHANGE: fail towards reading.
-//
-// THE ETAG IS SENT WITHOUT ITS `W/` PREFIX. Measured 2026-10-08 with `gh` 2.100: `If-None-Match: W/"x"` came back 200 and cost a point, the same tag unprefixed came back 304.
-// `gh api` exits 1 on a 304 (it says `gh: HTTP 304`), so the code host reads the status off the `-i` header block, never off the exit code (`conditionalProbeOf`).
-//
-// IN `webhook` MODE (agent-org#981, a11ign/a11ign#5043) THE ANSWER COMES FROM THE EVENT QUEUE, NOT FROM A PROBE: `refreshTickSnapshot` is handed `events`, and while the receiver is `healthy` a
-// repository named by an event bumps its generation and every other keeps its counter, with NO `gh` call at all. Not `healthy`, it runs the probes above exactly as before: a dead receiver
-// costs the old polling, never a silent org. Without `events` nothing here changes.
-// A repository DUE for its reconcile in that mode is probed once (agent-org#982): a probe that moved with no event behind it is DRIFT and is filed once (`event-drift.ts` says what it can and cannot mean).
+/**
+ * A session is never served a snapshot entry: the wrapper's header says why. The wrapper serves a process the tick started only an entry stored under the current counter, and never one verified longer ago than `A11Y_TICK_SNAPSHOT_MAX_AGE`.
+ */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,21 +20,32 @@ const MS = 1000;
 /** What is held for a probe whose endpoint does not exist for this repository (no Actions, issues off): no tag to send, and no change to report. */
 const ABSENT = "absent";
 
-/** @param repo @returns {string[]} the REST paths whose ETags say a repository's pull requests, rows and runs have not moved */
+/**
+ * The REST paths whose ETags say a repository's pull requests, rows and runs have not moved. The issues probe asks for `state=all`, because a close must be seen and a closed item leaves an open list without changing it.
+ * The runs probe is needed because a workflow run does not move a pull request's `updated_at`.
+ * @param repo the repository the paths are of
+ * @returns the paths to probe, in order
+ */
 export const probePaths = (repo: string): string[] => [
   `repos/${repo}/issues?state=all&sort=updated&direction=desc&per_page=5`,
   `repos/${repo}/actions/runs?per_page=10`,
 ];
 
-/** The name `plugins/github/wrapper/gh` files a repository's entries under: `a11ign/agent-org` -> `a11ign_agent-org`; the empty slug is `default` (a call that names no repository). */
+/**
+ * The name `plugins/github/wrapper/gh` files a repository's entries under: `a11ign/agent-org` -> `a11ign_agent-org`; the empty slug is `default` (a call that names no repository).
+ * @param repo the repository, `owner/name`, or the empty string for a call that names none
+ */
 export const slugOf = (repo: string) => (repo === "" ? "default" : repo.replace(/[^A-Za-z0-9._-]/g, "_"));
 
-/** The runner the filing of a drift takes: the code host's, cut at the probe's bound, with what it prints on stderr kept off this process's own. */
+/**
+ * The runner the filing of a drift takes: the code host's, cut at the probe's bound, with what it prints on stderr kept off this process's own.
+ * Its refusal is worded as the refusal always was, since `recordIncident` catches it and the caller retries.
+ * @param args the arguments of the code host's command
+ */
 const incidentRunner = (args: string[]): string => {
   try {
     return rows().runnerWith({ timeoutMs: PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BUFFER, echo: false })(args);
   } catch (cause) {
-    // Worded as the refusal always was (`recordIncident` catches it, and the caller retries): the command's first two words and how it ended.
     throw new Error(`${rows().command} ${args.slice(0, 2).join(" ")} exited ${(cause as { status?: number | null }).status ?? "without a status"}`);
   }
 };
@@ -195,36 +184,51 @@ function lineOf(read: RepoRead, ctx: WriteContext, counter: number): string {
   return `${repo}: ${changed || due ? "CHANGED" : "unchanged"} (${why}${due && !changed ? "; re-read due" : ""}${driftNote}) generation ${counter}`;
 }
 
-/** Write through a rename, so a reader in the wrapper never reads half of it. @param {string} path @param {string} text */
+/**
+ * Write through a rename, so a reader in the wrapper never reads half of it.
+ * @param path the file to write
+ * @param text what to write
+ */
 function writeWhole(path: string, text: string) {
   const tmp = `${path}.${process.pid}`;
   writeFileSync(tmp, text);
   renameSync(tmp, path);
 }
 
-/** @param path @returns {{ counter: number, verified: number } | null} */
+/**
+ * The generation a repository's file holds, or null when there is none yet.
+ * @param path the generation file of the repository
+ * @returns the counter and the time it was last verified
+ */
 function readGeneration(path: string): { counter: number; verified: number; } | null {
   try {
     const [counter, verified] = readFileSync(path, "utf8").trim().split(" ").map(Number);
     return Number.isFinite(counter) && Number.isFinite(verified) ? { counter, verified } : null;
   } catch {
-    return null; // none yet: the first refresh starts one at 1
+    return null;
   }
 }
 
-/** @param path @returns {Record<string, Held>} */
+/**
+ * The tags held for every repository. A missing or half-written file makes every probe unconditional, since a read is the safe side.
+ * @param path the tags file
+ * @returns the held state, keyed by repository
+ */
 function readTags(path: string): Record<string, Held> {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    return {}; // no tags held yet (the first tick, or a file a crash left half written): every probe is then unconditional, which reads, and reads are the safe side
+    return {};
   }
 }
 
 /**
  * One probe: conditional if a tag is held. `changed` is true for a 200 whose tag is not the one held, or for an answer that is none of 200, 304, 404 and 410; a 404 or 410 is a repository
  * with no Actions (or no issues) and is a steady state, not a change. A 200 with the SAME tag is not a change either (a CDN may ignore the condition). A 200 also says what it read (`facts`).
- * @returns
+ * The tag is sent without its `W/` prefix, since a weak tag came back 200 and cost a point. The status is read from the response headers, not the exit code, because `gh api` exits 1 on a 304.
+ * @param given the probe's path and the tag held for it
+ * @param given.path the REST path to probe
+ * @param given.held the tag held for the path, `ABSENT` when the endpoint does not exist, or undefined for none
  */
 export function probeOnce({ path, held }: { path: string; held: string | undefined; }): { changed: boolean; etag: string | undefined; why: string; facts?: Facts; } {
   const answer = rows().conditionalProbeOf({ path, etag: held === ABSENT ? undefined : held, timeoutMs: PROBE_TIMEOUT_MS, maxBuffer: PROBE_MAX_BUFFER });

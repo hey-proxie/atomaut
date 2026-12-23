@@ -1,12 +1,9 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: pure -- the reading is a function of values handed in, and `readFleetBuildIncidents` is given a fake `run`; nothing here calls `gh`, ssh or the fleet.
 /**
- * `src/org-health.ts`, #4405: AN OPEN BUILD INCIDENT THAT HAS STOOD `FLEET_BUILD_MIXED_HOURS` HOURS IS RAISED TO `ceo` WITHIN A TICK, NAMING THE INCIDENT, ITS BOX COUNT AND ITS AGE,
+ * `src/org-health.ts`: AN OPEN BUILD INCIDENT THAT HAS STOOD `FLEET_BUILD_MIXED_HOURS` HOURS IS RAISED TO `ceo` WITHIN A TICK, NAMING THE INCIDENT, ITS BOX COUNT AND ITS AGE,
  * instead of the fleet staying on mixed Windows builds for a day while the incident sits open unread.
- *
- * THE FIXTURE IS ONE INCIDENT ISSUE, in the shape `readFleetBuildIncidents` projects it (number, title, createdAt; its body was read for the line and is not kept). The clock is
- * 2026-10-11T12:00Z. POSITIVE CONTROL: an incident opened 4 h 30 min ago trips, with `firstTrippedAt` at its creation plus 4 h. NEGATIVE CONTROL: an incident opened 3 h 50 min ago,
- * and no incident at all, both clear. MUTATIONS, each run by hand and recorded on the row: never trip (the positive control goes red), always trip (the negative controls go red, and only
- * they), a bound of 5 h (the 4 h 30 min case goes red), and read a refused list as clear (the unknown test goes red).
+ * The project this file runs against is a recorded one: the host file is set first and the tool is imported after it, dynamically.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +12,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// THE PROJECT THIS FILE RUNS AGAINST IS A RECORDED ONE (`org-health-auto-off-refusal.test.ts`'s rule): the host file is set FIRST and the tool imported AFTER it, dynamically.
 const SCRATCH = mkdtempSync(join(tmpdir(), "org-health-fleet-build-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
@@ -34,20 +30,17 @@ const REPO = "a11ign/a11ign";
 const NOW = Date.parse("2026-10-11T12:00:00Z");
 const HOUR = 60 * 60_000;
 
+/** One open incident issue as `readFleetBuildIncidents` projects it: its body was read for the line and is not kept. */
 type Incident = { number: number; title: string; createdAt: string };
 const TITLE = "Mixed Windows build across the fleet: 3 boxes behind 26100.2033";
 const incident = (number: number, createdAt: string, title = TITLE): Incident => ({ number, title, createdAt });
 const reading = (list: Incident[] | null) => fleetBuildMixedReading({ now: NOW, incident: list });
-
-// --- the constants, pinned to the copy `fleet-watch` writes (the row's contract)
 
 test("the bound is four hours and the line is the one the control row files, verbatim", () => {
   assert.equal(FLEET_BUILD_MIXED_HOURS, 4);
   assert.equal(FLEET_BUILD_INCIDENT_LINE, "Incident: incident:fleet-build-mixed");
   assert.equal(SIGNALS.FLEET_BUILD_MIXED, SIGNAL);
 });
-
-// --- the reading
 
 test("POSITIVE CONTROL: an incident open 4 h 30 min trips, names its number, box count and age, and first tripped four hours after it opened", () => {
   const opened = "2026-10-11T07:30:00Z";
@@ -100,9 +93,10 @@ test("a read it cannot make is UNKNOWN, never clear: a refused list is null, and
   assert.equal(reading([incident(4441, "not a date"), incident(4442, "2026-10-11T05:00:00Z")]).status, "tripped", "a tripped incident wins over an undated one");
 });
 
-// --- the reader
-
-/** A fake `gh` that answers by URL and records every call; nothing here reaches GitHub. */
+/**
+ * A fake `gh` that answers by URL and records every call; nothing here reaches GitHub.
+ * @param answer the text the fake returns, or the error it throws
+ */
 function fakeGh(answer: string | Error) {
   const calls: string[][] = [];
   const gh = (args: string[]) => {
@@ -133,8 +127,6 @@ test("the reader's refusals are nulls, never an empty answer: a failed call, tex
   assert.equal(readFleetBuildIncidents(fakeGh("{}").gh, REPO), null);
   assert.deepEqual(readFleetBuildIncidents(fakeGh("[]").gh, REPO), [], "an empty list is a true answer: no incident");
 });
-
-// --- the order
 
 const QUIET = { now: NOW, lastMergedAt: NOW - HOUR, work: { greenPrs: 0, claimableRows: 0 }, redPrs: [], refusals: {},
   drift: { behind: 0, ahead: 0, dirty: [] }, primarySince: null };

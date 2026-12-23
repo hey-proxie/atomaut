@@ -1,13 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `gh`, `git`, `systemctl`, `herdr` and `row-claim` call here is an injected seam, and the state files are an in-memory map; nothing imported reaches the real one
 /**
- * #2470: A CLAIM THAT DOES NOT MOVE, AND NOTHING THAT SAID SO.
- *
- * `worker-7` held three rows and worked another while `../wt-2407` held 215 lines uncommitted, unpushed, no PR, last file change seven
- * hours before. The gate had no cause for a claim going unmoved, and the one nudge that worked was a `ceo` turn spent reading a pane.
- *
- * THE POSITIVE CONTROL FOR EVERY "NOTHING FIRES" ASSERTION IS THE SAME FIXTURE WITH ONE THING CHANGED. A row with a commit inside N
- * yields no order only because the row with the SAME clock and NO commit yields one; and a second reading with a move after the nudge
- * releases nothing only because the same second reading with none releases. Nothing here is asserted against an empty population.
+ * Only the reading's own `nudgedAt > lastMoveAt` separates a release from a fresh nudge.
+ * `backlog` goes with the `answer:` label, because `answer:` is not a state a row can stay in.
+ * A branch already on origin keeps its tree when released, because the respawn's claim would refuse over that branch.
+ * An action cause is re-offered no more than once per window.
+ * The clean-tree check reads the branch's tip as well as HEAD: the fourth reading is the branch's, not HEAD's.
+ * `adopt` is the only way into a tree another session stamped, and the ordinary claim refuses one.
+ * A state directory that cannot be read is the "could not ask" case, where the older rules stay.
+ * A VOIDED line takes back one delivery and only the one it names.
  */
 import { afterEach, test } from "node:test";
 import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
@@ -70,7 +71,13 @@ type Order = { session: string; cause: string; causeKey: string; prompt: string;
 type Facts = Parameters<typeof claimReading>[0];
 type Stalls = NonNullable<Parameters<typeof decide>[0]["claimStalls"]>;
 
-/** The claim record exactly as `row-claim.ts` writes it -- the REAL writer, so a change to its format breaks these. */
+/**
+ * The claim record exactly as `row-claim.ts` writes it -- the REAL writer, so a change to its format breaks these.
+ * @param minutesAgo how many minutes before NOW the claim was written
+ * @param options the claim's holder and the account that posted it
+ * @param options.session the session that holds the row
+ * @param options.author the account that posted the comment
+ */
 const claim = (minutesAgo: number, { session = "worker-7", author = "a11ign-ai-workers" } = {}): Comment => ({
   body: claimRecordComment({ session, branch: BRANCH, worktree: WORKTREE }), createdAt: iso(ago(minutesAgo)), author: { login: author },
 });
@@ -91,13 +98,17 @@ interface World {
   broken?: number | null;
 }
 
-/** The wake ledger's line for the nudge `worker-7` was sent at `nudgedAt`, recorded as delivered at `deliveredAt` -- the REAL writer's format. */
+/**
+ * The wake ledger's line for the nudge `worker-7` was sent at `nudgedAt`, recorded as delivered at `deliveredAt` -- the REAL writer's format.
+ * The ledger holds a delivered key for one window only, so a longer offer would send it twice.
+ * @param nudgedAt when the nudge was sent, in ms
+ * @param deliveredAt when the ledger recorded it as delivered, in ms
+ * @param session the session the nudge is for
+ */
 const nudgeDelivered = (nudgedAt: number, deliveredAt: number, session = "worker-7") =>
   ledgerLine(deliveredAt, nudgeKey(session, 2407, nudgedAt));
 
 type Agent = { label: string; status: string };
-
-// --- Done-when 1 & Acceptance 3: the cause exists, is classified, and has a profile
 
 test("#2470 the cause is in CAUSES, is FINISH (not START), is an ACTION cause (not JUDGMENT), and has a profile", () => {
   assert.ok(CAUSES.includes("claim-stalled"));
@@ -123,8 +134,6 @@ test("#2470 the nudge key has ONE spelling, and the ledger's delivery of it is r
   assert.equal(nudgeDeliveredAt(`${ledgerLine(456, key, "worker-9")}`, key), 456, "a recorded recipient does not hide the key");
 });
 
-// --- the claim record, read
-
 test("#2470 the claim record round-trips through the REAL writer, and a RELEASE record is not a claim", () => {
   const record = claimRecordOf([said(500), claim(300)]);
   assert.deepEqual([record?.branch, record?.worktree, record?.author], [BRANCH, WORKTREE, "a11ign-ai-workers"]);
@@ -143,11 +152,15 @@ test("#2470 a row comment counts only from the claim's OWN account and only afte
   assert.equal(commentMove([claim(300), second], record, "worker-7"), null);
 });
 
-// --- agent-org#913: the holder's comment is a move whatever account the claim record was written under
-
 const SCHEDULER = "a11ign-scheduler[bot]";
 const WORKERS = "a11ign-workers[bot]";
-/** A comment as `plugins/github/wrapper/gh` posts it: the author's text, then the trailing `decided-by` line naming the seat and its run. */
+/**
+ * A comment as `plugins/github/wrapper/gh` posts it: the author's text, then the trailing `decided-by` line naming the seat and its run.
+ * @param minutesAgo how many minutes before NOW the comment was posted
+ * @param role the seat that wrote it, named in the `decided-by` line
+ * @param author the account that posted the comment
+ * @param text the comment's own text, before the `decided-by` line
+ */
 const marked = (minutesAgo: number, role: string, author = WORKERS, text = "the reading, as asked"): Comment =>
   said(minutesAgo, author, `${text}\n\n<!-- decided-by: ${role} run: 0b7a1c52-9d3e -->`);
 
@@ -186,7 +199,7 @@ test("#913 (3) through the REAL claimFactsFrom and claimReading: a nudge recorde
   const base = claim(N_MIN * 4, { author: SCHEDULER });
   const stalled = readOf([base]);
   assert.deepEqual([stalled.kind, (stalled as { why?: string }).why], ["release", "stalled"], "CONTROL: a delivered nudge and nothing since is the second reading");
-  const answeredAt = (NOW - nudgedAt) / MIN - 5; // five minutes after the nudge
+  const answeredAt = (NOW - nudgedAt) / MIN - 5;
   for (const comment of [marked(answeredAt, "worker-7"), marked(1, "worker-7")]) {
     const reading = readOf([base, comment]);
     assert.notEqual(reading.kind, "release", "the holder's marked comment AFTER the nudge answers it");
@@ -194,8 +207,6 @@ test("#913 (3) through the REAL claimFactsFrom and claimReading: a nudge recorde
   const audited = readOf([base, marked(1, "product-manager", "a11ign-ai-leads")]);
   assert.deepEqual([audited.kind, (audited as { why?: string }).why], ["release", "stalled"], "another seat's comment on the row answers nothing");
 });
-
-// --- Done-when 3 & Acceptance 1: the nudge fires on a claimed, unmoved row and NOT on one with a commit inside N
 
 test("#2470 a claimed row with nothing moved for N minutes yields ONE nudge, naming the row and the interval", () => {
   const { orders } = tickWith({ commit: null, push: null }, [claim(N_MIN + 30)]);
@@ -236,15 +247,12 @@ test("#2470 the file-change signal is read ONLY for a row that is otherwise quie
 });
 
 test("#2470 THE SESSION'S OWN STATUS IS NOT AN INPUT: a BUSY holder of an unmoved row is nudged (worker-7's shape, #2407)", () => {
-  // The reading has no status parameter at all, so this is pinned structurally: the facts and the context that `claimReading` is given
-  // carry nothing about the session but its name, and the same fixture yields the nudge for any session.
   for (const session of ["worker-7", "worker-capture", "product-manager"]) {
     const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session })],
       { rows: [row(2407, ["in-progress", `session:${session}`])] });
     assert.equal(orders.length, 1, `${session} holds an unmoved row and is nudged whatever it is doing`);
     assert.equal(orders[0].session, session);
   }
-  // ...and holding ANOTHER row, in motion, does not shield this one: the signal is per ROW.
   const two = tickWith({ commit: null }, [claim(N_MIN + 200)],
     { rows: [row(2407), row(2500, ["in-progress", "session:worker-7"])] });
   assert.equal(two.orders.filter((o) => o.causeKey.includes("row-2407")).length, 1);
@@ -255,7 +263,6 @@ test("#2470 `answer:<the holder>` is NOT a wait of the holder's (the row waits o
   const ownAnswer = tickWith({ commit: null }, [old], { rows: [row(2407, ["in-progress", "session:worker-7", "answer:worker-7"])] });
   assert.equal(ownAnswer.orders.length, 1, "a session owing the answer on ITS OWN row is the case this cause is for");
   const rulingOwed = tickWith({ commit: null }, [old], { rows: [row(2407, ["in-progress", "session:worker-7", "answer:product-manager"])] });
-  // #4637: a declared wait is respected for a holder with work to protect, and RELEASES one that holds nothing
   assert.deepEqual(tickWith({ commit: null, unpushed: 1 }, [old], { rows: [row(2407, ["in-progress", "session:worker-7", "answer:product-manager"])] }).orders, [],
     "CONTROL: waiting on someone else's ruling is a declared wait, kept while the holder has an unpushed commit");
   assert.deepEqual(rulingOwed.orders.map((o) => o.release?.why), ["wait"], "and a holder holding nothing is released, not nudged");
@@ -263,7 +270,6 @@ test("#2470 `answer:<the holder>` is NOT a wait of the holder's (the row waits o
 
 test("#2470 a row that DECLARES its wait is not stalled, and a row with no claim record is not evaluated (and says so)", () => {
   const old = claim(N_MIN + 300);
-  // a holder holding work keeps its declared wait (#4637 releases only a holder holding nothing, pinned in `claim-wait-release.test.ts`)
   const holdingWork = { commit: null, unpushed: 1 };
   for (const labels of [["in-progress", "session:worker-7", "answer:product-manager"], ["in-progress", "session:worker-7", "needs:chairman"]]) {
     assert.deepEqual(tickWith(holdingWork, [old], { rows: [row(2407, labels)] }).orders, [], labels.join(","));
@@ -278,7 +284,6 @@ test("#2470 a row that DECLARES its wait is not stalled, and a row with no claim
 test("#2470 a git that will not answer is NOT 'no commits': the row is held by name and nothing is nudged or released", () => {
   const broken = tickWith({ broken: 128 }, [claim(N_MIN + 300)]);
   assert.deepEqual(broken.orders, []);
-  // agent-org#1083: the commit is read when the reading asks for it, so the refusal is a `holding` reading rather than a build-time skip
   assert.match(broken.log.join(""), /#2407 \(worker-7\) is HELD, not released: git rev-parse .* exited 128/);
   assert.equal(tickWith({ commit: null }, [claim(N_MIN + 300)]).orders.length, 1, "control: the same row with a working git IS nudged");
 });
@@ -292,16 +297,21 @@ test("#2470 a REFUSED comments read evaluates NOTHING, because a row read withou
   assert.match(log.join(""), /comments on the claimed rows could not be read -- NO claim was evaluated/);
 });
 
-// --- Done-when 4 & Acceptance 2: the second reading
-
-// --- #3407: a claim that names no branch or worktree has its OWN record, so the stall check can read it
-
-/** A claim that names no git object (a host act, a hand-claim), exactly as `postClaimRecord` writes it -- the REAL writer. */
+/**
+ * A claim that names no git object (a host act, a hand-claim), exactly as `postClaimRecord` writes it -- the REAL writer.
+ * @param minutesAgo how many minutes before NOW the claim was written
+ * @param options the claim's holder and the account that posted it
+ * @param options.session the session that holds the row
+ * @param options.author the account that posted the comment
+ */
 const claimNothing = (minutesAgo: number, { session = "worker-7", author = "a11ign-ai-workers" } = {}): Comment => ({
   body: claimRecordComment({ session, nothing: "the claim named no branch and no worktree" }), createdAt: iso(ago(minutesAgo)), author: { login: author },
 });
 const released = (minutesAgo: number): Comment => ({ body: claimRecordComment({ session: "worker-7", released: true }), createdAt: iso(ago(minutesAgo)), author: { login: "x" } });
-/** A holder past the interval, at its first tick: the memory that tick wrote, the comments it read, and the tick's reading. */
+/**
+ * A holder past the interval, at its first tick: the memory that tick wrote, the comments it read, and the tick's reading.
+ * @param claimComment writes the holder's claim comment, given how many minutes before NOW it was posted
+ */
 function firstTickOf(claimComment: (minutesAgo: number) => Comment) {
   const comments = [claimComment(N_MIN * 3)];
   const first = tickWith({ commit: null }, comments);
@@ -311,15 +321,25 @@ function firstTickOf(claimComment: (minutesAgo: number) => Comment) {
 /**
  * A whole tick over one claimed row. `memory` is the nudge memory the tick reads: a `StallMemory` survives between calls and holds what the tick wrote, as the state file
  * does; a plain record is only what the tick starts from, and is not changed. The result's `memory` is what the tick left.
+ * @param world what the fake git and filesystem answer: commits, pushes, dirty files, and whether git breaks
+ * @param comments the claimed row's comments, each with the account that wrote it
+ * @param options the tick's inputs, each with the default the tests rely on
+ * @param options.rows the open rows, with row 2407 claimed by default
+ * @param options.memory the nudge memory the tick reads
+ * @param options.prs the open pull requests of this repository
+ * @param options.merged the merged pull requests, or `null` when they could not be read
+ * @param options.restartAt when the gate last restarted, or `null`
+ * @param options.now the clock the tick reads
+ * @param options.blockedBy the open rows that block the claimed row 2407
+ * @param options.ledger the wake ledger's text
+ * @param options.elsewhere the other tracked code repository's open and merged pull requests; absent for a project with one code repository
+ * @param options.agents herdr's listing of the sessions, or `null` for none; the gate is asked about the row's session only when a test gives a listing, never against the real `herdr` on the host that runs the suite
+ * @param options.stateDir the directory the gate reads declarations from; `/state` does not exist, which reads as nobody has declared
  */
 function tickWith(world: World, comments: Comment[], { rows = [row(2407)], memory = {} as Record<string, unknown> | StallMemory, prs = [] as object[],
   merged = null as object[] | null, restartAt = null as number | null, now = NOW, blockedBy = [] as number[], ledger = "",
-  // #3075: the OTHER tracked code repository's lists. Absent is a project with ONE code repository, which is every test above this line.
   elsewhere = undefined as import("./claim-stall/stall-causes-and-claim-readings.ts").ElsewherePrs | undefined,
-  // `null` by default, same as `restartAt`: the gate is asked about the row's SESSION only when a test gives a listing,
-  // never against the real `herdr` on whatever host runs the suite (`agentsFor`'s own doc says why -- CI must not depend on it).
   agents = null as Agent[] | null,
-  // #460: where the gate reads declarations from; `/state` does not exist, which reads as "nobody has declared" (the regime is ON).
   stateDir = "/state" } = {}) {
   const fakeHost = host(world, now);
   const log: string[] = [];
@@ -332,7 +352,12 @@ function tickWith(world: World, comments: Comment[], { rows = [row(2407)], memor
   return { orders: orders as Order[], log, memory: kept.read(), fakeHost };
 }
 
-/** A fake host: a tiny `git` and a filesystem, both answering from one `World`. */
+/**
+ * A fake host: a tiny `git` and a filesystem, both answering from one `World`.
+ * A merged release in another repository lists that clone's worktrees, and this world's clone holds none of the holder's, so the worktree list is empty.
+ * @param world what the git and the filesystem answer, nothing by default
+ * @param ref the clock the ages are measured from, NOW by default
+ */
 function host(world: World = {}, ref = NOW) {
   const dirty = world.dirty ?? [];
   const ago = (minutes: number) => ref - minutes * MIN;
@@ -351,7 +376,6 @@ function host(world: World = {}, ref = NOW) {
     }
     if (args[0] === "status") return { status: 0, out: args.includes("-z") ? dirty.map((d) => ` M ${d.file}\0`).join("") : dirty.map((d) => ` M ${d.file}\n`).join("") };
     if (args[0] === "rev-list") return { status: 0, out: `${world.unpushed ?? 0}\n` };
-    // #3453: a merged release in ANOTHER repository lists that clone's worktrees; this world's clone holds none of the holder's.
     if (args[0] === "worktree") return { status: 0, out: "" };
     throw new Error(`unexpected git ${cmd}`);
   };
@@ -407,13 +431,11 @@ test("#3407 (3) an evaluated nothing-claim past the interval gets the NUDGE and 
   assert.equal(first.orders[0].release, undefined, "the first reading is the nudge");
   const nudgedAt = (memory["2407"] as { nudgedAt: number }).nudgedAt;
   const delivered = nudgeDelivered(nudgedAt, NOW + 5 * MIN);
-  // The very shapes that RELEASE a branch claim: N after the nudge was delivered, and 2N after one that never was.
   for (const [minutes, ledger] of [[5 + N_MIN, delivered], [N_MIN * 10, delivered], [N_MIN * 10, ""]] as [number, string][]) {
     const later = tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + minutes * MIN, ledger });
     assert.deepEqual(later.orders.filter((o) => o.release), [], `no release at +${minutes} minutes (ledger ${ledger === "" ? "empty" : "delivered"})`);
     assert.deepEqual(Object.keys(later.memory), ["2407"], "and the nudge stays remembered, so it is not sent a second time as a fresh first reading");
   }
-  // POSITIVE CONTROL: the SAME fixture claiming a branch is released at the first of those times.
   const branchMemory = tickWith({ commit: null }, [claim(N_MIN * 3)]).memory;
   const branchNudgedAt = (branchMemory["2407"] as { nudgedAt: number }).nudgedAt;
   const branchRelease = tickWith({ commit: null }, [claim(N_MIN * 3)], { memory: { ...branchMemory }, now: NOW + (5 + N_MIN) * MIN,
@@ -440,16 +462,13 @@ test("#2470 a second reading with nothing moved RELEASES -- N after the nudge wa
   assert.deepEqual(Object.keys(memory), ["2407"], "and it is WRITTEN DOWN, or a released row would carry no memory of it");
   const nudgedAt = (memory["2407"] as { nudgedAt: number }).nudgedAt;
 
-  // UNDELIVERED (a holder that is `working`): the SAME nudge is offered on every tick, however long -- and nothing is released.
   for (const minutes of [5, 30, 90]) {
     const offered = tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + minutes * MIN });
     assert.deepEqual(offered.orders.map((o) => o.causeKey), [first.orders[0].causeKey], `still offered ${minutes} minutes on, byte-identical so it is one delivery`);
   }
 
-  // DELIVERED at +5 minutes: never offered again (the ledger holds a delivered key for one window only, so a longer offer would send it twice)...
   const delivered = nudgeDelivered(nudgedAt, NOW + 5 * MIN);
   assert.deepEqual(tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + 6 * MIN, ledger: delivered }).orders, [], "delivered: silence");
-  // ...and the grace runs from the DELIVERY: one minute short of N after it there is no release, and N after it there is.
   const justShort = tickWith({ commit: null }, comments, { memory: { ...memory }, now: NOW + 5 * MIN + STALL_INTERVAL_MS - MIN, ledger: delivered });
   assert.deepEqual(justShort.orders, [], "N after the NUDGE is not N after it was TOLD");
   const later = NOW + 5 * MIN + STALL_INTERVAL_MS;
@@ -459,7 +478,6 @@ test("#2470 a second reading with nothing moved RELEASES -- N after the nudge wa
   assert.equal(second.orders[0].release!.row, 2407);
   assert.equal(second.orders[0].release!.session, "worker-7");
 
-  // THE CONTROL, one thing changed: a commit AFTER the nudge and the same second reading releases nothing.
   const moved = tickWith({ commit: 60 }, comments, { memory: { ...memory }, now: later, ledger: delivered });
   assert.deepEqual(moved.orders.filter((o) => o.release), [], "a move after the nudge is not 'nothing moved'");
   assert.deepEqual(Object.keys(moved.memory), [], "and the row's nudge is FORGOTTEN, so a second stall is a first reading and not last week's release");
@@ -477,8 +495,6 @@ test("#2470 a nudge that NEVER reached its holder (busy, out of allowance, gone)
 });
 
 test("#2470 a move just AFTER the nudge, then quiet again for N, is a NEW first reading (a nudge), never a release on the old nudge", () => {
-  // The move is old enough that the row is stalled AGAIN, so the cheap "moving" exit does not hide the case: only the reading's own
-  // `nudgedAt > lastMoveAt` separates a release from a fresh nudge here.
   const memory = { "2407": { session: "worker-7", nudgedAt: NOW } };
   const later = NOW + STALL_INTERVAL_MS + 5 * MIN;
   const oneMinuteAfterTheNudge = (later - (NOW + MIN)) / MIN;
@@ -514,7 +530,6 @@ test("#2470 a stall release that was not PERFORMED is emitted again as a release
   const second = tickWith({ commit: null }, comments, { memory, now: NOW + 2 * MIN, ledger });
   assert.equal(second.orders.length, 1);
   assert.equal(second.orders[0].release!.why, "stalled", "the retry is a release again, not a nudge and another two hours");
-  // ...and once the release is PERFORMED the row is unclaimed, so it is no longer read and the memory goes.
   const gone = tickWith({ commit: null }, comments, { memory, now: NOW + 4 * MIN, rows: [], ledger });
   assert.deepEqual([gone.orders, Object.keys(memory.read())], [[], []]);
 });
@@ -531,14 +546,11 @@ test("#2470 the nudge memory is dropped for a row that is no longer claimed, rel
   assert.equal(nextStallState({}, [{ facts: facts(1), reading: { kind: "moving", lastMoveAt: 1 } }], 9).constructor, Object);
 });
 
-// --- Done-when 11(f): the clock never starts before the restart
-
 test("#2470 (11f) the no-progress clock starts no earlier than the restart: a session the outage silenced is not nudged, and not released", () => {
   const old = [claim(N_MIN * 4)];
   assert.equal(tickWith({ commit: null }, old).orders.length, 1, "control: with no restart in view the row IS nudged");
   const restarted = tickWith({ commit: null }, old, { restartAt: ago(10) });
   assert.deepEqual(restarted.orders, [], "10 minutes after the restart there is nothing to nudge: the gate itself caused the silence");
-  // A nudge already sent BEFORE the restart is not a first half of anything: the restart is a move after it.
   const memory = { "2407": { session: "worker-7", nudgedAt: ago(N_MIN * 2) } };
   const afterRestart = tickWith({ commit: null }, old, { memory: { ...memory }, restartAt: ago(30) });
   assert.deepEqual(afterRestart.orders.filter((o) => o.release), [], "released 0 times inside the first N minutes after the restart");
@@ -546,8 +558,6 @@ test("#2470 (11f) the no-progress clock starts no earlier than the restart: a se
   assert.equal(wellAfter.orders.length, 1, "and N minutes after the restart with nothing moved it is a first reading again (a nudge), never a release on the old nudge");
   assert.equal(wellAfter.orders.some((o) => o.release), false);
 });
-
-// --- Done-when 8: a BLOCKED claim with no unpushed work is released; one with unpushed work is not
 
 test("#2470 (8) a claim whose row has an OPEN blockedBy edge and whose holder holds nothing is released at once, naming the edge", () => {
   const blocked = tickWith({ commit: null, refExists: false, worktreeExists: false }, [claim(20)], { blockedBy: [2258] });
@@ -572,8 +582,6 @@ test("#2470 (8) a row whose edge has CLEARED is not a candidate, and a holder BU
   assert.equal(busy.orders.filter((o) => o.release?.row === 2407).length, 1, "the signal is the row, as everywhere in this row");
 });
 
-// --- Done-when 10: a merged pull request ends its instance and asks product-manager
-
 test("#2470 (10) a MERGED `Closes: none` pull request on the claimed branch releases the claim and asks product-manager", () => {
   const merged = [{ number: 2497, headRefName: BRANCH, mergedAt: iso(ago(30)) }];
   const { orders } = tickWith({ commit: 40, push: 40 }, [claim(600)], { merged });
@@ -591,8 +599,6 @@ test("#2470 (10) POSITIVE CONTROLS: a second open PR, unpushed work, a PR merged
   assert.equal(tickWith({}, [claim(600)], { merged: [{ ...merged[0], headRefName: "agent/other-1" }] }).orders.filter((o) => o.release).length, 0, "another branch's PR");
   assert.equal(tickWith({}, [claim(600)], { merged }).orders.filter((o) => o.release).length, 1, "control: the same fixture, clean, IS released");
 });
-
-// --- Done-when 1 & 3 (#2747): the session's EXISTENCE, read from herdr's own listing, as a fact the gate needs
 
 const CEO_ORCH = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
 /** A COMPLETE listing (both standing panes) that does NOT carry `worker-7`: the #2747 fixture -- a closed workspace. */
@@ -650,8 +656,6 @@ test("#2747 the session REAPPEARING clears the memory: a complete listing that s
   assert.equal(back.memory[2407], undefined, "the goneSince memory is dropped: a stall (or a fresh disappearance) is a first reading again");
 });
 
-// --- (#2863) a holder LISTED but holding no agent reads as absent
-
 /** A COMPLETE listing in which `worker-7`'s workspace survives its agent: herdr's `unknown` is "no agent detected". */
 const AGENTLESS_LISTING = [...CEO_ORCH, { label: "worker-7", status: "unknown" }];
 
@@ -693,7 +697,6 @@ test("#2863 a PARTIAL listing with the holder agentless still proves nothing: li
   assert.deepEqual(stale.orders, [], "and nothing confirmed either");
 });
 
-// --- (#3048) a GONE holder with an OPEN pull request: released, and HELD for `product-manager`, never returned to the pool
 
 const OPEN_PR = { number: 9, headRefName: BRANCH };
 const goneFor = (minutes: number) => ({ 2407: { session: "worker-7", goneSince: ago(minutes) } });
@@ -701,6 +704,11 @@ const goneFor = (minutes: number) => ({ 2407: { session: "worker-7", goneSince: 
 const withOpenPr = (): Facts => ({ row: 2407, session: "worker-7", claimedAt: ago(1000), branch: BRANCH, worktree: WT, comment: null, commit: () => null,
   push: () => null, file: () => null, work: () => ({ state: "none", dirty: 0, unpushed: 0 }), openPrs: 1, ownPrs: [OPEN_PR], mergedPr: null, waiting: null,
   blockedBy: [] } as Facts);
+/**
+ * Idle holders are the idle-watch overlay's business, so a test of this reading asks only that they are not released.
+ * @param agents herdr's listing of the sessions
+ * @param goneSince when the holder was first seen gone, in ms, or `null`
+ */
 const readWith = (agents: Agent[], goneSince: number | null) => claimReading(withOpenPr(),
   { now: NOW, restartAt: null, nudge: null, agents, goneSince });
 
@@ -712,7 +720,6 @@ test("#3048 a holder GONE from a COMPLETE listing for GONE_CONFIRM_MS, with an o
 test("#3048 POSITIVE CONTROLS: a PRESENT holder (any live status) is still `pr-owned`; an INCOMPLETE listing and a short absence do not release", () => {
   for (const status of ["idle", "working", "done", "blocked"]) {
     const present = [...CEO_ORCH, { label: "worker-7", status }];
-    // `idle` is the #2999 overlay's own business (an `idle-watch`), which is why this asks "not gone" rather than "exactly `pr-owned`".
     assert.ok(!["release", "vacating"].includes(readWith(present, NOW - GONE_CONFIRM_MS).kind), `${status}: presence is positive evidence, whatever goneSince says`);
   }
   assert.equal(readWith([...CEO_ORCH, { label: "worker-7", status: "working" }], NOW - GONE_CONFIRM_MS).kind, "pr-owned");
@@ -733,7 +740,7 @@ test("#3048 a gone holder with NO open PR releases exactly as #2747 pinned: no `
 });
 
 test("#3048 the tick: the order carries the PR and the ANSWER, and the claim is remembered as gone until it lands", () => {
-  const memory = () => goneFor(GONE_CONFIRM_MS / MIN); // each call starts from a memory of its own
+  const memory = () => goneFor(GONE_CONFIRM_MS / MIN);
   const tick = tickWith({}, [claim(600)], { agents: GONE_LISTING, memory: memory(), prs: [OPEN_PR] });
   assert.equal(tick.orders.length, 1, "released, not `pr-owned`");
   assert.deepEqual([tick.orders[0].release!.why, tick.orders[0].release!.answer, tick.orders[0].release!.openPrs], ["gone", "product-manager", [9]]);
@@ -744,8 +751,6 @@ test("#3048 the tick: the order carries the PR and the ANSWER, and the claim is 
   const noPr = tickWith({}, [claim(600)], { agents: GONE_LISTING, memory: memory() });
   assert.equal(noPr.orders[0].release!.answer, undefined, "CONTROL: the same fixture with no PR is the pool release");
 });
-
-// --- the reading, directly
 
 test("#2470 claimReading is pure in its inputs: an UNDELIVERED `nudged` row keeps offering its key, a delivered one goes quiet", () => {
   const facts = { row: 1, session: "s", claimedAt: ago(1000), branch: BRANCH, worktree: WT, comment: null, commit: () => null, push: () => null,
@@ -770,8 +775,6 @@ test("#2470 decide() carries the orders, keeps them through a drain, and an OMIT
   const drained = decide({ prs: [], readyRows: [], claimStalls: orders as unknown as Stalls, drain: true });
   assert.ok(drained.some((o: { cause: string }) => o.cause === "claim-stalled"), "a drain does not withhold work in flight");
 });
-
-// --- git-level facts
 
 test("#2470 workAtRisk: dirty and unpushed are each enough, `none` needs both zero, and unreadable is its own answer", () => {
   const at = (w: World) => workAtRisk(host(w).io, { worktree: WT, branch: BRANCH, repo: REPO });
@@ -801,14 +804,10 @@ test("#2470 claimFactsFrom reports a row it cannot evaluate rather than throwing
   assert.ok("skip" in claimFactsFrom({ ...input, comments: [] }, fakeHost.io));
 });
 
-// --- Done-when 7: a release KEEPS the work, and the next instance starts in it
-//
-// THE THREE POSITIVE CONTROLS the row names, each beside the CONTROL that shows its fixture would have caught the defect: the same
-// release WITHOUT `keepWorktree` removes the clean tree and refuses over the dirty one, which is exactly what the row measured.
-
 /**
- * A board for `declineRow`: the fake code host holding the row with these labels (A11-160, step 7: the decline's `gh` is the code host's), and a `run` that is the decline's `git` only, which keeps the calls it was handed.
- * #2746: the fake is REACTIVE, as `writeDeclineLabels` re-reads the row after its edit to verify the write landed, so a fixed answer would fail that verify on every release.
+ * A board for `declineRow`: the fake code host holding the row with these labels (the decline's `gh` is the code host's), and a `run` that is the decline's `git` only, which keeps the calls it was handed.
+ * The fake is REACTIVE, as `writeDeclineLabels` re-reads the row after its edit to verify the write landed, so a fixed answer would fail that verify on every release.
+ * @param labels the labels the row carries before the decline
  */
 function releaseBoard(labels: string[] = ["in-progress", "session:worker-7", "started", "was-ready"]) {
   const calls: string[][] = [];
@@ -834,8 +833,9 @@ function releaseBoard(labels: string[] = ["in-progress", "session:worker-7", "st
 }
 const RECORD = [claimRecordComment({ session: "worker-7", branch: BRANCH, worktree: WT })];
 const NO_STATUS = () => ({ moved: true }) as const;
-// #2748: `declineRow`'s default `recordGone` writes a real file; every decline test but this row's own
-// stays on the no-token contract above by injecting this no-op instead.
+/**
+ * The default `recordGone` writes a real file, so every decline test but this row's own injects this no-op instead.
+ */
 const NOOP_RECORD_GONE = () => {};
 
 test("#2470 (7a) a CLEAN tree with UNPUSHED commits keeps them across the release: `--keep-worktree` removes nothing", () => {
@@ -851,7 +851,6 @@ test("#2470 (7a) a CLEAN tree with UNPUSHED commits keeps them across the releas
   assert.ok(board.edits()[0].removed.includes("session:worker-7"), "and the holder's labels come off, which is what makes it a release");
   assert.ok(board.comments().some((body) => body.includes("released by")), "and the release is RECORDED, so `check` stops naming the tree");
 
-  // THE CONTROL: the same release without the flag calls the remover -- which, on a clean tree, deletes it.
   const control: string[] = [];
   declineRow(2416, "worker-7", { run: releaseBoard().run as never, fetchComments: () => RECORD, moveStatus: NO_STATUS as never,
     removeWorktree: ((p: string) => { control.push(p); return { removed: true }; }) as never });
@@ -899,7 +898,6 @@ test("#2470 (7b) the respawn's claim ADOPTS the kept tree: nothing is created, n
   assert.equal(order.some((c) => /fetch|worktree add|worktree remove/.test(c)), false, "it creates nothing and removes nothing");
   assert.deepEqual(claims.map((c) => c.adoptedBranch), [BRANCH], "#2769: the adopted branch reaches the claim, so B4 can tell its own PR");
 
-  // A claim that LOSES leaves the tree exactly where it was, re-stamped to its previous owner: it holds another instance's work.
   order.length = 0; stamped.length = 0;
   const lost = adopt({ claimed: false });
   assert.equal(lost.claimed, false);
@@ -919,7 +917,6 @@ test("#2470 (7b) a worktree stamped by a DIFFERENT session -- or by nobody, or o
   assert.match(String(reason({ head: "agent/other-1" })), /not --branch=agent\/one-instance-one-row-2407/);
   assert.match(String(reason({ head: null })), /no branch \(detached\)/);
   assert.match(String(reason({ exists: false })), /does not exist -- there is nothing to adopt/);
-  // ...and the ordinary claim over a tree it finds is refused exactly as before: `adopt` is the ONLY way in.
   const plain = worktreeTargetReason({ branch: BRANCH, worktree: WT, issueNumber: 2416 },
     { exists: () => true, owner: () => "worker-7", run: (() => "") as never });
   assert.match(String(plain), /ALREADY EXISTS, stamped by `worker-7`/);
@@ -931,9 +928,6 @@ test("#2470 (7b) `--adopt` is refused without both --branch and --worktree, and 
   assert.equal(worktreeFlagsReason({ adopt: "worker-7", branch: BRANCH, worktree: WT }), null);
   assert.equal(worktreeFlagsReason({}), null, "and a claim naming neither is unchanged");
 });
-
-// --- #2748: re-claiming a row under the SAME session name -- the ordinary claim command, not `--adopt=`,
-// hitting its own predecessor's stamped tree
 
 test("#2748 `implicitAdoptSession` -- the ruling: fires ONLY for the claimant's own tree AND a CONFIRMED-gone predecessor", () => {
   const rule = (over: { exists?: boolean; owner?: string | null; gone?: boolean | null } = {}) => implicitAdoptSession({
@@ -1003,7 +997,7 @@ test("#2748 reviewer-2754's second verdict: a `--keep-worktree` decline WITHOUT 
     const declined = declineRow(2416, "worker-2623", {
       run: board.run as never, moveStatus: NO_STATUS as never,
       fetchComments: () => [claimRecordComment({ session: "worker-2623", branch: BRANCH, worktree: WT })],
-      keepWorktree: true, // no predecessorGone: true -- e.g. a still-running standing engineer releasing its own stalled claim
+      keepWorktree: true,
       removeWorktree: (() => { throw new Error("must not be called with keepWorktree"); }) as never,
       recordGone: (session: string) => recordPredecessorGone(session, { ledgerPath }),
     });
@@ -1059,15 +1053,18 @@ test("#2748 `adoptFor` (CLI wiring): an explicit `--adopt=` always wins, and the
     "asked, but the tree does not exist on disk -- the real `existsSync` answers false, same as `implicitAdoptSession`'s own control");
 });
 
-// --- #2842: the SAME-NAME respawn over its predecessor's CLEAN tree needs no predecessor-gone record
-// REAL git on a scratch origin + clone + worktree, because a clean-check that reads only one of the four ways is exactly what a fake
-// `run` cannot catch: each way below is broken alone, and each must be refused for ITS OWN named reason and no other.
-
 const CLEAN_BRANCH = "agent/clean-respawn-2842";
 
-/** real git, but only ever pointed at the scratch tree; injected so no call reaches a live default seam (#1401) */
+/**
+ * real git, but only ever pointed at the scratch tree; injected so no call reaches a live default seam.
+ * @param cmd the program to run (git)
+ * @param args its arguments
+ */
 const scratchRun = (cmd: string, args: string[]) => execFileSync(cmd, args, { env: sandboxGitEnv(), encoding: "utf8" });
 
+/**
+ * REAL git on a scratch origin, clone and worktree, because a clean-check that reads only one of the four ways is exactly what a fake `run` cannot catch.
+ */
 function scratchTree() {
   const root = mkdtempSync(join(tmpdir(), "a11y-clean-tree-"));
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { env: sandboxGitEnv(), encoding: "utf8" });
@@ -1107,11 +1104,9 @@ test("#2842 `worktreeCleanliness` reads FOUR ways, and each one alone is refused
     fx.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "--quiet", "-am", "unpushed");
     assert.match(String(why()), /HEAD is 1 commit\(s\) ahead of origin\/main/, "way 3: a commit ahead of origin/main");
 
-    // way 4 ALONE: HEAD detached back at origin/main (not ahead), the branch still holding the unpushed commit.
     fx.git("checkout", "--quiet", "--detach", "origin/main");
     assert.match(String(why()), /branch `agent\/clean-respawn-2842`'s tip is not an ancestor of origin\/main/,
       "way 4: a HEAD-only reading calls this tree clean; the branch tip says otherwise");
-    // and with NO branch to name, the same tree reads clean: the fourth reading is the branch's, not HEAD's.
     assert.deepEqual(worktreeCleanliness({ worktree: fx.tree }), { clean: true }, "no branch named and none attached -- nothing to read");
   } finally { rmSync(fx.root, { recursive: true, force: true }); }
 });
@@ -1168,7 +1163,6 @@ test("#2470 (10) `decline --answer=<session>` releases to that session's `answer
   const done = declineRow(2416, "worker-7", { run: board.run as never, fetchComments: () => RECORD, moveStatus: NO_STATUS as never,
     keepWorktree: true, answer: "product-manager", recordGone: NOOP_RECORD_GONE });
   assert.equal(done.declined, true);
-  // #3942: `backlog` goes WITH the answer label -- `answer:` is not a state, and removing it (the answerer's act) left fourteen rows in none.
   assert.deepEqual(board.edits()[0].added, ["answer:product-manager", "backlog"], "the row was `ready` before the claim, and is NOT returned to the pool: the work merged");
   const control = releaseBoard();
   declineRow(2416, "worker-7", { run: control.run as never, fetchComments: () => RECORD, moveStatus: NO_STATUS as never, keepWorktree: true,
@@ -1178,14 +1172,26 @@ test("#2470 (10) `decline --answer=<session>` releases to that session's `answer
   assert.equal(both.declined, false);
 });
 
-// --- Done-when 4, 5, 6, 8, 10: the release, PERFORMED
-
 type ReleaseRequest = Parameters<typeof performRelease>[0];
 type ReleaseDeps = Parameters<typeof performRelease>[1];
 const STALL: ReleaseRequest = { row: 2407, session: "worker-7", why: "stalled", branch: BRANCH, worktree: WT, idleMinutes: 250, nudgedAt: ago(130) };
+/**
+ * Matches the exec calls that run row-claim: `performRelease` (decline), `spawnClaimer.claim` (claim, fresh and `--adopt=`) and `releaseClaim`'s undo. These are every spawn of it in wake.ts, and no other src/ file spawns it.
+ */
 const ROW_CLAIM_MJS = /row-claim\.ts$/;
 
-/** A release host: every seam a release reaches, recording. `herdr` lists worker-7 and can refuse a close; `row-claim decline` can fail. */
+/**
+ * A release host: every seam a release reaches, recording. `herdr` lists worker-7 and can refuse a close; `row-claim decline` can fail.
+ * What was WRITTEN to the row is its comments, since a label READ is not a change.
+ * @param options what the host answers, each seam given by its field
+ * @param options.world the tree and git answers
+ * @param options.spare whether the claimant is a spare, which is ended on release (true by default)
+ * @param options.agents herdr's listing of the sessions
+ * @param options.closeFails whether a workspace close is refused
+ * @param options.declineStatus the exit status of `row-claim decline`, 0 by default
+ * @param options.labels the labels the row carries, or `null` when the read is refused
+ * @param options.wasNotReady whether the row was not `ready` before the claim
+ */
 function releaseHost(options: { world?: World; spare?: boolean; agents?: { label: string; status: string }[]; closeFails?: boolean;
   declineStatus?: number; labels?: string[] | null; wasNotReady?: boolean } = {}) {
   const runs: string[][] = [];
@@ -1231,7 +1237,6 @@ function releaseHost(options: { world?: World; spare?: boolean; agents?: { label
     remember: (row: number, k: unknown) => { if (k === null) delete kept[row]; else kept[row] = k; },
   };
   const decline = () => execs.find((e) => ROW_CLAIM_MJS.test(e.args[0] ?? "") && e.args[1] === "decline");
-  /** What was WRITTEN to the row (a label READ is not a change). */
   const comments = () => gh.filter((a) => a[1] === "comment");
   const comment = () => comments()[0]?.join(" ") ?? "";
   return { deps, runs, execs, gh, comments, comment, warns, cycles, kept, dropped, fakeHost, decline };
@@ -1277,7 +1282,6 @@ test("#2470 (7) a tree with NOTHING in it is not kept (and its empty branch is d
   assert.equal(scene.kept[2407], undefined);
   assert.ok(scene.fakeHost.calls.some((c) => c.endsWith(`branch -d ${BRANCH}`)), "`-d`, never `-D`");
   assert.equal(scene.fakeHost.calls.some((c) => c.includes("branch -D")), false);
-  // ...and a branch already on ORIGIN keeps the tree even when it is clean and pushed: the respawn's claim would refuse over that branch.
   const pushed = releaseHost({ world: { originRef: true } });
   performRelease(STALL, pushed.deps);
   assert.ok(pushed.decline()!.args.includes("--keep-worktree"));
@@ -1298,7 +1302,6 @@ test("#2470 (6) a claim by a role that is NOT a spare is released and NEVER ende
   assert.ok(scene.decline()!.args.includes("--session=worker-capture"), "only the CLAIM is released");
   assert.equal(scene.decline()!.args.includes("--predecessor-gone"), false,
     "#2748 (reviewer-2754's second verdict): worker-capture's process was never closed, so this release must NOT attest it is gone");
-  // THE CONTROL: the same request for a spare closes it.
   const spare = releaseHost({ agents: [{ label: "worker-capture", status: "working" }], world: { unpushed: 1 }, labels: holdsRow });
   performRelease({ ...STALL, session: "worker-capture" }, spare.deps);
   assert.equal(spare.runs.some((a) => a.includes("close")), true, "a spare IS ended, whatever it is doing -- its claim is gone and nothing it does now matters");
@@ -1316,7 +1319,6 @@ test("#2470 (5) a stall release does NOT lift the #2324 drain, and neither count
   assert.equal(consecutiveClean([clean, release, clean]).run, 2, "a release neither ends the run nor is one of it");
   assert.equal(consecutiveClean([clean, failure, clean]).run, 1, "CONTROL: a failure does end it");
   assert.match(cyclesReport([clean, release], []).stdout, /release lines counted for nothing \(claims the gate took back, #2470\): 1/);
-  // ...and the line the performer WRITES is one of these, not a lookalike.
   const scene = releaseHost({ world: { unpushed: 1 } });
   performRelease(STALL, scene.deps);
   assert.equal(isReleaseLine(scene.cycles[0]), true);
@@ -1379,24 +1381,27 @@ test("#2470 a release is RECOVERABLE at every step: a workspace that will not cl
   assert.equal(first.released, false);
   assert.deepEqual([stuck.decline(), stuck.cycles.length, stuck.comments().length], [undefined, 0, 0], "a close that failed aborts with nothing changed");
 
-  // The decline fails AFTER the close: the row is still claimed and there is no process. No line, no comment, no record...
   const declined = releaseHost({ declineStatus: 1, world: { unpushed: 1 } });
   assert.equal(performRelease(STALL, declined.deps).released, false);
   assert.deepEqual([declined.cycles.length, declined.comments().length, Object.keys(declined.kept).length], [0, 0, 0]);
-  // ...and the retry on the next tick finds the workspace ABSENT, closes nothing and declines: exactly ONE line for the whole release.
   const retry = releaseHost({ agents: [], world: { unpushed: 1 } });
   assert.equal(performRelease(STALL, retry.deps).released, true);
   assert.equal(retry.runs.some((a) => a.includes("close")), false, "already gone");
   assert.equal(retry.cycles.length, 1);
 });
 
-// --- Done-when 7 (b): the respawn STARTS in the kept tree
-
 const KEPT = { worktree: WT, branch: BRANCH, from: "worker-7", at: NOW, why: "stalled", dirty: 3, unpushed: 2 };
 const SPAWN_ORDER = { session: "engineers", cause: "ready-row-unclaimed", causeKey: "engineers/ready-row-unclaimed/2407",
   title: "One instance one row", prompt: "Ready row #2407 is unclaimed." };
 
-/** A spawn over a fake host: `row-claim claim` succeeds and creates the row directory only when it is asked to CREATE (no --adopt). */
+/**
+ * A spawn over a fake host: `row-claim claim` succeeds and creates the row directory only when it is asked to CREATE (no --adopt).
+ * @param options what the claim finds and does, each part by its field
+ * @param options.kept the kept record the claim finds, or `null`
+ * @param options.claimStatus the exit status of `row-claim claim`, 0 by default
+ * @param options.treeGone whether the kept tree is already gone
+ * @param options.vanish whether the tree disappears as the claim lands
+ */
 function spawnHost(options: { kept?: typeof KEPT | null; claimStatus?: number; treeGone?: boolean; vanish?: boolean } = {}) {
   const execs: { args: string[]; cwd: string }[] = [];
   const fs = new Set<string>(options.kept && !options.treeGone ? [options.kept.worktree] : []);
@@ -1425,7 +1430,6 @@ test("#2470 (7b) the respawn's claim ADOPTS the kept tree: it names the holder, 
   assert.equal((got as { worktree: string }).worktree, WT, "the pane opens in the kept tree, not in a fresh `wt-2407`");
   assert.deepEqual(scene.forgotten, [2407], "and the record is dropped once it has been used");
   assert.equal(scene.execs.some((e) => e.args.join(" ").includes("worktree add") && e.args[3]?.endsWith("wt-2407")), false, "it created NOTHING");
-  // THE CONTROL: with no kept record the spawner is exactly what it was -- a fresh tree, fresh branch, no --adopt.
   const fresh = spawnHost({ kept: null });
   fresh.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.deepEqual(fresh.claimArgs(), ["claim", "2407", "--session=worker-2407", "--branch=agent/one-instance-one-row-2407", "--worktree=../wt-2407"]);
@@ -1442,12 +1446,10 @@ test("#2470 (7b) a kept record whose tree is GONE falls back to a fresh claim, a
   const got = refused.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.ok("refusal" in got);
   assert.equal(refused.execs.some((e) => e.args[1] === "decline"), false, "a claim that did not land has nothing to undo, and so removes nothing");
-  // A claim that LANDED and then did not leave the tree is undone with `--keep-worktree`: an adopted tree is never removed by the undo.
   const vanishes = spawnHost({ kept: KEPT, vanish: true });
   assert.ok("refusal" in vanishes.claimer.claim(SPAWN_ORDER, "worker-2407", {}));
   const undo = vanishes.execs.find((e) => e.args[1] === "decline");
   assert.ok(undo !== undefined && undo.args.includes("--keep-worktree"), "the undo of an ADOPTED claim keeps the tree");
-  // CONTROL: the same undo for a claim that created its own tree is the plain decline, which removes it -- as it always did.
   const own = spawnHost({ kept: null, vanish: true });
   own.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.deepEqual(own.execs.find((e) => e.args[1] === "decline")?.args.slice(1), ["decline", "2407", "--session=worker-2407"]);
@@ -1462,18 +1464,16 @@ test("#2470 (7b) the prompt a respawn into a kept tree gets says the tree is NOT
   assert.equal(adopted.startsWith(fresh), true, "and it is an ADDITION to the ordinary prompt, not a replacement of it");
 });
 
-// --- Done-when 9: an INTERRUPTED pane is a stall the gate can see
-//
-// HOW A PANE'S LAST LINE IS OBTAINED, said first because the row asked for it before anything else: `herdr --session org agent read <name>
-// --source recent --lines 40` -- the agent's own recent terminal OUTPUT, addressed by label, one process per idle session, ~5 ms. NOT
-// `agent list`'s `agent_status` (which reports `idle` for an interrupted pane, the very thing this exists for) and NOT `--source detection`
-// (herdr's classifier's excerpt). The pane's bottom is Claude Code's input box (a rule, `❯`, a rule) and a status footer, so "the last line"
-// is the last non-empty line ABOVE the box. NOT SEEN LIVE: no pane was interrupted while this was written, so the needle is the row's own
-// quotation (`INTERRUPTED_TEXT`), pinned here against a layout copied from a real idle pane read at 2026-09-25T15:5xZ.
-
 const BOX = "─".repeat(120);
+/**
+ * The pane's bottom is Claude Code's input box (a rule, `❯`, a rule) and a status footer, so 'the last line' is the last non-empty line ABOVE the box.
+ * @param content the pane's lines, above the input box
+ */
 const pane = (...content: string[]) => [...content, "", BOX, "❯", BOX,
   "  Week ━━╸─────── 21% used (resets Thu 08:00) | Sonnet 5 · high", "  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← for agents"].join("\n");
+/**
+ * No pane was interrupted while this was written, so the needle is the row's own quotation (`INTERRUPTED_TEXT`), pinned against a layout copied from a real idle pane.
+ */
 const INTERRUPTED_LINE = `  ⎿  ${INTERRUPTED_TEXT}`;
 
 test("#2470 (9) a pane whose LAST line is `Interrupted` is read as interrupted; an ordinary idle pane is not", () => {
@@ -1488,17 +1488,23 @@ test("#2470 (9) the needle is anchored to the LAST line: a session that QUOTES t
   assert.equal(paneInterrupted(pane(INTERRUPTED_LINE, "● Resumed. Reading the row again.")), false, "an old interruption with output after it");
   assert.equal(paneInterrupted(pane(`● The row says "${INTERRUPTED_TEXT}" is what a killed pane prints`, "● Done.")), false, "a quotation earlier in the output");
   assert.equal(paneInterrupted(`${INTERRUPTED_LINE}\n\n`), true, "a pane with NO input box is read from its own last line");
-  // A DRAFT TYPED INTO THE BOX does not hide it: the last line is read ABOVE the top rule, not from the bottom of the pane.
   const typing = [INTERRUPTED_LINE, "", BOX, "❯ some half-typed prompt", BOX, "  status"].join("\n");
   assert.equal(paneInterrupted(typing), true);
 });
 
-/** A scratch state directory, removed by the test that made it. */
+/**
+ * A scratch state directory, removed by the test that made it.
+ * @param body the test's work, given the scratch directory
+ */
 function withState<T>(body: (dir: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "claim-stall-"));
   try { return body(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-/** A herdr that answers `agent read` from a map of label -> pane text. */
+/**
+ * A herdr that answers `agent read` from a map of label -> pane text.
+ * The pane is read with `agent read --source recent --lines 40`, not `agent list`'s `agent_status`, which reports `idle` for an interrupted pane.
+ * @param panes the pane text each label's `agent read` returns
+ */
 const herdrReading = (panes: Record<string, string>) => (args: string[]) => {
   if (args.includes("read")) return panes[args[args.indexOf("read") + 1]] ?? "";
   throw new Error(`unexpected herdr ${args.join(" ")}`);
@@ -1519,7 +1525,6 @@ test("#2470 (9) an interrupted pane yields a RESUME order -- a plain prompt, que
     assert.match(queued[0].prompt, new RegExp(INTERRUPTED_TEXT));
     assert.equal((handoffBatches(queued)[0] as { resume?: boolean }).resume, true, "and the delivery order carries the flag to `deliver`");
 
-    // IDEMPOTENT: the same pane one tick later is not resumed again inside a wake window, and IS once the window has passed.
     const again = recoverInterruptedWork({ agents, ledgerPath: ledger, now: NOW + 2 * MIN, restartAt: null, moved: () => true, lastActive: () => NOW - 30 * MIN, log: () => {},
       run: herdrReading({ "worker-7": pane(INTERRUPTED_LINE) }) });
     assert.deepEqual(again, [], "a pane that stays interrupted is not re-prompted on every tick");
@@ -1538,10 +1543,9 @@ test("#2470 (9) a RESUME is never behind a `/clear`, even to a standing seat; th
   assert.equal(sent.filter((a) => a.includes("prompt")).length, 1);
 });
 
-// --- #2745: a Claude Code thrash-guard stop reaches the gate as a DISTINCT signal, and is never answered with the same order
-
-// THE MESSAGE WRAPS (it is long enough that a single-line needle, as `INTERRUPTED_TEXT` uses, would never match any one rendered line), so
-// the fixture is built the way Claude Code actually wraps it rather than as one line -- and `THRASH_TEXT` is only the opening clause.
+/**
+ * The message wraps, so a single-line needle would never match one rendered line, and `THRASH_TEXT` is only its opening clause.
+ */
 const THRASH_MESSAGE = [
   "● Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a",
   "  row. A file being read or a tool output is likely too large for the context window. Try reading in smaller",
@@ -1558,13 +1562,9 @@ test("#2745 (1,2) a pane whose last TURN ended in the thrash guard is read as th
 });
 
 test("#2745 (2) the needle is anchored to the LAST paragraph, past Claude Code's own completion footer, not the last line", () => {
-  // NO FOOTER: a pane with no input box (or one whose process ended before printing its own footer) is read from its own last paragraph.
   assert.equal(paneThrashed(THRASH_MESSAGE), true, "a pane with NO input box, and no footer, is read from its own last paragraph");
   assert.equal(paneThrashed(`${THRASH_MESSAGE}\n\n`), true, "trailing blank lines are not the paragraph");
-  // A SESSION DISCUSSING THIS ROW (this very file, read into its own pane) is not resumed for it: the quotation is not the FINAL paragraph
-  // once real commentary follows it, exactly the shape `paneInterrupted`'s own equivalent test guards.
   assert.equal(paneThrashed(pane(`● The row says \`${THRASH_TEXT}\` is what the guard prints`, "", "● Done.")), false, "a quotation earlier in the output");
-  // A DRAFT TYPED INTO THE BOX does not hide it: the last paragraph is read ABOVE the top rule, not from the bottom of the pane.
   const typing = [THRASH_MESSAGE, "", BOX, "❯ some half-typed prompt", BOX, "  status"].join("\n");
   assert.equal(paneThrashed(typing), true);
 });
@@ -1578,7 +1578,6 @@ test("#2745 (3,4) a thrashed pane is NEVER answered with the same order it just 
     assert.deepEqual(lines.filter((line) => line.startsWith("ESCALATING")),
       ["ESCALATING worker-2623 to product-manager: its last turn ended in the autocompact thrash guard"]);
     assert.equal(lines.some((line) => line.includes("RESUMING worker-2623")), false, "NOT a resume: the defect this exists to stop, not repeat");
-    // worker-7's ordinary interrupted-pane handling is unaffected: both readings share one pane fetch per session (`texts`), not two.
     assert.deepEqual(lines.filter((line) => line.startsWith("RESUMING")), ["RESUMING worker-7: its pane's last line reads Interrupted"]);
 
     const queued = readHandoffs(join(dir, "prompt-session-handoffs"));
@@ -1591,7 +1590,6 @@ test("#2745 (3,4) a thrashed pane is NEVER answered with the same order it just 
     assert.equal(queued.some((h) => h.session === "worker-2623"), false, "worker-2623 itself gets nothing");
     assert.equal(escalation!.prompt, thrashEscalationPrompt("worker-2623"));
 
-    // IDEMPOTENT, exactly like the interrupted-pane case: not escalated again inside a wake window, and is once it has passed.
     const again = recoverInterruptedWork({ agents: [agents[0]], ledgerPath: ledger, now: NOW + 2 * MIN, restartAt: null, moved: () => true, lastActive: () => NOW - 30 * MIN, log: () => {},
       run: herdrReading({ "worker-2623": pane(THRASH_MESSAGE, "✻ Baked for 5h 24m · done 07:46") }) });
     assert.deepEqual(again, [], "a pane that stays on the thrash message is not re-escalated on every tick");
@@ -1600,8 +1598,6 @@ test("#2745 (3,4) a thrashed pane is NEVER answered with the same order it just 
     assert.equal(later.filter((line) => line.startsWith("ESCALATING")).length, 1);
   });
 });
-
-// --- Done-when 11: a delivery a restart killed is UNDELIVERED, and is re-sent
 
 test("#2470 (11a) the restart is READ through a seam: a UTC timestamp, and anything that is not one is `null`, never a time", () => {
   const read = (out: string) => readHerdrRestart(() => out);
@@ -1632,7 +1628,6 @@ const ledgerOf = (...lines: string[]) => `${lines.join("\n")}\n`;
 const key = "worker-9/answer-owed/row-1/x";
 
 test("#2470 (11d) a VOIDED delivery is not live and does not spend MAX_DELIVERIES: the re-send REPLACES it in the run", () => {
-  // An action cause is re-offered no more than once per window, so the deliveries are 25 minutes apart, the last one the killed one.
   const killedAt = NOW - 60_000;
   const fired = Array.from({ length: MAX_DELIVERIES }, (_v, i) => `${killedAt - (MAX_DELIVERIES - 1 - i) * 25 * 60_000}\t${key}`);
   const before = ledgerOf(...fired);
@@ -1642,14 +1637,12 @@ test("#2470 (11d) a VOIDED delivery is not live and does not spend MAX_DELIVERIE
   const voided = ledgerOf(...fired, `${NOW}\t${VOIDED}\t${key}\t${killedAt}`);
   assert.equal(read(voided).has(key), false, "voided: offered again");
   assert.equal(deliveryCounts("/l", (() => voided) as never).get(key), MAX_DELIVERIES - 1, "and the count is where it was before the killed delivery");
-  // Through `deliver`, the whole point: at the cap the order is STUCK; after the void it is SENT.
   const agents = [{ label: "worker-9", status: "idle" }];
   const order = { session: "worker-9", causeKey: key, prompt: "p", resume: true };
   const stuck = deliver([order], agents, ["worker-9"], { run: () => "", counts: deliveryCounts("/l", (() => before) as never) });
   assert.deepEqual([stuck.sent.length, stuck.stuck.length], [0, 1], "control: without the void the breaker holds it");
   const freed = deliver([order], agents, ["worker-9"], { run: () => "", counts: deliveryCounts("/l", (() => voided) as never) });
   assert.deepEqual([freed.sent.length, freed.stuck.length], [1, 0], "with it the order goes out");
-  // A VOIDED line takes back ONE delivery and only the one it names: an earlier live delivery still holds the key.
   const two = ledgerOf(`${NOW - 30 * 60_000}\t${key}`, `${NOW - 60_000}\t${key}`, `${NOW}\t${VOIDED}\t${key}\t${NOW - 60_000}`);
   assert.equal(read(two).has(key), false, "the older one is past its window, so it is not live either");
 });
@@ -1665,7 +1658,6 @@ test("#2470 (11) a killed CAUSE delivery is re-sent once, as a resume, and the r
     assert.equal(readLedger(ledger, readFileSync as never, args.now, new Set()).has(key), false, "no longer live: the gate's order is offered again");
     assert.deepEqual([...recentlyVoidedKeys(ledger, args.now - WAKE_TTL_MS)], [key], "and wake marks exactly that key as a resume");
     assert.equal(readLedgerDeliveries(ledger).some((d) => d.key === key), false, "a voided delivery is not a delivery");
-    // ONCE PER RESTART: the same restart, one tick later, re-sends nothing -- and so does a re-run that finds the ledger already voided.
     assert.deepEqual(recoverInterruptedWork({ ...args, now: args.now + 2 * MIN, moved: () => false }), []);
     assert.equal(readFileSync(ledger, "utf8").split("\n").filter((line) => line.includes(VOIDED)).length, 1);
     assert.equal(JSON.parse(readFileSync(join(dir, "restart-resends.json"), "utf8")).restartAt, RESTART, "the restart acted on is remembered");
@@ -1673,7 +1665,6 @@ test("#2470 (11) a killed CAUSE delivery is re-sent once, as a resume, and the r
 });
 
 test("#2470 (11b) an AUTHORED order is re-sent from its retained text as a fresh live line, and only when its target made no move", () => {
-  /** A queue holding one order DELIVERED 68 seconds before the restart, and the args a tick that notices it 90 seconds after would pass. */
   const setup = (dir: string) => {
     const queue = join(dir, "prompt-session-handoffs");
     queueHandoff(queue, { session: "worker-9", prompt: "Please close out #2220.", decision: true, now: RESTART - 300_000 });
@@ -1685,14 +1676,12 @@ test("#2470 (11b) an AUTHORED order is re-sent from its retained text as a fresh
     const { queue, args } = setup(dir);
     assert.deepEqual(readHandoffs(queue), [], "delivered: retired from the live queue");
     assert.deepEqual(readDeliveredHandoffs(queue).map((h) => [h.session, h.prompt, h.decision, h.at]), [["worker-9", "Please close out #2220.", true, RESTART - 68_000]]);
-    // A target that did not move: the SAME text is live again, carrying the flag that spares it the clear.
     assert.equal(recoverInterruptedWork({ ...args, moved: () => false }).length, 1);
     const live = readHandoffs(queue);
     assert.deepEqual(live.map((h) => [h.session, h.prompt]), [["worker-9", "Please close out #2220."]]);
     assert.equal((live[0] as { resume?: boolean }).resume, true);
     assert.equal((handoffBatches(live)[0] as { resume?: boolean }).resume, true);
   });
-  // THE CONTROL, one thing changed: a target that MOVED is left alone, and nothing is queued for it.
   withState((dir) => {
     const { queue, args } = setup(dir);
     assert.deepEqual(recoverInterruptedWork({ ...args, moved: () => true }), []);
@@ -1747,8 +1736,6 @@ test("#2470 the kept-worktree file is beside the wake ledger, with the org's oth
   assert.equal(existsSync("/nonexistent-2470"), false);
 });
 
-// --- the REAL git and filesystem: the fakes above answer any argv, which is how an invalid one shipped once
-
 test("#2470 the git argv is VALID for real git: `--no-optional-locks` is a GLOBAL option, so `status` is not given it (the first live run exited 129)", () => {
   const invocation = gitInvocation("/x", ["status", "--porcelain"]);
   assert.deepEqual(invocation, ["-C", "/x", "--no-optional-locks", "status", "--porcelain"], "global option before the subcommand");
@@ -1785,8 +1772,9 @@ test("#2470 the git argv is VALID for real git: `--no-optional-locks` is a GLOBA
   }
 });
 
-// --- the tick, driven through its ENTRY: a release that does not land is not a quiet tick
-
+/**
+ * The release reads the row's labels before it closes anything, so the tests put stub `herdr` and `gh` on the child's PATH: nothing here may reach the real ones.
+ */
 const WAKE_ENTRY = fileURLToPath(new URL("./wake.ts", import.meta.url));
 
 test("#2470 the wake ENTRY performs the gate's release order, and one that does NOT land is an ATTENTION exit with a line, never a quiet tick", () => {
@@ -1801,7 +1789,6 @@ case "$*" in
 esac
 `);
     chmodSync(stub, 0o755);
-    // `gh` is a STUB too: the release reads the row's labels before it closes anything, and nothing here may reach the real one.
     const ghStub = join(dir, "gh");
     writeFileSync(ghStub, `#!/bin/sh
 echo '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}'
@@ -1816,15 +1803,12 @@ echo '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}'
     assert.match(ran.stdout, /NOT RELEASED worker-7's workspace could not be closed/, ran.stdout + ran.stderr);
     assert.match(ran.stderr, /UNDELIVERED claim release not done -- worker-7's workspace could not be closed -- nothing was changed/);
     assert.equal(ran.status, 1, "the release did not land: ATTENTION, the same exit an order with nowhere to go gets");
-    // THE CONTROL: with nothing to deliver at all the same entry is QUIET, so the exit above is the release's doing.
     const quiet = tick("");
     assert.deepEqual([quiet.status, quiet.stdout], [0, ""]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
-
-// --- the review's findings, each pinned
 
 test("#2470 a release is REFUSED, before anything is closed, when the row no longer carries the holder's label (or the labels cannot be read)", () => {
   const gone = releaseHost({ labels: ["in-progress", "session:worker-9"], world: { unpushed: 1 } });
@@ -1895,8 +1879,6 @@ test("#2470 (9) a pane interrupted for LESS than the settle time is left alone (
 });
 
 test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL flag guard, and the guard refuses one flag short of that", () => {
-  // Callers covered: `performRelease` (decline: --keep-worktree, --predecessor-gone, --answer=), `spawnClaimer.claim` (claim: fresh and --adopt=),
-  // and `releaseClaim`'s undo (decline, plain and --keep-worktree). Those are every `ROW_CLAIM` spawn in wake.ts; no other src/ file spawns it.
   const argvs: { from: string; args: string[] }[] = [];
   const release = (options: { answer?: string; spare?: boolean }, from: string) => {
     const scene = releaseHost({ world: { dirty: [{ file: "a.mjs", ago: 900 }], unpushed: 2 } });
@@ -1919,13 +1901,10 @@ test("#2841 every argv wake.ts sends to row-claim.ts passes row-claim's REAL fla
   for (const { from, args } of argvs) {
     assert.deepEqual(unknownFlags(args.slice(1), ROW_CLAIM_FLAGS), [], `${from}: ${args.join(" ")}`);
   }
-  // THE POSITIVE CONTROL: the same argv against the list WITHOUT `--predecessor-gone` is refused, as it was on main since #2748.
   const without = ROW_CLAIM_FLAGS.filter((f: string) => f !== "--predecessor-gone");
   const gone = argvs.find((a) => a.args.includes("--predecessor-gone"))!;
   assert.deepEqual(unknownFlags(gone.args.slice(1), without), ["--predecessor-gone"]);
 });
-
-// --- #2864: a kept record whose tree was later removed is dropped, and a merged leftover branch with it
 
 test("#2864 the claim DROPS a kept record whose tree is gone and deletes its leftover branch with `-d` BEFORE claiming; a record whose tree exists is untouched", () => {
   const gone = spawnHost({ kept: KEPT, treeGone: true });
@@ -1933,7 +1912,6 @@ test("#2864 the claim DROPS a kept record whose tree is gone and deletes its lef
   const deletes = gone.execs.filter((e) => e.args[0] === "git" && e.args[1] === "branch");
   assert.deepEqual(deletes.map((e) => e.args), [["git", "branch", "-d", BRANCH]], "`-d`, never `-D`, on the recorded branch");
   assert.ok(gone.execs.indexOf(deletes[0]) < gone.execs.findIndex((e) => e.args[1] === "claim"), "before the claim that would refuse over it");
-  // THE CONTROL: the tree exists, so the record is adopted and nothing is deleted.
   const kept = spawnHost({ kept: KEPT });
   kept.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.equal(kept.execs.some((e) => e.args[0] === "git" && e.args[1] === "branch"), false);
@@ -1970,7 +1948,6 @@ test("#2864 pruneGoneKeptClaims over a REAL repo: a gone tree's record goes and 
       8: scratch.record("agent/unmerged-8", join(scratch.root, "gone-b")),
       7: scratch.record("agent/live-7", live),
     }));
-    // The kept tree for #7 exists on disk; the other two were removed.
     execFileSync("mkdir", [live]);
     const lines = pruneGoneKeptClaims(scratch.keptPath, { primary: scratch.root, env: {} });
     assert.deepEqual(Object.keys(readKeptClaims(scratch.keptPath)), ["7"], "exactly the records whose trees are gone are dropped");
@@ -1978,7 +1955,6 @@ test("#2864 pruneGoneKeptClaims over a REAL repo: a gone tree's record goes and 
     assert.equal(lines.length, 2);
     assert.match(lines.find((line) => line.includes("#9")) ?? "", /deleted its merged branch agent\/merged-9/);
     assert.match(lines.find((line) => line.includes("#8")) ?? "", /left the branch agent\/unmerged-8/);
-    // IDEMPOTENT: the second tick has nothing left to say.
     assert.deepEqual(pruneGoneKeptClaims(scratch.keptPath, { primary: scratch.root, env: {} }), []);
     assert.deepEqual(Object.keys(readKeptClaims(scratch.keptPath)), ["7"]);
   } finally { rmSync(scratch.root, { recursive: true, force: true }); }
@@ -1997,7 +1973,6 @@ test("#2864 a record is dropped even when git REFUSES the branch, so the refusal
 test("#2864 the wake ENTRY prunes a gone tree's kept record on a QUIET tick -- empty stdin, nothing queued -- and a record whose tree exists survives it", () => {
   const dir = mkdtempSync(join(tmpdir(), "a11y-2864-tick-"));
   try {
-    // The tick's primary under `--worktrees-dir=<dir>` is `<dir>/<basename of the real primary>`: make THAT a real repo with a merged branch.
     const primary = join(dir, basename(PRIMARY_CHECKOUT));
     execFileSync("mkdir", [primary]);
     const git = initRepoWithMergedBranch(primary);
@@ -2012,13 +1987,10 @@ test("#2864 the wake ENTRY prunes a gone tree's kept record on a QUIET tick -- e
     assert.match(ran.stdout, /DROPPED the kept record .*deleted its merged branch agent\/merged-9 \(#9\)/);
     assert.deepEqual(Object.keys(readKeptClaims(join(dir, "kept-claims.json"))), ["7"]);
     assert.equal(git("branch", "--list", "agent/merged-9").trim(), "", "the merged leftover branch went with it");
-    // A SECOND quiet tick has nothing to say: the exit is the same and the output is empty.
     const again = tick();
     assert.deepEqual([again.status, again.stdout], [0, ""]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
-
-// --- #3075: a claim whose pull request is open in ANOTHER tracked repository is not one that holds nothing built
 
 /** `a11ign/agent-org`'s #38 for #3039: the row is in one repository, the work and its pull request in the other. */
 const ELSEWHERE_PR = { number: 38, headRefName: BRANCH, repoKey: "agent-org", repo: "a11ign/agent-org", reviewDecision: "APPROVED" };
@@ -2068,9 +2040,10 @@ test("#3075 (10) a PR MERGED in the other repository releases like a home one, a
     "and the home list that WAS read still counts when the other one was not");
 });
 
-// --- #3076: a release names a pull request in another tracked repository by its KEY and number
-
-/** A key is the repository's, and `#38` alone is read as the HOME repository's: `agent-org#38` has `#38` inside it, so the bare form is "not preceded by a key". */
+/**
+ * A key is the repository's, and `#38` alone is read as the HOME repository's: `agent-org#38` has `#38` inside it, so the bare form is "not preceded by a key".
+ * @param n the pull request's number
+ */
 const BARE = (n: number) => new RegExp(`(^|[^\\w-])#${n}\\b`);
 const MERGED_ELSEWHERE = [{ number: 38, headRefName: BRANCH, mergedAt: iso(ago(30)), repoKey: "agent-org", repo: "a11ign/agent-org" }];
 const goneWith = (ownPrs: object[]) => {
@@ -2138,8 +2111,6 @@ test("#3075 the gate reads the other repositories ONCE, by the scope enumeration
   assert.deepEqual([refused.open, refused.merged], [null, null], "a refusal is `null`, never `[]`");
 });
 
-// --- (#4017) an idle holder whose OWN pull request is younger than the clock's interval is waiting on the review the org owes
-
 /**
  * THE FIVE `claim-stalled` NUDGES #4017 MEASURED, each typed while a pull request closing the row was open (read 2026-10-07): the pull request's age in whole
  * minutes at the nudge (`created_at` from `gh api repos/<repo>/pulls/<n>`, the nudge time from the wake ledger's `nudge-<ms>` key), and its repository.
@@ -2153,7 +2124,11 @@ const NUDGED_WITH_A_PR_OPEN = [
 ];
 const IDLE_HOLDER = [...CEO_ORCH, { label: "worker-7", status: "idle" }];
 const IDLE_FOR_N = { now: NOW, restartAt: null, nudge: null, agents: IDLE_HOLDER, goneSince: null, idleSince: ago(50) } as Parameters<typeof claimReading>[1];
-/** An open pull request of the holder's: green, no review asked of anybody, nothing held -- the shape every one of the five had. */
+/**
+ * An open pull request of the holder's: green, no review asked of anybody, nothing held -- the shape every one of the five had.
+ * @param ageMs how old the pull request is, in ms, or `undefined` for no `createdAt`
+ * @param over the fields that override the defaults
+ */
 const unreviewedPr = (ageMs: number | undefined, over: object = {}) => ({ number: 9, headRefName: BRANCH, reviewDecision: "REVIEW_REQUIRED", labels: [{ name: "session:worker-7" }],
   checksPending: false, ...(ageMs === undefined ? {} : { createdAt: iso(NOW - ageMs) }), ...over });
 const holderWith = (pr: object | null): Facts => ({ ...withOpenPr(), openPrs: pr === null ? 0 : 1, ownPrs: pr === null ? [] : [pr],
@@ -2168,7 +2143,6 @@ test("#4017 each of the five measured shapes -- an idle holder, a pull request o
 
 test("#4017 CONTROLS (age rule withdrawn by agent-org#805): an open pull request of the holder's reads `pr-owned` at ANY age, and only a holder with NO open pull request is nudged", () => {
   const nudged = (facts: Facts) => claimReading(facts, IDLE_FOR_N);
-  // agent-org#805: the interval no longer turns a holder's open pull request into a nudge; the age the list carried is not the question
   const stood = nudged(holderWith(unreviewedPr(STALL_INTERVAL_MS)));
   assert.equal(stood.kind, "pr-owned", "agent-org#805: AT the interval the open pull request is still the holder's, and is still never a nudge (was: #2968's 171 minutes read as idle)");
   assert.equal(nudged(holderWith(unreviewedPr(STALL_INTERVAL_MS - 1))).kind, "pr-owned", "one millisecond short of it: pr-owned, as before");
@@ -2182,14 +2156,12 @@ test("#4017 CONTROLS (age rule withdrawn by agent-org#805): an open pull request
 });
 
 test("#4017 the tick: an open pull request of an idle holder sends nothing while the state directory cannot be read, young or aged past the interval; with NO pull request the idle nudge IS sent", () => {
-  // #460 reversed the grace for a gate that CAN read declarations (below): `/state/worker-state` being a FILE is the "could not ask" case, where the older rules stay.
   const unreadable = mkdtempSync(join(tmpdir(), "claim-stalled-unreadable-"));
   writeFileSync(join(unreadable, WORKER_STATE_DIR), "a file where the directory should be");
   try {
     const memory = () => ({ 2407: { session: "worker-7", idleSince: ago(50) } });
     const young = tickWith({}, [claim(600)], { agents: IDLE_HOLDER, memory: memory(), stateDir: unreadable, prs: [{ ...OPEN_PR, createdAt: iso(ago(54)) }] });
     assert.deepEqual(young.orders, [], "a pull request opened 54 minutes ago is the review the org owes, not the holder stalling");
-    // agent-org#805: a minute past the interval the open pull request is still the holder's, so still no order
     const aged = tickWith({}, [claim(600)], { agents: IDLE_HOLDER, memory: memory(), stateDir: unreadable, prs: [{ ...OPEN_PR, createdAt: iso(ago(N_MIN + 1)) }] });
     assert.deepEqual(aged.orders, [], "agent-org#805: a minute past the interval, the open pull request is still never a nudge");
     const none = tickWith({}, [claim(600)], { agents: IDLE_HOLDER, memory: memory(), stateDir: unreadable });
@@ -2211,7 +2183,6 @@ test("#460 the tick (declarations no longer decide an open pull request, agent-o
   const waiting = declared({ state: "waiting-review", pr: { number: 9 } });
   const other = declared({ state: "waiting-review", pr: { number: 10 } });
   try {
-    // agent-org#805: the open pull request is the holder's whatever it declared, so none of these is nudged
     const none = tickWith({}, [claim(600)], { agents: IDLE_HOLDER, memory: memory(), prs: young });
     assert.deepEqual(none.orders, [], "agent-org#805: nothing declared, and the 54-minute-old pull request is still never a nudge");
     assert.deepEqual(tickWith({}, [claim(600)], { agents: IDLE_HOLDER, memory: memory(), prs: young, stateDir: waiting }).orders, [], "declared for #9, which is open and awaiting review: no nudge");
@@ -2224,8 +2195,6 @@ test("#460 the tick (declarations no longer decide an open pull request, agent-o
     rmSync(other, { recursive: true, force: true });
   }
 });
-
-// --- (agent-org#743, a11ign#4437) a holder idle on a RED pull request is told, and three unanswered nudges release it
 
 /**
  * THE WHOLE LIFE OF ONE STALL THROUGH THE REAL TICK, the memory in a map and the wake ledger as a string: at agent-org#713 and #736 two holders sat idle on red pull
@@ -2283,7 +2252,6 @@ test("#743 the tick: red + `waiting-review` is nudged naming the check and green
     assert.equal(entry().nudges, 3, "and the release not yet performed is read as a release again next tick");
     assert.equal(at(37).orders[0]?.release?.why, "stalled");
 
-    // THE RESET: from the memory after the second nudge, a commit AFTER it ends the stall -- the next reading is a first nudge again, numbered 1.
     memory.write(afterTwo);
     const reset = at(24, { commit: 5 });
     assert.equal(reset.orders.length, 1);

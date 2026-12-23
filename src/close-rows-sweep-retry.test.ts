@@ -1,17 +1,16 @@
-// no-token: none -- the unit tests drive `readWithRetry` with a counting read; nothing reaches GitHub (the end-to-end cases are `plugins/github/rows/close-rows-sweep-retry-process.test.ts`)
-// a11ign/agent-org#1175 (class `main-red`; a11ign/a11ign run 38246775013): close-rows-sweep read the merged-PR list ONCE, so a GitHub 502 on that read exited
-// `CANNOT ASK` (2) and `trunk`'s `closeRows` job went red, and `readTrunkRed` counted a red `main` where `main` was fine. The read is retried on a transient 5xx,
-// behind `sweep.retryTransient`, shipped OFF. This file pins the three done-when clauses: the retry (1), the attempt cap and the 4xx (2), and the switch OFF (3).
-//
-// NO NETWORK: the unit tests drive `readWithRetry` with a counting read and a no-op pause, so the suite does not wait. The sweep's own exit code, with a fake `gh` first on PATH of the real program, is held by
-// `plugins/github/rows/close-rows-sweep-retry-process.test.ts` (A11-160, step 9: it is the plugin's end-to-end test, as the other process tests there are).
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the unit tests drive `readWithRetry` with a counting read; nothing reaches GitHub (the end-to-end cases are `plugins/github/rows/close-rows-sweep-retry-process.test.ts`) a11ign/agent-org#1175 (class `main-red`; a11ign/a11ign run 38246775013): close-rows-sweep read the merged-PR list ONCE, so a GitHub 502 on that read exited `CANNOT ASK` (2) and `trunk`'s `closeRows` job went red, and `readTrunkRed` counted a red `main` where `main` was fine. The read is retried on a transient 5xx, behind `sweep.retryTransient`, shipped OFF. This file pins the three done-when clauses: the retry (1), the attempt cap and the 4xx (2), and the switch OFF (3).
+/**
+ * No test here reaches the network: the unit tests drive `readWithRetry` with a counting read and a no-op pause, so the suite does not wait.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MERGED_READ_ATTEMPTS, readWithRetry, retryTransientOn } from "./close-rows-sweep.ts";
 
-// ---- done-when 2 and the 4xx clause, unit: the retry itself
-
-/** A read that answers `answers` in order (an Error throws, anything else returns); the last answer repeats. Counts its calls. */
+/**
+ * A read that answers `answers` in order (an Error throws, anything else returns); the last answer repeats. Counts its calls.
+ * @param answers what each call answers, in order
+ */
 function sequenced(answers: (unknown | Error)[]) {
   let calls = 0;
   const read = () => {
@@ -57,8 +56,6 @@ test("a failure that carries no HTTP status is not a transient 5xx and is not re
   assert.throws(() => readWithRetry(read, () => {}), /ENOTFOUND/);
   assert.equal(calls(), 1);
 });
-
-// ---- done-when 3: the switch, shipped OFF
 
 test("done-when 3, the switch: `sweep.retryTransient` is OFF unless the CI environment says `1`", () => {
   assert.equal(retryTransientOn({}), false, "unset is OFF");

@@ -1,14 +1,6 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- each scenario runs on a fixture instance of in-memory fakes (`fixture-instance.ts`); nothing is spawned and no account is reached
-// module: the fault-injection scenarios (A11-439): each injects one of the board's known faults on a schedule into a fixture instance, lets its workers finish, and reads every run as its card shows it
-//
-// EVERY SCENARIO ENDS THE SAME WAY. Once its faults are over, the board passes every `PASS_MS` while each run's worker does what a worker does (`Crew`): it starts work when its run starts, ends its turn a pass later with a `checked`
-// outcome, or the `ready-pr` of the pull request the scenario opened for it, and, when herdr brought it back interrupted, carries on only once the board prompts its pane. GitHub moves the pull requests between passes
-// (`fault-pulls.ts`). The passes stop when every run has finished and every pull request has merged, or after `SETTLE_MS` of the fixture's clock, which is longer than every back-off and stall rule of the board (the longest, the third
-// recovery of a crashed run, is two hours). Then every run is read as its card reads (`stuck-runs.ts`).
-//
-// THE BOARD'S JOURNAL IS KEPT, NOT PRINTED. The pool writes its journal to stderr; while a scenario runs those lines are kept on its result, so the report can quote what the board said of a stuck run and the command's own
-// output is the report alone.
 import { verdicts, type ScenarioResult } from "./stuck-runs.ts";
 import { fixtureInstance, type FixtureInstance } from "./fixture-instance.ts";
 import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
@@ -16,7 +8,10 @@ import { QUEUE_ACTOR, readyPr } from "./fault-pulls.ts";
 /** How often the board passes in a scenario: its own pass is a few seconds, and thirty keeps a scenario short without skipping a rule's window. */
 export const PASS_MS = 30_000;
 
-/** The longest a scenario waits, on the fixture's clock, for its runs to finish once its faults are over: past every back-off the board has. */
+/**
+ * The longest a scenario waits, on the fixture's clock, for its runs to finish once its faults are over: past every back-off the board has.
+ * It is longer than every back-off and stall rule of the board: the longest, the third recovery of a crashed run, is two hours.
+ */
 export const SETTLE_MS = 4 * 3_600_000;
 
 /** The tickets every scenario queues: two, so a fault that reaches one run and not the other shows. */
@@ -40,10 +35,18 @@ export type Crew = Readonly<{
   endWith: (key: string, outcome: Readonly<Record<string, unknown>>) => void;
 }>;
 
-/** Whether every run of the fixture has finished and every pull request it opened has merged. */
+/**
+ * Whether every run of the fixture has finished and every pull request it opened has merged.
+ * @param fixture the fixture instance whose runs and pull requests are read
+ */
 const allSettled = (fixture: FixtureInstance): boolean => fixture.queue().entries.every((entry) => entry.phase === "finished") && fixture.pulls.allMerged();
 
-/** Passes for `ms` of the fixture's clock, as the board runs while a fault is on; the workers step after each when `crew` is given, and are gone (herdr's server with them) when it is not. */
+/**
+ * Passes for `ms` of the fixture's clock, as the board runs while a fault is on; the workers step after each when `crew` is given, and are gone (herdr's server with them) when it is not.
+ * @param fixture the fixture instance to pass
+ * @param ms how much of the fixture's clock to pass
+ * @param crew the scripted workers, or none once herdr's server is gone
+ */
 async function passFor(fixture: FixtureInstance, ms: number, crew?: Crew): Promise<void> {
   const until = fixture.now() + ms;
   while (fixture.now() < until) {
@@ -61,7 +64,11 @@ const LINEAR_DOWN_MS = 5 * 60_000;
 /** How long herdr's server is gone in its scenario before its service brings it back. */
 const HERDR_DOWN_MS = 2 * 60_000;
 
-/** Opens a pull request for each run, which its worker ends with as `ready-pr`; answers their addresses in the order of `KEYS`. */
+/**
+ * Opens a pull request for each run, which its worker ends with as `ready-pr`; answers their addresses in the order of `KEYS`.
+ * @param fixture the fixture instance the pull requests are opened on
+ * @param crew the scripted workers, told what each run ends with
+ */
 function openPulls(fixture: FixtureInstance, crew: Crew): string[] {
   return KEYS.map((key) => {
     const url = fixture.pulls.open(key, fixture.now());
@@ -123,7 +130,6 @@ export const SCENARIOS: readonly Scenario[] = [
     inject: async (fixture, crew) => {
       fixture.restartOnStart(KEYS[1]);
       await fixture.pass();
-      // FIX-1's worker comes up in the pane the instance opened before it went, while the update swaps the version.
       crew.step();
       await fixture.restart();
     },
@@ -146,7 +152,11 @@ export async function runScenario(scenario: Scenario): Promise<ScenarioResult> {
   }
 }
 
-/** What the process writes to stderr while `run` runs, kept as lines and not written; stderr is put back however `run` ends. */
+/**
+ * What the process writes to stderr while `run` runs, kept as lines and not written; stderr is put back however `run` ends.
+ * The pool writes its journal to stderr; the lines are kept on the result, so the report can quote what the board said of a stuck run, and the command's own output is the report alone.
+ * @param run the work whose stderr is kept
+ */
 async function journalDuring<T>(run: () => Promise<T>): Promise<Readonly<{ value: T; journal: string[] }>> {
   const journal: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
@@ -161,7 +171,11 @@ async function journalDuring<T>(run: () => Promise<T>): Promise<Readonly<{ value
   }
 }
 
-/** Passes, each followed by the workers' step, until every run has finished and every pull request has merged, or `SETTLE_MS` has gone by. */
+/**
+ * Passes, each followed by the workers' step, until every run has finished and every pull request has merged, or `SETTLE_MS` has gone by.
+ * @param fixture the fixture instance to pass
+ * @param crew the scripted workers, which step after each pass
+ */
 async function settle(fixture: FixtureInstance, crew: Crew): Promise<void> {
   const until = fixture.now() + SETTLE_MS;
   while (!allSettled(fixture) && fixture.now() < until) {

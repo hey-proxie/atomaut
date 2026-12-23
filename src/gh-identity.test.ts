@@ -1,14 +1,8 @@
-// no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter (`A11Y_APP_NODE`/`A11Y_APP_TOKEN_SCRIPT`); the stub
-// records every call it receives, so "GitHub was not asked" is read off a file the stub did not write, and no `gh` starts and nothing reaches the network.
-//
-// agent-org#791: `gh api user` UNDER A ROLE'S APP IS ANSWERED FROM THE DECLARATION. An installation token is refused `GET /user` (403), and `pr:open`, the
-// review door and the weekly post all ask it who they are. Three things are pinned, each by running the wrapper and not by reading it:
-//   1. THE ANSWER: a call that goes out as a role's App, asking `api user` bare or with `.login`, prints `<slug>[bot]` and never reaches the stub;
-//   2. THE OTHER DIRECTION: every call that is not that one (a role with an App and no slug, another filter, another endpoint, an explicit token, a
-//      mint that failed, a role with no App) still reaches the stub with exactly the arguments it was given;
-//   3. THE DECLARATION: `slug` is read, refused by field name when it is not a slug, and rendered into the wrapper beside the app it belongs to.
-// The positive control for every "GitHub was not asked" is the same stub receiving a call that SHOULD reach it, so a wrapper that never ran the stub
-// at all cannot pass them.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter (`A11Y_APP_NODE`/`A11Y_APP_TOKEN_SCRIPT`); the stub records every call it receives, so "GitHub was not asked" is read off a file the stub did not write, and no `gh` starts and nothing reaches the network.
+/**
+ * An installation token is refused `GET /user` with a 403, so the wrapper answers `api user` from the role's declared slug instead. `host-config.ts` resolves the project's checkout from `ATOMAUT_HOST` at import, so the host file is named before that module is imported.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,8 +11,6 @@ import { join } from "node:path";
 import { parseLine } from "./gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 
-// `host-config.ts` resolves the project's checkout from `$ATOMAUT_HOST` or the working directory AT IMPORT, so the host file is named first and the
-// module imported after it (`plugins/github/app-token.test.ts` does the same); `??=` leaves a host a caller already named alone.
 const SETUP = tmpDirForFile("gh-identity-791-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
@@ -37,10 +29,11 @@ const refusalField = (extra: Record<string, unknown>) => {
   return "not refused";
 };
 const APP = { mode: "github-apps", appId: "123456", keyPath: "/home/h/.config/agent-org/apps/a.pem" };
-/** The wrapper as the GitHub plugin renders it for a host (A11-160: the renderer is the plugin's). */
+/**
+ * The wrapper as the GitHub plugin renders it for a host.
+ * @param host the host config, as parsed
+ */
 const renderedFor = (host: ReturnType<typeof parse>) => renderWrapper(wrapperInputsOf(host)) as string;
-
-// ---- 3. the declaration
 
 test("#791: `slug` is read when the role declares one and is simply absent when it does not", () => {
   const host = parse({ github: { identity: { workers: { ...APP, slug: "a11ign-workers" }, scheduler: APP } } });
@@ -67,9 +60,10 @@ test("#791: the rendered wrapper carries each role's slug beside its app, and an
   assert.match(arms.find((arm) => arm.startsWith("    managers) app_id=")) ?? "", /app_slug='' ;;$/);
 });
 
-// ---- 1 and 2. the wrapper, run
-
-/** The wrapper RENDERED by the plugin, as the installed one is, from a host declaring an app (and a slug, unless `slug` is null) per role. */
+/**
+ * The wrapper RENDERED by the plugin, as the installed one is, from a host declaring an app (and a slug, unless the role's slug is null) per role.
+ * @param slugs each role's slug, or null for a role declared without one
+ */
 function wrapperFor(slugs: Record<string, string | null>) {
   const identity = Object.fromEntries(["scheduler", "workers", "managers"].map((role) => [role, {
     ...APP, appId: `id-${role}`, keyPath: `/nonexistent-791/${role}.pem`, ...(slugs[role] === null ? {} : { slug: slugs[role] }),
@@ -82,7 +76,10 @@ const SLUGS = { scheduler: "a11ign-scheduler", workers: "a11ign-workers", manage
 const WRAPPER = wrapperFor(SLUGS);
 const NO_SLUG = wrapperFor({ scheduler: null, workers: null, managers: null });
 
-/** A host: the two account directories, a stub `gh-real` that records its arguments and the token it was given, and a minter that fails when told to. */
+/**
+ * A host: the two account directories, a stub `gh-real` that records its arguments and the token it was given, and a minter that fails when told to. The stub strips the `-i` the wrapper adds to an `api graphql` call to read the response head, so the call still reads as the caller's own argv; a call that reached the stub is told apart by what it printed and by the file it wrote.
+ * @param wrapper the wrapper script to run, by default the one for the declared slugs
+ */
 function host(wrapper = WRAPPER) {
   const root = tmpDir("gh-identity-791-host-");
   for (const [dir, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
@@ -92,9 +89,7 @@ function host(wrapper = WRAPPER) {
   writeFileSync(join(root, "leads", "workspaces.txt"), "# w6 ceo\nw6\n");
   const reached = join(root, "reached");
   const stub = join(root, "gh-real");
-  // the stub's stdout names the token it was handed, so a call that reached it is told apart by what it printed and by the file
-  writeFileSync(stub, ["#!/bin/sh", // (agent-org#1395) the wrapper asks an `api graphql` call for its response head (`-i`, to read the pool's counter) and takes the head out again; the stub
-    // answers with the args the CALLER gave, so the `-i` is not among them and "reaches GitHub as given" still reads the caller's own argv
+  writeFileSync(stub, ["#!/bin/sh",
     `args=$(printf '%s' "$*" | sed 's/^api graphql -i /api graphql /')`,
     `echo "token=\${GH_TOKEN:-none} args=$args" >> "${reached}"`,
     `echo "stub: token=\${GH_TOKEN:-none} args=$args"`, `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
@@ -114,7 +109,6 @@ function host(wrapper = WRAPPER) {
     return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr };
   };
   const seed = (role: string, token: string) => writeFileSync(join(tokens, `${role}.token`), `${Math.floor(Date.now() / 1000) + 3600} ${token}\n`);
-  /** What reached `gh-real`, one `token=… args=…` per call. */
   const calls = () => (existsSync(reached) ? readFileSync(reached, "utf8").split("\n").filter(Boolean) : []);
   const entries = () => (existsSync(ledger) ? readFileSync(ledger, "utf8").split("\n").filter(Boolean).map((line) => parseLine(line)) : []);
   return { root, run, seed, calls, entries };

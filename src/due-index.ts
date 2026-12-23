@@ -34,7 +34,10 @@ const isEntry = (candidate: unknown): candidate is DueEntry => {
   return Number.isInteger(number) && typeof dueAtMs === "number" && Number.isFinite(dueAtMs) && (DUE_KINDS as readonly unknown[]).includes(kind);
 };
 
-/** Never throws: a missing file is an empty index, anything unreadable or malformed is `corrupt` with the reason. */
+/**
+ * Never throws: a missing file is an empty index, anything unreadable or malformed is `corrupt` with the reason.
+ * @param path the due-index file to read
+ */
 export const readDueIndex = (path: string): DueIndexRead => {
   let text: string;
   try {
@@ -66,6 +69,10 @@ export const readDueIndex = (path: string): DueIndexRead => {
  * REPLACES `repo`'s entries (a row that left the lists leaves the index) and keeps every other repository's. The file is written whole to a
  * sibling and renamed over, so a reader sees the old index or the new one, never half of either. A corrupt file is started afresh: the other
  * repositories' entries in it were unreadable, and each is rewritten by its own next gate pass.
+ * @param args the file, the repository and its entries
+ * @param args.path the due-index file written
+ * @param args.repo the repository whose entries are replaced
+ * @param args.entries its new instants; an empty list removes the repository
  */
 export const writeDueIndex = ({ path, repo, entries }: { path: string, repo: string, entries: DueEntry[] }): void => {
   const bad = entries.find((e) => !isEntry(e));
@@ -83,6 +90,10 @@ export const writeDueIndex = ({ path, repo, entries }: { path: string, repo: str
 /**
  * The repositories with an instant in (`afterMs`, `nowMs`]: after the previous tick looked and not after now. An instant exactly at `afterMs` was
  * seen by that tick; one exactly at `nowMs` is due. With no `afterMs` (the first tick) every instant not after now counts, once. Distinct, sorted.
+ * @param args the index and the two instants
+ * @param args.index the entries by repository
+ * @param args.afterMs the instant the previous tick looked, or none on the first tick
+ * @param args.nowMs the instant now, in milliseconds
  */
 export const dueRepos = ({ index, afterMs, nowMs }: { index: DueIndex, afterMs?: number | null, nowMs: number }): string[] =>
   Object.entries(index)

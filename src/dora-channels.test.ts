@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `dora.ts` reaches `gh` and the npm registry only through the readers this file injects; nothing imported here reaches the network (#3949)
 /**
  * `src/dora.ts`, a11ign/a11ign#3949: DORA READS THE TWO CHANNELS, AND PRINTS THE TARGETS BESIDE THE NUMBERS.
@@ -21,15 +22,18 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 const WIDGETS = { repo: "acme/widgets", release: { kind: "npm", package: "widgets" }, releasablePaths: ["src/"] };
 const TOOL = { repo: "acme/tool", release: { kind: "tag" }, releasablePaths: ["src/"] };
 
-/** The line `release.yml`'s `promotion-record` job appends (`printf '...Promoted to latest: %s (qualification read on %s)\n'`). */
+/**
+ * The line `release.yml`'s `promotion-record` job appends (`printf '...Promoted to latest: %s (qualification read on %s)\n'`).
+ * @param at the time the version was promoted to `latest`, as ISO text
+ */
 const promotedAt = (at: string) => `Promoted to latest: ${at} (qualification read on ${SHA})`;
 const notes = (at?: string) => `## Changes\n\n- something shipped${at === undefined ? "" : `\n\n${promotedAt(at)}\n`}`;
 
 const release = (id: string, publishedAt: string) => ({ id, publishedAt, commit: null, deprecated: false });
 const VERSIONS = [
-  release("1.0.0", "2026-10-01T00:00:00Z"), // promoted six hours later
-  release("1.1.0", "2026-10-03T00:00:00Z"), // promoted one hour later
-  release("1.2.0", "2026-10-05T00:00:00Z"), // never promoted: 24 hours old at NOW
+  release("1.0.0", "2026-10-01T00:00:00Z"),
+  release("1.1.0", "2026-10-03T00:00:00Z"),
+  release("1.2.0", "2026-10-05T00:00:00Z"),
 ];
 const WORLD = {
   latest: "1.1.0",

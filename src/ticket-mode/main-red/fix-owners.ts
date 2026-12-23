@@ -1,5 +1,4 @@
 // @ts-check
-// module: what the watch reads of the board's fix tickets for checks red on main (A11-428) -- which fix owns a held check, and whether it merged
 import { loadState } from "../dependency-updates/filed.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { currentFix, fixMergedOn } from "./fix-record.ts";
@@ -17,8 +16,11 @@ export type FixReads = Readonly<{ ownerOf: (repository: string, check: string) =
 const NONE: FixReads = { ownerOf: () => null, lastMerged: () => null, merged: () => false };
 
 /**
- * The reads over the dependency sweep's record at `path` and the queue, made afresh at each call. A record that cannot be read owns nothing, so the held pull requests read as they did before A11-428, and `say` is told why,
+ * The reads over the dependency sweep's record at `path` and the queue, made afresh at each call. A record that cannot be read owns nothing, so a held pull request names no fix, and `say` is told why,
  * once for each reason: the sweep that writes the file says so too, and asks for nothing until it is mended.
+ * @param path the file of the dependency sweep's record
+ * @param queue the queue as it is at the time of the call
+ * @param say receives the line that says why the record cannot be read
  */
 export function fixReadsOf(path: string, queue: () => Queue, say: (line: string) => void): () => FixReads {
   const said = new Set<string>();

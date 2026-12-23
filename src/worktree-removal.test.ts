@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every row is the fake code host's, seeded in memory; nothing spawns `gh`
 /**
  * a11ign/agent-org#1216: A TREE'S ROW IS READ IN THE REPOSITORY THE TREE BELONGS TO, NEVER IN THE PRIMARY'S.
@@ -49,7 +50,6 @@ function seeded(rows: Record<string, { state: string, labels?: string[] }>) {
 const ATOMAUT_TREE = { path: "/home/agent/repos/wt-agent-org-1159", branch: "agent/some-slug-1159" };
 
 test("a row with the same number in the primary is not read for an atomaut tree", () => {
-  // The primary's #1159 is open and claimed by another session; agent-org's #1159 is open and unclaimed. Only agent-org's answers.
   const { asked } = seeded({
     [`${PRIMARY}#1159`]: { state: "OPEN", labels: ["session:worker-judge"] },
     "a11ign/agent-org#1159": { state: "OPEN", labels: [] },
@@ -95,8 +95,6 @@ test("a closed primary row does not close an open atomaut row of the same number
   assert.deepEqual(rowsClosed(ATOMAUT_TREE, { gh, trackers: TRACKERS }), { closed: false, reason: "row #1159 is open, so the stamp is not stale (#3850)" },
     "the primary's #1159 is closed: only agent-org's open one can have answered");
 });
-
-// --- `defaultGh`: the runner the removers use when they are handed none
 
 /** Installs a code host whose runner (the one `defaultGh` asks for) is `runner`, and records the policy it was asked for. */
 function withRunner(runner: (args: string[]) => string) {

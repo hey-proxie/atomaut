@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the claim records are the fake code host's rows; `git` is the real one in a scratch repository; nothing here reaches `gh` or the network (a11ign/agent-org#1285)
 /**
  * a11ign/agent-org#1285: A ROW'S OWN PUSHED BRANCH IS ADOPTED, NOT REFUSED, AFTER THE GATE RELEASED ITS CLAIM. A claim that met an existing
@@ -35,7 +36,13 @@ const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 
 type Repository = ReturnType<typeof repository>;
 
-/** A local branch one commit ahead of origin/main, pushed to origin when `push` says so; the checkout is left on main. */
+/**
+ * A local branch one commit ahead of origin/main, pushed to origin when `push` says so; the checkout is left on main.
+ * @param fx the scratch repository from `repository()`
+ * @param name the branch to create
+ * @param options what the branch is made with
+ * @param options.push whether the branch is pushed to origin
+ */
 function seedBranch(fx: ReturnType<typeof repository>, name: string, { push }: { push: boolean }): string {
   git(fx.checkout, "checkout", "--quiet", "-b", name);
   writeFileSync(resolve(fx.checkout, "work.txt"), `work on ${name}\n`);
@@ -64,7 +71,15 @@ function repository() {
 
 afterEach(() => forgetActivation());
 
-/** Claims row 1285 in `fx`'s checkout on `branch`; `order` records each call that would write. */
+/**
+ * Claims row 1285 in `fx`'s checkout on `branch`; `order` records each call that would write.
+ * @param fx the scratch repository from `repository()`
+ * @param options what the claim is made with
+ * @param options.branch the branch the new tree is put on
+ * @param options.records the claim records the fake code host holds, oldest first
+ * @param options.order collects `claim` each time the claim is asked
+ * @param options.lose makes the claim lose, so the tree is removed and the branch kept
+ */
 function claimIn(fx: ReturnType<typeof repository>, { branch, records, order = [] as string[], lose = false }: { branch: string; records: string[]; order?: string[]; lose?: boolean }) {
   const claim = ((_n: number, _s: string, deps: { worktree?: string }) => {
     order.push("claim");

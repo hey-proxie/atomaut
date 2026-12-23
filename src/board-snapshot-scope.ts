@@ -1,40 +1,24 @@
 // @ts-check
-// #1275: THE SCOPED HALF OF A BOARD SNAPSHOT, PURE OF `gh` -- and that is placement rather than style.
-//
-// `board-snapshot.ts` runs `gh`, so every test importing it needs a `token` that CI's acceptance job does not
-// have. #1275's first Acceptance command was refused for exactly that: "board-snapshot.test.ts requires token via
-// fetchBoardItems → board-snapshot.ts:361". #1009 and #1219 (`board-status-health.ts`) record the fix: the logic
-// lives where a pure test can reach it, the request is injected, and the one `gh` call the scoped read needs is
-// made in `board-snapshot.ts`. NOTHING HERE MAY IMPORT `board-snapshot.ts`, not even a constant, or this file
-// inherits its requirement again -- so the constants both halves need live here, and that file re-exports them.
-//
-// What the scoped half is: a mutation that names the item it touches snapshots that item, not the board. Every
-// board mutation in `scripts/` is one item's Status (`row-claim.ts`'s `moveProjectStatus`); #399's accident was a
-// FIELD rewrite that no script sends. A full sweep before each one-item edit cost 6 GraphQL pages at 555 items plus
-// the ready-issue list, and the account's GraphQL budget ran out twice on 2026-09-13.
+/**
+ * Nothing here may import `board-snapshot.ts`, not even a constant: that file runs `gh`, and CI's acceptance job has no token for it.
+ * The constants both halves need live here, and `board-snapshot.ts` re-exports them.
+ * `settle-closed-status.ts` imports nothing, which keeps this file free of `gh`.
+ */
 import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { REPO } from "./project-identity.ts";
 import { rows } from "./plugins/rows.ts";
-// #2616: the board is a field of the project's declaration, not a value derived from `REPO` and a constant.
 import { HOME_CHECKOUT, homeProjectDeclaration } from "./project-config.ts";
-// #1425: the classifier the close path already uses. That module imports nothing, so this file stays free of `gh`.
 import { refusalCause, PROJECT_UNREADABLE } from "./settle-closed-status.ts";
 
-// #2616: read from `.agent-org/project.json`, where it used to be `REPO.split("/")[0]` -- which was only ever true because the
-// board's owner and the repository's happened to agree, and a project whose board lives elsewhere could not say so.
+/**
+ * The board is the organization's Project, not a user's: a user-level Project stays behind when a repository moves.
+ * The owner is read from the project declaration, not from the repository's name, which matches it only by accident.
+ */
 export const PROJECT_OWNER = homeProjectDeclaration().boardOwner;
-// THE PROJECT DOES NOT MOVE WITH THE REPOSITORY, so this is the ORG's board rather than the user-level
-// Project 2 that stayed behind with the pre-transfer account.
-//
-// ORGANIZATION, NOT USER, SINCE 2026-09-18 -- #63's first silent breakage, and the one it warned about in
-// its own opening line: "a user-level Project is not owned by the repository and stays behind". The
-// repository moved to the `a11ign` ORG; its board is `a11ign/projects/1`, and the old user-level Project 2
-// stayed with the pre-transfer account. `user(login: "a11ign")` does not merely miss the project, it
-// cannot resolve the OWNER at all -- measured: `NOT_FOUND ... Could not resolve to a User with the login
-// of 'a11ign'`, while `organization(login: "a11ign") { projectV2(number: 1) }` returns
-// `PVT_kwDOExeOA84Bj5SX "a11ign"`. So both the accessor AND the number had to move; changing one without
-// the other reads as an empty board rather than a refused one.
+/**
+ * Change it together with `PROJECT_OWNER`: one changed alone reads as an empty board rather than a refused one.
+ */
 export const PROJECT_NUMBER = homeProjectDeclaration().boardNumber;
 /**
  * #1352: the filesystem reads `commonGitDirOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
@@ -47,14 +31,10 @@ const LIVE_FS: GitFs = {
 };
 
 /**
- * #1352: WHERE BOARD SNAPSHOTS LIVE -- the common dir's checkout, plus `runs/board-snapshots`. So a policy script run
- * from ANY worktree writes into ONE directory, the primary checkout's (gitignored, and the lifetime of the repository
- * rather than of whichever worktree ran the script). It was the cwd-relative literal `runs/board-snapshots`: 77 files
- * in the primary, 52 in wt-pm-rows, 4 in wt-1315, 2 in wt-orch-rows and one each in wt-tooling-rows and wt-1482 at
- * 00:41Z on 2026-09-14, and a removed worktree took its snapshots with it (#1373). A plain clone -- CI, the lab --
- * resolves to its own root, which is where it wrote before. With no `.git` found, the checkout root itself.
- * @param root @param {GitFs} [fs]
- * @returns
+ * Snapshots go in the common checkout's directory, not each worktree's, so removing a worktree takes none of them; a plain clone, such as CI's, uses its own root.
+ * With no `.git` found, the checkout root itself.
+ * @param root the checkout's directory
+ * @param fs the filesystem reads, live unless a test passes its own
  */
 export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
   const common = commonGitDirOf(root, fs);
@@ -62,14 +42,10 @@ export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
 }
 
 /**
- * #1352: THE REPOSITORY'S COMMON GIT DIRECTORY, as seen from the checkout at `root` -- the same answer from every
- * worktree of one repository. A `.git` DIRECTORY is the common dir itself: the primary checkout, or a plain clone.
- * A `.git` FILE is a linked worktree's `gitdir: <path>` line; that gitdir's `commondir` file names the common dir
- * relative to it (`../..` for `git worktree add`). Measured on this host: wt-1352's `.git` names
- * `…/<checkout>/.git/worktrees/wt-1352`, whose `commondir` is `../..` -- `<checkout>/.git`,
- * exactly what `git rev-parse --git-common-dir` answers from both trees. `null` when `root` holds no `.git` at all.
- * @param root @param {GitFs} [fs]
- * @returns
+ * The common git directory, read from the `.git` directory or from a linked worktree's `gitdir` file, so no command runs.
+ * It is the same answer from every worktree of one repository, as `git rev-parse --git-common-dir` gives.
+ * @param root the checkout's directory
+ * @param fs the filesystem reads, live unless a test passes its own
  */
 export function commonGitDirOf(root: string, fs: GitFs = LIVE_FS): string | null {
   const dotGit = join(root, ".git");
@@ -108,14 +84,13 @@ export function primaryLaunchRefusal(command: string, { cwd = process.cwd(), fs 
 export const POLICY_LAUNCH_REASON_ENV = "A11Y_POLICY_LAUNCH_REASON";
 
 /**
- * #1352: THE GATE EACH POLICY SCRIPT'S ENTRY POINT CALLS -- one call, so an entry point pays one branch for it (row-claim's
- * `main` sits at the complexity limit). Writes the override notice or the refusal, and says whether to stop.
- * @param command the string
- * @param [deps]
- * @param deps.write the function
- * @param deps.cwd the string
- * @param deps.fs the GitFs
- * @param deps.env the Record
+ * One call, so an entry point pays one branch for it, since row-claim's `main` sits at the complexity limit.
+ * @param command the entry point's name, for the message
+ * @param given the object of options, all of them optional
+ * @param given.write the function that writes the override notice or the refusal
+ * @param given.cwd the directory the launch is from
+ * @param given.fs the filesystem reads
+ * @param given.env the environment the override reason is read from
  * @returns true when the launch was refused and the caller must exit
  */
 export function launchGate(command: string, { write = (text) => { process.stderr.write(text); }, ...deps }: { write?: (text: string) => void; cwd?: string; fs?: GitFs; env?: Record<string, string | undefined>; } = {}): boolean {
@@ -127,16 +102,12 @@ export function launchGate(command: string, { write = (text) => { process.stderr
 
 /**
  * #1352: THE REFUSAL OR ITS PRINTED OVERRIDE. A non-empty `A11Y_POLICY_LAUNCH_REASON` lets a launch outside a linked
- * worktree proceed, and the reason is PRINTED rather than merely allowed, so a deliberate exception is in the log rather
- * than in somebody's memory -- the same shape as `A11Y_PRIMARY_COMMIT_REASON`. An empty or blank reason is no reason.
- * Its first users are the tests that drive a real CLI from CI's plain clone, which the refusal would otherwise stop
- * before the check they were written to reach.
- * @param command the string
- * @param [deps]
- * @param deps.cwd the string
- * @param deps.fs the GitFs
- * @param deps.env the Record
- * @returns
+ * worktree proceed. The reason is PRINTED rather than merely allowed, so a deliberate exception shows in the log.
+ * @param command the entry point's name, for the message
+ * @param deps the launch's directory and the filesystem reads
+ * @param deps.cwd the directory the launch is from
+ * @param deps.fs the filesystem reads, live unless a test passes its own
+ * @param deps.env the environment the override reason is read from
  */
 export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs = LIVE_FS, env = process.env }: { cwd?: string; fs?: GitFs; env?: Record<string, string | undefined>; } = {}): { refusal: string | null; notice: string | null; } {
   const refusal = launchCheckRefusal(command, { cwd, fs });
@@ -148,8 +119,10 @@ export function primaryLaunchDecision(command: string, { cwd = process.cwd(), fs
 
 /**
  * The refusal itself, before any override is considered.
- * @param command @param {{ cwd: string, fs: GitFs }} deps
- * @returns
+ * @param command the entry point's name, for the message
+ * @param deps the launch's directory and the filesystem reads
+ * @param deps.cwd the directory the launch is from
+ * @param deps.fs the filesystem reads, live unless a test passes its own
  */
 function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: GitFs; }): string | null {
   const top = launchCheckoutOf(cwd, fs);
@@ -167,7 +140,7 @@ function launchCheckRefusal(command: string, { cwd, fs }: { cwd: string; fs: Git
 
 /**
  * Pure: whether git config text sets `a11y.primaryCheckout` true -- section and key case-insensitive, as git reads them.
- * @returns
+ * @param configText the text of a git config file
  */
 function primaryMarkSet(configText: string): boolean {
   let inA11y = false;
@@ -181,8 +154,8 @@ function primaryMarkSet(configText: string): boolean {
 
 /**
  * The nearest directory at or above `cwd` holding a `.git`, or null outside any checkout.
- * @param cwd @param {GitFs} [fs]
- * @returns
+ * @param cwd the directory the search starts from
+ * @param fs the filesystem reads, live unless a test passes its own
  */
 export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | null {
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
@@ -196,17 +169,12 @@ export function launchCheckoutOf(cwd: string, fs: GitFs = LIVE_FS): string | nul
  */
 export type GhRequest = (args: string[]) => string;
 
-// #1275: ONE ISSUE'S ITEM ON THIS PROJECT, AND THE PROJECT ITSELF, IN ONE REQUEST (`touchedItemTextOf` of the code host's `rows`, which holds the query). `user.projectV2` is asked for although only its
-// presence is read: CI's token cannot read the user-owned Project (#546), and the close path classifies that refusal by GraphQL's own
-// `NOT_FOUND (organization.projectV2): Could not resolve to a ProjectV2 with the number N` (`settle-closed-status.ts`'s `refusalCause`). `totalCount` is asked for so a list shorter than its own count refuses rather than
-// reads as "not on the board". The query itself is the plugin's (`plugins/github/rows/board-rows.ts`), where its reasons are kept.
-
 /**
- * #1219: `state` was NOT fetched until this row, and that is why the health check could never have asked whether a CLOSED row advertises live work. It is not that the check was one-directional -- the field that would answer the other direction was never requested, so the question could not be asked at all. A filter on a field nobody fetched, in the instrument watching for exactly this.
+ * `state` is read so the health check can ask whether a CLOSED row still advertises live work.
  */
 export type BoardItem = { itemId: string, number: number | null, title: string | null, status: string | null, state: string | null };
 
-export type GraphqlError = { type: string, message: string, path: string | null };
+export type GraphqlError ={ type: string, message: string, path: string | null };
 
 /**
  * #1275: the SCOPED snapshots this process has taken, by the issue each one covers. Kept apart from
@@ -233,6 +201,13 @@ let projectUnreadable: Error | null = null;
  * #1275: the items `issueNumbers` name, written to `runs/board-snapshots/<stamp>-issue-<n>.json` -- the issue in the
  * name so two moves a millisecond apart never overwrite each other. THROWS if the read or the write fails, exactly as
  * the full snapshot does: the guarantee is #399's, scoped to the write it covers.
+ * @param issueNumbers the issues the mutation touches
+ * @param deps the reads, writes and clock the snapshot is made with
+ * @param deps.request the code host's request, through which the touched items are read
+ * @param deps.maxAgeMs how long the snapshot may be reused, in milliseconds
+ * @param deps.writeFile the write of the snapshot file
+ * @param deps.mkdir the make of the snapshot directory
+ * @param deps.now the clock the snapshot's takenAt is read from
  * @returns the path written
  */
 export function writeScopedSnapshot(issueNumbers: number[], {
@@ -249,9 +224,15 @@ export function writeScopedSnapshot(issueNumbers: number[], {
 }
 
 /**
- * #1360: WRITE A SCOPED SNAPSHOT AND RETURN WHAT IT READ, so a caller that needs an item's Status takes it from the same
- * read the file records instead of reading the file back. `writeScopedSnapshot` is this, returning the path only.
- * @returns
+ * Writes a scoped snapshot and returns what it read, so a caller that needs an item's Status takes it from the same
+ * read the file records.
+ * @param issueNumbers the issues the mutation touches
+ * @param deps the reads, writes and clock the snapshot is made with
+ * @param deps.request the code host's request, through which the touched items are read
+ * @param deps.maxAgeMs how long the snapshot may be reused, in milliseconds
+ * @param deps.writeFile the write of the snapshot file
+ * @param deps.mkdir the make of the snapshot directory
+ * @param deps.now the clock the snapshot's takenAt is read from
  */
 function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile, mkdir, now }: {
         request: GhRequest; maxAgeMs: number; writeFile: (path: string, data: string) => void;
@@ -263,7 +244,6 @@ function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile,
   const path = `${SNAPSHOT_DIR}/${snapshotStamp(takenAt)}-issue-${issueNumbers.join("-")}.json`;
   persistSnapshot(path, {
     takenAt: takenAt.toISOString(),
-    // SAYS WHAT IT IS, as #852's file does: a reader must not take a scoped file for the board.
     takenBefore: `the board mutation of #${issueNumbers.join(", #")} -- SCOPED to the item(s) that mutation `
       + "touches, not the whole board (#1275). A later mutation of the same item(s) in this process within "
       + `${maxAgeMs / 1000}s reuses it; a mutation of any other item takes its own`,
@@ -276,11 +256,12 @@ function snapshotTouched(issueNumbers: number[], { request, maxAgeMs, writeFile,
 }
 
 /**
- * #1275: THE ITEMS A MUTATION TOUCHES, ONE REQUEST EACH, AND NOTHING ELSE ON THE BOARD. No #747 floor here: that
- * floor exists because `fieldValues` is narrowed to a budget shared with the other items in a 100-item page, and a
- * single issue's `fieldValueByName` shares its request with nothing. A failed request THROWS, quoting GraphQL's own
- * error when the failed process printed one (#555).
- * @returns
+ * #1275: THE ITEMS A MUTATION TOUCHES, ONE REQUEST EACH, AND NOTHING ELSE ON THE BOARD. No floor applies here: the
+ * floor exists because `fieldValues` shares a 100-item page's budget, and one issue's `fieldValueByName` shares its
+ * request with nothing. A failed request THROWS.
+ * @param issueNumbers the issues to read, one request each
+ * @param deps the request the items are read through
+ * @param deps.request the code host's request, through which each item is read
  */
 export function readTouchedItems(issueNumbers: number[], { request }: { request: GhRequest; }): { items: BoardItem[]; notOnBoard: number[]; } {
   const items: BoardItem[] = [];
@@ -303,14 +284,10 @@ export function readTouchedItems(issueNumbers: number[], { request }: { request:
 
 /**
  * `execFileSync` throws on a non-zero exit, but `gh api graphql` still writes the full response body --
- * `errors` included -- to stdout first, and Node's thrown error carries it verbatim on `.stdout` (a plain
- * string, since `board-snapshot.ts`'s `defaultRun` passes `encoding: "utf8"`). Measured directly: a request naming a repository
- * that does not resolve exits 1 with `{"data":{...},"bad":null},"errors":[{"type":"NOT_FOUND",...}]}` on
- * `.stdout`. So a non-zero exit does not mean the API's own answer is lost -- only that nobody had read it
- * yet. Returns `null` (never throws) for anything that is not a parseable GraphQL error body, so the
- * caller can fall back to the plain exit failure honestly rather than inventing a cause.
+ * `errors` included -- to stdout first, and Node's thrown error carries it verbatim on `.stdout`. So a non-zero exit
+ * does not lose the API's answer, only nobody had read it yet. It returns `null` rather than throwing, so the caller
+ * falls back to the plain exit failure instead of inventing a cause.
  * @param failure the thrown value from a failed `run()` call
- * @returns
  */
 export function graphqlErrorFromFailedRun(failure: unknown): string | null {
   const stdout = (failure as any)?.stdout;
@@ -325,21 +302,19 @@ export function graphqlErrorFromFailedRun(failure: unknown): string | null {
   return errors ? describeGraphqlErrors(errors) : null;
 }
 
-/** One `type: message (path)` line per error, joined -- the string every refusal below actually prints. */
+/**
+ * One `type: message (path)` line per error, joined: the string every refusal below actually prints.
+ * @param errors the errors GraphQL returned
+ */
 export function describeGraphqlErrors(errors: GraphqlError[]) {
   return errors.map((e) => `${e.type}${e.path ? ` (${e.path})` : ""}: ${e.message}`).join("; ");
 }
 
 /**
- * Extracts GraphQL's own `errors` array from a parsed response, if present -- #555. `type`/`message`/
- * `path` are the three fields that distinguish FOUR different causes (no permission, wrong project id,
- * user-vs-org shape, a query the schema rejects) which otherwise all read as the identical, unactionable
- * "could not read Project N items" -- #546 sat three hours on exactly that sentence.
- *
- * Returns `null` for an absent, non-array, or empty `errors` field -- so a caller can `if (errors)` rather
- * than checking `.length` itself at every call site.
- *
- * @returns
+ * Extracts GraphQL's own `errors` array from a parsed response, if present. Its `type`, `message` and `path` tell apart
+ * causes (no permission, wrong project id, user-vs-org shape, a rejected query) that otherwise read as the same
+ * unactionable "could not read Project N items".
+ * @param parsed the parsed response body, of any shape
  */
 export function graphqlErrors(parsed: unknown): GraphqlError[] | null {
   const errors = (parsed as any)?.errors;
@@ -353,10 +328,9 @@ export function graphqlErrors(parsed: unknown): GraphqlError[] | null {
 
 /**
  * #1275: one touched issue's item on this Project, or `null` when the issue is not on it. `null` is a recorded
- * outcome, not a refusal: the mutation still runs, and `gh` names the row as not on the board, which
- * `moveProjectStatus` already reads as `notOnBoard`.
- * @param raw @param {number} issueNumber
- * @returns
+ * outcome, not a refusal: the mutation still runs, and `moveProjectStatus` already reads the row as not on the board.
+ * @param raw the touched issue's raw response text
+ * @param issueNumber the issue the response is for
  */
 function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
   const issue = touchedIssue(raw, issueNumber);
@@ -376,11 +350,12 @@ function parseTouchedItem(raw: string, issueNumber: number): BoardItem | null {
 }
 
 /**
- * #1275: the `repository.issue` node of one touched issue's response, its `projectItems` complete. THROWS on
- * anything else, with `parsePage`'s discipline (#555): `errors` beside `data` is refused before `data` is
- * trusted, and the answer must be about the issue that was asked for.
- * @param raw @param {number} issueNumber
- * @returns
+ * Returns the `repository.issue` node of one touched issue's response. It throws on anything else: GraphQL's `errors`
+ * are refused before `data` is trusted. The query asks for the organization's Project and checks only its presence,
+ * since CI's token cannot read a user-owned one, and `totalCount` is checked so a short list refuses rather than
+ * reads as not on the board.
+ * @param raw the touched issue's raw response text
+ * @param issueNumber the issue the response must be about
  */
 function touchedIssue(raw: string, issueNumber: number): any {
   const parsed = parseTouchedResponse(raw, issueNumber);
@@ -402,10 +377,10 @@ function touchedIssue(raw: string, issueNumber: number): any {
 }
 
 /**
- * #1275: one touched issue's raw response, parsed, with GraphQL's own `errors` refused before `data` is trusted
- * -- a 200 can carry both (#555), and so can the non-zero exit's stdout.
- * @param raw @param {number} issueNumber
- * @returns
+ * One touched issue's raw response, parsed. GraphQL's own `errors` are refused before `data` is trusted, since a 200
+ * can carry both, and so can the non-zero exit's stdout.
+ * @param raw the touched issue's raw response text
+ * @param issueNumber the issue the response is for
  */
 function parseTouchedResponse(raw: string, issueNumber: number): unknown {
   let parsed: unknown;
@@ -425,13 +400,11 @@ function parseTouchedResponse(raw: string, issueNumber: number): unknown {
 }
 
 /**
- * #1425: RUN `read`, UNLESS THIS PROCESS HAS ALREADY BEEN REFUSED THE PROJECT. A recorded refusal throws without
- * calling `read`, and quotes the first refusal, so `settle-closed-status.ts`'s `refusalCause` still classifies it as
- * project-unreadable -- the cause #546's DEGRADED bridge reads. The classification is that function's own anchor,
- * imported, never a second copy of it.
+ * Runs `read` unless this process was already refused the Project, quoting the first refusal so `refusalCause` still
+ * classifies it. The classification is imported, never copied, so it cannot drift.
  * @template T
- * @param read @param {string} subject what the read was for, in the refusal's words
- * @returns
+ * @param read the read to run when the Project is not known to be unreadable
+ * @param subject what the read was for, in the refusal's words
  */
 export function readUnlessProjectUnreadable<T>(read: () => T, subject: string): T {
   if (projectUnreadable !== null) {
@@ -470,17 +443,19 @@ export function persistSnapshot(path: string, snapshot: object, { writeFile, mkd
 /**
  * A filesystem-safe stamp for a snapshot filename, derived from a real timestamp so two snapshots taken
  * seconds apart never collide and a reader can sort them by name.
- * @returns
+ * @param date the instant to stamp
  */
 export function snapshotStamp(date: Date): string {
   return date.toISOString().replace(/[:.]/g, "-");
 }
 
 /**
- * #1275: WHICH SNAPSHOT A MUTATION GETS -- the decision `withBoardSnapshot` follows, pure so the row's own acceptance
- * can hold it. A full snapshot this process still holds covers every item (#852's reuse). A mutation that names its
+ * The snapshot a mutation gets. Pure, so the row's own acceptance can hold this decision.
+ * A full snapshot this process still holds covers every item (#852's reuse). A mutation that names its
  * items gets just those. One that names none gets the full sweep, as every mutation did before this row.
- * @returns
+ * @param deps the mutation's touched issues and whether a full snapshot still holds
+ * @param deps.touchedIssues the issues the mutation names, or null when it names none
+ * @param deps.fullSnapshotValid whether this process still holds a valid full snapshot
  */
 export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { touchedIssues: number[] | null; fullSnapshotValid: boolean; }): "reuse-full" | "scoped" | "full" {
   if (fullSnapshotValid) return "reuse-full";
@@ -503,7 +478,6 @@ export function snapshotRoute({ touchedIssues: issues, fullSnapshotValid }: { to
  * @param context.stillValid whether a snapshot this process holds still covers the items
  * @param [context.writeFile] the write of the snapshot file, the default unless given
  * @param [context.mkdir] the make of the snapshot directory, the default unless given
- * @returns
  */
 export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: {
         request: GhRequest; log: (line: string) => void; at: Date; now: () => Date; maxAgeMs: number;
@@ -530,7 +504,7 @@ export function withScopedSnapshot<T>(mutate: () => T, issues: number[], { reque
  * #1275: the issues a mutation names in `touches`, or `null` when it names none. Anything else REFUSES: a mutation
  * cannot touch nothing, and a reuse check over no issues is vacuously "every one held" -- a mutation with no
  * snapshot behind it.
- * @returns
+ * @param touches the issue number or numbers the mutation names
  */
 export function touchedIssues(touches: unknown): number[] | null {
   if (touches === undefined) return null;
@@ -542,22 +516,28 @@ export function touchedIssues(touches: unknown): number[] | null {
   return (issues as number[]);
 }
 
-/** @param items @param {number} issue @returns {string | null} */
+/**
+ * @param items the items the snapshot read
+ * @param issue the issue number to find
+ * @returns the item's Status, or null when it has none
+ */
 function statusIn(items: BoardItem[], issue: number): string | null {
   return items.find((item) => item.number === issue)?.status ?? null;
 }
 
 /**
- * #1360: THE STATUS A MOVE'S OWN SCOPED READ WOULD SEE, TAKEN ONE STEP EARLY -- `ceo`'s ruling on #1360.
- *
- * Since #1275 every Status move reads the one item it edits before it mutates (`withScopedSnapshot` above), so the
- * Status a caller needs to decide whether a move is needed is already being read. This takes that read first and
- * records it in the per-issue cache, and the move that follows reuses it inside the same bound. So a row already at
- * its target costs one request and no mutation, and a row that is not costs one request and one mutation: the same
- * as a move alone. A held entry is answered without a request.
- *
- * A failed read THROWS, exactly as the move's own read would, quoting GraphQL's error (#555), so the caller refuses
- * with that cause instead of letting the move read again.
+ * Reads an item's Status ahead of a move and records it, so the move reuses the same read. A failed read THROWS,
+ * quoting GraphQL's error, so the caller refuses with that cause instead of the move reading again.
+ * @param issue the issue whose Status is read
+ * @param deps the reads, writes and clock the snapshot is made with
+ * @param deps.request the code host's request, through which the item is read
+ * @param deps.log where the lines about the snapshot are said
+ * @param deps.at the snapshot's timestamp, held against the issue
+ * @param deps.now the clock the snapshot's takenAt is read from
+ * @param deps.maxAgeMs the age bound the snapshot states for reuse
+ * @param deps.stillValid whether a snapshot this process holds still covers the item
+ * @param deps.writeFile the write of the snapshot file
+ * @param deps.mkdir the make of the snapshot directory
  * @returns the item's Status, or null when it is not on the board or has none set
  */
 export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs, stillValid, writeFile, mkdir }: {
@@ -575,16 +555,20 @@ export function scopedStatusOf(issue: number, { request, log, at, now, maxAgeMs,
   return status;
 }
 
-/** @param path @param {string} data */
+/**
+ * @param path the file to write
+ * @param data the text to write
+ */
 function defaultWriteFile(path: string, data: string) { writeFileSync(path, data, "utf8"); }
 
 function defaultMkdir(path: string) { mkdirSync(path, { recursive: true }); }
 
 /**
- * FORGET THE SCOPED SNAPSHOTS. For tests, and `board-snapshot.ts`'s `forgetProcessSnapshot` calls it: a scoped file
- * one case took must not become another case's silent precondition.
+ * Forgets the scoped snapshots and the recorded Project refusal, for tests and for `board-snapshot.ts`'s
+ * `forgetProcessSnapshot`. A scoped file one case took must not become another case's silent precondition, nor a
+ * refusal one case recorded refuse another's readable board.
  */
 export function forgetScopedSnapshots() {
   scopedSnapshots.clear();
-  projectUnreadable = null; // #1425: a refusal one case recorded must not refuse another case's readable board
+  projectUnreadable = null;
 }

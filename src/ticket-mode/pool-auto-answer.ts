@@ -1,10 +1,4 @@
 // @ts-check
-// module: a run's question answered automatically before it is parked for a person (A11-438) -- the pool's half of the answerer (`auto-answer.ts`)
-//
-// THE RUN IS HELD, NOT PARKED, WHILE THE MODEL IS ASKED. A worker that ends `needs-human` on a question the answerer may take ({@link mayAnswer}) stays running, held in `attaching` so a tick that reads the same outcome
-// file meanwhile asks nothing twice, and nothing is counted or shown as Needs you. An answer at the threshold is sent to the run's agent, its outcome file is marked stale (the stop hook then asks for a new one), and the
-// answer is recorded on the run with its sources, which counts it in the day's tally apart from a person's answers. Anything else (no answer, one under the threshold, a model that fails or a message herdr refuses) parks
-// the run for a person exactly as before, and the board's log says why. A run stopped or started again while the model was asked is left as the person left it.
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSource, type Decided, type Source } from "./auto-answer.ts";
@@ -18,12 +12,22 @@ import { recordAutoAnswer } from "./queue/queue-answer.ts";
 import type { Ticket } from "./source.ts";
 import { OUTCOME_FILE } from "./worker-files.ts";
 
-/** The run as the queue holds it now, or `entry` when it is gone. */
+/**
+ * The run as the queue holds it now, or `entry` when it is gone.
+ * @param ctx the pool's context, which holds the queue
+ * @param entry the run as it was when the question was asked
+ */
 const latest = (ctx: PoolContext, entry: Entry): Entry => ctx.store.get().entries.find((each) => each.ticket.key === entry.ticket.key) ?? entry;
 
 /**
  * Try to answer `outcome`'s question on `entry`'s run before it is parked for a person. `park` ends the run as the board always has: it is called when the answerer gives no answer at the threshold, or when the answer
- * cannot be sent. Does nothing while the same run is already being answered.
+ * cannot be sent. Does nothing while the same run is already being answered. The run is held, not parked, while the model is asked, so a tick reading the same outcome file asks nothing twice, and nothing is counted or shown as Needs you.
+ * A run stopped, retried or started again while the model was asked keeps the person's last word. Its outcome file is marked stale so the stop hook asks for a new one, and the watch does not read the old file again.
+ * The answer is recorded with its sources, so the day's tally counts it apart from a person's answers.
+ * @param ctx the pool's context
+ * @param entry the run's entry in the queue
+ * @param outcome the run's outcome, which holds the question it asked
+ * @param park ends the run for a person, as the board always has
  */
 export async function answerBeforeParking(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "needs-human" }>, park: (entry: Entry) => void): Promise<void> {
   const { attaching, herdrCall, now, settings } = ctx;
@@ -33,7 +37,6 @@ export async function answerBeforeParking(ctx: PoolContext, entry: Entry, outcom
   try {
     const question = outcome.reason.trim();
     const decided = await ask(ctx, entry, question);
-    // Stopped, retried or started again while the model was asked: the person's last word stands.
     if (!sameRun(ctx, entry)) return;
     if ("parked" in decided) {
       log(`${entry.ticket.key}: not answered automatically, so it waits on a person: ${decided.parked}`);
@@ -45,7 +48,6 @@ export async function answerBeforeParking(ctx: PoolContext, entry: Entry, outcom
       log(`${entry.ticket.key}: its automatic answer could not be sent (${herdrRefusal(err)}), so it waits on a person`);
       return park(latest(ctx, entry));
     }
-    // The file the run asked in is its old outcome now: the stop hook asks for a new one, and the watch does not read this one again.
     markOutcomeStale(place.dir, writtenAt(place.dir, now()));
     update(ctx, (queue) => recordAutoAnswer(queue, entry.ticket.key, { question, ...decided.answered, at: now() }));
   } finally {
@@ -65,6 +67,9 @@ function writtenAt(dir: string, fallback: number): number {
 /**
  * Ask the answerer `question` for `entry`'s run, from the sources it reads, and decide at the machine's threshold. A source that cannot be read, or a model that cannot be asked, parks the question, saying why (A11-438:
  * an answer is never made from a part of the sources, nor from the run's older copy of its ticket).
+ * @param ctx the pool's context
+ * @param entry the run's entry in the queue
+ * @param question the question the run asked
  */
 async function ask(ctx: PoolContext, entry: Entry, question: string): Promise<Decided> {
   const { threshold = 1, model = "haiku" } = ctx.settings.autoAnswer ?? {};
@@ -78,7 +83,11 @@ async function ask(ctx: PoolContext, entry: Entry, question: string): Promise<De
   }
 }
 
-/** The sources for `entry`'s run, or the question parked because one of them could not be read. Any other failure is thrown. */
+/**
+ * The sources for `entry`'s run, or the question parked because one of them could not be read. Any other failure is thrown.
+ * @param ctx the pool's context
+ * @param entry the run's entry in the queue
+ */
 async function sourcesOf(ctx: PoolContext, entry: Entry): Promise<Readonly<{ sources: readonly Source[] }> | Extract<Decided, { parked: string }>> {
   const { dir, folder } = runPlace(ctx, entry);
   try {
@@ -90,7 +99,11 @@ async function sourcesOf(ctx: PoolContext, entry: Entry): Promise<Readonly<{ sou
   }
 }
 
-/** The run with its ticket read fresh (the text the question is asked against, and its parent's key), and that parent when it names one. Throws {@link UnreadableSource} when either cannot be read. */
+/**
+ * The run with its ticket read fresh (the text the question is asked against, and its parent's key), and that parent when it names one. Throws {@link UnreadableSource} when either cannot be read.
+ * @param ctx the pool's context
+ * @param entry the run's entry in the queue
+ */
 async function ticketsOf(ctx: PoolContext, entry: Entry): Promise<Readonly<{ run: Entry; parent: Readonly<{ key: string; description: string; url: string }> | null }>> {
   const fresh = await readFresh(ctx, entry.ticket.key, "the ticket");
   const run = { ...entry, ticket: { ...entry.ticket, description: fresh.description, ...(fresh.parent ? { parent: fresh.parent } : {}) } };
@@ -99,7 +112,12 @@ async function ticketsOf(ctx: PoolContext, entry: Entry): Promise<Readonly<{ run
   return { run, parent: { key: parent.key, description: parent.description, url: parent.url } };
 }
 
-/** A ticket read fresh from the tracker. Throws {@link UnreadableSource} when the tracker has no such ticket or cannot give it: the answerer never answers from the run's older copy. */
+/**
+ * A ticket read fresh from the tracker. Throws {@link UnreadableSource} when the tracker has no such ticket or cannot give it: the answerer never answers from the run's older copy.
+ * @param ctx the pool's context
+ * @param key the tracker's key of the ticket
+ * @param what which ticket it is, for the words that say why it cannot be read
+ */
 async function readFresh(ctx: PoolContext, key: string, what: string): Promise<Ticket> {
   let read: Ticket | null;
   try {

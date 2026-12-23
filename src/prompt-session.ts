@@ -1,30 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: pnpm run prompt:session <label> "<text>"   (text may also come on stdin)
-//
-// PROMPT A SESSION THE WAY THE GATE DOES: CLEARED FIRST.
-//
-// `wake.ts` clears a session's context before every order it delivers, and its own comment carries the
-// measurement -- 690k -> 37k input tokens on a real session, an 18x cut, written after a day that spent
-// 786M input tokens against 782k output and 7% of a weekly allowance while very little shipped.
-//
-// BUT THE GATE IS NOT THE ONLY THING THAT PROMPTS. `.claude/rules/agent-practices.md` tells the author of
-// a draft to prompt its parity reviewer directly, and spelled the raw call:
-//
-//     herdr --session org agent prompt reviewer "Draft #<n> (odd) ..."
-//
-// which reaches herdr WITHOUT passing through `wake.ts`, and therefore without the clear. Measured
-// 2026-09-19 on a real `reviewer` transcript: six reviews in one unbroken session -- #1765, #1767, #1769,
-// #1771, #1775, #1777 -- of which only #1765 arrived through the gate. The session carried 2.29M cached
-// input tokens and had auto-compacted at least once. FIVE OF THE SIX PROMPTS WERE THE DOCUMENTED PATH,
-// and one of those five was the chairman following the same documented pattern.
-//
-// So this is not a new mechanism. It is the SAME mechanism, given a name an author can be told to use,
-// because "remember to clear first" is the kind of instruction this repository has repeatedly proved it
-// cannot keep by habit -- which is what `clearContext`'s own comment already says about the rule it
-// mechanised.
-//
-// THE RAW `herdr` CALL IS STILL RIGHT sometimes, and this does not remove it: a re-prompt about the SAME
-// draft after a push wants the reviewer's existing context, not a floor. This command is for the first
-// prompt about a topic, which is the "unrelated topic" the clear rule is actually about.
 import { pathToFileURL } from "node:url";
 import { realpathSync, readFileSync, appendFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -45,8 +20,6 @@ export { promptable } from "./ticket-mode/seat-prompt/seat-delivery.ts";
 import { attempt } from "./lib/attempt.ts";
 import { queueHandoff, handoffQueuePath, ledgerPathFrom, readHandoffs, isLeadSeat, FYI_STALE_MS } from "./ticket-mode/seat-prompt/handoff-queue.ts";
 import { repointedForReviewer } from "./reviewer/reviewer-gate-sync.ts";
-// #2619 (child 3d of #69): the `answer:` prefix these two advisory notes name, moved to the project's
-// declared vocabulary.
 import { ANSWER_PREFIX } from "./project-vocabulary.ts";
 import { FAILURE_LEDGER_FILE, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND, recordFailure } from "./failure-ledger.ts";
 
@@ -62,7 +35,10 @@ import { FAILURE_LEDGER_FILE, UNCLASSIFIED_KIND, UNIDENTIFIED_CALLER_KIND, recor
  */
 export const EXIT = { OK: 0, REFUSED: 1, QUEUED: 2 };
 
-/** herdr, one call, as `prompt:session` runs it. Exported so `converse.ts` can hand `promptOrQueue` the same runner without spawning anything itself (the no-executor scan bounds that). */
+/**
+ * herdr, one call, as `prompt:session` runs it. Exported so `converse.ts` can hand `promptOrQueue` the same runner without spawning anything itself (the no-executor scan bounds that).
+ * @param args the herdr command words, as `herdrRun` takes them
+ */
 export const defaultRun = (args: string[]) => herdrRun(args);
 
 const SESSION_NAME_SHAPE = /^[a-z][a-z0-9-]*$/;
@@ -165,7 +141,12 @@ const DIRECT_RECORD_PROMPT_CHARS = 300;
 /** `Class: main-red`, alone on a line. A kebab-case key only: the key becomes a ledger field, and anything else is not a class. */
 const CLASS_TOKEN = /^[ \t]*Class:[ \t]*([a-z0-9][a-z0-9-]*)[ \t]*$/im;
 
-/** The order's identity in the ledger: the addressee, when, and a digest of the text, so two orders to one session are two events and the text itself is not copied. */
+/**
+ * The order's identity in the ledger: the addressee, when, and a digest of the text, so two orders to one session are two events and the text itself is not copied.
+ * @param label the seat the order is for
+ * @param text the order's text, which is hashed and not copied
+ * @param now the time the order was recorded, in milliseconds
+ */
 const orderRef = (label: string, text: string, now: number): string => `${label}/${now}-${createHash("sha1").update(text).digest("hex").slice(0, 8)}`;
 
 type LedgerIo = { append?: typeof appendFileSync; report?: (line: string) => void };
@@ -204,14 +185,12 @@ type PromptOrder = {
         allowance?: (label: string) => string | null;
     };
 
+/**
+ * The `--ledger` flag must mean here what it means to `wake.ts`, because both halves of the handoff queue must read the same directory. The text may come on stdin, because a shell argument holding backticks runs as command substitution.
+ */
 function main() {
-  // `--ledger` IS READ, THOUGH NOT BY THIS FILE. It names the ledger whose DIRECTORY holds the handoff
-  // queue, so it must mean here exactly what it means to `wake.ts` -- `ledgerPathFrom` is the one
-  // definition both use. Accepting it is what lets a test, or an operator on a second org, point both
-  // halves of the queue at the same place.
   refuseUnknownFlags(["--ledger", DECISION_FLAG, FYI_FLAG, NEEDS_DECISION_FLAG], {
     entry: import.meta.url, command: "node packages/agent-org/src/prompt-session.ts" });
-  // NO FLAG IS PART OF THE PROMPT -- `parseStance` strips them, and its comment carries why.
   const parsed = parseStance(process.argv.slice(2));
   if ("refusal" in parsed && parsed.refusal) {
     process.stderr.write(parsed.refusal);
@@ -219,9 +198,6 @@ function main() {
   }
   const { stance, rest: operands } = parsed as { stance: Stance; rest: string[] };
   const [label, ...rest] = operands;
-  // STDIN IS THE DEFAULT FOR THE TEXT, because a prompt that names a PR contains backticks and quotes,
-  // and passing that through a shell argument is how a `gh pr comment` in this repo once ran as command
-  // substitution inside the very message it was quoting.
   const text = rest.join(" ") || readFileSync(0, "utf8").trim();
   if (!label || !text) {
     process.stderr.write("usage: pnpm run prompt:session <label> \"<text>\"   (or text on stdin)\n");
@@ -243,7 +219,10 @@ function homeSeatSessionOrExit(): string {
   }
 }
 
-/** Says a {@link SeatSessionRefusal} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on. */
+/**
+ * Says a {@link SeatSessionRefusal} and ends the command with `EXIT.REFUSED`; anything else was not expected, and is thrown on.
+ * @param err the thrown value
+ */
 function exitRefusing(err: unknown): never {
   if (!(err instanceof SeatSessionRefusal)) throw err;
   process.stderr.write(`${err.message}\n`);
@@ -253,6 +232,7 @@ function exitRefusing(err: unknown): never {
 /**
  * {@link deliverOrQueue}, and the order's class in the failure ledger (#4452) once it has gone: every order that was queued or delivered, whoever sent it. A refused order
  * (`EXIT.REFUSED`) is recorded nowhere, as it is in no queue. `ledger` and `now` are for a test.
+ * @param order the order to deliver, with its ledger and time when a test supplies them
  */
 export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: number }): number {
   const { ledger = {}, now = Date.now(), ...delivery } = order;
@@ -261,10 +241,30 @@ export function promptOrQueue(order: PromptOrder & { ledger?: LedgerIo; now?: nu
   return code;
 }
 
+/**
+ * Delivers the order when its seat is between tasks, and queues it otherwise. An FYI to a lead seat is held before that check, because waking an idle lead seat is the cost an FYI declaration exists to refuse.
+ * There is no depth gate on this path, because a seat between tasks takes the order now and joins no pile.
+ * A reviewer's tree is re-pointed here, because the reviewer's sandbox cannot move its own tree, and only on this idle path: a reviewer mid-turn keeps its files.
+ * A prompt refused after the seat was judged idle is queued, because the seat went to work in between; a refused clear is not, because the text already went and queueing it would deliver it twice.
+ * @param order the order to deliver
+ * @param order.run how herdr is called
+ * @param order.label the seat the text goes to
+ * @param order.text what is submitted to the seat
+ * @param order.agents the roster read from herdr, or null when it could not be read
+ * @param order.path the handoff queue's file
+ * @param order.stance the sender's declaration: a decision, an FYI, or none
+ * @param order.sender the session that asked, or null
+ * @param order.sleep the clear's settle, passed on to the clear
+ * @param order.checkout the seams {@link repointedForReviewer} takes
+ * @param order.contextRoot the transcript root the compact check reads
+ * @param order.clock the seat's last-order record and the time
+ * @param order.live true to type the order into a working seat of {@link LIVE_SEATS}
+ * @param order.session the herdr session the seat lives in
+ * @param order.allowance why the seat is out of usage allowance, or null
+ * @returns the exit code
+ */
 function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock = orderClockIn(`${dirname(path)}/last-order`), live = false, session = ORG_SESSION,
   allowance = allowanceRead(run, dirname(path), { session }) }: PromptOrder): number {
-  // BEFORE `promptable`, because an FYI is held for an IDLE seat too: waking it is the cost this declaration exists to refuse (#3562). A name the org does
-  // not know is still refused first, inside `holdFyi`, as for any queued order.
   const leadFyi = (stance === STANCE.FYI || stance === STANCE.UNDECLARED) && isLeadSeat(label);
   if (leadFyi) return holdFyi({ label, text, agents, path, stance, sender });
   const typedLive = live && takesChatWhileBusy(label, agents);
@@ -272,18 +272,8 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
   if (why) return queueOrLose({ label, text, why, agents, path, stance, sender });
   if (typedLive) return promptLive({ run, label, text, agents, path, stance, sender, clock, session });
 
-  // NO DEPTH GATE ON THIS PATH, AND THE ASYMMETRY IS THE POINT. `promptable` said the target is between
-  // tasks, so this order is DELIVERED rather than queued: it joins nothing, and a session that is idle is
-  // a session whose queue the next tick will drain. The refusal is about JOINING A PILE, not about the
-  // pile existing.
-  // A REVIEWER'S TREE IS RE-POINTED WITH THE RE-REVIEW REQUEST, NOT LEFT AT THE HEAD IT WAS SPAWNED AT (#2771): this call is the
-  // one the routing rule tells an author to make after a push, and the reviewer's sandbox cannot move its own tree. Only here, on
-  // the idle path: a reviewer mid-turn keeps its files, and a QUEUED order moves nothing here (see `repointedForReviewer` for what the tick does with one).
   const { prompt } = repointedForReviewer({ session: label, prompt: text }, checkout);
   const { action, report } = promptWithContext(run, label, prompt, { sender, sleep, contextRoot, clock, session });
-  // A PROMPT REFUSED AT THE LAST MOMENT IS THE SAME LOSS ONE STEP LATER. `promptable` said idle and herdr
-  // said no, which means the session went to work in between -- the race the queue exists for. A refused
-  // CLEAR is not this: the text went, on a bloated context, and re-queueing it would deliver it twice.
   if (report?.startsWith(PROMPT_REFUSED_PREFIX)) {
     return queueOrLose({ label, text, why: report, agents, path, stance, sender });
   }
@@ -367,17 +357,16 @@ function typePrompt({ run, session, label }: { run: (args: string[]) => string; 
  * @param options.sessions the sessions
  * @param options.clock the clock
  * @param options.session its `session` is the herdr session the seat lives in, `org` by default
- * @returns
+ *
+ * It clears the seat first, because a raw herdr prompt skips the clear `wake.ts` applies, so a standing seat's context grows across unrelated topics. A re-prompt about the same draft is the one case for the raw call, since it keeps the reviewer's context.
+ * The time is written only once the prompt landed, because the next order's keep-or-clear reads it. A refused clear is reported without failing the prompt, because the text already went on a context that is more expensive than it should be.
  */
 export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock, session });
   const followUp = action !== CONTEXT_ACTION.CLEARED;
   const refused = typePrompt({ run, session, label }, () => deliveredText(label, text, sender, { followUp, context: action }));
   if (refused !== null) return { action, report: refused };
-  // THE TIME IS WRITTEN ONLY ONCE THE PROMPT LANDED (#3440): the next order's keep-or-clear reads it.
   clock?.recordOrder(label);
-  // A REFUSED CLEAR IS NOT A REFUSED PROMPT (`clearContext`'s own rule): the text went, on a context that
-  // is more expensive than it should be, and saying so is strictly better than silence.
   return { action, report: refusal };
 }
 
@@ -407,8 +396,8 @@ export function deliveredText(label: string, text: string, sender: string | null
  * the asker still on it. Recording it anywhere the delivery does not read would be this defect one hop
  * later.
  *
- * @param text @param {string | null} sender
- * @returns
+ * @param text the order's text
+ * @param sender the session that asked, or null for one that is not a known session
  */
 export function attributed(text: string, sender: string | null): string {
   const from = sender
@@ -443,7 +432,15 @@ export function attributed(text: string, sender: string | null): string {
  * THE ENTRY CARRIES ITS SENDER (#2344): the asker is known only at this call, so the queued `prompt` is
  * {@link attributed} text and the gate's later delivery names who asked. `sender` is `null` when unknown.
  *
- * @returns
+ * @param order the order to queue
+ * @param order.label the seat the order is for
+ * @param order.text the order's text
+ * @param order.why why the order is not typed now
+ * @param order.agents the roster read from herdr, or null when it could not be read
+ * @param order.path the handoff queue's file
+ * @param order.stance the sender's declaration, undeclared by default
+ * @param order.sender the session that asked, or null
+ * @returns the exit code
  */
 export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UNDECLARED, sender = null }: {
         label: string; text: string; why: string; agents: { label: string; status: string; }[] | null;
@@ -471,7 +468,7 @@ export function queueOrLose({ label, text, why, agents, path, stance = STANCE.UN
  * row to label `answer:<session>`, or "reply on #928". Where a row exists the label is the answer and
  * this order is the pointer to it, which is why this only advises and refuses nothing.
  *
- * @param stance @returns {string}
+ * @param stance the sender's declaration
  */
 export function stanceNote(stance: Stance): string {
   if (stance === STANCE.DECISION) {
@@ -499,7 +496,8 @@ export function stanceNote(stance: Stance): string {
  * throw would turn a queued order into a crash and send the author back to retrying, which is the one
  * thing this command tells them not to do.
  *
- * @param label @param {string} path @returns {string}
+ * @param label the seat whose queue is read
+ * @param path the handoff queue's file
  */
 export function queueDepthNote(label: string, path: string): string {
   const { mine, unreadable } = queueDepth(label, path);
@@ -523,8 +521,8 @@ export function queueDepthNote(label: string, path: string): string {
  * decide that for itself -- and an `unreadable` that is a STRING rather than a thrown error is also why
  * neither of them has an empty `catch`.
  *
- * @param label @param {string} path
- * @returns
+ * @param label the seat whose queue is read
+ * @param path the handoff queue's file
  */
 export function queueDepth(label: string, path: string): {
     mine?: {
@@ -543,6 +541,7 @@ export function queueDepth(label: string, path: string): {
 /**
  * THE SHARED HALF OF QUEUEING: refuse a name the org does not know, refuse a pile that is too deep, write the entry. Returns the entry, or the exit code
  * of a refusal that has already been printed -- so the two callers differ only in what they SAY about a queued order.
+ * The depth is refused before the write, because a refusal after it would leave the order on the queue it was refused for joining.
  *
  * @param order `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
  * @param order.label the string
@@ -553,7 +552,6 @@ export function queueDepth(label: string, path: string): {
  * @param order.stance the Stance
  * @param order.sender the string or literal
  * @param order.fyi `fyi` marks an entry {@link holdFyi} wrote, for the tick to hold
- * @returns
  */
 function appendOrder({ label, text, why, agents, path, stance, sender, fyi = false }: {
         label: string; text: string; why: string; agents: { label: string; status: string; }[] | null;
@@ -565,8 +563,6 @@ function appendOrder({ label, text, why, agents, path, stance, sender, fyi = fal
       + "does not know is an author error, not a busy session. Fix the name and run it again.\n");
     return { code: EXIT.REFUSED };
   }
-  // BEFORE THE WRITE, DELIBERATELY. Refusing after the append would leave the order on the queue it was
-  // refused for joining, which is the one outcome the row that asked for this ruled out by name.
   const tooDeep = deepQueueRefusal(queueDepth(label, path).mine, { label, text, decision });
   if (tooDeep) {
     process.stderr.write(tooDeep);
@@ -575,7 +571,6 @@ function appendOrder({ label, text, why, agents, path, stance, sender, fyi = fal
   try {
     return { entry: queueHandoff(path, { session: label, prompt: attributed(text, sender), decision, fyi }) };
   } catch (err) {
-    // THE ONE CASE WHERE AN ORDER REALLY IS LOST, so it is the loudest line this file can print.
     process.stderr.write(`NOT PROMPTED, AND NOT QUEUED: ${why}; and the queue at ${path} could not be `
       + `written (${String((err as any)?.message ?? err).split("\n")[0].slice(0, 120)}). `
       + "THIS ORDER IS LOST -- nothing else holds a copy. Send it again.\n");
@@ -607,6 +602,10 @@ function appendOrder({ label, text, why, agents, path, stance, sender, fyi = fal
  *
  * @param mine
  *   what is already waiting for the target, or `undefined` for a queue this target is not in
+ * @param order the order being judged
+ * @param order.label the seat it is for
+ * @param order.text the order's text, printed back in the refusal
+ * @param order.decision whether the sender declared a decision
  * @returns the refusal to print, or `null` when this order may queue
  */
 export function deepQueueRefusal(mine: { session: string; waiting: number; oldestMs: number; stale: number; } | undefined, { label, text, decision }: { label: string; text: string; decision: boolean; }): string | null {
@@ -640,8 +639,8 @@ export function deepQueueRefusal(mine: { session: string; waiting: number; oldes
  * order survives. Queueing on a refusal we could not classify errs toward the order existing somewhere,
  * which is this file's whole subject.
  *
- * @param label @param {{label: string, status: string}[] | null} agents
- * @returns
+ * @param label the seat the order is for
+ * @param agents the roster read from herdr, or null when it could not be read
  */
 export function queueable(label: string, agents: { label: string; status: string; }[] | null): boolean {
   if (agents === null) return true;
@@ -653,7 +652,13 @@ export function queueable(label: string, agents: { label: string; status: string
  * next real order -- a declared decision, a row order, a gate cause -- rides in it, and is dropped if it is still waiting after {@link FYI_STALE_MS}.
  * The sender is told exactly that, because "QUEUED" alone is the line an author reads as "it will be delivered soon" and then asks again.
  *
- * @returns
+ * @param order the FYI being held
+ * @param order.label the seat it is for
+ * @param order.text the order's text
+ * @param order.agents the roster read from herdr, or null when it could not be read
+ * @param order.path the handoff queue's file
+ * @param order.stance the sender's declaration
+ * @param order.sender the session that asked, or null
  */
 export function holdFyi({ label, text, agents, path, stance, sender }: { label: string; text: string; agents: { label: string; status: string; }[] | null; path: string; stance: Stance; sender: string | null; }): number {
   const why = `an order that declares no decision never wakes or clears "${label}"`;
@@ -688,7 +693,14 @@ export function holdFyi({ label, text, agents, path, stance, sender }: { label: 
  *
  * `live` marks an order typed into a working seat (HEY-69), and is left out of every other line.
  *
- * @returns
+ * @param order the line to record
+ * @param order.label the seat the order went to
+ * @param order.text the order's text, of which only its first characters are kept
+ * @param order.sender the session that asked, or null
+ * @param order.cleared whether the seat's context was cleared before the prompt
+ * @param order.decision whether the sender declared a decision
+ * @param order.live true when the order was typed into a working seat
+ * @param order.now the time the order was sent, in milliseconds
  */
 export function recordDirectDelivery(queuePath: string, { label, text, sender, cleared, decision, live, now = Date.now() }: { label: string; text: string; sender: string | null; cleared: boolean; decision?: boolean; live?: boolean; now?: number; }): boolean {
   const path = directRecordPath(queuePath);
@@ -704,7 +716,9 @@ export function recordDirectDelivery(queuePath: string, { label, text, sender, c
   }
 }
 
-/** @param queuePath the handoff queue's path @returns {string} */
+/**
+ * @param queuePath the handoff queue's path
+ */
 export function directRecordPath(queuePath: string): string {
   return `${dirname(queuePath)}/${DIRECT_RECORD_FILE}`;
 }
@@ -712,13 +726,24 @@ export function directRecordPath(queuePath: string): string {
 /**
  * Record an order that was queued or delivered. NEVER THROWS and never changes the exit code: a refused append is one stderr line (`recordFailure` reports it), and the order has gone.
  * (There is no `chairman-correction` here: the host runs every session as one uid and carries no root-owned file naming the chairman, so nothing an agent cannot write authenticates a caller; see `FAILURE_KINDS`.)
+ * @param queuePath the handoff queue's path, beside which the ledger lives
+ * @param order the order that was queued or delivered
+ * @param order.label the seat it is for
+ * @param order.text the order's text
+ * @param order.sender the session that asked, or null
+ * @param order.now the time the order was recorded, in milliseconds
+ * @param order.io where the ledger is written, replaced by a test
  */
 function recordOrder(queuePath: string, { label, text, sender, now, io }: { label: string; text: string; sender: string | null; now: number; io: LedgerIo }): void {
   const ref = orderRef(label, text, now);
   for (const classKey of orderKeys(text, sender)) recordFailure({ logPath: failureLedgerPath(queuePath), classKey, ref, now, ...io });
 }
 
-/** The ledger keys an order is recorded under: its class, and `unidentified-caller-order` when {@link resolveSender} found no session (the measurable proxy for a chairman-session correction). */
+/**
+ * The ledger keys an order is recorded under: its class, and `unidentified-caller-order` when {@link resolveSender} found no session (the measurable proxy for a chairman-session correction).
+ * @param text the order's text, read for its class
+ * @param sender the session that asked, or null
+ */
 export function orderKeys(text: string, sender: string | null): string[] {
   return sender === null ? [orderClass(text), UNIDENTIFIED_CALLER_KIND] : [orderClass(text)];
 }
@@ -726,13 +751,17 @@ export function orderKeys(text: string, sender: string | null): string[] {
 /**
  * PURE. The class the order declares, or `unclassified` (#4452). THE TOKEN IS THE SENDER'S WORD AND NOTHING MORE: `chairman-correction` is a key for a caller AUTHENTICATED as the
  * chairman, so an order that names it (or any other seeded key it has no business choosing for itself) is `unclassified`, not that. Identity is never self-declared.
+ * @param text the order's text, read for its class token
  */
 export function orderClass(text: string): string {
   const key = CLASS_TOKEN.exec(text)?.[1];
   return key === undefined || key === "chairman-correction" || key === UNIDENTIFIED_CALLER_KIND ? UNCLASSIFIED_KIND : key;
 }
 
-/** Where an order's class is recorded, beside the queue as the direct record is (the gate's recorders write `<stateDir>/failure-ledger`, and the queue lives in that directory). */
+/**
+ * Where an order's class is recorded, beside the queue as the direct record is (the gate's recorders write `<stateDir>/failure-ledger`, and the queue lives in that directory).
+ * @param queuePath the handoff queue's file, whose directory holds the ledger
+ */
 export function failureLedgerPath(queuePath: string): string {
   return `${dirname(queuePath)}/${FAILURE_LEDGER_FILE}`;
 }
@@ -748,7 +777,7 @@ export function failureLedgerPath(queuePath: string): string {
  * BOTH FLAGS AT ONCE IS REFUSED, not resolved: an order cannot be both, and picking one for the sender
  * would be inferring the thing this row exists to stop inferring.
  *
- * @returns
+ * @param args the command-line arguments after the program name
  */
 export function parseStance(args: readonly string[]): { stance: Stance; rest: string[]; refusal?: undefined; } | { refusal: string; } {
   const asks = args.some((a) => a === DECISION_FLAG || a === NEEDS_DECISION_FLAG);
@@ -766,9 +795,9 @@ export function parseStance(args: readonly string[]): { stance: Stance; rest: st
  * Who is calling, resolved from `HERDR_WORKSPACE_ID` against herdr. A failed read is an unknown sender,
  * not a failed prompt: the order is worth delivering with its asker unnamed.
  *
- * `session` is the herdr session the workspace list is asked in, `org` by default.
- * @param run @param {string | undefined} workspaceId
- * @returns
+ * @param run how herdr is called
+ * @param workspaceId the caller's HERDR_WORKSPACE_ID, or undefined
+ * @param session the herdr session the workspace list is asked in, `org` by default
  */
 export function resolveSender(run: (args: string[]) => string, workspaceId: string | undefined, session: string = ORG_SESSION): string | null {
   if (!workspaceId) return null;
@@ -793,7 +822,7 @@ export function resolveSender(run: (args: string[]) => string, workspaceId: stri
  * (#2909) carry exactly that sender. Every real label is a bare role or `<role>-<key>-<n>`, lowercase with hyphens.
  *
  * @param workspaces `result.workspaces` from `herdr workspace list`
- * @returns
+ * @param workspaceId the caller's HERDR_WORKSPACE_ID, or undefined
  */
 export function senderName(workspaces: unknown, workspaceId: string | undefined): string | null {
   if (!workspaceId || !Array.isArray(workspaces)) return null;

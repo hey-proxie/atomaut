@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,18 +40,27 @@ test("A11-154: a log is the infrastructure's when a runner was lost, a rate limi
   for (const [why, lines, cause] of cases) assert.equal(infrastructureCause(stamped(lines)), cause, why);
 });
 
-// A11-179: the red checks that are not the run's, over the fake code host. `answerChecks` reads the logs of the checks it answers, so a log is seeded for each.
 const OWN_URL = "https://github.com/a11ign/agent-org/pull/1800";
 const OTHER_URL = "https://github.com/a11ign/agent-org/pull/1801";
 const HEAD = "1a2b3c4d".padEnd(40, "0");
 const job = (id: number) => `https://github.com/a11ign/agent-org/actions/runs/${id * 10}/job/${id}`;
 
-/** A pull request's feedback at `HEAD`, failing `names` (each with its job's page, none of them required, so all are answered), and the files it changes. */
+/**
+ * A pull request's feedback at `HEAD`, failing `names` (each with its job's page, none of them required, so all are answered), and the files it changes.
+ * @param names the checks that fail, each one a name
+ * @param files the files the pull request changes
+ * @param over the fields that differ from the defaults
+ */
 const feedback = (names: readonly string[], files: readonly string[] = ["src/ticket-mode/pool.ts"], over: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing: names, failures: names.map((name, i) => ({ name, detailsUrl: job(i + 1) })), failedAt: null, conflicting: false,
   mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files, filesComplete: true, ...over,
 });
-/** The check run's own entry (A11-177's): a required `gate` red over a job of the old org, whose paths are agent-org's `src/ticket-mode/`. */
+/**
+ * The check run's own entry (A11-177's): a required `gate` red over a job of the old org, whose paths are agent-org's `src/ticket-mode/`.
+ * @param key the ticket's key
+ * @param paths the plan's paths, each prefixed with its repository
+ * @param url the pull request the run's entry names
+ */
 const own = (key = "A11-177", paths: readonly string[] = ["agent-org:src/ticket-mode/"], url = OWN_URL) =>
   ({ ticket: { key }, paths, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" } }) as unknown as Entry;
 
@@ -168,7 +178,6 @@ test("A11-179: the owner is never read from a failing test's title, which names 
   assert.equal(note, "suite is red on main / not this run's", "no owner is named");
 });
 
-// A11-215: a pull request held as red on main is brought up to date with main once main reports the checks it waits on passing.
 const HELD_UI = { [OWN_URL]: { head: HEAD, step: "not-ours" as const, note: "ui is red on main / not this run's", notOurs: { ui: null }, waitingOnMain: ["ui"] } };
 const heldEntry = (): Entry => ({ ...own(), checkHeads: HELD_UI }) as Entry;
 const answerHeld = (made: ReturnType<typeof heldWorld>, read: PullFeedback, reds: ForeignReds, entry: Entry = heldEntry()) => answerAfterRerun(made.ctx, entry, [{ url: OWN_URL, read }], reds);
@@ -193,7 +202,13 @@ function memoryFlakes() {
   const recorded: Flake[] = [];
   return { recorded, log: { record: (found: readonly Flake[]) => void recorded.push(...found), view: () => flakesView(recorded, NOW) } };
 }
-/** The answer a watch gives once the board's rerun of the code's own red checks (A11-300) has come out red again: the watch that reran them, then the one that reads the same head red. Any other first answer is the answer. */
+/**
+ * The answer a watch gives once the board's rerun of the code's own red checks (A11-300) has come out red again: the watch that reran them, then the one that reads the same head red. Any other first answer is the answer.
+ * @param ctx the pool's context
+ * @param entry the run whose pull requests are answered
+ * @param open the pull requests the pass read, each with its URL
+ * @param reds what the pass knows of the checks red where the run cannot mend them, when it knows any
+ */
 async function answerAfterRerun(ctx: PoolContext, entry: Entry, open: Parameters<typeof answerChecks>[2], reds?: ForeignReds): ReturnType<typeof answerChecks> {
   const first = await answerChecks(ctx, entry, open, reds);
   return open.some(({ url }) => first.heads[url]?.step === "rerun") ? answerChecks(ctx, { ...entry, checkHeads: first.withoutRound } as Entry, open, reds) : first;

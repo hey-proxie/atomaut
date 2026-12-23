@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host is the fake, the writer queue is the real pure one in memory, the tracker is a stub and the state directory is temporary
-// A11-363: more than 2 watchdog restarts in an hour file ONE defect ticket for that hour, by the writer path, and never one per restart
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -24,7 +24,10 @@ const HOUR_ONE = Date.parse("2026-10-27T12:00:00Z");
 const restart = (at: number, reason: WatchdogRestart["reason"] = "no-fill"): WatchdogRestart => ({ at, reason, detail: `no fill() pass has completed for 5.5 min at ${new Date(at).toISOString()}` });
 const recordOf = (...restarts: WatchdogRestart[]): WatchdogRecord => restarts.reduce(withRestart, emptyRecord());
 
-/** The dependency sweep with the watchdog's record as its own requests, over a fake code host, an in-memory queue and a state file, as the board builds it, with `toolRepository` as set. The record, `initial` at first, is read at every sweep, as the board reads the file. */
+/** The dependency sweep with the watchdog's record as its own requests, over a fake code host, an in-memory queue and a state file, as the board builds it, with `toolRepository` as set. The record, `initial` at first, is read at every sweep, as the board reads the file.
+ * @param initial the watchdog's record at the first sweep
+ * @param toolRepository the repository the tool's ticket is filed in, null when the setting is unset
+ */
 function board(initial: WatchdogRecord, toolRepository: string | null = TOOL_REPOSITORY) {
   const host = createFakeCodeHost("fake-worker");
   let queue: Queue = { ...emptyQueue(2), paused: false };

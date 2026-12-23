@@ -24,7 +24,11 @@ const COMMAND = "gh";
 /** The independent reader: every non-test source file with a call whose FIRST argument is the quoted command, comments stripped. */
 const CALL_NAMING_COMMAND = new RegExp(`\\b(?!HostConfigRefusal\\b)\\w+\\(\\s*(['"\`])${COMMAND}\\1\\s*,`);
 
-/** Files the independent reader finds that `inventory` does not list. */
+/**
+ * Files the independent reader finds that `inventory` does not list.
+ * @param root the tree the inventory was built from
+ * @param inventory the inventory to check against the reader
+ */
 function missingFromInventory(root: string, inventory: Inventory): string[] {
   return filesSpawningGh(root).filter((file) => !Object.hasOwn(inventory.files, file));
 }
@@ -56,6 +60,8 @@ test("the inventory is generated and never committed: its path is ignored, no tr
 /**
  * Two branches off one base each ADD a call in a file of their own, and are merged into `main` in each order. `committed` is the arrangement this file
  * replaced: the inventory is a tracked file, regenerated on each branch the way the old test told a pull request to. Returns whether each order merged clean.
+ * @param given the arrangement to test
+ * @param given.committed whether the inventory is a tracked file regenerated on each branch
  */
 function mergesInBothOrders({ committed }: { committed: boolean }): { aThenB: boolean; bThenA: boolean } {
   const { root, done } = tree({
@@ -97,6 +103,8 @@ function mergesInBothOrders({ committed }: { committed: boolean }): { aThenB: bo
 /**
  * Runs `git` in a throwaway repository, with an identity and no signing, and returns whether it exited 0. Background maintenance is off: git starts a DETACHED
  * `maintenance run --auto` after a commit, a process that can still be writing into the repository when the test removes it.
+ * @param cwd the throwaway repository the command runs in
+ * @param args the git arguments after the configuration flags
  */
 function gitSucceeds(cwd: string, ...args: string[]): boolean {
   try {
@@ -145,8 +153,6 @@ test("every non-test file that spawns the command is listed, and the reading is 
   const found = filesSpawningGh(root);
   assert.ok(found.length >= 3, `the independent reader found ${found.length} files: a reader that finds none proves nothing (since step 9 of A11-160 the files that spawn the command are the GitHub plugin's)`);
   assert.deepEqual(missingFromInventory(root, inventory), []);
-  // The other direction, so the inventory cannot quietly grow files the independent reader would not call spawners: a file that is listed with
-  // spawn sites must be one it found too. (Shape-only files, `spawns: 0`, call through an injected runner and are not in this population.)
   const shell = new Set(shellFiles(root));
   const spawners = Object.entries(inventory.files).filter(([file, entry]) => entry.spawns > 0 && !shell.has(file)).map(([file]) => file);
   assert.deepEqual(spawners.filter((file) => !found.includes(file)), []);
@@ -269,7 +275,6 @@ test("what a file's entry says: shapes, spawns, labels and a Closes parse; a com
 });
 
 test("a file a layout overlays beside the tool is not in the inventory: the judged tree is the checkout the gate names, not the copy it walks", () => {
-  // The gate's laid-out copy is the checkout's `src/` plus the project's helpers rsynced into `src/packaging/` (one of which spawns `gh`).
   const own = { "src/a.ts": spawn("execFileSync", ["issue", "list"]), "src/lib/b.ts": spawn("spawnSync", ["pr", "view"]) };
   const checkout = tree(own);
   const laidOut = tree({ ...own, "src/packaging/zz-overlay.mjs": spawn("execFileSync", ["release", "download"]) });
@@ -277,13 +282,10 @@ test("a file a layout overlays beside the tool is not in the inventory: the judg
     const env = { [TOOL_REPO_ENV]: checkout.root };
     assert.equal(judgedRoot(env), checkout.root);
     const committed = render(buildInventory(checkout.root));
-    // Judged through the variable, the laid-out copy reads as the checkout does, byte for byte, and says nothing of the helper...
     assert.equal(render(buildInventory(judgedRoot(env))), committed);
     assert.deepEqual(Object.keys(JSON.parse(committed).files), ["src/a.ts", "src/lib/b.ts"], "positive control: the files the scan SHOULD count still are");
-    // ...and a walk of the copy, which is what the committed file would have been checked against, does differ: the overlay is real and the variable is what removes it.
     assert.notEqual(render(buildInventory(laidOut.root)), committed);
     assert.deepEqual(Object.keys(buildInventory(laidOut.root).files), ["src/a.ts", "src/lib/b.ts", "src/packaging/zz-overlay.mjs"]);
-    // Not set, or set to nothing: the tree the generator sits in, as in a checkout.
     assert.equal(judgedRoot({}), REPO_ROOT);
     assert.equal(judgedRoot({ [TOOL_REPO_ENV]: "" }), REPO_ROOT);
   } finally {

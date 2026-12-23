@@ -1,19 +1,5 @@
 // @ts-check
-// module: the After-merge checks the board closes by itself (A11-277, A11-302) -- the `Observe:` specs a plan names, and one reader each, over facts the board already holds. PURE
-//
-// WHAT THE BOARD WATCHES FOR IS DECLARED, NOT GUESSED. An After-merge line is free text, and "a run waiting on a fleet job is woken" cannot be matched to an event reliably. The planner names what the board watches for,
-// in a short spec the plan check reads, and each reader closes its check on the event and nothing else.
-//
-// TWO FAMILIES OF SPEC. The first four (`sweep-ticket`, `review`, `queue-merge`, `wake`) are an event that has to happen: they only ever PASS a check, and a check whose event never came is handed to an agent when it falls
-// overdue (A11-302), since the person's session is no runner. The second family (A11-302) is a WINDOW over one source of the board's own: the run log, the merge queue, CI history, the doctor of a named host, a release's
-// assets, the stacked pull requests of a repository a bot settled (HEY-23), the weekly totals of the CI ledger (HEY-26), the last hour of the event loop and page reads (HEY-42). A spec names its source, a pass condition (`absent`: nothing of this kind happens in the window, `present`: it happens) and a window. A window of `absent` passes when it closes clean, and fails on the FIRST breach,
-// citing the event; a window of `present` passes on the first sighting, and is handed to an agent when it closes without one. A source the board could not read is never a clean window: the check is handed to an agent.
-//
-// THE WINDOW STARTS WHEN THE CHANGE IS INSTALLED. "For a week, no X happens" is about the release that carries the change; the week before it reaches this host says nothing. So the board begins a window the first time the
-// check's change reads as installed (`ObserveFacts.installed`), and a sighting from before that is no breach.
-//
-// THE READERS USE ONLY WHAT THE BOARD HOLDS OR CAN ASK THROUGH ITS EXISTING SEAMS: the dependency sweep's `dependency-tickets.json` (A11-255, only read), the review the declared-wait reader reads on a pull request's head
-// (A11-245), the run log (A11-219), the CI ledger (HEY-26, only read), the instance's minute record and the pages' draw reports (HEY-42, only read), the merge queue's removals the board recorded on its runs (A11-264), the workflow runs the code host reads (`readBranchCi`, `readCiRun`), and the host's doctor. None of them adds to a plugin contract.
+/** The readers use only what the board holds or can ask through its existing seams, so none of them adds to a plugin contract. */
 import { subjectOf, WAIT_ITEM_SEPARATOR, type Wait } from "../wait-on/wait-types.ts";
 import { dayOf, weekOf, weekStart, WEEK_MS, type CiLedger, type WeekCi } from "../ci-spend/ledger.ts";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
@@ -49,6 +35,8 @@ export type PassMode = "absent" | "present";
 /**
  * What the board watches for to pass a check by itself: the dependency sweep filing a ticket (for one `<repo>:<package>`, or any), a review landing on a pull request's head, a run's pull request in a repository
  * merging with no person's action on the run, or the board waking a worker on its declared wait (of one kind, or any).
+ * An After-merge line is free text, and a run waiting on a fleet job cannot be matched to an event reliably, so the plan names the event in a short spec.
+ * Each reader closes its check on that event and nothing else.
  */
 export type ObserveSpec =
   | Readonly<{ kind: "sweep-ticket"; scope?: string }>
@@ -76,7 +64,10 @@ export type WindowedSpec =
 /** The kinds of the second family. */
 export const WINDOWED_KINDS: readonly string[] = ["run-log", "merge-queue", "ci-history", "doctor", "release-assets", "stack-merge", "ci-total", "loop-hour"] satisfies readonly WindowedSpec["kind"][];
 
-/** Whether a spec is of the second family. PURE. */
+/**
+ * Whether a spec is of the second family. PURE.
+ * @param spec the spec to test
+ */
 export const isWindowed = (spec: ObserveSpec): spec is WindowedSpec => WINDOWED_KINDS.includes(spec.kind);
 
 /** What the board keeps of a check it watches: when it began to watch, and what it has read since. */
@@ -96,7 +87,10 @@ export type Watch = Readonly<{
   undecided?: string;
 }>;
 
-/** How long the board watches for an event that has to happen (the first four specs) before it hands the check to an agent: a week from when it began to watch. */
+/**
+ * How long the board watches for an event that has to happen (the first four specs) before it hands the check to an agent: a week from when it began to watch.
+ * A person's session is no runner, so a check whose event never came goes to an agent.
+ */
 export const EVENT_WATCH_MS = 7 * DAY_MS;
 
 /**
@@ -139,18 +133,31 @@ const PULL_URL = /^https:\/\/[^/\s]+\/([^/\s]+\/[^/\s]+)\/pull\/\d+$/;
 const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 const WAIT_KINDS: readonly string[] = ["fleetJob", "ciRun", "pullRequest", "ticket"] satisfies readonly Wait["kind"][];
 
-/** Whether a word is an `owner/name` repository. PURE. */
+/**
+ * Whether a word is an `owner/name` repository. PURE.
+ * @param word the word to test, when the plan gives one
+ */
 const isRepository = (word: string | undefined): word is string => word !== undefined && REPOSITORY.test(word);
 
-/** Whether a spec has between `least` and `most` arguments. PURE. */
+/**
+ * Whether a spec has between `least` and `most` arguments. PURE.
+ * @param args the words after the kind
+ * @param least the fewest arguments the spec may have
+ * @param most the most arguments the spec may have
+ */
 const hasArguments = (args: readonly string[], least: number, most: number): boolean => args.length >= least && args.length <= most;
 
-/** Whether the optional count of a `release-assets` spec is absent or a number from 1 to 99. PURE. */
+/**
+ * Whether the optional count of a `release-assets` spec is absent or a number from 1 to 99. PURE.
+ * @param word the count as the plan writes it, or none
+ */
 const isCount = (word: string | undefined): boolean => word === undefined || /^[1-9]\d?$/.test(word);
 
 /**
  * A spec read from a plan's `Observe:` field, with the `Pass:` and `Window:` fields beside it, or why it is not one of {@link OBSERVE_FORMS}. The first four take neither field (they are an event that has to happen); the others
  * need both. PURE.
+ * @param text the spec as the plan's `Observe:` field writes it
+ * @param fields the plan's `Pass:` and `Window:` fields
  */
 export function parseObserve(text: string, fields: ObserveFields = {}): ObserveSpec | string {
   const words = wordsOf(text.trim());
@@ -230,7 +237,12 @@ function wakeSpec(args: readonly string[], unknown: string): ObserveSpec | strin
   return args.length === 1 && WAIT_KINDS.includes(argument) ? { kind: "wake", wait: argument as Wait["kind"] } : unknown;
 }
 
-/** A spec of the second family read from its words, or why it is not one. PURE. */
+/**
+ * A spec of the second family read from its words, or why it is not one. PURE.
+ * @param kind the spec's first word
+ * @param args the words after the kind
+ * @param fields the plan's `Pass:` and `Window:` fields
+ */
 function windowedSpec(kind: string, args: readonly string[], fields: ObserveFields): WindowedSpec | string {
   const unknown = unknownSpecOf(kind, args);
   switch (kind) {
@@ -360,7 +372,14 @@ function presentSpecWithWindow(kind: "ci-total" | "loop-hour", fields: ObserveFi
   return window.windowMs < least.ms ? `\`${kind}\`: the window is shorter than ${least.words}` : { kind, ...window };
 }
 
-/** The pass condition and window a spec of the second family is given, or why they are not. PURE. */
+/**
+ * The pass condition and window a spec of the second family is given, or why they are not. PURE.
+ * @param fields the plan's `Pass:` and `Window:` fields
+ * @param fields.pass the pass condition as the plan writes it
+ * @param fields.window the window as the plan writes it
+ * @param kind the spec's kind
+ * @param passes the pass conditions the kind allows
+ */
 function windowedOf({ pass, window }: ObserveFields, kind: string, passes: readonly PassMode[]): Windowed | string {
   const given = pass === undefined ? "" : pass.trim().replace(/^`+(.*?)`+$/, "$1");
   if (!passes.includes(given as PassMode)) return `\`${kind}\` needs \`Pass: ${passes.join(" | ")}\`${given === "" ? "" : `, not "${given}"`}`;
@@ -368,7 +387,10 @@ function windowedOf({ pass, window }: ObserveFields, kind: string, passes: reado
   return typeof windowMs === "string" ? `\`${kind}\`: ${windowMs}` : { pass: given as PassMode, windowMs };
 }
 
-/** A window as a plan writes it ("30m", "6h", "7d"), in milliseconds, or why it is not one. PURE. */
+/**
+ * A window as a plan writes it ("30m", "6h", "7d"), in milliseconds, or why it is not one. PURE.
+ * @param text the window as the plan writes it, when it gives one
+ */
 export function parseWindow(text: string | undefined): number | string {
   const given = text === undefined ? "" : text.trim().replace(/^`+(.*?)`+$/, "$1");
   const [, count, unit] = WINDOW.exec(given) ?? [];
@@ -378,7 +400,10 @@ export function parseWindow(text: string | undefined): number | string {
   return ms > WINDOW_MAX_MS ? "the window is longer than 31 days" : ms;
 }
 
-/** Words as a plan writes them: separated by white space, a double-quoted run being one word. PURE. */
+/**
+ * Words as a plan writes them: separated by white space, a double-quoted run being one word. PURE.
+ * @param text the text the plan gives
+ */
 function wordsOf(text: string): string[] {
   return [...text.matchAll(/"([^"]*)"|(\S+)/g)].map(([, quoted, bare]) => quoted ?? bare);
 }
@@ -416,22 +441,38 @@ export type DoctorLine = Readonly<{ name: string; ok: boolean; detail: string; w
 /** A release of a repository: its tag, when it was published (epoch milliseconds) and the names of its assets. */
 export type Release = Readonly<{ tag: string; at: number; assets: readonly string[] }>;
 
-/** Whether a dependency store key is one of `scope`'s (`<repo>:<package>`), at any major: a major update's key is `<repo>:<package>@<major>`, its package in lower case. PURE. */
+/**
+ * Whether a dependency store key is one of `scope`'s (`<repo>:<package>`), at any major: a major update's key is `<repo>:<package>@<major>`, its package in lower case. PURE.
+ * @param key the dependency store key
+ * @param scope the `<repo>:<package>` scope, or none for any
+ */
 const inScope = (key: string, scope: string | undefined): boolean => scope === undefined || key.toLowerCase().startsWith(`${scope.toLowerCase()}@`);
 
-/** The dependency sweep's keys whose request filed a ticket. PURE. */
+/**
+ * The dependency sweep's keys whose request filed a ticket. PURE.
+ * @param tickets the sweep's requests by key
+ */
 export const filedKeys = (tickets: Readonly<Record<string, DependencyEntry>>): string[] => Object.entries(tickets).filter(([, entry]) => entry.state === "filed").map(([key]) => key);
 
 /** The causes of a round a person's word queued: Respond, approving draft pull requests, and talking to the run. */
 const PERSON_ROUNDS: readonly string[] = ["asked", "approved", "talk"];
 
-/** Whether an event records a person's action on a run: an answer of any kind (the terminal's included), something a person typed into its pane (HEY-5), or a round a person queued. PURE. */
+/**
+ * Whether an event records a person's action on a run: an answer of any kind (the terminal's included), something a person typed into its pane (HEY-5), or a round a person queued. PURE.
+ * @param event one event of a run's log
+ */
 const byPerson = (event: RunEvent): boolean => event.kind === "answered" || (event.kind === "pane-input" && event.by === "person") || (event.kind === "round" && PERSON_ROUNDS.includes(event.cause));
 
-/** One line of evidence, cut to the length a close takes. PURE. */
+/**
+ * One line of evidence, cut to the length a close takes. PURE.
+ * @param evidence the evidence as it was written
+ */
 const fitted = (evidence: string): string => (evidence.length > EVIDENCE_CHARS ? `${evidence.slice(0, EVIDENCE_CHARS - 1)}…` : evidence);
 
-/** The pull requests the open checks that watch for a review name, once each. PURE. */
+/**
+ * The pull requests the open checks that watch for a review name, once each. PURE.
+ * @param file the board's checks
+ */
 export const watchedReviewUrls = (file: ChecksFile): string[] => [...new Set(Object.values(file.checks).flatMap((check) => {
   const spec = check.state === "open" ? check.observe?.spec : undefined;
   return spec?.kind === "review" ? [spec.url] : [];
@@ -439,6 +480,8 @@ export const watchedReviewUrls = (file: ChecksFile): string[] => [...new Set(Obj
 
 /**
  * The `ci-history` specs the open board checks with a windowed watch hold, once each by repository, workflow and branch. A watch that has not begun while its change is not installed is not looked at (`watchStep`), so its runs are not read either. PURE.
+ * @param file the board's checks
+ * @param installed whether a check's change is in a release installed on this host; absent: every change reads as installed
  */
 export function watchedCiHistories(file: ChecksFile, installed?: (check: CheckRecord) => boolean): Extract<WindowedSpec, { kind: "ci-history" }>[] {
   const specs = Object.values(file.checks).flatMap((check) => {
@@ -475,7 +518,10 @@ function stackWatchOf(check: CheckRecord, now: number, installed?: (check: Check
   return [{ repository: watch.spec.repository, since: watch.began ?? now }];
 }
 
-/** Whether any open check watches the dependency sweep: only then is its file read. PURE. */
+/**
+ * Whether any open check watches the dependency sweep: only then is its file read. PURE.
+ * @param file the board's checks
+ */
 export const watchesSweep = (file: ChecksFile): boolean => Object.values(file.checks).some((check) => check.state === "open" && check.observe?.spec.kind === "sweep-ticket");
 
 /** The file with the dependency sweep's filed keys `filed` recorded on each open `sweep-ticket` check that has none yet, so only a ticket filed after it began to watch passes it. Returns `file` itself when none needs them. PURE. */
@@ -485,7 +531,11 @@ export function withFiledBaselines(file: ChecksFile, filed: readonly string[]): 
   return { checks: { ...file.checks, ...Object.fromEntries(needing.map((check) => [check.id, { ...check, observe: { ...check.observe!, filed: [...filed] } }])) } };
 }
 
-/** Each open, watched check the facts pass, with its evidence. PURE over the facts. */
+/**
+ * Each open, watched check the facts pass, with its evidence. PURE over the facts.
+ * @param file the board's checks
+ * @param facts what the readers read
+ */
 export function observedChecks(file: ChecksFile, facts: ObserveFacts): { id: string; evidence: string }[] {
   return Object.values(file.checks).flatMap((check) => {
     const evidence = observed(check, facts);
@@ -493,7 +543,11 @@ export function observedChecks(file: ChecksFile, facts: ObserveFacts): { id: str
   });
 }
 
-/** The evidence the board passes an open, watched check with, or null when it has not seen what the check's spec names. PURE over the facts. */
+/**
+ * The evidence the board passes an open, watched check with, or null when it has not seen what the check's spec names. PURE over the facts.
+ * @param check the check to judge
+ * @param facts what the readers read
+ */
 export function observed(check: CheckRecord, facts: ObserveFacts): string | null {
   const watch = check.observe;
   if (check.state !== "open" || watch === undefined || isWindowed(watch.spec)) return null;
@@ -501,7 +555,11 @@ export function observed(check: CheckRecord, facts: ObserveFacts): string | null
   return evidence === null ? null : fitted(evidence);
 }
 
-/** What the reader of a watch's spec saw, or null. PURE over the facts. */
+/**
+ * What the reader of a watch's spec saw, or null. PURE over the facts.
+ * @param watch the watch being read
+ * @param facts what the readers read
+ */
 function seen(watch: Watch, facts: ObserveFacts): string | null {
   const { spec } = watch;
   switch (spec.kind) {
@@ -513,7 +571,14 @@ function seen(watch: Watch, facts: ObserveFacts): string | null {
   }
 }
 
-/** A ticket the dependency sweep filed, for a key it had not filed when the board began to watch. */
+/**
+ * A ticket the dependency sweep filed, for a key it had not filed when the board began to watch.
+ * @param spec the `sweep-ticket` spec
+ * @param spec.scope the `<repo>:<package>` scope, or none for any
+ * @param watch the watch of the check
+ * @param watch.filed the sweep's filed keys when the watch began
+ * @param facts what the readers read
+ */
 function sweepTicket({ scope }: Extract<ObserveSpec, { kind: "sweep-ticket" }>, { filed }: Watch, facts: ObserveFacts): string | null {
   if (filed === undefined || facts.dependencyTickets === null) return null;
   const before = new Set(filed);
@@ -523,13 +588,25 @@ function sweepTicket({ scope }: Extract<ObserveSpec, { kind: "sweep-ticket" }>, 
   return null;
 }
 
-/** A review standing on the named pull request's current head. */
+/**
+ * A review standing on the named pull request's current head.
+ * @param spec the `review` spec
+ * @param spec.url the pull request's URL
+ * @param facts what the readers read
+ */
 function review({ url }: Extract<ObserveSpec, { kind: "review" }>, facts: ObserveFacts): string | null {
   const state = facts.reviewOn(url);
   return state === null ? null : `review ${state} on ${url}`;
 }
 
-/** A pull request in the repository that merged after the board began to watch, on a run whose log records no action of a person's. */
+/**
+ * A pull request in the repository that merged after the board began to watch, on a run whose log records no action of a person's.
+ * @param spec the `queue-merge` spec
+ * @param spec.repository the repository whose pull requests are watched
+ * @param watch the watch of the check
+ * @param watch.from when the board began to watch
+ * @param facts what the readers read
+ */
 function queueMerge({ repository }: Extract<ObserveSpec, { kind: "queue-merge" }>, { from }: Watch, facts: ObserveFacts): string | null {
   for (const [key, events] of Object.entries(facts.queue.runLog ?? {})) {
     if (events.some(byPerson)) continue;
@@ -571,7 +648,12 @@ function endedOn({ why, wait: declared }: WakeLogged, wait: Wait["kind"]): boole
   return why === "finished" ? items.some(ofKind) : items.every(ofKind);
 }
 
-/** The file with each of `passes` closed passed by the board, with its evidence. A check closed meanwhile stays as it was. PURE. */
+/**
+ * The file with each of `passes` closed passed by the board, with its evidence. A check closed meanwhile stays as it was. PURE.
+ * @param file the board's checks
+ * @param passes the checks to close, each with its evidence
+ * @param now the clock, in epoch milliseconds
+ */
 export function closeObserved(file: ChecksFile, passes: readonly { id: string; evidence: string }[], now: number): ChecksFile {
   return passes.reduce((next, { id, evidence }) => {
     const closed = closeCheck(next, id, { result: "passed", evidence, by: "board" }, now);
@@ -579,9 +661,10 @@ export function closeObserved(file: ChecksFile, passes: readonly { id: string; e
   }, file);
 }
 
-// --- THE WINDOWED SPECS (A11-302) ---
-
-/** A date as the evidence says it: the day and the minute, in UTC. PURE. */
+/**
+ * A date as the evidence says it: the day and the minute, in UTC. PURE.
+ * @param at the time, in epoch milliseconds
+ */
 const stamp = (at: number): string => new Date(at).toISOString().slice(0, 16).replace("T", " ");
 
 /** Whether `text` holds `match`, ignoring case; any text holds no match. PURE. */
@@ -590,25 +673,42 @@ const holds = (text: string, match: string | undefined): boolean => match === un
 /** What watching a windowed check once comes to: a result with its evidence, the check handed to an agent with why, or the watch as it now stands. */
 export type Step = Readonly<{ close: { result: "passed" | "failed"; evidence: string } } | { handoff: string } | { watch: Watch }>;
 
-/** The releases published since the window began, oldest first. PURE. */
+/**
+ * The releases published since the window began, oldest first. PURE.
+ * @param releases the repository's releases
+ * @param began when the window began, in epoch milliseconds
+ */
 const releasesSince = (releases: readonly Release[], began: number): Release[] => releases.filter((release) => release.at >= began).sort((a, b) => a.at - b.at);
 
-/** A sighting as the evidence quotes it: its text, and when it happened when the source says. PURE. */
+/**
+ * A sighting as the evidence quotes it: its text, and when it happened when the source says. PURE.
+ * @param sighting the sighting to quote
+ */
 const quoted = (sighting: Sighting): string => `${sighting.text}${sighting.at === undefined ? "" : ` at ${stamp(sighting.at)}`}`;
 
-/** The watch of an open `board` check, or null for any other check. PURE. */
+/**
+ * The watch of an open `board` check, or null for any other check. PURE.
+ * @param check the check to look at
+ */
 export const openWatchOf = (check: CheckRecord): Watch | null => (check.state === "open" && check.runner === "board" && check.observe !== undefined ? check.observe : null);
 
 /** A watch whose spec is windowed. */
 type WindowedWatch = Watch & Readonly<{ spec: WindowedSpec }>;
 
-/** The watch of an open `board` check whose spec is windowed, or null for any other check. PURE. */
+/**
+ * The watch of an open `board` check whose spec is windowed, or null for any other check. PURE.
+ * @param check the check to look at
+ */
 function windowedWatchOf(check: CheckRecord): WindowedWatch | null {
   const watch = openWatchOf(check);
   return watch !== null && isWindowed(watch.spec) ? (watch as WindowedWatch) : null;
 }
 
-/** The file after every windowed check the board watches was looked at once: a result closes the check (failed on the first breach, passed when its window closes clean), a window that cannot say hands the check to an agent, and any other keeps its watch updated. Returns `file` itself when nothing changed. PURE over the facts. */
+/** The file after every windowed check the board watches was looked at once: a result closes the check (failed on the first breach, passed when its window closes clean), a window that cannot say hands the check to an agent, and any other keeps its watch updated. Returns `file` itself when nothing changed. PURE over the facts.
+ * @param file the board's checks
+ * @param facts what the readers read
+ * @param now the clock, in epoch milliseconds
+ */
 export function watchWindows(file: ChecksFile, facts: ObserveFacts, now: number): ChecksFile {
   return Object.values(file.checks).reduce((next, check) => {
     const step = watchStep(check, facts, now);
@@ -622,7 +722,12 @@ export function watchWindows(file: ChecksFile, facts: ObserveFacts, now: number)
   }, file);
 }
 
-/** What watching one windowed check comes to, or null while its change is not installed (the window has not begun) or the check is not a windowed one the board watches. PURE over the facts. */
+/**
+ * What watching one windowed check comes to, or null while its change is not installed (the window has not begun) or the check is not a windowed one the board watches. PURE over the facts.
+ * @param check the check to watch
+ * @param facts what the readers read
+ * @param now the clock, in epoch milliseconds
+ */
 export function watchStep(check: CheckRecord, facts: ObserveFacts, now: number): Step | null {
   const watch = windowedWatchOf(check);
   if (watch === null || awaitsInstall(watch, check, facts)) return null;
@@ -636,7 +741,10 @@ export function watchStep(check: CheckRecord, facts: ObserveFacts, now: number):
   }
 }
 
-/** Whether the window of `watch` has not begun because the change of `check` does not read as installed in `facts`. PURE over the facts. */
+/**
+ * Whether the window of `watch` has not begun because the change of `check` does not read as installed in `facts`. PURE over the facts.
+ * A window is about the release that carries its change, and the time before that release reaches this host says nothing, so the window begins when the change first reads as installed and a sighting before that is no breach.
+ */
 const awaitsInstall = (watch: Watch, check: CheckRecord, facts: ObserveFacts): boolean => watch.began === undefined && facts.installed?.(check) === false;
 
 /**
@@ -703,7 +811,13 @@ function loopHourStep(watch: WindowedWatch, facts: ObserveFacts, now: number): S
 /** The windowed specs whose source is a list of sightings: every one but the four with a reader of their own. */
 type SightingSpec = Exclude<WindowedSpec, { kind: "release-assets" | "stack-merge" | "ci-total" | "loop-hour" }>;
 
-/** A release-assets window: the first `count` releases since it began each need the asset. One of them without it fails the window; all of them with it pass it; a later release is not looked at, since the contract was met or broken by then. PURE over the facts. */
+/**
+ * A release-assets window: the first `count` releases since it began each need the asset. One of them without it fails the window; all of them with it pass it; a later release is not looked at, since the contract was met or broken by then. PURE over the facts.
+ * @param spec the `release-assets` spec
+ * @param watch the watch of the check
+ * @param facts what the readers read
+ * @param now the clock, in epoch milliseconds
+ */
 function releaseStep(spec: Extract<WindowedSpec, { kind: "release-assets" }>, watch: Watch, facts: ObserveFacts, now: number): Step {
   const releases = facts.releases?.(spec.repository) ?? null;
   if (releases === null) return closedOrKept(watch, spec.windowMs, now, "could not be read from this host");
@@ -714,21 +828,32 @@ function releaseStep(spec: Extract<WindowedSpec, { kind: "release-assets" }>, wa
   return closedOrKept({ ...watch, reads: (watch.reads ?? 0) + 1 }, spec.windowMs, now, `saw ${next.length} of ${spec.count} releases in ${windowWords(spec.windowMs)}`);
 }
 
-/** A window as a person reads it: the largest whole unit it is. PURE. */
+/**
+ * A window as a person reads it: the largest whole unit it is. PURE.
+ * @param ms the window's length, in milliseconds
+ */
 function windowWords(ms: number): string {
   if (ms % DAY_MS === 0) return `${ms / DAY_MS} d`;
   return ms % HOUR_MS === 0 ? `${ms / HOUR_MS} h` : `${Math.round(ms / MINUTE_MS)} min`;
 }
 
 /**
- * The watch as it stands, or, once its window has closed without a result, the check handed to an agent: the board cannot say what it did not see. The deadline is {@link windowEnd}, which for a `ci-total` watch is later than its
+ * The watch as it stands, or, once its window has closed without a result, the check handed to an agent: the board cannot say what it did not see.
+ * A source the board could not read is never a clean window. The deadline is {@link windowEnd}, which for a `ci-total` watch is later than its
  * written length; `windowMs` only words the handoff. PURE.
+ * @param watch the windowed watch being judged
+ * @param windowMs the window's written length, in milliseconds
+ * @param now the clock, in epoch milliseconds
+ * @param why what the board could not read or see
  */
 function closedOrKept(watch: Watch, windowMs: number, now: number, why: string): Step {
   return now >= windowEnd(watch) ? { handoff: `the window of ${windowWords(windowMs)} closed and the board ${why}` } : { watch };
 }
 
-/** What a windowed spec watches, as the evidence and the handoff say it. PURE. */
+/**
+ * What a windowed spec watches, as the evidence and the handoff say it. PURE.
+ * @param spec the windowed spec
+ */
 export function describeSpec(spec: WindowedSpec): string {
   switch (spec.kind) {
     case "run-log": return `a ${spec.event} event in the run log${spec.match === undefined ? "" : ` naming "${spec.match}"`}`;
@@ -742,7 +867,13 @@ export function describeSpec(spec: WindowedSpec): string {
   }
 }
 
-/** The result of one look at a windowed watch's source: a breach fails an `absent` window at once, citing the event; a window that closes clean passes it; a sighting passes a `present` one. PURE over the facts. */
+/**
+ * The result of one look at a windowed watch's source: a breach fails an `absent` window at once, citing the event; a window that closes clean passes it; a sighting passes a `present` one. PURE over the facts.
+ * @param spec the windowed spec
+ * @param watch the watch of the check
+ * @param facts what the readers read
+ * @param now the clock, in epoch milliseconds
+ */
 function sightingStep(spec: SightingSpec, watch: Watch, facts: ObserveFacts, now: number): Step {
   const sightings = sightingsOf(spec, facts, now);
   if (sightings === null) return closedOrKept(watch, spec.windowMs, now, `could not read ${describeSpec(spec).replace(/^an? /, "")}'s source from this host`);
@@ -771,14 +902,24 @@ function absentStep(spec: SightingSpec, watch: Watch, { breach, now, facts }: Re
 /** What `lines` say, those that say anything. PURE. */
 const detailsOf = (lines: readonly DoctorLine[]): string => lines.map((line) => line.detail).filter((detail) => detail !== "").join("; ");
 
-/** The sightings a look at the source adds to what the window already saw: the ones not in its baseline, and none that happened before the window began, earliest first. The baseline is the sightings with no time that were there at the first look. PURE. */
+/**
+ * The sightings a look at the source adds to what the window already saw: the ones not in its baseline, and none that happened before the window began, earliest first. The baseline is the sightings with no time that were there at the first look. PURE.
+ * @param sightings what the source showed on this look
+ * @param watch the watch of the check
+ * @param began when the window began, in epoch milliseconds
+ */
 function freshSightings(sightings: readonly Sighting[], watch: Watch, began: number): Readonly<{ fresh: Sighting[]; baseline: string[] }> {
   const baseline = new Set(watch.seen ?? sightings.filter((sighting) => sighting.at === undefined).map(({ id }) => id));
   const fresh = sightings.filter((sighting) => !baseline.has(sighting.id) && (sighting.at === undefined || sighting.at >= began)).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   return { fresh, baseline: [...baseline] };
 }
 
-/** What the source of a windowed spec showed, or null when it could not be read. A release-assets, stack-merge, ci-total or loop-hour spec is judged by a step of its own, not here. PURE over the facts. */
+/**
+ * What the source of a windowed spec showed, or null when it could not be read. A release-assets, stack-merge, ci-total or loop-hour spec is judged by a step of its own, not here. PURE over the facts.
+ * @param spec the windowed spec
+ * @param facts what the readers read
+ * @param now the clock, in epoch milliseconds
+ */
 function sightingsOf(spec: WindowedSpec, facts: ObserveFacts, now: number): readonly Sighting[] | null {
   switch (spec.kind) {
     case "run-log": return runLogSightings(spec, facts);
@@ -792,7 +933,13 @@ function sightingsOf(spec: WindowedSpec, facts: ObserveFacts, now: number): read
   }
 }
 
-/** The events of the run log of the kind the spec names, each as a sighting. PURE. */
+/**
+ * The events of the run log of the kind the spec names, each as a sighting. PURE.
+ * @param spec the `run-log` spec
+ * @param spec.event the kind of event named
+ * @param spec.match the text the event must hold, when the spec names one
+ * @param facts what the readers read
+ */
 function runLogSightings({ event, match }: Extract<WindowedSpec, { kind: "run-log" }>, facts: ObserveFacts): Sighting[] {
   return Object.entries(facts.queue.runLog ?? {}).flatMap(([key, events]) => events.flatMap((each) => {
     if (each.kind !== event) return [];
@@ -801,7 +948,13 @@ function runLogSightings({ event, match }: Extract<WindowedSpec, { kind: "run-lo
   }));
 }
 
-/** The removals from a repository's merge queue the board recorded on its runs, each as a sighting with no time: the board records the count, so the removals there when the window began are the baseline. PURE. */
+/**
+ * The removals from a repository's merge queue the board recorded on its runs, each as a sighting with no time: the board records the count, so the removals there when the window began are the baseline. PURE.
+ * @param spec the `merge-queue` spec
+ * @param spec.repository the repository whose queue is watched
+ * @param spec.match the text the removal must hold, when the spec names one
+ * @param facts what the readers read
+ */
 function mergeQueueSightings({ repository, match }: Extract<WindowedSpec, { kind: "merge-queue" }>, facts: ObserveFacts): Sighting[] {
   return facts.queue.entries.flatMap((entry) => Object.entries(entry.queueHeads ?? {}).flatMap(([url, head]) => {
     if (PULL_URL.exec(url)?.[1] !== repository) return [];
@@ -811,11 +964,22 @@ function mergeQueueSightings({ repository, match }: Extract<WindowedSpec, { kind
   }));
 }
 
-/** The lines of the host's doctor in `facts` that carry the check the spec names; none when it cannot be read. PURE over the facts. */
+/**
+ * The lines of the host's doctor in `facts` that carry the check the spec names; none when it cannot be read. PURE over the facts.
+ * @param spec the `doctor` spec
+ * @param spec.host the host whose doctor is read
+ * @param spec.check the name the doctor's check must contain
+ * @param facts what the readers read
+ */
 const namedLines = ({ host, check }: Extract<WindowedSpec, { kind: "doctor" }>, facts: ObserveFacts): DoctorLine[] =>
   facts.doctor?.(host)?.filter((line) => line.name.toLowerCase().includes(check.toLowerCase())) ?? [];
 
-/** The lines of a host's doctor the spec asks for: the named check failing for `absent`, passing for `present`. Null when the host's doctor cannot be read, or shows no such check, so a clean window is never read from nothing. PURE. */
+/**
+ * The lines of a host's doctor the spec asks for: the named check failing for `absent`, passing for `present`. Null when the host's doctor cannot be read, or shows no such check, so a clean window is never read from nothing. PURE.
+ * @param spec the `doctor` spec
+ * @param facts what the readers read
+ * @param now the clock, in epoch milliseconds
+ */
 function doctorSightings(spec: Extract<WindowedSpec, { kind: "doctor" }>, facts: ObserveFacts, now: number): Sighting[] | null {
   const { host, pass } = spec;
   const named = namedLines(spec, facts);
@@ -823,14 +987,20 @@ function doctorSightings(spec: Extract<WindowedSpec, { kind: "doctor" }>, facts:
   return named.filter((line) => line.ok === (pass === "present")).map((line) => ({ id: `${host}:${line.name}`, at: line.at ?? now, text: `${host} doctor: ${line.name} ${line.ok ? "ok" : "not ok"}${line.detail === "" ? "" : ` (${line.detail})`}` }));
 }
 
-/** Whether any open board check watches a source that is read from outside the queue, so the sweep reads it only then: the code host's workflow runs, a host's doctor, a repository's releases. PURE. */
+/**
+ * Whether any open board check watches a source that is read from outside the queue, so the sweep reads it only then: the code host's workflow runs, a host's doctor, a repository's releases. PURE.
+ * @param file the board's checks
+ */
 export const watchedSources = (file: ChecksFile): ReadonlySet<WindowedSpec["kind"]> =>
   new Set(Object.values(file.checks).flatMap((check) => {
     const watch = windowedWatchOf(check);
     return watch !== null && isWindowed(watch.spec) ? [watch.spec.kind] : [];
   }));
 
-/** What any spec watches for, as a ticket's Run detail says it. PURE. */
+/**
+ * What any spec watches for, as a ticket's Run detail says it. PURE.
+ * @param spec the event, merge or wait the check watches for
+ */
 export function describeObserve(spec: ObserveSpec): string {
   switch (spec.kind) {
     case "sweep-ticket": return `a ticket filed by the dependency sweep${spec.scope === undefined ? "" : ` for ${spec.scope}`}`;

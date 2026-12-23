@@ -1,7 +1,5 @@
 /**
- * THE PUBLISH PROTOCOL: the brief a publish run is given, and the reading of the outcome it writes. It is a leaf on purpose (HEY-92). A publisher plugin reaches these two functions through `plugins/publishing-helpers.ts`, which
- * `code-host-slot.ts`, `fakes/deps.ts` and the install programs import. While they sat in `worker-files.ts` (1,300 lines, 83 modules) and `pool-outcome.ts`, every test that reached the helpers was selected by every change to either file.
- * `plugins/publishing-helpers-reach.test.ts` fails if the helpers reach those two files again. `worker-files.ts` and `pool-outcome.ts` re-export both functions, so no other importer changed.
+ * THE PUBLISH PROTOCOL: the brief a publish run is given, and the reading of the outcome it writes. It is a leaf on purpose: these helpers must not reach `worker-files.ts` or `pool-outcome.ts`, and `plugins/publishing-helpers-reach.test.ts` fails if they do.
  */
 import { join } from "node:path";
 import { readFileSync } from "node:fs";
@@ -13,6 +11,10 @@ import type { PullRequest } from "./queue/queue-entries-and-outcomes.ts";
 /**
  * A publish run's brief, as markdown: post the pull requests a person chose with this machine's instruction, and write down the messages it
  * posted. `run` is the host file's `tickets.publish.run`, with the pull requests, one per line, and the run's folder filled in.
+ * @param given what the brief is made for
+ * @param given.dir the run's folder, where the messages file and the outcome go
+ * @param given.prs the pull requests the person chose
+ * @param given.run the host's publish instruction, with the pull requests and the folder filled in
  */
 export function publishBriefText({ dir, prs, run }: { dir: string; prs: readonly PullRequest[]; run: string }): string {
   const urls = prs.map(({ url }) => url);
@@ -52,12 +54,15 @@ ${outcomeExamples(["published"])}
 /**
  * How a publish run ended, from its outcome file's text and the links file in `dir` beside it, which this reads: the messages it posted, or why
  * it failed. A `published` outcome needs the links file, a list of web addresses, which may be empty.
+ * @param outcomeText the text of the outcome file
+ * @param dir the run's folder, where the links file is
  */
 export function publishResult(outcomeText: string, dir: string): Readonly<{ links: readonly string[] } | { failure: string }> {
   let outcome: Record<string, unknown> | null = null;
   try {
     outcome = JSON.parse(outcomeText) as Record<string, unknown> | null;
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // reported below
   }
   if (outcome === null || typeof outcome !== "object") return { failure: `its outcome file could not be read: ${outcomeText.slice(0, 200)}` };
@@ -68,6 +73,7 @@ export function publishResult(outcomeText: string, dir: string): Readonly<{ link
     const links = (JSON.parse(readFileSync(path, "utf8")) as { links?: unknown }).links;
     if (Array.isArray(links) && links.every((link) => typeof link === "string" && /^https:\/\/\S+$/.test(link))) return { links };
   } catch {
+    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // falls through to the refusal below
   }
   return { failure: `it wrote published, but ${path} does not hold { "links": ["https://..."] }` };

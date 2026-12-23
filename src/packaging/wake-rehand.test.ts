@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- drives readLedger/undelivered/deliver with an injected `run`; `gh` is reached only through escalateStuck's default runner, which this file never imports
 /**
  * #2280: does a delivery re-hand a session the same subject at the same commit? Its own file, and not a
@@ -25,6 +26,9 @@ const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
  * about is whether the three, wired together, hand a session the same key twice inside its window.
  * Re-measured at head (2026-09-24, see `WAKE_TTL_MS`): they do not. This pins that reading, with the two
  * re-hands the design WANTS as its positive controls -- a re-ask after the window and a NEW commit.
+ * @param now the time of this tick, in milliseconds
+ * @param ledger the wake ledger as it stands, one line per cause already handed
+ * @param orders the orders this tick would hand out, each with its session, cause key and prompt
  */
 function tickAt(now: number, ledger: string, orders: { session: string; causeKey: string; prompt: string }[]) {
   const prompts: string[] = [];

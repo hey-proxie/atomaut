@@ -1,6 +1,5 @@
-// no-token: gh
-// a11ign/a11ign#3867: this file runs the workflow's arming step with `gh` replaced by a stub first on PATH, so it never reaches GitHub and
-// holds no token. Without this the acceptance job refuses the row's own command for the `gh` it spawns.
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: gh a11ign/a11ign#3867: this file runs the workflow's arming step with `gh` replaced by a stub first on PATH, so it never reaches GitHub and holds no token. Without this the acceptance job refuses the row's own command for the `gh` it spawns.
 /**
  * #3867: THE ARMING STEP MUST NOT ARM A PULL REQUEST THAT CARRIES A `hold:` LABEL.
  *
@@ -26,7 +25,7 @@ import { skipUnlessProgram } from "../lib/needs-program.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "auto-arm.yml's arming step runs it");
 
-// This repository's own workflow, found from this file: `HOME_CHECKOUT` refuses outside a declared project, and the workflow under test is the tool's.
+/** The workflow under test, found from this file and not the working directory, because HOME_CHECKOUT refuses anything outside a declared project. */
 const WORKFLOW = fileURLToPath(new URL("../../.github/workflows/auto-arm.yml", import.meta.url));
 
 type Step = { name?: string, env?: Record<string, string>, run?: string };
@@ -43,7 +42,10 @@ esac
 printf '%s\\n' "$*" >> "$GH_RECORD"
 `;
 
-/** Run `arm-approved`'s arming step for an approved PR carrying `labels`, with the stub for `gh`. */
+/**
+ * Run `arm-approved`'s arming step for an approved PR carrying `labels`, with the stub for `gh`.
+ * The `${{ }}` expressions in its env belong to the runner, so they are left out and supplied here; the minted token only has to exist, since the stub never checks it.
+ */
 function runArmStep(labels: string[]): Outcome {
   const dir = mkdtempSync(join(tmpdir(), "auto-arm-hold-"));
   try {
@@ -57,9 +59,7 @@ function runArmStep(labels: string[]): Outcome {
       encoding: "utf8",
       env: {
         PATH: `${dir}:${process.env.PATH}`,
-        // The step's own literals (HOLD_PREFIX, API_VERSION) first; the `${{ }}` expressions are the runner's, so they are supplied here.
         ...Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !String(v).includes("${{"))),
-        // `gh` is the stub above, so the minted token (`steps.octo-sts.outputs.token`, a11ign/a11ign#4199) only has to exist.
         GH_TOKEN: "minted",
         PULL_REQUEST: "311",
         REPOSITORY: "a11ign/agent-org",
