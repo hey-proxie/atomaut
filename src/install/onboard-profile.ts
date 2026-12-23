@@ -95,26 +95,60 @@ export type ProfileAnswers = Readonly<{ ask: (question: string) => Promise<strin
  * @param catalog the plugins the registry holds
  */
 export async function askProfile({ ask }: ProfileAnswers, repos: readonly ProfileRepo[], catalog: Catalog = defaultCatalog()): Promise<Profile> {
-  const answer = async (question: string, fallback: string) => {
-    const text = (await ask(`${question} [${fallback}]: `)).trim();
-    return text === "" ? fallback : text;
-  };
+  const answer = answerer(ask);
   const team = await answer("Team key whose tickets the Pick view lists, such as A11 (or \"assigned\" for only the ones assigned to you)", "assigned");
   const plugin = await answer("Conventions plugin as name@marketplace (or \"none\")", "none");
   const reviewer = await answer(`Reviewer: ${choicesOf("reviewer", catalog)}`, "atomic");
+  const publisher = await askPublisher(answer);
+  const exposure = await answer(`Exposure: ${choicesOf("exposure", catalog)}`, "local");
+  const reviewerApp = reviewer === "atomic" ? await askReviewerApp(answer) : undefined;
+  const conventions = plugin === "none" ? undefined : await askConventions(answer, plugin);
+  return profileOfAnswers({ team, publisher, reviewer, exposure, reviewerApp, conventions, repos }, catalog);
+}
+
+type Answer = (question: string, fallback: string) => Promise<string>;
+
+function answerer(ask: ProfileAnswers["ask"]): Answer {
+  return async (question, fallback) => {
+    const text = (await ask(`${question} [${fallback}]: `)).trim();
+    return text === "" ? fallback : text;
+  };
+}
+
+async function askPublisher(answer: Answer): Promise<string> {
   const publisher = await answer("Publisher: none", "none");
   if (publisher !== "none") throw new ProfileRefusal("publish: onboard asks only for none; a Slack publisher is written into the profile file by hand, with its run");
-  const exposure = await answer(`Exposure: ${choicesOf("exposure", catalog)}`, "local");
-  const slug = reviewer === "atomic" ? await answer("The reviewer's GitHub App slug, as its page on GitHub names it (or an empty line to set it later)", "") : "";
-  const reviewerApp = slug === "" ? undefined : {
+  return publisher;
+}
+
+async function askReviewerApp(answer: Answer): Promise<ReviewerApp | undefined> {
+  const slug = await answer("The reviewer's GitHub App slug, as its page on GitHub names it (or an empty line to set it later)", "");
+  if (slug === "") return undefined;
+  return {
     slug,
     appId: Number(await answer("The reviewer's GitHub App id", "0")),
     installationId: Number(await answer("The reviewer's App installation id", "0")),
   };
-  const conventions = plugin === "none" ? undefined : {
+}
+
+async function askConventions(answer: Answer, plugin: string): Promise<Readonly<{ plugin: string; marketplace: string }>> {
+  return {
     plugin,
     marketplace: await answer(`The GitHub repository of the marketplace ${plugin.split("@")[1] ?? ""}, as owner/repo`, ""),
   };
+}
+
+type Answered = Readonly<{
+  team: string;
+  publisher: string;
+  reviewer: string;
+  exposure: string;
+  reviewerApp: ReviewerApp | undefined;
+  conventions: Profile["conventions"];
+  repos: readonly ProfileRepo[];
+}>;
+
+function profileOfAnswers({ team, publisher, reviewer, exposure, reviewerApp, conventions, repos }: Answered, catalog: Catalog): Profile {
   return parseProfile(JSON.stringify({
     schema: PROFILE_SCHEMA,
     tracker: { provider: "linear", ...(team === "assigned" ? {} : { pick: { team } }) },
@@ -134,23 +168,39 @@ export async function askProfile({ ask }: ProfileAnswers, repos: readonly Profil
  * @param catalog the plugins the registry holds, by concern
  */
 export function parseProfile(text: string, catalog: Catalog = defaultCatalog()): Profile {
+  const parsed = topLevelOf(text);
+  return {
+    schema: PROFILE_SCHEMA,
+    ...providerBlocksIn(parsed, catalog),
+    ...(parsed.conventions === undefined ? {} : { conventions: conventionsOf(parsed.conventions) }),
+    repos: parsed.repos.map(repoOf),
+    ...(parsed.notes === undefined ? {} : { notes: notesOf(parsed.notes) }),
+  };
+}
+
+function topLevelOf(text: string): Record<string, unknown> & { repos: unknown[] } {
   const parsed = parsedJson(text);
   if (!isObject(parsed)) throw new ProfileRefusal("must be a JSON object");
+  refuseUnknownKeys(parsed);
+  if (parsed.schema !== PROFILE_SCHEMA) throw new ProfileRefusal(`schema must be ${PROFILE_SCHEMA}, the one this release reads`);
+  const { repos } = parsed;
+  if (!Array.isArray(repos) || repos.length === 0) throw new ProfileRefusal("repos must list at least one repository, as { \"name\", \"remote\", \"path\" }");
+  return { ...parsed, repos };
+}
+
+function refuseUnknownKeys(parsed: Record<string, unknown>): void {
   for (const key of Object.keys(parsed)) {
     if (!(TOP_KEYS as readonly string[]).includes(key)) throw new ProfileRefusal(`${key} is not a profile key: the keys are ${TOP_KEYS.join(", ")}`);
   }
-  if (parsed.schema !== PROFILE_SCHEMA) throw new ProfileRefusal(`schema must be ${PROFILE_SCHEMA}, the one this release reads`);
-  if (!Array.isArray(parsed.repos) || parsed.repos.length === 0) throw new ProfileRefusal("repos must list at least one repository, as { \"name\", \"remote\", \"path\" }");
+}
+
+function providerBlocksIn(parsed: Record<string, unknown>, catalog: Catalog): Pick<Profile, "tracker" | "codeHost" | "publish" | "reviewer" | "exposure"> {
   return {
-    schema: PROFILE_SCHEMA,
     tracker: block(parsed.tracker, "tracker", providersOf("tracker", catalog)),
     codeHost: codeHostOf(parsed.codeHost, catalog),
     publish: block(parsed.publish, "publish", providersOf("publish", catalog)),
     reviewer: block(parsed.reviewer, "reviewer", providersOf("reviewer", catalog)),
     exposure: block(parsed.exposure, "exposure", providersOf("exposure", catalog)),
-    ...(parsed.conventions === undefined ? {} : { conventions: conventionsOf(parsed.conventions) }),
-    repos: parsed.repos.map(repoOf),
-    ...(parsed.notes === undefined ? {} : { notes: notesOf(parsed.notes) }),
   };
 }
 

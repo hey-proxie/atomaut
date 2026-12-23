@@ -50,19 +50,27 @@ const otherSource = (entry: MarketplaceEntry, repo: string) => `the marketplace 
  * @param gh runs a `gh` command with the given arguments
  */
 export function installConventions({ plugin, repo }: Readonly<{ plugin: string; repo: string }>, deps: ConventionsDeps, gh: ProgramRunner): ConventionsStep {
-  const marketplace = marketplaceOf(plugin);
   const visible = gh(repoViewArgs(repo));
-  if (visible.status !== 0) {
-    return { lines: [`could not read ${repo} as your GitHub login: ${firstLine(visible)}. The plugin is private: run \`gh auth login\`, then \`atomaut onboard\` again.`], installPath: null };
-  }
+  if (visible.status !== 0) return unreadableRepo(repo, visible);
   const marketplaces = listed(deps.run);
   if (marketplaces === null) return { lines: ["could not list Claude Code's marketplaces: is `claude` on PATH?"], installPath: null };
-  const added = marketplaceStep(marketplaces.find(({ name }) => name === marketplace), repo, deps.run);
+  const added = marketplaceStep(marketplaces.find(({ name }) => name === marketplaceOf(plugin)), repo, deps.run);
   if (added.failed) return { lines: [added.line], installPath: null };
+  return installedConventions(plugin, added.line, deps);
+}
+
+function unreadableRepo(repo: string, visible: RunResult): ConventionsStep {
+  return { lines: [`could not read ${repo} as your GitHub login: ${firstLine(visible)}. The plugin is private: run \`gh auth login\`, then \`atomaut onboard\` again.`], installPath: null };
+}
+
+function installedConventions(plugin: string, addedLine: string, deps: ConventionsDeps): ConventionsStep {
   const installed = installStep(plugin, deps);
-  const lines = [added.line, installed.line];
+  const lines = [addedLine, installed.line];
   if (installed.failed) return { lines, installPath: null };
-  const read = deps.stateOf(plugin);
+  return loadedConventions(plugin, lines, deps.stateOf(plugin));
+}
+
+function loadedConventions(plugin: string, lines: readonly string[], read: PluginState): ConventionsStep {
   if (read.loads !== true || read.installPath === null) {
     return { lines: [...lines, `${plugin} does not load for a worker's session: ${read.why ?? "its install record cannot be read"}`], installPath: null };
   }

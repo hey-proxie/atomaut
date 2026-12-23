@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Client } from "../api/client.ts";
 import type { ConfigView, SavedChoice } from "../api/types.ts";
 
@@ -18,6 +18,20 @@ export type Choices = Readonly<{
   change: (part: ChoicePart, value: string) => void;
 }>;
 
+type Saved = Readonly<{ base: ConfigView; choice: Partial<SavedChoice> }>;
+
+type ChoiceAnswer = Awaited<ReturnType<Client["saveChoice"]>>;
+
+type ChoiceDeps = Readonly<{
+  client: Client;
+  latest: RefObject<Partial<Record<ChoicePart, number>>>;
+  read: RefObject<ConfigView>;
+  readAgain: () => void;
+  setChosen: Dispatch<SetStateAction<Partial<Record<ChoicePart, string>>>>;
+  setSaved: Dispatch<SetStateAction<Saved | null>>;
+  setStates: Dispatch<SetStateAction<Partial<Record<ChoicePart, SaveState>>>>;
+}>;
+
 /**
  * The model and effort choices, each saved as it changes and never through the review. A select shows what the person chose while its save is in flight, and what is saved once it has
  * answered: a refusal says so beside the select, and the select goes back to the saved value, read again from `/api/config` as today's page does. Each part has its own state, and an
@@ -28,35 +42,46 @@ export type Choices = Readonly<{
  * @param readAgain reads `/api/config` again, after a refused save.
  */
 export function useChoices(client: Client, config: ConfigView, readAgain: () => void): Choices {
-  const [saved, setSaved] = useState<Readonly<{ base: ConfigView; choice: Partial<SavedChoice> }> | null>(null);
+  const [saved, setSaved] = useState<Saved | null>(null);
   const [chosen, setChosen] = useState<Partial<Record<ChoicePart, string>>>({});
   const [states, setStates] = useState<Partial<Record<ChoicePart, SaveState>>>({});
   const latest = useRef<Partial<Record<ChoicePart, number>>>({});
-  const read = useRef(config);
-  read.current = config;
-  const settle = (part: ChoicePart, state: SaveState) => setStates((before) => ({ ...before, [part]: state }));
-
-  async function change(part: ChoicePart, value: string) {
-    const mine = (latest.current[part] ?? 0) + 1;
-    latest.current[part] = mine;
-    setChosen((before) => ({ ...before, [part]: value }));
-    settle(part, { kind: "saving" });
-    const answer = await client.saveChoice({ [part]: value });
-    if (latest.current[part] !== mine) return;
-    setChosen((before) => Object.fromEntries(Object.entries(before).filter(([name]) => name !== part)));
-    if (answer.ok) {
-      setSaved({ base: read.current, choice: answer.data.choice });
-      settle(part, { kind: "saved" });
-    } else {
-      settle(part, { kind: "failed", sentence: answer.refusal });
-      readAgain();
-    }
-  }
-
-  const current = saved !== null && saved.base === config ? saved.choice : config.choice;
+  const read = useLatestRef(config);
   return {
-    value: (part) => chosen[part] ?? current[part] ?? "",
+    value: (part) => chosen[part] ?? (saved !== null && saved.base === config ? saved.choice : config.choice)[part] ?? "",
     state: (part) => states[part] ?? IDLE,
-    change: (part, value) => void change(part, value),
+    change: (part, value) => void saveChoice({ client, latest, read, readAgain, setChosen, setSaved, setStates }, part, value),
   };
+}
+
+function useLatestRef<T>(value: T): RefObject<T> {
+  const ref = useRef(value);
+  ref.current = value;
+  return ref;
+}
+
+async function saveChoice(deps: ChoiceDeps, part: ChoicePart, value: string) {
+  const { latest } = deps;
+  const mine = (latest.current[part] ?? 0) + 1;
+  latest.current[part] = mine;
+  deps.setChosen((before) => ({ ...before, [part]: value }));
+  settleChoice(deps, part, { kind: "saving" });
+  const answer = await deps.client.saveChoice({ [part]: value });
+  if (deps.latest.current[part] !== mine) return;
+  deps.setChosen((before) => Object.fromEntries(Object.entries(before).filter(([name]) => name !== part)));
+  recordChoice(deps, part, answer);
+}
+
+function recordChoice(deps: ChoiceDeps, part: ChoicePart, answer: ChoiceAnswer) {
+  if (answer.ok) {
+    deps.setSaved({ base: deps.read.current, choice: answer.data.choice });
+    settleChoice(deps, part, { kind: "saved" });
+  } else {
+    settleChoice(deps, part, { kind: "failed", sentence: answer.refusal });
+    deps.readAgain();
+  }
+}
+
+function settleChoice(deps: ChoiceDeps, part: ChoicePart, state: SaveState) {
+  deps.setStates((before) => ({ ...before, [part]: state }));
 }

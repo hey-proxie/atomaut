@@ -9,18 +9,25 @@ import { projectLabel } from "./shell-model.ts";
  * (`shell.css`). Nothing is drawn before the tickets are read, as the sidebar draws its skeleton then.
  */
 export function ScopeChips() {
-  const { tickets, project, goals, goal } = useShell();
+  const { tickets } = useShell();
   const [open, setOpen] = useState(false);
   if (tickets.data === null) return null;
-  const goalLabel = goals.find(({ id }) => id === goal)?.label ?? "";
   return (
     <>
-      <div role="group" aria-label="Scope" className="scope-chips">
-        <Chip kind="Project" value={project === null ? "" : projectLabel(project)} open={open} onOpen={() => setOpen(true)} />
-        <Chip kind="Goal" value={goalLabel} open={open} onOpen={() => setOpen(true)} />
-      </div>
+      <ScopeChipRow open={open} onOpen={() => setOpen(true)} />
       {open ? <ScopeDialog onClose={() => setOpen(false)} /> : null}
     </>
+  );
+}
+
+function ScopeChipRow({ open, onOpen }: Readonly<{ open: boolean; onOpen: () => void }>) {
+  const { project, goals, goal } = useShell();
+  const goalLabel = goals.find(({ id }) => id === goal)?.label ?? "";
+  return (
+    <div role="group" aria-label="Scope" className="scope-chips">
+      <Chip kind="Project" value={project === null ? "" : projectLabel(project)} open={open} onOpen={onOpen} />
+      <Chip kind="Goal" value={goalLabel} open={open} onOpen={onOpen} />
+    </div>
   );
 }
 
@@ -49,28 +56,63 @@ function Chip({ kind, value, open, onOpen }: Readonly<{ kind: string; value: str
  * @param props.onClose closes the dialog
  */
 function ScopeDialog({ onClose }: Readonly<{ onClose: () => void }>) {
-  const { projects, project, chooseProject, goals, goal, chooseGoal } = useShell();
-  const { dialog, onKeyDown } = useModalFocus(onClose);
   return (
     <div className="sheet-overlay" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="scope-title" className="sheet scope-sheet" onKeyDown={onKeyDown}>
-        <div className="sheet-grab" aria-hidden="true" />
-        <div className="sheet-head">
-          <strong id="scope-title">Project and goal</strong>
-          <button type="button" className="primary" onClick={onClose}>Done</button>
-        </div>
-        <div className="sheet-body">
-          <div className="section-label" id="scope-projects">Projects</div>
-          <div role="group" aria-labelledby="scope-projects" className="scope-group">
-            {projects.map(([name, count]) => <Choice key={name} label={projectLabel(name)} count={count} pressed={name === project} onPress={() => chooseProject(name)} />)}
-          </div>
-          <div className="section-label" id="scope-goals">Goals</div>
-          <div role="group" aria-labelledby="scope-goals" className="scope-group">
-            {goals.map((entry) => <Choice key={entry.id} label={entry.label} count={entry.count} pressed={entry.id === goal} onPress={() => chooseGoal(entry.id)} />)}
-          </div>
-        </div>
-      </div>
+      <ScopeSheet onClose={onClose} />
     </div>
+  );
+}
+
+function ScopeSheet({ onClose }: Readonly<{ onClose: () => void }>) {
+  const { dialog, onKeyDown } = useModalFocus(onClose);
+  return (
+    <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="scope-title" className="sheet scope-sheet" onKeyDown={onKeyDown}>
+      <div className="sheet-grab" aria-hidden="true" />
+      <ScopeHead onClose={onClose} />
+      <ScopeBody />
+    </div>
+  );
+}
+
+function ScopeHead({ onClose }: Readonly<{ onClose: () => void }>) {
+  return (
+    <div className="sheet-head">
+      <strong id="scope-title">Project and goal</strong>
+      <button type="button" className="primary" onClick={onClose}>Done</button>
+    </div>
+  );
+}
+
+function ScopeBody() {
+  return (
+    <div className="sheet-body">
+      <ProjectChoices />
+      <GoalChoices />
+    </div>
+  );
+}
+
+function ProjectChoices() {
+  const { projects, project, chooseProject } = useShell();
+  return (
+    <>
+      <div className="section-label" id="scope-projects">Projects</div>
+      <div role="group" aria-labelledby="scope-projects" className="scope-group">
+        {projects.map(([name, count]) => <Choice key={name} label={projectLabel(name)} count={count} pressed={name === project} onPress={() => chooseProject(name)} />)}
+      </div>
+    </>
+  );
+}
+
+function GoalChoices() {
+  const { goals, goal, chooseGoal } = useShell();
+  return (
+    <>
+      <div className="section-label" id="scope-goals">Goals</div>
+      <div role="group" aria-labelledby="scope-goals" className="scope-group">
+        {goals.map((entry) => <Choice key={entry.id} label={entry.label} count={entry.count} pressed={entry.id === goal} onPress={() => chooseGoal(entry.id)} />)}
+      </div>
+    </>
   );
 }
 

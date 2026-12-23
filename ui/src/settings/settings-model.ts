@@ -147,14 +147,16 @@ function readDraft(row: Row, draft: string): Read {
   if (row.input === "boolean") return draft === "" ? { change: { key: row.key, remove: true } } : { change: { key: row.key, value: draft === "true" } };
   if (draft.trim() === "" && row.input !== "text") return { change: { key: row.key, remove: true } };
   if (row.input === "number") return Number.isNaN(Number(draft)) ? { problem: `${row.key} needs a number` } : { change: { key: row.key, value: Number(draft) } };
-  if (row.input === "json") {
-    try {
-      return { change: { key: row.key, value: JSON.parse(draft) as unknown } };
-    } catch (error) {
-      return { problem: `${row.key} needs JSON, such as a list or an object: ${error instanceof Error ? error.message : String(error)}` };
-    }
-  }
+  if (row.input === "json") return readJsonDraft(row, draft);
   return draft === "" ? { change: { key: row.key, remove: true } } : { change: { key: row.key, value: draft } };
+}
+
+function readJsonDraft(row: Row, draft: string): Read {
+  try {
+    return { change: { key: row.key, value: JSON.parse(draft) as unknown } };
+  } catch (error) {
+    return { problem: `${row.key} needs JSON, such as a list or an object: ${error instanceof Error ? error.message : String(error)}` };
+  }
 }
 
 /**

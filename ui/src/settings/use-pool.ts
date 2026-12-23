@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { Answer } from "../api/answer.ts";
 import type { Client } from "../api/client.ts";
 import type { QueueView } from "../api/types.ts";
@@ -26,29 +26,39 @@ export type Pool = Readonly<{
  * @param queue the shell's queue poll, which the controls show until an answer comes
  */
 export function usePool(client: Client, queue: LifecycleView<QueueView>): Pool {
-  const [answered, setAnswered] = useState<QueueView | null>(null);
+  const { answered, setAnswered } = useKeptAnswer(queue);
   const [maxState, setMaxState] = useState<SaveState>({ kind: "idle" });
   const [pauseState, setPauseState] = useState<SaveState>({ kind: "idle" });
-  useEffect(() => setAnswered(null), [queue.data]);
   const current = answered ?? queue.data;
-
-  async function answer(change: Promise<Answer<QueueView>>, settle: (state: SaveState) => void) {
-    settle({ kind: "saving" });
-    const result = await change;
-    if (result.ok) {
-      setAnswered(result.data);
-      settle({ kind: "saved" });
-    } else {
-      settle({ kind: "failed", sentence: result.refusal });
-    }
-    queue.refresh();
-  }
-
   return {
-    max: current?.max ?? null,
-    paused: current === null ? null : current.paused !== false,
-    maxState, pauseState, waiting: queue.cached && answered === null,
-    setMax: (text) => void answer(client.setMax(Number(text)), setMaxState),
-    togglePause: () => void answer(current?.paused === false ? client.pause() : client.resume(), setPauseState),
+    max: current?.max ?? null, paused: current === null ? null : current.paused !== false, maxState, pauseState, waiting: queue.cached && answered === null,
+    setMax: (text) => void applyAnswer({ queue, setAnswered }, client.setMax(Number(text)), setMaxState),
+    togglePause: () => void applyAnswer({ queue, setAnswered }, current?.paused === false ? client.pause() : client.resume(), setPauseState),
   };
+}
+
+function useKeptAnswer(queue: LifecycleView<QueueView>) {
+  const [answered, setAnswered] = useState<QueueView | null>(null);
+  useEffect(() => setAnswered(null), [queue.data]);
+  return { answered, setAnswered };
+}
+
+async function applyAnswer(
+  { queue, setAnswered }: Readonly<{ queue: LifecycleView<QueueView>; setAnswered: Dispatch<SetStateAction<QueueView | null>> }>,
+  change: Promise<Answer<QueueView>>,
+  settle: (state: SaveState) => void,
+) {
+  settle({ kind: "saving" });
+  const result = await change;
+  showAnswer(setAnswered, result, settle);
+  queue.refresh();
+}
+
+function showAnswer(setAnswered: Dispatch<SetStateAction<QueueView | null>>, result: Answer<QueueView>, settle: (state: SaveState) => void) {
+  if (result.ok) {
+    setAnswered(result.data);
+    settle({ kind: "saved" });
+  } else {
+    settle({ kind: "failed", sentence: result.refusal });
+  }
 }

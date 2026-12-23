@@ -13,6 +13,8 @@ import type { Repair } from "../../plugins/manifest.ts";
 import { guardedRepair } from "../doctor-repair.ts";
 import { namedBlock } from "./host-file-rows.ts";
 
+const ONBOARD_TERMINAL = "run `atomaut onboard`, which installs herdr web ui, writes `tickets.terminal` and starts the terminal service";
+
 /**
  * `tickets.terminal` points at this machine's terminal service, which is registered and answers its health route.
  * @param settings the ticket settings, or null when none are set
@@ -20,22 +22,25 @@ import { namedBlock } from "./host-file-rows.ts";
  */
 export async function terminalChecks(settings: TicketSettings | null, deps: DoctorDeps): Promise<Check[]> {
   const address = settings?.terminal ?? null;
-  const onboard = "run `atomaut onboard`, which installs herdr web ui, writes `tickets.terminal` and starts the terminal service";
   if (address !== null && loopbackPort(address) === null) return [ok("terminal address", `tickets.terminal is ${address}, served by another machine`)];
   const port = loopbackPort(address) ?? DEFAULT_TERMINAL_PORT;
   const state = deps.serviceState("terminal");
   const registered = registeredCheck("terminal", deps, { state });
   const answering = await deps.healthy(port);
-  return [
-    address === null
-      ? withRepair(failed("terminal address", "tickets.terminal is not set, so the board links no run to its terminal", onboard), terminalAddressRepair(deps))
-      : ok("terminal address", `tickets.terminal is ${address}`),
-    registered.ok ? registered : { ...registered, fix: `${registered.fix}; if it refuses, ${onboard}` },
-    answering
-      ? ok("terminal answering", `http://127.0.0.1:${port}/api/health answers`)
-      : withRepair(failed("terminal answering", `nothing answers http://127.0.0.1:${port}/api/health`, "read the terminal service's log (`journalctl --user -u agent-org-terminal` on Linux, `~/.atomaut/logs/terminal.log` on macOS), then run `atomaut start terminal`"),
-        startRepair(deps, "terminal", state)),
-  ];
+  return [terminalAddressCheck(address, deps), registered.ok ? registered : { ...registered, fix: `${registered.fix}; if it refuses, ${ONBOARD_TERMINAL}` }, answeringCheck({ answering, port, state, deps })];
+}
+
+function terminalAddressCheck(address: string | null, deps: DoctorDeps): Check {
+  return address === null
+    ? withRepair(failed("terminal address", "tickets.terminal is not set, so the board links no run to its terminal", ONBOARD_TERMINAL), terminalAddressRepair(deps))
+    : ok("terminal address", `tickets.terminal is ${address}`);
+}
+
+function answeringCheck({ answering, port, state, deps }: Readonly<{ answering: boolean; port: number; state: ReturnType<DoctorDeps["serviceState"]>; deps: DoctorDeps }>): Check {
+  return answering
+    ? ok("terminal answering", `http://127.0.0.1:${port}/api/health answers`)
+    : withRepair(failed("terminal answering", `nothing answers http://127.0.0.1:${port}/api/health`, "read the terminal service's log (`journalctl --user -u agent-org-terminal` on Linux, `~/.atomaut/logs/terminal.log` on macOS), then run `atomaut start terminal`"),
+      startRepair(deps, "terminal", state));
 }
 
 /**

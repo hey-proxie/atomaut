@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 import { SaveStateText } from "./SaveStateText.tsx";
 import type { Pool } from "./use-pool.ts";
 
@@ -8,33 +9,57 @@ import type { Pool } from "./use-pool.ts";
  * @param props.pool the pool the page reads and changes
  */
 export function WorkerPool({ pool }: Readonly<{ pool: Pool }>) {
-  const paused = pool.paused === true;
   return (
     <section aria-labelledby="h-workers" className="settings-section">
       <h3 id="h-workers" className="settings-section-title">Worker pool</h3>
       <div className="settings-card">
-        <div className="settings-card-row">
-          <div>
-            <label htmlFor="workers-at-once" className="settings-label settings-label-block">Workers at once</label>
-            <span className="settings-section-words">Up to this many runs work at the same time. The rest wait in the queue.</span>
-          </div>
-          <span className="settings-control">
-            <SaveStateText state={pool.maxState} />
-            <MaxInput pool={pool} />
-          </span>
-        </div>
-        <div className="settings-card-row">
-          <div>
-            <span className="settings-label settings-label-block">{paused ? "Workers are paused" : "Workers are started"}</span>
-            <span className="settings-section-words">While paused, tickets you queue wait until workers are started.</span>
-          </div>
-          <span className="settings-control">
-            <SaveStateText state={pool.pauseState} />
-            <button type="button" className="ghost" disabled={pool.paused === null || pool.waiting} onClick={pool.togglePause}>{paused ? "Start workers" : "Pause"}</button>
-          </span>
-        </div>
+        <WorkersAtOnceRow pool={pool} />
+        <WorkersStartedRow pool={pool} />
       </div>
     </section>
+  );
+}
+
+function WorkersAtOnceRow({ pool }: Readonly<{ pool: Pool }>) {
+  return (
+    <div className="settings-card-row">
+      <div>
+        <label htmlFor="workers-at-once" className="settings-label settings-label-block">Workers at once</label>
+        <span className="settings-section-words">Up to this many runs work at the same time. The rest wait in the queue.</span>
+      </div>
+      <MaxControl pool={pool} />
+    </div>
+  );
+}
+
+function MaxControl({ pool }: Readonly<{ pool: Pool }>) {
+  return (
+    <span className="settings-control">
+      <SaveStateText state={pool.maxState} />
+      <MaxInput pool={pool} />
+    </span>
+  );
+}
+
+function WorkersStartedRow({ pool }: Readonly<{ pool: Pool }>) {
+  const paused = pool.paused === true;
+  return (
+    <div className="settings-card-row">
+      <div>
+        <span className="settings-label settings-label-block">{paused ? "Workers are paused" : "Workers are started"}</span>
+        <span className="settings-section-words">While paused, tickets you queue wait until workers are started.</span>
+      </div>
+      <PauseControl pool={pool} paused={paused} />
+    </div>
+  );
+}
+
+function PauseControl({ pool, paused }: Readonly<{ pool: Pool; paused: boolean }>) {
+  return (
+    <span className="settings-control">
+      <SaveStateText state={pool.pauseState} />
+      <button type="button" className="ghost" disabled={pool.paused === null || pool.waiting} onClick={pool.togglePause}>{paused ? "Start workers" : "Pause"}</button>
+    </span>
   );
 }
 
@@ -50,11 +75,15 @@ function MaxInput({ pool }: Readonly<{ pool: Pool }>) {
     if (pool.maxState.kind !== "saving") setText(pool.max === null ? "" : String(pool.max));
   }, [pool.max, pool.maxState]);
   const { setMax } = pool;
+  useCommitOnChange(field, setMax);
+  return <input ref={field} id="workers-at-once" className="settings-input settings-input-number" type="number" min={1} step={1} value={text} disabled={pool.max === null || pool.waiting} onChange={(event) => setText(event.target.value)} />;
+}
+
+function useCommitOnChange(field: RefObject<HTMLInputElement | null>, setMax: (text: string) => void) {
   useEffect(() => {
     const input = field.current;
     const commit = () => setMax(input?.value ?? "");
     input?.addEventListener("change", commit);
     return () => input?.removeEventListener("change", commit);
-  }, [setMax]);
-  return <input ref={field} id="workers-at-once" className="settings-input settings-input-number" type="number" min={1} step={1} value={text} disabled={pool.max === null || pool.waiting} onChange={(event) => setText(event.target.value)} />;
+  }, [field, setMax]);
 }
