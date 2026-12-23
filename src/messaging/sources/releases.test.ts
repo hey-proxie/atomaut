@@ -1,11 +1,4 @@
 // @ts-check
-// THE RELEASE SOURCE, AGAINST FIXTURES (a11ign/a11ign#3413). The six readings the row names are asserted through the REAL core and the in-memory provider
-// on a clock the test owns, so "told" means what the chairman would have received, and "recorded" means a line in a real ledger file.
-//
-// POSITIVE CONTROLS, because "no event" is also what a source that never fires reports. (1) is the non-empty control for (3) and (4): the same
-// repository, once it has been read before, yields both the new releases and not the draft. (4)'s own control is the baselined repository that yields
-// the same five releases as five events, so a source that never fires fails it and a first-run guard that is removed fails (4).
-
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,8 +23,12 @@ afterEach(() => forgetActivation());
 let directories = 0;
 const freshDirectory = () => mkdtempSync(join(scratch, `d${(directories += 1)}-`));
 
-/** A release as `gh api repos/<r>/releases` returns it, with only the fields the source reads. */
-function release(/** @type {string} */ tag: string, /** @type {Record<string, unknown>} */ fields: Record<string, unknown> = {}) {
+/**
+ * A release as `gh api repos/<r>/releases` returns it, with only the fields the source reads.
+ * @param tag the release's tag, whose last dotted number sets its publish minute
+ * @param fields the fields that replace or extend the defaults
+ */
+function release(tag: string, fields: Record<string, unknown> = {}) {
   const minutes = Number(tag.split(".").pop());
   return {
     tag_name: tag, draft: false, prerelease: false, html_url: `https://github.com/${REPO}/releases/tag/${tag}`,
@@ -42,15 +39,25 @@ function release(/** @type {string} */ tag: string, /** @type {Record<string, un
 /** The body the real v0.7.8 release carries: a heading, then a changeset bullet that opens with the commit's hash and wraps. */
 const REAL_BODY = "\n### Patch Changes\n\n- 7105923: The isolation gate's copy skips an `@a11ign/*` dependency that has no sibling directory when it is spelled as a caret or tilde range (`^0.1.0`, `~0.1.0`), because that is how a package consumes one published from another repository and npm fetches it from the registry;\n  the copy no longer fails on it.\n";
 
-/** What the source reads for a repository: one GET of its releases, at the page size that holds a long history. */
-const releasesPath = (/** @type {string} */ repo: string) => `repos/${repo}/releases?per_page=100`;
+/**
+ * What the source reads for a repository: one GET of its releases, at the page size that holds a long history.
+ * @param repo the repository, as `owner/name`
+ */
+const releasesPath = (repo: string) => `repos/${repo}/releases?per_page=100`;
 
-/** The REST documents the fake code host holds for these answers: each repository answers with its list, or is refused (an `Error` answer) for that repository alone. */
-const documentsOf = (/** @type {Record<string, unknown>} */ answers: Record<string, unknown>) => Object.fromEntries(Object.entries(answers).map(([repo, answer]) => [releasesPath(repo), answer]));
+/**
+ * The REST documents the fake code host holds for these answers: each repository answers with its list, or is refused (an `Error` answer) for that repository alone.
+ * @param answers each repository's list, or the `Error` it is refused with
+ */
+const documentsOf = (answers: Record<string, unknown>) => Object.fromEntries(Object.entries(answers).map(([repo, answer]) => [releasesPath(repo), answer]));
 
-const baselined = (/** @type {string} */ repo: string = REPO) => new Set([baselineKey(repo)]);
+const baselined = (repo: string = REPO) => new Set([baselineKey(repo)]);
 
-/** Each answer becomes what GitHub lists next, and one pass reads it. */
+/**
+ * Each answer becomes what GitHub lists next, and one pass reads it.
+ * @param run the watcher whose passes are run
+ * @param answers the lists GitHub holds, one per pass
+ */
 async function passOver(run: ReturnType<typeof watcher>, answers: Record<string, unknown>[]) {
   for (const answer of answers) {
     run.set(answer);
@@ -58,16 +65,20 @@ async function passOver(run: ReturnType<typeof watcher>, answers: Record<string,
   }
 }
 
-/** A watcher run on a clock the test owns, over a ledger file that persists between its passes, reading through the real reader of the watch over the fake code host's world (which holds the answers). */
-function watcher(/** @type {Record<string, unknown>} */ answers: Record<string, unknown>, repos = [REPO]) {
+/**
+ * A watcher run on a clock the test owns, over a ledger file that persists between its passes, reading through the real reader of the watch over the fake code host's world (which holds the answers).
+ * @param answers each repository's list, or the `Error` it is refused with
+ * @param repos the repositories the watch reads, `REPO` by default
+ */
+function watcher(answers: Record<string, unknown>, repos = [REPO]) {
   let at = NOW;
   const provider = createFakeProvider();
   const github = githubOverWorld(documentsOf(answers));
-  const logged: string[] = /** @type {string[]} */ ([]);
+  const logged: string[] = ([]);
   const ledger = createLedger({ path: join(freshDirectory(), "ledger.jsonl"), now: () => at });
   return {
     provider, github, logged, ledger,
-    set: (/** @type {Record<string, unknown>} */ next: Record<string, unknown>) => github.hold(documentsOf(next)),
+    set: (next: Record<string, unknown>) => github.hold(documentsOf(next)),
     pass: async () => {
       at += MINUTE;
       return runWatch({ github, provider, ledger, now: () => at, repo: "a11ign/a11ign", summary: null, releaseRepos: repos, sources: [RELEASES], log: (line) => logged.push(line) });

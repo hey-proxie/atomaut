@@ -1,28 +1,6 @@
 #!/usr/bin/env node
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: messaging:selftest -- send ONE synthetic inbound through the chairman's path (listen, queue, seat, back) and judge the result.
-// THE ORGANISATION CHECKS THE CHAIRMAN'S PATH ITSELF (a11ign/a11ign#3540). His first real message on it, at 19:44Z on 2026-10-04, was refused because the seat was absent,
-// and every test of the path had run against a fake queue, a fake roster or a fake provider. This sends one update through the REAL `createInbound(...).handle()`, the REAL
-// `converse.forward`, the real queue port and herdr's real roster, and reads the ledger line back.
-//
-//   pnpm exec atomaut messaging:selftest            (waits for the seat, prints the stages, exits 0 pass / 3 degraded / 1 red / 2 refused)
-//   pnpm exec atomaut messaging:selftest --tick     (the work tick's call: never waits, remembers a queued entry in the state file, prints one JSON line)
-//
-// **IT NEVER REACHES THE CHAT, AND NOTHING IN HERE CAN.** This file imports no provider and no `fetch`; the only `send` the converse module is given is `createRecorder().send`, which
-// appends to an array. A caller that hands `runSelftest` a provider (under any name) is ignored, and `selftest.test.mjs` shows it with a provider that fails on any send.
-// **IT NEVER TOUCHES THE CHAIRMAN'S LEDGER.** Its lines go to `selftest-ledger.jsonl` beside it, so `measure.mjs` (which reads `ledger.jsonl` only) never counts a check as a message.
-// **IT NEVER QUEUES ANYTHING ITSELF.** `converse.ts` is the one file under `src/messaging/` that may name the queue (its scan test pins that), so the order goes through
-// `createConverse` and the queue port is `converse.ts`'s own `realQueue`. A red result is delivered to `ceo` by the TICK STEP in `wake.ts`, which owns the queue's writers.
-//
-// THE FOUR STAGES, in the order a message meets them, and a red names the FIRST that failed:
-//   listen -- `createInbound(...).handle` said "forward" for an update shaped as the provider's,
-//   queue  -- a queue took the order (the liaison's, else `ceo`'s), and a queued entry is in the queue file as `converse` says,
-//   seat   -- the seat took it: typed in at once (an idle seat) or the entry LEFT the queue within `TAKEN_WITHIN_MS`,
-//   back   -- the acknowledgement came back through the recorder, and the ledger line says so (`ackRef`).
-// **AN ORDER THAT WENT TO `ceo` IS A DEGRADED PASS, never green** (#3538): the chairman's message was not dropped, and the liaison did not take it.
-//
-// THE BOUND, MEASURED AND NOT GUESSED: a queued entry is taken by the next work tick. `~/.cache/a11ign/tick-cost.jsonl`, 385 ticks over 13.6 h ending 2026-10-05, read with `node`:
-// tick wall time p50 73 s, p95 166 s, max 408 s; start-to-start gap p50 123 s, p95 195 s, max 411 s. So an entry waits at most about one gap (411 s) before its tick starts and then
-// the tick's own run to the queue phase (p50 73 s): 484 s, rounded up to 10 minutes. The number is a reading at a moment; re-derive it before moving it.
 
 import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -63,7 +41,19 @@ type CommandDeps = {
   agents?: () => { label: string; status: string; }[] | null;
 };
 
-/** `argv` is `--tick` or nothing. */
+/**
+ * Runs the self-test, or the work tick's call with `--tick`, and returns the exit code. It catches everything it throws, so the bottom-of-file caller has no
+ * rejection to leave unhandled. It is not awaited at top level: `realQueue()` loads modules with `import()`, and a cycle back to this file made such an await wait on itself and exit 13.
+ * @param argv the command-line arguments after the script name: `--tick` or nothing
+ * @param options the ports and the output, all optional
+ * @param options.home the home directory the ledger and state are under
+ * @param options.now returns the current time in ms
+ * @param options.out receives each line of output
+ * @param options.err receives the error text
+ * @param options.sleep waits between polls of the queue
+ * @param options.queue the queue port, the real one when left out
+ * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
+ */
 export async function main(argv: string[], { home = homedir(), now = Date.now, out = console.log, err = console.error, sleep, queue, agents }: CommandDeps = {}): Promise<number> {
   try {
     return await runSelftest(argv, { home, now, out, sleep, queue, agents });
@@ -87,7 +77,17 @@ async function runSelftest(argv: string[], { out, sleep, ...ports }: Required<Pi
 
 /**
  * Send one synthetic update through the real path and return what happened, unjudged. `queue`, `agents` and `recorder` are for a test; left out they are the real queue, herdr's roster and
- * a fresh recorder. **Any other key in `deps` (a provider under any name) is not read.**
+ * a fresh recorder. **Any other key in `deps` (a provider under any name) is not read.** Every other test of the path ran against fakes, which could not see a refused seat.
+ * Its lines go to `selftest-ledger.jsonl` beside the chairman's, so `measure.mjs` (which reads `ledger.jsonl` only) never counts a check as a message.
+ * It never queues an order itself: `converse.ts` is the one file that may name the queue, so the order goes through `createConverse` and the real port, and a red is delivered to `ceo` by the tick step in `wake.ts`.
+ * `forward` throws after writing its line when the acknowledgement cannot be sent, so the line is judged and the throw is only kept as a word.
+ * @param options the parts a test may replace, all optional
+ * @param options.home the home directory the ledger is under
+ * @param options.now returns the current time in ms
+ * @param options.queue the queue port, the real one when left out
+ * @param options.queuePath the queue file, the port's own default when left out
+ * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
+ * @param options.recorder the recording provider whose `send` is given to `converse`
  */
 export async function sendSelftest({ home = homedir(), now = Date.now, queue, queuePath, agents, recorder = createRecorder() }: { home?: string; now?: () => number; queue?: QueuePort; queuePath?: string; agents?: () => { label: string; status: string; }[] | null; recorder?: ReturnType<typeof createRecorder>; } = {}) {
   const ledger = createLedger({ path: selftestPaths(home).ledger, now });
@@ -98,20 +98,28 @@ export async function sendSelftest({ home = homedir(), now = Date.now, queue, qu
   let thrown: string | null = null;
   if (handled.action === "forward") {
     const converse = createConverse({ chairman: SYNTHETIC_CHAIRMAN, queuePath: where, ledger, send: recorder.send, now, agents, queue: port });
-    // `forward` throws AFTER writing its line when the acknowledgement could not be sent; the line is what is judged, the throw is only kept as a word.
     await converse.forward(handled.accepted).catch((error) => { thrown = describeError(error); });
   }
   const line = ledger.read().findLast((candidate) => candidate.origin === "converse" && candidate.updateId === updateId) ?? null;
   return { updateId, handled: { action: handled.action, reason: "reason" in handled ? handled.reason : null }, thrown, line, recorded: recorder.sent, queue: port, queuePath: where, ledgerPath: ledger.path };
 }
 
-/** An update shaped as Telegram's `getUpdates` entry, from the synthetic chairman. */
+/**
+ * An update shaped as Telegram's `getUpdates` entry, from the synthetic chairman.
+ * @param options the update's parts
+ * @param options.updateId the id the update carries
+ * @param options.text the words of the message
+ * @param options.at when the message was sent, in ms
+ */
 export function syntheticUpdate({ updateId, text, at }: { updateId: number; text: string; at: number; }): Record<string, any> {
   const { userId, chatId } = SYNTHETIC_CHAIRMAN;
   return { update_id: updateId, message: { message_id: updateId, from: { id: userId, is_bot: false, first_name: "selftest" }, chat: { id: chatId, type: "private" }, date: Math.floor(at / 1000), text } };
 }
 
-/** The words the seat reads: synthetic first, and a request to do nothing at all. */
+/**
+ * The words the seat reads: synthetic first, and a request to do nothing at all.
+ * @param runId the run's number, which the words carry
+ */
 export function selftestText(runId: number): string {
   return `SYNTHETIC SELF-TEST ${runId}, NOT THE CHAIRMAN: atomaut messaging:selftest is checking the path from his chat to you. Take no action, send nothing to the chat and answer nobody; end your turn at once.`;
 }
@@ -131,6 +139,13 @@ export function createRecorder() {
 
 /**
  * Judge a reading, waiting for a queued entry to be taken. `sleep` and `now` are injected so a test owns the clock.
+ * The bound is ten minutes: a queued entry waits at most about one tick gap (411 s) and then the tick's own run to the queue phase (about 484 s), a reading of
+ * `~/.cache/a11ign/tick-cost.jsonl` taken at one moment, so re-derive it before moving it.
+ * @param reading the reading `sendSelftest` returned
+ * @param options the clock and the bound, all optional
+ * @param options.now returns the current time in ms
+ * @param options.sleep waits between polls of the queue
+ * @param options.boundMs how long to wait for the entry to be taken
  */
 export async function judgeWaiting(reading: Awaited<ReturnType<typeof sendSelftest>>, { now = Date.now, sleep = (ms) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }), boundMs = TAKEN_WITHIN_MS }: { now?: () => number; sleep?: (ms: number) => Promise<void>; boundMs?: number; } = {}) {
   const handoff = reading.line?.delivery === "queued" ? reading.line.handoff : null;
@@ -146,6 +161,9 @@ export async function judgeWaiting(reading: Awaited<ReturnType<typeof sendSelfte
 /**
  * THE JUDGE, pure: the first stage that failed is the red, and an order that `ceo` took and not the liaison is a DEGRADED pass naming `ceo`. `taken` is null when the entry is
  * still queued and the bound has not passed: the result is then `pending`, which only the tick's two-phase run ever sees.
+ * An order that `ceo` took and not the liaison is never green, because the chairman's message was not dropped but the liaison did not take it.
+ * @param reading the reading `sendSelftest` returned
+ * @param taken whether the queued entry has left the queue, or null when that is not known yet
  */
 export function judge(reading: Awaited<ReturnType<typeof sendSelftest>>, taken: boolean | null): { result: "pass" | "degraded" | "red" | "pending"; stage: string | null; detail: string; stages: Stage[]; degraded: boolean; } {
   const stages = [listenStage(reading), queueStage(reading), seatStage(reading.line, taken), backStage(reading)];
@@ -178,7 +196,12 @@ function listenStage({ handled }: Awaited<ReturnType<typeof sendSelftest>>): Sta
     : { name: "listen", ok: false, note: `createInbound.handle answered "${handled.action}"${handled.reason ? ` (${handled.reason})` : ""}, not forward` };
 }
 
-/** `taken`: whether the queued entry has left the queue; null when that is not known yet. */
+/**
+ * The seat stage: whether the seat took the order, from the ledger line and whether the queued entry has left the queue.
+ * @param line the ledger line `converse` wrote, or null
+ * @param taken whether the queued entry has left the queue; null when that is not known yet
+ * @param boundMs how long the entry had to leave the queue
+ */
 export function seatStage(line: Record<string, any> | null, taken: boolean | null, boundMs: number = TAKEN_WITHIN_MS): Stage {
   if (line?.delivery === "delivered") return { name: "seat", ok: true, note: `${line.taker} was between tasks and was typed into at once` };
   if (line?.delivery !== "queued") return { name: "seat", ok: null, note: "no queue took the order, so no seat could" };
@@ -189,6 +212,10 @@ export function seatStage(line: Record<string, any> | null, taken: boolean | nul
 
 /**
  * Whether a queued entry has left the queue. An entry the file does not hold is TAKEN, so a queue file that cannot be read is an error and never "taken".
+ * @param options the queue and the file it is read from
+ * @param options.queue the queue port
+ * @param options.queuePath the queue file, the port's own default when left out
+ * @param handoff the id of the queued entry
  */
 export function entryLeft({ queue, queuePath }: { queue: QueuePort; queuePath?: string; }, handoff: string): boolean {
   const path = queuePath ?? queue.defaultQueuePath?.();
@@ -209,6 +236,15 @@ export function formatReading(verdict: Awaited<ReturnType<typeof judgeWaiting>>,
 
 /**
  * THE WORK TICK'S CALL: never waits. A queued entry is remembered in the state file and settled by a later tick; everything else is judged now.
+ * @param options the clock, the version and the ports, all optional
+ * @param options.home the home directory the state and ledger are under
+ * @param options.now returns the current time in ms
+ * @param options.current the checkout's release version, or null when it is at no tag
+ * @param options.changedFiles the files changed between two versions, or null when that cannot be read
+ * @param options.queue the queue port, the real one when left out
+ * @param options.queuePath the queue file, the port's own default when left out
+ * @param options.agents returns the seats' labels and statuses, or null when the roster cannot be read
+ * @param options.recorder the recording provider, a fresh one when left out
  */
 export async function tickSelftest({ home = homedir(), now = Date.now, current = liveToolVersion(), changedFiles, queue, queuePath, agents, recorder }: { home?: string; now?: () => number; current?: string | null; changedFiles?: (lastPassed: string, current: string) => string[] | null; queue?: QueuePort; queuePath?: string; agents?: () => { label: string; status: string; }[] | null; recorder?: ReturnType<typeof createRecorder>; } = {}): Promise<{ lines: string[]; report: string | null; }> {
   const paths = selftestPaths(home);
@@ -250,7 +286,11 @@ function repoFilesChanged(lastPassed: string, current: string): string[] | null 
   return filesChanged(fileURLToPath(new URL("..", import.meta.url)), lastPassed, current);
 }
 
-/** Write whole, then rename: a tick killed mid-write leaves the old state, never half of a new one. */
+/**
+ * Write whole, then rename: a tick killed mid-write leaves the old state, never half of a new one.
+ * @param path the state file
+ * @param state the state to write
+ */
 function writeState(path: string, state: Record<string, unknown>) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.tmp`, `${JSON.stringify(state)}\n`);
@@ -264,7 +304,17 @@ function finish({ paths, state, current, verdict, at, updateId, lead }: { paths:
   return { lines: [`messaging selftest ${verdict.result.toUpperCase()}${verdict.stage ? ` at ${verdict.stage}` : ""} for ${current}: ${verdict.detail} (${lead})`], report: done.report };
 }
 
-/** The state after a finished run, and the one report `ceo` is owed (null when it was told this already). */
+/**
+ * The state after a finished run, and the one report `ceo` is owed (null when it was told this already).
+ * @param state the state before the run
+ * @param options the finished run
+ * @param options.version the release version the run was for
+ * @param options.verdict the judged result of the run
+ * @param options.verdict.result pass, degraded, red or pending
+ * @param options.verdict.stage the stage that failed, or null
+ * @param options.verdict.detail what the judge says about the run
+ * @param options.at when the run finished, in ms
+ */
 function afterRun(state: Record<string, any>, { version, verdict, at }: { version: string; verdict: { result: string; stage: string | null; detail: string; }; at: number; }): { state: Record<string, any>; report: string | null; } {
   const passed = verdict.result === "pass" || verdict.result === "degraded";
   const key = `${version}:${verdict.result}:${verdict.stage}`;
@@ -275,7 +325,14 @@ function afterRun(state: Record<string, any>, { version, verdict, at }: { versio
   };
 }
 
-/** The report `ceo` reads; no clock in it, so a repeat of the same failure is the same words. */
+/**
+ * The report `ceo` reads; no clock in it, so a repeat of the same failure is the same words.
+ * @param verdict the judged result to report
+ * @param verdict.result pass, degraded, red or pending
+ * @param verdict.stage the stage that failed, or null
+ * @param verdict.detail what the judge says about the result
+ * @param version the release version the result is for
+ */
 export function reportText(verdict: { result: string; stage: string | null; detail: string; }, version: string): string {
   const head = verdict.result === "red" ? `RED at the ${verdict.stage} stage` : `DEGRADED, not green: the ${RECIPIENT} did not take it`;
   return [
@@ -301,6 +358,13 @@ async function settlePending({ paths, state, at, queue, queuePath }: { paths: { 
  * WHETHER THE TICK RUNS THE SELF-TEST, a pure function of what it is told. `changedFiles` is `git diff --name-only <lastPassed> <current>`, or null when that could not be read:
  * not-knowing is a reason to run and never a reason not to. `settled` says the answer cannot change for this version (it passed, or it changed no messaging path), so the tick may
  * remember it and stop asking; a no-run for any other reason (a run waiting for the seat, a back-off) is not settled.
+ * @param options the release state and the clock
+ * @param options.lastPassed the last version that passed, or null when there was none
+ * @param options.current the current release version, or null when there is none
+ * @param options.changedFiles the files changed between them, or null when that cannot be read
+ * @param options.pending whether a run is waiting for the seat
+ * @param options.lastAttemptAt when the last run was attempted, or null
+ * @param options.now the current time in ms
  */
 export function selftestDue({ lastPassed, current, changedFiles, pending, lastAttemptAt, now }: { lastPassed: string | null; current: string | null; changedFiles: readonly string[] | null; pending: boolean; lastAttemptAt: number | null; now: number; }): { run: boolean; settled: boolean; reason: string; } {
   if (current === null) return { run: false, settled: false, reason: "the checkout is at no release tag, so there is no release to check" };
@@ -312,23 +376,29 @@ export function selftestDue({ lastPassed, current, changedFiles, pending, lastAt
   return { run: true, settled: false, reason: changedFiles === null ? `the change from ${lastPassed} could not be read` : `${lastPassed} to ${current} touches a messaging path` };
 }
 
-/** Whether some shipped file under a messaging path changed. */
+/**
+ * Whether some shipped file under a messaging path changed.
+ * @param files the changed files, as `git diff --name-only` names them
+ */
 export function touchesMessaging(files: readonly string[]): boolean {
   return files.some((file) => !TEST_FILE.test(file) && MESSAGING_PATH.test(file));
 }
 
+/**
+ * The files that changed between two versions in the repository at `git`, or null when that cannot be read. An unknown tag (pruned, never fetched) is
+ * "could not determine", which `selftestDue` answers by running.
+ * @param git the repository's directory
+ * @param lastPassed the older version
+ * @param current the newer version
+ */
 function filesChanged(git: string, lastPassed: string, current: string): string[] | null {
   try {
     return gitIn(git)(["diff", "--name-only", lastPassed, current]).split("\n").filter(Boolean);
   } catch {
-    // An unknown tag (pruned, never fetched) is "could not determine", which `selftestDue` answers by running.
     return null;
   }
 }
 
-// NO TOP-LEVEL `await` HERE (a11ign/a11ign#3701): `realQueue()` loads the queue's modules with `import()`, and while they led back to THIS file the entry was a module in a cycle, still
-// evaluating. An `await` on `main` made each wait for the other, and Node exited 13 on every tick that had work. `wake/` reads `selftest-state.ts` now (HEY-80), so nothing leads back.
-// `main` catches everything it throws, so this `then` has no rejection to leave unhandled.
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main(process.argv.slice(2)).then((code) => {
     process.exitCode = code;

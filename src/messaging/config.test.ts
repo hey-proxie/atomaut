@@ -1,9 +1,3 @@
-// THE `messaging` KEY AND `messaging:check` (a11ign/a11ign#2901 done-whens 1 and 4), against a plain object or a project root in a temp
-// directory and a stand-in home, so nothing here reads the real `~/.config`.
-//
-// POSITIVE CONTROLS: "off" is also what a reader that is always off reports, so the case that reads a present key ON sits beside every
-// refusal, and the check's "ok" is asserted against a real 0600 file as well as its refusal against a 0644 one.
-
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -216,7 +210,11 @@ describe("HEY-70: a provider brings its own keys, and needs only the files it de
   });
 });
 
-/** A project root holding `document`. */
+/**
+ * A project root holding `document`.
+ * @param name the directory's name under the scratch directory
+ * @param document the project document, written as JSON unless it is already a string
+ */
 function projectRoot(name: string, document: unknown): string {
   const root = join(scratch, name);
   mkdirSync(join(root, ".agent-org"), { recursive: true });

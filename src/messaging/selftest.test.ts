@@ -1,11 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- nothing here sends to any chat or prompts a seat: the queue is a fake port over a temp file, the seats are a list, and the tick step's spawn is injected
 // @ts-check
-// THE CHAIRMAN'S PATH, CHECKED END TO END BY THE ORGANISATION (a11ign/a11ign#3540, done-whens 1 to 4).
-//
-// Which parts are REAL and which are FAKE, said once: `createInbound`, `createConverse`, `createLedger` and `measure` are the real modules. The QUEUE is a fake port that writes the same entry shape and
-// prints the same kind of refusal as `prompt-session.ts` (the real port cannot be driven to "the inbox is full" without filling a real inbox), the ROSTER is a list, and the PROVIDER is the self-test's own recorder.
-// The live reading, with the real queue and herdr's real roster, is done-when 5 and is on the row.
-
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -35,10 +30,14 @@ let nextDir = 0;
 
 /** @param path @returns {Record<string, any>[]} */
 const entries = (path: string): Record<string, any>[] => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);
-const handoffId = (/** @type {string} */ session: string, /** @type {string} */ prompt: string) => `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
-const attributed = (/** @type {string} */ text: string, /** @type {string | null} */ sender: string | null) => `Sent to you by \`${sender}\`:\n\n${text}`;
+const handoffId = (session: string, prompt: string) =>`handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`;
+const attributed = (text: string, sender: string | null) =>`Sent to you by \`${sender}\`:\n\n${text}`;
 
-/** The queue as the tick leaves it once a seat has taken an entry: the entry is gone. @param {string} path @param {string} id */
+/**
+ * The queue as the tick leaves it once a seat has taken an entry: the entry is gone.
+ * @param path the queue file the entry is taken from
+ * @param id the handoff id of the entry the seat took
+ */
 function take(path: string, id: string) {
   writeFileSync(path, entries(path).filter((entry) => entry.id !== id).map((entry) => `${JSON.stringify(entry)}\n`).join(""));
 }
@@ -57,26 +56,25 @@ function harness({ roster = WORKING, port = fakePort(), recorder = createRecorde
   port.useQueue(queuePath);
   const clock = { at: START };
   const now = () => clock.at;
-  const sleep = async (/** @type {number} */ ms: number) => { clock.at += ms; };
+  const sleep = async (ms: number) =>{ clock.at += ms; };
   const deps = { home, now, queue: port.port, queuePath, agents: () => roster, recorder };
   return { home, queuePath, clock, now, sleep, deps, port, recorder, ledgerLines: () => readLedgerLines(selftestPaths(home).ledger) };
 }
 
 /**
- * The fake queue port: `promptOrQueue` reduced to its branches (an idle seat is typed into, a seat that is not on the roster or whose inbox is full is refused, anything else is queued).
+ * The fake queue port: `promptOrQueue` reduced to its branches (an idle seat is typed into, a seat that is not on the roster or whose inbox is full is refused, anything else is queued). It writes the same entry shape and prints the same refusal as `prompt-session.ts`, because the real port cannot be driven to a full inbox without filling a real one.
  * `lies` makes it print QUEUED and write nothing, which is the "queue says it held the message and holds nothing" case.
  *
  * @param [options]
  * @param options.lies `lies` makes it print QUEUED and write nothing, which is the "queue says it held the message and holds nothing" case.
  */
 function fakePort({ lies = false }: { lies?: boolean; } = {}) {
-  /** @type {{ label: string, text: string }[]} */
   const typed: { label: string; text: string; }[] = [];
-  const port = /** @type {import("./converse.ts").QueuePort} */ (/** @type {unknown} */ ({
+  const port = (({
     EXIT, NOT_QUEUED_PREFIX, run: () => "", STANCE: { DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" }, attributed, handoffId,
-    readHandoffs: (/** @type {string} */ path: string) => entries(path),
-    promptOrQueue(/** @type {Record<string, any>} */ { label, text, path, agents, sender }: Record<string, any>) {
-      const seat = agents?.find((/** @type {{ label: string }} */ agent: { label: string; }) => agent.label === label);
+    readHandoffs: (path: string) => entries(path),
+    promptOrQueue({ label, text, path, agents, sender }: Record<string, any>) {
+      const seat = agents?.find((agent: { label: string; }) => agent.label === label);
       if (seat && ["idle", "done"].includes(seat.status)) {
         typed.push({ label, text: attributed(text, sender) });
         return EXIT.OK;
@@ -98,7 +96,12 @@ function fakePort({ lies = false }: { lies?: boolean; } = {}) {
   return { port, typed, useQueue: (path: string) => { port.defaultQueuePath = () => path; } };
 }
 
-/** @param path @param {number} count @param {string} session an inbox already holding `count` orders */
+/**
+ * An inbox already holding `count` orders for `session`.
+ * @param path the queue file the orders are appended to
+ * @param count how many orders the inbox already holds
+ * @param session the session whose inbox is filled
+ */
 function fillQueue(path: string, count: number, session: string) {
   for (let index = 0; index < count; index += 1) appendFileSync(path, `${JSON.stringify({ id: handoffId(session, `earlier ${index}`), session, prompt: `earlier ${index}`, queuedAt: START })}\n`);
 }
@@ -180,7 +183,7 @@ describe("done-when 2: each stage's failure is named, and the absent seat is the
 
   test("an acknowledgement that never came back is RED at back, with the provider's own error as the reason", async () => {
     const recorder = { sent: [], send: async () => { throw new Error("the recorder refuses"); } };
-    const rig = harness({ roster: IDLE, recorder: /** @type {any} */ (recorder) });
+    const rig = harness({ roster: IDLE, recorder: (recorder) });
     const reading = await sendSelftest(rig.deps);
     assert.match(String(reading.thrown), /acknowledgement could not be sent/);
     const verdict = await judgeWaiting(reading, { now: rig.now, sleep: rig.sleep });
@@ -205,7 +208,7 @@ describe("done-when 2: each stage's failure is named, and the absent seat is the
   });
 
   test("an update the inbound core does not forward is RED at listen, and the later stages are not blamed", () => {
-    const reading = /** @type {any} */ ({ handled: { action: "ignore", reason: "wrong-user" }, thrown: null, line: null, recorded: [] });
+    const reading = ({ handled: { action: "ignore", reason: "wrong-user" }, thrown: null, line: null, recorded: [] });
     const verdict = judge(reading, null);
     assert.equal(verdict.result, "red");
     assert.equal(verdict.stage, "listen");
@@ -215,8 +218,8 @@ describe("done-when 2: each stage's failure is named, and the absent seat is the
 
 describe("done-when 3: it never reaches the chat, and its line is not a message", () => {
   const tripwire = () => {
-    const calls: string[] = /** @type {string[]} */ ([]);
-    const trap = async (/** @type {unknown} */ message: unknown) => { calls.push(JSON.stringify(message)); throw new Error("a real provider was sent to"); };
+    const calls: string[] = ([]);
+    const trap = async (message: unknown) => { calls.push(JSON.stringify(message)); throw new Error("a real provider was sent to"); };
     return { calls, deps: { provider: { send: trap, id: "telegram" }, send: trap, fetch: trap, telegram: { send: trap } } };
   };
 
@@ -254,7 +257,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
     writeFileSync(chairmanPath, real.map((line) => `${JSON.stringify(line)}\n`).join(""));
     await sendSelftest(rig.deps);
     const window = { since: START - 60_000, until: START + 60_000 };
-    const counted = (/** @type {Record<string, any>[]} */ lines: Record<string, any>[]) => { const report = measure(lines, window); return report.empty ? 0 : report.messages.length; };
+    const counted = (lines: Record<string, any>[]) => { const report = measure(lines, window); return report.empty ? 0 : report.messages.length; };
     assert.notEqual(selftestPaths(rig.home).ledger, chairmanPath);
     assert.equal(counted(readLedgerLines(chairmanPath)), 1, "only the chairman's own message is counted");
     assert.equal(counted(rig.ledgerLines()), 1, "POSITIVE CONTROL: the synthetic line IS countable, so its absence above is the file it is in and not a blind measure");
@@ -263,7 +266,7 @@ describe("done-when 3: it never reaches the chat, and its line is not a message"
 });
 
 describe("done-when 4: the trigger is a pure function", () => {
-  const base = { lastPassed: "v0.49.1", current: "v0.49.2", changedFiles: /** @type {string[] | null} */ ([]), pending: false, lastAttemptAt: /** @type {number | null} */ (null), now: START };
+  const base = { lastPassed: "v0.49.1", current: "v0.49.2", changedFiles: ([]), pending: false, lastAttemptAt: (null), now: START };
 
   test("tag unchanged: no run", () => {
     assert.equal(selftestDue({ ...base, current: "v0.49.1", changedFiles: ["src/messaging/converse.ts"] }).run, false);
@@ -361,9 +364,9 @@ describe("the tick's call: records a PASS only, retries a red, settles a queued 
 
 describe("the command", () => {
   test("prints the four stages, the ledger path and the line, and exits 0 / 3 / 1 for pass / degraded / red", async () => {
-    const run = async (/** @type {Parameters<typeof harness>[0]} */ options: Parameters<typeof harness>[0]) => {
+    const run = async (options: Parameters<typeof harness>[0]) => {
       const rig = harness(options);
-      const out: string[] = /** @type {string[]} */ ([]);
+      const out: string[] = ([]);
       const code = await main([], { home: rig.home, now: rig.now, sleep: rig.sleep, queue: rig.port.port, agents: () => (options?.roster ?? WORKING), out: (text) => out.push(text), err: (text) => out.push(text) });
       return { code, out };
     };
@@ -378,22 +381,22 @@ describe("the command", () => {
 
   test("a flag it does not read is refused and nothing is sent", async () => {
     const rig = harness({ roster: IDLE });
-    const messages = /** @type {string[]} */ ([]);
+    const messages = ([]);
     const code = await main(["--send-to-chat"], { home: rig.home, now: rig.now, queue: rig.port.port, agents: () => IDLE, err: (text) => messages.push(text) });
     assert.equal(code, 2);
     assert.deepEqual(rig.port.typed, []);
   });
 });
 
-// THE TICK STEP in `wake.ts`: it is the one place a report can reach `ceo`'s queue, because `src/messaging/` may not name the queue.
-// `wake.ts` reads the project's declaration at import, so it loads where `ATOMAUT_HOST` finds one; elsewhere these cases are SKIPPED WITH THE REFUSAL AS THE REASON,
-// and the "wake.ts loaded" test says which of the two this run was (a skip that fires always is a check that never runs).
+/** Reads the project's declaration at import, so it loads only where `ATOMAUT_HOST` finds one. */
 const wake = await import("../wake.ts").then((module) => ({ module }), (error) => ({ reason: String(error.message).split("\n")[0] }));
+/** The one place a report can reach `ceo`'s queue, because `src/messaging/` may not name the queue. */
 const checkChairmanPathModule = await import("../wake/release-line-and-seats.ts");
-const skipUnlessLoaded = "reason" in wake ? `wake.ts cannot load here: ${wake.reason}` : false;
+/** Where wake.ts does not load, the cases below skip with the refusal as the reason, and the 'wake.ts loaded' test says which it was: a skip that fires always is a check that never runs. */
+const skipUnlessLoaded ="reason" in wake ? `wake.ts cannot load here: ${wake.reason}` : false;
 
 describe("the tick step queues a report for ceo and for nobody else", () => {
-  const spawned = (/** @type {Record<string, any>} */ answer: Record<string, any>, status = 0) => /** @type {any} */ (() => ({ status, stdout: `noise\n${JSON.stringify(answer)}\n`, stderr: "" }));
+  const spawned = (answer: Record<string, any>, status = 0) => (() => ({ status, stdout: `noise\n${JSON.stringify(answer)}\n`, stderr: "" }));
 
   test("wake.ts loaded whenever the host declaration it needs exists (the skips below are for a bare checkout only)", () => {
     const declared = process.env.ATOMAUT_HOST !== undefined && existsSync(process.env.ATOMAUT_HOST);
@@ -402,7 +405,7 @@ describe("the tick step queues a report for ceo and for nobody else", () => {
 
   test("a report is appended to the queue as an order for ceo, and the child's lines are returned", { skip: skipUnlessLoaded }, () => {
     const queueFile = join(scratch, "tick-step-queue");
-    const lines = /** @type {any} */ (checkChairmanPathModule).checkChairmanPath({ spawn: spawned({ lines: ["messaging selftest RED at queue for v1.0.0"], report: "RED at the queue stage" }), ask: () => ({ spawn: true, line: null }), queueFile, now: START });
+    const lines = (checkChairmanPathModule).checkChairmanPath({ spawn: spawned({ lines: ["messaging selftest RED at queue for v1.0.0"], report: "RED at the queue stage" }), ask: () => ({ spawn: true, line: null }), queueFile, now: START });
     assert.deepEqual(lines, ["messaging selftest RED at queue for v1.0.0"]);
     const [entry, ...rest] = entries(queueFile);
     assert.deepEqual(rest, []);
@@ -413,7 +416,7 @@ describe("the tick step queues a report for ceo and for nobody else", () => {
 
   test("no report, no entry; a child that failed or printed nothing readable is a line and no entry", { skip: skipUnlessLoaded }, () => {
     const queueFile = join(scratch, "tick-step-quiet");
-    const step = (spawn: any) => /** @type {any} */ (checkChairmanPathModule).checkChairmanPath({ spawn, ask: () => ({ spawn: true, line: null }), queueFile, now: START });
+    const step = (spawn: any) => (checkChairmanPathModule).checkChairmanPath({ spawn, ask: () => ({ spawn: true, line: null }), queueFile, now: START });
     assert.deepEqual(step(spawned({ lines: ["not run"], report: null })), ["not run"]);
     assert.match(step(spawned({}, 2))[0], /^MESSAGING SELFTEST NOT RUN: exit 2/);
     assert.match(step(() => ({ status: 0, stdout: "not json", stderr: "" }))[0], /^MESSAGING SELFTEST NOT RUN/);
@@ -424,7 +427,7 @@ describe("the tick step queues a report for ceo and for nobody else", () => {
 
 describe("a quiet tick starts no process and asks no model", () => {
   const empty = readState(join(scratch, "no-such-state"));
-  const noSpawn = /** @type {any} */ (() => { throw new Error("a process was started on a quiet tick"); });
+  const noSpawn = (() => { throw new Error("a process was started on a quiet tick"); });
 
   test("worthAChild: nothing to do for a passed or settled version; a child for an unseen one, a waiting entry, or an expired back-off", () => {
     assert.deepEqual(worthAChild({ state: { ...empty, lastPassed: "v1.0.0" }, current: "v1.0.0", now: START }), { spawn: false, line: null });
@@ -455,22 +458,19 @@ describe("a quiet tick starts no process and asks no model", () => {
   });
 
   test("the step in wake.ts starts no process when the question says there is nothing to do, and says so when it cannot ask", { skip: skipUnlessLoaded }, () => {
-    const step = (ask: any) => /** @type {any} */ (checkChairmanPathModule).checkChairmanPath({ spawn: noSpawn, ask });
+    const step = (ask: any) => (checkChairmanPathModule).checkChairmanPath({ spawn: noSpawn, ask });
     assert.deepEqual(step(() => ({ spawn: false, line: null })), []);
     assert.deepEqual(step(() => ({ spawn: false, line: "messaging selftest still RED at seat for v1.0.0; retrying after 60 s" })), ["messaging selftest still RED at seat for v1.0.0; retrying after 60 s"]);
     assert.match(step(() => { throw new Error("git is gone"); })[0], /^MESSAGING SELFTEST NOT RUN: it could not be asked/);
   });
 });
 
-// THE ENTRY, RUN AS THE TICK STARTS IT (a11ign/a11ign#3701). `checkChairmanPath` spawns this file as a process, and the cases above inject a queue, so they skip `realQueue()` and its `import()`.
-// While that `import()` led back to `selftest.ts`, a top-level `await` in the entry closed a cycle on a module still waiting, and Node exited 13. HEY-80 ended that path (`row-mode-cycle.test.ts`).
-// NOTHING HERE QUEUES AN ORDER: the state file says a run is already waiting, so the tick goes straight to
-// `settlePending` (`realQueue()`, then a READ of the queue file) and the only files it writes are the self-test's own, under the isolated `HOME`.
+/** `checkChairmanPath` spawns this file as a process; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
 const ENTRY = fileURLToPath(new URL("./selftest.ts", import.meta.url));
+/** Node exits 13 when a top-level await closes an import cycle on a module still waiting. */
 const UNSETTLED_TOP_LEVEL_AWAIT = 13;
 
 describe("the entry run as a process, which is how the tick starts it", () => {
-  /** @returns */
   function runTick(): import("node:child_process").SpawnSyncReturns<string> {
     const home = freshHome("entry-home");
     const { state } = selftestPaths(home);

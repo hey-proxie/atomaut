@@ -1,16 +1,3 @@
-// THE EVENT A WATCHER OBSERVES, AND NOTHING ELSE (a11ign/a11ign#2899, decision 1). A LEAF module: no import but node's own, so
-// `node --test src/messaging/` runs in this repository's `gate`, which has no project checkout to read.
-//
-// **DEDUPE IS BY `key`, NEVER BY TEXT.** A tick that re-observes the same fact must send nothing, and the text of a fact is
-// exactly the part that drifts (a count, an age, a run number). `key` is the stable identity of the THING:
-// `request:a11ign/a11ign#2885`, `incident:trunk-red`, `summary:2026-10-02`,
-// `release:a11ign/agent-org@v0.7.8`, `milestone:split-move-1`, `watch:pr:3418`.
-//
-// `state` is the one field beyond the design's event shape, and it exists for the reminder rule ("then silence until the state
-// changes"): the watcher declares what "the state" of the fact IS (a request's labels, an incident's failing check), and the core
-// compares its fingerprint rather than guessing from text. Absent means the state never changes, so a request is reminded up to
-// three times and then left alone.
-
 import { createHash } from "node:crypto";
 
 export const EVENT_KINDS = Object.freeze(["request", "incident", "summary", "release", "milestone", "watch"]);
@@ -31,6 +18,7 @@ export type MessagingEvent = {
 /**
  * The one door an event comes in through. It throws a TypeError naming the field rather than coercing, because a watcher that
  * emits a malformed event has a bug, and a coerced one would dedupe under a key nobody chose.
+ * @param raw the watcher's event object, of any shape, as it was emitted
  */
 export function normalizeEvent(raw: unknown): MessagingEvent {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new TypeError("event: an object is required");
@@ -53,6 +41,10 @@ function requireText(value: unknown, field: string): string {
   return value;
 }
 
+/**
+ * A tick that sees the same fact again must send nothing, so repeats are told by this key and never by the text, which drifts (a count, an age).
+ * @param key what the source gave as the event's key
+ */
 function toKey(key: unknown): string {
   const text = requireText(key, "key");
   if (text.length > MAX_KEY_LENGTH || /\s/.test(text)) throw new TypeError(`event.key: at most ${MAX_KEY_LENGTH} characters and no whitespace`);
@@ -85,7 +77,12 @@ function requireOneOf(value: unknown, field: string, allowed: readonly string[])
   return value;
 }
 
-/** A short fingerprint of the declared state, comparable and safe to log. */
+/**
+ * A short fingerprint of the declared state, comparable and safe to log.
+ * The core compares it for the reminder rule. With no state, a fact is reminded up to three times and then left alone.
+ * @param event the event whose `state` is fingerprinted
+ * @param event.state the declared state of the fact, as the watcher wrote it
+ */
 export function stateFingerprint(event: { state: string; }): string {
   return createHash("sha256").update(event.state).digest("hex").slice(0, FINGERPRINT_LENGTH);
 }

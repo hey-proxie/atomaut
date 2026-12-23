@@ -1,20 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: clearBeforeOrder -- the real `promptOrQueue` is driven over a RECORDING herdr and a temp queue file; nothing here clears or prompts a session
 // @ts-check
-// CONVERSATION IN (a11ign/a11ign#2909 done-whens 1-4): an accepted chairman message is acknowledged AT ONCE, then becomes ONE queue entry for the `liaison`;
-// nothing in `src/messaging/` queues for anyone else; `resolveSender` never yields the chairman.
-//
-// **THE CHAIRMAN REVERSED #3416'S "CEO IS NOT THE FALLBACK" (his order of 2026-10-04 19:55Z, a11ign/a11ign#3538).** A message the liaison's queue refuses, for ANY reason,
-// is queued for `ceo` with a line saying why, and the chairman is told in plain words (no queue text, handoff, path or error class); only when `ceo`'s queue refuses too is it
-// lost, and he is told that and asked to send it again. The tests that pinned the old rule ("... and ceo is NOT the fallback", "the queue's own words, verbatim") are
-// rewritten below, not deleted: each now pins what replaced it.
-//
-// **TWO QUEUES, SAID OUT LOUD.** `prompt-session.ts` reads the project's declaration when it is imported, so it cannot load in a bare checkout of
-// this repository. The module under test loads the REAL queue on first use; this file therefore runs every behavioural case against
-//   * `fake`: a port that writes the same entry shape and prints the same kind of refusal, always available, and
-//   * `real`: `prompt-session.ts`'s own `promptOrQueue` (and its `queueOrLose`) over a real queue file and a recording herdr, run when the host's declaration can be found (`ATOMAUT_HOST`, else
-//     the primary checkout's `host.json` where this host keeps it). When it cannot load, the `real` cases are SKIPPED WITH THE REFUSAL AS THE REASON,
-//     and the "real queue loaded" test below says which of the two this run was: a skip that fires always would be a check that never runs.
-// The fixtures that look like secrets are not needed here: the classifier is `inbound.ts`'s and `inbound.test.ts`'s.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -31,14 +17,18 @@ import { createFakeProvider } from "./fake-provider.ts";
 import { createInbound } from "./inbound.ts";
 import { createLedger, readLedgerLines } from "./ledger.ts";
 
-// Where this host keeps the project declaration the real queue reads at import. Set BEFORE the first import of it, once, for this process.
+/**
+ * The real queue reads the project's declaration at import, so ATOMAUT_HOST is set BEFORE the first import, once, for this process.
+ */
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
 const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const OTHER_CHAIRMAN = Object.freeze({ userId: 4243, chatId: 4243 });
-// THE LIAISON AND ceo ARE WORKING BY DEFAULT (a11ign/a11ign#3536, done-when 7): `promptOrQueue` types into a seat that is between tasks and queues for one that is not, so every case written
-// for the queue keeps a busy seat, and `IDLE_ROSTER` is the one the direct-delivery cases name.
+/**
+ * The liaison and ceo are working by default: `promptOrQueue` types into a seat between tasks and queues for one that is not, so every case written for the queue keeps a busy seat.
+ * `IDLE_ROSTER` is the roster the direct-delivery cases name.
+ */
 const ROSTER = [{ label: "liaison", status: "working" }, { label: "ceo", status: "working" }, { label: "worker-7", status: "idle" }, { label: "reviewer-3", status: "idle" }];
 const IDLE_ROSTER = ROSTER.map((agent) => ({ ...agent, status: "idle" }));
 const DEEP = 10;
@@ -48,21 +38,29 @@ const scratch = mkdtempSync(join(tmpdir(), "messaging-converse-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 let nextDir = 0;
 
-/** @returns the real queue's pieces, or why it would not load here */
+/**
+ * prompt-session.ts reads the project's declaration when it is imported, so it cannot load in a bare checkout of this repository. The module under test loads the real queue on first use.
+ * @returns the real queue's pieces, or why it would not load here
+ */
 async function loadReal(): Promise<{ port: any; } | { reason: string; }> {
   try {
     const [session, wake] = await Promise.all([import("../prompt-session.ts"), import("../ticket-mode/seat-prompt/handoff-queue.ts")]);
     return { port: { session, wake } };
   } catch (error) {
-    return { reason: `the real queue cannot load here: ${String(/** @type {Error} */ (error).message).split("\n")[0]}` };
+    return { reason: `the real queue cannot load here: ${String((error).message).split("\n")[0]}` };
   }
 }
 const real = await loadReal();
-/** Why the real queue's tests are skipped here, or false when it loaded. */
+/**
+ * Why the real queue's tests are skipped here, or false when it loaded. A skip that fires always would be a check that never runs.
+ */
 const skipReason = "reason" in real ? real.reason : false;
 
-/** The real `promptOrQueue`'s herdr, recording what it is told to type (`herdr --session org agent prompt <label> <text>`) and answering nothing else. A standing seat is cleared first, by a `/clear` typed the same way: that is the window being prepared, not the order, so it is not recorded. */
-const recordingHerdr = (/** @type {string[]} */ args: string[]) => {
+/**
+ * The real `promptOrQueue`'s herdr, recording what it is told to type (`herdr --session org agent prompt <label> <text>`) and answering nothing else. A standing seat is cleared first, by a `/clear` typed the same way: that is the window being prepared, not the order, so it is not recorded.
+ * @param args the herdr command the port runs: its third to sixth entries are `agent`, `prompt`, the label and the text
+ */
+const recordingHerdr = (args: string[]) => {
   if (args[2] === "agent" && args[3] === "prompt" && !args[5].startsWith("/")) delivered.push({ label: args[4], text: args[5] });
   return "";
 };
@@ -76,26 +74,29 @@ const FAKE_CHECKOUT = { git: () => `${"d".repeat(40)}\n`, exists: () => true, li
 const EXIT = { OK: 0, REFUSED: 1, QUEUED: 2 };
 const NOT_QUEUED_PREFIX = "NOT PROMPTED, AND NOT QUEUED: ";
 /** What either port TYPED into a seat (an idle one), in order: the real port's herdr is `recordingHerdr`, the fake's `promptOrQueue` writes here. `harness` empties it. */
-const delivered: { label: any; text: any; }[] = /** @type {{ label: string, text: string }[]} */ ([]);
+const delivered: { label: any; text: any; }[] = ([]);
 const fakeQueue = {
   EXIT,
   NOT_QUEUED_PREFIX,
   run: () => "",
-  /** `prompt:session`'s `promptOrQueue`, reduced to its two branches: an idle (or done) seat is typed into, anything else goes to `queueOrLose`. */
-  promptOrQueue(/** @type {Record<string, any>} */ order: Record<string, any>) {
-    const seat = order.agents?.find((/** @type {{label: string}} */ agent: { label: string; }) => agent.label === order.label);
+  /**
+   * `prompt:session`'s `promptOrQueue`, reduced to its two branches: an idle (or done) seat is typed into, anything else goes to `queueOrLose`.
+   * @param order the order to deliver: the session's label, the text, the sender and the roster
+   */
+  promptOrQueue(order: Record<string, any>) {
+    const seat = order.agents?.find((agent: { label: string; }) => agent.label === order.label);
     if (seat && ["idle", "done"].includes(seat.status)) {
       delivered.push({ label: order.label, text: fakeQueue.attributed(order.text, order.sender) });
       return EXIT.OK;
     }
     return fakeQueue.queueOrLose({ ...order, why: seat ? `"${order.label}" is ${seat.status}` : `no session named "${order.label}"` });
   },
-  STANCE: /** @type {const} */ ({ DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" }),
-  attributed: (/** @type {string} */ text: string, /** @type {string | null} */ sender: string | null) => `Sent to you by \`${sender}\`:\n\n${text}`,
-  handoffId: (/** @type {string} */ session: string, /** @type {string} */ prompt: string) => `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`,
-  readHandoffs: /** @type {(path: string) => any[]} */ (entries),
-  queueOrLose(/** @type {Record<string, any>} */ { label, text, path, agents, sender }: Record<string, any>) {
-    if (!agents?.some((/** @type {{label: string}} */ agent: { label: string; }) => agent.label === label)) {
+  STANCE: ({ DECISION: "decision", FYI: "fyi", UNDECLARED: "undeclared", ORDER: "order" }),
+  attributed: (text: string, sender: string | null) => `Sent to you by \`${sender}\`:\n\n${text}`,
+  handoffId: (session: string, prompt: string) => `handoff/${session}/${createHash("sha256").update(prompt).digest("hex").slice(0, 8)}`,
+  readHandoffs: (entries),
+  queueOrLose({ label, text, path, agents, sender }: Record<string, any>) {
+    if (!agents?.some((agent: { label: string; }) => agent.label === label)) {
       process.stderr.write(`${NOT_QUEUED_PREFIX}no session named "${label}". Fix the name and run it again.\n`);
       return EXIT.REFUSED;
     }
@@ -131,11 +132,13 @@ type CaseKit = {
 /**
  * `skip` is the reason the real queue cannot load here, or false. It is on each test and not on the `describe()` that holds them, because rstest's shim refuses a `describe()`
  * option by name (a dropped `{ skip }` would RUN what node:test skips).
- * @param queue @param {string} label @param {string | false} skip
+ * @param queue the queue port the cases drive
+ * @param label the group's name, `fake` or `real`
+ * @param skip the reason the real queue cannot load, or false
  */
 function cases(queue: Record<string, any>, label: string, skip: string | false) {
-  const test = (/** @type {string} */ name: string, /** @type {() => void | Promise<void>} */ body: () => void | Promise<void>) => skippableTest(name, { skip }, body);
-  const ready = (/** @type {Record<string, any>} */ more: Record<string, any> = {}) => harness({ queue, ...more });
+  const test = (name: string, body: () => void | Promise<void>) => skippableTest(name, { skip }, body);
+  const ready = (more: Record<string, any> = {}) => harness({ queue, ...more });
   const kit: CaseKit = { test, ready, queue, label };
   forwardedOnce(kit);
   liaisonRefused(kit);
@@ -147,7 +150,12 @@ function cases(queue: Record<string, any>, label: string, skip: string | false) 
   provenanceCases(kit);
 }
 
-/** The provenance line the chairman's message is queued with. */
+/**
+ * The provenance line the chairman's message is queued with.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.label the group's name, `fake` or `real`
+ */
 function provenanceCases({ test, label }: CaseKit): void {
   test(`${label}: provenanceText no longer tells the reader to avoid prompt:session (that is the liaison's brief, B3, and ceo is reached through it)`, () => {
     assert.ok(!/prompt:session/.test(provenanceText({ messageId: 7, updateId: 3, text: "the words" }, START)));
@@ -160,8 +168,16 @@ function provenanceCases({ test, label }: CaseKit): void {
   });
 }
 
-/** One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port, and `live` and `until` are the module's. */
-function harness({ queue, roster = ROSTER, send, live, until } = /** @type {Record<string, any>} */ ({})) {
+/**
+ * One run: an inbound over a real ledger, the module over a queue file, a fake provider as the chairman's phone. `queue` undefined is the REAL port, and `live` and `until` are the module's.
+ * @param options the run's settings, each optional
+ * @param options.queue the queue port; undefined is the REAL port
+ * @param options.roster the seats the agents() call reports
+ * @param options.send how the chairman's phone is written to, the fake provider by default
+ * @param options.live the sessions typed into while working (HEY-69)
+ * @param options.until the signal that tells the module when to give up
+ */
+function harness({ queue, roster = ROSTER, send, live, until } = ({})) {
   nextDir += 1;
   const dir = join(scratch, `run-${nextDir}`);
   delivered.length = 0;
@@ -171,39 +187,42 @@ function harness({ queue, roster = ROSTER, send, live, until } = /** @type {Reco
   const clock = { at: START };
   const ledger = createLedger({ path: ledgerPath, now: () => (clock.at += 1000) });
   const inbound = createInbound({ ledger, chairman: CHAIRMAN });
-  /** What happened, in order: `send` for each message to the chairman, `dispatch` for each call to `promptOrQueue`. The ack-before-write assertions read it. */
-  const events: string[]|undefined = /** @type {string[]} */ ([]);
+  const events: string[]|undefined = ([]);
   const said = recordingQueue(queue, events);
   const tellChairman = send ?? ((message: any) => provider.send(message));
   const converse = createConverse({ chairman: CHAIRMAN, queuePath, ledger, send: (message) => { events.push(`send: ${message.text}`); return tellChairman(message); }, agents: () => roster, now: () => clock.at, queue: said.port, live, until });
-  /** @param update @returns {any} the accepted value `handle` minted for it */
   const accept = (update: unknown): any => {
     const action = inbound.handle(update);
     assert.equal(action.action, "forward", `the fixture update must be forwarded by the inbound core (it said ${action.action})`);
-    return /** @type {any} */ (action).accepted;
+    return (action).accepted;
   };
   return { queuePath, provider, clock, converse, accept, events, said: said.words, ledgerLines: () => readLedgerLines(ledgerPath), queued: () => entries(queuePath), delivered: () => [...delivered] };
 }
 
-/** @param path @returns {Record<string, any>[]} what the queue file holds */
+/**
+ * @param path the queue file to read
+ * @returns the entries the queue file holds
+ */
 function entries(path: string): Record<string, any>[] {
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 }
 
 /**
  * The queue, watched: what it printed on its own stderr is read HERE, independently of the module, so "sent unchanged" compares the chairman's phone with the queue's
- * own words and not with the module's idea of them. `queue` undefined is the module's default, the real port, which is not watched.
+ * own words and not with the module's idea of them.
+ * @param queue the port to watch; undefined is the module's default real port, which is not watched
+ * @param events the list each dispatch is appended to
  */
-function recordingQueue(queue: Record<string, any> | undefined, events = /** @type {string[]} */ ([])) {
+function recordingQueue(queue: Record<string, any> | undefined, events = ([])) {
   let words = "";
   if (!queue) return { port: undefined, words: () => words };
-  const port = /** @type {import("./converse.ts").QueuePort} */ ({
+  const port = ({
     ...queue,
-    promptOrQueue(/** @type {Record<string, any>} */ order: Record<string, any>) {
+    promptOrQueue(order: Record<string, any>) {
       events.push("dispatch");
       const original = process.stderr.write;
       words = "";
-      process.stderr.write = /** @type {any} */ ((chunk: any) => { words += String(chunk); return true; });
+      process.stderr.write = ((chunk: any) => { words += String(chunk); return true; });
       return thenReplayStderr(() => queue.promptOrQueue(order), original, () => words);
     },
   });
@@ -220,10 +239,15 @@ function thenReplayStderr<T>(order: () => T, original: typeof process.stderr.wri
   }
 }
 
-/** Orders that went with a caution, a dispatch that throws, and a button's order to an idle seat. */
+/**
+ * Orders that went with a caution, a dispatch that throws, and a button's order to an idle seat.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.queue the queue port the cases drive
+ */
 function promptingEdgeCases({ test, queue }: CaseKit): void {
   test("done-when 7: an order that WENT and came back with a caution (a refused /clear: REFUSED, and no queue prefix) is delivered, and is NOT sent again to ceo", async () => {
-    const cautious = { ...queue, promptOrQueue: (/** @type {Record<string, any>} */ order: Record<string, any>) => { delivered.push({ label: order.label, text: order.text }); process.stderr.write("`/clear` was refused; the order went on a full context\n"); return queue.EXIT.REFUSED; } };
+    const cautious = { ...queue, promptOrQueue: (order: Record<string, any>) => { delivered.push({ label: order.label, text: order.text }); process.stderr.write("`/clear` was refused; the order went on a full context\n"); return queue.EXIT.REFUSED; } };
     const run = harness({ queue: cautious, roster: IDLE_ROSTER });
     const result = await run.converse.forward(run.accept(chairmanUpdate(34)));
     assert.equal(result.outcome, "delivered");
@@ -236,7 +260,7 @@ function promptingEdgeCases({ test, queue }: CaseKit): void {
     const result = await run.converse.forward(run.accept(chairmanUpdate(35)));
     assert.equal(result.outcome, "refused");
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, notReached()]);
-    const line = /** @type {Record<string, any>} */ (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
+    const line = (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
     assert.deepEqual([line.verdict, line.delivery, line.refusals.length], ["refused", null, 2]);
     assert.match(line.refusals[0], /spawn herdr ENOENT/);
   });
@@ -253,22 +277,28 @@ function promptingEdgeCases({ test, queue }: CaseKit): void {
   });
 }
 
-/** @param id @param {Record<string, any>} [more] */
+/**
+ * @param id the update's number; the message gets 100 plus it
+ * @param more message fields that replace the defaults, such as the text
+ */
 function chairmanUpdate(id: number, more: Record<string, any> = {}) {
   return { update_id: id, message: { message_id: 100 + id, from: { id: CHAIRMAN.userId }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "why did the merge queue stall?", ...more } };
 }
 
-/** An idle seat is prompted at once; only a busy one waits for the tick (done-when 7). */
+/**
+ * An idle seat is prompted at once; only a busy one waits for the tick.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.ready the harness builder for one run
+ */
 function promptingSeats({ test, ready }: CaseKit): void {
-  // ---- DONE-WHEN 7 (a11ign/a11ign#3536): an idle seat is prompted at once; only a busy one waits for the tick
-
   test("done-when 7, the CONTROL: a BUSY liaison is queued for the tick, nothing is typed into it, and the ledger says `queued`", async () => {
     const run = ready();
     const result = await run.converse.forward(run.accept(chairmanUpdate(30)));
     assert.equal(result.outcome, "queued");
     assert.deepEqual(run.delivered(), [], "nothing was typed into a seat that is mid-turn");
     assert.deepEqual(run.queued().map((entry) => entry.session), [RECIPIENT]);
-    const line = /** @type {Record<string, any>} */ (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
+    const line = (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
     assert.deepEqual([line.verdict, line.delivery, line.taker], ["queued", "queued", RECIPIENT]);
   });
 
@@ -284,7 +314,7 @@ function promptingSeats({ test, ready }: CaseKit): void {
     for (const line of [SOURCE_LINE, "Telegram message: 131 (update 31)", "why did the merge queue stall?", CHAIRMAN_SENDER]) assert.ok(sent.text.includes(line), `the prompt carries ${JSON.stringify(line)}`);
     assert.deepEqual(run.events.filter((event) => !event.startsWith("send")), ["dispatch"]);
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT], "the chairman is told nothing more: the liaison took it");
-    const line = /** @type {Record<string, any>} */ (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
+    const line = (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
     assert.deepEqual([line.verdict, line.delivery, line.taker, line.handoff, line.refusals], ["delivered", "delivered", RECIPIENT, null, []]);
     assert.ok(!JSON.stringify(line).includes("merge queue stall"), "the ledger holds refs and a verdict, never the words");
   });
@@ -297,7 +327,7 @@ function promptingSeats({ test, ready }: CaseKit): void {
     const [sent] = run.delivered();
     assert.equal(sent.label, FALLBACK_RECIPIENT);
     assert.ok(sent.text.includes(`It came to you, ${FALLBACK_RECIPIENT}, and not to the ${RECIPIENT}, because the ${RECIPIENT}'s queue refused it: ${NOT_QUEUED_PREFIX}`));
-    const line = /** @type {Record<string, any>} */ (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
+    const line = (run.ledgerLines().find((candidate) => candidate.origin === "converse"));
     assert.deepEqual([line.verdict, line.delivery, line.taker, line.handoff], ["rerouted-to-ceo", "delivered", FALLBACK_RECIPIENT, null]);
     assert.deepEqual(run.provider.sent.map((message) => message.text), [ACKNOWLEDGEMENT, PASSED_SEAT_ABSENT]);
   });
@@ -312,7 +342,11 @@ function promptingSeats({ test, ready }: CaseKit): void {
   });
 }
 
-/** @param path @param {number} count a queue already holding `count` orders for `session` (the liaison unless said) @param {string} [session] */
+/**
+ * @param path the queue file to add to
+ * @param count how many orders the queue already holds for the session
+ * @param session the session the orders are for, the liaison unless said
+ */
 function fillQueue(path: string, count: number, session: string = RECIPIENT) {
   for (let index = 0; index < count; index += 1) queueEarlierOrder(path, session, `earlier order ${index}`);
 }
@@ -322,7 +356,13 @@ function queueEarlierOrder(path: string, session: string, prompt: string) {
   appendFileSync(path, `${JSON.stringify({ id, session, prompt, queuedAt: START - 60_000, decision: false })}\n`);
 }
 
-/** A button's order to the liaison when its queue refuses, and the unverified cases. */
+/**
+ * A button's order to the liaison when its queue refuses, and the unverified cases.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.ready the harness builder for one run
+ * @param kit.queue the queue port the cases drive
+ */
 function buttonOrders({ test, ready, queue }: CaseKit): void {
   test("done-when 3: a button's order the liaison's queue refuses (seat absent, or inbox full) is queued for ceo with the reason, and the chairman's line is plain; the control above queues for the liaison", async () => {
     const absent = ready({ roster: WITHOUT_LIAISON });
@@ -370,7 +410,13 @@ function buttonOrders({ test, ready, queue }: CaseKit): void {
   });
 }
 
-/** What is not conversation, what is not accepted, and a button's order for the liaison. */
+/**
+ * What is not conversation, what is not accepted, and a button's order for the liaison.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.ready the harness builder for one run
+ * @param kit.queue the queue port the cases drive
+ */
 function inboundAndPresses({ test, ready, queue }: CaseKit): void {
   test("a value `createInbound` did not mint for THIS chairman queues nothing and sends nothing", async () => {
     const run = ready();
@@ -378,8 +424,8 @@ function inboundAndPresses({ test, ready, queue }: CaseKit): void {
     const forged = { kind: "message", updateId: 9, userId: 4242, chatId: 4242, messageId: 9, text: "x" };
     const other = createInbound({ ledger: createLedger({ path: join(scratch, "other.jsonl"), now: () => START }), chairman: OTHER_CHAIRMAN });
     const strangers = other.handle({ update_id: 1, message: { message_id: 1, from: { id: OTHER_CHAIRMAN.userId }, chat: { id: OTHER_CHAIRMAN.chatId, type: "private" }, text: "hi" } });
-    for (const value of [forged, { ...minted }, JSON.parse(JSON.stringify(minted)), /** @type {any} */ (strangers).accepted, null, undefined]) {
-      assert.equal((await run.converse.forward(/** @type {any} */ (value))).outcome, "not-accepted");
+    for (const value of [forged, { ...minted }, JSON.parse(JSON.stringify(minted)), (strangers).accepted, null, undefined]) {
+      assert.equal((await run.converse.forward((value))).outcome, "not-accepted");
     }
     assert.equal(run.queued().length, 0);
     assert.equal(run.provider.sent.length, 0);
@@ -426,7 +472,12 @@ function inboundAndPresses({ test, ready, queue }: CaseKit): void {
   });
 }
 
-/** What the chairman is told after a reroute, a double refusal, or the liaison taking it. */
+/**
+ * What the chairman is told after a reroute, a double refusal, or the liaison taking it.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.ready the harness builder for one run
+ */
 function reportedToChairman({ test, ready }: CaseKit): void {
   test("done-when 2: what he is told after \"Got it\" for a rerouted message holds none of the queue's words, a handoff, a path, an error class or a session he does not know", async () => {
     for (const setup of [() => ready({ roster: WITHOUT_LIAISON }), () => { const run = ready(); fillQueue(run.queuePath, DEEP); return run; }]) await assertToldPlainly(setup());
@@ -475,7 +526,13 @@ async function assertMessageLost(run: ReturnType<typeof harness>) {
   assert.deepEqual([line.verdict, line.taker, line.handoff, line.refusals.length], ["refused", null, null, 2], "both refusals are kept in the ledger");
 }
 
-/** The liaison's queue refuses (seat absent, inbox full, or a queue that says QUEUED and holds nothing): the message goes to ceo, with the reason. */
+/**
+ * The liaison's queue refuses (seat absent, inbox full, or a queue that says QUEUED and holds nothing): the message goes to ceo, with the reason.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.ready the harness builder for one run
+ * @param kit.queue the queue port the cases drive
+ */
 function liaisonRefused({ test, ready, queue }: CaseKit): void {
   test("done-when 1: the liaison seat ABSENT from the roster -- the message is queued for ceo, with its provenance and a line saying why, and the ledger says so", async () => {
     const run = ready({ roster: WITHOUT_LIAISON });
@@ -518,7 +575,7 @@ function liaisonRefused({ test, ready, queue }: CaseKit): void {
   });
 
   test("done-when 1: a liaison queue that says QUEUED and holds nothing (or cannot be written) is a refusal too, and goes to ceo", async () => {
-    const forgetful = { ...queue, promptOrQueue: (/** @type {Record<string, any>} */ order: Record<string, any>) => (order.label === RECIPIENT ? queue.EXIT.QUEUED : queue.promptOrQueue(order)) };
+    const forgetful = { ...queue, promptOrQueue: (order: Record<string, any>) => (order.label === RECIPIENT ? queue.EXIT.QUEUED : queue.promptOrQueue(order)) };
     const run = harness({ queue: forgetful });
     const result = await run.converse.forward(run.accept(chairmanUpdate(7)));
     assert.equal(result.outcome, "rerouted-to-ceo");
@@ -529,7 +586,12 @@ function liaisonRefused({ test, ready, queue }: CaseKit): void {
   });
 }
 
-/** A chairman's message is queued once for the liaison, acknowledged in order, and never echoed. */
+/**
+ * A chairman's message is queued once for the liaison, acknowledged in order, and never echoed.
+ * @param kit the case group's kit
+ * @param kit.test the test registrar that honours the suite's skip
+ * @param kit.ready the harness builder for one run
+ */
 function forwardedOnce({ test, ready }: CaseKit): void {
   test("done-when 1, and the POSITIVE CONTROL: the chairman's message IS queued, once, for the liaison and nobody else, with its provenance, and acknowledged once in plain words", async () => {
     const run = ready();
@@ -590,10 +652,9 @@ describe("fake queue port", () => cases(fakeQueue, "fake", false));
 
 describe("real queue (prompt-session.ts)", () => {
   const { session, wake } = "port" in real ? real.port : { session: null, wake: null };
-  // The real `promptOrQueue` over a herdr that RECORDS (`recordingHerdr`) and no settle or checkout of its own: nothing here prompts a session.
   const port = session && wake ? { promptOrQueue: session.promptOrQueue, run: recordingHerdr, NOT_QUEUED_PREFIX: session.NOT_QUEUED_PREFIX, attributed: session.attributed, EXIT: session.EXIT, STANCE: session.STANCE,
     handoffId: wake.handoffId, readHandoffs: wake.readHandoffs, delivery: { sleep: () => {}, checkout: FAKE_CHECKOUT, contextRoot: scratch }, realPort: true } : null;
-  cases(/** @type {any} */ (port ?? fakeQueue), "real", skipReason);
+  cases((port ?? fakeQueue), "real", skipReason);
 
   skippableTest("HEY-69: with live delivery on, a message for a working liaison is typed into its seat, and nothing is queued", { skip: skipReason }, async () => {
     const run = harness({ queue: port, roster: ROSTER, live: [RECIPIENT] });
@@ -691,23 +752,31 @@ describe("the queue file, when the listener names none", () => {
   });
 });
 
-// DONE-WHEN 3, THE SCAN: every caller of the queue under `src/messaging/`, found by reading the source, and the one call's label.
-
 const MESSAGING = fileURLToPath(new URL(".", import.meta.url));
 /** What reaches an order to a session: the queue's writers and the two modules that own them. `herdr ... agent prompt` is the direct path. */
 const QUEUE_CALLERS = /\b(queueOrLose|queueHandoff|promptOrQueue|clearThenPrompt)\b|prompt-session\.ts|\/wake\.ts|["']agent["']\s*,\s*["']prompt["']/;
 
-/** @param dir @returns {string[]} the files under `dir` that call the queue, comments aside */
+/**
+ * @param dir the directory to search
+ * @returns the files under `dir` that call the queue, comments aside
+ */
 function queueCallersIn(dir: string): string[] {
   return sourceFiles(dir).filter((file) => QUEUE_CALLERS.test(withoutComments(readFileSync(join(dir, file), "utf8"))));
 }
 
-/** @param source @returns {string} the code with comment lines removed: the call is judged by what it does and not by what the header says */
+/**
+ * @param source the file's text
+ * @returns the code with comment lines removed: the call is judged by what it does and not by what the header says
+ */
 function withoutComments(source: string): string {
   return source.split("\n").filter((line) => !/^\s*(\/\/|\/?\*)/.test(line)).join("\n");
 }
 
-/** @param dir @param {string} [base] @returns {string[]} every non-test `.ts` under `dir`, as paths relative to `base` (`dir` itself unless a caller walks a subdirectory) */
+/**
+ * @param dir the directory to walk
+ * @param base the directory the paths are relative to: `dir` itself unless a caller walks a subdirectory
+ * @returns every non-test `.ts` under `dir`, as paths relative to `base`
+ */
 function sourceFiles(dir: string, base: string = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -758,15 +827,13 @@ describe("done-when 1: no queue entry is ever addressed to anyone but the liaiso
   });
 });
 
-// DONE-WHEN 4: `resolveSender`, over every workspace id a fixture holds, never yields the chairman's sender. Needs the real `prompt-session.ts`.
-
 describe("done-when 4: resolveSender never yields the chairman sender", () => {
-  const test = (/** @type {string} */ name: string, /** @type {() => void | Promise<void>} */ body: () => void | Promise<void>) => skippableTest(name, { skip: skipReason }, body);
+  const test = (name: string, body: () => void | Promise<void>) => skippableTest(name, { skip: skipReason }, body);
   const WORKSPACES = [["w1", "ceo"], ["w2", "product-manager"], ["w3", "orchestrator"], ["w4", "worker-2909"], ["w5", "reviewer-3"], ["w6", "chairman"], ["w7", "chairman via telegram"]]
     .map(([workspace_id, label]) => ({ workspace_id, label, agent_status: "idle" }));
   const LOOKALIKE = "w7";
   const run = () => JSON.stringify({ result: { workspaces: WORKSPACES } });
-  const resolve = (/** @type {string | undefined} */ id: string | undefined) => /** @type {any} */ (real).port.session.resolveSender(run, id);
+  const resolve = (id: string | undefined) => (real).port.session.resolveSender(run, id);
 
   test("every id in the fixture resolves to ITS OWN label (the positive control: a resolver that returns null for all would pass the next assertion), and none is the chairman's", () => {
     for (const { workspace_id, label } of WORKSPACES.filter((w) => w.workspace_id !== LOOKALIKE)) {

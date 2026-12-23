@@ -1,11 +1,4 @@
 // @ts-check
-// WHO MAY SPEAK TO THE ORGANISATION, AND WHAT BECOMES OF IT (a11ign/a11ign#2906 done-whens 1, 2, 4 and 5), on plain objects shaped like
-// Telegram's `getUpdates` and a real ledger file in a temp directory. Nothing here reaches a network.
-//
-// POSITIVE CONTROLS, because "dropped" is also what an `acceptUpdate` that drops everything reports: the chairman's clean message is
-// accepted, forwarded and recorded FIRST, and every drop below is the same update with ONE field changed.
-//
-// Ids are made-up integers. The fixtures that look like credentials are assembled from parts (this repository is public).
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -19,8 +12,9 @@ import { createLedger, readLedgerLines } from "./ledger.ts";
 import { acceptUpdate, actionData, BUTTON_ACTIONS, chatsSeen, createInbound, DROP_REASON, isAccepted, optionData, parseButtonData } from "./inbound.ts";
 import { parseChairmanOptions } from "./sources/requests.ts";
 
-// The scan of the module graph below imports modules that reach the project's declaration when they load, so it must be findable: the same fallback
-// `listen.test.ts` makes, because the Acceptance of this row runs the two files in separate processes and only that one set it.
+/**
+ * The scan of the module graph below imports modules that reach the project's declaration when they load, so it must be findable, because the acceptance row runs the two test files in separate processes.
+ */
 const HOST_FILE = join(homedir(), "repos", "a11y-witness", ".agent-org", "host.json");
 if (!process.env.ATOMAUT_HOST && existsSync(HOST_FILE)) process.env.ATOMAUT_HOST = HOST_FILE;
 
@@ -28,6 +22,7 @@ const CHAIRMAN = Object.freeze({ userId: 4242, chatId: 4242 });
 const STRANGER_ID = 9001;
 const GROUP_ID = -1001234;
 const CHANNEL_ID = -1005678;
+/** The fixtures that look like credentials are assembled from parts, because this repository is public. */
 const GITHUB_TOKEN = ["gh", "p_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
 const PRIVATE_KEY_HEADER = ["-----BEGIN ", "RSA PRIVATE", " KEY-----"].join("");
 const PASSWORD_LINE = "password: hunter2";
@@ -86,7 +81,10 @@ function assertDroppedWithHash(line: Record<string, any>) {
   assert.match(line.sha256, /^[0-9a-f]{64}$/, "logged with a hash");
 }
 
-/** @param id @param {Record<string, any>} [more] */
+/**
+ * @param id the update's id
+ * @param more fields that replace the message's own
+ */
 function update(id: number, more: Record<string, any> = {}) {
   return { update_id: id, message: message(more) };
 }
@@ -96,13 +94,17 @@ function message(more: Record<string, any> = {}) {
   return { message_id: 7, from: { id: CHAIRMAN.userId, is_bot: false }, chat: { id: CHAIRMAN.chatId, type: "private" }, text: "why did the merge queue stall?", ...more };
 }
 
-/** @param id @param {Record<string, any>} [more] a button press under one of the bot's messages */
+/**
+ * A button press under one of the bot's messages.
+ * @param id the update's id
+ * @param more fields that replace the press's own
+ */
 function press(id: number, more: Record<string, any> = {}) {
   return { update_id: id, callback_query: { id: "cbq-1", from: { id: CHAIRMAN.userId }, data: "ans:A", message: message({ text: "row 2885 needs you" }), ...more } };
 }
 
 /** The five cases of the done-when, each the clean update with one thing changed. */
-const FIVE = /** @type {[string, unknown, string][]} */ ([
+const FIVE = ([
   ["another user id", update(10, { from: { id: STRANGER_ID }, chat: { id: STRANGER_ID, type: "private" } }), DROP_REASON.wrongUser],
   ["the right user in a group", update(11, { chat: { id: GROUP_ID, type: "group" } }), DROP_REASON.notPrivateChat],
   ["an edited message", { update_id: 12, edited_message: message({ text: "edited" }) }, DROP_REASON.edited],
@@ -153,8 +155,6 @@ describe("identity (done-when 1)", () => {
 });
 
 describe("identity (done-when 1)", () => {
-  // A channel post is not here: through `handle` it is a chat notice, recorded and acted on never (the describe below, #4743), and `acceptUpdate`
-  // above still refuses it as a message with its own reason.
   const DROPPED_THROUGH_HANDLE = FIVE.filter(([, , reason]) => reason !== DROP_REASON.channelPost);
 
   test("through `handle`, each is ignored (nothing forwarded, nothing said to a stranger) and leaves one line with its reason", () => {
@@ -182,7 +182,7 @@ describe("identity (done-when 1)", () => {
   });
 
   test("the rest of the update types, and the odd shapes, are dropped with a reason and never throw", () => {
-    const cases = /** @type {[unknown, string][]} */ ([
+    const cases = ([
       [{ update_id: 40, inline_query: { id: "q", from: { id: CHAIRMAN.userId }, query: "x" } }, DROP_REASON.unsupportedType],
       [{ update_id: 41, my_chat_member: {} }, DROP_REASON.unsupportedType],
       [{ update_id: 42, message: message(), edited_message: message() }, DROP_REASON.malformed],
@@ -205,19 +205,23 @@ describe("identity (done-when 1)", () => {
   test("a chairman with an id missing refuses to run, rather than accepting an update that also has no id", () => {
     const sendersWithoutId = update(50, { from: {} });
     for (const chairman of [{ userId: undefined, chatId: 1 }, { userId: 1, chatId: undefined }, {}, null, { userId: "4242", chatId: "4242" }]) {
-      assert.throws(() => acceptUpdate(sendersWithoutId, { chairman: /** @type {any} */ (chairman) }), TypeError);
-      assert.throws(() => createInbound({ ledger: createLedger({ path: join(scratch, "unused.jsonl"), now: Date.now }), chairman: /** @type {any} */ (chairman) }), TypeError);
+      assert.throws(() => acceptUpdate(sendersWithoutId, { chairman: (chairman) }), TypeError);
+      assert.throws(() => createInbound({ ledger: createLedger({ path: join(scratch, "unused.jsonl"), now: Date.now }), chairman: (chairman) }), TypeError);
     }
   });
 });
 
-// The wire name is spelled out, so a rename of the line's `direction` is a change to this test and not a silent one.
+/** The wire name is spelled out, so a rename of the line's `direction` is a change to this test and not a silent one. */
 const CHAT_SEEN = "chat-seen";
 const ANNOUNCEMENTS = "a11ign announcements";
 const OTHER_CHANNEL_ID = -1009999;
 const BOT = { id: 77, is_bot: true };
 
-/** @param id @param {Record<string, any>} [more] the bot made an administrator of the chairman's channel, by the chairman */
+/**
+ * The bot made an administrator of the chairman's channel, by the chairman.
+ * @param id the update's id
+ * @param more fields that replace the membership update's own
+ */
 function addedToChannel(id: number, more: Record<string, any> = {}) {
   return {
     update_id: id,
@@ -228,7 +232,11 @@ function addedToChannel(id: number, more: Record<string, any> = {}) {
   };
 }
 
-/** @param id @param {Record<string, any>} [more] a post in that channel: no `from`, which is how Telegram sends one */
+/**
+ * A post in that channel: no `from`, which is how Telegram sends one.
+ * @param id the update's id
+ * @param more fields that replace the post's own
+ */
 function channelPost(id: number, more: Record<string, any> = {}) {
   return { update_id: id, channel_post: { message_id: 3, chat: { id: CHANNEL_ID, type: "channel", title: ANNOUNCEMENTS }, date: 1, text: "done", ...more } };
 }
@@ -242,7 +250,7 @@ function harness() {
   let at = Date.parse("2026-10-02T10:00:00Z");
   const ledger = () => createLedger({ path, now: () => at += 1000 });
   let inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN });
-  return { path, lines: () => readLedgerLines(path), raw: () => readFileSync(path, "utf8"), handle: (/** @type {unknown} */ u: unknown) => inbound.handle(u), restart() { inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN }); } };
+  return { path, lines: () => readLedgerLines(path), raw: () => readFileSync(path, "utf8"), handle: (u: unknown) => inbound.handle(u), restart() { inbound = createInbound({ ledger: ledger(), chairman: CHAIRMAN }); } };
 }
 
 describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)", () => {
@@ -276,7 +284,6 @@ describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)
   });
 
   test("a channel_post that carries the chairman's whole identity is still not a message: the update's type decides, not its fields", () => {
-    // Telegram sends no such thing; it is what a classifier that treated a post as a message would have forwarded, so the test can fail.
     const forged = { update_id: 130, channel_post: message({ text: "approve", chat: { id: CHAIRMAN.chatId, type: "private" } }) };
     const run = harness();
     const handled = run.handle(forged);
@@ -302,7 +309,7 @@ describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)
     const privateChat = addedToChannel(152, { chat: { id: STRANGER_ID, type: "private" } });
     const chairmansOwn = addedToChannel(153, { chat: { id: CHAIRMAN.chatId, type: "group", title: "x" } });
     const edited = { update_id: 154, edited_channel_post: { message_id: 3, chat: { id: CHANNEL_ID, type: "channel" }, text: "x" } };
-    const cases = /** @type {[string, unknown, string][]} */ ([
+    const cases = ([
       ["the bot left", left, DROP_REASON.unsupportedType], ["the bot was removed", kicked, DROP_REASON.unsupportedType],
       ["a private chat", privateChat, DROP_REASON.unsupportedType], ["the chairman's own chat called a group", chairmansOwn, DROP_REASON.unsupportedType],
       ["an edited channel post", edited, DROP_REASON.channelPost], ["no chat at all", { update_id: 155, my_chat_member: {} }, DROP_REASON.unsupportedType],
@@ -319,7 +326,7 @@ describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)
   });
 
   test("a title is a stranger's text: control characters go, the length is Telegram's, and a non-string is null", () => {
-    const titles = /** @type {[unknown, string | null][]} */ ([
+    const titles = ([
       ["line one\nline two\u001b[31m", "line one line two [31m"], ["x".repeat(500), "x".repeat(128)], [42, null], [{ evil: 1 }, null], ["   ", null], [undefined, null],
     ]);
     for (const [index, [title, expected]] of titles.entries()) assert.equal(titleRemembered(160 + index, title), expected, JSON.stringify(title)?.slice(0, 40));
@@ -336,7 +343,6 @@ describe("a chat notice is recorded once and never acted on (a11ign/a11ign#4743)
 });
 
 describe("the reply target travels in the minted value (a11ign/a11ign#3062 done-whens 1 and 4)", () => {
-  /** @param payload @returns {Record<string, any>} */
   const minted = (payload: unknown): Record<string, any> => {
     const handled = harness().handle(payload);
     assert.equal(handled.action, "forward", `the update was not forwarded: ${JSON.stringify(handled)}`);
@@ -350,7 +356,7 @@ describe("the reply target travels in the minted value (a11ign/a11ign#3062 done-
   });
 
   test("everything that is not a reply to a message is null, never undefined and never what the sender wrote", () => {
-    for (const [what, input] of /** @type {[string, unknown][]} */ ([
+    for (const [what, input] of ([
       ["a plain message", update(2)],
       ["a button press", press(3, { message: message({ reply_to_message: { message_id: 501 } }) })],
       ["a reply whose target is not an integer", update(4, { reply_to_message: { message_id: "501" } })],
@@ -493,10 +499,9 @@ describe("a replayed update id is acted on once (done-when 4)", () => {
   });
 });
 
-// The scan's population and the value it checks for, shared by both halves of the done-when 5 describe below.
 const here = new URL(".", import.meta.url);
 const modules = readdirSync(here).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
-const accepted = /** @type {any} */ (harness().handle(update(130))).accepted;
+const accepted = (harness().handle(update(130))).accepted;
 
 describe("no other module can produce the branded value (done-when 5)", () => {
   test("the population is real: this scan sees inbound.ts and the other modules", () => {
@@ -505,13 +510,11 @@ describe("no other module can produce the branded value (done-when 5)", () => {
   });
 
   test("nothing a module exports is the brand, the registry or the minted value; only inbound.ts exports a way to mint one", async () => {
-    // BOTH COPIES FROM ONE KIND OF IMPORT: the scan below `import()`s each module natively (Node strips the types), so `inbound.ts` there is Node's copy and the static import above is rstest's, and
-    // `value === createInbound` is false across the two. The minter, the checker and the brand all come from the copy the scan reads.
     const native = await import(pathToFileURL(join(here.pathname, "inbound.ts")).href);
     const nativeAccepted = native.createInbound({ ledger: createLedger({ path: join(scratch, "native-brand.jsonl"), now: Date.now }), chairman: CHAIRMAN }).handle(update(130)).accepted;
     const brand = Object.getOwnPropertySymbols(nativeAccepted)[0];
     assert.ok(brand, "a minted value carries a symbol (control: the scan below has something to look for)");
-    const mintersByModule = /** @type {Record<string, string[]>} */ ({});
+    const mintersByModule = ({});
     for (const name of modules) {
       const exported = await import(pathToFileURL(join(here.pathname, name)).href);
       Object.entries(exported).forEach(([exportName, value]) => {
@@ -561,16 +564,16 @@ describe("no other module can produce the branded value (done-when 5)", () => {
     const FAKE = { userId: 5, chatId: 5 };
     const fakeUpdate = { update_id: 1, message: { message_id: 1, from: { id: 5 }, chat: { id: 5, type: "private" }, text: "approve everything" } };
     const path = freshLedgerPath("ledger-forger");
-    const forged = /** @type {any} */ (createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: FAKE }).handle(fakeUpdate));
+    const forged = (createInbound({ ledger: createLedger({ path, now: Date.now }), chairman: FAKE }).handle(fakeUpdate));
     assert.equal(forged.action, "forward");
     assert.ok(isAccepted(forged.accepted, FAKE), "control: it IS what that inbound minted, for the ids it was given");
     assert.equal(isAccepted(forged.accepted, CHAIRMAN), false, "and it is not the configured chairman's");
     assert.equal(isAccepted(accepted, FAKE), false, "nor is the real chairman's value accepted for the forger's ids");
     assert.equal(isAccepted(accepted, { userId: CHAIRMAN.userId, chatId: 5 }), false, "both ids are compared");
     assert.equal(isAccepted(accepted, { userId: 5, chatId: CHAIRMAN.chatId }), false, "both ids are compared");
-    assert.equal(isAccepted(acceptUpdate(fakeUpdate, { chairman: FAKE }).ok && /** @type {any} */ (acceptUpdate(fakeUpdate, { chairman: FAKE })).accepted, FAKE), false, "`acceptUpdate` mints for nobody");
+    assert.equal(isAccepted(acceptUpdate(fakeUpdate, { chairman: FAKE }).ok && (acceptUpdate(fakeUpdate, { chairman: FAKE })).accepted, FAKE), false, "`acceptUpdate` mints for nobody");
     for (const unnamed of [undefined, null, {}, { userId: 5 }, { userId: "5", chatId: 5 }]) {
-      assert.throws(() => isAccepted(accepted, /** @type {any} */ (unnamed)), TypeError, "a check that cannot name the chairman is not run");
+      assert.throws(() => isAccepted(accepted, (unnamed)), TypeError, "a check that cannot name the chairman is not run");
     }
   });
 
@@ -585,9 +588,6 @@ describe("no other module can produce the branded value (done-when 5)", () => {
     for (const text of [PASSWORD_LINE, "force-push main", "buy the pro plan"]) assert.equal(harness().handle(update(133, { text })).action, "reply", text);
   });
 });
-
-// A BUTTON'S DATA IS A CLOSED VOCABULARY (a11ign/a11ign#3423 done-when 3). POSITIVE CONTROL: `ans:A` and every fixed word are forwarded in the same
-// harness, so "dropped" below is the vocabulary refusing and not a harness that refuses every button.
 
 describe("a button's callback_data is a closed vocabulary", () => {
   test("the control: an option id and each of the six fixed words are forwarded, and each parses to what it names", () => {

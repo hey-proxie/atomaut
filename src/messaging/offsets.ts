@@ -1,5 +1,3 @@
-// THE LISTENER'S OFFSET, KEPT IN A FILE (a11ign/a11ign#2907; moved out of the Telegram provider by A11-162). A provider that listens asks for updates from an offset and moves it as it handles
-// them, and where the offset is kept is the core's: one small file per host, owned by the listener, whichever provider is listening.
 import { closeSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -11,6 +9,10 @@ const OFFSET_DIRECTORY_MODE = 0o700;
 /**
  * Where the offset is kept, so a restart asks from it. A corrupt or unreadable file is "no offset": the ledger's dedupe makes asking from
  * the beginning of what Telegram still holds safe, and a listener that refuses to start over a bad cache is worse than one that replays.
+ * The file is one per host and belongs to the listener, whichever provider is listening.
+ * @param path the file the offset is kept in
+ * @param options the optional parts
+ * @param options.log receives a line when the file is present but unusable
  */
 export function createOffsetStore(path: string, { log = () => {} }: { log?: (line: string) => void; } = {}): { path: string; read: () => number | undefined; write: (offset: number) => void; } {
   return {

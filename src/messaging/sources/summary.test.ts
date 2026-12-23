@@ -1,10 +1,4 @@
 // @ts-check
-// THE DAILY SUMMARY SOURCE, AGAINST THE REAL CORE (a11ign/a11ign#2903 done-whens 3 and 4). The clock is injected and the instants are
-// chosen on both sides of BOTH 2026 Europe/London changes (spring 2026-03-29, autumn 2026-10-25), because 08:00 London is 08:00Z in
-// winter and 07:00Z in summer and a fixed offset is wrong on exactly the days after a change.
-//
-// POSITIVE CONTROLS: each "not yet" has a neighbour one minute later that IS due, and each "nothing sent" a case that sends.
-
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +11,10 @@ import { createLedger } from "../ledger.ts";
 import { SUMMARY_LIST_LIMIT, localClock, observeSummary, summaryDue, summaryKey } from "./summary.ts";
 
 const REPO = "a11ign/a11ign";
+/**
+ * The instants are chosen on both sides of the 2026 Europe/London changes, because 08:00 London is 08:00Z in winter and 07:00Z in summer.
+ * A fixed offset is wrong on exactly the days after a change.
+ */
 const LONDON = { at: "08:00", timezone: "Europe/London" };
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
@@ -42,8 +40,7 @@ function world(startMs: number) {
   const messenger = createMessenger({ provider, ledger: createLedger({ path, now: () => now }), now: () => now });
   return {
     provider,
-    set: (/** @type {number} */ ms: number) => { now = ms; },
-    /** @param ms @param {ReturnType<typeof reader>} [github] */
+    set: (ms: number) => { now = ms; },
     async tick(ms: number, github: ReturnType<typeof reader> = reader({}, ms)) {
       now = ms;
       const { events } = await observeSummary({ github: github.github, repo: REPO, now: ms, summary: LONDON });
@@ -56,12 +53,13 @@ function world(startMs: number) {
  * A fixture reader. Every number below is DIFFERENT, so a summary that put the merged count on the ready line would fail: waiting 2,
  * ready 3, merged 7, red 1, stalled 4 (of six in-progress rows, two touched within the day).
  *
- * @param [overrides]
+ * @param overrides replaces any read of the fixture, by its name
+ * @param nowMs the time the fixture's rows are dated from
  */
 function reader(overrides: Partial<Record<"issuesLabelled" | "mergedPullsSince" | "redPulls", (query: any) => Promise<any>>> = {}, nowMs = at("2026-10-02T07:00:00Z")) {
   const stale = new Date(nowMs - 30 * HOUR).toISOString();
   const fresh = new Date(nowMs - 2 * HOUR).toISOString();
-  const calls: { name: string; query: any; }[] = /** @type {any[]} */ ([]);
+  const calls: { name: string; query: any; }[] = ([]);
   const base = {
     issuesLabelled: async (query: any) => {
       if (query.label === "needs:chairman") return rows(2);
@@ -71,13 +69,16 @@ function reader(overrides: Partial<Record<"issuesLabelled" | "mergedPullsSince" 
     mergedPullsSince: async () => rows(7),
     redPulls: async () => rows(1),
   };
-  /** @type {Record<string, any>} */
   const merged: Record<string, any> = { ...base, ...overrides };
   const wrapped = Object.fromEntries(Object.entries(merged).map(([name, fn]) => [name, async (query: any) => { calls.push({ name, query }); return fn(query); }]));
-  return { github: /** @type {any} */ (wrapped), calls };
+  return { github: (wrapped), calls };
 }
 
-/** @param count @param {Record<string, unknown>} [more] @returns {Record<string, unknown>[]} */
+/**
+ * @param count how many rows to make
+ * @param more the fields each row carries, after its number
+ * @returns the rows, numbered from 1
+ */
 function rows(count: number, more: Record<string, unknown> = {}): Record<string, unknown>[] {
   return Array.from({ length: count }, (_, index) => ({ number: index + 1, ...more }));
 }
@@ -89,8 +90,7 @@ describe("the clock reads the zone's own rules (done-when 3)", () => {
     assert.deepEqual(localClock(at("2026-07-14T23:00:00Z"), "Europe/London"), { date: "2026-07-15", minutes: 0 }, "midnight BST is 23:00Z the day before");
   });
 
-  // [name, the last instant it is NOT yet 08:00 in London, the first instant it is]
-  for (const [name, notYet, due] of /** @type {[string, string, string][]} */ ([
+  for (const [name, notYet, due] of ([
     ["winter, the day before the spring change", "2026-03-28T07:59:00Z", "2026-03-28T08:00:00Z"],
     ["the day of the spring change (the clocks went forward at 01:00Z)", "2026-03-29T06:59:00Z", "2026-03-29T07:00:00Z"],
     ["summer, the day after the spring change", "2026-03-30T06:59:00Z", "2026-03-30T07:00:00Z"],
@@ -109,7 +109,7 @@ describe("the clock reads the zone's own rules (done-when 3)", () => {
   });
 
   test("a time the zone skips (01:30 on the spring-forward day) is reached at the first minute after the gap", () => {
-    const due = (/** @type {string} */ iso: string) => summaryDue({ nowMs: at(iso), at: "01:30", timeZone: "Europe/London" }).due;
+    const due = (iso: string) => summaryDue({ nowMs: at(iso), at: "01:30", timeZone: "Europe/London" }).due;
     assert.equal(due("2026-03-29T00:59:00Z"), false);
     assert.equal(due("2026-03-29T01:00:00Z"), true, "02:00 BST is the first reading after the gap");
   });
@@ -200,7 +200,7 @@ describe("every number is read, not typed (done-when 4)", () => {
     const now = at("2026-10-02T07:00:00Z");
     const github = reader({}, now);
     await observeSummary({ github: github.github, repo: REPO, now, summary: LONDON });
-    const asked = (/** @type {string} */ name: string) => github.calls.filter((call) => call.name === name).map((call) => call.query);
+    const asked = (name: string) => github.calls.filter((call) => call.name === name).map((call) => call.query);
     assert.deepEqual(asked("mergedPullsSince").map((query) => [query.repo, query.sinceMs]), [[REPO, now - 24 * HOUR]]);
     assert.deepEqual(asked("issuesLabelled").map((query) => query.label).sort(), ["in-progress", "needs:chairman", "ready"]);
     assert.ok(asked("issuesLabelled").every((query) => query.repo === REPO));
@@ -245,8 +245,8 @@ describe("every number is read, not typed (done-when 4)", () => {
 
   test("a cut in-progress list is unread even when the 24 h filter brings it under the limit", async () => {
     const now = at("2026-10-02T07:00:00Z");
-    const rows = (/** @type {number} */ n: number) => Array.from({ length: n }, (_, i) => ({ number: i, updatedAt: new Date(now - HOUR).toISOString() }));
-    const asRead = (/** @type {number} */ n: number) => reader({ issuesLabelled: async (query) => (query.label === "in-progress" ? rows(n) : []) }, now);
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ number: i, updatedAt: new Date(now - HOUR).toISOString() }));
+    const asRead = (n: number) => reader({ issuesLabelled: async (query) => (query.label === "in-progress" ? rows(n) : []) }, now);
     const cut = await observeSummary({ github: asRead(SUMMARY_LIST_LIMIT).github, repo: REPO, now, summary: LONDON });
     assert.match(String(cut.events[0].text), /^Stalled .*: unread \(/m, "every row was touched within the day, so the filter leaves none, and it is still unread");
     const whole = await observeSummary({ github: asRead(SUMMARY_LIST_LIMIT - 1).github, repo: REPO, now, summary: LONDON });

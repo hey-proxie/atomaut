@@ -1,30 +1,19 @@
-// THE DELIVERY LOG, AND THE ONLY STATE THE CORE KEEPS (decision 1: "append-only JSONL, one line per attempt"). A LEAF module.
-//
-// **THE LEDGER IS ALSO THE MEMORY.** A watcher is a unit that restarts, and a core that held "already sent" only in memory would send
-// the same `needs:chairman` row again after every restart -- the measured defect (19 times in a day) this whole module exists to end.
-// So there is no second state file to drift from the log: `foldLedger` rebuilds what the core needs from the lines, and an attempt
-// the log does not hold did not happen.
-//
-// **NOTHING SECRET-SHAPED IS WRITTEN.** Telegram quotes the bot token in the URL, and a failed `fetch` quotes the URL in its message,
-// so an error is passed through `redact` BEFORE it is a line. `append` redacts `error` again at the boundary: the caller that forgot
-// is the one this protects.
-
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+/**
+ * The delivery statuses. `deferred` is refused by the token bucket: nothing is lost, the next tick tries again. `digested` is refused by the hourly cap: held for the ONE
+ * digest line, never dropped. `withdrawn` is resolved before the digest naming it went out, so the digest must not name it. `edited` is an existing message rewritten (the
+ * open-asks list): not a send, so it never spends the hour's allowance. `pinned` is bookkeeping that rings nobody and is not a send.
+ */
 export const STATUS = Object.freeze({
   sent: "sent",
-  /** Refused by the token bucket: nothing is lost, the next tick tries again. */
   deferred: "deferred",
-  /** Refused by the hourly cap: held for the ONE digest line, never dropped. */
   digested: "digested",
   failed: "failed",
-  /** Resolved before the digest naming it went out, so the digest must not name it. */
   withdrawn: "withdrawn",
   invalid: "invalid",
-  /** An existing message was rewritten (the open-asks list): not a send, so it never spends the hour's allowance. */
   edited: "edited",
-  /** A message was pinned: bookkeeping that rings nobody and is not a send. */
   pinned: "pinned",
 });
 
@@ -49,7 +38,10 @@ const TOKEN_SHAPES = Object.freeze([
   [/\b[A-Za-z0-9_-]{32,}\b/g, REDACTED],
 ] as [RegExp, string][]);
 
-/** An error as one redacted line, its `cause` chain included: `fetch` failures keep the URL (and so the token) in the cause. */
+/**
+ * An error as one redacted line, its `cause` chain included: `fetch` failures keep the URL (and so the token) in the cause.
+ * @param error the error to describe
+ */
 export function describeError(error: unknown): string {
   const parts = [];
   let current = error;
@@ -60,7 +52,10 @@ export function describeError(error: unknown): string {
   return redact(parts.join(" <- "));
 }
 
-/** Returns: `text` with every token-shaped string replaced */
+/**
+ * Returns: `text` with every token-shaped string replaced
+ * @param text the text to redact
+ */
 export function redact(text: string): string {
   const keyed = text.replace(SECRET_ASSIGNMENT, (_whole, name, separator) => `${name}${separator}${REDACTED}`);
   return TOKEN_SHAPES.reduce((current, [shape, replacement]) => current.replace(shape, replacement), keyed);
@@ -69,6 +64,12 @@ export function redact(text: string): string {
 /**
  * One outbound attempt as a ledger line, with every design-mandated field present (null when it does not apply) so a reader never
  * has to distinguish "absent" from "not recorded". `extra` carries what the fold needs: `kind`, `stateHash`, `reminder`, `covers`.
+ * @param options the attempt's fields
+ * @param options.key the key the attempt is about
+ * @param options.provider the provider the attempt went through
+ * @param options.status the attempt's status, from STATUS
+ * @param options.providerMessageId the provider's id for the message, or null
+ * @param options.error the redacted error, or null
  */
 export function deliveryLine({ key, provider, status, providerMessageId = null, error = null, ...extra }: {
         key: string; provider: string; status: string; providerMessageId?: string | null; error?: string | null;
@@ -77,7 +78,13 @@ export function deliveryLine({ key, provider, status, providerMessageId = null, 
   return { key, provider, status, providerMessageId, error, ...extra };
 }
 
-/** `now` is injected so a test owns the clock. */
+/**
+ * The ledger at a path. Nothing secret-shaped is written: a failed `fetch` quotes the token-bearing URL in its message, so `append` redacts an error at the
+ * boundary, whoever forgot to. `now` is injected so a test owns the clock.
+ * @param options where the ledger is and the clock it stamps lines with
+ * @param options.path the ledger's file
+ * @param options.now the clock, in epoch milliseconds
+ */
 export function createLedger({ path, now }: { path: string; now: () => number; }): { path: string; append: (entry: Record<string, unknown>) => Record<string, any>; read: () => Record<string, any>[]; } {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   return {
@@ -105,7 +112,11 @@ function ledgerText(path: string): string {
   }
 }
 
-/** Fail closed on the `text` of the line named `where`: skipping a line the core cannot read could send again what it already sent. */
+/**
+ * Fail closed on the `text` of the line named `where`: skipping a line the core cannot read could send again what it already sent.
+ * @param text the line's text
+ * @param where the line's place in the file, for the error
+ */
 function parsedLine(text: string, where: string): Record<string, any> {
   try {
     return JSON.parse(text);
@@ -124,6 +135,11 @@ export type KeyRecord = {
   clearedAt: number | null; pending: { kind: string; text: string } | null;
 };
 
+/**
+ * The ledger is also the memory: a core that held "already sent" only in memory would resend the same row after every restart. So there is no second state file to drift
+ * from the log, and `foldLedger` rebuilds what the core needs from the lines; an attempt the log does not hold did not happen.
+ * @param lines the ledger's lines, oldest first
+ */
 export function foldLedger(lines: Record<string, any>[]): Map<string, KeyRecord> {
   const state = new Map();
   for (const line of lines) applyLine(state, line);
@@ -133,6 +149,8 @@ export function foldLedger(lines: Record<string, any>[]): Map<string, KeyRecord>
 /**
  * Applies one ledger line. A `digested` line applies the effect of the message it stands in for (the chairman WILL be told, in the
  * digest), so reminders count from the overflow rather than starting over; the digest line then only clears `pending`.
+ * @param state the fold so far, by key
+ * @param line the ledger line to apply
  */
 export function applyLine(state: Map<string, KeyRecord>, line: Record<string, any>) {
   if (line.direction === "in" || typeof line.key !== "string") return;
@@ -167,7 +185,12 @@ function recordFor(state: Map<string, KeyRecord>, key: string): KeyRecord {
   return record;
 }
 
-/** The fields of `record` a sent or digested notification `line`, written at `at`, changes: a sent one also names the message it went as. PURE. */
+/**
+ * The fields of `record` a sent or digested notification `line`, written at `at`, changes: a sent one also names the message it went as. PURE.
+ * @param record the key's record so far
+ * @param line the notification's ledger line
+ * @param at when the line was written, in epoch milliseconds
+ */
 function notificationFields(record: KeyRecord, line: Record<string, any>, at: number): Partial<KeyRecord> {
   const changed = changedByKind(line, at);
   if (line.status !== STATUS.sent) return changed;
@@ -175,7 +198,11 @@ function notificationFields(record: KeyRecord, line: Record<string, any>, at: nu
   return { ...changed, messageRef: line.providerMessageId ?? messageRefBefore };
 }
 
-/** What a notification of `line`'s kind, written at `at`, changes: a clearing closes the key, a reminder counts, and anything else opens a new episode. PURE. */
+/**
+ * What a notification of `line`'s kind, written at `at`, changes: a clearing closes the key, a reminder counts, and anything else opens a new episode. PURE.
+ * @param line the notification's ledger line
+ * @param at when the line was written, in epoch milliseconds
+ */
 function changedByKind(line: Record<string, any>, at: number): Partial<KeyRecord> {
   if (line.kind === "cleared") return { open: false, clearedAt: at };
   if (line.kind === "reminder") return { reminders: line.reminder, lastNotifiedAt: at };
@@ -185,6 +212,7 @@ function changedByKind(line: Record<string, any>, at: number): Partial<KeyRecord
 /**
  * Returns when each delivered outbound message went, for the hourly cap to restart from. An ask ticked in place is `sent` (the readers of
  * `kind: "cleared"` look for exactly that) and `edited: true`, and it reached the chairman as a rewrite, not a message: it is not counted.
+ * @param lines the ledger's lines
  */
 export function deliveredTimestamps(lines: Record<string, any>[]): number[] {
   return lines.filter((line) => line.direction !== "in" && line.status === STATUS.sent && line.edited !== true).map((line) => Date.parse(line.ts));
