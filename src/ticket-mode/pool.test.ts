@@ -8322,3 +8322,13 @@ test("HEY-293: a ticket the board files from a writer run is added to the tracke
   await writerSettled();
   assert.equal(loadUpkeep(fixture.settings.stateDir).active, 201);
 });
+
+test("HEY-318: no tick starts a run whose start is held, and one does once it is released", async () => {
+  const held = setup(1, ["NBF-1"]);
+  const release = held.pool.holdStart("NBF-1");
+  await held.pool.tick();
+  assert.equal(held.entry("NBF-1").phase, "queued");
+  release();
+  await held.pool.tick();
+  assert.equal(held.entry("NBF-1").phase, "running");
+});

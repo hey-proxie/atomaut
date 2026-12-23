@@ -159,6 +159,7 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     typeIntoPane: (key: string, input: PaneInput) => typeIntoPane(ctx, key, input),
     review: (url: string, how: Readonly<{ restart: boolean }>) => reviewByHand(ctx, url, how),
     remove: (key: string) => remove(ctx, key),
+    holdStart: (key: string) => holdStart(ctx, key),
     reconcile: () => reconcile(ctx),
     keepRunsCapped: () => keepRunsCapped(ctx),
     ensureSession: () => ensureSession(ctx),
@@ -202,6 +203,20 @@ export function createPool(store: QueueStore, deps: PoolDeps) {
     /** The instance is stopping (A11-363): no run starts from now on, so the runs still starting are the last. */
     endStarts: () => noteStopping(ctx),
     settleCloses: (limitMs: number) => closesSettledWithin(ctx, limitMs),
+  };
+}
+
+/**
+ * Keeps `key`'s queued run from starting (`openChosen` passes over what `removing` names) until the answer is called, which wakes the pool.
+ *
+ * @param ctx the board
+ * @param key the ticket's key
+ */
+function holdStart(ctx: PoolContext, key: string): () => void {
+  ctx.removing.add(key);
+  return () => {
+    ctx.removing.delete(key);
+    ctx.wake.run();
   };
 }
 

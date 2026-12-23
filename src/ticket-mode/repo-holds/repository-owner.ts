@@ -17,6 +17,13 @@ import { movedRepoNamed, movedRepoOfRepository, owningConnection } from "./ownin
 /** A repository another board owns: what this board calls it, and the `owner/name` to find its board by. The two differ when it moved. */
 export type Elsewhere = Readonly<{ repo: string; movedTo: string }>;
 
+/**
+ * Whether the repository is found by a name other than its own, which is so once it moved. PURE.
+ *
+ * @param target the repository and the name its board is found by
+ */
+export const hasMoved = (target: Elsewhere): boolean => target.repo.toLowerCase() !== target.movedTo.toLowerCase();
+
 /** Whose a repository is: another board's, this board's, or nobody this board knows of. */
 export type RepositoryOwner = Readonly<{ kind: "elsewhere"; target: Elsewhere }> | Readonly<{ kind: "own" }> | Readonly<{ kind: "unknown" }>;
 

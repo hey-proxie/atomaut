@@ -14,6 +14,7 @@ import type { Connection } from "../connections.ts";
 import type { PoolContext } from "../pool-context.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { syncStalls } from "../stalls/sweep.ts";
+import { dropMoveRecord, saveMoveRecord } from "./move-record.ts";
 import { movedSignals, syncRepoMoves } from "./moved-signals.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -33,7 +34,8 @@ function boardOf() {
   };
   const ctx = { settings: { stateDir, stallTimeoutHours: { run: 1, pull: 1 } }, store: { get: () => queue }, now: () => NOW } as unknown as PoolContext;
   const read = () => ({ connections: [OWNER], refusal: null, migrated: null });
-  return { queue, ctx, stateDir, sync: () => syncRepoMoves(ctx, read), signals: () => loadSignals(stateDir) };
+  const later = () => ({ sync: () => syncRepoMoves({ ...ctx, now: () => NOW + DAY }, read) });
+  return { queue, ctx, stateDir, later, sync: () => syncRepoMoves(ctx, read), signals: () => loadSignals(stateDir) };
 }
 
 test("HEY-138: two held queued runs and a running one give one item for each queued run, naming the call that moves it", async () => {
@@ -97,4 +99,25 @@ test("HEY-138: the board's signals sweep asks the repo-moves source", async () =
   const board = boardOf();
   await syncBoardSignals(board.ctx);
   assert.deepEqual(board.signals().filter(({ kind }) => kind === "needs-you").map(({ key }) => key), ["X-1", "X-2"]);
+});
+
+test("HEY-318: a move left unfinished with no queued run is listed until its record is dropped, and keeps the time it was first listed", async () => {
+  const board = boardOf();
+  board.queue.entries = [];
+  saveMoveRecord(board.stateDir, "X-7", { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut", repo: "hey-proxie/atomaut", movedTo: "hey-proxie/atomaut" });
+  await board.sync();
+  await board.later().sync();
+  assert.deepEqual(board.signals(), [{ kind: "needs-you", key: "X-7", target: "X-7", since: NOW, reason: "X-7 is filed as B-9 on atomaut and is not closed here",
+    act: 'move_ticket(key: "X-7", confirm: true) finishes the move: it is already filed as B-9 on atomaut, and is not filed again' }]);
+  dropMoveRecord(board.stateDir, "X-7");
+  await board.sync();
+  assert.deepEqual(board.signals(), []);
+});
+
+test("HEY-318: a queued run held with an unfinished record is listed once", async () => {
+  const board = boardOf();
+  board.queue.entries = [runOf("X-1")];
+  saveMoveRecord(board.stateDir, "X-1", { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut", repo: "agent-org", movedTo: "hey-proxie/atomaut" });
+  await board.sync();
+  assert.deepEqual(board.signals().map(({ key }) => key), ["X-1"]);
 });
