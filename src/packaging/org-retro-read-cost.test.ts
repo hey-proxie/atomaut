@@ -14,6 +14,15 @@ import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
 
 afterEach(() => forgetActivation());
 
+function inRetroScratchDir(scene: (dir: string) => void): void {
+  const dir = mkdtempSync(join(tmpdir(), "org-retro-reads-"));
+  try {
+    scene(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const MIN = 60_000;
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const ago = (minutes: number) => new Date(NOW - minutes * MIN).toISOString();
@@ -79,75 +88,63 @@ function forge(merged: Merged[]) {
   return { walks: () => watched.calls.filter((call) => call.op === "readRowsSince").map((call) => String(call.request.ask.since)) };
 }
 
-test("the first tick reads every merged list in full, reads each acceptance file once, and writes the mark and the cache", () => {
-  const dir = mkdtempSync(join(tmpdir(), "org-retro-reads-"));
-  try {
-    const gh = forge([merged(7), merged(8, { minutes: 90 })]);
-    const acceptance = acceptanceReads();
-    const { memory, rows, again, inert } = tick(dir, gh, acceptance);
+test("the first tick reads every merged list in full, reads each acceptance file once, and writes the mark and the cache", () => inRetroScratchDir((dir) => {
+  const gh = forge([merged(7), merged(8, { minutes: 90 })]);
+  const acceptance = acceptanceReads();
+  const { memory, rows, again, inert } = tick(dir, gh, acceptance);
 
-    assert.equal(memory.unreadable, true, "no state entry: the tick says so");
-    assert.deepEqual(memory.fullReads, [CODE, CODE], "each merged list is read in full, and named");
-    const WINDOW_START = new Date(NOW - 7 * 24 * 60 * MIN).toISOString();
-    assert.deepEqual(gh.walks(), [WINDOW_START, WINDOW_START], "one walk of each merged list, from the start of the look-back: a full read");
-    assert.deepEqual(acceptance.reads, [`${CODE}|${ACCEPTANCE}|${SHA}`], "one acceptance read for the one merged file, at its merge commit");
-    assert.deepEqual(again, rows, "the second read in the tick answers from the mark");
-    assert.notEqual(inert, null);
+  assert.equal(memory.unreadable, true, "no state entry: the tick says so");
+  assert.deepEqual(memory.fullReads, [CODE, CODE], "each merged list is read in full, and named");
+  const WINDOW_START = new Date(NOW - 7 * 24 * 60 * MIN).toISOString();
+  assert.deepEqual(gh.walks(), [WINDOW_START, WINDOW_START], "one walk of each merged list, from the start of the look-back: a full read");
+  assert.deepEqual(acceptance.reads, [`${CODE}|${ACCEPTANCE}|${SHA}`], "one acceptance read for the one merged file, at its merge commit");
+  assert.deepEqual(again, rows, "the second read in the tick answers from the mark");
+  assert.notEqual(inert, null);
 
-    const kept = JSON.parse(readFileSync(join(dir, RETRO_READS_FILE), "utf8"));
-    assert.deepEqual(Object.keys(kept.marks).sort(), [INERT_KEY, NAMING_KEY].sort());
-    assert.equal(kept.marks[NAMING_KEY].updatedAt, ago(60), "the mark is the newest update the walk saw");
-    assert.deepEqual(kept.contents, { [`${CODE}|${ACCEPTANCE}|${SHA}`]: "option: on\n" });
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
+  const kept = JSON.parse(readFileSync(join(dir, RETRO_READS_FILE), "utf8"));
+  assert.deepEqual(Object.keys(kept.marks).sort(), [INERT_KEY, NAMING_KEY].sort());
+  assert.equal(kept.marks[NAMING_KEY].updatedAt, ago(60), "the mark is the newest update the walk saw");
+  assert.deepEqual(kept.contents, { [`${CODE}|${ACCEPTANCE}|${SHA}`]: "option: on\n" });
+  }));
 
-test("the second tick over the same fixture reads one page per merged list and no acceptance file, and reaches the same readings", () => {
-  const dir = mkdtempSync(join(tmpdir(), "org-retro-reads-"));
-  try {
-    const fixture = [merged(7), merged(8, { minutes: 90 })];
-    const first = forge(fixture);
-    const firstAcceptance = acceptanceReads();
-    const one = tick(dir, first, firstAcceptance);
+test("the second tick over the same fixture reads one page per merged list and no acceptance file, and reaches the same readings", () => inRetroScratchDir((dir) => {
+  const fixture = [merged(7), merged(8, { minutes: 90 })];
+  const first = forge(fixture);
+  const firstAcceptance = acceptanceReads();
+  const one = tick(dir, first, firstAcceptance);
 
-    const second = forge(fixture);
-    const secondAcceptance = acceptanceReads();
-    const two = tick(dir, second, secondAcceptance);
+  const second = forge(fixture);
+  const secondAcceptance = acceptanceReads();
+  const two = tick(dir, second, secondAcceptance);
 
-    assert.equal(two.memory.unreadable, false, "the state entry is read");
-    assert.deepEqual(two.memory.fullReads, [], "no mark is missing, so nothing is read in full");
-    assert.deepEqual(secondAcceptance.reads, [], "zero acceptance contents reads");
-    assert.deepEqual(second.walks(), [ago(60), ago(60)], "one walk per merged list, from the mark (the newest update the first tick saw): the mark stops the walk there");
-    assert.deepEqual(two.rows, one.rows, "same naming readings");
-    assert.deepEqual(two.inert, one.inert, "same inert readings");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
+  assert.equal(two.memory.unreadable, false, "the state entry is read");
+  assert.deepEqual(two.memory.fullReads, [], "no mark is missing, so nothing is read in full");
+  assert.deepEqual(secondAcceptance.reads, [], "zero acceptance contents reads");
+  assert.deepEqual(second.walks(), [ago(60), ago(60)], "one walk per merged list, from the mark (the newest update the first tick saw): the mark stops the walk there");
+  assert.deepEqual(two.rows, one.rows, "same naming readings");
+  assert.deepEqual(two.inert, one.inert, "same inert readings");
+  }));
 
-test("a merged pull request whose body was edited after its merge replaces its old copy in the mark", () => {
-  const dir = mkdtempSync(join(tmpdir(), "org-retro-reads-"));
-  try {
-    tick(dir, forge([merged(7), merged(8, { minutes: 90 })]), acceptanceReads());
+test("a merged pull request whose body was edited after its merge replaces its old copy in the mark", () => inRetroScratchDir((dir) => {
+  tick(dir, forge([merged(7), merged(8, { minutes: 90 })]), acceptanceReads());
 
-    const edited = forge([merged(7, { body: `Closes ${TRACKER}#4002`, updated: 5 }), merged(8, { minutes: 90 })]);
-    tick(dir, edited, acceptanceReads());
+  const edited = forge([merged(7, { body: `Closes ${TRACKER}#4002`, updated: 5 }), merged(8, { minutes: 90 })]);
+  tick(dir, edited, acceptanceReads());
 
-    const kept = JSON.parse(readFileSync(join(dir, RETRO_READS_FILE), "utf8"));
-    const rows = kept.marks[NAMING_KEY].rows as { number: number; body: string; }[];
-    assert.deepEqual(rows.map((row) => [row.number, row.body]).sort(), [[7, `Closes ${TRACKER}#4002`], [8, `Closes ${TRACKER}#4001`]], "one row per number, the edited body kept");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
+  const kept = JSON.parse(readFileSync(join(dir, RETRO_READS_FILE), "utf8"));
+  const rows = kept.marks[NAMING_KEY].rows as { number: number; body: string; }[];
+  assert.deepEqual(rows.map((row) => [row.number, row.body]).sort(), [[7, `Closes ${TRACKER}#4002`], [8, `Closes ${TRACKER}#4001`]], "one row per number, the edited body kept");
+  }));
 
-test("an unreadable state entry is read in full and named in the line", () => {
-  const dir = mkdtempSync(join(tmpdir(), "org-retro-reads-"));
-  try {
-    writeFileSync(join(dir, RETRO_READS_FILE), "{not json");
-    const memory = readRetroReads(dir);
-    assert.equal(memory.unreadable, true);
-    forge([merged(7)]);
-    readMergedRowOpen({ now: NOW, declaration: DECLARATION, memory });
-    assert.deepEqual(memory.fullReads, [CODE]);
-    assert.match(retroReadsLine(memory), /; the state entry is missing or unreadable, so the merged lists and acceptance contents are read in full; read in full, the mark missing or unreadable: o\/code$/);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
+test("an unreadable state entry is read in full and named in the line", () => inRetroScratchDir((dir) => {
+  writeFileSync(join(dir, RETRO_READS_FILE), "{not json");
+  const memory = readRetroReads(dir);
+  assert.equal(memory.unreadable, true);
+  forge([merged(7)]);
+  readMergedRowOpen({ now: NOW, declaration: DECLARATION, memory });
+  assert.deepEqual(memory.fullReads, [CODE]);
+  assert.match(retroReadsLine(memory), /; the state entry is missing or unreadable, so the merged lists and acceptance contents are read in full; read in full, the mark missing or unreadable: o\/code$/);
+  }));
 
 test("the RETRO READS line names the three classes with a count and seconds each, and the notes the memory earns", () => {
   resetRetroTally();

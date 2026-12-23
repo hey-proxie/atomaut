@@ -71,6 +71,45 @@ const CELLS: Cell[] = Object.keys(LABELS).flatMap((label) => Object.keys(CLOSING
 const ENDED = { agents: () => [] as string[], ended: () => new Map([["worker-8", 1]]), say: () => {} };
 
 /**
+ * Asserts the one failing-checks order of a grid cell and returns the session it names.
+ * @param cell the grid cell to check
+ * @returns the session the order is for
+ */
+function assertGridCellOwner(cell: Cell): string {
+  const [order, ...rest] = ordersFor(pullRequestFor(cell), STAMPS[cell.stamp]);
+  const where = JSON.stringify(cell);
+  assert.equal(rest.length, 0, `${where}: exactly one failing-checks order`);
+  assert.equal(order.cause, "pr-checks-failing", where);
+  assert.equal(order.session, expectedOwner(cell), where);
+  if (order.session === "product-manager") assert.notEqual(cell.label, "own", `${where}: a live label is never product-manager's (#4644, #5201)`);
+  assert.equal(order.causeKey.startsWith(`${order.session}/pr-checks-failing/`), true, `${where}: the dedupe key moves with the session`);
+  return order.session;
+}
+
+/**
+ * Asserts that a NOT CONVINCED order in a grid cell goes to the cell's owner.
+ * @param cell the grid cell to check
+ */
+function assertNotConvincedOwner(cell: Cell): void {
+  const pr = pullRequestFor(cell, { statusCheckRollup: GREEN, comments: NOT_CONVINCED });
+  const orders = ordersFor(pr, STAMPS[cell.stamp]).filter((o) => o.cause === "verdict-not-convinced");
+  assert.equal(orders.length, 1, JSON.stringify(cell));
+  assert.equal(orders[0].session, expectedOwner(cell), JSON.stringify(cell));
+}
+
+/**
+ * Asserts that a PR at one rung of the owner order is named by that rung's session.
+ * @param source the rung the PR is left at
+ * @param pr the PR with the rungs above it stripped
+ * @param session the session the rung must name
+ */
+function assertRungServes(source: string, pr: Fixture, session: string): void {
+  const [order] = ordersFor(pr, source === "ceo" ? null : "worker-31");
+  assert.equal(order.session, session, source);
+  assert.equal(ownerOfPr(withPrOwners([pr], ROWS, () => (source === "ceo" ? null : "worker-31"), ENDED)[0]).source, source);
+}
+
+/**
  * The declared order, written out. A split is a question, so it skips the two row rungs and the order goes on below them. A DEAD label is no label
  * (#3093). #4644, #4808: every row the PR names is held by NOBODY -- closed (`13`) or open and unclaimed (`15`, whose `session:` label outlived its
  * `in-progress`) -- makes the dead owner's PR `product-manager`'s, below every rung that can name a live session.
@@ -144,26 +183,12 @@ test("the grid: ownerOfPr names a session for EVERY cell, product-manager only f
   assert.equal(CELLS.length, 3 * 4 * 5 * 3, "the grid is the product of its dimensions: a shrunken one is red, not green");
   assert.equal(new Set(CELLS.map((c) => JSON.stringify(c))).size, CELLS.length, "and no cell is a duplicate");
   const reached = new Set<string>();
-  for (const cell of CELLS) {
-    const [order, ...rest] = ordersFor(pullRequestFor(cell), STAMPS[cell.stamp]);
-    const where = JSON.stringify(cell);
-    assert.equal(rest.length, 0, `${where}: exactly one failing-checks order`);
-    assert.equal(order.cause, "pr-checks-failing", where);
-    assert.equal(order.session, expectedOwner(cell), where);
-    if (order.session === "product-manager") assert.notEqual(cell.label, "own", `${where}: a live label is never product-manager's (#4644, #5201)`);
-    assert.equal(order.causeKey.startsWith(`${order.session}/pr-checks-failing/`), true, `${where}: the dedupe key moves with the session`);
-    reached.add(order.session);
-  }
+  for (const cell of CELLS) reached.add(assertGridCellOwner(cell));
   assert.deepEqual([...reached].sort(), ["ceo", "product-manager", "worker-11", "worker-14", "worker-21", "worker-31", "worker-7"]);
 });
 
 test("the same grid for the NOT CONVINCED order: it has an owner in every cell too, and the same one", () => {
-  for (const cell of CELLS) {
-    const pr = pullRequestFor(cell, { statusCheckRollup: GREEN, comments: NOT_CONVINCED });
-    const orders = ordersFor(pr, STAMPS[cell.stamp]).filter((o) => o.cause === "verdict-not-convinced");
-    assert.equal(orders.length, 1, JSON.stringify(cell));
-    assert.equal(orders[0].session, expectedOwner(cell), JSON.stringify(cell));
-  }
+  for (const cell of CELLS) assertNotConvincedOwner(cell);
 });
 
 test("each rung SERVES a cell of its own: strip the rungs one at a time and the owner moves down the order", () => {
@@ -178,11 +203,7 @@ test("each rung SERVES a cell of its own: strip the rungs one at a time and the 
     ["stamp", { ...everything, labels: [], closingIssuesReferences: [], headRefName: "agent/some-slug" }, "worker-31"],
     ["ceo", { ...everything, labels: [], closingIssuesReferences: [], headRefName: "agent/some-slug" }, "ceo"],
   ];
-  for (const [source, pr, session] of steps) {
-    const [order] = ordersFor(pr, source === "ceo" ? null : "worker-31");
-    assert.equal(order.session, session, source);
-    assert.equal(ownerOfPr(withPrOwners([pr], ROWS, () => (source === "ceo" ? null : "worker-31"), ENDED)[0]).source, source);
-  }
+  for (const [source, pr, session] of steps) assertRungServes(source, pr, session);
 });
 
 test("the last rung is `ceo` and says WHICH PR, WHICH check and HOW LONG: the PR number, the red check and its age", () => {

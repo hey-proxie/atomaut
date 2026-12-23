@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../lib/test-each.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import type { ShippedDeps, UnitsDeclaration } from "../host-units/shipped-unit-texts-and-declarations.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "host-project-paths-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -182,31 +183,41 @@ function classifiedFixture() {
   return { root, tool, project, deps: { shippedDir: tool, projectUnitsDir: project, units, host: plainHost } };
 }
 
+type FixtureDeps = ShippedDeps & { units: UnitsDeclaration };
+
+function assertUnclassifiedEntriesRefused({ tool, project, deps }: { tool: string; project: string; deps: FixtureDeps }) {
+  assert.deepEqual(unclassifiedEntries(deps), [], "MATCHED PAIR: exactly the classified entries read clean, so the refusal below is not a check that always fires");
+  writeFileSync(join(tool, "stray.service"), "");
+  assert.deepEqual(unclassifiedEntries(deps).map((f) => f.unit), ["stray.service"]);
+  rmSync(join(tool, "stray.service"));
+  writeFileSync(join(project, "a11ign-new-thing.timer"), "");
+  const foreign = unclassifiedEntries(deps);
+  assert.deepEqual(foreign.map((f) => f.unit), ["a11ign-new-thing.timer"], "a unit in the project's directory its declaration does not list");
+  assert.match(foreign[0].detail, /units\.own/, "and the refusal says where to list it");
+  rmSync(join(project, "a11ign-new-thing.timer"));
+  writeFileSync(join(tool, "gh-leads-workspaces.txt"), "w6\n");
+  assert.match(unclassifiedEntries(deps)[0].detail, /host\.json/, "the host-data entry, put back as a file, is refused and told where it went");
+}
+
 test("#2620: an entry classified nowhere is REFUSED, in either directory, and the classified fixture reads clean", () => {
   const { root, tool, project, deps } = classifiedFixture();
   try {
-    assert.deepEqual(unclassifiedEntries(deps), [], "MATCHED PAIR: exactly the classified entries read clean, so the refusal below is not a check that always fires");
-    writeFileSync(join(tool, "stray.service"), "");
-    assert.deepEqual(unclassifiedEntries(deps).map((f) => f.unit), ["stray.service"]);
-    rmSync(join(tool, "stray.service"));
-    writeFileSync(join(project, "a11ign-new-thing.timer"), "");
-    const foreign = unclassifiedEntries(deps);
-    assert.deepEqual(foreign.map((f) => f.unit), ["a11ign-new-thing.timer"], "a unit in the project's directory its declaration does not list");
-    assert.match(foreign[0].detail, /units\.own/, "and the refusal says where to list it");
-    rmSync(join(project, "a11ign-new-thing.timer"));
-    writeFileSync(join(tool, "gh-leads-workspaces.txt"), "w6\n");
-    assert.match(unclassifiedEntries(deps)[0].detail, /host\.json/, "the host-data entry, put back as a file, is refused and told where it went");
+    assertUnclassifiedEntriesRefused({ tool, project, deps });
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+function assertHostCheckCarriesRefusal({ root, tool, deps }: { root: string; tool: string; deps: FixtureDeps }) {
+  const asked = { ...deps, systemctl: (() => "LANG=C\n") as never, installedDir: join(root, "installed"), git: (() => "") as never, wrapper: githubWrapper() };
+  const unclassified = () => hostUnitDrift(asked).filter((f: { problem: string }) => f.problem === "UNCLASSIFIED ENTRY");
+  assert.deepEqual(unclassified(), []);
+  writeFileSync(join(tool, "stray.service"), "");
+  assert.deepEqual(unclassified().map((f: { unit: string }) => f.unit), ["stray.service"]);
+}
 
 test("#2620: `host:check` carries the refusal -- an unclassified entry is a FINDING, and the clean fixture has none", () => {
   const { root, tool, deps } = classifiedFixture();
   try {
-    const asked = { ...deps, systemctl: (() => "LANG=C\n") as never, installedDir: join(root, "installed"), git: (() => "") as never, wrapper: githubWrapper() };
-    const unclassified = () => hostUnitDrift(asked).filter((f: { problem: string }) => f.problem === "UNCLASSIFIED ENTRY");
-    assert.deepEqual(unclassified(), []);
-    writeFileSync(join(tool, "stray.service"), "");
-    assert.deepEqual(unclassified().map((f: { unit: string }) => f.unit), ["stray.service"]);
+    assertHostCheckCarriesRefusal({ root, tool, deps });
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -236,14 +247,18 @@ test("#2620: a fixture project's paths and prefix change the units, the wrapper 
   assert.equal(leadsWorkspacesText(ACME_HOST), files[2].expected);
 });
 
+function assertHumanHomeFlagged(root: string) {
+  writeFileSync(join(root, "acme-job.service"), "[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=/srv/ci/.config/gh\n");
+  const shipped = { shippedDir: root, projectUnitsDir: null };
+  const human = (deps: object) => identityDrift({ ...shipped, ...deps }).filter((f: { problem: string }) => f.problem === "DECLARES THE HUMAN ACCOUNT");
+  assert.equal(human({ host: ACME_HOST, units: ACME_UNITS }).length, 1, "/srv/ci/.config/gh IS the person's on a host whose home is /srv/ci");
+  assert.deepEqual(human({ host: plainHost, units: ACME_UNITS }), [], "CONTROL: on the recorded a11ign host (home /home/agent) the same line is somebody else's directory, so nothing is flagged");
+}
+
 test("#2620: which spelling of the home is 'the person's' comes from host.json, not from a literal", () => {
   const root = mkdtempSync(join(tmpdir(), "host-human-2620-"));
   try {
-    writeFileSync(join(root, "acme-job.service"), "[Service]\nExecStart=/usr/bin/true\nEnvironment=GH_CONFIG_DIR=/srv/ci/.config/gh\n");
-    const shipped = { shippedDir: root, projectUnitsDir: null };
-    const human = (deps: object) => identityDrift({ ...shipped, ...deps }).filter((f: { problem: string }) => f.problem === "DECLARES THE HUMAN ACCOUNT");
-    assert.equal(human({ host: ACME_HOST, units: ACME_UNITS }).length, 1, "/srv/ci/.config/gh IS the person's on a host whose home is /srv/ci");
-    assert.deepEqual(human({ host: plainHost, units: ACME_UNITS }), [], "CONTROL: on the recorded a11ign host (home /home/agent) the same line is somebody else's directory, so nothing is flagged");
+    assertHumanHomeFlagged(root);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -252,15 +267,17 @@ const VALID_HOST = JSON.parse(A11IGN_TEXT);
  * The field `parseHostConfig` refuses in the valid host as `changed` returns it, or null when it parses.
  * @param changed the edit to make to a copy of the valid host before parsing it
  */
-const refusalOf = (changed: (h: Record<string, unknown>) => Record<string, unknown>) => {
+const refusalOf = (changed: (h: Record<string, unknown>) => Record<string, unknown>) => fieldRefusedBy(() => parseHostConfig(JSON.stringify(changed(structuredClone(VALID_HOST))), "fixture"));
+
+function fieldRefusedBy(parse: () => unknown) {
   try {
-    parseHostConfig(JSON.stringify(changed(structuredClone(VALID_HOST))), "fixture");
+    parse();
+    return null;
   } catch (error) {
     assert.ok(error instanceof HostConfigRefusal, String(error));
     return (error as any).field;
   }
-  return null;
-};
+}
 
 test("#2620: host.json REFUSES, naming the field, and never defaults", () => {
   assert.equal(refusalOf((h) => h), null, "MATCHED PAIR: the shipped declaration parses, so the refusals below are not blanket");
@@ -283,6 +300,19 @@ test("#2620: the declaration is found through $ATOMAUT_HOST, else beside the pro
 
 const DISPATCH = join(PLUGIN_HOST_DIR, "board-report-dispatch.sh");
 
+function assertDispatchFollowsDeclaration(root: string) {
+  mkdirSync(join(root, ".agent-org"));
+  writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ tracker: [{ repo: "acme/widgets" }], units: { boardReportWorkflow: "daily.yml" } }));
+  const other = dispatch(root);
+  assert.equal(other.status, 0, other.stderr);
+  assert.equal(other.calls[0], "workflow run daily.yml --repo acme/widgets", "a fixture project changes both");
+  writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ tracker: [{ repo: "acme/widgets" }], units: {} }));
+  const refused = dispatch(root);
+  assert.notEqual(refused.status, 0, "a declaration that names no workflow FAILS the dispatch");
+  assert.deepEqual(refused.calls, [], "and reaches `gh` never: a default would dispatch the wrong project's board");
+  assert.match(refused.stderr, /does not declare workflow/);
+}
+
 /**
  * Run the dispatcher in `cwd` with a stub `gh` that records its arguments, one call per line.
  * @param cwd the project directory the dispatcher runs in
@@ -301,15 +331,6 @@ function dispatch(cwd: string) {
 test("#2620: the dispatcher dispatches the workflow the project declares, on the repository it declares", () => {
   const root = mkdtempSync(join(tmpdir(), "dispatch-project-2620-"));
   try {
-    mkdirSync(join(root, ".agent-org"));
-    writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ tracker: [{ repo: "acme/widgets" }], units: { boardReportWorkflow: "daily.yml" } }));
-    const other = dispatch(root);
-    assert.equal(other.status, 0, other.stderr);
-    assert.equal(other.calls[0], "workflow run daily.yml --repo acme/widgets", "a fixture project changes both");
-    writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ tracker: [{ repo: "acme/widgets" }], units: {} }));
-    const refused = dispatch(root);
-    assert.notEqual(refused.status, 0, "a declaration that names no workflow FAILS the dispatch");
-    assert.deepEqual(refused.calls, [], "and reaches `gh` never: a default would dispatch the wrong project's board");
-    assert.match(refused.stderr, /does not declare workflow/);
+    assertDispatchFollowsDeclaration(root);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -23,6 +23,56 @@ import { diffOrders, shadowRun, simulateCutover, stateSnapshot, refuseLiveStateD
 import { VOIDED, handoffId, queueHandoff, readHandoffs, HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { ledgerLine } from "../wake/session-endings.ts";
 
+function copyDirAfterVacuityCheck(ticks: { tick: number; reads: unknown }[], gate: (reads: unknown) => unknown[]): string {
+  assert.ok(ticks.length > 1, "the recorded run must hold more than one tick");
+  const totalOrders = ticks.reduce((n, t) => n + gate(t.reads).length, 0);
+  assert.ok(totalOrders >= 1, "the recorded run must hold at least one order");
+  return copyDir();
+}
+
+function assertNoDifference(result: ReturnType<typeof shadowRun>): void {
+  assert.deepEqual(result.differences, []);
+  assert.equal(result.firstDifference, null);
+}
+
+function assertPerturbedOrderReported(result: ReturnType<typeof shadowRun>): void {
+  assert.equal(result.differences.length, 1, "exactly one order differs, so exactly one difference is reported");
+  assert.equal(result.differences[0]?.tick, 2, "the difference must name the tick it happened on");
+  assert.equal(result.differences[0]?.causeKey, "row-11", "the difference must name the order that differs");
+  assert.equal(result.firstDifference?.tick, 2);
+}
+
+function symlinkTo(target: string): string {
+  const link = join(tmpdir(), `a11y-shadow-gate-link-${process.pid}-${Date.now()}`);
+  symlinkSync(target, link);
+  return link;
+}
+
+function assertOtherDirAllowed(live: string): void {
+  const other = copyDir();
+  try {
+    assert.doesNotThrow(() => refuseLiveStateDir(other, { liveStateDir: live }));
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
+}
+
+function seededCopyDir(): string {
+  const dir = copyDir();
+  writeFileSync(join(dir, "wake-ledger"), ledgerLine(1000, "some-cause-key"));
+  queueHandoff(join(dir, HANDOFF_QUEUE_FILE), { session: "worker-1", prompt: "do the thing", now: 2000 });
+  return dir;
+}
+
+function ledgerSizeGate(_reads: unknown, stateDir: string) {
+  const ledger = readFileSync(join(stateDir, "wake-ledger"), "utf8");
+  return [order(`ledger-bytes-${ledger.length}`)];
+}
+
+function assertSnapshotUnchanged(dir: string, before: unknown): void {
+  assert.deepEqual(stateSnapshot(dir), before, "reading the copy must not change a single byte of it");
+}
+
 /** A fresh, empty directory nothing else uses -- never the live `~/.cache/atomaut`. */
 function copyDir(): string {
   return realpathSync(mkdtempSync(join(tmpdir(), "a11y-shadow-gate-")));
@@ -43,16 +93,11 @@ test("identical gates over a recorded run of ticks produce an empty diff, and th
     { tick: 2, reads: { pr: 11 } },
     { tick: 3, reads: { pr: 12 } },
   ];
-  assert.ok(recordedTicks.length > 1, "the recorded run must hold more than one tick");
   const sameGate = (reads: unknown) => [order(`row-${(reads as { pr: number }).pr}`)];
-  const totalOrders = recordedTicks.reduce((n, t) => n + sameGate(t.reads).length, 0);
-  assert.ok(totalOrders >= 1, "the recorded run must hold at least one order");
-
-  const dir = copyDir();
+  const dir = copyDirAfterVacuityCheck(recordedTicks, sameGate);
   try {
     const result = shadowRun({ ticks: recordedTicks, liveGate: sameGate, candidateGate: sameGate, stateDir: dir });
-    assert.deepEqual(result.differences, []);
-    assert.equal(result.firstDifference, null);
+    assertNoDifference(result);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -73,10 +118,7 @@ test("one perturbed order is reported naming the tick and the order that differs
   const dir = copyDir();
   try {
     const result = shadowRun({ ticks: recordedTicks, liveGate, candidateGate, stateDir: dir });
-    assert.equal(result.differences.length, 1, "exactly one order differs, so exactly one difference is reported");
-    assert.equal(result.differences[0]?.tick, 2, "the difference must name the tick it happened on");
-    assert.equal(result.differences[0]?.causeKey, "row-11", "the difference must name the order that differs");
-    assert.equal(result.firstDifference?.tick, 2);
+    assertPerturbedOrderReported(result);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -93,6 +135,20 @@ const REFUSES_BEFORE_ANY_READ = () => {
   throw new Error("a gate must never be called once the state directory is refused");
 };
 
+function assertLinkRefused(link: string, live: string): void {
+  assert.throws(
+    () => shadowRun({
+      ticks: [{ tick: 1, reads: {} }],
+      liveGate: REFUSES_BEFORE_ANY_READ,
+      candidateGate: REFUSES_BEFORE_ANY_READ,
+      stateDir: link,
+      liveStateDir: live,
+    }),
+    /REFUSING.*resolves to the live state directory/,
+  );
+  assert.throws(() => refuseLiveStateDir(link, { liveStateDir: live }));
+}
+
 test("pointing the runner at the live state directory is refused before any read", () => {
   assert.throws(
     () => shadowRun({
@@ -107,26 +163,10 @@ test("pointing the runner at the live state directory is refused before any read
 
 test("a path that resolves to the live state directory by symlink is refused too", () => {
   const live = copyDir();
-  const link = join(tmpdir(), `a11y-shadow-gate-link-${process.pid}-${Date.now()}`);
-  symlinkSync(live, link);
+  const link = symlinkTo(live);
   try {
-    assert.throws(
-      () => shadowRun({
-        ticks: [{ tick: 1, reads: {} }],
-        liveGate: REFUSES_BEFORE_ANY_READ,
-        candidateGate: REFUSES_BEFORE_ANY_READ,
-        stateDir: link,
-        liveStateDir: live,
-      }),
-      /REFUSING.*resolves to the live state directory/,
-    );
-    assert.throws(() => refuseLiveStateDir(link, { liveStateDir: live }));
-    const other = copyDir();
-    try {
-      assert.doesNotThrow(() => refuseLiveStateDir(other, { liveStateDir: live }));
-    } finally {
-      rmSync(other, { recursive: true, force: true });
-    }
+    assertLinkRefused(link, live);
+    assertOtherDirAllowed(live);
   } finally {
     rmSync(link, { force: true });
     rmSync(live, { recursive: true, force: true });
@@ -134,20 +174,11 @@ test("a path that resolves to the live state directory by symlink is refused too
 });
 
 test("a run writes no state file: a copy holding a real ledger and handoff queue is byte-identical after", () => {
-  const dir = copyDir();
-  const ledgerPath = join(dir, "wake-ledger");
-  const queuePath = join(dir, HANDOFF_QUEUE_FILE);
-  writeFileSync(ledgerPath, ledgerLine(1000, "some-cause-key"));
-  queueHandoff(queuePath, { session: "worker-1", prompt: "do the thing", now: 2000 });
+  const dir = seededCopyDir();
   const before = stateSnapshot(dir);
   try {
-    const readingGate = (_reads: unknown, stateDir: string) => {
-      const ledger = readFileSync(join(stateDir, "wake-ledger"), "utf8");
-      return [order(`ledger-bytes-${ledger.length}`)];
-    };
-    shadowRun({ ticks: [{ tick: 1, reads: {} }], liveGate: readingGate, candidateGate: readingGate, stateDir: dir });
-    const after = stateSnapshot(dir);
-    assert.deepEqual(after, before, "reading the copy must not change a single byte of it");
+    shadowRun({ ticks: [{ tick: 1, reads: {} }], liveGate: ledgerSizeGate, candidateGate: ledgerSizeGate, stateDir: dir });
+    assertSnapshotUnchanged(dir, before);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

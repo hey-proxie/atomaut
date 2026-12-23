@@ -43,25 +43,40 @@ test("#3558 (b): a third-party entry resolves to the same real path as the tick'
   });
 });
 
+/**
+ * Asserts that a workspace entry of a package's `node_modules` leads to the tree's own `evidence`, never the tick's.
+ * @param modules the package's `node_modules` in the tree
+ * @param tree the review tree
+ */
+function assertWorkspaceEntryIsTreeOwn(modules: string, tree: string): void {
+  const real = realpathSync(join(modules, "@a11ign", "evidence"));
+  assert.equal(real, realpathSync(join(tree, "packages", "evidence")));
+  assert.equal(readFileSync(join(real, "marker"), "utf8"), tree, "this tree's source: a link copied verbatim from the tick's would read the PRIMARY's marker");
+}
+
 test("#3558 (c): a WORKSPACE entry resolves INSIDE the tree, and never to the tick's package", () => {
   linked((paths) => {
-    for (const modules of [paths.cli, paths.lab]) {
-      const real = realpathSync(join(modules, "@a11ign", "evidence"));
-      assert.equal(real, realpathSync(join(paths.tree, "packages", "evidence")));
-      assert.equal(readFileSync(join(real, "marker"), "utf8"), paths.tree, "this tree's source: a link copied verbatim from the tick's would read the PRIMARY's marker");
-    }
+    for (const modules of [paths.cli, paths.lab]) assertWorkspaceEntryIsTreeOwn(modules, paths.tree);
     assert.equal(realpathSync(join(paths.lab, "a11ign")), realpathSync(join(paths.tree, "packages", "cli")), "the unscoped workspace package too");
   });
 });
 
+/**
+ * Asserts that a run after the PR removed `lab` links nothing for it, and nothing for a package with no `node_modules` in the tick's checkout.
+ * @param paths the linked world, whose tree has lost its `lab` package
+ */
+function assertRunSkipsRemovedPackage(paths: ReturnType<typeof world>): void {
+  rmSync(join(paths.tree, "packages", "lab"), { recursive: true });
+  assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
+  assert.equal(existsSync(join(paths.tree, "packages", "docs", "node_modules")), false, "`docs` has none in the tick's checkout");
+  assert.equal(existsSync(join(paths.tree, "packages", "lab")), false, "and nothing re-creates a package the PR removed");
+  assert.equal(existsSync(paths.cli), true, "CONTROL: the package that has one in both is linked in the same run");
+}
+
 test("#3558 (d): a package with no `node_modules` in the tick's checkout gets none, and a package the tree no longer has is skipped", () => {
   const paths = world();
   try {
-    rmSync(join(paths.tree, "packages", "lab"), { recursive: true });
-    assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
-    assert.equal(existsSync(join(paths.tree, "packages", "docs", "node_modules")), false, "`docs` has none in the tick's checkout");
-    assert.equal(existsSync(join(paths.tree, "packages", "lab")), false, "and nothing re-creates a package the PR removed");
-    assert.equal(existsSync(paths.cli), true, "CONTROL: the package that has one in both is linked in the same run");
+    assertRunSkipsRemovedPackage(paths);
   } finally {
     rmSync(paths.dir, { recursive: true, force: true });
   }
@@ -171,16 +186,34 @@ test("#3558 (g): a workspace package the pull request RENAMED is unlinked, and a
   });
 });
 
+/**
+ * Puts a stale `@axe-core` scope in the tree as a link into the primary's store, and returns that store's path.
+ * @param paths the linked world
+ */
+function staleScopeLinkedToStore(paths: ReturnType<typeof world>): string {
+  const store = join(paths.primary, "node_modules", ".pnpm", "@axe-core+playwright@4", "node_modules", "@axe-core");
+  rmSync(join(paths.primary, "packages", "cli", "node_modules", "@axe-core"), { recursive: true });
+  mkdirSync(join(paths.tree, "packages", "cli", "node_modules"), { recursive: true });
+  symlinkSync(store, join(paths.cli, "@axe-core"));
+  return store;
+}
+
+/**
+ * Asserts that the stale scope link is unlinked and the store it pointed into is untouched.
+ * @param paths the linked world
+ * @param store the store the stale scope links into
+ */
+function assertStaleScopeUnlinked(paths: ReturnType<typeof world>, store: string): void {
+  assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
+  assert.equal(gone(join(paths.cli, "@axe-core")), true);
+  assert.equal(existsSync(join(store, "playwright")), true, "the store's package is still there: the scope was unlinked and not swept through");
+}
+
 test("#3558 (h): a stale scope that is a LINK into the primary is unlinked, never emptied through", () => {
   const paths = world();
   try {
-    const store = join(paths.primary, "node_modules", ".pnpm", "@axe-core+playwright@4", "node_modules", "@axe-core");
-    rmSync(join(paths.primary, "packages", "cli", "node_modules", "@axe-core"), { recursive: true });
-    mkdirSync(join(paths.tree, "packages", "cli", "node_modules"), { recursive: true });
-    symlinkSync(store, join(paths.cli, "@axe-core"));
-    assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
-    assert.equal(gone(join(paths.cli, "@axe-core")), true);
-    assert.equal(existsSync(join(store, "playwright")), true, "the store's package is still there: the scope was unlinked and not swept through");
+    const store = staleScopeLinkedToStore(paths);
+    assertStaleScopeUnlinked(paths, store);
   } finally {
     rmSync(paths.dir, { recursive: true, force: true });
   }
@@ -236,24 +269,48 @@ test("#3816 (b): a registry entry the tick's checkout no longer holds is unlinke
   });
 });
 
+/**
+ * Declares `registry-pkg` as a workspace package of the tree, with a marker of its own.
+ * @param tree the review tree
+ */
+function declareRegistryPackageInTree(tree: string): void {
+  writePackage(tree, "registry-pkg", "@a11ign/registry-pkg");
+  writeFileSync(join(tree, "packages", "registry-pkg", "marker"), tree);
+}
+
+/**
+ * Asserts that the tree's own `registry-pkg` is the one linked, not the registry's.
+ * @param paths the root-scope world, already declared in the tree
+ */
+function assertTreeWinsOverRegistry(paths: ReturnType<typeof rootScopeWorld>): void {
+  assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
+  assert.equal(readFileSync(join(paths.scope, "registry-pkg", "marker"), "utf8"), paths.tree, "the PR moved it into the workspace: the tree's source is what is reviewed");
+}
+
 test("#3816 (c): a package the tree declares wins over a registry entry of the same name", () => {
   const paths = rootScopeWorld();
   try {
-    writePackage(paths.tree, "registry-pkg", "@a11ign/registry-pkg");
-    writeFileSync(join(paths.tree, "packages", "registry-pkg", "marker"), paths.tree);
-    assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
-    assert.equal(readFileSync(join(paths.scope, "registry-pkg", "marker"), "utf8"), paths.tree, "the PR moved it into the workspace: the tree's source is what is reviewed");
+    declareRegistryPackageInTree(paths.tree);
+    assertTreeWinsOverRegistry(paths);
   } finally {
     rmSync(paths.dir, { recursive: true, force: true });
   }
 });
 
+/**
+ * Asserts that with no root scope the tree's `@a11ign` holds only its workspace packages after a run.
+ * @param paths the world with no `@a11ign` scope at the root
+ */
+function assertTreeScopeHasOnlyWorkspace(paths: ReturnType<typeof world>): void {
+  assert.equal(existsSync(join(paths.primary, "node_modules", "@a11ign")), false, "the fixture: no scope at the root");
+  assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
+  assert.deepEqual(readdirSync(join(paths.tree, "node_modules", "@a11ign")).sort(), ["docs", "evidence", "lab"]);
+}
+
 test("#3816 (d): a tick checkout with no root `@a11ign` scope still links, and leaves the tree's scope with only its workspace packages", () => {
   const paths = world();
   try {
-    assert.equal(existsSync(join(paths.primary, "node_modules", "@a11ign")), false, "the fixture: no scope at the root");
-    assert.equal(linkReviewDependencies({ path: paths.tree, repoRoot: paths.primary, fs: realFs as never }) ?? null, null);
-    assert.deepEqual(readdirSync(join(paths.tree, "node_modules", "@a11ign")).sort(), ["docs", "evidence", "lab"]);
+    assertTreeScopeHasOnlyWorkspace(paths);
   } finally {
     rmSync(paths.dir, { recursive: true, force: true });
   }
