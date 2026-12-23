@@ -2419,6 +2419,7 @@ testEach("#2552: a .zshenv that does not export NODE_COMPILE_CACHE under $HOME/.
   { name: "CONTROL: the recommended spelling reads clean", zshenv: 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"\n\nexport X=1\n', count: 0 },
   { name: "braced HOME", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-${HOME}/.cache/nc}\n", count: 0 },
   { name: "the literal home", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-/home/agent/.cache/nc}\n", count: 0 },
+  { name: "HEY-320: the recommended line with a comment after it", zshenv: 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}" # HEY-320\n', count: 0 },
   { name: "HEY-320: a plain export replaces a run's own cache", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n', count: 1 },
   { name: "HEY-320: a default outside the home's .cache", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-/tmp/nc}\n", count: 1 },
   { name: "the LAST export is the one in force", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/nc"\nexport NODE_COMPILE_CACHE=/tmp/x\n', count: 1 },

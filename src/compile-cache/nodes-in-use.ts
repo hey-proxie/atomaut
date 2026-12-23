@@ -96,7 +96,17 @@ function installedNodes(home: string, pathEnv: string): string[] {
 
 /** Every `node` an `ExecStart=` of a user service in `unitDir` names, for `home`. */
 function unitNodes(unitDir: string, home: string): string[] {
-  return entriesOf(unitDir).filter((name) => name.endsWith(".service")).flatMap((name) => execStartNodes(readFileSync(join(unitDir, name), "utf8"), home));
+  return entriesOf(unitDir).filter((name) => name.endsWith(".service")).flatMap((name) => execStartNodes(textOf(join(unitDir, name)), home));
+}
+
+/** The text of the unit at `path`; nothing for a link that leads nowhere, which starts no program. */
+function textOf(path: string): string {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
 }
 
 /** The names in `dir`, none when it is not there. */

@@ -25,9 +25,9 @@ type Whole = {
 /** Takes, or counts, in the `pass` the folder at `path`, made at `created`. */
 export function takeWhole(pass: Pass, path: string, created: number): void {
   const inPile = created < pass.options.pileBefore;
-  const taken = mayGo(pass, { inPile });
-  const target = taken ? doomed(pass, path) : path;
-  if (target === null) return;
+  const renamed = mayGo(pass, { inPile }) ? doomed(pass, path) : null;
+  const taken = renamed !== null;
+  const target = renamed ?? path;
   const whole: Whole = { pass, path: target, inPile, taken, sample: new SizeSample(), fates: new Map() };
   eachEntry(pass, target, (entry) => takeEntry(whole, entry));
   count(whole);

@@ -64,7 +64,7 @@ export function removeEntry(pass: Pass, folder: string, path: string): boolean {
   if (dirname(path) !== folder || dirname(folder) !== root || cacheFolderOf(basename(folder), uid) === null) {
     throw new Error(`refused at the delete: ${path} is not inside a version folder of ${root}`);
   }
-  const gone = pace.inTime() && unlinked(pass, path);
+  const gone = goesOn(pass) && unlinked(pass, path);
   if (gone) pace.removed();
   return gone;
 }

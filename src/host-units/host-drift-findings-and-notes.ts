@@ -1054,7 +1054,7 @@ function readZshenv(zshenvPath: string, read: typeof readFileSync): { text: stri
  */
 function zshenvCompileCache(text: string): string | null {
   const values = text.split("\n").flatMap((line) => {
-    const declared = /^\s*export\s+NODE_COMPILE_CACHE=(.*?)\s*$/.exec(line);
+    const declared = /^\s*export\s+NODE_COMPILE_CACHE=(.*?)(?:\s+#.*)?\s*$/.exec(line);
     return declared ? [declared[1].replace(/^(["'])(.*)\1$/, "$2")] : [];
   });
   return values.at(-1) ?? null;

@@ -24,6 +24,8 @@ export const TIMER_RUN_MS = 40 * 60 * 1000;
 /** How long the timer stays away after a pass that was complete, or removed nothing. */
 export const TIMER_REST_MS = 24 * 60 * 60 * 1000;
 
+const RESTING_LINE = "the last pass was less than 24 hours ago: nothing to do yet";
+
 export type CommandDeps = PaceSeams & Readonly<{
   env?: Env;
   home?: string;
@@ -33,7 +35,7 @@ export type CommandDeps = PaceSeams & Readonly<{
   openDir?: (path: string) => EntryStream;
 }>;
 
-type Run = Readonly<{ deps: CommandDeps; env: Env; home: string; mode: SweepOptions["mode"]; startedAt: number; firstRunAt: string }>;
+type Run = Readonly<{ deps: CommandDeps; env: Env; home: string; mode: SweepOptions["mode"]; startedAt: number; firstRunAt: string; allowedAtStart: boolean }>;
 
 /** What the flags in `argv` ask for, over `deps`; the lines to print. */
 export function runCommand(argv: readonly string[], deps: CommandDeps = {}): string[] {
@@ -54,13 +56,19 @@ function prune(mode: SweepOptions["mode"], deps: CommandDeps): string[] {
   const { env = process.env, home = homedir(), now = Date.now } = deps;
   const previous = readStatus(statusPath(env, home));
   const startedAt = now();
-  if (mode === "pass" && isResting(previous, startedAt)) return ["the last pass was less than 24 hours ago: nothing to do yet"];
-  const run: Run = { deps, env, home, mode, startedAt, firstRunAt: previous?.firstRunAt ?? new Date(startedAt).toISOString() };
-  if (previous === null) writeStatus(statusPath(env, home), { firstRunAt: run.firstRunAt });
+  if (mode === "pass" && isResting(previous, startedAt)) return [RESTING_LINE];
+  const run = newRun({ deps, env, home, mode, startedAt }, previous);
   const options = optionsOf(run);
   const tally = sweep(options);
   keep(run, tally);
   return reportLines(tally, options);
+}
+
+/** The run `asked` for, which keeps the first run's time when `previous` holds none. */
+function newRun(asked: Omit<Run, "firstRunAt" | "allowedAtStart">, previous: CompileCacheStatus | null): Run {
+  const firstRunAt = previous?.firstRunAt ?? new Date(asked.startedAt).toISOString();
+  if (previous === null) writeStatus(statusPath(asked.env, asked.home), { firstRunAt });
+  return { ...asked, firstRunAt, allowedAtStart: isClearingAllowed(asked.env, asked.home) };
 }
 
 /** Whether a start of the timer at `now` has nothing to do yet, by its last pass in `status`. PURE. */
@@ -92,9 +100,15 @@ function keep(run: Run, tally: Tally): void {
   const endedAt = new Date((run.deps.now ?? Date.now)()).toISOString();
   const [removed, left, waiting] = [tally.figure("removed"), tally.figure("left"), tally.figure("waiting")];
   const complete = tally.complete();
-  const lastTimerPass: TimerPass | undefined = run.mode === "pass" ? { endedAt, complete, removed: removed.entries } : readStatus(path)?.lastTimerPass;
+  const lastTimerPass = timerPassOf(run, { endedAt, complete, removed: removed.entries });
   const times = { firstRunAt: run.firstRunAt, startedAt: new Date(run.startedAt).toISOString(), endedAt };
   writeStatus(path, { ...times, complete, removed, left, waiting, bytesEstimated: tally.bytesEstimated(), lastTimerPass });
+}
+
+/** The pass the next start of the timer waits on, after `run` made `pass`: none when the permission arrived while it ran, so the next one goes at once. */
+function timerPassOf(run: Run, pass: TimerPass): TimerPass | undefined {
+  if (run.mode === "listing") return readStatus(statusPath(run.env, run.home))?.lastTimerPass;
+  return !run.allowedAtStart && isClearingAllowed(run.env, run.home) ? undefined : pass;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

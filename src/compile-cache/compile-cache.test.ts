@@ -13,7 +13,7 @@ import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
 import { isResting, runCommand, TIMER_RUN_MS, type CommandDeps } from "./command.ts";
 import { recordsReads } from "./mounts.ts";
 import { execStartNodes, nodesInUse, type NodesInUse } from "./nodes-in-use.ts";
-import { PRESSURE_WAIT_MS } from "./pace.ts";
+import { LOOK_PAUSE_MS, LOOKS_PER_PAUSE, PRESSURE_WAIT_MS } from "./pace.ts";
 import { clearingAllowedPath, statusPath } from "./status.ts";
 
 const UID = 1000;
@@ -239,6 +239,62 @@ test("the cache is the one NODE_COMPILE_CACHE names, unless that is a session's 
   assert.equal(cacheRootOf({ NODE_COMPILE_CACHE: "/srv/node-compile-cache" }, "/h"), "/srv/node-compile-cache");
   assert.equal(cacheRootOf({ NODE_COMPILE_CACHE: "/h/.cache/atomaut/tmp/run-t-HEY-1/node-compile-cache" }, "/h"), "/h/.cache/node-compile-cache");
   assert.equal(cacheRootOf({ NODE_COMPILE_CACHE: "relative" }, "/h"), "/h/.cache/node-compile-cache");
+});
+
+test("a path spelled with a trailing or doubled slash is the same cache: a link is still refused, and a real folder is still cleared", () => {
+  const at = host();
+  noPile(at);
+  folder(at.root, UNUSED, { entries: { a: 30 } });
+  const link = join(at.home, "link", "node-compile-cache");
+  mkdirSync(join(at.home, "link"));
+  symlinkSync(at.root, link);
+  assert.throws(() => timer({ ...at, deps: { ...at.deps, env: { NODE_COMPILE_CACHE: `${link}/` } } }), /is a symbolic link/);
+  timer({ ...at, deps: { ...at.deps, env: { NODE_COMPILE_CACHE: `${at.home}//.cache/./node-compile-cache/` } } });
+  assert.deepEqual(readdirSync(at.root), []);
+});
+
+test("permission given while a pass runs is not followed by a day's rest", () => {
+  const at = host();
+  runCommand([], at.deps);
+  folder(at.root, USED, { entries: { old: 30 } });
+  const during = host({
+    ...at.deps,
+    openDir: (path) => {
+      runCommand(["--allow-clearing"], at.deps);
+      return opendirSync(path);
+    },
+  });
+  timer({ ...at, deps: { ...during.deps, home: at.home } });
+  assert.equal(status(at).lastTimerPass, undefined);
+});
+
+test("a pass whose time runs out before the last removal does not call itself complete", () => {
+  const clock = new Map([["at", NOW]] as const);
+  const at = host({ now: () => clock.get("at")!, pause: (ms) => { if (ms === LOOK_PAUSE_MS) clock.set("at", NOW + TIMER_RUN_MS); } });
+  noPile(at);
+  const dir = folder(at.root, USED, { entries: {} });
+  for (let i = 0; i < LOOKS_PER_PAUSE; i++) aged(join(dir, `e${i}`), 8);
+  timer(at);
+  assert.equal(readdirSync(dir).length, 1);
+  assert.equal(status(at).complete, false);
+});
+
+test("a folder that cannot be renamed is still counted as left", () => {
+  const at = host();
+  noPile(at);
+  const stuck = folder(at.root, DOOMED_PREFIX + UNUSED, { entries: {} });
+  mkdirSync(join(stuck, "sub"));
+  folder(at.root, UNUSED, { entries: { a: 30, b: 30 } });
+  const lines = timer(at);
+  assert.equal(status(at).left.entries, 2);
+  assert.ok(lines.some((line) => line.includes("could not be renamed")), lines.join("\n"));
+});
+
+test("a service link that leads nowhere does not stop the search for Nodes", () => {
+  const home = tmpDirForFile("compile-cache-dangling-");
+  mkdirSync(join(home, ".config", "systemd", "user"), { recursive: true });
+  symlinkSync(join(home, "gone"), join(home, ".config", "systemd", "user", "gone.service"));
+  assert.deepEqual(nodesInUse({ home, pathEnv: "", procRoot: home, versionOf: () => "v1.0.0" }).unsure, []);
 });
 
 /** A host whose first run is now: what is there already is the pile. Its folders were made before that run, their entries written before it. */

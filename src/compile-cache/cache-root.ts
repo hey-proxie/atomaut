@@ -4,7 +4,7 @@
  * @module
  */
 import { lstatSync, type Stats } from "node:fs";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { COMPILE_CACHE_DIR_NAME, COMPILE_CACHE_ENV, RUN_TMP_PREFIX } from "../session-tmp.ts";
 
 /** A folder whose removal has begun is renamed to this prefix and its own name, so the next run finds it by name and finishes it. */
@@ -29,7 +29,7 @@ export function cacheFolderOf(name: string, uid: number): CacheFolder | null {
 export function cacheRootOf(env: Readonly<Record<string, string | undefined>>, home: string): string {
   const named = env[COMPILE_CACHE_ENV];
   const shared = named !== undefined && isAbsolute(named) && !basename(dirname(named)).startsWith(RUN_TMP_PREFIX);
-  return shared ? named : join(home, ".cache", COMPILE_CACHE_DIR_NAME);
+  return shared ? resolve(named) : join(home, ".cache", COMPILE_CACHE_DIR_NAME);
 }
 
 /** Why nothing may be read or removed under `root`, or null when it may. A `root` that is not there is no reason: it holds nothing. */
