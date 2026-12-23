@@ -17,7 +17,7 @@ import { Front, type FrontAnswer } from "./front.ts";
 import { type CheckPorts, voiceChecks } from "./checks.ts";
 import { HelperClient, helperAppAt, helperSocketAt } from "./helper-client.ts";
 import { IDENTITY, type ListenerPorts, runListener } from "./listen.ts";
-import { recordMicrophoneState } from "./microphone-state.ts";
+import { forgetMicrophoneState, recordMicrophoneState } from "./microphone-state.ts";
 import { SpeechQueue } from "./queue.ts";
 import { reasonOf } from "./reason.ts";
 import { type Processes, realProcesses, realSleep, type Sleep } from "./seams.ts";
@@ -129,14 +129,24 @@ function speakerOf(options: VoiceOptions, shared: Shared): Speaker {
 }
 
 /**
- * The microphone loop of the provider built from `parts`, until `listening` aborts it. It opens the microphone once Whisper and Kokoro answer, which launchd does not order for it.
- * THROWS, after a minute with either down, an error that is not a refusal: a restart can mend it.
+ * The microphone loop of the provider built from `parts`, until `listening` aborts it. It opens the microphone once Whisper and Kokoro answer, which launchd does not order for it, and
+ * however long that takes; a stop, or a replaced release, ends the wait with the microphone never opened.
  */
 async function listenWith(listening: ListenOptions, parts: Readonly<{ options: VoiceOptions; shared: Shared; speaker: Speaker }>): Promise<void> {
   const { options } = parts;
-  await waitForServers(serversNeeded(options.settings), { fetch: options.fetch, sleep: listening.sleep, now: options.now, log: options.log, signal: listening.signal });
+  forgetEarlierMicrophone(options);
+  const areAnswering = await waitForServers(serversNeeded(options.settings), {
+    fetch: options.fetch, sleep: listening.sleep, now: options.now, log: options.log, signal: listening.signal, endWhenQuiet: listening.endWhenQuiet,
+  });
+  if (!areAnswering) return;
   options.front?.warm();
   return listenThenCloseFront(listening, parts);
+}
+
+/** Drops what an earlier listener recorded of its microphone under `stateDir`, which the wait for the servers would otherwise leave doctor reading for as long as it lasts; a failure goes to `log`. */
+function forgetEarlierMicrophone({ stateDir, log }: Pick<VoiceOptions, "stateDir" | "log">): void {
+  const failure = forgetMicrophoneState(join(stateDir, "voice"));
+  if (failure !== null) log(`voice: could not remove the earlier record of the microphone: ${failure}`);
 }
 
 /** The microphone loop of `parts` until `listening` aborts it, with the voice front, if any, ended after it. */

@@ -6,7 +6,7 @@
  * recording therefore says nothing of the service's grant, so the service writes down what it hears: `<state>/voice/microphone.json`, `{ state, binary, pid, at }`, readable by its owner
  * alone, holding no audio and no words. `binary` is the program the grant belongs to, the real path of the node that runs the listener (`bin.ts` starts it as a child of the node launchd started, by `process.execPath`); `pid` lets doctor tell a listener that still runs from one that is gone.
  */
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PRIVATE_FILE } from "./queue-files.ts";
 import { reasonOf } from "./reason.ts";
@@ -20,6 +20,16 @@ export type MicrophoneState = Readonly<{ state: "silent" | "hearing"; binary: st
 export function recordMicrophoneState(directory: string, state: MicrophoneState): string | null {
   try {
     writeWhole(directory, state);
+    return null;
+  } catch (error) {
+    return reasonOf(error);
+  }
+}
+
+/** Removes what an earlier listener recorded in `directory`, so doctor does not describe that one while a new one has not opened the microphone. Answers why it could not, or null. */
+export function forgetMicrophoneState(directory: string): string | null {
+  try {
+    rmSync(join(directory, MICROPHONE_FILE), { force: true });
     return null;
   } catch (error) {
     return reasonOf(error);
