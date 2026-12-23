@@ -1,7 +1,7 @@
 // @ts-check
 // module: the reason line a run's card shows, and the question it keeps one click away (PURE)
 import { pullAnswer, type PullAnswer } from "./pull-answer.ts";
-import { awaitsNextPass, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
+import { awaitsNextPass, passLine, repeatedAfterMerge, stalledAfterMerge, stepQueuedLine, stepRunningLine } from "./plan-steps.ts";
 import { stackDepthLine, stepPausedLine } from "./step-stack.ts";
 import { completedEarly, settledByPulls } from "./pull-settled.ts";
 import { mergeWaitLine } from "./pull-readiness.ts";
@@ -168,7 +168,8 @@ function overruledNote(entry: ViewEntry): string | null {
  */
 function stepNote(entry: ViewEntry): string | null {
   const merged = entry.steps ?? [];
-  if (entry.phase !== "finished") return entry.phase === "queued" ? (stepPausedLine(entry) ?? stepQueuedLine(merged)) : stepRunningLine(merged);
+  if (entry.phase === "queued") return stepPausedLine(entry) ?? passLine(entry, "queued") ?? stepQueuedLine(merged);
+  if (entry.phase !== "finished") return passLine(entry, "running") ?? stepRunningLine(merged);
   if (completedEarly(entry)) return completedEarlyLine(entry);
   const settled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
   if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);

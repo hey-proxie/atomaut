@@ -1,4 +1,5 @@
 import { openPulls, pullsOf, type CheckHead, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
+import { earlierPullsOf } from "../board-view/plan-steps.ts";
 import { listedOpenPulls } from "../board-view/listed-pulls.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
@@ -565,13 +566,19 @@ export function recordPullStates(queue: Queue, pulls: ReadonlyMap<string, Readon
     const states = pulls.get(entry.ticket.key);
     return entry.phase === "finished" && states !== undefined ? { ...entry, pullStates: { ...endedAndUnread(entry, states), ...states } } : entry;
   }) };
-  // A pull request that turns merged is logged once: it was not merged in the record before, and the log has not seen it merge.
-  return queue.entries.reduce<Queue>((next, entry) => {
-    const states = entry.phase === "finished" ? pulls.get(entry.ticket.key) : undefined;
-    const turned = Object.entries(states ?? {}).filter(([url, state]) => state === "merged" && entry.pullStates?.[url] !== "merged"
-      && !logHas(next, entry.ticket.key, (event) => event.kind === "merged" && event.url === url));
-    return turned.reduce<Queue>((logged, [url]) => logEvent(logged, entry.ticket.key, now, { kind: "merged", url }), next);
-  }, recorded);
+  return queue.entries.reduce<Queue>((next, entry) => turnedMerged(next, entry, pulls.get(entry.ticket.key) ?? {})
+    .reduce<Queue>((logged, url) => logEvent(logged, entry.ticket.key, now, { kind: "merged", url }), next), recorded);
+}
+
+/**
+ * The pull requests of the finished `entry` that `states` turns merged, each to be logged once: it was not merged in the record before, and the log of `queue` has not seen it merge. One an earlier run of the ticket merged is not new, though a long
+ * loop's log no longer holds its event (HEY-301). PURE.
+ */
+function turnedMerged(queue: Queue, entry: Entry, states: Readonly<Record<string, PullState>>): string[] {
+  if (entry.phase !== "finished") return [];
+  const earlier = earlierPullsOf(entry);
+  return Object.keys(states).filter((url) => states[url] === "merged" && entry.pullStates?.[url] !== "merged" && !earlier.has(url)
+    && !logHas(queue, entry.ticket.key, (event) => event.kind === "merged" && event.url === url));
 }
 
 /**

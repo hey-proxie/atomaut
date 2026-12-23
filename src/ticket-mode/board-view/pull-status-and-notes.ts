@@ -4,7 +4,7 @@ import { completedEarly, settledByPulls } from "./pull-settled.ts";
 import { isNotMerging, isReadyToMerge, waitsOnlyOnReview } from "./pull-readiness.ts";
 import { overlapWait, type OverlapWait } from "./overlap-hold.ts";
 import { holdsNote, reservationNote, reservedBy } from "./overlap-reserve.ts";
-import { awaitsNextPass, stepNamed } from "./plan-steps.ts";
+import { awaitsNextPass, passOfRun, stepNamed } from "./plan-steps.ts";
 import { blockerStepOf, isStackFullAt, openPullIn, pushStepWait, stackDepthWait } from "./chained-step.ts";
 import { parsePull } from "./pull-url.ts";
 import { isStoppedFor, neverFinishes, repoOf, sequencedBlockers, stackBlockersOf, ticketWaitEnded, waitEndsIn } from "./waits-on.ts";
@@ -572,7 +572,8 @@ function unFinishedStatus(entry: ViewEntry, entries: readonly ViewEntry[]): RunS
 
 /**
  * The status a finished run's tracker or pull requests decide, or null while they decide none: a ticket completed early or by the tracker, canceled or
- * duplicated, and pull requests that settled the run -- a partial one that merged asks a person or waits for the next pass (A11-168, HEY-140). `entry` is the finished run.
+ * duplicated, and pull requests that settled the run -- a partial one that merged asks a person or waits for the next pass (A11-168, HEY-140), and a pass of a repeating step whose pull requests all closed
+ * asks a person once the board handed it back at its limit of passes that merged nothing (HEY-301). `entry` is the finished run.
  */
 function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
   // The tracker's integration completed a ticket whose work is partial, and the board could not put it back: a person is asked, ahead of the tracker's word (A11-178).
@@ -582,6 +583,7 @@ function finishedTrackerStatus(entry: ViewEntry): RunStatus | null {
   const settled = settledByPulls(entry);
   // A pull request declared partial that merged does not finish the run: the board queued the next step in its place, or, where it could not, a person is asked (A11-168). A merged pass of a repeating step asks nobody while the run is live (HEY-140).
   if (settled === "completed" && entry.partial !== undefined) return awaitsNextPass(entry) ? "waiting" : "needs-you";
+  if (settled === "cancelled" && entry.handedBack !== undefined && passOfRun(entry) !== null) return "needs-you";
   if (settled !== null) return settled;
   return null;
 }

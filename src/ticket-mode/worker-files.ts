@@ -12,7 +12,7 @@ import { join } from "node:path";
 import type { StackBase } from "./board-view/pull-status-and-notes.ts";
 import { neverFinishes } from "./board-view/waits-on.ts";
 import type { OverlapStackRecord } from "./board-view/overlap-stack.ts";
-import type { MergedStep, StepBase } from "./board-view/plan-steps.ts";
+import { passOfRun, type MergedStep, type StepBase } from "./board-view/plan-steps.ts";
 import { isStackedOnOpenStep } from "./board-view/step-stack.ts";
 import { stackedStepText } from "./stacked-step-text.ts";
 import type { DenyRule } from "./settings.ts";
@@ -53,6 +53,7 @@ import type { TicketRead } from "./ticket-read.ts";
 import { commentsText, type CommentsRead } from "./ticket-comments.ts";
 import { localReviewStep } from "./local-review-record.ts";
 import { lessonsText, type RepoLessons } from "./retro/lessons-brief.ts";
+import { repeatingPassText } from "./repeating-pass-text.ts";
 
 /** The file a worker writes last, and the one thing the pool and the stop hook read to know a run has ended. It is defined in `outcome.ts`, which reads it. */
 export { OUTCOME_FILE };
@@ -602,7 +603,7 @@ ${ticketCommentsText(comments, ticket, "pull request")}
 ## Files from the ticket
 
 ${filesText(attachments)}
-${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText(stackedOn, worktreeCommand, drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY, overlapStack)}${stepsText(steps, { base: stepBase, worktreeCommand, opening: drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY })}${continuesText(continues, ticket.key)}${openedText(opened)}${closedWorkText(closed, "pull request")}
+${parentText(parent)}${blockersText(blockers.filter(({ key }) => !stacked.has(key)), findings)}${stackText(stackedOn, worktreeCommand, drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY, overlapStack)}${stepsText(steps, { base: stepBase, worktreeCommand, opening: drafts ? STACK_OPENED_AS_DRAFT : STACK_OPENED_READY })}${continuesText(continues, ticket.key, keywords.closing)}${openedText(opened)}${closedWorkText(closed, "pull request")}
 ## Where the work lands: you decide
 
 You are in this ticket's own folder, \`${folder}\`. These are the repositories on this machine, checked out by the person you work for. Read them, but never commit or change branches in them:
@@ -647,7 +648,7 @@ ${outcomeExamples([drafts ? "draft-pr" : "ready-pr", "wrong-repo", "done", "chec
 
 \`done\`, \`checked\` and \`needs-human\` may each add \`"edit": { "title": "<the title it should have>", "description": "<the whole description it should have>", "why": "<what is wrong, and what shows it>" }\`.
 
-A partial pull request adds \`"partial": "<what remains>"\` to its \`${drafts ? "draft-pr" : "ready-pr"}\` line, the same words as its body's \`Partial:\` line, so the board leaves the ticket open when it merges. When the plan has numbered steps, \`partial\` begins \`step <N> of <M>\`: the board queues step N + 1 when that pull request merges. A step the plan says repeats, such as an open-ended loop of passes, words each pass's \`partial\` and \`Partial:\` line \`pass <N> of step <S> (repeats)\`: its merge does not move the plan on, and the step ends with a \`Partial:\` that names the next step, \`step <S> of <M>\`, or with \`${keywords.closing}\`. A pull request that completes the ticket has no \`partial\`. \`partial\` is what remains of the ticket once every pull request of this run has merged, and only build work a later run does. It is not what one pull request leaves to its sibling in this run, and not an After-merge line of the Done-when: a run whose pull requests finish the ticket together has no \`partial\`. \`partial\` names what is still owed, never what was done: when the pull request's body says \`${keywords.closing} ${ticket.key}\`, the outcome has no \`partial\` at all. The board follows the merged pull request's own \`${keywords.closing}\` or \`Partial:\` declaration when the two disagree, and shows the disagreement on the card.
+A partial pull request adds \`"partial": "<what remains>"\` to its \`${drafts ? "draft-pr" : "ready-pr"}\` line, the same words as its body's \`Partial:\` line, so the board leaves the ticket open when it merges. When the plan has numbered steps, \`partial\` begins \`step <N> of <M>\`: the board queues step N + 1 when that pull request merges. A step the plan says repeats, such as an open-ended loop of passes, words each pass's \`partial\` and \`Partial:\` line \`pass <N> of step <S> (repeats)\`: its merge does not move the plan on, the board queues the next pass, and the step ends with a \`Partial:\` that names the next step, \`step <S> of <M>\`, or with \`${keywords.closing}\`. A pull request that completes the ticket has no \`partial\`. \`partial\` is what remains of the ticket once every pull request of this run has merged, and only build work a later run does. It is not what one pull request leaves to its sibling in this run, and not an After-merge line of the Done-when: a run whose pull requests finish the ticket together has no \`partial\`. \`partial\` names what is still owed, never what was done: when the pull request's body says \`${keywords.closing} ${ticket.key}\`, the outcome has no \`partial\` at all. The board follows the merged pull request's own \`${keywords.closing}\` or \`Partial:\` declaration when the two disagree, and shows the disagreement on the card.
 
 ${DONE_CHECKED_OR_NEEDS_HUMAN}
 
@@ -709,10 +710,12 @@ function plannedText({ planned }: { planned: boolean; }): string {
 }
 
 /**
- * The section naming the work that merged before a run a person's Queue started for what remains of a merged partial run, when no numbered step names it (HEY-225), or nothing for any other run: `continues` is what merged and what remains, and `key` is the ticket's. The worker builds only what the last run declared remained.
+ * The section naming the work that merged before a run a person's Queue started for what remains of a merged partial run, when no numbered step names it (HEY-225), or nothing for any other run: `continues` is what merged and what remains, and `key` is the ticket's. The worker builds only what the last run declared remained. A pass of a repeating step (HEY-301) is told how to end instead, with `closing`, the word that completes the ticket.
  */
-function continuesText(continues: Continues | undefined, key: string): string {
+function continuesText(continues: Continues | undefined, key: string, closing: string): string {
   if (continues === undefined) return "";
+  const pass = passOfRun({ continues });
+  if (pass !== null) return repeatingPassText(pass, continues.prs, { key, closing });
   const merged = continues.prs.map((url) => `- ${url}`).join("\n") || "- no pull request recorded";
   return `
 ## What already merged
