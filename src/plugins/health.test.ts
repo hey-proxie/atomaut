@@ -147,6 +147,38 @@ test("HEY-239: telegram offers Install with both files asked, with voice enabled
   assert.deepEqual(pluginOf(healthOf(FRESH), "voice").installSettings, [], "a plugin that asks for nothing");
 });
 
+test("HEY-308: slack that is not installed offers no Install, since only the person can write its run, and keeps its install command", () => {
+  const slack = pluginOf(healthOf(FRESH), "slack");
+  assert.deepEqual(slack.controls.offered, []);
+  assert.deepEqual(slack.installSettings, []);
+  assert.equal(slack.installCommand, "atomaut plugin install slack --set 'run=<your instruction, naming {prs} and {dir}>' --confirm");
+});
+
+test("HEY-308: a plugin that offers Install stops offering it once a setting of its manifest declares a placeholder", () => {
+  const base = defaultCatalog();
+  const telegramOf = base.plugins.find(({ name }) => name === "telegram")!;
+  const withPlaceholder: CatalogPlugin = { ...telegramOf, settings: { ...telegramOf.settings, announcementsFile: { ...telegramOf.settings.announcementsFile, placeholder: "<your file>" } } };
+  const offered = (catalog = base) => pluginOf(healthOf(FRESH, { catalog }), "telegram").controls.offered;
+  assert.equal(offered().includes("install"), true);
+  assert.equal(offered({ ...base, plugins: base.plugins.map((plugin) => (plugin.name === "telegram" ? withPlaceholder : plugin)) }).includes("install"), false);
+});
+
+test("HEY-308: slack run by the old tickets.publish key offers no Install, and still says how to move the key", () => {
+  const slack = pluginOf(healthOf({ tickets: { ...FRESH.tickets, publish: { run: "post {prs} into {dir}" } } }), "slack");
+  assert.deepEqual(slack.controls.offered, ["configure"]);
+  assert.match(slack.controls.refused.install ?? "", /run `atomaut doctor --fix`/);
+  assert.deepEqual(pluginOf(healthOf(FRESH), "slack").controls.refused, {}, "no sentence where no old key is read");
+});
+
+test("HEY-308: an installed slack keeps its controls, enabled and disabled", () => {
+  const offeredWith = (block: { enabled: boolean }) => {
+    const publish = { provider: "slack", run: "post {prs} into {dir}", ...block };
+    return pluginOf(healthOf({ tickets: { providers: { ...FRESH.tickets.providers, publish } } }), "slack").controls.offered;
+  };
+  assert.deepEqual(offeredWith({ enabled: true }), ["disable", "uninstall", "configure"]);
+  assert.deepEqual(offeredWith({ enabled: false }), ["enable", "uninstall", "configure"]);
+});
+
 test("A11-445: a Keychain secret is a field only on a Mac, and a setting whose sibling holds the plugin's source is no field", () => {
   const field = (host: unknown, platform: string, setting: string) => pluginOf(healthOf(host, { platform }), "linear").secrets.find((secret) => secret.setting === setting)?.field;
   assert.equal(field(FRESH, "linux", "key.keychain"), null, "Linux has no Keychain");

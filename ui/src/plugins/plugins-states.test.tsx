@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { PERSONAL, type Stand } from "../../test/fixtures.ts";
-import { a11ign, answerOf, failing, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
+import { a11ign, answerOf, BOARD_HOST, failing, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { modelsConfig } from "../../test/settings/settings-stand.ts";
 import { card, head, pageOn } from "./plugins-harness.tsx";
 
@@ -99,6 +99,22 @@ describe("the page when the plugins are read", () => {
     expect(within(tracker).getByText(/never shown again\. Where there is no field, set it with the command below/)).toBeTruthy();
     expect(within(tracker).getByText(/security add-generic-password/)).toBeTruthy();
     expect(within(tracker).queryByLabelText(/keychain/i)).toBeNull();
+  });
+
+  it("shows the command that installs slack and no Install button, since only the person can write its run (HEY-308)", async () => {
+    await pageOn();
+    fireEvent.click(head("Publisher"));
+    const publisher = card("Publisher");
+    expect(within(publisher).getByText("Fix:").parentElement!.textContent).toContain("atomaut plugin install slack --set 'run=<your instruction, naming {prs} and {dir}>' --confirm");
+    expect(within(publisher).queryByRole("button", { name: "Install slack" })).toBeNull();
+  });
+
+  it("says how to move the old tickets.publish key that runs slack, with no Install button (HEY-308)", async () => {
+    const host = { tickets: { ...BOARD_HOST.tickets, publish: { run: "post {prs} into {dir}" } } };
+    await pageOn({ plugins: pluginsOf({ answer: () => answerOf({ host }) }) });
+    fireEvent.click(head("Publisher"));
+    expect(within(card("Publisher")).getByText(/still read from old keys: run `atomaut doctor --fix`/)).toBeTruthy();
+    expect(within(card("Publisher")).queryByRole("button", { name: "Install slack" })).toBeNull();
   });
 
   it("draws a package the registry refused as a failed card with doctor's reason and fix", async () => {

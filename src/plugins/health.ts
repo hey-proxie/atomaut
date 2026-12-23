@@ -15,7 +15,8 @@
 //
 // THE CONTROLS A PLUGIN OFFERS ARE THE CLI'S PLANS (`manage.ts`), asked and not written: a control a plan refuses is offered with the refusal's sentence, so the page says why a button is
 // off in the CLI's own words. A plugin that needs a secret is installed by a button only when the page can take each secret it needs (A11-445): each is then a write-only field, with
-// where it will be stored. A plugin with a secret set only by its command is installed from the CLI or onboard, never by a button that could not give it one. A secret is never
+// where it will be stored. A plugin with a secret set only by its command, or with a setting only the person can write (a `placeholder`), is installed from the CLI or onboard,
+// never by a button that could not give it one. A secret is never
 // in an entry: only the command that sets it, and the place a field stores it.
 import { singleQuoted } from "../lib/single-quoted.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema.ts";
@@ -49,7 +50,7 @@ export type SecretCommand = Readonly<{ setting: string; command: string; field: 
 
 /** What a control does when asked: the sentence that confirms it first, when it needs one. */
 export type Controls = Readonly<{
-  /** The controls this row draws, each offered or, when `refused` names it, drawn off with the refusal's sentence beside it. */
+  /** The controls this row draws, each offered or, when `refused` names it, drawn off with the refusal's sentence beside it. A refused control that is not offered is its sentence alone. */
   offered: readonly ControlName[];
   refused: Readonly<Partial<Record<ControlName, string>>>;
   /** The sentence the page asks to be confirmed before it acts: Uninstall always, and an Install that replaces another plugin. */
@@ -175,16 +176,23 @@ function entryOf(plugin: CatalogPlugin, input: HealthInput, context: PlanContext
   const failure = refusedKey ?? failureOf(plugin, input, checks);
   const place = plugin.concern === "messaging" ? messagingPlaceOf(input.messaging) : PROJECT_MESSAGING;
   const secrets = secretsOf(plugin, report, { platform: input.platform ?? process.platform, place });
-  // The page installs a plugin only when it can give it every secret it needs (A11-445): a secret with no field, and no sibling with one (the Linear key's Keychain service off a Mac has
-  // `key.path`), is set on the host, so such a plugin is installed from the CLI or onboard.
-  const commandOnly = secrets.some((secret) => secret.field === null && !isGivenAtInstall(plugin, secret.setting) && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
+  const commandOnly = isInstalledByCommandOnly(plugin, secrets);
   const state: HealthState = failure !== null ? "failed" : enabled ? "enabled" : named ? "disabled" : "not installed";
   return { name: plugin.name, concern: plugin.concern, version: input.version, contract: plugin.contract, where: whereOf(plugin), description: plugin.description, state, installed, enabled,
-    checks, failure, controls: controlsOf(plugin, { installed, enabled, secrets: commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
+    checks, failure, controls: controlsOf(plugin, { installed, enabled, commandOnly }, context), installCommand: installCommandOf(plugin, report), secrets, installSettings: installSettingsOf(plugin), settingKeys: Object.values(plugin.settings).map((entry) => messagingKeyAt(entry.key, place)) };
 }
 
 /** Whether the page can leave the command of `setting` of `plugin` to the host: the install asks for it in its dialog, or the plugin does without it (`absent: "default"`). */
 const isGivenAtInstall = (plugin: CatalogPlugin, setting: string): boolean => plugin.settings[setting]?.atInstall !== undefined || plugin.settings[setting]?.absent === "default";
+
+/**
+ * Whether the page cannot give `plugin` everything its install needs. A setting with a `placeholder` is the person's own to write (HEY-308). One of its `secrets` with no field, and no sibling with one
+ * (the Linear key's Keychain service off a Mac has `key.path`), is set on the host (A11-445).
+ */
+function isInstalledByCommandOnly(plugin: CatalogPlugin, secrets: readonly SecretCommand[]): boolean {
+  if (Object.values(plugin.settings).some((entry) => entry.placeholder !== undefined)) return true;
+  return secrets.some((secret) => secret.field === null && !isGivenAtInstall(plugin, secret.setting) && !secrets.some((other) => other.field !== null && sameParent(other.setting, secret.setting)));
+}
 
 /** What the page asks for when it installs `plugin`: each `atInstall` setting, in manifest order, as `installSettings` says. */
 const installSettingsOf = (plugin: CatalogPlugin): readonly InstallSetting[] => Object.entries(plugin.settings)
@@ -197,8 +205,8 @@ function controlsOf(plugin: CatalogPlugin, flags: Flags, context: PlanContext): 
   return drawn;
 }
 
-/** `secrets`: whether the plugin needs a secret the page cannot take, so it is installed from the CLI. */
-type Flags = Readonly<{ installed: boolean; enabled: boolean; secrets: boolean }>;
+/** `commandOnly`: whether the page cannot give the plugin what its install needs, so it is installed from the CLI. */
+type Flags = Readonly<{ installed: boolean; enabled: boolean; commandOnly: boolean }>;
 
 /** The controls of one plugin while they are drawn. */
 type Drawn = { offered: ControlName[]; refused: Partial<Record<ControlName, string>>; confirm: Partial<Record<"install" | "uninstall", string>> };
@@ -206,7 +214,17 @@ type Drawn = { offered: ControlName[]; refused: Partial<Record<ControlName, stri
 /** The controls of `plugin` that change whether it is installed or on, as `flags` and `context` have it. */
 function changingControls(plugin: CatalogPlugin, flags: Flags, context: PlanContext): Drawn {
   if (flags.installed) return installedControls(plugin, flags, context);
-  return flags.secrets ? { offered: [], refused: {}, confirm: {} } : installControls(plugin, context);
+  return flags.commandOnly ? commandOnlyControls(plugin, context) : installControls(plugin, context);
+}
+
+/**
+ * No button for a `plugin` installed from the CLI. One that an old key still names keeps the sentence `context` refuses its install with, which says how to move the key (HEY-308).
+ */
+function commandOnlyControls(plugin: CatalogPlugin, context: PlanContext): Drawn {
+  const report = reportOf(plugin.concern, context);
+  const namedByOldKey = report.from === "aliases" && report.provider === plugin.name;
+  const refusal = namedByOldKey ? refusalOf(() => planInstallOrSwitch(plugin.name, context)) : null;
+  return { offered: [], refused: refusal === null ? {} : { install: refusal }, confirm: {} };
 }
 
 /** An installed `plugin` is switched on or off, as `flags` says it is now, and uninstalled once that is confirmed. `context` plans each. */

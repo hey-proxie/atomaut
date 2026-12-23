@@ -97,7 +97,7 @@ export const buttonsOf = (plugin: Plugin): readonly ButtonName[] => controlsOf(p
 export type ButtonName = Exclude<ControlName, "configure">;
 
 /** Why the buttons that are off are off, in the plan's own sentences, each once. */
-export const lockReasons = (plugin: Plugin): string[] => [...new Set(buttonsOf(plugin).flatMap((name) => plugin.controls.refused[name] ?? []))];
+export const lockReasons = (plugin: Plugin): string[] => [...new Set(Object.values(plugin.controls.refused))];
 
 /** What picking a plugin in the card's "Active plugin" choice does: the action it takes, or why it cannot be picked. Null for the plugin that is active already. */
 export type Choice = Readonly<{ action: "install" | "enable"; reason: string | null }> | Readonly<{ action: null; reason: string }>;
