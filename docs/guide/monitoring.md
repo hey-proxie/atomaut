@@ -93,7 +93,7 @@ The store's install makes the token (a Grafana service account `atomaut-board` w
 
 - `grafana` and `tokenFile`: at each tracker refresh, each failing host, unit and kind is one `failure-repeats` item of `needs_attention`, for the managing agent, gone when its alerts end. **Set these on one board only, the store host's**, or each alert is an item on every board. A Grafana that cannot be read keeps the last items for an hour, then is one item that says so. To make a token by hand, add a Viewer service account under **Administration → Service accounts** and put its token in the file.
 - `logs`: `atomaut errors [--since=1h] [--host=] [--unit=] [--json]`, and the `errors` tool of `atomaut mcp`, list the failed units and repeated errors. Agents run the command; they need no port of the store and no password. It answers on the board that has `logs`: a shipper's tunnel only writes.
-- `metrics`: the board's calls to the tracker, GitHub and herdr in the last hour, and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
+- `metrics`: the calls the board's own thread made to the tracker, GitHub and herdr in the last hour (not the page's reads, which `/api/health` adds), and how many failed, as `atomaut_calls_last_hour` and `atomaut_call_failures_last_hour`. On a shipper, `http://127.0.0.1:8428` is the tunnel's write-only door.
 
 ## Secrets
 

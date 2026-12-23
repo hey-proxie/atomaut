@@ -30,6 +30,7 @@ testEach("a repository's own api/host or api/board-log file is let through: only
   { name: "a commit message that names the route", command: "git commit -m \"feat: add /api/host route\"" },
   { name: "a grep for the route", command: "rg '\"/api/board-log\"' src" },
   { name: "a folder named for it", command: "mkdir -p src/app/api/host" },
+  { name: "the errors command, which a run reads the monitoring store with", command: "atomaut errors --since=2h --unit=atomaut-instance.service" },
 ], ({ command }) => {
   assert.deepEqual(toolVerdict("Bash", { command }), { code: 0, say: [] });
 });

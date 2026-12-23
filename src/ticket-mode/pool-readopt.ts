@@ -13,12 +13,12 @@
 import { readAgentsAsync, rootPaneOf, type ListedAgent } from "../herdr-agents.ts";
 import { closeWorkspaceLater } from "./pool-close.ts";
 import { type PoolContext } from "./pool-context.ts";
-import { filedOf, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
+import { filedOf, recordPublishFailure, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
 import { log, messageOf, publishPlace, runMembers, runPlace, update, updateEach, writerPlace } from "./pool-state.ts";
 import { takeTicket } from "./pool-start.ts";
 import { isParked } from "./board-view/pull-status-and-notes.ts";
 import { isLive, type Entry, type Phase, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
-import { markPublishRunning, publishFailed, unpark } from "./queue/queue-transitions.ts";
+import { markPublishRunning, unpark } from "./queue/queue-transitions.ts";
 import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "./queue/queue-readopt.ts";
 import { joined, markWriterRunning, writerEnded } from "./queue.ts";
 import { HERDR_CALL_MS } from "./pool-herdr.ts";
@@ -148,7 +148,7 @@ function reconcilePublish(ctx: PoolContext, withPane: (name: string) => ListedAg
 
 /** The publish run of the pool `ctx` failed in the restart, and is started again once when it posted nothing (A11-494). */
 function failPublish(ctx: PoolContext): void {
-  update(ctx, (queue) => publishFailed(queue, RESTARTED, ctx.now()));
+  recordPublishFailure(ctx, RESTARTED);
   retryPublishOnce(ctx);
 }
 

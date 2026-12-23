@@ -63,3 +63,8 @@ test("a board with no store says which board to ask, and a name that could add t
   await assert.rejects(errorsAnswer(["--unit=x\" or *"], boardOver(logs.url), NOW), /unit must be a unit's name/);
   assert.equal(logs.queries.length, 0);
 });
+
+test("30 days back, the limit, is answered although the board reads its clock a moment after the caller", async () => {
+  const logs = await store();
+  assert.match(await errorsAnswer(["--since=30d"], boardOver(logs.url), NOW - 2_000), /atomaut-terminal/);
+});

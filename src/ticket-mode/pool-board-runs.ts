@@ -305,9 +305,16 @@ export function endPublish(ctx: PoolContext, publish: PublishRun, result: Readon
   const { name } = publishPlace(ctx, publish);
   if (publish.workspace) closeWorkspaceLater(ctx, publish.workspace);
   forgetRun(ctx, name);
-  update(ctx, (queue) => ("links" in result ? publishDone(queue, result.links, now()) : publishFailed(queue, result.failure, now())));
-  if ("failure" in result) log(errorLine(`the publish run failed (${result.failure})`, { code: "publish-run-failed", run: publish.id }));
+  if ("links" in result) update(ctx, (queue) => publishDone(queue, result.links, now()));
+  else recordPublishFailure(ctx, result.failure);
   retryPublishOnce(ctx);
+}
+
+/** Record that the publish run of the pool `ctx` failed for `failure`, and say it in the board's log: every way it fails comes through here, so each is said and counted. */
+export function recordPublishFailure(ctx: PoolContext, failure: string): void {
+  update(ctx, (queue) => publishFailed(queue, failure, ctx.now()));
+  const run = ctx.store.get().publish?.id;
+  log(errorLine(`the publish run failed (${failure})`, { code: "publish-run-failed", run }));
 }
 
 /**

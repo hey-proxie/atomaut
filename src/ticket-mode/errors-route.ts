@@ -12,7 +12,8 @@ import { type ErrorsAsk, isName, readErrors } from "./failure-alerts/errors.ts";
 /** What the route reads through: the board's clock, and VictoriaLogs' address, or null when this board is told of none. */
 export type ErrorsRouteDeps = Readonly<{ now: () => number; monitoringLogs?: string | null }>;
 
-const MAX_BACK_MS = 30 * 86_400_000;
+/** The store keeps 30 days. The slack is for a caller that asked for exactly 30 days, a moment before this clock was read. */
+const MAX_BACK_MS = 30 * 86_400_000 + 300_000;
 
 type Answer = [number, unknown];
 

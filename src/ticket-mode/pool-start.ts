@@ -23,7 +23,7 @@ import { hostname } from "node:os";
 import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "./pool-herdr.ts";
 import { defaultServiceDeps } from "../install/service.ts";
-import { finish, markPublishRunning, markPublishStarting, markRunning, markStarting, planDone, publishFailed, publishStarts, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordStackBase, slotsHeld } from "./queue/queue-transitions.ts";
+import { finish, markPublishRunning, markPublishStarting, markRunning, markStarting, planDone, publishStarts, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordStackBase, slotsHeld } from "./queue/queue-transitions.ts";
 import { READ_RETRY_MS, retryTime, SAID_ONCE, startReadHold } from "./queue/start-reads.ts";
 import { type Blocker, type Ticket, type TicketSource } from "./source.ts";
 import { repoOfProject } from "./project-repo.ts";
@@ -45,7 +45,7 @@ import { parsePaths } from "./overlap.ts";
 import { stepPathsOf } from "./plan-step-sections.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { talk, talkFailed } from "./queue/talk.ts";
-import { retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
+import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
 import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextStarts, recordWriterPin, writerFailed, writerOf, writerToStart } from "./queue.ts";
 import { toolPinOf } from "./pool-pin.ts";
 import { recordPublishPin, recordToolPin } from "./queue/queue-pins.ts";
@@ -1084,7 +1084,7 @@ async function startPublish(ctx: PoolContext): Promise<void> {
 /** The publish run of the pool `ctx` failed to start on `err`: it ends failed, saying why, and is started again once when it was still starting (A11-494). */
 function failPublishStart(ctx: PoolContext, err: unknown): void {
   const starting = ctx.store.get().publish?.phase === "starting";
-  update(ctx, (queue) => publishFailed(queue, messageOf(err).split("\n")[0], ctx.now()));
+  recordPublishFailure(ctx, messageOf(err).split("\n")[0]);
   if (starting) retryPublishOnce(ctx);
 }
 
