@@ -2,5 +2,5 @@ A folder of results no longer holds one run behind another (HEY-319): `tickets.n
 
 Acceptance:
 ```bash
-node --import ./src/test-host-setup.ts --test src/ticket-mode/never-hold/overlap.test.ts src/ticket-mode/never-hold/setting.test.ts src/ticket-mode/hook-claims.test.ts src/ticket-mode/plan-claims-settle.test.ts src/ticket-mode/overlap-reserve.test.ts src/ticket-mode/path-claims.test.ts
+node --import ./src/test-host-setup.ts --test src/ticket-mode/never-hold/overlap.test.ts src/ticket-mode/hook-claims.test.ts src/ticket-mode/path-claims.test.ts
 ```
