@@ -1,24 +1,29 @@
-// module: the GitHub plugin's App-token minter (agent-org#4900, moved here by A11-160)
-//
-// #4900: A GITHUB APP'S INSTALLATION TOKEN, MINTED, CACHED AND REFRESHED BEFORE IT EXPIRES.
-//
-// Every session of a role shared one personal account's 5,000 points an hour and its secondary limit, so the gate and six workers could
-// starve each other (the tick ended 17 times in 30 minutes on `API rate limit already exceeded for user ID 328832207`). An installation token
-// of a GitHub App is a separate principal with its own pool. The wrapper (`wrapper/gh`) asks this file for a role's token and puts it in `GH_TOKEN`; this file
-// does the three things that need code: sign the app's JWT, trade it for an installation token, and keep the token where the next call finds it.
-//
-// WHICH ROLE USES WHICH APP is the code host block's `identity` setting (`package.json`'s manifest); `user-accounts` is the default and this file is not
-// reached for it. THIS FILE NEVER FALLS BACK: it prints a token or it fails naming the stage, and the wrapper that called it is the one
-// that goes back to today's account and records the incident, because only the wrapper knows which account that is.
-//
-// A token is a SECRET: it is written to stdout for the wrapper and to a mode-600 file in a mode-700 directory, and appears in no message
-// this file builds. The same holds for the key: its PATH may be named in a failure, never its bytes.
-//
-// A LEAF: `node:` modules only, and it is run as a program (`node app-token.ts <role>`), so it imports nothing of core. The app's id and key path come from the wrapper's
-// environment, rendered into it from the host file at install time, because importing the host file's reader resolves the project's checkout from
-// the working directory at import, and a minter that refused from `/tmp` would fall back to the shared account for a reason that has
-// nothing to do with the app. Core keeps a reader of the cache this file writes (`src/app-token-cache.ts`: wake refreshes the reviewer's token before it dies) until the reviewer's
-// identity moves in here too (A11-160, step 3); `app-token-cache.test.ts` holds the two to one format.
+/**
+ * module: the GitHub plugin's App-token minter (agent-org#4900, moved here by A11-160)
+ *
+ * #4900: A GITHUB APP'S INSTALLATION TOKEN, MINTED, CACHED AND REFRESHED BEFORE IT EXPIRES.
+ *
+ * Every session of a role shared one personal account's 5,000 points an hour and its secondary limit, so the gate and six workers could
+ * starve each other (the tick ended 17 times in 30 minutes on `API rate limit already exceeded for user ID 328832207`). An installation token
+ * of a GitHub App is a separate principal with its own pool. The wrapper (`wrapper/gh`) asks this file for a role's token and puts it in `GH_TOKEN`; this file
+ * does the three things that need code: sign the app's JWT, trade it for an installation token, and keep the token where the next call finds it.
+ *
+ * WHICH ROLE USES WHICH APP is the code host block's `identity` setting (`package.json`'s manifest); `user-accounts` is the default and this file is not
+ * reached for it. THIS FILE NEVER FALLS BACK: it prints a token or it fails naming the stage, and the wrapper that called it is the one
+ * that goes back to today's account and records the incident, because only the wrapper knows which account that is.
+ *
+ * A token is a SECRET: it is written to stdout for the wrapper and to a mode-600 file in a mode-700 directory, and appears in no message
+ * this file builds. The same holds for the key: its PATH may be named in a failure, never its bytes.
+ *
+ * A LEAF: `node:` modules only, and it is run as a program (`node app-token.ts <role>`), so it imports nothing of core. The app's id and key path come from the wrapper's
+ * environment, rendered into it from the host file at install time, because importing the host file's reader resolves the project's checkout from
+ * the working directory at import, and a minter that refused from `/tmp` would fall back to the shared account for a reason that has
+ * nothing to do with the app. Core keeps a reader of the cache this file writes (`src/app-token-cache.ts`: wake refreshes the reviewer's token before it dies) until the reviewer's
+ * identity moves in here too (A11-160, step 3); `app-token-cache.test.ts` holds the two to one format.
+ *
+ * NO TOP-LEVEL `await`: a module graph that has one cannot be `require`d, and this file is in the code host plugin's, which core loads synchronously for row mode (`src/plugins/activate-host-sync.ts`).
+ * `main` answers an exit code and never rejects, so the code is set when it settles.
+ */
 import { createSign } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -69,7 +74,12 @@ export class AppTokenFailure extends Error {
 
 const base64url = (input: Buffer | string) => Buffer.from(input).toString("base64url");
 
-/** The file's format, which the wrapper reads in shell: `<expiry epoch seconds> <token>`. */
+/**
+ * The file's format, which the wrapper reads in shell: `<expiry epoch seconds> <token>`.
+ * @param options the token and when it dies
+ * @param options.token the installation token
+ * @param options.expiresAt when it dies, in epoch seconds
+ */
 export const formatTokenFile = ({ token, expiresAt }: InstallationToken) => `${expiresAt} ${token}\n`;
 
 /** What an App's installation grants (A11-172): the permissions it holds by name (`statuses: "write"`), the App's slug, and the page where its owner changes and accepts them. */
@@ -80,12 +90,21 @@ export type AppTokenDeps = {
   now?: () => number, fetch?: Fetch, readKey?: (path: string) => string, apiBase?: string,
 };
 
-/** The cache path for a role: beside the other roles', one file each, so a role's refresh never races another's. */
+/**
+ * The cache path for a role: beside the other roles', one file each, so a role's refresh never races another's.
+ * @param cacheDir the directory the cache is in
+ * @param role the role whose token is cached
+ */
 export const tokenPath = (cacheDir: string, role: GithubRole) => join(cacheDir, `${role}.token`);
 
 /**
  * Is the role's cached token missing, or with no more than `marginSeconds` left at `now` (epoch seconds)? A caller that refreshes ahead of a use
  * asks this, and the cache file is read here with the rest of the cache, so no other module reads it or holds the token it contains.
+ * @param options the role's cache and the time the check is made at
+ * @param options.cacheDir the directory the cache is in
+ * @param options.role the role whose token is checked
+ * @param options.now the time, in epoch seconds
+ * @param options.marginSeconds how much life the token must have left
  */
 export function tokenNeedsRefresh({ cacheDir, role, now, marginSeconds = REFRESH_MARGIN_SECONDS }: {
   cacheDir: string, role: GithubRole, now: number, marginSeconds?: number,
@@ -94,16 +113,22 @@ export function tokenNeedsRefresh({ cacheDir, role, now, marginSeconds = REFRESH
   return cached === null || cached.expiresAt - now <= marginSeconds;
 }
 
+/**
+ * The cached token in `path`, or `null` for an absent or unreadable file: a miss, since the mint that follows is the thing that reports a real fault.
+ * @param path the role's cache file
+ */
 function readCached(path: string): InstallationToken | null {
   try {
     return parseTokenFile(readFileSync(path, "utf8"));
   } catch {
-    // an absent or unreadable file is a miss; the mint that follows is the thing that reports a real fault
     return null;
   }
 }
 
-/** A cached token, or `null` for a file that is not the format: a torn or foreign file is a miss, never a token. */
+/**
+ * A cached token, or `null` for a file that is not the format: a torn or foreign file is a miss, never a token.
+ * @param text the file's text
+ */
 export function parseTokenFile(text: string): InstallationToken | null {
   const match = /^(\d{1,12}) (\S+)\n?$/.exec(text);
   return match === null ? null : { expiresAt: Number(match[1]), token: match[2] };
@@ -113,16 +138,27 @@ export function parseTokenFile(text: string): InstallationToken | null {
  * `node app-token.ts <role>`: print the role's token and exit 0, or say why not on stderr and exit 1. The wrapper runs it only for a role
  * `host.json` declares `github-apps`, handing the app in `A11Y_APP_ID`, `A11Y_APP_KEY_PATH` and `A11Y_APP_INSTALLATION_ID` (optional) and the
  * cache directory in `A11Y_APP_TOKEN_DIR`; any of the first two or the directory missing is exit 2, never a mint for something nobody configured.
+ * @param argv the subcommand, or the role
+ * @param env the environment the wrapper set
+ * @param deps the seams a test hands in
  */
 export async function main(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps = {}): Promise<number> {
   if (argv[0] === "permissions") return permissionsMain(argv.slice(1), env, deps);
   if (argv[0] === "installation") return ownerInstallationMain(argv.slice(1), env, deps);
   if (argv[0] === "installed") return installedMain(argv.slice(1), env, deps);
+  return tokenMain(argv, env, deps);
+}
+
+async function tokenMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
   const role = argv[0] as GithubRole;
   if (!(GITHUB_ROLES as readonly string[]).includes(role)) {
     console.error(`app token: usage: app-token.ts <${GITHUB_ROLES.join("|")}>`);
     return 2;
   }
+  return tokenAppMain({ role, env, deps });
+}
+
+async function tokenAppMain({ role, env, deps }: { role: GithubRole; env: Record<string, string | undefined>; deps: AppTokenDeps }): Promise<number> {
   const { A11Y_APP_ID: appId, A11Y_APP_KEY_PATH: keyPath, A11Y_APP_TOKEN_DIR: cacheDir, A11Y_APP_INSTALLATION_ID: installationId } = env;
   if (!appId || !keyPath || !cacheDir) {
     console.error("app token: A11Y_APP_ID, A11Y_APP_KEY_PATH and A11Y_APP_TOKEN_DIR must all be set; the wrapper sets them from the host's declaration");
@@ -146,6 +182,11 @@ async function printToken({ role, app, cacheDir, deps }: { role: GithubRole, app
 /**
  * The role's token: the cached one while it has more than `REFRESH_MARGIN_SECONDS` left, else a freshly minted one, which is cached. The
  * key is read only on a mint, so a cache hit touches nothing but the one file. `source` says which, for a caller that records it.
+ * @param options the role, its app, the cache directory and the seams
+ * @param options.role the role whose token is wanted
+ * @param options.app the app that mints it
+ * @param options.cacheDir the directory the cache is in
+ * @param options.deps the seams a test hands in
  */
 export async function appToken({ role, app, cacheDir, deps = {} }: {
   role: GithubRole, app: AppIdentity, cacheDir: string, deps?: AppTokenDeps,
@@ -154,15 +195,28 @@ export async function appToken({ role, app, cacheDir, deps = {} }: {
   const path = tokenPath(cacheDir, role);
   const cached = readCached(path);
   if (cached !== null && cached.expiresAt - now > REFRESH_MARGIN_SECONDS) return { ...cached, source: "cache" };
+  const minted = await mintAndCache({ path, app, deps, now });
+  return { ...minted, source: "minted" };
+}
+
+async function mintAndCache({ path, app, deps, now }: { path: string; app: AppIdentity; deps: AppTokenDeps; now: number }): Promise<InstallationToken> {
   const readKey = deps.readKey ?? ((keyPath: string) => readFileSync(keyPath, "utf8"));
   const privateKey = readPrivateKey(readKey, app.keyPath);
   const fetch = deps.fetch ?? ((url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
   const minted = await mintInstallationToken({ app, privateKey, fetch, now, apiBase: deps.apiBase });
   writeSecret(path, formatTokenFile(minted));
-  return { ...minted, source: "minted" };
+  return minted;
 }
 
-/** Trade the app's key for an installation token. NOT cached here: `appToken` is the one that keeps it. */
+/**
+ * Trade the app's key for an installation token. NOT cached here: `appToken` is the one that keeps it.
+ * @param options the app, its key, the `fetch` and the clock the request is made with
+ * @param options.app the app to mint for
+ * @param options.privateKey the app's private key
+ * @param options.fetch sends the requests
+ * @param options.now the time, in epoch seconds, the JWT is signed at
+ * @param options.apiBase the GitHub API's base URL
+ */
 export async function mintInstallationToken({ app, privateKey, fetch, now, apiBase = GITHUB_API }: {
   app: AppIdentity, privateKey: string, fetch: Fetch, now: number, apiBase?: string,
 }): Promise<InstallationToken> {
@@ -170,6 +224,10 @@ export async function mintInstallationToken({ app, privateKey, fetch, now, apiBa
   const installation = await installationFor(app, { fetch, jwt, apiBase });
   const url = `${apiBase}/app/installations/${installation}/access_tokens`;
   const granted = await callGithub(fetch, { url, method: "POST", jwt, expect: HTTP_CREATED, stage: "token" }) as { token?: unknown, expires_at?: unknown };
+  return tokenOfGrant(granted);
+}
+
+function tokenOfGrant(granted: { token?: unknown, expires_at?: unknown }): InstallationToken {
   const expiresAt = typeof granted.expires_at === "string" ? Math.floor(Date.parse(granted.expires_at) / 1000) : Number.NaN;
   if (typeof granted.token !== "string" || granted.token === "" || !Number.isFinite(expiresAt)) {
     throw new AppTokenFailure("token", "the reply carried no token and expiry");
@@ -186,7 +244,13 @@ function signJwt(app: AppIdentity, privateKey: string, now: number): string {
   }
 }
 
-/** The app's RS256 JWT, which authenticates it (not an installation) for the two calls that trade it for a token. */
+/**
+ * The app's RS256 JWT, which authenticates it (not an installation) for the two calls that trade it for a token.
+ * @param options the app, its key and the time
+ * @param options.appId the app's id
+ * @param options.privateKey the app's private key
+ * @param options.now the time, in epoch seconds
+ */
 export function appJwt({ appId, privateKey, now }: { appId: string, privateKey: string, now: number }): string {
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = base64url(JSON.stringify({ iat: now - JWT_BACKDATE_SECONDS, exp: now + JWT_LIFETIME_SECONDS, iss: appId }));
@@ -235,7 +299,14 @@ function parseJson(body: string, { url, method, stage }: GithubRequest): unknown
   }
 }
 
-/** The installation to mint for: the declared one, else the app's ONLY one. Two or none is refused, since a guess mints for the wrong organisation. */
+/**
+ * The installation to mint for: the declared one, else the app's ONLY one. Two or none is refused, since a guess mints for the wrong organisation.
+ * @param app the app whose installation is wanted
+ * @param options the `fetch`, the JWT and the API's base URL
+ * @param options.fetch sends the requests
+ * @param options.jwt the app's JWT
+ * @param options.apiBase the GitHub API's base URL
+ */
 async function installationFor(app: AppIdentity, { fetch, jwt, apiBase }: { fetch: Fetch, jwt: string, apiBase: string }): Promise<string> {
   if (app.installationId !== undefined) return app.installationId;
   const list = await callGithub(fetch, { url: `${apiBase}/app/installations?per_page=100`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" });
@@ -246,7 +317,11 @@ async function installationFor(app: AppIdentity, { fetch, jwt, apiBase }: { fetc
   return String(ids[0]);
 }
 
-/** Atomic (rename), so a call reading while another writes sees the old file or the new one and never half of either. */
+/**
+ * Atomic (rename), so a call reading while another writes sees the old file or the new one and never half of either.
+ * @param path the file to write
+ * @param text what it holds
+ */
 function writeSecret(path: string, text: string) {
   mkdirSync(dirname(path), { recursive: true, mode: SECRET_DIR_MODE });
   const scratch = `${path}.${process.pid}`;
@@ -371,7 +446,13 @@ async function slugOfApp(fetch: Fetch, { jwt, apiBase }: { jwt: string, apiBase:
   return app.slug;
 }
 
-/** What `GET url` answers through `fetch` as the App `jwt` signs for, or null for a 404: GitHub's way of saying the App is not installed there. */
+/**
+ * What `GET url` answers through `fetch` as the App `jwt` signs for, or null for a 404: GitHub's way of saying the App is not installed there.
+ * @param fetch sends the request
+ * @param options the URL and the JWT
+ * @param options.url the URL to read
+ * @param options.jwt the App's JWT
+ */
 async function readIfThere(fetch: Fetch, { url, jwt }: { url: string, jwt: string }): Promise<unknown> {
   return callGithub(fetch, { url, method: "GET", jwt, expect: HTTP_OK, stage: "installation", absent: HTTP_NOT_FOUND });
 }
@@ -379,6 +460,12 @@ async function readIfThere(fetch: Fetch, { url, jwt }: { url: string, jwt: strin
 /**
  * The permissions the App's installation holds, read with the App's JWT: `GET /app/installations/{id}` writes nothing and mints no token, so a doctor row can ask it as often as it likes. A permission
  * the owner changed but the organisation has not accepted is not in the answer, which is what a caller must act on.
+ * @param options the app, its key, the `fetch`, the clock and the API's base URL
+ * @param options.app the app whose installation is read
+ * @param options.privateKey the app's private key
+ * @param options.fetch sends the requests
+ * @param options.now the time, in epoch seconds, the JWT is signed at
+ * @param options.apiBase the GitHub API's base URL
  */
 export async function installationGrant({ app, privateKey, fetch, now, apiBase = GITHUB_API }: {
   app: AppIdentity, privateKey: string, fetch: Fetch, now: number, apiBase?: string,
@@ -389,8 +476,6 @@ export async function installationGrant({ app, privateKey, fetch, now, apiBase =
   return { permissions: permissionsOf(body.permissions), appSlug: typeof body.app_slug === "string" ? body.app_slug : null, htmlUrl: typeof body.html_url === "string" ? body.html_url : null };
 }
 
-// NO TOP-LEVEL `await`: a module graph that has one cannot be `require`d, and this file is in the code host plugin's, which core loads synchronously for row mode (`src/plugins/activate-host-sync.ts`).
-// `main` answers an exit code and never rejects, so the code is set when it settles.
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   void main(process.argv.slice(2), process.env).then((code) => { process.exitCode = code; });
 }
