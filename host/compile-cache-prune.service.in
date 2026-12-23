@@ -26,3 +26,5 @@ ExecStart=%h/.local/bin/node packages/agent-org/src/compile-cache/command.ts --t
 
 # The program stops itself after 40 minutes; this is the backstop for one that does not.
 TimeoutStartSec=45min
+
+# NO `[Install]`: the timer is the only thing that starts this.

@@ -1,4 +1,3 @@
-# NO `[Install]` ON THE SERVICE: the timer is the only thing that starts it.
 [Unit]
 Description=a11ign: run the compile-cache janitor hourly (HEY-320)
 

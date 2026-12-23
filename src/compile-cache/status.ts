@@ -4,7 +4,7 @@
  * @module
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { agentOrgHome, type Env } from "../install/paths.ts";
 import { type Figure } from "./figures.ts";
@@ -59,7 +59,7 @@ function endRest(path: string): void {
 
 /** What the board reads of the janitor in the atomaut home of `env` and `home`, asynchronously: the board's own loop answers with it. */
 export async function readCompileCache(env: Env, home: string): Promise<CompileCacheRead> {
-  const clearingAllowed = isClearingAllowed(env, home);
+  const clearingAllowed = await access(clearingAllowedPath(env, home)).then(() => true, () => false);
   try {
     return { clearingAllowed, kind: "status", status: parseStatus(await readFile(statusPath(env, home), "utf8")) };
   } catch (error) {

@@ -53,6 +53,7 @@ export const REBOOT_SERVICE = "a11ign-kernel-reboot.service";
  * its long hourly runs that starts while the drain waits would otherwise defer the reboot by a day.
  */
 export const INTERRUPTIBLE_SERVICE = "a11ign-compile-cache-prune.service";
+
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);
 const MINUTE_MS = 60_000;
