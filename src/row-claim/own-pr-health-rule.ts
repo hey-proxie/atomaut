@@ -7,25 +7,20 @@ import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import { declaredRegionFiles, regionCovers } from "../region-paths.ts";
-import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
 import { ANSWER_PREFIX, todayIso, waitingOn } from "../waiting-condition.ts";
 import { SESSION_PREFIX } from "../project-vocabulary.ts";
+import { deliversRemedy, unansweredRefusalCaveats, unansweredRefusalStatement, waitingRemedy } from "./held-row-remedies.ts";
+import { CHANGES_REQUESTED, disputeAtHead, type ReviewDispute } from "./review-dispute-reading.ts";
+import { authorCommitsSinceRefusal, type PrCommit } from "./refusal-answer-reading.ts";
+
+export { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
+export { disputeAtHead } from "./review-dispute-reading.ts";
 
 /**
  * A pull request that declares it delivers this row without closing it, and whether it actually proposes one of the row's own Region paths.
  * `Closes:` cannot express a row whose done-when needs a step after the merge, such as a host install, so the pull request declares `Delivers:` in its body instead. A bare cross-reference is too loose, since a pull request that merely mentions a row is one too, so the declaration is what separates a delivery from a mention. The declaration is honoured only with a changed Region path, because a declaration alone is a claim by its own author.
  */
 type DeliveringPr = { state: "OPEN" | "MERGED" | "CLOSED", proposesRegionPath: boolean };
-
-/**
- * One side of a review at one head: the GitHub review state, and the org session the verdict's own opener line names. `by` is `null` when the opener named nobody, never defaulted to a name.
- */
-type ReviewSide = { state: string, by: string | null };
-
-/**
- * Contradictory verdicts at one head, which lift the refusal rather than make one.
- */
-type ReviewDispute = { head: string, approved: ReviewSide, refused: ReviewSide };
 
 /**
  * One open pull request's review health. `reviewDecision` is GitHub's own field, which outlives the head it was posted on; `dispute` is `null` unless two different named reviewers disagree at that head.
@@ -101,50 +96,6 @@ function proposedByDeclaredDelivery(delivering: DeliveringPr | undefined): boole
 }
 
 /**
- * The remedy for a pull request that proposes the row's commits but must not close the row, because its done-when needs a host install, a deploy or a measurement after the merge. It is the third way out because `decline` would orphan a green, reviewed pull request whose commits are already proposed.
- * It names both conditions, because a remedy whose second half is a secret is followed exactly and refused anyway. The field is a body line rather than a label or a branch name, because one label per row number rots the vocabulary. It is optional and unchecked, not required by the body checker, because a field the gate requires is a different row with a different blast radius.
- *
- * @param issueNumber the row's issue number
- */
-function deliversRemedy(issueNumber: number): string {
-  return `\n  If a pull request ALREADY PROPOSES #${issueNumber}'s commits but must not auto-close it -- a `
-    + "row whose done-when needs a host install, a deploy or a measurement after the run, so its body "
-    + `correctly says \`Closes: none\` -- add a line reading \`Delivers: #${issueNumber}\` to THAT pull `
-    + "request's body and this refusal lifts. It is honoured only while that pull request is open or "
-    + `merged AND changes at least one path #${issueNumber}'s own \`## Region\` declares, so it states a `
-    + "delivery rather than claiming one.";
-}
-
-/**
- * The fourth way out. It names the three conditions `waitingOn` reads, so a reader whose row waits on a machine run can tell which fact was wrong. A passed `Not-before:` is not offered as a remedy, because a remedy whose fine print is a secret is the same failure as one that does not work.
- *
- * @param issueNumber the row's issue number
- */
-function waitingRemedy(issueNumber: number): string {
-  return `\n  If #${issueNumber} is genuinely WAITING on something no commit of yours can hasten -- a machine run, `
-    + "a date, another row, an answer -- declare it and this refusal lifts: a `Not-before: YYYY-MM-DDTHH:MM:SSZ` "
-    + "line still in the future, `gh issue edit " + issueNumber + " --add-blocked-by <row>` on an OPEN row, or an "
-    + `\`${ANSWER_PREFIX}<session>\` label. It reads no such condition on #` + issueNumber + " now (a `Not-before:` that "
-    + "has passed, or one that is malformed, is not one), so the row counts as work you can do today.";
-}
-
-/**
- * GitHub's two deciding review states. The split in `disputeAtHead` names these two rather than excluding the others, so a review state GitHub adds later is not read as a side of a disagreement.
- */
-const APPROVED = "APPROVED";
-const CHANGES_REQUESTED = "CHANGES_REQUESTED";
-
-/** A commit the sweep or a `git pull` writes rather than an author: GitHub's own default merge headlines. */
-const MERGE_HEADLINE = /^Merge (?:branch|pull request|remote-tracking branch)\b/;
-
-/**
- * The co-author a session's commit carries: the trailer GitHub resolves to the login `claude`. It is a second identity, because an agent's commit is not attributed to the pull request's author login, so matching that login alone would refuse a session's own answer.
- */
-const SESSION_CO_AUTHOR_LOGIN = "claude";
-
-type PrCommit = { messageHeadline?: string, committedDate?: string, authors?: { login?: string }[] };
-
-/**
  * The refusal for the first row that has an unanswered refusal, or `null`. It names the pull request, because the reader has to be able to open it. It also names what does not lift it, since a reader whose head has moved since the verdict will reasonably believe the refusal is stale, and it names the escape, so a disputed pull request is not read as a refusal with a broken remedy.
  *
  * @param rows the held rows, with their facts
@@ -153,21 +104,8 @@ function unansweredRefusalReason(rows: readonly RowFacts[]): string | null {
   const row = rows.find((candidate) => unansweredRefusal(candidate) !== null);
   const review = row ? unansweredRefusal(row) : null;
   if (!row || !review) return null;
-  return `#${row.number}'s pull request #${review.number} carries an UNANSWERED REFUSAL: its `
-    + `\`reviewDecision\` reads ${CHANGES_REQUESTED}, so a reviewer has asked for changes and nobody has `
-    + "answered. That is work needing YOUR action rather than a row waiting on a reviewer, and B2 caps work "
-    + "needing action -- not open pull requests (#2126). #989 is unchanged: one pull request AWAITING "
-    + `REVIEW plus one new row is still legal.\n  Answer #${review.number} -- push a commit of your own, and `
-    + "have the verdict re-read -- before claiming another row. A commit YOU push after the verdict lifts "
-    + "this refusal at once (#2254: answered and waiting on a re-read is awaiting review, which is legal); "
-    + "a reply with no commit does not.\n"
-    + "  A BOT MERGE DOES NOT LIFT THIS, and a guard keyed on the head would have been decorative: "
-    + "`dismiss_stale_reviews` is false, so `reviewDecision` outlives every automatic `Merge branch "
-    + "'main'` the freshness sweep makes. Measured on #2107, whose 10:37:46Z refusal at `dfe72936` survived "
-    + "four such commits and the head move to `6541b1ee` with ZERO author commits.\n"
-    + `  If two reviewers DISAGREE at #${review.number}'s current head this refusal does not apply at all: `
-    + `the claim proceeds and #${row.number} is labelled \`${ANSWER_PREFIX}ceo\` instead, because a guard `
-    + "with no exit for a dispute converts a review disagreement into a stalled engineer.";
+  const numbers = { rowNumber: row.number, reviewNumber: review.number };
+  return unansweredRefusalStatement(numbers) + unansweredRefusalCaveats(numbers);
 }
 
 /**
@@ -303,90 +241,6 @@ function commitsOf(number: number, run: (args: string[]) => string, repo: string
 }
 
 /**
- * The contradictory verdicts at the pull request's current head, or `null`. Verdicts are read from `reviews`, not `latestReviews`, and from the review body, not `author.login`, because org sessions share one GitHub identity and `latestReviews` keeps only one review per account; the reviewer's name is the verdict's own `, by <name>:` opener, which `reviewVerdict` parses.
- * An unattributed side is dropped before the pairing, because one named verdict against an unattributed one would read as two reviewers when it may be the same one writing twice. An unattributed pair is not a dispute for the same reason, and a reversal is an ordinary unanswered refusal.
- * Each name counts only at its latest verdict, because a superseded verdict paired with another reviewer's refusal would wave the claim through as a dispute that had already resolved itself.
- * Order comes from `submittedAt`, with the array as the fallback, so "latest" is a claim about time rather than array position. A `COMMENTED` or `DISMISSED` review supersedes nothing, because only verdicts are collapsed.
- *
- * @param pr the pull request, with its head and its reviews
- * @param pr.headRefOid the head commit the reviews are compared with
- * @param pr.reviews the reviews on the pull request
- */
-export function disputeAtHead(pr: {
-        headRefOid?: string;
-        reviews?: {
-            state?: string; body?: string; submittedAt?: string;
-            commit?: { oid?: string; };
-        }[];
-    }): ReviewDispute | null {
-  const head = pr.headRefOid ?? "";
-  const named = oldestFirst((pr.reviews ?? [])
-    .filter((review) => headMatches(review.commit?.oid ?? null, head)))
-    .map((review) => ({ state: (review.state as string),
-      by: reviewVerdict(review.body ?? "").author }))
-    .filter((side) => side.by !== null)
-    .filter((side) => side.state === APPROVED || side.state === CHANGES_REQUESTED);
-  const current = [...new Map(named.map((side) => [side.by, side])).values()];
-  const approvals = current.filter((side) => side.state === APPROVED);
-  const refusals = current.filter((side) => side.state === CHANGES_REQUESTED);
-  const pairs = approvals.flatMap((approved) => refusals
-    .filter((refused) => refused.by !== approved.by)
-    .map((refused) => ({ approved, refused })));
-  return pairs.length === 0 ? null : { head, ...pairs[0] };
-}
-
-/**
- * Reviews oldest first: by `submittedAt` when every one carries it, otherwise exactly as given, because re-sorting by an absent stamp would silently reorder them.
- *
- * @param reviews the reviews, in the order given
- */
-function oldestFirst<T extends { submittedAt?: string }>(reviews: T[]): T[] {
-  if (!reviews.every((review) => typeof review.submittedAt === "string" && review.submittedAt !== "")) {
-    return reviews;
-  }
-  return [...reviews].sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)));
-}
-
-/**
- * How many commits the author has pushed since the latest refusal, with merges and other identities not counted.
- * Merge commits are excluded, because the freshness sweep moves the head with zero author work, so counting them would reopen what the refusal clause closed. `gh pr list` has no parent list, so a merge is recognised by its headline; an author's own conflict merge is excluded too, which errs toward refusing.
- * A non-merge commit by somebody else does not count, which `isAnswererCommit` checks.
- * Every unreadable input counts zero, because a refusal or commit that cannot be placed on the timeline or attributed proves no answer. Ties are not answers, and `gh` returns at most the first hundred commits, so a longer pull request can under-count toward refusing.
- *
- * @param pr the pull request's author, reviews and commits
- * @param pr.author its author
- * @param pr.author.login the author's login, which is one of the two identities an answer carries
- * @param pr.reviews its reviews, with their states and times
- * @param pr.commits its commits
- */
-export function authorCommitsSinceRefusal(pr: {
-        author?: { login?: string; };
-        reviews?: { state?: string; submittedAt?: string; }[];
-        commits?: PrCommit[];
-    }): number {
-  const refusedAt = (pr.reviews ?? [])
-    .filter((review) => review.state === CHANGES_REQUESTED)
-    .map((review) => Date.parse(review.submittedAt ?? ""))
-    .filter((time) => !Number.isNaN(time))
-    .reduce((latest, time) => Math.max(latest, time), Number.NEGATIVE_INFINITY);
-  if (refusedAt === Number.NEGATIVE_INFINITY) return 0;
-  return (pr.commits ?? []).filter((commit) => !MERGE_HEADLINE.test(commit.messageHeadline ?? "")
-    && Date.parse(commit.committedDate ?? "") > refusedAt
-    && isAnswererCommit(commit, pr.author?.login)).length;
-}
-
-/**
- * Whether a commit is the answerer's: it carries the pull request's author login or the session co-author login. A commit with no readable `authors` proves nothing, which is the safe direction: it reads as not an answer.
- *
- * @param commit the commit, with its authors
- * @param prAuthor the pull request's author login, if known
- */
-function isAnswererCommit(commit: PrCommit, prAuthor: string | undefined): boolean {
-  return (commit.authors ?? []).some((author) => author.login !== undefined
-    && (author.login === SESSION_CO_AUTHOR_LOGIN || author.login === prAuthor));
-}
-
-/**
  * What GitHub said, rather than what `execFileSync` wrapped it in: a refused query's reason is on the error's `stderr`, and `message` only says the command failed.
  *
  * @param error the error a `gh` call threw
@@ -493,12 +347,19 @@ function rowFactsFor(issueNumber: number, deps: { run?: (args: string[]) => stri
     closingPr: closing === undefined ? undefined : { state: closing.state },
     openPrNumber: openPrNumberOf(closing, undefined) };
   if (!isInBuild(facts)) return facts;
+  return withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths: shape.declaredPaths, deps });
+}
+
+type DeliveryLookup = { issueNumber: number; facts: RowFacts; closing: { number: number; state: string; } | undefined;
+  declaredPaths: string[]; deps: { run?: (args: string[]) => string; repo?: string; }; };
+
+function withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths, deps }: DeliveryLookup): RowFacts {
   const delivering = lookupDeliveringPr(issueNumber, deps);
   if (delivering === null || delivering === undefined) return facts;
   return { ...facts, openPrNumber: openPrNumberOf(closing, delivering),
     deliveringPr: { state: delivering.state,
       proposesRegionPath: delivering.changedPaths.some(
-        (path) => shape.declaredPaths.some((entry) => regionCovers(entry, path))) } };
+        (path) => declaredPaths.some((entry) => regionCovers(entry, path))) } };
 }
 
 /**
@@ -518,11 +379,10 @@ export function lookupRowShape(issueNumber: number, { run = gh, repo = REPO }: {
 } | null {
   return lookup(() => {
     const view = rows().rowShapeFactsOf({ repo, number: issueNumber, run });
-    const body = view.body;
-    const declared = declaredRegionFiles(body ?? "") ?? [];
+    const declared = declaredRegionFiles(view.body ?? "") ?? [];
     return { declaresPaths: declared.length > 0, declaredPaths: declared,
       subIssues: view.subIssues,
-      body: body ?? "", labels: view.labels, blockedBy: view.blockedBy };
+      body: view.body ?? "", labels: view.labels, blockedBy: view.blockedBy };
   });
 }
 

@@ -5,34 +5,20 @@
 /**
  * This is the only thing that moves a version, and it proves the move before it keeps it. The seams that need a project are imported inside `liveDeps`, so a test that injects them resolves no project.
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent, type RecordResult } from "./failure-ledger.ts";
-import { herdrAgentName, readAgents } from "./herdr-agents.ts";
+import { SMOKES, TOOLS, describe, hostSeams, type SmokeKind, type SmokeRaw, type Tool, type Versions } from "./agent-tool-update/host-seams.ts";
+import { awaitIdleSeats } from "./agent-tool-update/seat-holds.ts";
 import { flagValue, refuseUnknownFlags } from "./lib/cli-flags.ts";
+
+export { SMOKES, TOOLS, hostSeams, type SmokeKind, type SmokeRaw, type Tool, type Versions };
+export { productOfSeat, toolsHeldBy } from "./agent-tool-update/seat-holds.ts";
 
 /** The incident's kind, the epic's class. Not seeded in `FAILURE_KINDS`, which a test pins at the six first-move kinds; `repeatsIn` reads any key. */
 export const TOOL_DRIFT_KIND = "tool-drift-interactive-prompt";
 
-export const TOOLS = ["codex-cli", "codex-daemon", "claude-code"] as const;
-export type Tool = (typeof TOOLS)[number];
-export type Versions = Record<Tool, string>;
-
-export type SmokeKind = "reviewer" | "worker";
-/** Which tools each smoke exercises: a reviewer is Codex (the CLI starts it, the daemon serves it), a worker is Claude Code. */
-export const SMOKES: readonly { kind: SmokeKind; product: "codex" | "claude"; tools: readonly Tool[] }[] = [
-  { kind: "reviewer", product: "codex", tools: ["codex-cli", "codex-daemon"] },
-  { kind: "worker", product: "claude", tools: ["claude-code"] },
-];
-
-/**
- * What the seam saw. `opened: false` is a scratch pane that could not be made (herdr unreachable), which proves nothing either way. `started: false` is an agent that did not
- * reach readiness inside the bound, with whatever the pane said. `pane: null` is a pane that could not be read after a start that reported ready.
- */
-export type SmokeRaw = { opened: false, why: string } | { opened: true, started: boolean, pane: string | null, why?: string };
 /**
  * `prompt` reached it with no dialog; `dialog` stands at one; `not-ready` never became ready. `unrun` and `unread` are UNPROVEN, which is neither a pass nor a failure:
  * a revert on a reading nobody made would strand the host's reviewers for a fault in the check.
@@ -83,32 +69,11 @@ const PLAIN_DIALOGS: readonly { name: string, any: RegExp[] }[] = [
 const oneLine = (text: string, max = 200): string => text.split("\n").map((line) => line.trim()).filter((line) => line !== "").slice(-3).join(" | ").replace(/[\t\r]/g, " ").slice(0, max);
 
 const failed = (smoke: SmokeResult): boolean => smoke.status === "dialog" || smoke.status === "not-ready";
-const describe = (cause: unknown): string => String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160);
 const pairs = (tools: readonly Tool[], from: Versions, to: Versions): string => tools.map((t) => `${t} ${from[t]}->${to[t]}`).join(", ");
 
 /** What a run moves: each tool's version now (`before`), the version it should read (`target`), and the tools that differ (`toMove`). */
 type Plan = { toMove: readonly Tool[], before: Versions, target: Versions };
 
-/** The registry's answer for the newest Claude Code release (the package the native installer's `claude` is built from). */
-const CLAUDE_REGISTRY_LATEST = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
-
-const run = (program: string, args: string[], timeout = 60_000): string => execFileSync(program, args, { encoding: "utf8", timeout, stdio: ["ignore", "pipe", "pipe"] });
-const causeOf = (cause: unknown): string => {
-  const { stderr } = cause as { stderr?: unknown };
-  return String(stderr ?? "").trim().split("\n")[0] || describe(cause);
-};
-
-/**
- * The newer of two `major.minor.patch` strings by number.
- * @param first a `major.minor.patch` version
- * @param second the version to compare it with
- */
-const newer =(first: string, second: string): string => {
-  const [firstParts, secondParts] = [first, second].map((v) => v.split(".").map((n) => Number.parseInt(n, 10) || 0));
-  for (let i = 0; i < 3; i += 1) if ((firstParts[i] ?? 0) !== (secondParts[i] ?? 0)) return (firstParts[i] ?? 0) > (secondParts[i] ?? 0) ? first : second;
-  return first;
-};
-const versionOfRelease = (name: string): string => name.replace(/-(?:x86_64|aarch64|arm64)[\w-]*$/, "");
 
 /**
  * Three programs update on three clocks (the Codex daemon's own loop, the Codex CLI and Claude Code), so a tool can change underneath the org and leave an agent stuck on an interactive prompt.
@@ -117,15 +82,24 @@ async function main() {
   refuseUnknownFlags(["--check", "--session=", "--let-finish=", "--wait-minutes=", "--claude=", "--ledger="],
     { entry: import.meta.url, command: "atomaut agent-tool:update" });
   const argv = process.argv.slice(2);
+  const options = commandOptions(argv);
+  const result = updateAgentTools(await liveDeps(argv), options);
+  process.stdout.write(`${result.line}\n`);
+  process.exitCode = result.exitCode;
+}
+
+/**
+ * The run's options, read from the command's flags.
+ * @param argv the command's arguments, after the program name
+ */
+function commandOptions(argv: string[]): Options {
   const waitMinutes = Number(flagValue(argv, "wait-minutes") ?? "");
-  const result = updateAgentTools(await liveDeps(argv), {
+  return {
     check: argv.includes("--check"),
     session: flagValue(argv, "session") ?? null,
     letFinish: (flagValue(argv, "let-finish") ?? "").split(",").map((s) => s.trim()).filter((s) => s !== ""),
     ...(Number.isFinite(waitMinutes) && waitMinutes > 0 ? { waitMs: waitMinutes * 60_000 } : {}),
-  });
-  process.stdout.write(`${result.line}\n`);
-  process.exitCode = result.exitCode;
+  };
 }
 
 /**
@@ -137,235 +111,72 @@ async function liveDeps(argv: string[]): Promise<Deps> {
   const seams = hostSeams();
   const worker = await import("./worker-profile.ts");
   const seatResetModule = await import("./wake/seat-reset.ts");
-const wakeModule = await import("./wake.ts");
-  const argsFor = (product: "codex" | "claude"): string[] => {
-    const profiles = worker.PROFILES as Record<string, { kind: string }>;
-    const cause = (product === "claude" && profiles["ready-row-unclaimed"]?.kind === "claude" ? "ready-row-unclaimed" : undefined)
-      ?? Object.keys(profiles).find((name) => profiles[name].kind === product);
-    if (cause === undefined) throw new Error(`no cause declares a ${product} profile, so there is no launch to smoke-start`);
-    const profile = worker.profileFor(cause);
-    if ("refusal" in profile) throw new Error(profile.refusal);
-    return worker.agentArgs(profile);
+  const wakeModule = await import("./wake.ts");
+  return {
+    ...seamsDeps(seams, argv, worker),
+    ...recordAndClockDeps(join(dirname(seatResetModule.ledgerPathFrom(argv)), FAILURE_LEDGER_FILE)),
+    dialogOf: wakeModule.promptOnScreen,
   };
-  const ledger = join(dirname(seatResetModule.ledgerPathFrom(argv)), FAILURE_LEDGER_FILE);
+}
+
+/**
+ * The host's seams as the run's {@link Deps}, with the claude pin the command was given and the smoke start's launch arguments.
+ * @param seams the host's seams
+ * @param argv the command's arguments, after the program name
+ * @param worker the worker profile module, which names a seat's launch arguments
+ */
+function seamsDeps(seams: ReturnType<typeof hostSeams>, argv: string[], worker: typeof import("./worker-profile.ts")) {
   return {
     installed: seams.installed,
     targets: () => seams.targets(flagValue(argv, "claude") ?? undefined),
     working: seams.working,
     pinDaemonReading: seams.pinDaemonReading,
     pinDaemon: seams.pinDaemon,
-    move: (tool, to) => seams.move(tool, to),
+    move: (tool: Tool, to: string) => seams.move(tool, to),
     revert: seams.revert,
-    smoke: (kind) => {
-      try { return seams.smoke(kind, argsFor(SMOKES.find((s) => s.kind === kind)!.product)); } catch (cause) { return { opened: false, why: describe(cause) }; }
-    },
-    dialogOf: wakeModule.promptOnScreen,
-    record: (events) => recordFailures({ logPath: ledger, events, now: Date.now() }),
-    now: Date.now,
-    sleep: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },
+    smoke: (kind: SmokeKind) => smokeRaw(seams, kind, worker),
   };
 }
 
 /**
- * The host's real seams, for `home`. Exported with every external call behind an argument so a test can drive each one against a scratch home.
- * Claude's target is the package registry's latest, read with `curl`, because this tool spawns no npm (`no-npm-spawn.test.ts`).
- * @param io the host's seams and the places they read, all optional
- * @param io.home the home directory the seams read, the host's by default
- * @param io.runProgram runs a program and returns its output, the real one by default
- * @param io.herdr runs `herdr` with its arguments and returns its output
- */
-export function hostSeams({ home = homedir(), runProgram = run, herdr = (args) => run("herdr", args, 120_000) }: { home?: string, runProgram?: typeof run, herdr?: (args: string[]) => string } = {}) {
-  const codex = codexCaller(home, runProgram);
-  const standalone = join(home, ".codex", "packages", "standalone");
-  const daemonPackages = join(home, ".codex", "packages", "app-server-daemon");
-  const daemonState = join(home, ".codex", "app-server-daemon");
-  const claudeLink = join(home, ".local", "bin", "claude");
-  const claudeVersions = join(home, ".local", "share", "claude", "versions");
-
-  return {
-    installed(): Versions {
-      return readInstalledVersions(codex, runProgram);
-    },
-    targets(claudePin?: string): Partial<Record<Tool, string>> {
-      const files = [join(daemonPackages, "auto-update-version"), join(standalone, "auto-update-version")].map(readTarget).filter((v): v is string => v !== undefined);
-      const latest = files.length === 0 ? undefined : files.reduce(newer);
-      let claude = claudePin;
-      if (claude === undefined) {
-        try {
-          const reported = JSON.parse(runProgram("curl", ["-fsS", "--max-time", "20", CLAUDE_REGISTRY_LATEST], 30_000)).version;
-          claude = typeof reported === "string" && reported !== "" ? reported : undefined;
-        } catch { claude = undefined; }
-      }
-      return { "codex-cli": latest, "codex-daemon": latest, "claude-code": claude };
-    },
-    working(): string[] | null {
-      return readAgents(herdr)?.filter((a) => a.status === "working").map((a) => a.label) ?? null;
-    },
-    pinDaemonReading(): string {
-      const file = join(daemonState, "settings.json");
-      const settings = readDaemonSettings(file);
-      if (settings.updater?.autoUpdateEnabled === false) return `already off (${file})`;
-      return `ON (${existsSync(file) ? file : `${file} is missing, which is the default`}); a run switches it off`;
-    },
-    pinDaemon(): string {
-      const file = join(daemonState, "settings.json");
-      const settings = readDaemonSettings(file);
-      if (settings.updater?.autoUpdateEnabled === false) return `already off (${file})`;
-      mkdirSync(daemonState, { recursive: true });
-      const tmp = `${file}.agent-tool-update`;
-      writeFileSync(tmp, `${JSON.stringify({ ...settings, updater: { ...(settings.updater ?? {}), autoUpdateEnabled: false } }, null, 2)}\n`);
-      renameSync(tmp, file);
-      return `switched off (${file}, \`updater.autoUpdateEnabled=false\`; the running loop honouring it without a restart is NOT measured)`;
-    },
-    move(tool: Tool, to: string): void {
-      if (tool === "codex-cli") codex(["update"], 300_000);
-      else if (tool === "codex-daemon") codex(["app-server", "daemon", "update", "--from-cli", "--yes"], 300_000);
-      else runProgram("claude", ["install", to], 300_000);
-    },
-    revert(tool: Tool, to: string): void {
-      if (tool === "codex-cli") flip(join(standalone, "current"), releaseDir(standalone, to));
-      else if (tool === "codex-daemon") {
-        flip(join(daemonPackages, "current"), releaseDir(daemonPackages, to));
-        codex(["app-server", "daemon", "restart"], 120_000);
-      } else {
-        const dir = join(claudeVersions, to);
-        if (existsSync(dir)) flip(claudeLink, dir);
-        else runProgram("claude", ["install", to], 300_000);
-      }
-    },
-    smoke(kind: SmokeKind, startArgs: string[]): SmokeRaw {
-      return smokeScratchPane(herdr, kind, startArgs);
-    },
-  };
-}
-
-/**
- * One scratch workspace in herdr's `org` session, started the way the org starts a seat, read, and CLOSED on every road.
- * @param herdr runs `herdr` with its arguments and returns its output
+ * One smoke start of the host's seams, or the refusal to open its pane when the launch arguments cannot be read.
+ * @param seams the host's seams
  * @param kind the seat kind to smoke-start
- * @param startArgs the arguments the seat is started with
+ * @param worker the worker profile module, which names a seat's launch arguments
  */
-function smokeScratchPane(herdr: (args: string[]) => string, kind: SmokeKind, startArgs: string[]): SmokeRaw {
-  const product = SMOKES.find((s) => s.kind === kind)!.product;
-  const name = herdrAgentName(`smoke-${kind}-${Date.now().toString(36)}`);
-  let workspace: string | undefined;
+function smokeRaw(seams: ReturnType<typeof hostSeams>, kind: SmokeKind, worker: typeof import("./worker-profile.ts")): SmokeRaw {
   try {
-    const created = JSON.parse(herdr(["--session", "org", "workspace", "create", "--label", name, "--no-focus"]));
-    workspace = created?.result?.workspace?.workspace_id;
-    const pane = created?.result?.root_pane?.pane_id;
-    if (typeof workspace !== "string" || typeof pane !== "string") return { opened: false, why: "herdr's workspace answer names no pane" };
-    let started = true;
-    let why: string | undefined;
-    try {
-      herdr(["--session", "org", "agent", "start", name, "--kind", product, "--pane", pane, "--timeout", "90000", "--", ...startArgs]);
-    } catch (cause) {
-      started = false;
-      why = causeOf(cause);
-    }
-    let screen: string | null;
-    try { screen = herdr(["--session", "org", "agent", "read", name, "--source", "recent", "--lines", "40"]); } catch { screen = null; }
-    return { opened: true, started, pane: screen, ...(why === undefined ? {} : { why }) };
+    return seams.smoke(kind, launchArgsOf(SMOKES.find((s) => s.kind === kind)!.product, worker));
   } catch (cause) {
-    return { opened: false, why: causeOf(cause) };
-  } finally {
-    if (workspace !== undefined) closeSmokeWorkspace({ herdr, workspace });
-  }
-}
-
-function closeSmokeWorkspace({ herdr, workspace }: { herdr: (args: string[]) => string; workspace: string }): void {
-  try { herdr(["--session", "org", "workspace", "close", workspace]); } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // reported by the next run's `unknown` seat; nothing to add here
+    return { opened: false, why: describe(cause) };
   }
 }
 
 /**
- * The three installed versions, read from the three programs. Throws, naming the tool, when one cannot be read.
- * @param codex runs the `codex` seam with its arguments and an optional timeout
- * @param runProgram runs a program with its arguments and returns its output
+ * The arguments a real seat of `product` is started with: the first cause whose profile is that product's, with `ready-row-unclaimed` first for the worker.
+ * @param product the product whose seat is started
+ * @param worker the worker profile module
  */
-function readInstalledVersions(codex: (args: string[], timeout?: number) => string, runProgram: typeof run): Versions {
-  const read = (tool: Tool, fn: () => string): string => {
-    try { return fn(); } catch (cause) { throw new Error(`${tool}: ${causeOf(cause)}`); }
-  };
+function launchArgsOf(product: "codex" | "claude", worker: typeof import("./worker-profile.ts")): string[] {
+  const profiles = worker.PROFILES as Record<string, { kind: string }>;
+  const cause = (product === "claude" && profiles["ready-row-unclaimed"]?.kind === "claude" ? "ready-row-unclaimed" : undefined)
+    ?? Object.keys(profiles).find((name) => profiles[name].kind === product);
+  if (cause === undefined) throw new Error(`no cause declares a ${product} profile, so there is no launch to smoke-start`);
+  const profile = worker.profileFor(cause);
+  if ("refusal" in profile) throw new Error(profile.refusal);
+  return worker.agentArgs(profile);
+}
+
+/**
+ * The failure ledger's recorder and the clock and sleep of the real run.
+ * @param ledger the failure ledger's file
+ */
+function recordAndClockDeps(ledger: string) {
   return {
-    "codex-cli": read("codex-cli", () => /codex-cli (\S+)/.exec(codex(["--version"]))?.[1] ?? (() => { throw new Error("no version in `codex --version`"); })()),
-    "codex-daemon": read("codex-daemon", () => {
-      const reported = JSON.parse(codex(["app-server", "daemon", "version"])).appServerVersion;
-      if (typeof reported !== "string") throw new Error("`codex app-server daemon version` names no appServerVersion (is the daemon running?)");
-      return reported;
-    }),
-    "claude-code": read("claude-code", () => /^(\S+) \(Claude Code\)/.exec(runProgram("claude", ["--version"]).trim())?.[1] ?? (() => { throw new Error("no version in `claude --version`"); })()),
+    record: (events: FailureEvent[]) => recordFailures({ logPath: ledger, events, now: Date.now() }),
+    now: Date.now,
+    sleep: (ms: number) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },
   };
-}
-
-/**
- * The version a target file names, or `undefined` when the file is missing or empty.
- * @param file the auto-update target file
- */
-function readTarget(file: string): string | undefined {
-  try { return versionOfRelease(readFileSync(file, "utf8").trim()) || undefined; } catch { return undefined; }
-}
-
-/**
- * The release directory of `version` under a package's `releases`, named by its version. Throws when there is none.
- * @param packages the package directory that holds `releases`
- * @param version the version whose release directory is wanted
- */
-function releaseDir(packages: string, version: string): string {
-  const name = readdirSync(join(packages, "releases")).find((entry) => versionOfRelease(entry) === version);
-  if (name === undefined) throw new Error(`no release directory for ${version} under ${join(packages, "releases")}`);
-  return join(packages, "releases", name);
-}
-
-/**
- * Point `link` at `to`, atomically: a symlink made beside it and renamed over it, so there is never an instant with no link.
- * @param link the symlink to point
- * @param to the directory it should point at
- */
-function flip(link: string, to: string): void {
-  const next = `${link}.agent-tool-update`;
-  try { renameSync(next, `${next}.old`); } catch {
-    // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-    // none left behind
-  }
-  symlinkSync(to, next);
-  renameSync(next, link);
-}
-
-/**
- * The `codex` seam for `home`: the CLI on PATH, or the one the standalone installer leaves in `~/.local/bin`.
- * @param home the home directory to look in
- * @param runProgram runs a program with its arguments and returns its output
- */
-function codexCaller(home: string, runProgram: typeof run): (args: string[], timeout?: number) => string {
-  return (args: string[], timeout?: number) => {
-    for (const candidate of ["codex", join(home, ".local", "bin", "codex")]) {
-      const out = runCodexOnce({ candidate, args, timeout, runProgram });
-      if (out !== null) return out;
-    }
-    throw new Error("no `codex` on PATH or in ~/.local/bin");
-  };
-}
-
-function runCodexOnce({ candidate, args, timeout, runProgram }: { candidate: string; args: string[]; timeout?: number; runProgram: typeof run; }): string | null {
-  try {
-    return runProgram(candidate, args, timeout);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
-    return null;
-  }
-}
-
-/**
- * The daemon's settings file as an object, `{}` when it is missing. Throws when the file is not a JSON object.
- * @param file the daemon's settings file
- */
-function readDaemonSettings(file: string): Record<string, any> {
-  if (!existsSync(file)) return {};
-  const parsed = JSON.parse(readFileSync(file, "utf8"));
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(`${file} is not a JSON object`);
-  return parsed;
 }
 
 /**
@@ -376,43 +187,78 @@ function readDaemonSettings(file: string): Record<string, any> {
  * @param options the flags the run was given
  */
 export function updateAgentTools(deps: Deps, options: Options = {}): Result {
-  const { check = false, session = null, letFinish = [], waitMs = DEFAULT_WAIT_MS, pollMs = DEFAULT_POLL_MS } = options;
-  const out = resultOf;
-  let before: Versions;
-  try {
-    before = deps.installed();
-  } catch (cause) {
-    return out("not-read", `NOT READ: ${describe(cause)}; nothing was moved.`, 1);
-  }
+  const read = readInstalled(deps);
+  if (!read.ok) return resultOf("not-read", `NOT READ: ${read.why}; nothing was moved.`, 1);
   const wanted = deps.targets();
   const unresolved = TOOLS.filter((t) => wanted[t] === undefined);
-  if (unresolved.length > 0) {
-    return out("not-read", `NO TARGET for ${unresolved.join(", ")} (installed: ${TOOLS.map((t) => `${t} ${before[t]}`).join(", ")}); nothing was moved.`, 1);
-  }
-  const target = wanted as Versions;
-  const toMove = TOOLS.filter((t) => before[t] !== target[t]);
-  if (check) return checkOnly(deps, { toMove, before, target });
-  let pinned: string;
+  if (unresolved.length > 0) return noTargetResult(unresolved, read.versions);
+  return runPlan(deps, planOf(read.versions, wanted as Versions), options);
+}
+
+/**
+ * The installed versions, or why they could not be read.
+ * @param deps the seams the installed versions are read through
+ */
+function readInstalled(deps: Deps): { ok: true, versions: Versions } | { ok: false, why: string } {
   try {
-    pinned = deps.pinDaemon();
+    return { ok: true, versions: deps.installed() };
   } catch (cause) {
-    pinned = `NOT SWITCHED OFF (${describe(cause)}): the daemon can still move itself, so this command can only detect`;
+    return { ok: false, why: describe(cause) };
   }
-  if (toMove.length === 0) {
-    return out("at-target", `already at target, nothing moved: ${TOOLS.map((t) => `${t} ${before[t]}`).join(", ")}. Daemon update loop: ${pinned}.`, pinned.startsWith("NOT SWITCHED OFF") ? 1 : 0);
+}
+
+function noTargetResult(unresolved: readonly Tool[], before: Versions): Result {
+  return resultOf("not-read", `NO TARGET for ${unresolved.join(", ")} (installed: ${TOOLS.map((t) => `${t} ${before[t]}`).join(", ")}); nothing was moved.`, 1);
+}
+
+function planOf(before: Versions, target: Versions): Plan {
+  return { toMove: TOOLS.filter((t) => before[t] !== target[t]), before, target };
+}
+
+function runPlan(deps: Deps, plan: Plan, options: Options): Result {
+  const { check = false, session = null, letFinish = [], waitMs = DEFAULT_WAIT_MS, pollMs = DEFAULT_POLL_MS } = options;
+  if (check) return checkOnly(deps, plan);
+  const pinned = pinDaemonText(deps);
+  if (plan.toMove.length === 0) return atTargetResult(plan, pinned);
+  return movePhase({ deps, plan, session, letFinish, waitMs, pollMs, pinned });
+}
+
+function atTargetResult(plan: Plan, pinned: string): Result {
+  return resultOf("at-target", `already at target, nothing moved: ${TOOLS.map((t) => `${t} ${plan.before[t]}`).join(", ")}. Daemon update loop: ${pinned}.`, pinned.startsWith("NOT SWITCHED OFF") ? 1 : 0);
+}
+
+/**
+ * The daemon's update loop switched off, or the words of why it could not be.
+ * @param deps the seams that switch it off
+ */
+function pinDaemonText(deps: Deps): string {
+  try {
+    return deps.pinDaemon();
+  } catch (cause) {
+    return `NOT SWITCHED OFF (${describe(cause)}): the daemon can still move itself, so this command can only detect`;
   }
-  return movePhase({ deps, plan: { toMove, before, target }, session, letFinish, waitMs, pollMs, pinned });
 }
 
 function checkOnly(deps: Deps, plan: Plan): Result {
   const planText = plan.toMove.length === 0 ? "every tool is at its target" : `would move ${pairs(plan.toMove, plan.before, plan.target)}`;
-  let loop: string;
-  try { loop = deps.pinDaemonReading(); } catch (cause) { loop = `NOT READ (${describe(cause)})`; }
+  const loop = pinDaemonReadingText(deps);
   return resultOf("check", `${planText} (read only; the daemon's own update loop: ${loop}).`, 0);
 }
 
-function resultOf(outcome: Outcome, line: string, exitCode: number, smokes: SmokeResult[] = []): Result {
-  return { outcome, line: `${PREFIX} ${line}`, exitCode, smokes };
+/**
+ * What switching the daemon's update loop off would do, or the words of why it could not be read.
+ * @param deps the seams that read it
+ */
+function pinDaemonReadingText(deps: Deps): string {
+  try {
+    return deps.pinDaemonReading();
+  } catch (cause) {
+    return `NOT READ (${describe(cause)})`;
+  }
+}
+
+function resultOf(outcome: Outcome, line: string, exitCode: number): Result {
+  return { outcome, line: `${PREFIX} ${line}`, exitCode, smokes: [] };
 }
 
 type MovePhaseBound = Readonly<{ deps: Deps; plan: Plan; session: string | null; letFinish: string[]; waitMs: number; pollMs: number; pinned: string; }>;
@@ -434,9 +280,9 @@ type KeptBound = Readonly<{ plan: Plan; smokes: SmokeResult[]; smokeText: string
 function keptVerdict(bound: KeptBound, unproven: SmokeResult[]): Result {
   const moved = pairs(bound.plan.toMove, bound.plan.before, bound.plan.target);
   if (unproven.length > 0) {
-    return resultOf("unproven", `moved ${moved}; smoke start NOT PROVEN, so the move was KEPT but is unverified: ${bound.smokeText}. Daemon update loop: ${bound.pinned}.`, 1, bound.smokes);
+    return { ...resultOf("unproven", `moved ${moved}; smoke start NOT PROVEN, so the move was KEPT but is unverified: ${bound.smokeText}. Daemon update loop: ${bound.pinned}.`, 1), smokes: bound.smokes };
   }
-  return resultOf("kept", `moved ${moved}; smoke start ok (${bound.smokeText}), kept. Daemon update loop: ${bound.pinned}.`, 0, bound.smokes);
+  return { ...resultOf("kept", `moved ${moved}; smoke start ok (${bound.smokeText}), kept. Daemon update loop: ${bound.pinned}.`, 0), smokes: bound.smokes };
 }
 
 type RevertBound = Readonly<{ deps: Deps; plan: Plan; smokes: SmokeResult[]; smokeText: string; moveError: string | null; touched: Tool[]; bad: SmokeResult[]; }>;
@@ -447,71 +293,9 @@ function revertedVerdict(bound: RevertBound): Result {
   const why = bound.moveError !== null ? bound.moveError : `smoke start failed: ${bound.smokeText}`;
   const back = pairs(bound.touched, bound.plan.target, bound.plan.before).split(", ").reverse().join(", ");
   if (refused.length > 0 || still.length > 0) {
-    return resultOf("revert-failed", `${why}. REVERT FAILED, host left half-moved: ${[...refused, ...still].join("; ")}. Wanted back: ${back}.${ledger}`, 1, bound.smokes);
+    return { ...resultOf("revert-failed", `${why}. REVERT FAILED, host left half-moved: ${[...refused, ...still].join("; ")}. Wanted back: ${back}.${ledger}`, 1), smokes: bound.smokes };
   }
-  return resultOf(bound.moveError !== null ? "move-failed" : "reverted", `${why}. REVERTED ${back}, read back ok.${ledger}`, 1, bound.smokes);
-}
-
-/**
- * A MID-TURN SEAT THAT RUNS A TOOL TO BE MOVED HOLDS THE MOVE (#665): unnamed refuses at once, named is waited for (bounded). A seat outside `toMove`'s products is neither
- * named in the refusal nor waited for. Moving the daemon interrupts a reviewer's turn, and a worker's tool is replaced under it.
- * @param deps the seams the seat listing and the clock come from
- * @param toMove the tools the move would change
- * @param wait what the run was told about the seats: its own session, the seats let finish, and the bounds
- * @param wait.session the caller's own session, which is never held on
- * @param wait.letFinish the seats the caller names to let finish
- * @param wait.waitMs how long a named seat may be waited for, in milliseconds
- * @param wait.pollMs how often the seat listing is read while waiting, in milliseconds
- * @returns the refusal's words when the move must not run, or `null` when every seat it would disturb is idle or was let finish.
- */
-function awaitIdleSeats(deps: Deps, toMove: readonly Tool[], wait: { session: string | null, letFinish: string[], waitMs: number, pollMs: number }): string | null {
-  const { session, letFinish, waitMs, pollMs } = wait;
-  const holds = (name: string): string => {
-    const tools = toolsHeldBy(name, toMove).join(", ");
-    const product = productOfSeat(name);
-    return product === null ? `${name} (product unknown, so held for ${tools})` : `${name} (runs ${product}, held for ${tools})`;
-  };
-  const deadline = deps.now() + waitMs;
-  for (;;) {
-    const seen = deps.working();
-    if (seen === null) return "NOT READ: herdr's seat listing, so whether a reviewer or worker is mid-turn is unknown and nothing was moved.";
-    const mid = seen.filter((name) => name !== session && toolsHeldBy(name, toMove).length > 0);
-    const unnamed = mid.filter((name) => !letFinish.includes(name));
-    if (unnamed.length > 0) {
-      return `REFUSED: ${unnamed.map(holds).join(", ")} ${unnamed.length === 1 ? "is" : "are"} mid-turn and ${unnamed.length === 1 ? "was" : "were"} not named in --let-finish; nothing was moved. `
-        + "Name a seat to let it finish first, or run again when it is idle.";
-    }
-    if (mid.length === 0) return null;
-    if (deps.now() >= deadline) {
-      return `REFUSED: ${mid.join(", ")} still mid-turn after ${Math.round(waitMs / 60_000)} min of letting ${mid.length === 1 ? "it" : "them"} finish; nothing was moved.`;
-    }
-    deps.sleep(pollMs);
-  }
-}
-
-/**
- * WHICH PRODUCT A SEAT RUNS, from its herdr label (agent-org#665). This is the ONE place a label becomes a product, so a third product is one edit here and a line in
- * {@link SMOKES}. A reviewer is Codex; the seats the org runs on Claude Code are the persistent `ceo`, `orchestrator` and `product-manager` and every `worker-…`. Anything else
- * (a scratch `smoke-…` pane, a role added later) is `null`: its product is NOT KNOWN, and {@link toolsHeldBy} holds it for every tool being moved rather than guess it idle.
- * @param label the seat's herdr label
- * @returns the product the seat runs, or `null` when the label names neither rule.
- */
-export function productOfSeat(label: string): "codex" | "claude" | null {
-  if (label === "reviewer" || label.startsWith("reviewer-")) return "codex";
-  if (["ceo", "orchestrator", "product-manager"].includes(label) || label.startsWith("worker-")) return "claude";
-  return null;
-}
-
-/**
- * @param label the mid-turn seat's herdr label
- * @param toMove the tools this run would move
- * @returns the tools in `toMove` that a mid-turn `label` runs, so the ones this run would disturb under it; every one of them when its product is not known.
- */
-export function toolsHeldBy(label: string, toMove: readonly Tool[]): Tool[] {
-  const product = productOfSeat(label);
-  if (product === null) return [...toMove];
-  const run = SMOKES.filter((s) => s.product === product).flatMap((s) => s.tools);
-  return toMove.filter((t) => run.includes(t));
+  return { ...resultOf(bound.moveError !== null ? "move-failed" : "reverted", `${why}. REVERTED ${back}, read back ok.${ledger}`, 1), smokes: bound.smokes };
 }
 
 /**
@@ -522,26 +306,50 @@ export function toolsHeldBy(label: string, toMove: readonly Tool[]): Tool[] {
  * @returns what went wrong, or `null` when every moved tool reads its target back, and the tools that were touched.
  */
 function moveAndReadBack(deps: Deps, plan: Plan): { moveError: string | null, touched: Tool[] } {
-  const { toMove, before, target } = plan;
-  const touched: Tool[] = [];
-  let moveError: string | null = null;
-  for (const tool of toMove) {
-    touched.push(tool);
-    try {
-      deps.move(tool, target[tool], before[tool]);
-    } catch (cause) {
-      moveError = `${tool} did not install ${target[tool]} (${describe(cause)})`;
-      break;
-    }
+  const { moveError, touched } = installAll(deps, plan);
+  return { moveError: moveError === null ? readBackError(deps, plan) : moveError, touched };
+}
+
+/**
+ * Installs each tool to move, in order, and stops at the first one that fails. `touched` is every tool up to and including that one.
+ * @param deps the seams the installs go through
+ * @param plan the versions the run moves between
+ */
+function installAll(deps: Deps, plan: Plan): { moveError: string | null, touched: Tool[] } {
+  for (const [index, tool] of plan.toMove.entries()) {
+    const failure = installTool({ deps, plan, tool });
+    if (failure !== null) return { moveError: failure, touched: plan.toMove.slice(0, index + 1) };
   }
-  if (moveError === null) {
-    try {
-      moveError = moveErrorAfterInstall({ deps, toMove, target });
-    } catch (cause) {
-      moveError = `the versions could not be read back (${describe(cause)})`;
-    }
+  return { moveError: null, touched: [...plan.toMove] };
+}
+
+/**
+ * Installs one tool to its target.
+ * @param options the seams, the plan and the tool
+ * @param options.deps the seams the install goes through
+ * @param options.plan the versions the run moves between
+ * @param options.tool the tool to install
+ */
+function installTool({ deps, plan, tool }: { deps: Deps; plan: Plan; tool: Tool }): string | null {
+  try {
+    deps.move(tool, plan.target[tool], plan.before[tool]);
+    return null;
+  } catch (cause) {
+    return `${tool} did not install ${plan.target[tool]} (${describe(cause)})`;
   }
-  return { moveError, touched };
+}
+
+/**
+ * What the read back found after the installs, or the words of why the versions could not be read back.
+ * @param deps the seams the read back goes through
+ * @param plan the versions the run moves between
+ */
+function readBackError(deps: Deps, plan: Plan): string | null {
+  try {
+    return moveErrorAfterInstall({ deps, toMove: plan.toMove, target: plan.target });
+  } catch (cause) {
+    return `the versions could not be read back (${describe(cause)})`;
+  }
 }
 
 function moveErrorAfterInstall({ deps, toMove, target }: { deps: Deps; toMove: Plan["toMove"]; target: Plan["target"]; }): string | null {
@@ -557,16 +365,21 @@ function moveErrorAfterInstall({ deps, toMove, target }: { deps: Deps; toMove: P
  */
 function smokeEachKind(deps: Deps): SmokeResult[] {
   const smokes: SmokeResult[] = [];
-  for (const { kind } of SMOKES) {
-    let raw: SmokeRaw;
-    try {
-      raw = deps.smoke(kind);
-    } catch (cause) {
-      raw = { opened: false, why: describe(cause) };
-    }
-    smokes.push(judgeSmoke(kind, raw, deps.dialogOf));
-  }
+  for (const { kind } of SMOKES) smokes.push(judgeSmoke(kind, smokeRawOf(deps, kind), deps.dialogOf));
   return smokes;
+}
+
+/**
+ * What the smoke start of one kind saw, or the refusal to open its pane.
+ * @param deps the seams the smoke start goes through
+ * @param kind the seat kind that was smoke-started
+ */
+function smokeRawOf(deps: Deps, kind: SmokeKind): SmokeRaw {
+  try {
+    return deps.smoke(kind);
+  } catch (cause) {
+    return { opened: false, why: describe(cause) };
+  }
 }
 
 /**
@@ -602,22 +415,56 @@ export function plainDialogOnScreen(screen: string): string | null {
  * @returns the reverts the installer refused, and the tools that still do not read their old version.
  */
 function revertAndReadBack(deps: Deps, touched: readonly Tool[], before: Versions): { refused: string[], still: string[] } {
+  const refused = revertAll(deps, touched, before);
+  return { refused, still: stillAfterRevert({ deps, touched, before, refused }) };
+}
+
+/**
+ * Reverts each touched tool, newest first, and returns the reverts the installer refused.
+ * @param deps the seams the reverts go through
+ * @param touched the tools a run moved, a failed install included
+ * @param before the versions the run started from
+ */
+function revertAll(deps: Deps, touched: readonly Tool[], before: Versions): string[] {
   const refused: string[] = [];
   for (const tool of [...touched].reverse()) {
-    try {
-      deps.revert(tool, before[tool]);
-    } catch (cause) {
-      refused.push(`${tool} (${describe(cause)})`);
-    }
+    const refusal = revertTool({ deps, tool, before });
+    if (refusal !== null) refused.push(refusal);
   }
-  let still: string[] = [];
+  return refused;
+}
+
+/**
+ * Reverts one tool to its version before the run.
+ * @param options the seams, the tool and the versions the run started from
+ * @param options.deps the seams the revert goes through
+ * @param options.tool the tool to revert
+ * @param options.before the versions the run started from
+ */
+function revertTool({ deps, tool, before }: { deps: Deps; tool: Tool; before: Versions }): string | null {
+  try {
+    deps.revert(tool, before[tool]);
+    return null;
+  } catch (cause) {
+    return `${tool} (${describe(cause)})`;
+  }
+}
+
+/**
+ * The touched tools that still do not read their version from before the run, or the words of why the versions could not be read back after the revert.
+ * @param options the seams, the touched tools, the versions the run started from and the reverts refused
+ * @param options.deps the seams the read back goes through
+ * @param options.touched the tools a run moved, a failed install included
+ * @param options.before the versions the run started from
+ * @param options.refused the reverts the installer refused
+ */
+function stillAfterRevert({ deps, touched, before, refused }: { deps: Deps; touched: readonly Tool[]; before: Versions; refused: string[] }): string[] {
   try {
     const after = deps.installed();
-    still = touched.filter((t) => after[t] !== before[t] && !refused.some((r) => r.startsWith(t))).map((t) => `${t} reads ${after[t]}, not ${before[t]}`);
+    return touched.filter((t) => after[t] !== before[t] && !refused.some((r) => r.startsWith(t))).map((t) => `${t} reads ${after[t]}, not ${before[t]}`);
   } catch (cause) {
-    still = [`the versions could not be read back after the revert (${describe(cause)})`];
+    return [`the versions could not be read back after the revert (${describe(cause)})`];
   }
-  return { refused, still };
 }
 
 /**
