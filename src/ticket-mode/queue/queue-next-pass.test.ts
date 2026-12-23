@@ -183,7 +183,7 @@ test("HEY-301: a `checked` pass that left a pull request open is left as it is",
 });
 
 /** Pass 3 of step 3, whose run ended with no outcome, with `over` on top. */
-const crashed = (over: Record<string, unknown> = {}): Entry => checked({ outcome: { kind: "no-outcome", reason: "the pane closed" }, ...over });
+const crashed = (over: Record<string, unknown> = {}): Entry => checked({ outcome: { kind: "no-outcome" }, ...over });
 
 test("HEY-301: a pass a person or the board retries is still that pass", () => {
   for (const why of ["retry", "crash-retry", "network-recovered", "fallback"] as const) {
