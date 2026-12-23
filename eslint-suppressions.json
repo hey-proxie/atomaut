@@ -11944,7 +11944,7 @@
       "count": 1
     }
   },
-  "src/packaging/work-gate-split-b4.test.ts": {
+  "src/packaging/work-gate-split-overlap.test.ts": {
     "clean-code-book/ai-no-inline-comments": {
       "count": 10
     },
