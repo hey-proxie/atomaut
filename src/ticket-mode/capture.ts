@@ -100,11 +100,15 @@ export function captureHost({ checkout, stateDir, binDir, port, uiPort, keyPath 
     binDir,
     clones: { "agent-org": checkout },
     stateDir,
-    tickets: {
-      providers: {
-        exposure: { provider: "local", port, uiPort },
-        tracker: { provider: "linear", key: { path: keyPath } },
-      },
+    tickets: hostTickets({ port, uiPort, keyPath }),
+  };
+}
+
+function hostTickets({ port, uiPort, keyPath }: Readonly<{ port: number; uiPort: number; keyPath: string }>): Record<string, unknown> {
+  return {
+    providers: {
+      exposure: { provider: "local", port, uiPort },
+      tracker: { provider: "linear", key: { path: keyPath } },
     },
   };
 }

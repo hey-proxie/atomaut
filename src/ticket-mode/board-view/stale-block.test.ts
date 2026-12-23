@@ -122,6 +122,14 @@ test("A11-213: a run that already reads Needs you for its own reason keeps its w
   assert.equal(handedBackOf(recordStaleBlock(published, "A11-203", NOTE)), NOTE, "a published run waits on a merge, and is flagged");
 });
 
+async function assertFlagClearedWhen(settled: Readonly<{ pullStates?: Readonly<Record<string, string>>; trackerState?: string }>): Promise<void> {
+  const { pool, entry, store } = await flaggedPool();
+  assert.equal(entry().handedBack, NOTE);
+  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
+  await pool.watchFeedback();
+  assert.equal(entry().handedBack, undefined, JSON.stringify(settled));
+}
+
 /** The blocked pool of a draft, watched at the first read and again at 31 minutes, when the pull request is flagged: the board cannot start a round for a draft. */
 async function flaggedPool() {
   const made = blockedPool();
@@ -211,11 +219,7 @@ test("A11-213: the flag goes when the reviewer approves the same head, and a pul
 
 test("A11-213: a flag set on a run whose pull request then merges or whose ticket the tracker settles is cleared, so the card does not quote a block that is gone", async () => {
   for (const settled of [{ pullStates: { [PR]: "merged" } }, { pullStates: { [PR]: "closed" } }, { trackerState: "completed" }, { trackerState: "canceled" }]) {
-    const { pool, entry, store } = await flaggedPool();
-    assert.equal(entry().handedBack, NOTE);
-    store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
-    await pool.watchFeedback();
-    assert.equal(entry().handedBack, undefined, JSON.stringify(settled));
+    await assertFlagClearedWhen(settled);
   }
 });
 
