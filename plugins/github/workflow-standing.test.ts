@@ -58,15 +58,18 @@ test("HEY-303: a failed run rerun to green counts as green, and no jobs are read
 });
 
 test("HEY-303: a failed run that is being re-run, or whose re-run was cancelled, is not read as the green run before it", async () => {
-  for (const conclusion of [null, "cancelled"]) {
-    const rerun = { ...run(2, conclusion), run_attempt: 2 };
-    assert.equal(await read([rerun, run(1, "success")]), null, String(conclusion));
-    assert.equal(await read([rerun]), null, String(conclusion));
-    assert.equal((await read([rerun, run(1, "failure")]))?.kind, "failed", String(conclusion));
-    assert.deepEqual(await read([run(3, "success"), rerun]), { kind: "green", runId: 3 }, String(conclusion));
-  }
+  await Promise.all([null, "cancelled"].map(assertUnsettledRerun));
   assert.deepEqual(await read([{ ...run(2, null, "pull_request"), run_attempt: 2 }, run(1, "success")]), { kind: "green", runId: 1 });
 });
+
+/** Assert what is read while the re-run of run 2 stands at `conclusion`. */
+async function assertUnsettledRerun(conclusion: string | null): Promise<void> {
+  const rerun = { ...run(2, conclusion), run_attempt: 2 };
+  assert.equal(await read([rerun, run(1, "success")]), null, "after a green run");
+  assert.equal(await read([rerun]), null, "with no other run");
+  assert.equal((await read([rerun, run(1, "failure")]))?.kind, "failed", "after a failed run");
+  assert.deepEqual(await read([run(3, "success"), rerun]), { kind: "green", runId: 3 }, "before a newer green run");
+}
 
 test("HEY-303: a pull request's run never says, and another event's success does not release", async () => {
   const standing = await read([run(5, "success", "pull_request"), run(4, "success", "schedule"), run(3, "failure", "schedule"), run(2, "failure", "pull_request_target"), run(1, "success")]);

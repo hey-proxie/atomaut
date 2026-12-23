@@ -72,7 +72,7 @@ function failedStanding(deciding: readonly Run[], jobs: Extract<WorkflowStanding
   return { kind: "failed", runId: newest.id, runUrl: newest.html_url, since: Date.parse(failures[failures.length - 1].created_at), streak: failures.length, jobs };
 }
 
-/** Whether a run is a re-run, by its `run_attempt`, that is still going or was cancelled, of a run no pull request started (its `event`), by its `conclusion`. PURE. */
+/** Whether a run is a re-run, by its `attempt` number, that is still going or was cancelled, of a run no pull request started (its `event`), by its `conclusion`. PURE. */
 const isUnsettledRerun = ({ event, conclusion, run_attempt: attempt }: Run): boolean =>
   Number(attempt) > 1 && !event.startsWith("pull_request") && (conclusion === null || conclusion === "cancelled");
 
