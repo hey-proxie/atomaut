@@ -1,10 +1,4 @@
 // @ts-check
-// module: a breaking update that is draining (A11-169) -- no run starts while the record exists, and once its deadline has passed the live runs are stopped and queued again
-//
-// THE INSTANCE OWNS ITS QUEUE, SO IT ACTS AND `update` ONLY READS. `update` writes `update-drain.json` when a breaking release is waiting on live runs (`install/update-drain.ts`). While that file exists
-// `fill` starts nothing. When its `deadline` has passed (`tickets.updateMaxDeferHours` after it began) each live run is stopped and queued again, keeping its Claude session so the round that follows resumes it
-// on the new version; the record is written back with `forcedAt` and the runs stopped, and the auto-update service is started at once, rather than at its next timer. `update` swaps, restarts and deletes the
-// record once the queue holds no live run, and the restarted instance starts the queued runs as rounds.
 import { homedir } from "node:os";
 import { drainPath, readDrain, writeDrain, type Drain, type DrainRecord } from "../install/update-drain.ts";
 import { defaultServiceDeps, runAutoUpdateNow } from "../install/service.ts";
@@ -38,6 +32,8 @@ const storeOf = (ctx: PoolContext): DrainStore => ctx.deps.drain ?? defaultDrain
 
 /**
  * Whether a drain record stands. One that cannot be read counts as standing: a corrupt file must not let a run start into an update, and `doctor` says the file is wrong. PURE apart from the read.
+ * The update command writes the record when a breaking release waits on live runs, and while it stands `fill` starts nothing.
+ * @param ctx the pool's context, whose drain store is read
  */
 export function isDraining(ctx: PoolContext): boolean {
   return storeOf(ctx).read().kind !== "none";
@@ -46,16 +42,22 @@ export function isDraining(ctx: PoolContext): boolean {
 /**
  * With a drain record whose deadline has passed and a run still live, stops every live run and queues it again, records it in the drain record, and starts the update. Nothing happens before the deadline,
  * with no record, or with no live run. A record that cannot be read has no deadline to read, so it forces nothing.
+ * The instance owns its queue, so it stops and queues the runs itself, and the update command only reads the record. The deadline is `tickets.updateMaxDeferHours` after the update began. It returns null when nothing is due, so a pass with no update draining awaits nothing and takes no turn of the event loop (A11-282).
+ * @param ctx the pool's context: its clock, its queue and the drain store
  */
 export function forceDrain(ctx: PoolContext): Promise<void> | null {
   const { now, store } = ctx;
   const read = storeOf(ctx).read();
   if (read.kind !== "draining") return null;
   const live = store.get().entries.some(isLive) || (store.get().publish !== undefined && LIVE.has(store.get().publish!.phase)) || (store.get().writers ?? []).some(writerLive);
-  // Null when nothing is due, so a pass with no update draining awaits nothing and takes no turn of the event loop (A11-282).
   return !live || now() < Date.parse(read.record.deadline) ? null : stopForUpdate(ctx, read.record);
 }
 
+/**
+ * Stops the live runs, writes the record back with `forcedAt` and the stopped runs, and starts the update at once, rather than at the timer's next run.
+ * @param ctx the pool's context
+ * @param record the drain record whose deadline has passed
+ */
 async function stopForUpdate(ctx: PoolContext, record: DrainRecord): Promise<void> {
   const { now } = ctx;
   const drain = storeOf(ctx);
@@ -65,12 +67,16 @@ async function stopForUpdate(ctx: PoolContext, record: DrainRecord): Promise<voi
   (ctx.deps.startUpdate ?? defaultStartUpdate)();
 }
 
-/** The keys of the tickets whose run is stopped, and the others stopped: the publish run and the new-ticket runs, which have no ticket to queue again. */
+/**
+ * The keys of the tickets whose run is stopped, and the others stopped: the publish run and the new-ticket runs, which have no ticket to queue again. Each close is asked without holding the loop, so the queue moves between two runs.
+ * @param ctx the pool's context
+ * @param target the version the update goes to
+ * @param at the time of the stop, for the log
+ */
 async function stopLiveRuns(ctx: PoolContext, target: string, at: string): Promise<string[]> {
   const { store } = ctx;
   const stopped: string[] = [];
   for (const listed of store.get().entries.filter(isLive)) {
-    // Each close is asked without holding the loop, so the queue moves between two runs: a run that ended meanwhile is not stopped for the update.
     const entry = store.get().entries.find((e) => e.ticket.key === listed.ticket.key);
     if (entry !== undefined && isLive(entry) && await stopEntry(ctx, entry, target)) stopped.push(entry.ticket.key);
   }
@@ -91,11 +97,15 @@ async function stopLiveRuns(ctx: PoolContext, target: string, at: string): Promi
   return stopped;
 }
 
-/** Stop one live run's agent and record that it was stopped for the update: its workspace is closed, and the run is queued again with the session its agent had. False when the workspace would not close. */
+/**
+ * Stop one live run's agent and record that it was stopped for the update: its workspace is closed, and the run is queued again with the session its agent had. False when the workspace would not close. The close was asked without holding the loop: a run that ended or was stopped meanwhile was not stopped for the update. The update command deletes the record once no live run is left, and the restarted instance starts the queued runs as rounds.
+ * @param ctx the pool's context
+ * @param entry the live run to stop
+ * @param target the version the update goes to
+ */
 async function stopEntry(ctx: PoolContext, entry: Entry, target: string): Promise<boolean> {
   const { claudeSessions, now } = ctx;
   if (!await closedOrGone(ctx, entry, "for the update")) return false;
-  // The close was asked without holding the loop: a run that ended or was stopped meanwhile was not stopped for the update.
   if (!ctx.store.get().entries.some((e) => e.ticket.key === entry.ticket.key && isLive(e))) return false;
   const id = entry.workspace === undefined ? undefined : claudeSessions.get(entry.workspace);
   forgetRun(ctx, runPlace(ctx, entry).name);
@@ -105,12 +115,14 @@ async function stopEntry(ctx: PoolContext, entry: Entry, target: string): Promis
 
 /**
  * Close a run's workspace, to stop it `forWhat` (the log's words: "for the update"). True when it is closed or already gone; false, said in the log, when herdr refuses for another reason: the agent may still be
- * running, so the run is not queued again beside it, and the next tick tries again.
+ * running, so the run is not queued again beside it, and the next tick tries again. It is asked without holding the loop (A11-282): a close takes 250 ms to 1 s, and the board thread answers every write meanwhile.
+ * @param ctx the pool's context, whose herdr call closes the workspace
+ * @param entry the run whose workspace is closed
+ * @param forWhat what the close is for, in the log's words
  */
 export async function closedOrGone(ctx: PoolContext, entry: Entry, forWhat: string): Promise<boolean> {
   if (entry.workspace === undefined) return true;
   try {
-    // Asked without holding the loop (A11-282): a close takes 250 ms to 1 s, and the board thread answers every write meanwhile.
     await ctx.herdrCall(["--session", ctx.session.session, "workspace", "close", entry.workspace], HERDR_CALL_MS);
     return true;
   } catch (err) {
@@ -125,6 +137,8 @@ export async function closedOrGone(ctx: PoolContext, entry: Entry, forWhat: stri
 /**
  * What the board is told of a draining update (A11-169), or null when none drains (and when the record cannot be read: the pool starts nothing then, and `doctor` says the file is wrong). `finishing` is the
  * runs still live, a batch counting once, as `update` counts them.
+ * @param drain the drain read from the record
+ * @param queue the queue whose live runs are counted
  */
 export function updateNoteOf(drain: Drain, queue: Queue): UpdateNote | null {
   if (drain.kind !== "draining") return null;

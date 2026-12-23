@@ -1,4 +1,3 @@
-// A11-364: what a start is decided on -- the last known blockers and plan paths, their age, and the reason a run is held when they are not known
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BLOCKERS_MAX_AGE_MS, READ_RETRY_MS, blockersFailureNote, blockersHold, blockersStale, pathsHold, startReadHold, type ReadState } from "./start-reads.ts";

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker and herdr are injected; the one server listens on 127.0.0.1 for the length of a test
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
@@ -20,7 +21,11 @@ const QUESTION = "Which wording should the round cap use?";
 const base = createFakeTracker();
 const ticket = (key: string, description: string) => ({ key, title: key, description, url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 
-/** A board listening on a free port, for `run`, then closed. */
+/**
+ * A board listening on a free port, for `run`, then closed.
+ * @param run the test body, given the board's address and the board
+ * @param outcome the outcome the NBF-1 run is parked on, by default a question
+ */
 async function overHttp(run: (base: string, made: ReturnType<typeof parkedBoard>) => Promise<void>, outcome?: Outcome) {
   const port = await freePort();
   const made = parkedBoard(port, outcome);
@@ -33,7 +38,11 @@ async function overHttp(run: (base: string, made: ReturnType<typeof parkedBoard>
   }
 }
 
-/** A board over a real pool whose NBF-1 run is parked on `outcome` with its workspace open, a tracker that holds its description, and a herdr that records what it is sent. */
+/**
+ * A board over a real pool whose NBF-1 run is parked on `outcome` with its workspace open, a tracker that holds its description, and a herdr that records what it is sent.
+ * @param port the port the board listens on
+ * @param outcome the outcome the NBF-1 run is parked on
+ */
 function parkedBoard(port: number, outcome: Outcome = { kind: "needs-human", reason: QUESTION }) {
   const dir = tmpDir("ticket-answer-server-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port } });
@@ -69,7 +78,11 @@ async function freePort(): Promise<number> {
   await new Promise<void>((done) => probe.close(() => done()));
   return port;
 }
-/** A POST with every header as given, `host` and `origin` included, which `fetch` does not let a caller set. */
+/**
+ * A POST with every header as given, `host` and `origin` included, which `fetch` does not let a caller set.
+ * @param base the board's address, as `http://127.0.0.1:<port>`
+ * @param headers the headers to send, as given
+ */
 const rawPost = (base: string, headers: Record<string, string>): Promise<number> => new Promise((resolve, reject) => {
   const url = new URL(`${base}/api/queue/NBF-1/answer`);
   const sent = request({ hostname: url.hostname, port: url.port, path: url.pathname, method: "POST", headers: { "content-type": "application/json", ...headers } }, (response) => { response.resume(); resolve(response.statusCode ?? 0); });

@@ -1,7 +1,7 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, git, the tracker and the clock are injected; the pool is driven over fakes and nothing is spawned
 /**
- * A11-496: a worker's pane stopped on a dialog the board cannot classify gets the run one fresh agent in a fresh pane, its text logged; the second time it waits for a person as before. Trust and safety prompts are
- * never restarted, and nothing is pressed in any of them.
+ * Trust and safety prompts are never restarted, and nothing is pressed in any of them.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,7 +24,10 @@ const ASKED = "Which database should the migration use?";
 const ASK_TEXT = `${ASKED}\nPostgres\nSQLite (esc)\nType something else`;
 const WHY = `its pane stopped on a dialog the board cannot classify ("${ASKED}")`;
 
-/** NBF-1 started in workspace w1, its agent blocked on a pane showing `pane`. */
+/**
+ * NBF-1 started in workspace w1, its agent blocked on a pane showing `pane`.
+ * @param pane the text the worker's pane shows
+ */
 async function blockedOn(pane: string) {
   const made = poolFixture({ keys: [KEY] });
   await made.pool.tick();

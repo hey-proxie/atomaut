@@ -1,19 +1,5 @@
 // @ts-check
-// module: a Settings change to one `.agent-org` file, previewed, checked by the readers, backed up and replaced in one step
-//
-// THE READERS DECIDE, ON THE TEXT THAT WOULD BE WRITTEN. A change is spliced into the file's text (`json-edit.ts`), and the new text is handed to the
-// same verdict the page's refusals come from (`settings-verdict.ts`). A value they refuse is not written. The whole new text must pass, not only the
-// changed key: a file already refused on another field is not made into one the board cannot load.
-//
-// THE WRITE. The current file is copied to `<file>.bak` first (through a temporary name and a rename), so a failed copy writes nothing. Then the new text
-// is written beside the file, flushed, and renamed over it, so a failure at any step leaves the old file as it was. A restore is a write too: it swaps
-// the file and its backup, so a second restore undoes the first.
-//
-// A SECRET'S CONTENTS ARE NEVER READ. A key file is named by its path, which is all a change touches, and the answers show its path and whether it
-// exists. `exists` is a stat, not a read. The tests give the seam a read count for every key file.
-//
-// A SAVE CHECKS WHAT THE PREVIEW SHOWED. `saveEdit` builds the preview again, refuses when the file has changed since the page read it (`base`), and
-// refuses a dangerous key that the request does not name in `confirmed`, so no script skips the page's second step.
+/** A secret's contents are never read: a key file is named by its path, and `exists` is a stat, not a read. */
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, fsyncSync, openSync, closeSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
@@ -115,7 +101,11 @@ const MESSAGING_EDIT: Extract<SchemaEntry["edit"], { editable: true }> = { edita
 /** The edit the plugin `key` has for the CLI: a messaging key's (the project's `messaging`, or the host file's `tickets.messaging`) is read by the units, any other plugin key by the board. */
 const editOfPluginKey = (key: string): Extract<SchemaEntry["edit"], { editable: true }> => (MESSAGING_KEY.test(key) || HOST_MESSAGING_KEY.test(key) ? MESSAGING_EDIT : PLUGIN_EDIT);
 
-/** An entry for a plugin key the schema does not describe (a bundled plugin's own setting), so the CLI can write it. */
+/**
+ * An entry for a plugin key the schema does not describe (a bundled plugin's own setting), so the CLI can write it.
+ * @param key the plugin key
+ * @param file the file the key is in
+ */
 const pluginEntry = (key: string, file: EditFile): SchemaEntry => ({ key, file, group: file === "project.json" ? "Project" : "Machine", type: "a JSON value", absent: "unset", default: null,
   explanation: "A setting of an atomaut plugin.", breaks: "The reader refuses a value its plugin does not take, by name.", edit: editOfPluginKey(key) });
 
@@ -126,13 +116,22 @@ const pluginEntry = (key: string, file: EditFile): SchemaEntry => ({ key, file, 
 const EXPOSURE_KEY = /^tickets\.providers\.exposure(?:\.|$)/;
 const EXPOSURE_IN_FORCE = "in force after the instance, the page and the terminal restart: run `atomaut start instance`, `atomaut start ui` and `atomaut start terminal`.";
 
-/** The `base` of a file as a save checks it: what the page holds to say which text it read. Reads the file and writes nothing (A11-163). */
+/**
+ * The `base` of a file as a save checks it: what the page holds to say which text it read. Reads the file and writes nothing.
+ * @param options the file locations and the file operations
+ * @param file the file whose base is read
+ */
 export async function baseOf(options: EditOptions, file: EditFile): Promise<string> {
   const located = await locate(options, file, options.fs ?? NODE_FS);
   return createHash("sha256").update(located.text).digest("hex");
 }
 
-/** The file to change, resolved to its real path, and its text. The host file is read for a project too: it says whether there is a project. */
+/**
+ * The file to change, resolved to its real path, and its text. The host file is read for a project too: it says whether there is a project.
+ * @param options the file locations and the file operations
+ * @param file the file to locate
+ * @param fs the file operations to read with
+ */
 async function locate(options: EditOptions, file: EditFile, fs: FileSystem): Promise<Readonly<{ path: string; text: string }>> {
   const hostPath = fs.realpath(options.hostPath);
   const hostText = fs.readFile(hostPath);
@@ -143,7 +142,11 @@ async function locate(options: EditOptions, file: EditFile, fs: FileSystem): Pro
   return { path, text: fs.readFile(path) };
 }
 
-/** The parsed object of a file's text, or the refusal that it is not one. */
+/**
+ * The parsed object of a file's text, or the refusal that it is not one.
+ * @param text the file's text
+ * @param what the file's name, for the refusal
+ */
 function objectOfText(text: string, what: string): Json {
   let parsed: unknown;
   try {
@@ -155,14 +158,27 @@ function objectOfText(text: string, what: string): Json {
   return parsed;
 }
 
-/** What a save would change, for the page to show before it asks to confirm. Writes nothing. */
+/**
+ * What a save would change, for the page to show before it asks to confirm. Writes nothing.
+ * @param options the file locations and the file operations
+ * @param file the file a save would change
+ * @param changes the changes a save would make
+ */
 export async function previewEdit(options: EditOptions, file: EditFile, changes: readonly Change[]): Promise<Preview> {
   const fs = options.fs ?? NODE_FS;
   const plan = await planned(options, file, changes, fs);
   return { file, base: plan.base, changes: plan.changes, note: file === "project.json" ? PROJECT_NOTE : null };
 }
 
-/** The new text with the changes made, checked by the readers, with what each change shows. Throws the refusal the page shows. */
+/**
+ * The new text with the changes made, checked by the readers, with what each change shows. Throws the refusal the page shows.
+ * The readers decide on the text that would be written: the whole new text must pass, not only the changed key, since a file already refused on another field must not become one the board cannot load.
+ * A dangerous key asks for its confirmation only when its value changes, since a save that leaves it as it is changes nothing it could break.
+ * @param options the file locations and the file operations
+ * @param file the file to change
+ * @param changes the changes to make
+ * @param fs the file operations a save makes
+ */
 async function planned(options: EditOptions, file: EditFile, changes: readonly Change[], fs: FileSystem) {
   if (changes.length === 0) throw new SettingsEditRefusal("name a change to save");
   const located = await locate(options, file, fs);
@@ -181,7 +197,6 @@ async function planned(options: EditOptions, file: EditFile, changes: readonly C
   const next = spliceJson(located.text, resolved.map((r) => r.edit));
   const refusal = await verdictOf(file, next, located.path, options.hostPath, options.plugins === true ? (file === "project.json" ? messagingRefusal : ticketHostMessagingRefusal) : undefined);
   if (refusal !== null) throw new SettingsEditRefusal(refusal);
-  // A dangerous key asks for its confirmation only when its value changes: a save that leaves it as it is changes nothing it could break.
   return { ...located, base, next, changes: resolved.map((r) => r.shown), dangerous: resolved.filter((r) => r.shown.dangerous !== null && r.shown.changed) };
 }
 
@@ -189,6 +204,9 @@ async function planned(options: EditOptions, file: EditFile, changes: readonly C
  * The schema entry a change's key names, and the path it sets in the file, with a `<name>` filled from the key. A key may match two entries (`routing.guidance.<route>`
  * and its `.what`, since a name may hold dots): the one with the longer literal part is the one it names. A plugin key the page keeps read-only is writable when
  * `options.plugins` is set.
+ * @param options the file locations and whether plugin keys may be written
+ * @param file the file the key is in
+ * @param key the dotted key a change names
  */
 function resolve(options: EditOptions, file: EditFile, key: string): Readonly<{ entry: Editable; path: readonly string[] }> {
   const matched = defaultSchema().filter((entry) => entry.file === file).flatMap((entry) => {
@@ -209,14 +227,22 @@ function resolve(options: EditOptions, file: EditFile, key: string): Readonly<{ 
   return { entry: best.entry as Editable, path };
 }
 
-/** A schema key as a pattern over a dotted key, its `<name>` taking any text, and the length of its literal part (to prefer the more exact of two). */
+/**
+ * A schema key as a pattern over a dotted key, its `<name>` taking any text, and the length of its literal part (to prefer the more exact of two).
+ * @param schemaKey the key as the schema writes it
+ */
 function patternOf(schemaKey: string): Readonly<{ pattern: RegExp; literal: number }> {
   const segments = schemaKey.split(".");
   const source = segments.map((segment) => (PLACEHOLDER.test(segment) ? "(.+)" : segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))).join("\\.");
   return { pattern: new RegExp(`^${source}$`), literal: segments.filter((segment) => !PLACEHOLDER.test(segment)).join("").length };
 }
 
-/** A value as the page shows it, in words: a secret path with whether its file exists, never what the file holds. */
+/**
+ * A value as the page shows it, in words: a secret path with whether its file exists, never what the file holds.
+ * @param entry the schema entry the value belongs to
+ * @param value the value to show
+ * @param fs the file operations, for whether a secret's file exists
+ */
 function wordsOf(entry: SchemaEntry, value: unknown, fs: FileSystem): string {
   if (value === undefined) return "not set";
   if (entry.secret === "path" && typeof value === "string") return `${value} (the file ${fs.exists(value) ? "exists" : "is missing"})`;
@@ -224,13 +250,20 @@ function wordsOf(entry: SchemaEntry, value: unknown, fs: FileSystem): string {
   return JSON.stringify(value);
 }
 
-/** What a removed key becomes, as its schema says a missing key means. */
+/**
+ * What a removed key becomes, as its schema says a missing key means.
+ * @param entry the schema entry of the removed key
+ */
 function removedWords(entry: SchemaEntry): string {
   if (entry.absent === "default") return `the built-in default: ${entry.default ?? "none"}`;
   return entry.absent === "off" ? "off, as the key is absent" : "not set, as the key is absent";
 }
 
-/** Whether the queue file holds its own number of workers: then `tickets.max` is not in force at all. */
+/**
+ * Whether the queue file holds its own number of workers: then `tickets.max` is not in force at all.
+ * @param options the file locations, including the queue file
+ * @param fs the file operations to read with
+ */
 function queueOwnsMax(options: EditOptions, fs: FileSystem): boolean {
   if (options.queuePath === undefined || !fs.exists(options.queuePath)) return false;
   try {
@@ -242,7 +275,12 @@ function queueOwnsMax(options: EditOptions, fs: FileSystem): boolean {
 
 /**
  * The readers' verdict on a file's text, as the page shows it: null when they accept it. The messaging key (the project's `messaging`, or a ticket-only host's `tickets.messaging`, HEY-102) is judged only for `atomaut plugin`,
- * which writes it (A11-162): the page never touched it, and a key it left alone does not refuse its other saves.
+ * which writes it: the page never touched it, and a key it left alone does not refuse its other saves.
+ * @param file the file the text is for
+ * @param text the file's text as it would be written
+ * @param path the file's path
+ * @param hostPath the host file's path
+ * @param judge the check for the messaging key, which returns the refusal or null when it accepts the text
  */
 async function verdictOf(file: EditFile, text: string, path: string, hostPath: string, judge: (text: string, path: string) => Promise<string | null> = async () => null): Promise<string | null> {
   if (file === "project.json") return (await projectRefusal(text, path)) ?? judge(text, path);
@@ -250,7 +288,13 @@ async function verdictOf(file: EditFile, text: string, path: string, hostPath: s
   return (await hostLevelRefusal(text, hostPath, host)) ?? ticketsRefusal(host) ?? judge(text, path);
 }
 
-/** A save: the preview again, with the file's `base` and the dangerous keys named, then the backup and the replacement. */
+/**
+ * A save: the preview again, with the file's `base` and the dangerous keys named, then the backup and the replacement. It is refused when the file changed since the page read it, or a dangerous key is not confirmed, so no script skips the page's second step.
+ * @param options the file locations and the file operations
+ * @param file the file to change
+ * @param changes the changes to save
+ * @param answer the file's base as the page read it, and the dangerous keys it confirmed
+ */
 export async function saveEdit(options: EditOptions, file: EditFile, changes: readonly Change[], answer: Readonly<{ base: string; confirmed?: readonly string[] }>): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[]; backup: string; note: string | null }>> {
   const fs = options.fs ?? NODE_FS;
   const plan = await planned(options, file, changes, fs);
@@ -278,11 +322,15 @@ export async function editProjectDeclaration(options: EditOptions, edits: (proje
   return replaceWhole(fs, located.path, next);
 }
 
-/** Replace a file whole: copy the current file to its backup, then write the new text beside it and rename it over the file. */
+/**
+ * Replace a file whole: copy the current file to its backup, then write the new text beside it and rename it over the file. The backup goes through a temporary name, so `.bak` is never half a copy, and the new text is flushed and renamed over the file in one step, so a failure at any step leaves the old file as it was.
+ * @param fs the file operations to write with
+ * @param path the file to replace
+ * @param text the new text of the file
+ */
 function replaceWhole(fs: FileSystem, path: string, text: string): string {
   const mode = fs.mode(path);
   const backup = `${path}.bak`;
-  // The backup first: through a temporary name, so `.bak` is never half a copy. A failure here writes nothing to the file.
   try {
     fs.copyFile(path, `${backup}.next`);
     fs.chmod(`${backup}.next`, mode);
@@ -291,7 +339,6 @@ function replaceWhole(fs: FileSystem, path: string, text: string): string {
     fs.remove(`${backup}.next`);
     throw error;
   }
-  // Then the new text, flushed, and renamed over the file: one step, so a failure leaves the old file as it was.
   const temporary = `${path}.next`;
   try {
     fs.writeFile(temporary, text, mode);
@@ -304,7 +351,11 @@ function replaceWhole(fs: FileSystem, path: string, text: string): string {
   return backup;
 }
 
-/** Restore the backup: the backup's text must pass the readers, and the file and its backup swap, so a restore can itself be undone. */
+/**
+ * Restore the backup: the backup's text must pass the readers, and the file and its backup swap, so a restore can itself be undone. A key this page does not describe is said to need the board restarted, since the page cannot say when it is read.
+ * @param options the file locations and the file operations
+ * @param file the file to restore
+ */
 export async function restoreBackup(options: EditOptions, file: EditFile): Promise<Readonly<{ file: EditFile; changes: readonly ChangeShown[] }>> {
   const fs = options.fs ?? NODE_FS;
   const current = await locate(options, file, fs);
@@ -317,7 +368,6 @@ export async function restoreBackup(options: EditOptions, file: EditFile): Promi
   const after = objectOfText(text, backup);
   const changes = changedPaths(before, after).map((path): ChangeShown => {
     const key = path.join(".");
-    // A key this page does not describe is said to need the board restarted: the page cannot say when it is read.
     const described = describedEntry(file, key);
     const editable = described?.edit.editable === true ? described.edit : undefined;
     const applies: Applies = editable?.applies ?? "board";
@@ -332,7 +382,12 @@ export async function restoreBackup(options: EditOptions, file: EditFile): Promi
   return { file, changes };
 }
 
-/** The paths that differ between two parsed files: a list or a value is one key, an object's keys are read one by one. A path is kept as its segments, since a key may hold a dot. */
+/**
+ * The paths that differ between two parsed files: a list or a value is one key, an object's keys are read one by one. A path is kept as its segments, since a key may hold a dot.
+ * @param before the parsed file as it is now
+ * @param after the parsed file as it would be
+ * @param at the path of the values being compared, from the top of the file
+ */
 function changedPaths(before: unknown, after: unknown, at: string[] = []): string[][] {
   if (isObject(before) && isObject(after)) {
     const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
@@ -341,7 +396,11 @@ function changedPaths(before: unknown, after: unknown, at: string[] = []): strin
   return isDeepStrictEqual(before, after) ? [] : [at];
 }
 
-/** The schema entry that describes `key` in `file`, the more exact of two that match, or undefined when none does: what `restoreBackup` and `atomaut mcp`'s `config` (A11-504) read a key's `applies` and `secret` from. */
+/**
+ * The schema entry that describes `key` in `file`, the more exact of two that match, or undefined when none does: what `restoreBackup` and `atomaut mcp`'s `config` read a key's `applies` and `secret` from.
+ * @param file the file the key is in
+ * @param key the dotted key
+ */
 export function describedEntry(file: EditFile, key: string): SchemaEntry | undefined {
   return defaultSchema().filter((entry) => entry.file === file && patternOf(entry.key).pattern.test(key)).sort((a, b) => patternOf(b.key).literal - patternOf(a.key).literal)[0];
 }

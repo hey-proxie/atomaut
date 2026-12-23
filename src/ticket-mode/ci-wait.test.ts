@@ -1,10 +1,14 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing is run
-// A11-306: a worker that waits on CI (`gh pr checks … --watch`, `gh run watch`, a `sleep` over a minute) is refused by the Bash hook, with the board waking the run in the message; and (HEY-46) so is one that keeps the pause under the minute and reads CI in the same command.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_WAIT_WHY, ciWaitRefusal, END_AT_PUSH, LONGEST_SLEEP_SECONDS, PAUSE_BEFORE_READ_SECONDS } from "./ci-wait.ts";
 import { toolVerdict } from "./hook.ts";
 
+/**
+ * The hook's verdict on a Bash command. Text that only mentions a wait, such as a pull request body, a reply or a heredoc, is not a wait: the hook judges the command.
+ * @param command the Bash command the hook judges
+ */
 const verdict = (command: string) => toolVerdict("Bash", { command });
 const URL = "https://github.com/a11ign/agent-org/pull/1957";
 
@@ -79,7 +83,6 @@ test("A11-306: POSITIVE CONTROL: reading CI once, a short pause, and a Monitor's
     `git commit -m "docs: a worker that runs gh pr checks 1957 --watch is refused"`,
     `echo "do not sleep 300"`,
     "git push -u origin admin/a11-306-end-at-the-push",
-    // Text that only mentions a wait: a pull request body, a reply and a heredoc quote the commands the hook refuses.
     "gh pr create --draft --body 'The hook refuses `gh run watch` and `gh pr checks 1 --watch`.'",
     `gh pr comment 1957 --body "the worker does not \`sleep 300\` or run gh run watch"`,
     "cat > notes.md <<'EOF'\nsleep 120\ngh run watch 5\nEOF",

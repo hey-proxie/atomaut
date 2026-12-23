@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure decisions over numbers
-// A11-261: when a ticket's CI passes its budget the worker is warned once; at twice the budget, and at each further whole budget, the run is held; a budget of 0 is none.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { budgetState, budgetStep, DEFAULT_CI_BUDGET_MINUTES, HOLD_GAP_MS, holdDue, holdReason, warnPrompt } from "./budget.ts";

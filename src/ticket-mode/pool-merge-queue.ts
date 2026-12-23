@@ -1,19 +1,7 @@
 // @ts-check
-// module: the pool's merge queue removals -- which removals of a finished run's pull requests the board answers, once for each head: a failed `merge_group` run starts a fix round, a conflict starts a conflict round, any other reason is named, and a pull request removed three times with no push between is held from the arm bot (A11-264); a removal the change did not cause, and a round that ends with no push, put the pull request back in the queue (A11-295); one that is approved, green and unarmed, and was never removed, is asked about once for each head (HEY-56)
-//
-// THE CHECKS ON A PULL REQUEST'S HEAD CAN BE GREEN WHILE THE QUEUE REMOVES IT. The merge queue runs the checks on the result of merging the pull request into the base (the `merge_group` run), so a check that came to the base with another pull request fails only there, and `answerChecks` (A11-154)
-// never sees it. Measured 2026-10-25 on a11ign/announcement-emulator#18: approved, `gate` green on its head, removed three times for `failed_checks`, and the arm bot armed it again each time because nothing had changed.
-//
-// A REMOVAL IS NOT ALWAYS THE CHANGE'S (A11-295). On 2026-10-26 a11ign/agent-org#1939, approved and armed, was removed because the `merge_group` run's install could not find a package version published minutes before (`ETARGET`). The board started a round, the worker found
-// nothing to change and ended without a push, and nothing armed the pull request again: it sat approved and out of the queue for 75 minutes. Two things are the board's now. A removal whose failed jobs all failed before the code ran (an install or registry error, a lost
-// runner, a job that could not be set up) asks the arm bot to arm the pull request again, with no round, up to {@link MAX_REARMS} times for a head. And a round that ends with the head unmoved and the pull request out of the queue asks the arm bot too, or says in the log why it did not.
-//
-// A FLAKY TEST IS NOT A ROUND (A11-371). On 2026-10-28 agent-org#1983, approved and clean, was removed because one `ui` test failed in the `merge_group` run; the same test passed on the pull request's own checks, and the pull request sat out of the queue for six hours. The
-// first removal for a failed job of the code's is now answered by a RERUN of the merge group's failed jobs, with no worker asked: when they pass the test is recorded as a flake (A11-300) and the arm bot is asked to arm the pull request again, once; when they fail again, or the pull request is
-// removed again at the same head, a round starts and quotes the failing test. The card says "ejected from the merge queue: <job>, retrying" while the rerun runs, and "... sent to the run" once the run has it.
-//
-// THE RULES ARE THE STATE MACHINE'S (A11-437, step 2 of 3). What the board does about a removal is decided by `queueStep` (`pr-state-machine.ts`), which reads nothing; this module makes the reads, the rerun, the asks of the arm bot and the label calls a step
-// names, feeds each answer back, and briefs the round the machine starts.
+/**
+ * What the board does about a removal from the merge queue is decided by queueStep in pr-state-machine.ts, which reads nothing; this module makes the reads, reruns, arm bot asks and label calls that queueStep names.
+ */
 import { isRollUpCheck } from "../newest-check-run.ts";
 import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../plugins/contracts/code-host.ts";
 import type { QueueHead } from "./board-view/queue-head.ts";
@@ -57,18 +45,28 @@ export type QueueAnswer = Readonly<{
   withoutRound: Readonly<Record<string, QueueHead>>;
 }>;
 
-/** A time, as the brief and the card word it: `2026-10-25T12:21:00Z`. */
+/**
+ * A time, as the brief and the card word it: `2026-10-25T12:21:00Z`.
+ * @param at the time in milliseconds since the epoch
+ */
 const timeOf = (at: number): string => new Date(at).toISOString().replace(/\.\d+Z$/, "Z");
-
-// The calls a step names
 
 /** What the code host answers a hold or a release of a pull request: whether the label is now as asked. */
 type HoldCall = (holdFromQueue: NonNullable<PoolContext["codeHost"]["holdFromQueue"]>) => Promise<boolean>;
 
-/** Why the pull request could not be held from the arm bot, or null once it is. */
+/**
+ * Why the pull request could not be held from the arm bot, or null once it is.
+ * @param ctx the pool's context, with the code host
+ * @param url the address of the pull request
+ */
 const holdRefusal = (ctx: PoolContext, url: string): Promise<string | null> => refusalOf(ctx, (holdFromQueue) => holdFromQueue(url, true), "the label is still off");
 
-/** Ask the code host to change the pull request's hold. Returns why it could not, or null once the label is as asked: a refusal is the board's to say, never a throw. */
+/**
+ * Ask the code host to change the pull request's hold. Returns why it could not, or null once the label is as asked: a refusal is the board's to say, never a throw.
+ * @param ctx the pool's context, with the code host
+ * @param call the code host's call that sets the hold
+ * @param stillSo what is said when the label is not as asked
+ */
 async function refusalOf(ctx: PoolContext, call: HoldCall, stillSo: string): Promise<string | null> {
   const { holdFromQueue } = ctx.codeHost;
   if (holdFromQueue === undefined) return "the code host cannot hold a pull request";
@@ -79,22 +77,39 @@ async function refusalOf(ctx: PoolContext, call: HoldCall, stillSo: string): Pro
   }
 }
 
-/** Why the pull request's hold could not be lifted, or null once it is. */
+/**
+ * Why the pull request's hold could not be lifted, or null once it is.
+ * @param ctx the pool's context, with the code host
+ * @param url the address of the pull request
+ */
 const releaseRefusal = (ctx: PoolContext, url: string): Promise<string | null> => refusalOf(ctx, (holdFromQueue) => holdFromQueue(url, false), "the label is still on");
 
-/** Whether the code host can ask the arm bot to arm a pull request (`auto-arm.yml`'s `arm-approved`, the dispatch the stack merge uses): the arm bot re-reads the pull request and arms it only when it is approved, open and held by nobody. */
+/**
+ * Whether the code host can ask the arm bot to arm a pull request (`auto-arm.yml`'s `arm-approved`, the dispatch the stack merge uses): the arm bot re-reads the pull request and arms it only when it is approved, open and held by nobody.
+ * @param ctx the pool's context, with the code host
+ */
 const canAskArmBot = (ctx: PoolContext): boolean => ctx.codeHost.requestStackMerge !== undefined;
 
-/** Why a job's log shows the infrastructure and not the code failing: what any red check shows, and the package registry (A11-295). */
+/**
+ * Why a job's log shows the infrastructure and not the code failing: what any red check shows, and the package registry (A11-295).
+ * @param log the text of the job's log
+ */
 const queueCause = (log: string): string | null => infrastructureCause(log) ?? registryCause(log);
 
-// The briefs of the rounds
-
-/** The line that names a job that failed for an infrastructure reason in a round that is not about it. PURE. */
+/**
+ * The line that names a job that failed for an infrastructure reason in a round that is not about it. PURE.
+ * @param read the failed job with its log read
+ * @param read.job the job that failed
+ * @param read.check its log read, with the infrastructure reason it has, if any
+ */
 const infrastructureJobLine = ({ job, check }: ReadJob): string =>
   `${job.name} also failed in the merge group for an infrastructure reason (${check.infrastructure}): that is not a fault in your change, so leave it.`;
 
-/** What a round is told when every failed job failed before the code ran and the board is not asking the arm bot to arm the pull request again: how often it did. PURE. */
+/**
+ * What a round is told when every failed job failed before the code ran and the board is not asking the arm bot to arm the pull request again: how often it did. PURE.
+ * @param base the branch the pull request merges into
+ * @param rearms how many times the board asked the arm bot to arm it at this head
+ */
 const beforeTheCode = (base: string, rearms: number): string =>
   `Every job that failed did so before your code ran${rearms === 0 ? "" : `, and the pull request was removed again after the board asked the arm bot to arm it ${rearms} ${rearms === 1 ? "time" : "times"}`}. ` +
   `Read the logs: if something in the change causes it (a version the registry does not list, say), merge ${base} in, fix it, and push.`;
@@ -102,15 +117,19 @@ const beforeTheCode = (base: string, rearms: number): string =>
 /** The last line of a round for a removal: a round that finds nothing to change ends without a push, and the board then asks the arm bot to arm the pull request again. */
 const WHEN_NOTHING_TO_FIX = "If nothing in your change causes it, push nothing and say so: the board asks the arm bot to arm the pull request again.";
 
-// One pull request
-
 /**
  * Whether the round the board started for a removal is over and left the pull request where it was: the run is finished with a worker that is neither waiting on a person's answer (`needs-human`) nor handed back at the round cap (`handedBack`), both of which
  * are a person's to decide and are not the board's to override by arming the pull request. PURE.
+ * @param entry the run whose round is asked about
  */
 const roundIsOver = (entry: Entry): boolean => entry.handedBack === undefined && entry.outcome?.kind !== "needs-human";
 
-/** The open `pull` of the run `entry` as the machine reads it, over `ctx`'s code host: its address `url`, its `read`, and what the board itself knows of it. */
+/**
+ * The open `pull` of the run `entry` as the machine reads it, over `ctx`'s code host: its address `url`, its `read`, and what the board itself knows of it.
+ * @param ctx the pool's context, with the code host
+ * @param entry the run the pull request is in
+ * @param pull the open pull request
+ */
 const queuePullOf = (ctx: PoolContext, entry: Entry, pull: Pull): QueuePull => {
   const unarmedSince = unarmedSinceOf(ctx, entry, pull);
   const { url, read } = pull;
@@ -120,6 +139,11 @@ const queuePullOf = (ctx: PoolContext, entry: Entry, pull: Pull): QueuePull => {
 /**
  * Since when the run `entry` has had the pull request at `url` approved, green and unarmed, at the head its `read` is of, where `ctx`'s board may ask the arm bot to arm it first (HEY-56), else undefined. The watch's mark on the head (`markedHeads`)
  * says it is not merging for want of auto-merge alone; time the pull request spent armed does not count toward the minutes. Reads the pool's clock and its cache of merge flows.
+ * @param ctx the pool's context, with its clock and merge flows
+ * @param entry the run the pull request is in
+ * @param pull the open pull request
+ * @param pull.url its address
+ * @param pull.read what the watch read of it
  */
 function unarmedSinceOf(ctx: PoolContext, entry: Entry, { url, read }: Pull): number | undefined {
   const head = entry.pullHeads?.[url];
@@ -132,6 +156,9 @@ function unarmedSinceOf(ctx: PoolContext, entry: Entry, { url, read }: Pull): nu
 /**
  * Whether the first ask of the pull request at `url` is not to be made although its head reads unarmed: `ctx` never read its repository's merge flow, so neither the flow nor the default branch is known; or the run `entry` notes that GitHub refused its
  * stack merge, which the board does not ask about again at that head (`stackMergeStep`).
+ * @param ctx the pool's context, with its merge flows
+ * @param entry the run the pull request is in
+ * @param url the address of the pull request
  */
 function isFirstAskBarred(ctx: PoolContext, entry: Entry, url: string): boolean {
   const repository = stackMergeRequestOf(url)?.repo;
@@ -143,6 +170,10 @@ function isFirstAskBarred(ctx: PoolContext, entry: Entry, url: string): boolean 
  * Answer the merge queue's removals of a finished run's open pull requests (A11-264): each pull request the queue removed since its head last moved, at a head the board has not answered. A removal for failed checks is briefed with the failing job and step and their error
  * lines from the `merge_group` run; a conflict is briefed as a conflict; any other reason is named on the card. The pull requests that are no longer open, and the heads a pull request has moved off, are dropped from the record, and the hold from the arm bot is lifted for a head that moved.
  * The effects are the reads of the run and the logs, and the label; the record is returned, for the caller to write with the round it queues.
+ * The merge queue runs the checks on the result of merging the pull request into its base, so a check that came with another pull request fails only there, and answerChecks never sees it.
+ * @param ctx the pool's context, with its code host and settings
+ * @param entry the finished run whose removals are answered
+ * @param open the open pull requests of the run
  */
 export async function answerQueue(ctx: PoolContext, entry: Entry, open: readonly Pull[]): Promise<QueueAnswer> {
   const feedback: string[] = [];
@@ -160,7 +191,13 @@ export async function answerQueue(ctx: PoolContext, entry: Entry, open: readonly
   return { feedback: feedback.length === 0 ? null : feedback.join("\n"), conflict: conflict.length === 0 ? null : conflict.join("\n"), heads, withoutRound };
 }
 
-/** The answer for one open pull request, given the record the entry has `kept` for it: the machine's steps, made one after the other until it answers, each step's lines logged first. A held one is not answered (HEY-305): nothing is asked of the arm bot, so none of its counts is spent, and no round is started for a removal somebody made on purpose. */
+/**
+ * The answer for one open pull request, given the record the entry has `kept` for it: the machine's steps, made one after the other until it answers, each step's lines logged first. A held one is not answered (HEY-305): nothing is asked of the arm bot, so none of its counts is spent, and no round is started for a removal somebody made on purpose.
+ * @param ctx the pool's context, with its settings and code host
+ * @param entry the finished run the pull request is in
+ * @param pull the open pull request
+ * @param kept the record the entry holds for the pull request, if any
+ */
 async function answerPull(ctx: PoolContext, entry: Entry, pull: Pull, kept: QueueHead | undefined): Promise<PullAnswer> {
   const known = kept?.holding === undefined ? kept : kept.holding.before;
   const note = holdNoteOf(ctx.settings.stateDir, pull.url);
@@ -174,11 +211,23 @@ async function answerPull(ctx: PoolContext, entry: Entry, pull: Pull, kept: Queu
   }
 }
 
-/** The record that puts the `note` of a hold on the card of the pull request `read`, keeping the one the board had (`before`) for when nothing holds it. PURE. */
+/**
+ * The record that puts the `note` of a hold on the card of the pull request `read`, keeping the one the board had (`before`) for when nothing holds it. PURE.
+ * @param pull the open pull request
+ * @param pull.read what the watch read of it
+ * @param note the reason the pull request is held
+ * @param before the record the board had for it, if any
+ */
 const heldRecord = ({ read }: Pull, note: string, before: QueueHead | undefined): QueueHead =>
   ({ head: read.head ?? "", step: "named", removals: before?.removals ?? 0, note, holding: before === undefined ? {} : { before } });
 
-/** Make what a step names, and return what the code host answered, as the machine's next event. */
+/**
+ * Make what a step names, and return what the code host answered, as the machine's next event. A first removal for a failed job is rerun before a worker is asked, since a single failing test can be a flake.
+ * @param ctx the pool's context, with its code host and clock
+ * @param entry the finished run the pull request is in
+ * @param url the address of the pull request
+ * @param step the step the machine names, which is not an answer
+ */
 async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclude<QueueStep, { do: "answer" }>): Promise<QueueEvent> {
   switch (step.do) {
     case "release": return { on: "released", record: step.record, why: await releaseUnlessHeld(ctx, url) };
@@ -198,21 +247,38 @@ async function perform(ctx: PoolContext, entry: Entry, url: string, step: Exclud
   }
 }
 
-/** {@link releaseRefusal} of the pull request at `url` through `ctx`, but with nothing asked while a round or a person holds it (HEY-305): the label stays until the sweep lifts it. A record that cannot be read refuses, so the next watch asks again. */
+/**
+ * {@link releaseRefusal} of the pull request at `url` through `ctx`, but with nothing asked while a round or a person holds it (HEY-305): the label stays until the sweep lifts it. A record that cannot be read refuses, so the next watch asks again.
+ * @param ctx the pool's context, with the code host
+ * @param url the address of the pull request
+ */
 async function releaseUnlessHeld(ctx: PoolContext, url: string): Promise<string | null> {
   const held = isHeld(ctx.settings.stateDir, url);
   if (held === null) return "the record of held pull requests cannot be read";
   return held ? null : releaseRefusal(ctx, url);
 }
 
-/** Write a passed rerun's tests to the flake log, with its run, the head and the pull request: a log that cannot be written is said and does not keep the pull request out of the queue. */
+/**
+ * Write a passed rerun's tests to the flake log, with its run, the head and the pull request: a log that cannot be written is said and does not keep the pull request out of the queue.
+ * @param ctx the pool's context, with its flake log and clock
+ * @param entry the finished run the pull request is in
+ * @param url the address of the pull request
+ * @param step the record-flakes step, with the head and the candidate tests
+ * @param step.head the head the rerun passed at
+ * @param step.candidates the tests that passed on the rerun
+ */
 function recordFlakes(ctx: PoolContext, entry: Entry, url: string, { head, candidates }: Extract<QueueStep, { do: "record-flakes" }>): void {
   const at = ctx.now();
   const recorded = attempt(() => ctx.flakes.record(candidates.map((candidate) => ({ ...candidate, head, pull: url, at }))));
   if (!recorded.ok) log(`${entry.ticket.key}: the flakes of ${url} could not be recorded: ${messageOf(recorded.error)}`);
 }
 
-/** The runs a rerun of a merge group's jobs waits on, or null when the pull request's address names no repository to ask. */
+/**
+ * The runs a rerun of a merge group's jobs waits on, or null when the pull request's address names no repository to ask.
+ * @param ctx the pool's context, with its code host
+ * @param url the address of the pull request
+ * @param ids the ids of the runs to read
+ */
 async function readRuns(ctx: PoolContext, url: string, ids: readonly number[]): Promise<(CiRun | null)[] | null> {
   const repo = stackMergeRequestOf(url)?.repo;
   if (repo === undefined) return null;
@@ -221,7 +287,12 @@ async function readRuns(ctx: PoolContext, url: string, ids: readonly number[]): 
   return runs;
 }
 
-/** One read of a run, or null when the host would not say: a throw is a refusal, never an answer. */
+/**
+ * One read of a run, or null when the host would not say: a throw is a refusal, never an answer.
+ * @param ctx the pool's context, with its code host
+ * @param repo the repository the run is in
+ * @param id the id of the run
+ */
 async function readRun(ctx: PoolContext, repo: string, id: number): Promise<CiRun | null> {
   try {
     return (await ctx.codeHost.readCiRun?.(repo, id)) ?? null;
@@ -231,7 +302,12 @@ async function readRun(ctx: PoolContext, repo: string, id: number): Promise<CiRu
   }
 }
 
-/** The failing `merge_group` run behind a removal, or null when the code host cannot say. */
+/**
+ * The failing `merge_group` run behind a removal, or null when the code host cannot say.
+ * @param ctx the pool's context, with its code host
+ * @param url the address of the pull request
+ * @param removal the removal the run is behind
+ */
 async function readFailure(ctx: PoolContext, url: string, removal: QueueRemoval): Promise<QueueFailure | null> {
   if (removal.groupCommit === null || ctx.codeHost.readQueueFailure === undefined) return null;
   try {
@@ -242,13 +318,24 @@ async function readFailure(ctx: PoolContext, url: string, removal: QueueRemoval)
   }
 }
 
-/** The jobs a round is about: a roll-up `gate` among them reports other jobs' results and names no cause, so the jobs behind it are named in its place. PURE. */
+/**
+ * The jobs a round is about: a roll-up `gate` among them reports other jobs' results and names no cause, so the jobs behind it are named in its place. PURE.
+ * @param failure the failing run and its jobs
+ */
 function jobsToAnswer(failure: QueueFailure): readonly QueueFailureJob[] {
   const behind = failure.jobs.filter(({ name }) => !isRollUpCheck(name));
   return behind.length > 0 ? behind : failure.jobs;
 }
 
-/** The run behind a removal, and the log of each job a round is about. */
+/**
+ * The run behind a removal, and the log of each job a round is about.
+ * @param ctx the pool's context, with its code host
+ * @param url the address of the pull request
+ * @param step the read-failure step, with the removal and its counts
+ * @param step.removal the removal the run is behind
+ * @param step.count the removals for failed checks at the head
+ * @param step.prior the record of the round the board made before, if any
+ */
 async function readFailed(ctx: PoolContext, url: string, { removal, count, prior }: Extract<QueueStep, { do: "read-failure" }>): Promise<FailedRead> {
   const failure = await readFailure(ctx, url, removal);
   const jobs: ReadJob[] = [];
@@ -259,6 +346,8 @@ async function readFailed(ctx: PoolContext, url: string, { removal, count, prior
 /**
  * One failing job of the merge group with its log read, and its cause: a job that failed while the runner was set up never ran the code, whatever its log says. A code host that cannot ask the arm bot has nothing to do for such a removal that a round
  * would not do better, so it keeps the causes it knew before A11-295 (a lost runner, a rate limit, a server error, a network error) and a registry error or a failed setup is the code's, as it was.
+ * @param ctx the pool's context, with its code host
+ * @param job the failing job of the merge group
  */
 async function readJob(ctx: PoolContext, job: QueueFailureJob): Promise<ReadJob> {
   const widened = canAskArmBot(ctx);
@@ -266,7 +355,11 @@ async function readJob(ctx: PoolContext, job: QueueFailureJob): Promise<ReadJob>
   return { job, check: widened && check.infrastructure === null && job.step === SET_UP_JOB ? { ...check, infrastructure: "the runner could not set the job up" } : check };
 }
 
-/** Ask the arm bot to arm the pull request. Returns why it could not be asked, or null once it was: a refusal is the board's to say, never a throw. */
+/**
+ * Ask the arm bot to arm the pull request. Returns why it could not be asked, or null once it was: a refusal is the board's to say, never a throw. A removal the change did not cause would otherwise sit approved out of the queue, since nothing arms the pull request again.
+ * @param ctx the pool's context, with its code host
+ * @param url the address of the pull request
+ */
 async function armBotRefusal(ctx: PoolContext, url: string): Promise<string | null> {
   try {
     const request = stackMergeRequestOf(url);
@@ -278,7 +371,12 @@ async function armBotRefusal(ctx: PoolContext, url: string): Promise<string | nu
   }
 }
 
-/** The lines of the round the machine started for `round` on `pull`, as a fix round or as a conflict round; a conflict round names the `generated` files of the pull request's repository (A11-558). PURE. */
+/**
+ * The lines of the round the machine started for `round` on `pull`, as a fix round or as a conflict round; a conflict round names the `generated` files of the pull request's repository (A11-558). PURE.
+ * @param pull the open pull request
+ * @param round the round the machine started, if one is due
+ * @param generated the files the pull request's repository declares as generated
+ */
 function briefOf(pull: Pull, round: QueueRound | undefined, generated: readonly Generated[]): Pick<PullAnswer, "feedback" | "conflict"> {
   if (round === undefined) return {};
   if (round.kind === "conflict") return { conflict: conflictBrief(pull, round.removal, generated) };
@@ -287,17 +385,35 @@ function briefOf(pull: Pull, round: QueueRound | undefined, generated: readonly 
   return { feedback: failedBrief(pull, removal, failure, read, { rearms: round.rearms, willRearm: round.willRearm, earlier: prior }) };
 }
 
-/** The clone name of the repository the open `pull` of the run `entry` is in, as the run records it: the key the generated files are kept under; empty when the run does not list it. PURE. */
+/**
+ * The clone name of the repository the open `pull` of the run `entry` is in, as the run records it: the key the generated files are kept under; empty when the run does not list it. PURE.
+ * @param entry the run the pull request is in
+ * @param pull the open pull request
+ */
 const repoOfPull = (entry: Entry, pull: Pull): string => openPulls(entry).find(({ url }) => url === pull.url)?.repo ?? "";
 
-/** The brief of a round for the `removal` of `pull` because it conflicts with its base: the sentence a conflict round is recognised by (`conflictLine`), then why the queue named it, then, where the repository declares `generated` files, how to resolve a conflict in them (A11-558). PURE. */
+/**
+ * The brief of a round for the `removal` of `pull` because it conflicts with its base: the sentence a conflict round is recognised by (`conflictLine`), then why the queue named it, then, where the repository declares `generated` files, how to resolve a conflict in them (A11-558). PURE.
+ * @param pull the open pull request
+ * @param pull.url its address
+ * @param pull.read what the watch read of it
+ * @param removal the removal the queue made
+ * @param generated the files the pull request's repository declares as generated
+ */
 function conflictBrief({ url, read }: Pull, removal: QueueRemoval, generated: readonly Generated[]): string {
   const base = read.base ?? "its base branch";
   const regenerate = queueRegenerationWords(generated);
   return [conflictLine(url, read.base), `The merge queue removed it at ${timeOf(removal.at)} because of it (${removal.reason}). Merge ${base} in, resolve the conflict, and push.`, ...(regenerate === null ? [] : [regenerate])].join("\n");
 }
 
-/** The brief of a round for a removal after a failed `merge_group` run: what happened, which jobs failed and where, and what to do. PURE. */
+/**
+ * The brief of a round for a removal after a failed `merge_group` run: what happened, which jobs failed and where, and what to do. PURE.
+ * @param pull the open pull request
+ * @param removal the removal the queue made
+ * @param failure the failing run, or null when it could not be read
+ * @param read the failed jobs, split into those the code caused and those of the infrastructure
+ * @param then the rearms counted, whether the board will ask again, and the round before
+ */
 function failedBrief(pull: Pull, removal: QueueRemoval, failure: QueueFailure | null, read: Readonly<{ own: readonly ReadJob[]; infrastructure: readonly ReadJob[] }>, then: Readonly<{ rearms: number; willRearm: boolean; earlier?: QueueHead }>): string {
   const { url, read: feedback } = pull;
   const base = feedback.base ?? "its base branch";
@@ -311,7 +427,11 @@ function failedBrief(pull: Pull, removal: QueueRemoval, failure: QueueFailure | 
   return [`${url} was removed from the merge queue at ${timeOf(removal.at)} because its merge_group run failed${run}. ${where}`, ...rerunLines(then.earlier, read.own), ...named, closing, ...(then.willRearm ? [WHEN_NOTHING_TO_FIX] : [])].join("\n");
 }
 
-/** What a round is told of the rerun the board made before it (A11-371), and the test that failed: nothing when the board made none. PURE. */
+/**
+ * What a round is told of the rerun the board made before it (A11-371), and the test that failed: nothing when the board made none. PURE.
+ * @param earlier the record of the round the board made before, if any
+ * @param own the failed jobs the code caused
+ */
 function rerunLines(earlier: QueueHead | undefined, own: readonly ReadJob[]): string[] {
   if (earlier?.retried !== true) return [];
   const said = earlier.rerunPassed === true ? "The board reran the failed jobs once and they passed, so it asked the arm bot to queue the pull request again; the queue removed it again."
@@ -320,7 +440,10 @@ function rerunLines(earlier: QueueHead | undefined, own: readonly ReadJob[]): st
   return [said, ...own.map(({ job, check }) => `The failing test in ${job.name}: ${failedTestOf(check)}`)];
 }
 
-/** The lines that name the jobs the code failed, with the error lines of their logs: at most {@link QUOTED_LINES} for all of them. PURE. */
+/**
+ * The lines that name the jobs the code failed, with the error lines of their logs: at most {@link QUOTED_LINES} for all of them. PURE.
+ * @param own the failed jobs the code caused, with their log reads
+ */
 function ownJobLines(own: readonly ReadJob[]): string[] {
   const share = Math.max(1, Math.floor(QUOTED_LINES / own.length));
   return own.flatMap(({ job, check }) => {

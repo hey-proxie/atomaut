@@ -1,4 +1,3 @@
-// A11-437: random event sequences fed to the settle of a run by its pull requests -- every wait names the pull requests it waits on, the ticket completes only when every one merged or closed with one merged, and merged, closed and needs-a-person are reachable
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { settleStep, type SettleStep } from "./pr-state-machine.ts";
@@ -18,14 +17,20 @@ type Event = (typeof EVENTS)[number];
 /** The run, the state the tracker reads of each of its pull requests (absent: unread), and the ends the settle reached. */
 type World = { entry: ViewEntry; states: Record<string, PullState>; ends: Set<"merged" | "closed" | "needs-a-person"> };
 
-/** The number of the pull request a run opened while it ran, which no outcome lists (A11-358). */
+/** The number of the pull request a run opened while it ran, which no outcome lists. */
 const OPENED = 99;
-/** How many seeds each start state is run from, so the six start states run as many sequences together as one property of the other files. */
+/** How many seeds each start state is run from. */
 const SEEDS_PER_START = SEQUENCES / 4;
 
 const urlOf = (n: number): string => `https://github.com/a11ign/agent-org/pull/${n}`;
 
-/** A finished review round with `count` pull requests it answers, and one it opened while it ran when `opened` says so (A11-358), all open. */
+/**
+ * A finished review round with `count` pull requests it answers, and one it opened while it ran when `opened` says so, all open.
+ * @param count the number of pull requests the round answers
+ * @param options the round's optional parts
+ * @param options.opened whether it also opened one while it ran
+ * @param options.states the state of each pull request by URL, over the open default
+ */
 function start(count: number, { opened = false, states = {} }: { opened?: boolean; states?: Record<string, PullState> } = {}): World {
   const review = Array.from({ length: count }, (_, n) => ({ repo: "a11ign/agent-org", url: urlOf(n + 1) }));
   const entry = { ticket: { key: "A11-1" }, phase: "finished", review, ...(opened ? { opened: [{ repo: "a11ign/agent-org", url: urlOf(OPENED) }] } : {}) } as unknown as ViewEntry;
@@ -48,7 +53,11 @@ function assertSequenceSettles(seed: number, from: World): World["ends"] {
   return world.ends;
 }
 
-/** One read of the tracker, settled by the machine: checked against the model, a wait or an ask shows its reason, and a wait names each pull request it waits on. */
+/**
+ * One read of the tracker, settled by the machine: checked against the model, a wait or an ask shows its reason, and a wait names each pull request it waits on.
+ * @param world the run and the states the tracker read of its pull requests
+ * @param where the place in the sequence, for a failure message
+ */
 function assertSettlesOnce(world: World, where: string): void {
   const step = settleStep(world.entry, { ...world.states });
   assert.equal(step.do, expected(world), `${where}: settled ${step.do} on ${JSON.stringify(world.states)}`);
@@ -59,7 +68,10 @@ function assertSettlesOnce(world: World, where: string): void {
   if (pullsOfWorld(world).every((url) => world.states[url] === "closed")) world.ends.add("closed");
 }
 
-/** What the settle should be, from the states alone: the model the machine is held to. */
+/**
+ * What the settle should be, from the states alone: the model the machine is held to.
+ * @param world the run and the states the tracker read of its pull requests
+ */
 function expected(world: World): SettleStep["do"] {
   const states = pullsOfWorld(world).map((url) => world.states[url]);
   if (!states.every((state) => state === "merged" || state === "closed")) return "wait";
@@ -76,7 +88,10 @@ function happened(states: Record<string, PullState>, event: Event, url: string):
   return states;
 }
 
-/** A seeded generator (mulberry32): a failing sequence is found again from its seed. */
+/**
+ * A seeded generator (mulberry32): a failing sequence is found again from its seed.
+ * @param seed the number the generator starts from
+ */
 function generator(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
@@ -101,7 +116,10 @@ test("A11-437: in any random sequence of red, cancelled, rerun, ejected, push, a
   for (const make of Object.values(START_STATES)) for (let seed = 1; seed <= SEEDS_PER_START; seed += 1) assertSequenceSettles(seed, make());
 });
 
-/** The ends a start state can reach: a run one of whose pull requests merged already can only complete; every other can complete, or have every pull request closed and ask a person. */
+/**
+ * The ends a start state can reach: a run one of whose pull requests merged already can only complete; every other can complete, or have every pull request closed and ask a person.
+ * @param world the start state of a run
+ */
 const reachable = (world: World): readonly string[] => (Object.values(world.states).includes("merged") ? ["merged"] : ["closed", "merged", "needs-a-person"]);
 
 test("A11-437: from every start state of the settle, merged, closed and needs-a-person are each reachable", () => {
@@ -130,7 +148,7 @@ test("A11-437: a run with no pull request waits, and says why", () => {
   assert.deepEqual(settleStep(start(0).entry, {}), { do: "wait", reason: "it has no pull request to settle it" });
 });
 
-/** A head's verdict and GitHub's review decision, and the readiness `reviewAtHead` reads from them, as before its move. */
+/** A head's verdict and GitHub's review decision, and the readiness `reviewAtHead` reads from them. */
 const REVIEWS: readonly (readonly [PullFeedback["verdictAtHead"], PullFeedback["reviewDecision"], ReturnType<typeof reviewAtHead>])[] = [
   [undefined, "approved", undefined],
   ["approved", undefined, undefined],

@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a run's record
-//
-// When a run can be ticked for Publish follows the machine's `tickets.providers.publish.when`: `ready-to-merge` (the default) once a reviewer approved it, `awaiting-review` once its only wait is review, for a
-// machine where people review and the post is how a reviewer finds the pull request.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isWatched, publishable, runStatus, shownStatus, type ViewPublish } from "./pull-status-and-notes.ts";
@@ -12,12 +10,22 @@ const PR = "https://github.com/a11ign/agent-org/pull/1990";
 const GREEN: PullHead = { head: "58848c34a1b2", approved: true, review: "approved", red: [], pending: [] };
 const UNREVIEWED: PullHead = { ...GREEN, approved: false, review: "none" };
 
-/** A finished run on one open pull request, with the outcome `kind`, which the watch read as `head` (none: not read yet). */
+/**
+ * A finished run on one open pull request, with the outcome `kind`, which the watch read as `head` (none: not read yet).
+ * @param kind the outcome's kind
+ * @param head what the watch read of the pull request, or null when it has not read it
+ * @param fields the entry's fields that override the finished run's
+ */
 const ended = (kind: string, head: PullHead | null, fields: Partial<ViewEntry> = {}): ViewEntry => ({
   ticket: { key: "A11-1" }, phase: "finished", outcome: { kind, prs: [{ url: PR }] }, pullStates: { [PR]: "open" },
   ...(head === null ? {} : { pullHeads: { [PR]: head } }), ...fields,
 } as ViewEntry);
 
+/**
+ * Whether a run is offered for Publish under each setting of `PUBLISH_WHEN`, which the machine's `tickets.providers.publish.when` sets: `ready-to-merge` (the default) once a reviewer approved it, `awaiting-review` for a machine where people review and the post is how a reviewer finds the pull request.
+ * @param entry the run to offer
+ * @param publish the publish run that may hold the run
+ */
 const offered = (entry: ViewEntry, publish?: ViewPublish) => PUBLISH_WHEN.map((when) => publishable(entry, publish, when));
 
 test("a run is offered for Publish by the machine's `when`: awaiting-review adds a run out of draft whose pull requests wait on their review alone", () => {

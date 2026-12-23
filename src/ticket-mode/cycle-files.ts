@@ -1,5 +1,4 @@
 // @ts-check
-// module: the files the planner's round for a wait cycle is given or leaves beside its outcome file (A11-497)
 
 /**
  * What the board leaves beside the outcome file of the planner's round for a wait cycle of blockers alone (A11-497), which no worker may write. The round has the mark `cycle-planner-run`, which holds the cycle's blocker relations

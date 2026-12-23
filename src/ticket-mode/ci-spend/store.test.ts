@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure transitions over a queue a test writes out
-// A11-261: what the board keeps of each ticket's CI: a completed run is settled and never read again, a re-run is read afresh, and the record outlives the entry it was read for.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";

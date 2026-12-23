@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the queue's view, in memory; nothing is read or spawned
-// A11-442: the critical path of the runs on the board, read from their blockers
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { criticalPathNote, criticalPaths } from "./critical-path.ts";
@@ -31,7 +31,6 @@ test("A11-442: tickets with no blocker among them have no critical path", () => 
 });
 
 test("A11-442: in a set joined by blockers, only the longest chain is the path: a short branch off it is not", () => {
-  // A-1 -> A-2 -> A-3, and A-4 waits on A-1 alone.
   const entries = [entry("A-1"), entry("A-2", after("A-1")), entry("A-3", after("A-2")), entry("A-4", after("A-1"))];
   assert.deepEqual(Object.keys(paths(entries)).sort(), ["A-1", "A-2", "A-3"]);
 });
@@ -42,7 +41,6 @@ test("A11-442: two chains that tie are both on the path, and each run names the 
 });
 
 test("A11-442: a run that waits on two chains is on the longer one", () => {
-  // A-1 -> A-2 -> A-4 and A-3 -> A-4.
   const entries = [entry("A-1"), entry("A-2", after("A-1")), entry("A-3"), entry("A-4", after("A-2", "A-3"))];
   assert.deepEqual(paths(entries), { "A-1": ["A-1", "A-2", "A-4"], "A-2": ["A-1", "A-2", "A-4"], "A-4": ["A-1", "A-2", "A-4"] });
 });

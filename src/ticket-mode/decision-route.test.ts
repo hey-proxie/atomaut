@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the tracker is a fake in memory and the board a real `createBoard` with a stand-in pool; nothing is spawned and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,11 @@ const NOW = new Date(2026, 11, 4, 12).getTime();
 const ENTRY = "## Decisions (the chairman, 2026-12-04)\n\n* **Decision:** Ship it behind a flag.\n";
 const ticket = (key: string, description: string) => ({ key, title: key, description, url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
 
-/** A fake tracker holding A11-1 with `description`, and the route over it. */
+/**
+ * A fake tracker holding A11-1 with `description`, and the route over it.
+ * @param description the text A11-1 holds at the start
+ * @param source the tracker's methods to replace, such as a failing read
+ */
 function overTracker(description = "## Problem\n\nIt is red.\n", source: Partial<TicketSource> = {}) {
   const tracker = createFakeTracker([ticket("A11-1", description)]);
   const deps = { source: { ...tracker, ...source }, now: () => NOW };
@@ -59,7 +64,12 @@ test("the route heads the entry with the name given, and the same decision sent 
   assert.equal(await held(), `## Problem\n\nIt is red.\n\n${ENTRY}`);
 });
 
-/** A tracker whose write is lost: `lagging` reads show the text from before it, `failing` reads throw, after the write; `landed` and `count` are what the route told its caller and did. */
+/**
+ * A tracker whose write is lost: `lagging` reads show the text from before it, `failing` reads throw, after the write; `landed` and `count` are what the route told its caller and did.
+ * @param options the ways the tracker loses a write
+ * @param options.lagging how many reads after the write still show the text from before it
+ * @param options.failing whether the reads after the write throw
+ */
 function losingWrites({ lagging = Infinity, failing = false }: Readonly<{ lagging?: number; failing?: boolean }> = {}) {
   const tracker = createFakeTracker([ticket("A11-1", "Intro.\n")]);
   const landed: string[] = [];

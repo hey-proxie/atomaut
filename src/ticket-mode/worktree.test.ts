@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- real git, in repositories this file builds in its own temporary directories; nothing reaches a network remote
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,11 +9,23 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { addWorktree, excludeFromGit, parseDefaultBranch, reuseWorktree, worktreePath, type Git } from "./worktree.ts";
 
-/** Real git with every `GIT_*` scrubbed, synchronous for the test's own setup. */
+/**
+ * Real git with every `GIT_*` scrubbed, synchronous for the test's own setup.
+ * @param cwd the repository or folder git runs in
+ * @param args the git arguments
+ */
 const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-/** The same, as the module's asynchronous seam. */
+/**
+ * The same, as the module's asynchronous seam.
+ * @param cwd the repository or folder git runs in
+ * @param args the git arguments
+ */
 const git: Git = async (cwd, args) => gitSync(cwd, args);
-/** A commit with its identity given on the command, so no config is written anywhere. */
+/**
+ * A commit with its identity given on the command, so no config is written anywhere.
+ * @param cwd the repository or folder the commit is made in
+ * @param message the commit message
+ */
 const commit = (cwd: string, message: string) => gitSync(cwd, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", message]);
 
 test("the default branch is the one the remote's HEAD names", () => {
@@ -101,7 +114,6 @@ test("a retry reuses the worktree only when it is on the ticket's branch", async
 });
 
 test("a generated file is excluded once through the clone's shared exclude, and an ignored one is left alone", async () => {
-  // A name no global gitignore holds: `.claude/settings.local.json` is in many people's (this author's included), which is the second half below.
   const generated = ".ticket-mode-generated";
   const { clone, root } = remoteAndClone();
   const path = worktreePath(root, "NBF-4", "repo-a");

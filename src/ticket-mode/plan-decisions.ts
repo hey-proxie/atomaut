@@ -1,9 +1,5 @@
 // @ts-check
-// module: the decisions a plan records, read out of its text (PURE) -- what the reviewer is told binds it beside the ticket's own decisions (A11-257)
-//
-// THE PLAN IS WHERE A PLANNER SETTLES WHAT THE TICKET LEFT OPEN, so a reviewer that re-raises a point the plan decided sends the chairman a question the planner already answered. The plan words its decisions in three places, which
-// this module quotes: its `## Key decisions` section, its `## Decisions made without a person` section, and the block that follows `**Behaviour:** settled by the planner`. Nothing else of the plan is a decision: its text
-// is the plan, which ranks below its decisions. A line inside a code fence is an example, and is not read. The ticket's own decisions are `decisionsOf` (`ticket-decisions.ts`), and they win where the two differ.
+/** This module is pure: it reads the plan's text and does nothing else. */
 import { linesOf, sectionEnd } from "./ticket-decisions.ts";
 
 /** A heading of level 2 to 4 that opens one of the plan's two decision sections: the group is the hashes, which give its level. */
@@ -16,6 +12,8 @@ const ANY_HEADING_LEVEL = 6;
 /**
  * The decisions a plan records, as the plan words them, or null when it records none: every `## Key decisions` and `## Decisions made without a person` section, heading included and running to the next heading of its own level or a
  * higher one, and every `**Behaviour:** settled by the planner` block, running to the next heading. Each comes once, in the order the plan has them, apart by a blank line. PURE.
+ * The plan is where a planner settles what the ticket left open, so a reviewer that re-raises a point the plan decided sends the chairman a question the planner already answered. The ticket's own decisions, from `decisionsOf`, win where the two differ.
+ * @param plan the plan's text, as written
  */
 export function planDecisionsOf(plan: string): string | null {
   const lines = linesOf(plan);
@@ -36,7 +34,10 @@ export function planDecisionsOf(plan: string): string | null {
   return once.length === 0 ? null : once.join("\n\n");
 }
 
-/** The level at which the decision block that `text` opens ends, or null when `text` opens none: a decision section ends at a heading of its own level or higher, the behaviour block at any heading. PURE. */
+/**
+ * The level at which the decision block that `text` opens ends, or null when `text` opens none: a decision section ends at a heading of its own level or higher, the behaviour block at any heading. PURE.
+ * @param text one line of the plan, as written
+ */
 function decisionLevel(text: string): number | null {
   const section = DECISION_SECTION.exec(text);
   if (section !== null) return section[1].length;

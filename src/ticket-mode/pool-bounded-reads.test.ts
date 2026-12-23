@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the code host and the clock are all injected; nothing is spawned and nothing reaches the network
-//
-// A11-359: `fill()` read the blockers, heads and plan paths of the queued runs inside `try { … } catch { return; }`, and a read that threw started nothing and a read that hung held every later pass. A11-364 moved the reads
-// beside the pass (`pool-start-reads.ts`); these are the cases A11-359 wrote for the reads themselves, kept on the new timing (`poolFixture(...).restart` is a pool whose `tick` waits for the reads it began): a ticket whose
-// read fails or times out is held with its reason, the others start, the last good read stands, and a failure is said once.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -31,7 +28,12 @@ async function logged(run: () => Promise<void>): Promise<string> {
   return said.join("");
 }
 
-/** A pool over `keys` whose tracker answers the blockers by `blockers`, with a read time short enough for a hang to be waited out. */
+/**
+ * A pool over `keys` whose tracker answers the blockers by `blockers`, with a read time short enough for a hang to be waited out. The pool is a restart of the fixture, whose `tick` waits for the reads it began.
+ * @param keys the ticket keys the queue starts with
+ * @param source the tracker the pool reads from
+ * @param tickets the board's ticket settings, none by default
+ */
 function world(keys: readonly string[], source: TicketSource, tickets: Record<string, unknown> = {}) {
   const fixture = poolFixture({ keys, max: 10, source, tickets });
   return { ...fixture, pool: fixture.restart({ readMs: 40 }) };

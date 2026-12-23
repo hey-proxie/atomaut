@@ -1,9 +1,4 @@
 // @ts-check
-// module: the defect ticket the board asks for when the watchdog restarts it too often (A11-363)
-//
-// MORE THAN DEFECT_RESTARTS RESTARTS IN AN HOUR IS A DEFECT, and the hour gets ONE ticket, however many restarts it holds: the request is keyed by the hour (`watchdog-restarts:<UTC hour>`), and the dependency sweep records a
-// key before it asks the writer and never asks it again (`dependency-updates/request.ts`), so a restart after the ticket was asked for, or a second sweep, files nothing more. The sweep is the one that already asks the writer for a
-// ticket on the board's behalf, queues the ticket it made and records a run that made none to be asked again after an hour; this file is only what to ask for. The watchdog (a process of its own) writes the record; the board reads it.
 import type { TicketRequest } from "./dependency-updates/request.ts";
 import { quotable } from "./dependency-updates/ticket-request.ts";
 import { WRITER_REQUEST_CHARS } from "./writer-limits.ts";
@@ -12,12 +7,19 @@ import { DAY_MS, DEFECT_RESTARTS, hourOf, restartsInHour, type WatchdogRecord, t
 /** The Bucket every watchdog defect carries: a board that has to be restarted is keep-the-lights-on work. */
 export const WATCHDOG_BUCKET = "KTLO";
 
-/** The key an hour's defect is recorded under. */
+/**
+ * The key an hour's defect is recorded under. The key is recorded before the writer is asked and never asked again, so a restart after the ticket was asked for, or a second sweep, files nothing more. A run that made no ticket is asked again after an hour.
+ * @param hourStart the start of the hour, in milliseconds since the epoch
+ */
 export const defectKey = (hourStart: number): string => `watchdog-restarts:${new Date(hourStart).toISOString().slice(0, 13)}`;
 
 const when = (at: number): string => new Date(at).toISOString().slice(0, 19).replace("T", " ");
 
-/** The requests the record calls for at `now`: one for each hour of the last day that holds more than DEFECT_RESTARTS restarts, the oldest first. The defect is the tool's own, so no repository is named here. PURE. */
+/**
+ * The requests the record calls for at `now`: one for each hour of the last day that holds more than DEFECT_RESTARTS restarts, the oldest first. The defect is the tool's own, so no repository is named here. PURE. The watchdog, a process of its own, writes the record this reads.
+ * @param record the watchdog's record of its restarts
+ * @param now the time the requests are made at, in milliseconds since the epoch
+ */
 export function defectRequests(record: WatchdogRecord, now: number): readonly TicketRequest[] {
   const hours = [...new Set(record.restarts.filter(({ at }) => at > now - DAY_MS).map(({ at }) => hourOf(at)))].sort((a, b) => a - b);
   return hours.flatMap((hourStart) => {
@@ -26,7 +28,12 @@ export function defectRequests(record: WatchdogRecord, now: number): readonly Ti
   });
 }
 
-/** The request for the hour that starts at `hourStart`, with its restarts. The restarts' details are quoted as data, as the writer is a privileged run. PURE. */
+/**
+ * The request for the hour that starts at `hourStart`, with its restarts. The restarts' details are quoted as data, as the writer is a privileged run. PURE.
+ * @param hourStart the start of the hour the restarts fall in, in milliseconds since the epoch
+ * @param restarts the restarts the watchdog made in that hour
+ * @param team the team the board sets on the request
+ */
 export function defectRequest(hourStart: number, restarts: readonly WatchdogRestart[], team: string): string {
   const lines = restarts.map(({ at, reason, detail }) => `- ${when(at)} UTC, ${reason}: ${quotable(detail)}`).join("\n");
   const text = `unattended: file one ticket for a board that the watchdog restarted ${restarts.length} times in one hour.

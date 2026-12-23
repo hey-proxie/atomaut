@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the board is a fetch handed in, and the key a file in a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -75,7 +76,12 @@ test("ticket:pair before any board has started says how to start one", async () 
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 const PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/.config/herdr/plugins/github/devswha.herdr-web-ui-1" }]);
 
-/** Settings with a terminal on this machine, and the tailscale exposure when `served` (the exposure itself is `pairDeps`'s: what the plugin says is its own). */
+/**
+ * Settings with a terminal on this machine, and the tailscale exposure when `served` (the exposure itself is `pairDeps`'s: what the plugin says is its own).
+ * @param given what the instance serves
+ * @param given.served whether the tailscale exposure serves the board and the terminal
+ * @param terminal the terminal address in the settings, or null for none
+ */
 function withTerminal({ served }: { served: boolean }, terminal: string | null = TERMINAL): TicketSettings {
   return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-term-"), tickets: { uiPort: 4848, ...(terminal === null ? {} : { terminal }), ...(served ? { serve: "tailscale" } : {}) } });
 }
@@ -86,7 +92,11 @@ const NAME = "agents.tail1234.ts.net";
 const tailnet = (name: string | null = NAME): Exposed => ({ ports: { ui: 9443, terminal: 9444 }, name, terminal: (port) => (name === null ? null : `https://${name}:${port}/?ws={workspace}&pane={pane}&view=terminal`) });
 const loopback: Exposed = { ports: null, name: null, terminal: () => null };
 
-/** Deps for `runPair` that record what they print and run. The terminal's plugin is at `/h/...`, with bun installed under `~/.bun`. */
+/**
+ * Deps for `runPair` that record what they print and run. The terminal's plugin is at `/h/...`, with bun installed under `~/.bun`.
+ * @param over the deps to replace, by name
+ * @param exposed what the exposure reports as served
+ */
 function pairDeps(over: Partial<PairDeps> = {}, exposed: Exposed = loopback) {
   const out: string[] = [];
   const err: string[] = [];
@@ -238,7 +248,10 @@ test("A11-162: exposedBy asks the exposure for its ports first and for a name on
   assert.equal(unnamed.terminal(9444), null, "an exposure that cannot name this machine gives no terminal address");
 });
 
-/** A program that runs this node with `script`, in the temporary directory, under `environment`: it prints nothing, so the inherited output stays clean. */
+/** A program that runs this node with `script`, in the temporary directory, under `environment`: it prints nothing, so the inherited output stays clean.
+ * @param script the JavaScript the node process runs
+ * @param environment the variables added to this process's
+ */
 const nodeProgram = (script: string, environment: Record<string, string> = {}) => ({ argv: [process.execPath, "-e", script], environment, workingDirectory: tmpDir("ticket-pair-run-") });
 
 test("A11-433: runOnThisTerminal runs the plugin without holding the event loop, and answers its exit status once it has exited", async () => {

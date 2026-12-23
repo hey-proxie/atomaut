@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the command's answer is a pure function of the code host's read
-// module: ticket:pull-now, the Stop hook's one read of a pull request (A11-290)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pullNowOf } from "./pull-now-command.ts";

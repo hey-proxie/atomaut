@@ -1,5 +1,6 @@
+/** A run whose agent never opened has no work to lose, so a restart starts it again instead of ending it crashed. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are injected; the pool is driven over fakes
-// A11-240: what a pool that starts up does with the runs the queue file holds as live, and with a run it marked crashed whose worker is still there
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -21,12 +22,15 @@ const NAME = herdrName("NBF-1");
 const RESTART_CRASH = { kind: "crashed", reason: "the pool restarted while it was running" } as const;
 const LOST = { kind: "crashed", reason: "lost in a restart: its herdr workspace is gone" } as const;
 const pr = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
-/** The verbs that would touch a pane: an adopted run is sent none of them (A11-78). */
+/** The verbs that would touch a pane: an adopted run is sent none of them. */
 const TOUCHES = ["send-keys", "prompt", "start", "create", "close"];
 
 type Fixture = ReturnType<typeof poolFixture>;
 
-/** `keys` started, then put back as a restart in their first moments leaves them: `starting`, with no workspace or pane on record. */
+/**
+ * `keys` started, then put back as a restart in their first moments leaves them: `starting`, with no workspace or pane on record.
+ * @param options what the pool fixture is made with, such as the ticket keys
+ */
 async function caughtStarting(options: Parameters<typeof poolFixture>[0] = {}): Promise<Fixture> {
   const made = poolFixture(options);
   await made.pool.tick();
@@ -82,7 +86,6 @@ test("a run adopted from `starting` takes the steps its start was cut short of: 
   assert.equal(claims.length, 1, "the claim the start would have made after its agent opened");
 });
 
-// A11-294: a run whose agent never opened has no work to lose, so a restart starts it again instead of ending it crashed.
 test("a restart in a run's `starting` with no agent listed queues it again with the same round, ends nothing, and the run then starts again", async () => {
   const made = await caughtStarting();
   const round = { review: [pr], feedback: "tighten the test", asked: true };

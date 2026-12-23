@@ -1,7 +1,3 @@
-// module: what a ticket's pushes cost in CI -- one job's billable minutes and weight, and the jobs and minutes of a head, a run and a ticket (A11-261) -- PURE
-//
-// THE MEASURE IS GITHUB'S BILLING, not the invoice: a job's minutes are the time it ran rounded UP to a whole minute, and a minute on a macOS runner counts ten, on a Windows runner two, and on any other GitHub-hosted runner one. A job on
-// a `self-hosted` runner is not billed, so it weighs nothing, but it still counts as a job. The figure is the same for a public repository (which GitHub does not bill) and a private one, because it measures the mass of work a push starts.
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 
 /** The kinds of runner a job runs on, as the weights tell them apart: `linux` is every other GitHub-hosted runner. */
@@ -13,7 +9,9 @@ export const RUNNER_OSES: readonly RunnerOs[] = ["linux", "windows", "macos", "s
 /** What a minute on each runner kind counts as, in Linux-minute equivalents: as GitHub bills (macOS ×10, Windows ×2), and nothing for a runner GitHub does not bill. */
 export const WEIGHT: Readonly<Record<RunnerOs, number>> = { linux: 1, windows: 2, macos: 10, "self-hosted": 0 };
 
-/** The jobs, minutes and weighted minutes of some work. */
+/**
+ * The jobs, minutes and weighted minutes of some work. The figure is the same for a public repository (which GitHub does not bill) and a private one, because it measures the mass of work a push starts.
+ */
 export type Spend = Readonly<{ jobs: number; minutes: number; weighted: number }>;
 
 /** The work of a head, a run or a ticket: its pushes (distinct heads), its spend, and its spend by runner kind. */
@@ -28,7 +26,11 @@ const noneByOs = (): Record<RunnerOs, Spend> => ({ linux: NONE, windows: NONE, m
 /** The weight of a job whose runner has `labels`. PURE. */
 export const weightOf = (labels: readonly string[]): number => WEIGHT[osOf(labels)];
 
-/** The runner kind a job's labels name: `self-hosted` wins over every other label, then a label starting `macos` or `windows`, and anything else is a GitHub-hosted Linux runner. PURE. */
+/**
+ * The runner kind a job's labels name: `self-hosted` wins over every other label, then a label starting `macos` or `windows`, and anything else is a GitHub-hosted Linux runner. PURE.
+ *
+ * @param labels the labels of the job's runner
+ */
 export function osOf(labels: readonly string[]): RunnerOs {
   const lowered = labels.map((label) => label.toLowerCase());
   if (lowered.includes("self-hosted")) return "self-hosted";
@@ -66,7 +68,11 @@ export function spendByHead(runs: readonly BranchCiRun[]): HeadSpend[] {
   return [...heads.values()];
 }
 
-/** The spend of one run's jobs, in total and by runner kind. PURE. */
+/**
+ * The spend of one run's jobs, in total and by runner kind. PURE.
+ *
+ * @param jobs the jobs of one run
+ */
 function spendOfJobs(jobs: BranchCiRun["jobs"]): Pick<HeadSpend, "byOs"> & Spend {
   const byOs = noneByOs();
   for (const job of jobs) {
@@ -78,8 +84,10 @@ function spendOfJobs(jobs: BranchCiRun["jobs"]): Pick<HeadSpend, "byOs"> & Spend
 }
 
 /**
- * The minutes a job is billed for: how long it ran, rounded up to a whole minute. A job that has not completed has cost nothing yet, and so has one that never ran (a skipped job starts and completes at the same moment). A job whose times
+ * The minutes a job is billed for: how long it ran, rounded up to a whole minute, which is GitHub's billing measure and not the invoice. A job that has not completed has cost nothing yet, and so has one that never ran (a skipped job starts and completes at the same moment). A job whose times
  * run backwards, or that cannot be read, is nothing too. PURE.
+ *
+ * @param job the job, with the times it started and completed
  */
 export function minutesOf(job: BranchCiRun["jobs"][number]): number {
   if (job.startedAt === null || job.completedAt === null) return 0;
@@ -91,5 +99,10 @@ export function minutesOf(job: BranchCiRun["jobs"][number]): number {
 export const startedAfter = (runs: readonly BranchCiRun[], since: number): BranchCiRun[] =>
   runs.map((run) => ({ ...run, jobs: run.jobs.filter(({ startedAt }) => Date.parse(startedAt ?? "") > since) }));
 
-/** The runs created at or after `since` (epoch milliseconds): a run's own figures count from its first start. A run whose creation time cannot be read is left out. PURE. */
+/**
+ * The runs created at or after `since` (epoch milliseconds): a run's own figures count from its first start. A run whose creation time cannot be read is left out. PURE.
+ *
+ * @param runs the runs to choose from
+ * @param since the earliest creation time, in epoch milliseconds
+ */
 export const runsSince = (runs: readonly BranchCiRun[], since: number): BranchCiRun[] => runs.filter((run) => Date.parse(run.createdAt) >= since);

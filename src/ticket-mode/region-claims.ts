@@ -1,11 +1,5 @@
 // @ts-check
-// module: the paths a ticket's Region names, as a queued run claims them (A11-374) -- PURE
-//
-// A QUEUED RUN WITH NO PLAN CLAIMS WHAT ITS TICKET'S REGION NAMES. The plan's `## Paths` is what the overlap hold reads first, and a run queued without a plan has none; its ticket's `## Region` is the next place its files are named. The tokens are written as the overlap
-// hold writes a path, `<repo>:<path>`, with the repository left out (`:<path>`) where the Region names none this machine clones: the hold puts the run's own repository there (`repoOf`), which may not be known when the text is read.
-//
-// IT DOES NOT IMPORT `region-paths.ts`, which `pr:open` reads the same section with: that module imports `project-config.ts`, which refuses at import when the host names no project, and ticket mode runs on a host that names none (`serve-ticket-only-host.test.ts`).
-// The grammar here is the same small one: a heading `Region`, up to the next heading, and the path tokens of `region-paths.ts` (`REGION_PATH_TOKEN`), keyed or bare.
+/** This file imports nothing: `region-paths.ts` imports `project-config.ts`, which refuses at import when the host names no project, and ticket mode runs on a host that names none (`serve-ticket-only-host.test.ts`). */
 
 /** The heading of a Region section, at any level. */
 const REGION_HEADING = /^#{1,6}\s*Region\s*$/i;
@@ -22,6 +16,9 @@ const KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
 /**
  * The paths of `description`'s Region as `<repo>:<path>`, each once, in order. A token keeps the repository key it is prefixed with when that is a `clones` key; any other token (a bare path, or a key this machine does not clone) takes the run's own
  * repository, which is what `:<path>` says. A description with no Region names none. PURE.
+ * A run queued without a plan has no `## Paths`, so its claims are read from its ticket's `## Region`. The run's own repository is left to the overlap hold, since it may not be known when the text is read.
+ * @param description the ticket's description
+ * @param clones the repository keys this machine clones
  */
 export function regionClaimsOf(description: string, clones: readonly string[]): string[] {
   const claims = [...regionSectionOf(description).matchAll(PATH_TOKEN)].map(([, token]) => {
@@ -31,7 +28,10 @@ export function regionClaimsOf(description: string, clones: readonly string[]): 
   return [...new Set(claims)];
 }
 
-/** The text under the description's `## Region` heading up to the next heading, or "" when it has none. PURE. */
+/**
+ * The text under the description's `## Region` heading up to the next heading, or "" when it has none. PURE.
+ * @param description the ticket's description
+ */
 function regionSectionOf(description: string): string {
   const lines = description.split(/\r\n|\r|\n/);
   const start = lines.findIndex((line) => REGION_HEADING.test(line));

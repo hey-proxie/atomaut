@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the sweep over the fake code host: a stack world is seeded in memory, and the branch is brought up to date only through the fake's `updateBranch`
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -23,7 +24,15 @@ const NEXT_BRANCH = "a11-2-the-next-member";
 const NEXT_HEAD = "b".repeat(40);
 const MOVED_HEAD = "c".repeat(40);
 
-/** A finished run with `url` open, stacked on `blocker`'s branch. */
+/**
+ * A finished run with `url` open, stacked on `blocker`'s branch.
+ * @param key the ticket key of the run
+ * @param url the address of the run's pull request
+ * @param blocker the run below it in the stack
+ * @param blocker.key the ticket key of the run below
+ * @param blocker.branch the branch of the run below
+ * @param over the fields laid over the run
+ */
 const stackedRun = (key: string, url: string, blocker: { key: string; branch: string }, over: Record<string, unknown> = {}): Entry => ({
   ticket: { key, branch: `${key.toLowerCase()}-work` }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" },
   blockers: [{ key: blocker.key, state: "started", status: "In Review", branch: blocker.branch, pulls: {} }],
@@ -33,13 +42,22 @@ const stackedRun = (key: string, url: string, blocker: { key: string; branch: st
 /** The run of the bottom member, whose pull request merged. */
 const bottomRun = (): Entry => ({ ticket: { key: "A11-1" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: BOTTOM }] }, pullStates: { [BOTTOM]: "merged" } }) as unknown as Entry;
 
-/** The code host answers that each pull request conflicts with its base. */
+/**
+ * The code host answers that each pull request conflicts with its base.
+ * @param host the fake code host to answer on
+ * @param urls the addresses of the pull requests that conflict
+ */
 const conflicting = (host: ReturnType<typeof createFakeCodeHost>, ...urls: string[]): void => {
   for (const url of urls) host.branchUpdates.answers.set(url, { kind: "conflict" });
 };
 
 /**
  * The fake stack of #1 (merged into `main`), #2 above it on #1's branch, and #3 above #2 on #2's branch, a queue with the runs of #1 and #2, and a clock a test moves. `ctx` is the part of the pool's context the sweep reads. With `headAfterUpdate`, the code host moves a branch it updates to that head, as a merge of `main` into it would.
+ * @param over what the test sets over the default world
+ * @param over.entries the queue's entries, built from the bottom and next runs
+ * @param over.codeHost the code host the sweep uses, built from the fake one
+ * @param over.next fields laid over the next member's run
+ * @param over.headAfterUpdate the head a branch moves to when the code host updates it
  */
 function world(over: { entries?: (entries: Record<"bottom" | "next", Entry>) => Entry[]; codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost; next?: Record<string, unknown>; headAfterUpdate?: string } = {}) {
   const host = createFakeCodeHost();
@@ -254,7 +272,7 @@ test("A11-248: a run that is not finished, one with a workspace open, and one a 
   assert.equal(merging.updates().length, 1, "and the restack is made once they are over");
 });
 
-/** A run of the next member that ended as `kind` with its pull request still open. An outcome that is no result names no pull request, so the run holds it as one it opened (A11-358). */
+/** A run of the next member that ended as `kind` with its pull request still open. An outcome that is no result names no pull request, so the run holds it as one it opened. */
 const endedAs = (kind: string) => ({ outcome: { kind }, opened: [{ repo: "agent-org", url: NEXT }] });
 
 test("HEY-90: a run a person stopped, one that concluded and one whose ticket the tracker settled are not restacked from their record", async () => {
@@ -321,7 +339,11 @@ test("A11-248: a note about a pull request's base comes first, and the pull requ
   assert.deepEqual(run().retargets, { [NEXT]: stale });
 });
 
-/** Real git with every `GIT_*` scrubbed, for the test's own setup. */
+/**
+ * Real git with every `GIT_*` scrubbed, for the test's own setup.
+ * @param cwd the directory git runs in
+ * @param args the git arguments
+ */
 const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const commit = (cwd: string, file: string, text: string, message: string) => {
   writeFileSync(join(cwd, file), text);
@@ -354,7 +376,6 @@ test("A11-248: the member above the restacked one follows its branch: agent-org'
 
   await sweep();
   assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT], "atomaut restacked the member above the merged one");
-  // What GitHub's update-branch did to that member's branch: main was merged into it.
   commit(seed, "main.txt", "main moved\n", "main merged into the next member");
   gitSync(seed, ["push", "-q", "origin", NEXT_BRANCH]);
   const moved = gitSync(seed, ["rev-parse", "HEAD"]);

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,6 +17,10 @@ const planWith = (...paths: string[]): string => `# Plan\n\n## Approach\n\nDo it
 /**
  * A planning run's ticket dir: its outcome, the paths other tickets held when its brief was written, the list of its tickets with their plan folders (the one the findings check reads too), and each
  * ticket's plan files (`plans[key]`, file name to text). `order` is the batch's `order.json`, when it has one.
+ * @param plans each ticket's plan files, by ticket key, as file name to text
+ * @param options what the run holds, where it differs from the default
+ * @param options.claims the paths other tickets held when the brief was written, or null when the run has no list
+ * @param options.order the batch's order.json, when it has one
  */
 function planningRun(plans: Record<string, Record<string, string>>, { claims = [SHELL_RUN], order }: { claims?: readonly HeldClaim[] | null; order?: object } = {}) {
   const dir = tmpDir("ticket-hook-claims-");
@@ -31,7 +36,10 @@ function planningRun(plans: Record<string, Record<string, string>>, { claims = [
   return { dir, planDir: (key: string) => join(dir, "plan", key) };
 }
 
-/** The planner writing its outcome again after a retry, as the refusal tells it to: a file newer than the stale mark the retry left. */
+/**
+ * The planner writing its outcome again after a retry, as the refusal tells it to: a file newer than the stale mark the retry left.
+ * @param dir the ticket's folder whose outcome is written again
+ */
 function writeOutcomeAgain(dir: string): void {
   const later = Date.now() / 1000 + 5;
   writeFileSync(join(dir, "outcome.json"), JSON.stringify(PLANNED));

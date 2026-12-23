@@ -1,5 +1,4 @@
 // @ts-check
-// module: the record of what the board did about a pull request's removals from the merge queue (A11-264, A11-295, A11-371), or about one nothing put in it (HEY-56)
 
 import type { FlakeCandidate } from "./check-rerun-record.ts";
 

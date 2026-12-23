@@ -1,6 +1,4 @@
 // @ts-check
-// module: what the pool reads from a run's files -- its outcome, its plan files, and the lines it quotes to a worker
-
 import { type WrittenOutcome } from "./queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
 import { conflictLine, OUTCOME_FILE, STALE_OUTCOME_FILE } from "./worker-files.ts";
@@ -20,12 +18,19 @@ export const PLAN_FILE_BYTES = 1_000_000;
 export const QUESTION_CHARS = 500;
 
 /**
- * The comment the board posts on a ticket it completes on its worker's `done` (A11-91): the reason, the evidence as a list, and whose verdict the
+ * The comment the board posts on a ticket it completes on its worker's `done`: the reason, the evidence as a list, and whose verdict the
  * completion is. PURE.
+ * @param outcome the worker's reason and the evidence for it
  */
 export const doneComment = (outcome: Readonly<{ reason: string; evidence: readonly string[] }>): string => resultComment(outcome, "Completed by the ticket board on the worker's verified outcome.");
 
-/** The worker's reason and evidence as a list, then `signOff`: what the board did with the result. PURE. */
+/**
+ * The worker's reason and evidence as a list, then `signOff`: what the board did with the result. PURE.
+ * @param outcome the worker's reason and evidence
+ * @param outcome.reason why the worker says the ticket is done
+ * @param outcome.evidence the lines that show it
+ * @param signOff what the board did with the result
+ */
 export const resultComment = ({ reason, evidence }: Readonly<{ reason: string; evidence: readonly string[] }>, signOff: string): string =>
   [reason, `Evidence:\n${evidence.map((line) => `- ${line}`).join("\n")}`, signOff].join("\n\n");
 
@@ -37,7 +42,9 @@ export const resultComment = ({ reason, evidence }: Readonly<{ reason: string; e
  */
 /**
  * Marks a run's outcome stale, beside the file: the stop hook judges an outcome written at or before `since` (ms) as no outcome, so its worker writes a
- * new one. Nothing is moved, so the worker's own file is never taken from it (A11-152).
+ * new one. Nothing is moved, so the worker's own file is never taken from it.
+ * @param dir the run's folder
+ * @param since the time, in milliseconds, from which the outcome is stale
  */
 export function markOutcomeStale(dir: string, since: number): void {
   writeFileSync(join(dir, STALE_OUTCOME_FILE), `${since}\n`);
@@ -54,6 +61,12 @@ export function outcomeWritten(dir: string): boolean {
   return !isStale(statSync(path).mtimeMs, existsSync(mark) ? readFileSync(mark, "utf8") : undefined);
 }
 
+/**
+ * The outcome a worker's file holds, read as the board reads it. A talk session's stop only says it waits for the person in its terminal, so its escalation is not read from the card.
+ * @param text the text of the worker's outcome file
+ * @param options how the file is read
+ * @param options.talk whether the run is a talk session
+ */
 export function parseOutcome(text: string, { talk = false }: Readonly<{ talk?: boolean }> = {}): WrittenOutcome {
   const checked = rereadOutcome(text);
   if (!checked.ok) return { kind: "needs-human", reason: `the worker's outcome file is not valid: ${checked.problem}`, unreadable: true };
@@ -62,7 +75,6 @@ export function parseOutcome(text: string, { talk = false }: Readonly<{ talk?: b
     const refused = `the worker wrote ${outcome.kind}, which this run cannot end on`;
     return { kind: "needs-human", reason: refused, refused };
   }
-  // The card says which item of the escalation list a stop is for, or that it is on none (A11-257). A talk session's stop only says it waits for the person in its terminal.
   return outcome.kind === "needs-human" && !talk ? { ...outcome, reason: escalationReason(outcome.escalation, outcome.reason) } : outcome;
 }
 
@@ -82,11 +94,14 @@ export const mergeCommand = (base: string | null): string => `git fetch origin $
 /**
  * What new feedback, if any, reached a run's pull requests after `since`, the end of its last round, as the round's brief names it: the newest
  * comments and who left them; and each pull request that conflicts with its base. Null when nothing is newer. The checks that failed are not here: they are
- * answered once for each head they are red at, with their log lines (`answerChecks`, A11-154). A conflict the board is merging the base into is not named, and one its merge found real is named with the files and the command (`merges`, A11-286). PURE.
+ * answered once for each head they are red at, with their log lines (`answerChecks`). A conflict the board is merging the base into is not named, and one its merge found real is named with the files and the command (`merges`). PURE.
+ * A conflict is a state, so its line does not wait for `since`: it is named on every watch until the pull request is clear of it.
+ * @param reads each of the run's pull requests with the feedback read on it
+ * @param since the time the run's last round ended
+ * @param merges what the board did about each pull request's base, if anything
  */
 export function feedbackSince(reads: readonly Readonly<{ url: string; read: PullFeedback }>[], since: number, merges?: BaseMerges): string | null {
   const lines = reads.filter(({ read }) => read.state === "open").flatMap(({ url, read }) => [
-    // A conflict is a state, so its line does not wait for `since`: it is named on every watch until the pull request is clear of it.
     ...(read.conflicting ? conflictOf(url, read, merges) : []),
     ...(read.feedbackAt !== null && read.feedbackAt > since ? [`New review feedback on ${url}, the newest from ${read.authors[0] ?? "someone"}.`] : []),
   ]);
@@ -96,6 +111,9 @@ export function feedbackSince(reads: readonly Readonly<{ url: string; read: Pull
 /**
  * The lines about one conflicting pull request, given what the board did about its base at the head it is read at: none while the board's merge is under way (`merging`, or the files of a conflict are being listed), the conflict line and the two
  * lines of {@link baseMergeLines} once the merge found a real conflict (`round`), and the conflict line alone otherwise. PURE.
+ * @param url the pull request's address
+ * @param read the pull request's feedback as it was read
+ * @param merges what the board did about each pull request's base, if anything
  */
 function conflictOf(url: string, read: PullFeedback, merges: BaseMerges | undefined): readonly string[] {
   const done = merges?.get(url);
@@ -105,8 +123,10 @@ function conflictOf(url: string, read: PullFeedback, merges: BaseMerges | undefi
 }
 
 /**
- * The two lines a conflict round adds to the conflict line once the board's own merge of the base reported a real conflict (A11-286): the files it conflicted in (or that they could not be listed), and the merge command to run, so the worker
+ * The two lines a conflict round adds to the conflict line once the board's own merge of the base reported a real conflict: the files it conflicted in (or that they could not be listed), and the merge command to run, so the worker
  * starts from what the merge found. PURE.
+ * @param base the branch the pull request is merged into, or null when it is not known
+ * @param files the files the merge conflicted in, or null or undefined when they could not be listed
  */
 export function baseMergeLines(base: string | null, files: readonly string[] | null | undefined): readonly string[] {
   const named = base ?? "its base";
@@ -115,8 +135,10 @@ export function baseMergeLines(base: string | null, files: readonly string[] | n
 }
 
 /**
- * The conflict lines of a run's open pull requests, as {@link feedbackSince} names them, and no other feedback: all that wakes a parked run
- * (A11-89). Null when none of them conflicts. PURE.
+ * The conflict lines of a run's open pull requests, as {@link feedbackSince} names them, and no other feedback: all that wakes a parked run.
+ * Null when none of them conflicts. PURE.
+ * @param reads each of the run's pull requests with the feedback read on it
+ * @param merges what the board did about each pull request's base, if anything
  */
 export function conflictLines(reads: readonly Readonly<{ url: string; read: PullFeedback }>[], merges?: BaseMerges): string | null {
   const lines = reads.filter(({ read }) => read.state === "open" && read.conflicting).flatMap(({ url, read }) => conflictOf(url, read, merges));

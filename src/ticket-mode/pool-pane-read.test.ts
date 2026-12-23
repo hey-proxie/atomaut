@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is an injected function that records its calls; nothing is spawned
-// A11-479: the pool reads the end of a run's pane with one `agent read --source recent --lines N`, never another herdr verb, and asks herdr nothing for a run with no workspace
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PoolContext } from "./pool-context.ts";

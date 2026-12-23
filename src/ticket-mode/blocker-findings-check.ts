@@ -1,9 +1,5 @@
 // @ts-check
-// module: the check that a plan names every blocker pull request it was given the findings of, and the words that ask for the missing lines (A11-207, A11-167, ADR 0005)
-//
-// ONE CHECK, TWO CALLERS. The board's settle step (`pool-settle.ts`) refuses a plan that fails it, and the planner's Stop hook (`hook.ts`) runs the same function before the planner ends, so the planner
-// is held to exactly the rule the board applies and can fix a miss in its own session. The list it is checked against is the one the planning brief prints (`findings-given.json` is written from the
-// same array), so the brief, the hook and the settle step can never disagree. Texts in, texts out: no file is read here.
+/** This file reads no file: texts in, texts out. */
 import { FINDINGS_HEADING, findingsSection, unnamedIn } from "./plan-stamp.ts";
 
 /** What a plan misses of the pull requests it was given: those it does not name, and whether it has the section at all. */
@@ -12,6 +8,9 @@ export type FindingsMiss = Readonly<{ missing: readonly string[]; noSection: boo
 /**
  * What the plan files (the texts of every `.md` file in the plan's folder) miss of `given`, the pull requests whose findings the planner was given, or null when nothing is missing. A plan given none is
  * not asked for the section. The section may be in any one file, and a pull request named in any file counts. PURE.
+ * The board's settle step (`pool-settle.ts`) and the planner's Stop hook (`hook.ts`) both run this check, so the planner is held to the rule the board applies and can fix a miss in its own session. The list checked is the one the planning brief prints (`findings-given.json` is written from the same array), so they cannot disagree.
+ * @param plans the texts of the plan's `.md` files, one for each file in the plan's folder
+ * @param given the addresses of the pull requests whose findings the planner was given
  */
 export function findingsMiss(plans: readonly string[], given: readonly string[]): FindingsMiss | null {
   if (given.length === 0) return null;
@@ -23,6 +22,11 @@ export function findingsMiss(plans: readonly string[], given: readonly string[])
 /**
  * The reason the board refuses a plan that missed pull requests. `retried` are the addresses the one automatic retry named (`findings-retried.json`): when there are any, the reason says that retry was
  * made and the plan still misses them, so the card tells the person the planner was already asked once. PURE.
+ * @param miss what the plan misses, as {@link findingsMiss} gives it
+ * @param miss.missing the addresses the plan does not name
+ * @param miss.noSection whether the plan has no findings section at all
+ * @param given the addresses the planner was given the findings of
+ * @param retried the addresses the one automatic retry named, none when no retry was made
  */
 export function findingsRefusal({ missing, noSection }: FindingsMiss, given: readonly string[], retried: readonly string[] = []): string {
   const why = noSection
@@ -37,6 +41,8 @@ const bullet = (url: string): string => `- ${url}: <how this pull request's find
 /**
  * What the Stop hook says to the planner whose plan missed pull requests: each ticket's missing addresses and the form of the line to add, where the plan's folder is, that this is the one automatic retry
  * and that the outcome file is written again last. `misses` are the tickets that missed, each with its plan's folder. PURE.
+ * @param misses the tickets that missed, each with its key, its plan's folder and the addresses it misses
+ * @param outcome the path of the outcome file the planner writes again
  */
 export function retryAsk(misses: readonly Readonly<{ key: string; planDir: string; missing: readonly string[] }>[], outcome: string): string {
   const where = misses.map(({ key, planDir, missing }) => `${key} (plan in ${planDir}) misses ${missing.join(", ")}`).join("; ");
@@ -58,7 +64,10 @@ export type FindingsRetried = Readonly<{ at: number; missing: Readonly<Record<st
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 
-/** The text of `findings-given.json` as a list, or null when it is not one. PURE. */
+/**
+ * The text of `findings-given.json` as a list, or null when it is not one. PURE.
+ * @param text the contents of `findings-given.json`
+ */
 export function parseFindingsGiven(text: string): FindingsGiven | null {
   try {
     const parsed: unknown = JSON.parse(text);
@@ -71,7 +80,10 @@ export function parseFindingsGiven(text: string): FindingsGiven | null {
   }
 }
 
-/** The text of `findings-retried.json` as the addresses each ticket was asked for, or an empty record when it is not one. PURE. */
+/**
+ * The text of `findings-retried.json` as the addresses each ticket was asked for, or an empty record when it is not one. PURE.
+ * @param text the contents of `findings-retried.json`
+ */
 export function retriedUrls(text: string): Readonly<Record<string, readonly string[]>> {
   try {
     const { missing } = JSON.parse(text) as { missing?: Record<string, unknown> | null };

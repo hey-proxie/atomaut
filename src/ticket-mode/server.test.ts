@@ -1,4 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- Linear and the pool are injected; the one server listens on 127.0.0.1 for the length of a test
+/**
+ * The child runs the host module's check, which these tests stub; what it finds is tested in packaging/gh-wrapper-guard.test.ts.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
@@ -27,15 +31,24 @@ import { flakesPath, recordFlakes } from "./flakes.ts";
 const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const KEY = "a".repeat(48);
 
-/** Queues NBF-1 on board `served`, then sets its run finished with `outcome`. */
+/**
+ * Queues NBF-1 on board `served`, then sets its run finished with `outcome`.
+ * Its pull requests read as ready to merge at their head, since a reviewed outcome alone does not make a run Ready to merge.
+ */
 async function queueFinished(served: ReturnType<typeof board>, outcome: Outcome): Promise<void> {
   await served.api("GET", "/api/tickets", {});
   await served.api("POST", "/api/queue", { keys: ["NBF-1"], model: "sonnet", effort: "high" });
-  // The pull requests read as ready to merge at their head: a reviewed outcome alone does not make a run Ready to merge (A11-179).
   const pullHeads = Object.fromEntries(("prs" in outcome ? outcome.prs : []).map(({ url }) => [url, { head: "h1", approved: true, review: "approved" as const, red: [], pending: [] }]));
   served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, phase: "finished" as const, outcome, pullHeads })) });
 }
 
+/**
+ * The pool refuses to retry a run that still holds its workspace, because its agent may still be answered, until Close has ended it.
+ * @param port the port the board listens on
+ * @param ticketSettings the tickets block of the host file, beside the defaults
+ * @param extra the board's dependencies, beside the fakes
+ * @param tracker the tracker the board reads, or the fake of three tickets
+ */
 function board(port = 4747, ticketSettings: Record<string, unknown> = {}, extra: Partial<BoardDeps> = {}, tracker?: TicketSource) {
   const dir = tmpDir("ticket-server-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox", "platform-monorepo": "/r/pm" }, stateDir: dir, tickets: { port, ...ticketSettings } });
@@ -48,10 +61,8 @@ function board(port = 4747, ticketSettings: Record<string, unknown> = {}, extra:
     dismiss: async (key: string) => { ticks.push(`dismiss ${key}`); },
     applyEdit: async (key: string) => { ticks.push(`apply-edit ${key}`); },
     discardEdit: (key: string) => { ticks.push(`discard-edit ${key}`); },
-    // The pool takes Respond, closing a parked run's workspace first: here only the queue's part, which can refuse.
     respond: async (key: string) => { ticks.push(`respond ${key}`); made.store.set(respondQueued(made.store.get(), key, 7)); },
     stopWriterRun: (id: string) => { ticks.push(`stop-writer ${id}`); },
-    // The pool takes Retry (A11-355), and refuses, naming why, a run that cannot be retried: here the queue's part, which says why.
     retry: async (key: string) => {
       ticks.push(`retry ${key}`);
       const run = made.store.get().entries.find((e) => e.ticket.key === key);
@@ -59,7 +70,6 @@ function board(port = 4747, ticketSettings: Record<string, unknown> = {}, extra:
       if (refusal !== null) throw new Error(`${refusal}, so it was not retried`);
       made.store.set(retryQueued(made.store.get(), key, 7));
     },
-    // The pool takes a queued run off, after putting its ticket back: here only the queue's part, which the board's store is asked for.
     remove: async (key: string) => { ticks.push(`remove ${key}`); made.store.set(removeQueued(made.store.get(), key)); },
     reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {},
   };
@@ -205,7 +215,11 @@ test("planning has its own model and effort in the settings, opus at high until 
   await assert.rejects(served.api("POST", "/api/choice", { planModel: "gpt" }), /model must be one of/);
 });
 
-/** A board whose machine plans, over a tracker that takes plans: NBF-1 has a plan of its own and NBF-2 has none. */
+/**
+ * A board whose machine plans, over a tracker that takes plans: NBF-1 has a plan of its own and NBF-2 has none.
+ * @param attachPlan the tracker's attachPlan, or null for a tracker that cannot take a plan
+ * @param run the planner's command, naming {key} or {keys}, and {dir}
+ */
 function planningBoard(attachPlan: TicketSource["attachPlan"] | null = async () => null, run = "plan {key} into {dir}") {
   const dir = tmpDir("ticket-server-planning-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir,
@@ -236,7 +250,11 @@ test("the tickets one press of Queue plans first are one batch when the planner 
   }
 });
 
-/** A tracker of the tickets given, with another instance's claim (`desk.99999999`) on each key `claimed` names. */
+/**
+ * A tracker of the tickets given, with another instance's claim (`desk.99999999`) on each key `claimed` names.
+ * @param claimed the keys another instance holds
+ * @param tickets the tickets the tracker holds
+ */
 function trackerClaimedBy(claimed: readonly string[], tickets: readonly Ticket[]) {
   const tracker = createFakeTracker(tickets);
   for (const key of claimed) tracker.setClaimant(key, "desk.99999999");
@@ -512,7 +530,6 @@ test("A11-154: Respond to review goes through the pool: a run that ended needs-h
   await assert.rejects(press(), /a round is already queued for NBF-1/, "a second press says a round is queued");
 });
 
-// A11-125: Start anyway, through the board, passes a queued run's overlap, records it, logs it and wakes the pool; a refusal is named.
 test("A11-125: Start anyway, through the board, records the overlap it passes and wakes the pool, and refuses a run that overlaps nothing", async () => {
   const served = board();
   const holder = { ticket: { key: "NBF-1", title: "t", url: "" }, repos: [], model: "opus", effort: "high", queuedAt: 1, phase: "running", paths: ["nbl-ui-netbox:src/pool.ts"] };
@@ -611,7 +628,6 @@ test("the queue the page reads carries the running publish run's workspace and p
 
 test("A11-355: Retry is the pool's: a run it retries answers 200 with the run queued, and one it cannot retry answers 409 saying why, not a 200 over an unchanged run", async () => {
   const served = board();
-  // A run parked on a question: its agent may still be answered, so the pool refuses to retry it until Close has ended it.
   await queueFinished(served, { kind: "needs-human", reason: "which colour?" });
   served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((e) => ({ ...e, workspace: "w1", pane: "w1:p1" })) });
   const [refused, refusal] = await served.api("POST", "/api/queue/NBF-1/retry", {}) as [number, { error: string }];
@@ -685,7 +701,11 @@ test("the page is given the pattern a ticket's plan is named by, or null when th
   assert.equal(named.plan, "-plan-[^/]*\\.md$");
 });
 
-/** A board listening on a free port on 127.0.0.1, for `run`, then closed. */
+/**
+ * A board listening on a free port on 127.0.0.1, for `run`, then closed.
+ * @param run the check, given the base address of the board
+ * @param extra the board's dependencies, beside its defaults
+ */
 async function overHttp(run: (base: string) => Promise<void>, extra: Partial<BoardDeps> = {}) {
   const port = await freePort();
   const served = board(port, {}, extra);
@@ -809,7 +829,10 @@ test("A11-108: a team or a project names Anyone as the default and its own words
   assert.deepEqual([mine.pickDefault, mine.pickOpen], ["you", "open"]);
 });
 
-/** A board over a tracker with an epic, A11-24, whose open sub-issues are A11-27, A11-25 and A11-26, and an epic of epics, A11-40. */
+/**
+ * A board over a tracker with an epic, A11-24, whose open sub-issues are A11-27, A11-25 and A11-26, and an epic of epics, A11-40.
+ * @param blockers the tracker's blockers read, or null for a tracker that has none
+ */
 function epicBoard(blockers: TicketSource["blockers"] | null) {
   const reads: string[] = [];
   const tickets = new Map<string, Ticket>([
@@ -883,7 +906,13 @@ test("A11-76: Queue its children goes by identifier where the tracker gives no o
 const LOOPBACK_TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";
 const tailnetTerminalOf = (port: number) => `https://agents.tail1234.ts.net:${port}/?ws={workspace}&pane={pane}&view=terminal`;
 const terminalOf = async (b: ReturnType<typeof board>) => ((await b.api("GET", "/api/config", {}))[1] as { terminal: string | null }).terminal;
-/** The exposure the board is given (A11-162): a named one serves the page and the terminal on ports of its own; the default fake serves nothing. */
+/**
+ * The exposure the board is given: a named one serves the page and the terminal on ports of its own; the default fake serves nothing.
+ * @param name the machine's name in the exposure, or null for one that serves nothing
+ * @param ports the page's and the terminal's ports, when the exposure serves them on ports of its own
+ * @param ports.ui the port the page is served on
+ * @param ports.terminal the port the terminal is served on
+ */
 const exposureOf = (name: string | null, ports?: { ui: number; terminal: number }) => ({ exposure: createFakeExposure(name, ports) });
 
 test("with an exposure that serves the terminal under a name, the page is handed its address, unless the stored one names another machine", async () => {
@@ -924,8 +953,6 @@ test("an exposure that serves nothing is never asked for a name, and the name th
 test("the instance answers no tailnet Host: it is reached on its loopback alone", () => {
   assert.match(refusal({ headers: { host: "agents.tail1234.ts.net:4747" }, method: "GET" }, 4747) ?? "", /answers only to its own host/);
 });
-// A11-84: THE INSTANCE CHECKS THE ROUTING WRAPPER AT START-UP IN A CHILD PROCESS, LOUDLY, AND STARTS ANYWAY. The child runs the host module's check, which these
-// tests stub: what the check finds and re-renders is the host module's, tested in `packaging/gh-wrapper-guard.test.ts`.
 
 test("A11-84: the start-up runs the host module's check in a child process, and a clean run says nothing", async () => {
   const said: string[] = [];
@@ -997,10 +1024,6 @@ test("A11-129: /api/terminal-run says whether a worker link's terminal is a run'
   assert.deepEqual(await unset.api("POST", "/api/terminal-run", { link }), [200, { state: "unknown" }], "a board with no terminal names none");
 });
 
-/*
- * New-ticket requests (A11-94): the routes queue a run of the writer, and only the approve route creates a ticket, in the tracker, with the person's approval.
- */
-
 const WRITER = { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." }, terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal" };
 
 /** The writer's board, on a tracker that holds the tickets its runs file. */
@@ -1017,7 +1040,11 @@ function creating(): TicketSource {
   };
 }
 
-/** The writer run `w7`, as the pool leaves it once its agent has filed the tickets its outcome names: finished, with each ticket shown (A11-135). */
+/**
+ * The writer run `w7`, as the pool leaves it once its agent has filed the tickets its outcome names: finished, with each ticket shown.
+ * @param b the board the run is on
+ * @param tickets the tickets the run filed, each with its key, its address and whether the Pick view lists it
+ */
 function filedBy(b: ReturnType<typeof board>, tickets: readonly { key: string; url: string | null; inPick: boolean }[]) {
   b.store.set({ ...b.store.get(), writers: b.store.get().writers!.map((run) => ({ ...run, phase: "finished" as const, finishedAt: 4, tickets })) });
 }
@@ -1039,7 +1066,10 @@ test("a new-ticket request is queued as a run of the writer and shown with its s
   assert.equal(graceful, 200, "grill is allowed with a terminal to open in");
 });
 
-/** The placement and form of the one run a body queued, as `/api/writer` shows them. */
+/**
+ * The placement and form of the one run a body queued, as `/api/writer` shows them.
+ * @param body the fields the request is sent with, besides its text
+ */
 async function placedBy(body: Record<string, unknown>): Promise<{ placement: string; form: unknown; mode: string }> {
   const served = board(4747, WRITER, {}, creating());
   const [status, writers] = await served.api("POST", "/api/writer", { request: "Show requests", ...body }) as [number, any];
@@ -1134,7 +1164,6 @@ test("the settings save the ticket writer's model and effort apart from the othe
 test("a new-ticket request is stamped with the writer's model and effort in force: the host file's, then the one chosen, then the host file's once cleared", async () => {
   const tracker = creating();
   let tick = 0;
-  // The board is built once, and the choice changes between the requests: the next request takes the change, with no restart.
   const served = board(4747, { ...WRITER, writer: { run: WRITER.writer.run, model: "sonnet", effort: "medium" } }, { now: () => (tick += 1) }, tracker);
   const requestRun = async (request: string) => {
     const [, writers] = await served.api("POST", "/api/writer", { request }) as [number, any];
@@ -1150,10 +1179,6 @@ test("a new-ticket request is stamped with the writer's model and effort in forc
   assert.deepEqual(served.store.get().writers?.map((run) => [run.model, run.effort]), [["sonnet", "medium"], ["opus", "max"], ["sonnet", "medium"]], "each request keeps the choice it was queued with");
 });
 
-/*
- * Queue after writing (A11-420): a request that asks "Queue them" is stamped with the queue defaults, and its run queues its tickets through the board's own checks as it ends.
- */
-
 test("A11-420: a request is stamped with the saved queue defaults only when it asks to queue its tickets, and a Settings change reaches the next request alone", async () => {
   let tick = 0;
   const served = board(4747, WRITER, { now: () => (tick += 1) }, creating());
@@ -1162,7 +1187,6 @@ test("A11-420: a request is stamped with the saved queue defaults only when it a
   await served.api("POST", "/api/choice", { model: "opus", effort: "max" });
   await served.api("POST", "/api/writer", { request: "Queue these too", after: "queue" });
   await served.api("POST", "/api/writer", { request: "Keep these", after: "backlog" });
-  // Three requests are the most under way at once: the first ends, as a run does, so a fourth may be made, and keeps its stamp.
   served.store.set({ ...served.store.get(), writers: served.store.get().writers!.map((run, at) => (at === 0 ? { ...run, phase: "finished" as const, finishedAt: 4 } : run)) });
   const [, view] = await served.api("POST", "/api/writer", { request: "Keep these too" }) as [number, any];
   assert.deepEqual(served.store.get().writers?.map((run) => run.queueAfter ?? null), [{ model: "sonnet", effort: "high", plan: true }, { model: "opus", effort: "max", plan: true }, null, null],
@@ -1330,8 +1354,11 @@ test("A11-116: the stacked branches' sweep is scheduled on the feedback cadence,
   assert.deepEqual(said, ["ticket:serve: the stacked branches could not be rebased: git is gone\n"]);
 });
 
-// A board whose list is the key's own reads the rest one scope at a time (the key's workspace holds thousands of open tickets, past what one answer carries).
 const HOLDS = { people: [{ id: "dan", name: "Dan Beck", count: 1 }, { id: "ana", name: "Ana Ruiz", count: 2 }], unassigned: 3, total: 6 };
+/**
+ * The fake a key's own list reads its scopes from, one at a time: the workspace holds thousands of open tickets, past what one answer carries.
+ * @param over the source's fields to replace, over those of the fake
+ */
 const onDemand = (over: Partial<TicketSource> = {}): TicketSource => ({
   assigned: async () => [ticket("NBF-1")], read: async () => null, download: async () => [], people: async () => HOLDS,
   scoped: async (scope, after) => ({ tickets: [ticket(`${scope}-${after ?? "first"}`)], next: after === null ? "c1" : null }), ...over,
@@ -1355,7 +1382,11 @@ test("on demand: /api/people answers who holds the tickets, read once and kept f
   assert.equal(asked, 1, "one read serves the asks that come while it runs and after it");
 });
 
-/** The status, keys and next cursor of the first page of `/api/tickets?<list>`, and the keys and next cursor of the page after `c1`. */
+/**
+ * The status, keys and next cursor of the first page of `/api/tickets?<list>`, and the keys and next cursor of the page after `c1`.
+ * @param served the board to ask
+ * @param list the query string of the scope or project to read, without `after`
+ */
 async function twoPages(served: ReturnType<typeof board>, list: string): Promise<unknown[]> {
   const [status, page] = await served.api("GET", "/api/tickets", {}, new URLSearchParams(list)) as [number, any];
   const [, after] = await served.api("GET", "/api/tickets", {}, new URLSearchParams(`${list}&after=c1`)) as [number, any];
@@ -1382,7 +1413,10 @@ test("on demand: the parents of a scope's tickets are read, as those of the firs
   assert.deepEqual([read, parents.map((t) => t.key)], [["NBF-8"], ["NBF-8"]]);
 });
 
-/** A source that reads a project at a time and searches (A11-378), beside the scopes it could read too. */
+/**
+ * A source that reads a project at a time and searches, beside the scopes it could read too.
+ * @param over the source's fields to replace, over those of the fake
+ */
 const byProject = (over: Partial<TicketSource> = {}): TicketSource => onDemand({
   projects: async () => [{ id: "p-web", name: "web" }],
   projectPage: async (project, after) => ({ tickets: [ticket(`${project}-${after ?? "first"}`)], next: after === null ? "c1" : null }),
@@ -1591,15 +1625,20 @@ test("A11-257: Grill, a person's own choice, still takes a ticket with an open d
   await assert.rejects(plain.api("POST", "/api/grill-ticket", { key: "A11-50" }), /Grill needs a terminal: name tickets.terminal in the host file/);
 });
 
-// ---- A11-163: the Settings page's Plugins section
 
 type PluginsView = Awaited<ReturnType<import("./plugins-api.ts").PluginsApi["read"]>>;
 type Acted = { said: string; changed: boolean; inForce: string[] };
 
 const FRESH_BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
-/** What the page reads of the plugins, and what it sends an action. */
+/**
+ * What the page reads of the plugins, and what it sends an action.
+ * @param b the board the page reads its plugins from
+ */
 const readPlugins = async (b: ReturnType<typeof pluginsBoard>) => (await b.api("GET", "/api/plugins", {}) as [number, PluginsView])[1];
-/** A board over a scratch host file, with the plugins' seam replaced so no plugin module is imported and no program runs. */
+/**
+ * A board over a scratch host file, with the plugins' seam replaced so no plugin module is imported and no program runs.
+ * @param providers the blocks the scratch host file declares under tickets.providers
+ */
 function pluginsBoard(providers: Record<string, unknown>) {
   const dir = tmpDir("ticket-server-plugins-");
   const hostPath = join(dir, "host.json");
@@ -1615,13 +1654,21 @@ function pluginsBoard(providers: Record<string, unknown>) {
   return { ...board(4747, {}, { hostPath, plugins }), hostPath, released, text, plugins };
 }
 const actOn = async <T = Acted>(b: ReturnType<typeof pluginsBoard>, body: Record<string, unknown>) => await b.api("POST", "/api/plugins/action", body) as [number, T];
-/** What an action the instance refuses answers: a 400, and the sentence. */
+/**
+ * What an action the instance refuses answers: a 400, and the sentence.
+ * @param served the board the action is sent to
+ * @param body the action's fields, as the page sends them
+ */
 async function refusalOf(served: ReturnType<typeof pluginsBoard>, body: Record<string, unknown>): Promise<string> {
   const [status, answer] = await actOn<{ error: string }>(served, body);
   assert.equal(status, 400);
   return answer.error;
 }
-/** What an action the instance carries out says it did: a 200, and the sentence. */
+/**
+ * What an action the instance carries out says it did: a 200, and the sentence.
+ * @param served the board the action is sent to
+ * @param body the action's fields, as the page sends them
+ */
 async function saidBy(served: ReturnType<typeof pluginsBoard>, body: Record<string, unknown>): Promise<string> {
   const [status, done] = await actOn(served, body);
   assert.equal(status, 200);
@@ -1809,7 +1856,10 @@ function scheduledWith(board: Parameters<typeof startFeedbackSweeps>[2]): { run:
   return scheduled;
 }
 
-/** What the server writes to stderr while a scheduled sweep runs and settles. */
+/**
+ * What the server writes to stderr while a scheduled sweep runs and settles.
+ * @param run the scheduled sweep to run
+ */
 async function saidWhileRunning(run: () => void): Promise<string[]> {
   const stderr = process.stderr.write;
   const said: string[] = [];

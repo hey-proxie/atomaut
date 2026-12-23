@@ -1,6 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the directories and the stand-in /proc are a test's own, the clock is injected, and nothing is spawned
-//
-// A11-303: THE BOARD CLEARS THE LEGACY ENTRIES OF THE SHARED /tmp ITSELF. An entry the agent owns, not modified for a day and open by no process is taken; a bounded number a pass; never by listing or removing a huge directory in one go.
+/**
+ * A half-removed tree is found by its name, so a pass with no state of its own takes it at any age.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -16,7 +18,11 @@ import type { PoolContext } from "./pool-context.ts";
 const NOW = Date.UTC(2026, 9, 26, 21, 0, 0);
 const OWN = process.getuid!();
 
-/** A pool context that holds only what the legacy sweep reads: the directory it is given, the clock, and the cursor it keeps. */
+/**
+ * A pool context that holds only what the legacy sweep reads: the directory it is given, the clock, and the cursor it keeps.
+ * @param legacyTmp the directory the sweep is given, or none
+ * @param now the time the clock gives
+ */
 const ctxOver = (legacyTmp: LegacyTmp | undefined, now = NOW): PoolContext => ({ deps: { legacyTmp }, now: () => now, legacySweep: newLegacySweepState() }) as unknown as PoolContext;
 
 /** A `/proc` of the processes `held` describes: each `[pid, kind, target]` is a link of that process, `cwd` or `fd/<n>`. */
@@ -120,7 +126,6 @@ test("A11-303: a directory the budget stopped in is finished by the next pass, t
   assert.equal(readdirSync(join(root, `${DOOMED_PREFIX}tmp.Big`)).length, 20);
   for (let pass = 0; pass < 3; pass++) sweepLegacyTmp(ctx, budgetOf(10));
   assert.deepEqual(names(root), [], "three more passes of 10 take the rest, and then the directory itself (30 files and the directory are 31 removals)");
-  // The state is not needed to find it: a pass of another instance, with a cursor of its own, takes it by its name at any age.
   mkdirSync(join(root, `${DOOMED_PREFIX}tmp.Half`));
   writeFileSync(join(root, `${DOOMED_PREFIX}tmp.Half`, "f"), "");
   sweepLegacyTmp(ctxOver({ root, procRoot: fakeProc() }, NOW), budgetOf());
@@ -153,7 +158,6 @@ test("A11-303: the board's own sweep clears /tmp as well as the run directories,
   assert.deepEqual(names(root), ["ae-old"], "no directory named: untouched");
   sweepRunTmp(ctxOver({ root, procRoot: fakeProc() }));
   assert.deepEqual(names(root), [], "named: the sweep that removes the run directories removes it too");
-  // And the pool's tick runs it, with the pool's clock: it is the same function, called from the pass.
   writeFileSync(join(root, "ae-older"), "");
   age(join(root, "ae-older"), 2 * DAY);
   const made = poolFixture({ keys: [], now: () => NOW });

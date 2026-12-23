@@ -1,5 +1,4 @@
 // @ts-check
-// module: what the dependency sweep's parts share -- its dependencies, the state of one sweep, and what it remembers between sweeps (A11-255)
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../source.ts";
@@ -7,9 +6,11 @@ import { runningToolVersion } from "../../install/tool-versions.ts";
 import type { TicketRequest } from "./request.ts";
 import type { DependencyState, Entry } from "./filed.ts";
 
-/** How long after a writer run made no ticket the same request is made again, how many runs a request gets at that pace, and how long it waits between runs after that (A11-462: no person is left to look; the request stays on the board's own clock). */
+/** How long after a writer run made no ticket the same request is made again. */
 export const RETRY_MS = 60 * 60 * 1000;
+/** How many runs a request gets at that pace. */
 export const MAX_ATTEMPTS = 3;
+/** How long it waits between runs after that. */
 export const SLOW_RETRY_MS = 24 * 60 * 60 * 1000;
 
 export type DependencySweepDeps = Readonly<{
@@ -20,13 +21,13 @@ export type DependencySweepDeps = Readonly<{
   statePath: string;
   /** The repositories the board serves, as `owner/name`. */
   repositories: () => readonly string[];
-  /** `tickets.dependencyEpic`: the ticket whose team every request is filed in, and which each dependency ticket relates to. Null when unset: then nothing is asked for (HEY-8). */
+  /** `tickets.dependencyEpic`: the ticket whose team every request is filed in, and which each dependency ticket relates to. Null when unset: then nothing is asked for. */
   dependencyEpic: string | null;
-  /** `tickets.toolRepository`: the repository a defect of the tool is filed against, as `owner/name`. Null when unset: then no such defect is asked for (HEY-8). */
+  /** `tickets.toolRepository`: the repository a defect of the tool is filed against, as `owner/name`. Null when unset: then no such defect is asked for. */
   toolRepository: string | null;
   /** The host's clones by name, so a request can name the repository's clone in its form. */
   clones: Readonly<Record<string, string>>;
-  /** The key `clones` lists the clone of a repository (`owner/name`) under, when the host knows better than the repository's name (A11-360: the clone of `a11ign/.github` listed as `github`). A test that names none is asked nothing. */
+  /** The key `clones` lists the clone of a repository (`owner/name`) under, when the host knows better than the repository's name. A test that names none is asked nothing. */
   cloneKeyOf?: (repository: string) => string | undefined;
   /** The writer's model and effort, or null when the machine names no `tickets.writer`: then nothing is asked for. */
   writer: () => Readonly<{ model: string; effort: string }> | null;
@@ -40,7 +41,7 @@ export type DependencySweepDeps = Readonly<{
   release?: () => string | null;
   log: (line: string) => void;
   /**
-   * Requests that are not a dependency pull request's: the watchdog's defects (A11-363) and the fixes of checks red on main (A11-428), given what the sweep has recorded, by key. Each is asked for once by its key, as a pull
+   * Requests that are not a dependency pull request's: the watchdog's defects and the fixes of checks red on main, given what the sweep has recorded, by key. Each is asked for once by its key, as a pull
    * request's are, and settled by the same sweep. Absent: none.
    */
   requests?: (tickets: Readonly<Record<string, Entry>>) => readonly TicketRequest[];
@@ -64,19 +65,32 @@ export type SweepContext = Readonly<{
 }>;
 
 
-/** Says a line once however many sweeps reach it: a skip or a refusal that stands is one line, not one per sweep. */
+/**
+ * Says a line once however many sweeps reach it: a skip or a refusal that stands is one line, not one per sweep.
+ * @param sweep what the sweep shares: its dependencies and what it remembers
+ * @param sweep.deps the sweep's dependencies
+ * @param sweep.memory what the sweep remembers between sweeps
+ * @param line the line to say
+ */
 export function sayOnce({ deps, memory }: Pick<SweepContext, "deps" | "memory">, line: string): void {
   if (memory.said.has(line)) return;
   memory.said.add(line);
   deps.log(line);
 }
 
-/** The release a sweep runs on: what `release` answers, else the running tool's version. Null when it cannot be read. */
+/**
+ * The release a sweep runs on: what `release` answers, else the running tool's version. Null when it cannot be read.
+ * @param given what the sweep was given
+ * @param given.release the release it answers, when one is given
+ */
 export const releaseOf = ({ release = runningToolVersion }: Pick<DependencySweepDeps, "release">): string | null => release();
 
 /**
- * Whether a key is to be asked for now: it has no entry; or the board could not queue the ticket its run made and has not yet asked again with the refusal, at once (A11-498); or its last run made no ticket, an hour ago while it has
- * runs left at that pace, and after that a day ago, or at once when `release` is not the one that recorded the failure, so each release gets one more run (HEY-27).
+ * Whether a key is to be asked for now: it has no entry; or the board could not queue the ticket its run made and has not yet asked again with the refusal, at once; or its last run made no ticket, an hour ago while it has
+ * runs left at that pace, and after that a day ago, or at once when `release` is not the one that recorded the failure, so each release gets one more run. The retries run on the board's own clock, since no person is left to look.
+ * @param entry the key's entry, or undefined when it has none
+ * @param now the time, in milliseconds
+ * @param release the running release, or null when it cannot be read
  */
 export function due(entry: Entry | undefined, now: number, release: string | null): boolean {
   if (entry === undefined) return true;
@@ -86,5 +100,8 @@ export function due(entry: Entry | undefined, now: number, release: string | nul
   return (release !== null && release !== entry.release) || now - entry.at >= SLOW_RETRY_MS;
 }
 
-/** The first line of an error's message, for a log line. */
+/**
+ * The first line of an error's message, for a log line.
+ * @param err the error, or what was thrown
+ */
 export const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0]!;

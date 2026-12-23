@@ -1,8 +1,4 @@
 // @ts-check
-// module: the flake log (A11-300) -- the checks that failed at a head and passed when the board reran them, kept in the board's state, and the tests that flake often enough to need a fix
-//
-// A PASS ON RERUN IS A FLAKE. `pool-checks.ts` reruns a red job once before it asks a worker; when the rerun passes, the test or step that failed, the run and the head are recorded here, in `flakes.json`.
-// A test that flakes {@link FLAKE_LIMIT} times in {@link FLAKE_WINDOW_DAYS} days is listed on the board and by `doctor` as needing a fix. Workers never file the tickets: the chairman's session files them from this list.
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -27,10 +23,14 @@ export type FlakyTest = Readonly<{ test: string; check: string; count: number; l
 /**
  * What `/api/flakes` and `doctor` read: the tests that need a fix, the worst first. `unreadable` says why the log could not be read (and `tests` is then empty): that is not "nothing flaked", and the board and `doctor` say so
  * rather than show an empty list.
+ * Workers never file the tickets: the chairman's session files them from this list.
  */
 export type FlakesView = Readonly<{ limit: number; days: number; tests: readonly FlakyTest[]; unreadable?: string }>;
 
-/** Where the log is: `flakes.json`, in the board's state beside the reviewers' memory. */
+/**
+ * Where the log is: `flakes.json`, in the board's state beside the reviewers' memory.
+ * @param stateDir the board's state folder, under which the log sits
+ */
 export const flakesPath = (stateDir: string): string => join(stateDir, "tickets", "flakes.json");
 
 const isFlake = (value: unknown): value is Flake => {
@@ -44,12 +44,19 @@ export type FlakeRead = Readonly<{ flakes: readonly Flake[] }> | Readonly<{ unre
 
 const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
 
-/** The same flake: a rerun of one run at one head passed once for each test. */
+/**
+ * The same flake: a rerun of one run at one head passed once for each test.
+ * @param a the flake to compare
+ * @param b the flake it is compared with
+ */
 const sameFlake = (a: Flake, b: Flake): boolean => a.run === b.run && a.head === b.head && a.test === b.test;
 
 /**
  * Add `found` to the log at `path`, written whole through a temporary file renamed over the last one, so a write that stops midway leaves that last one. A flake already in the log (the same run, head and test) is
  * not added twice, and those older than {@link KEPT_DAYS} days are dropped. THROWS, and writes nothing, when the log is there and cannot be read (the file is kept for a person to mend), and when the file cannot be written.
+ * @param path the log's file
+ * @param found the flakes to add
+ * @param now the time, in epoch milliseconds, from which the kept days are counted
  */
 export function recordFlakes(path: string, found: readonly Flake[], now: number): void {
   const oldest = now - KEPT_DAYS * DAY_MS;
@@ -85,7 +92,11 @@ export function flakesViewOf(path: string, now: number): FlakesView {
   return "unreadable" in read ? { limit: FLAKE_LIMIT, days: FLAKE_WINDOW_DAYS, tests: [], unreadable: read.unreadable } : flakesView(read.flakes, now);
 }
 
-/** The tests that flaked {@link FLAKE_LIMIT} times or more in the {@link FLAKE_WINDOW_DAYS} days up to `now`, the one that flaked most first. PURE. */
+/**
+ * The tests that flaked {@link FLAKE_LIMIT} times or more in the {@link FLAKE_WINDOW_DAYS} days up to `now`, the one that flaked most first. PURE.
+ * @param flakes the logged flakes, in any order
+ * @param now the time, in epoch milliseconds, at which the window ends
+ */
 export function flakesView(flakes: readonly Flake[], now: number): FlakesView {
   const since = now - FLAKE_WINDOW_DAYS * DAY_MS;
   const byTest = new Map<string, Flake[]>();

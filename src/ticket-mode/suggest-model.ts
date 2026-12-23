@@ -1,14 +1,7 @@
 // @ts-check
-// module: the model and effort the queue footer suggests for the selected tickets (A11-435), from how past runs of their kind went in the outcome log (A11-430)
-//
-// ADVISORY ONLY: the suggestion is shown beside the batch's own choice, and the run starts on what the person queues. Nothing here chooses a model.
-//
-// A TICKET'S KIND is one of its labels in its repository. The selected tickets share a kind when they are all in one repository and all carry the label. For each kind they share, the
-// past runs of that kind are grouped by model and effort; a group with fewer runs than `tickets.suggestMinSample` says nothing, and of the rest the one with the best first-pass rate is
-// suggested, the larger sample winning a tie. Its reason and its sample size are always shown with it.
-//
-// FIRST PASS is the Outcomes view's (`outcomes/rollup.ts`, A11-430): the reviewer approved each of the run's pull requests at its first review. A run the reviewer reviewed nothing of (a
-// planning run, a run with no pull request, or one whose review has not come yet) is not counted, as it is not in that view's rate, so the footer's rate and the view's agree on the same runs.
+/**
+ * Advisory only: the suggestion is shown beside the batch's own choice, and the run starts on what the person queues, so nothing here chooses a model.
+ */
 
 import { existsSync, statSync } from "node:fs";
 import { latestOutcomes, type OutcomeRecord, outcomesPath, readOutcomes } from "./outcomes/outcome-record.ts";
@@ -33,7 +26,11 @@ type SharedKind = Readonly<{ repo: string; labels: readonly string[] }>;
 
 type Group = { model: string; effort: string; label: string; passed: number; n: number };
 
-/** The better of two groups: the higher first-pass rate, then the larger sample. PURE. */
+/**
+ * The better of two groups: the higher first-pass rate, then the larger sample. PURE.
+ * @param first a group of runs
+ * @param second another group of runs
+ */
 const better = (first: Group, second: Group): Group => {
   const byRate = first.passed * second.n - second.passed * first.n;
   if (byRate !== 0) return byRate > 0 ? first : second;
@@ -45,6 +42,10 @@ type SuggestOptions = Readonly<{ minSample: number }>;
 /**
  * The suggestion for a batch of tickets of `kinds`, from the outcome log's `records` (every line, or each run's latest), or null: when the tickets share no repository and label, or no model
  * and effort has `minSample` reviewed runs of a kind they share. PURE.
+ * @param records the outcome log's records
+ * @param kinds the kind of each ticket in the batch
+ * @param options the options the suggestion is read with
+ * @param options.minSample the fewest reviewed runs a group needs to be suggested
  */
 export function suggestionOf(records: readonly OutcomeRecord[], kinds: readonly TicketKind[], options: SuggestOptions): Suggestion | null {
   const shared = sharedKind(kinds);
@@ -71,7 +72,12 @@ function suggestionFor(records: readonly OutcomeRecord[], shared: SharedKind, { 
   };
 }
 
-/** The reviewed runs of `label` in `repo`, by model and effort. PURE. */
+/**
+ * The reviewed runs of `label` in `repo`, by model and effort. A run the reviewer reviewed nothing of is left out, as the Outcomes view leaves it out of its rate, so the footer's rate and the view's agree on the same runs. PURE.
+ * @param records the outcome log's records
+ * @param repo the repository the runs are in
+ * @param label the ticket label the runs carry
+ */
 function groupsOf(records: readonly OutcomeRecord[], repo: string, label: string): Group[] {
   const groups = new Map<string, Group>();
   for (const record of records) {
@@ -92,10 +98,16 @@ let parsed: Readonly<{ path: string; size: number; mtimeMs: number; records: rea
 
 type SuggestionInput = Readonly<{ stateDir: string; tickets: readonly Ticket[]; clones: readonly string[] } & SuggestOptions>;
 
-/** What `/api/suggestion` answers for `tickets`, read from the outcome log in `stateDir`. Throws, naming the line, when the log cannot be read: an unreadable log is an error, not "no suggestion". */
+/**
+ * What `/api/suggestion` answers for `tickets`, read from the outcome log in `stateDir`. Throws, naming the line, when the log cannot be read: an unreadable log is an error, not "no suggestion". Tickets with no kind in common are not matched to any run, so the log is not read for them.
+ * @param input what the suggestion is read for
+ * @param input.stateDir the board's state folder, where the outcome log is
+ * @param input.tickets the batch's tickets
+ * @param input.clones the repositories cloned on this machine
+ * @param input.minSample the fewest reviewed runs a group needs to be suggested
+ */
 export function suggestionView({ stateDir, tickets, clones, minSample }: SuggestionInput): SuggestionView {
   const shared = sharedKind(tickets.map((ticket) => kindOf(ticket, clones)));
-  // Tickets with no kind in common are not matched to any run, so the log is not read for them.
   if (shared === null || shared.labels.length === 0) return { suggestion: null };
   return { suggestion: suggestionFor(outcomesAt(outcomesPath(stateDir)), shared, { minSample }) };
 }
@@ -113,7 +125,11 @@ function outcomesAt(path: string): readonly OutcomeRecord[] {
   return records;
 }
 
-/** A ticket's kind: the repository its project names, else the one its description's `**Repository:**` line names, as one of `clones`; and its labels' names. PURE. */
+/**
+ * A ticket's kind: the repository its project names, else the one its description's `**Repository:**` line names, as one of `clones`; and its labels' names. PURE.
+ * @param ticket the ticket, with its project, description and labels
+ * @param clones the repositories cloned on this machine
+ */
 export function kindOf(ticket: Pick<Ticket, "projectSummary" | "description" | "labels">, clones: readonly string[]): TicketKind {
   const named = REPOSITORY_LINE.exec(ticket.description)?.[1];
   const repo = repoOfProject(ticket.projectSummary, clones) ?? (named !== undefined && clones.includes(named) ? named : null);

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock and the transcripts are fakes in a temporary folder; the pool is driven over them and nothing is spawned
-// A11-434 (step 1 of 2): a worker out of Claude allowance is held as Waiting: allowance with its reset time, never ended as crashed, failed or for having no outcome
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -21,7 +21,6 @@ test("A11-434 AC1: a worker idle on the usage-limit message with a reset at 14:0
   assert.deepEqual(entry.allowance, { until: RESET, text: SAID, since: T0 + MIN });
   assert.equal(runStatus(entry), "waiting");
   assert.equal(reasonOf(entry, run.now()).line, `Waiting: allowance until ${clockOf(RESET)}`);
-  // Long past the idle resume and the stall clocks, before the reset: still held, and nothing is typed into its pane.
   await run.advance(3 * IDLE_RESUME_MS);
   assert.equal(run.entry("NBF-1").phase, "running");
   assert.equal(run.entry("NBF-1").working?.stalled, undefined, "not marked stalled");
@@ -105,7 +104,6 @@ test("A11-434: the limit menu is told from other dialogs by both of its option l
 test("A11-434: a held worker that answered again between two passes, seen idle both times, has its hold dropped, and is then treated as any idle run with no outcome", async () => {
   const run = await refusedIdle();
   assert.notEqual(run.entry("NBF-1").allowance, undefined);
-  // Someone typed into its terminal after the reset; it answered in a short turn the board never saw as working.
   run.say("user", "carry on", RESET + MIN);
   run.say("assistant", "Done for now.", RESET + 2 * MIN);
   await run.advance(62 * MIN);

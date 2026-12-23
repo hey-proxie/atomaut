@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-// A11-345: a run that crashes on a transient network error is started again by the board, after a back-off, twice at most; on 2026-10-27 A11-343 and A11-344 crashed on `fetch failed` and stayed crashed until a person retried them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";

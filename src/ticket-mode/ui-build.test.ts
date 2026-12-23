@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads and writes temporary directories; nothing here reaches `gh`, `herdr` or `git`
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +17,12 @@ function build() {
   return { base, root };
 }
 
-/** A file made, with its folders, under `dir`. */
+/**
+ * A file made, with its folders, under `dir`.
+ * @param dir the folder the file is made in
+ * @param relative the file's path under `dir`
+ * @param text what the file holds, its own path by default
+ */
 function put(dir: string, relative: string, text = relative): string {
   const file = join(dir, relative);
   mkdirSync(join(file, ".."), { recursive: true });

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the queue's view, in memory; nothing is read or spawned
-// A11-347: a ticket In Progress with no run that holds queued runs back is completed when its pull requests all merged and one closes it, and queued otherwise; the sentence says which
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { idleBlockerOf, idleBlockers, idleWords } from "./idle-blocker.ts";

@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
@@ -34,7 +35,14 @@ type Attempt = (n: number, key: string) => void;
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 const answered = (status: number, message: string) => Object.assign(new Error(message), { status });
 
-/** A pool over a planning run (a batch's, with `batch`) whose plan the tracker is asked to attach; `clock.now` is the pool's time, moved by the test. Paused after its first tick, so a freed slot starts nothing. With `spent`, the tickets have used their fresh planners (A11-492), so a plan that cannot be attached parks as it did before. */
+/**
+ * A pool over a planning run (a batch's, with `batch`) whose plan the tracker is asked to attach; `clock.now` is the pool's time, moved by the test. Paused after its first tick, so a freed slot starts nothing. With `spent`, the tickets have used their fresh planners (A11-492), so a plan that cannot be attached parks as it did before. The stall watch that follows an attach in the same tick would otherwise mark a run waiting to try again stalled and prompt its planner.
+ * @param attempt what the tracker does with the nth attach, counted from 1: throws, or takes the plan
+ * @param options the run's shape: its keys, whether it is a batch, and whether its tickets have used their fresh planners
+ * @param options.keys the keys of the tickets the run plans
+ * @param options.batch whether the run plans its tickets as one batch
+ * @param options.spent whether the tickets have used their fresh planners
+ */
 async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spent = false }: { keys?: string[]; batch?: boolean; spent?: boolean } = {}) {
   const root = tmpDir("ticket-attach-retry-");
   const run = batch ? "Run the planner with: unattended: plan {keys} into {dir}" : "Run the planner with: unattended: plan {key} into {dir}";
@@ -62,7 +70,6 @@ async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spe
   }
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(batch ? "b0-0" : keys[0]), "idle");
-  /** A tick, `after` milliseconds past the last, with the attach it starts finished. */
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
   const prompts = () => herdr.calls.filter((args) => args.includes("prompt"));
   const starts = () => herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
@@ -141,7 +148,6 @@ test("a run waiting to try again is never marked stalled or prompted, however lo
   const { entry, tick, prompts } = await planning(() => { throw networkBlip(); });
   await tick();
   await tick(1_000);
-  // Three minutes on, the attach is tried again; the stall watch that follows in the same tick would otherwise mark the run stalled and prompt the planner.
   await tick(180_000);
   assert.deepEqual(prompts(), []);
   assert.equal(entry("NBF-1").working?.stalled, undefined);

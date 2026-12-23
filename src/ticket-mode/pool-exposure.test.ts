@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the clock and the serve check are injected; the pool is driven over fakes and nothing is spawned or served
-// A11-279: the instance checks the board's and the terminal's serves at its first pass and as it runs, says each change once, and keeps the last result; a pool made without the check checks nothing
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -8,7 +8,10 @@ import type { ServeCheck } from "../install/service.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
 
-/** The lines the board's log gets while `body` runs. */
+/**
+ * The lines the board's log gets while `body` runs.
+ * @param body the work whose log lines are collected
+ */
 async function logged(body: () => Promise<void>): Promise<string[]> {
   const lines: string[] = [];
   const write = process.stderr.write.bind(process.stderr);
@@ -21,7 +24,10 @@ async function logged(body: () => Promise<void>): Promise<string[]> {
   return lines.filter((line) => line.startsWith("ticket:serve: "));
 }
 
-/** A pool whose serve check answers what `answer` holds now, and counts the checks. */
+/**
+ * A pool whose serve check answers what `answer` holds now, and counts the checks.
+ * @param initial the serve checks the pool answers with at first
+ */
 function checked(initial: readonly ServeCheck[]) {
   let clock = T0;
   const made = poolFixture({ keys: [], now: () => clock });

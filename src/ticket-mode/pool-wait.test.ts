@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host, the `fleet` job service and the clock are injected; the one real process is a stub `fleet` script that proves the exec seam and its timeout
-// A11-245: a run that declares what it waits on (a fleet job, a CI run, a pull request, a ticket) is read by the board and prompted ONCE when it ends, fails or passes its deadline; the card says what it waits on
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, utimesSync, writeFileSync } from "node:fs";
@@ -26,7 +26,12 @@ const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const REPO = "a11ign/agent-org";
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** What the job service says of fleet job `fj-1`: its state, with 4 of 6 pages done unless a test says otherwise. */
+/**
+ * What the job service says of fleet job `fj-1`: its state, with 4 of 6 pages done unless a test says otherwise.
+ *
+ * @param state the job's state, such as `running` or `done`
+ * @param over the fields that replace the defaults
+ */
 const job = (state: string, over: Record<string, unknown> = {}): string => JSON.stringify({ id: "fj-1", state, progress: { done: 4, total: 6 }, ...over });
 
 type Options = Readonly<{
@@ -40,32 +45,55 @@ type Options = Readonly<{
   until?: string;
 }>;
 
-/** The deadline the card ends a wait's words with, `, until 16:30`, from the working note the worker's outcome gave (A11-272). */
+/**
+ * The deadline the card ends a wait's words with, `, until 16:30`, from the working note the worker's outcome gave.
+ *
+ * @param run the waiting run, whose working note gives the deadline
+ */
 const dueOf = (run: Readonly<{ working: () => Parameters<typeof deadlineOf>[0] | undefined }>): string => `, until ${clockOf(deadlineOf(run.working()!))}`;
 
 const ciRun = (over: Partial<CiRun> = {}): CiRun => ({ status: "in_progress", conclusion: null, url: `https://github.com/${REPO}/actions/runs/9`, name: "ci", jobs: { done: 3, total: 5 }, ...over });
 
-/** A code host that holds CI run `a11ign/agent-org#9`, still running unless `over` says otherwise. */
+/**
+ * A code host that holds CI run `a11ign/agent-org#9`, still running unless `over` says otherwise.
+ *
+ * @param over the fields of the run that replace its defaults
+ */
 function hostWithRun(over: Partial<CiRun> = {}) {
   const codeHost = createFakeCodeHost();
   codeHost.ciRuns.runs.set(`${REPO}#9`, ciRun(over));
   return codeHost;
 }
 
-/** The prompts the worker has been sent once the clock has moved on `count` more minutes. */
+/**
+ * The prompts the worker has been sent once the clock has moved on `count` more minutes.
+ *
+ * @param run the waiting run whose prompts are read
+ * @param count how many minutes the clock moves on
+ */
 async function promptsAfter(run: Awaited<ReturnType<typeof waitingRun>>, count: number): Promise<string[]> {
   await run.passes(count);
   return run.prompts();
 }
 
-/** NBF-1 wrote `working` declaring `waitingOn`, and went idle: the board's pool, its fakes and the clock a test moves. */
+/**
+ * NBF-1 wrote `working` declaring `waitingOn`, and went idle: the board's pool, its fakes and the clock a test moves. The worker's outcome file is stamped with the test's clock, which the deadline counts from.
+ * A pass moves the clock on and ticks the pool once, and a reading that tick starts is there for the next tick.
+ *
+ * @param waitingOn what the worker declared it waits on
+ * @param options the test's own choices, each one optional
+ * @param options.fleet what `fleet job status` prints at a clock reading
+ * @param options.fleetJobStatus the program that answers the fleet job status in place of `fleet`
+ * @param options.codeHost the code host the pool reads CI runs from
+ * @param options.types each ticket key's state, as the tracker answers it
+ * @param options.until the deadline the worker's outcome gives
+ */
 async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), fleetJobStatus, codeHost = createFakeCodeHost(), types = new Map(), until }: Options = {}) {
   let clock = T0;
   const fleetAsked: string[] = [];
   const made = poolFixture({ now: () => clock, source: trackerWith(types) });
   const refuse = { left: 0, tried: 0 };
   const herdr = (args: string[]): string => {
-    // Only the board's wake prompts are counted and refused: A11-85's "background work is gone" prompt is another thing.
     if (args.includes("prompt") && args.includes(PANE) && !String(args.at(-1)).startsWith("your background work is gone")) {
       refuse.tried += 1;
       if (refuse.left > 0) { refuse.left -= 1; throw new Error("herdr exited 1: the pane is busy"); }
@@ -77,7 +105,6 @@ async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), fl
   made.status.set(NAME, "working");
   await pool.tick();
   const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
-  /** The worker writes `outcome` with the file's time on the test's clock, which the deadline counts from, and goes idle. */
   const write = async (outcome: Record<string, unknown>) => {
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
@@ -87,19 +114,28 @@ async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), fl
   };
   await write({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until === undefined ? {} : { until }) });
   const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
-  /** The clock moves on and the pool ticks once; the reading it starts is there for the tick after. */
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
   const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };
   return { ...made, pool, codeHost, fleetAsked, refuse, write, prompts, pass, passes, now: () => clock, working: () => made.entry("NBF-1").working, note: () => workingNote(made.entry("NBF-1")), file };
 }
 
-/** A tracker that answers where each ticket stands from `types`, and counts what it was asked. */
+/**
+ * A tracker that answers where each ticket stands from `types`, and counts what it was asked.
+ *
+ * @param types each ticket key's state, as the tracker answers it
+ * @param asked the ticket keys asked for, added to as they are asked
+ */
 function trackerWith(types: Map<string, string>, asked: string[] = []): TicketSource {
   const fake = createFakeTracker();
   return { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords, stateTypes: async (keys) => { asked.push(...keys); return new Map(keys.filter((key) => types.has(key)).map((key) => [key, types.get(key)!])); } };
 }
 
-/** A run waiting on a fleet job that is done, whose first `refusals` wake prompts herdr refuses. */
+/**
+ * A run waiting on a fleet job that is done, whose first `refusals` wake prompts herdr refuses.
+ *
+ * @param refusals how many of the wake prompts herdr refuses
+ * @param passes how many passes the clock takes after the run is woken
+ */
 async function wokenRefusing(refusals: number, passes: number) {
   const run = await waitingRun([{ fleetJob: "fj-1" }], { fleet: () => job("done") });
   run.refuse.left = refusals;

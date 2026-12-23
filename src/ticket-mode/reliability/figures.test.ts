@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure
-// A11-366: the Figure line of a reliability ticket's Done-when, and the figures it may name
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HealthFigures } from "../health-figures.ts";

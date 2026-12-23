@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the reviewer's Codex sessions are fixture rollouts in a scratch folder; the queue is an in-memory store
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +17,14 @@ const LABEL = "reviewer-agent-org-7";
 const T0 = Date.parse("2026-11-10T10:00:00Z");
 const MIN = 60_000;
 
-/** A Codex rollout of a reviewer that ran in `cwd`, with one request per `[at, input, cached, output]`, written in the date folder of its first request. */
+/**
+ * A Codex rollout of a reviewer that ran in `cwd`, with one request per `[at, input, cached, output]`, written in the date folder of its first request.
+ *
+ * @param dir the folder the Codex sessions are written in
+ * @param name the rollout's name, after `rollout-`
+ * @param cwd the folder the reviewer's session ran in
+ * @param requests the requests: when each was made, and its input, cached input and output tokens
+ */
 function rollout(dir: string, name: string, cwd: string, requests: readonly (readonly [number, number, number, number])[]): void {
   const folder = join(dir, dayFolders(requests[0][0], requests[0][0])[1]);
   mkdirSync(folder, { recursive: true });
@@ -29,7 +37,13 @@ function rollout(dir: string, name: string, cwd: string, requests: readonly (rea
   writeFileSync(join(folder, `rollout-${name}.jsonl`), `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
 }
 
-/** A pool context holding one finished run of A11-7 whose first round has ended, with the reviewer's seat for `head` remembered. */
+/**
+ * A pool context holding one finished run of A11-7 whose first round has ended, with the reviewer's seat for `head` remembered.
+ *
+ * @param heads the head each reviewer seat last reviewed, by its label
+ * @param now a clock the pool context reads, which the test moves on
+ * @param now.at the time in milliseconds the pool context reads
+ */
 function heldRun(heads: ReadonlyMap<string, string>, now: { at: number }) {
   const stateDir = tmpDir("review-end-");
   const codexSessions = tmpDir("codex-sessions-");
@@ -47,13 +61,10 @@ function heldRun(heads: ReadonlyMap<string, string>, now: { at: number }) {
 test("A11-430: a pull request the reviewer reviewed twice leaves both reviews' tokens on the run's outcome record, each turn in the review that made it", async () => {
   const now = { at: T0 + 30 * MIN };
   const run = heldRun(new Map([[LABEL, "h1"]]), now);
-  // The first review: a session of the seat, started after the run's first round, and a session of another seat at the same time, which is not this run's.
   rollout(run.codexSessions, "first", `/home/agent/reviews/${LABEL}`, [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60]]);
   rollout(run.codexSessions, "other", "/home/agent/reviews/reviewer-agent-org-8", [[T0 + 20 * MIN, 9_999, 0, 9_999]]);
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "not-convinced", posted: T0 + 22 * MIN });
-  // A look of the same verdict again records nothing more.
   await recordReview(run.ctx, { pr: PR, head: "h1", verdict: "not-convinced", posted: T0 + 22 * MIN });
-  // The re-review at the next head resumes the same session: its rollout holds the first review's requests again, and one of its own.
   now.at = T0 + 60 * MIN;
   (run.ctx.reviewerMemory.heads as Map<string, string>).set(LABEL, "h2");
   rollout(run.codexSessions, "first", `/home/agent/reviews/${LABEL}`, [[T0 + 20 * MIN, 1_000, 400, 50], [T0 + 21 * MIN, 2_000, 1_500, 60], [T0 + 50 * MIN, 3_000, 2_000, 70]]);

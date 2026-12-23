@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; the board's two session routes are called over the pool's own queue and state directory
-// A11-275: a worker that needs something only the person's session can do declares a `session` wait; the run reads In progress and never Needs you, the ask is in the session's queue, and the session's answer wakes the worker with the result
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
@@ -20,7 +20,10 @@ const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const ASK = "run `atomaut update` on the Mac; a pass reads installed 0.312.0";
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-/** NBF-1 wrote `working` declaring a `session` wait and went idle: the pool, its fakes, the clock a test moves, and the two session routes over the pool's own queue. */
+/**
+ * NBF-1 wrote `working` declaring a `session` wait and went idle: the pool, its fakes, the clock a test moves, and the two session routes over the pool's own queue.
+ * @param until the deadline the worker's declared wait ends at, as ISO text
+ */
 async function askingRun(until = "2026-10-25T14:00:00Z") {
   let clock = T0;
   const made = poolFixture({ now: () => clock });
@@ -85,7 +88,6 @@ test("A11-275: an answer given for an earlier declaration of the same words does
   run.answer("first answer");
   await run.passes(6);
   assert.equal(run.working()?.woke?.why, "finished");
-  // The worker declares the same ask again, a minute later, with a deadline of its own.
   await run.pass();
   await run.write({ kind: "working", reason: "needs the Mac again", waitingOn: [{ session: ASK }], until: "2026-10-25T14:00:00Z" });
   await run.passes(6);

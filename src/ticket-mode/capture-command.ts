@@ -1,17 +1,10 @@
 #!/usr/bin/env node
 // @ts-check
+/**
+ * Nothing here touches a real instance: the key, state, ports and config directory it uses are all throwaway ones.
+ */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // command: ticket:capture -- capture one route of the board at a size, as a PNG: a throwaway instance and board on free ports, paired, captured, and removed
-//
-// `atomaut ticket:capture /settings --size 1280x800 --out <file-or-dir>` starts this checkout's `ticket:serve` and `ticket:ui` on two free ports, from a
-// throwaway host file and state directory, pairs a headless browser with the board's own code (`pairingCode`, then `POST /pair`), opens the route at the
-// size, writes the PNG, and stops both and deletes the throwaway directory, on every exit path. Nothing here touches a real instance: its key, state and
-// ports are the throwaway ones, and its `XDG_CONFIG_HOME` is the throwaway directory, so no `connections.json` is read.
-//
-// THE REQUIREMENTS ARE CHECKED FIRST: both Chromium builds must start (`install/chromium.ts`), and a refusal names the command that installs what is
-// missing. A capture never installs anything, and never asks for root.
-//
-// THE HERDR ON PATH IS A STUB. The instance asks its herdr session for its workspaces at start, and a real herdr would start a server that outlives this
-// command. The stub answers that one question with none (`HERDR_STUB`), so a machine with herdr and one without get the same capture.
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
@@ -77,12 +70,19 @@ export type CaptureRequest = Readonly<{ route: string; size: Size; out: string; 
 /** Whether `path` is an existing folder. */
 const existsDirectory = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
-/** The last lines a child printed, for a refusal to name, or what it printed nothing. */
+/**
+ * The last lines a child printed, for a refusal to name, or what it printed nothing.
+ * @param child the child whose stderr is read
+ */
 const lastLines = (child: Running): string => child.stderr().trim().split("\n").slice(-3).join(" | ") || "it printed nothing";
 
 /**
  * Captures `request`'s route, and returns the file written. Starts the throwaway instance and board, pairs, shoots, and stops both and removes the
  * throwaway directory whether it worked or not. REFUSES, before anything starts, when a Chromium build is missing.
+ * Both Chromium builds must start, and a refusal names the command that installs what is missing. A capture never installs anything or asks for root. A process that exits without running
+ * this `finally` (a signal's exit) still ends the children and removes the directory, because `exit` runs synchronously and a signal ends through it.
+ * @param request the route, the size, where the PNG goes and the queue, if any
+ * @param deps the checkout, the requirements, and the things the capture starts, asks and writes
  */
 export async function captureRoute(request: CaptureRequest, deps: CaptureDeps): Promise<string> {
   const problems = chromiumProblems(deps.chromium());
@@ -90,7 +90,6 @@ export async function captureRoute(request: CaptureRequest, deps: CaptureDeps): 
   if (deps.build() === null) throw new CaptureRefusal("this checkout has no board UI build to capture (the board answers its missing-build page): `pnpm ui:build` makes it");
   const dir = deps.tmp();
   const children: Running[] = [];
-  // A process that exits without running this `finally` (a signal's exit) still ends the children and removes the directory: `exit` runs synchronously.
   const onExit = () => { for (const child of children) child.kill(); deps.remove(dir); };
   process.on("exit", onExit);
   try {
@@ -103,7 +102,13 @@ export async function captureRoute(request: CaptureRequest, deps: CaptureDeps): 
   }
 }
 
-/** Pairs a browser with the started board, opens the route at the size, and writes the PNG. @returns the file written. */
+/**
+ * Pairs a browser with the started board, opens the route at the size, and writes the PNG. @returns the file written.
+ * @param hostPath the throwaway host file the board was started from
+ * @param uiPort the port the board's UI answers on
+ * @param request the route and the size to show, and where the PNG goes
+ * @param deps the things the capture asks and writes
+ */
 async function pairAndShoot(hostPath: string, uiPort: number, request: CaptureRequest, deps: CaptureDeps): Promise<string> {
   const settings = readTicketSettings({ [HOST_FILE_ENV]: hostPath }, undefined, dirname(hostPath));
   const cookie = await pairedCookie(settings, deps);
@@ -121,7 +126,11 @@ export function captureFile(out: string, name: string, isDirectory: (path: strin
   return out.endsWith("/") || isDirectory(out) ? join(out, name) : out;
 }
 
-/** The `ticket_session` cookie a paired browser carries, got by trading a fresh pairing code at `POST /pair`. REFUSES when the board does not pair. */
+/**
+ * The `ticket_session` cookie a paired browser carries, got by trading a fresh pairing code at `POST /pair`. REFUSES when the board does not pair.
+ * @param settings the throwaway board's settings, with the port it pairs on
+ * @param deps the request function and the other things the capture uses
+ */
 async function pairedCookie(settings: TicketSettings, deps: CaptureDeps): Promise<Readonly<{ name: string; value: string }>> {
   const { code } = await pairingCode(settings, deps.request);
   const response = await deps.request(`http://127.0.0.1:${settings.uiPort}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
@@ -133,6 +142,11 @@ async function pairedCookie(settings: TicketSettings, deps: CaptureDeps): Promis
 /**
  * Starts the throwaway instance and board on two free ports, and waits until both answer. Each child is pushed to `children` as it starts, so a caller
  * that fails part-way still stops the ones that started. @returns the host file's path and the board's port.
+ * The config directory is the throwaway one, so no `connections.json` is read.
+ * @param dir the throwaway directory the instance and board keep their files in
+ * @param children the children started so far, which the caller stops
+ * @param request the route and size of the capture
+ * @param deps the things the capture starts, asks and writes
  */
 async function startThrowaway(dir: string, children: Running[], request: CaptureRequest, deps: CaptureDeps): Promise<Readonly<{ hostPath: string; uiPort: number }>> {
   const [port, uiPort] = await twoPorts(deps);
@@ -158,7 +172,10 @@ async function startThrowaway(dir: string, children: Running[], request: Capture
   return { hostPath, uiPort };
 }
 
-/** Two different free ports: the second is asked for again only when it comes back the same as the first. */
+/**
+ * Two different free ports: the second is asked for again only when it comes back the same as the first.
+ * @param deps the function that asks for a free port
+ */
 async function twoPorts(deps: CaptureDeps): Promise<[number, number]> {
   const first = await deps.freePort();
   let second = await deps.freePort();
@@ -166,7 +183,12 @@ async function twoPorts(deps: CaptureDeps): Promise<[number, number]> {
   return [first, second];
 }
 
-/** Writes the throwaway host file, the placeholder key and the herdr stub into `dir`, and returns the host file's path. */
+/**
+ * Writes the throwaway host file, the placeholder key and the herdr stub into `dir`, and returns the host file's path.
+ * A real herdr would start a server that outlives the command, so the stub answers the workspace question with none.
+ * @param dir the throwaway directory to write into
+ * @param facts the checkout, the state and bin directories, the two ports and the key's path the host file names
+ */
 function writeThrowaway(dir: string, facts: Readonly<{ checkout: string; stateDir: string; binDir: string; port: number; uiPort: number; keyPath: string }>): string {
   const hostPath = join(dir, "host.json");
   writeFileSync(hostPath, `${JSON.stringify(captureHost(facts), null, 2)}\n`, { mode: 0o600 });
@@ -178,7 +200,13 @@ function writeThrowaway(dir: string, facts: Readonly<{ checkout: string; stateDi
   return hostPath;
 }
 
-/** Waits until `port` answers, or the child has exited, or `START_MS` has passed; the last two are refusals that name what the child said. */
+/**
+ * Waits until `port` answers, or the child has exited, or `START_MS` has passed; the last two are refusals that name what the child said.
+ * @param port the port the child must answer on
+ * @param child the child being waited for
+ * @param name the child's command name, for a refusal to name
+ * @param deps the clock, the port check and the pause between checks
+ */
 async function waitForPort(port: number, child: Running, name: string, deps: CaptureDeps): Promise<void> {
   const until = deps.now() + START_MS;
   while (deps.now() < until) {
@@ -209,7 +237,11 @@ export function defaultCaptureDeps(): CaptureDeps {
   };
 }
 
-/** Writes the queue of the board whose `queue.json` is `from`, whole, into the one file `to`. REFUSES when there is no such file: an empty board would be captured in its place. */
+/**
+ * Writes the queue of the board whose `queue.json` is `from`, whole, into the one file `to`. REFUSES when there is no such file: an empty board would be captured in its place.
+ * @param from the board's `queue.json`
+ * @param to the file in the throwaway state directory to write the queue into
+ */
 export function copyQueue(from: string, to: string): void {
   if (!existsSync(from)) throw new CaptureRefusal(`there is no queue file ${from}`);
   saveQueue(to, readQueueAt(from, 1));
@@ -231,7 +263,12 @@ export async function shootWithPlaywright(shot: Shot): Promise<void> {
   }
 }
 
-/** A child process whose stderr is kept. It is stopped by `stopChild`: SIGTERM, SIGKILL after `STOP_MS`, resolved once it has exited. */
+/**
+ * A child process whose stderr is kept. It is stopped by `stopChild`: SIGTERM, SIGKILL after `STOP_MS`, resolved once it has exited.
+ * @param file the program to run
+ * @param args the arguments it is run with
+ * @param env the environment it runs with
+ */
 function realSpawn(file: string, args: string[], env: Record<string, string>): Running {
   const child = spawn(file, args, { env, stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
@@ -269,7 +306,6 @@ function realFreePort(): Promise<number> {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   refuseUnknownFlags(["--size", "--out", "--queue"], { entry: import.meta.url, command: "atomaut ticket:capture" });
-  // A signal ends the capture through its `exit` handler, which stops both children and removes the throwaway directory.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));
   const fail = (message: string): never => {
     process.stderr.write(`ticket:capture: ${message}\n`);

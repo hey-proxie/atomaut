@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-374: a conflict round answers no review, so it is not one of the board's own rounds
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +10,10 @@ const URL_A = "https://github.com/a11ign/agent-org/pull/21";
 const URL_B = "https://github.com/a11ign/agent-org/pull/22";
 const PULL = { repo: "agent-org", url: URL_A };
 
-/** A finished run the board watches (its pull request is approved and green), at `rounds` of its own. */
+/**
+ * A finished run the board watches (its pull request is approved and green), at `rounds` of its own.
+ * @param over the fields that replace the watched run's defaults
+ */
 const watched = (over: Record<string, unknown> = {}): Entry => run("A11-1", {
   phase: "finished", finishedAt: 5, outcome: { kind: "reviewed", prs: [PULL] }, pullStates: { [URL_A]: "open" }, pullHeads: { [URL_A]: { head: "h".repeat(40), approved: true, review: "approved", red: [], pending: [] } }, ...over });
 
@@ -17,7 +21,10 @@ function run(key: string, over: Record<string, unknown> = {}): Entry {
   return ({ ticket: { key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: key.toLowerCase() }, repos: [], model: "opus", effort: "high", phase: "queued", queuedAt: 1, ...over }) as unknown as Entry;
 }
 
-/** A finished run that is parked on a question: the board resumes it for a conflict, and does not watch it. */
+/**
+ * A finished run that is parked on a question: the board resumes it for a conflict, and does not watch it.
+ * @param over the fields that replace the parked run's defaults
+ */
 const parked = (over: Record<string, unknown> = {}): Entry => run("A11-1", {
   phase: "finished", finishedAt: 5, outcome: { kind: "needs-human", reason: "which colour?" }, review: [PULL], pullStates: { [URL_A]: "open" }, ...over });
 

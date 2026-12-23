@@ -86,6 +86,10 @@ export function overThreshold(label: string, contextRoot?: string) {
  * exists to rehydrate from ({@link stateFileVerdict}, #4072) and `compacted` when it does not, `cleared` otherwise.
  * EVERY UNREADABLE FACT IS A CLEAR: no previous order on record, a transcript that cannot be read, a record dated in the future.
  * `stateRefusal` is why a recent, over-full window was compacted rather than cleared, when that is worth saying.
+ *
+ * @param label the seat whose window is asked about
+ * @param clock the clock the orders are timed by: the last order's time, the time now and the seat's state file
+ * @param contextRoot the folder the transcripts are read from; the real one by default
  */
 export function recentOrderAction(label: string, clock: OrderClock, contextRoot?: string): { action: string; stateRefusal: string | null; } {
   const last = clock.lastOrderAt(label);
@@ -147,6 +151,8 @@ export function keepsContext(label: string, sessions: string | URL = sessionsFil
  * the roster's spare family (`worker-4` onward) and `reviewerInstance` for `reviewer-<n>` and `reviewer-<key>-<n>`, which lives in
  * another module and also refuses the retired `reviewer-2`. `worker-capture`, `worker-tooling` and `worker-judge`
  * share the `worker-` prefix and answer `null` on both, so they stay standing seats and keep the clear.
+ *
+ * @param label the session asked about
  */
 export function isPerRowInstance(label: string) {
   return familyMember(label) !== null || reviewerInstance(label) !== null;
@@ -169,13 +175,20 @@ export function isPersistentRole(label: string, path: string | URL = sessionsFil
  * the rest (a11ign/a11ign#3566, slice 6): this read every transcript on the host, 3.3 GB, parsed whole, once per order delivered -- 22 s of
  * CPU measured for ONE call, and the largest part of a waking tick's `wake` phase. A tie in mtime keeps the first in directory order, as `>` did.
  * A file that names the session and for which `pick` has no answer falls through to the next, exactly as the cache read always did.
+ * `claudeTurns` stamps every turn with one session, so a file that is another's has none to find, and its parse is skipped.
+ *
+ * @param label the session whose transcript is wanted
+ * @param root the folder the transcripts are under
+ * @param reader the file reads: the whole text and the head
+ * @param reader.readText reads a whole file
+ * @param reader.readHead reads the start of a file
+ * @param pick answers what this read wants from a transcript's text, or null when it has none
  */
 export function newestTranscriptRead<T>(label: string, root: string, reader: { readText: (file: string) => string; readHead: (file: string) => string; }, pick: (text: string) => T | null): T | null {
   for (const { file } of newestFirst(transcriptFiles(root))) {
     if (namesAnotherSession(file, label, reader)) continue;
     let text;
     try { text = reader.readText(file); } catch { continue; }
-    // `claudeTurns` stamps every turn with this one session, so a file that is another's has none to find: skip its parse (a head that said nothing).
     if ((sessionOf(text) ?? UNATTRIBUTED) !== label) continue;
     const found = pick(text);
     if (found !== null) return found;
@@ -187,6 +200,11 @@ export function newestTranscriptRead<T>(label: string, root: string, reader: { r
  * Whether the head of this transcript already says it is ANOTHER session's. `claudeTurns` takes a file's session from the FIRST `You are \`x\``
  * anywhere in it, so a match in the head is that very match, and a file whose first match is not `label` has no turn for `label`: skipping it
  * changes no answer. A head with no match says nothing, and a head that cannot be read says nothing -- both fall through to the whole-file read.
+ *
+ * @param file the transcript whose head is read
+ * @param label the session the file must be its own of
+ * @param reader reads the head of a file
+ * @param reader.readHead reads the start of a file
  */
 export function namesAnotherSession(file: string, label: string, reader: { readHead: (file: string) => string; }) {
   let head;
@@ -195,7 +213,10 @@ export function namesAnotherSession(file: string, label: string, reader: { readH
   return named !== null && named !== label;
 }
 
-/** @returns newest first; equal mtimes keep their given order (the sort is stable) */
+/**
+ * @param files the transcript files to order
+ * @returns newest first; equal mtimes keep their given order (the sort is stable)
+ */
 export function newestFirst(files: string[]): { file: string; mtime: number; }[] {
   return files.map((file) => ({ file, mtime: statMtime(file) ?? 0 })).sort((a, b) => b.mtime - a.mtime);
 }
@@ -205,6 +226,9 @@ export function newestFirst(files: string[]): { file: string; mtime: number; }[]
  * {@link STATE_FILE_MAX_BYTES}. ABSENT, EMPTY, UNREADABLE AND OVERSIZED ARE FOUR DIFFERENT ANSWERS and none is a pass, because a clear
  * that nothing rehydrates throws away what a compaction would have summarised. An oversized file is REFUSED WITH ITS SIZE and never
  * truncated: half of a state file is a state nobody wrote.
+ *
+ * @param label the seat whose state file is asked about
+ * @param clock the clock that names the seat's state file
  *
  * @returns `refusal` is null for an absent file, which is the ordinary
  *   state before any seat writes one and is not worth a line
@@ -226,6 +250,8 @@ export function stateFileVerdict(label: string, clock: OrderClock): { usable: tr
  * THE SIZE OF A STATE FILE THAT IS A REGULAR FILE AND CAN BE OPENED, or why it is not one (#4072). `stat` alone answers for a directory, a
  * socket or an unreadable file, and a clear that nothing can rehydrate from is the loss this check exists to prevent. ABSENT is a
  * `null` refusal: the ordinary state before a seat writes one.
+ *
+ * @param file the state file to measure
  */
 export function regularFileSize(file: string): { bytes: number; } | { refusal: string | null; } {
   try {

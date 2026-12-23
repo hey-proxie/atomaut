@@ -1,6 +1,6 @@
+/** A closed kind's new case is held while the closed ticket's merged pull request is not running in the board's version. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the unrouted-wait sweep and the dependency sweep's writer path over the fake code host, an in-memory queue, a stub tracker and a temporary state directory
-// A11-461: a wait on a person that names no escalation item fires `unrouted-human-wait`; its kind is filed once, and a new case of a kind with an open ticket is a comment on it
-// A11-516: a closed kind is filed again only once the version the board runs contains the closed ticket's merged pull request
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -28,11 +28,18 @@ const PULL = "https://github.com/a11ign/agent-org/pull/2086";
 /** The pull request that closed the kind's ticket `A11-700`. */
 const FIX = "https://github.com/a11ign/agent-org/pull/2145";
 
-/** A finished run whose reviewer's verdict is not on its pull request: the board records no time for it, so the sweep's first sight is its clock. */
+/**
+ * A finished run whose reviewer's verdict is not on its pull request: the board records no time for it, so the sweep's first sight is its clock.
+ * @param key the ticket whose run it is
+ * @param why the reason the verdict is missing, which the wait names
+ */
 const unposted = (key: string, why = "verdict not posted: the reviewer ended without writing a verdict file"): Entry =>
   ({ ticket: { key }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: PULL }] }, verdictNotPosted: why }) as unknown as Entry;
 
-/** The kind was asked for once more, as its second generation, naming the case `A11-20` the closed ticket was never told of and not `A11-10`, which it was. */
+/**
+ * The kind was asked for once more, as its second generation, naming the case `A11-20` the closed ticket was never told of and not `A11-10`, which it was.
+ * @param harness the board whose requests are checked
+ */
 function nextGenerationNamesOnlyA11_20(harness: ReturnType<typeof board>): void {
   assert.equal(harness.requests().length, 2, "a second ticket, for the kind's next occurrence, once");
   assert.equal(harness.record()["unrouted-wait:verdict-not-posted:2"]?.state, "requested");
@@ -48,7 +55,6 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
   const clock = { at: 1_700_000_000_000 };
   const tracker = { over: new Set<string>(), comments: [] as { key: string; body: string }[], unreadable: false, pulls: {} as Record<string, Record<string, PullState>>, pullsUnreadable: false };
-  /** The version the board runs: the merged pull requests it contains, or why that cannot be told. */
   const version = { contains: new Set<string>(), unknown: null as string | null, asked: [] as string[] };
   const fixRunning = async (url: string): Promise<FixRunning> => {
     version.asked.push(url);
@@ -77,9 +83,7 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
   });
   let dependency = dependencyWith(toolRepository);
   const restartWith = (repository: string | null): void => { dependency = dependencyWith(repository); };
-  /** One tick of the board: the wait sweep reads, then the dependency sweep asks the writer for what it found due. */
   const tick = async (): Promise<void> => { await waits.sweep(); await dependency(); };
-  /** A kind that fired and was filed as `A11-700`, with the writer's run ended and the ticket queued. */
   const filed = async (): Promise<void> => {
     store.set({ ...store.get(), entries: [unposted("A11-10")] });
     await fire();
@@ -87,7 +91,6 @@ function board(toolRepository: string | null = "a11ign/agent-org") {
     await tick();
   };
   const finish = (n: number, key: string) => store.set(writerEnded(store.get(), store.get().writers![n]!.id, { tickets: [{ key, url: `https://linear.app/x/${key}`, inPick: true }] }, clock.at));
-  /** The first sight of the cases, then 31 minutes, then two ticks: the wait fires and its kind is asked for once. */
   const fire = async (): Promise<void> => {
     await tick();
     clock.at += FIRES_AFTER_MS;
@@ -186,7 +189,6 @@ test("A11-487: a closed kind's ticket whose only firing case it was already told
 });
 
 test("A11-487: the kind is filed again, as the next ticket naming only the new case, when a case the closed ticket was never told of fires", async () => {
-  // A11-516 holds this only while a merged pull request of the closed ticket is not running; each shape here has none, so each is filed as before.
   const shapes: [string, Record<string, PullState>, (b: ReturnType<typeof board>) => void][] = [
     ["a closed ticket that links no pull request", {}, () => {}],
     ["a closed ticket whose pull requests did not merge", { [FIX]: "closed", "https://github.com/a11ign/agent-org/pull/2146": "open" }, () => {}],

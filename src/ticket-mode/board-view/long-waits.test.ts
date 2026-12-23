@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the queue's view, in memory; nothing is read or spawned
-// A11-298: a queued run that has waited more than two hours on the same ticket is listed, with what it waits on and whether that ticket can move
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { holderMove, LONG_WAIT_MS, longWaits, longWaitSentence, waitedWords, waitTarget } from "./long-waits.ts";

@@ -1,12 +1,4 @@
 // @ts-check
-// module: a run's terminal text, made fit for a person's MCP session (A11-479) -- ANSI escapes stripped, every leak-pattern match replaced and counted
-//
-// REDACT, NEVER REFUSE. A pane that shows a private address or a key file's path is still the pane a person needs to read, so each match is replaced with `[redacted: <name>]` and counted, and the reader knows something was
-// cut and what kind. The patterns are the instance's own (`leakPatterns()`): the tool's two generic ones and the project's. The tracker's LAN exemption (`leakRefusalReason`) is a rule of what may be refused, and is not
-// applied here: redacting too much of a terminal costs nothing.
-//
-// THE PROJECT'S PATTERNS ARE IMPORTED ON THE FIRST READ, NOT AT START. `leak-patterns.ts` imports `project-config.ts`, which resolves the home project at import and refuses on a host that serves none; `ticket:serve`
-// on such a host must start without it (`serve-ticket-only-host.test.ts`). A board that resolves no project has no project patterns, so it holds a pane to the generic two, which import nothing (#3039).
 import { GENERIC_LEAK_PATTERNS } from "../lib/generic-leak-patterns.ts";
 import { type PanePrompt, readSafetyPrompt } from "./safety-prompt.ts";
 
@@ -25,12 +17,15 @@ const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z
 /** `text` without its ANSI escapes. PURE. */
 export const stripAnsi = (text: string): string => text.replace(ANSI, "");
 
-/** The refusal `project-config.ts` throws when this process serves no project: its field is `ATOMAUT_HOST`. Any other refusal is a project declaration that is wrong, and is thrown on. PURE. */
+/**
+ * The refusal `project-config.ts` throws when this process serves no project: its field is `ATOMAUT_HOST`. Any other refusal is a project declaration that is wrong, and is thrown on. PURE.
+ * @param err what the project's config load threw
+ */
 export const servesNoProject = (err: unknown): boolean => err instanceof Error && err.name === "ProjectDeclarationRefusal" && (err as Error & { field?: unknown }).field === "ATOMAUT_HOST";
 
 /**
  * The instance's leak patterns: the tool's generic two and the project's own (`leakPatterns()`), imported on the first call; the generic two alone on a host that serves no project. THROWS a project declaration that
- * cannot be read for any other reason.
+ * cannot be read for any other reason. The project's patterns load on the first call, not at start, because `leak-patterns.ts` imports `project-config.ts`, which refuses on a host that serves no project, and `ticket:serve` must start on such a host.
  */
 export async function instanceLeakPatterns(): Promise<readonly LeakPattern[]> {
   try {
@@ -41,10 +36,19 @@ export async function instanceLeakPatterns(): Promise<readonly LeakPattern[]> {
   }
 }
 
-/** A pane's text as a person is sent it: ANSI escapes stripped, then every match of `patterns` replaced. PURE. */
+/**
+ * A pane's text as a person is sent it: ANSI escapes stripped, then every match of `patterns` replaced. PURE.
+ * @param text the pane's text, as the terminal read it
+ * @param patterns the leak patterns to replace
+ */
 export const redactPane = (text: string, patterns: readonly LeakPattern[]): Redacted => redactLeaks(stripAnsi(text), patterns);
 
-/** `text` with every match of every pattern replaced by `[redacted: <name>]`, and how many of each. A pattern without the `g` flag still replaces every match. PURE. */
+/**
+ * `text` with every match of every pattern replaced by `[redacted: <name>]`, and how many of each. A pattern without the `g` flag still replaces every match. PURE.
+ * A pane that shows a private address or a key file's path is still the pane a person needs to read, so each match is replaced and counted. The tracker's LAN exemption (`leakRefusalReason`) does not apply here, because redacting too much of a terminal costs nothing.
+ * @param text the terminal text to redact
+ * @param patterns the leak patterns to replace, in order
+ */
 export function redactLeaks(text: string, patterns: readonly LeakPattern[]): Redacted {
   const redactions: Redaction[] = [];
   let out = text;
@@ -59,15 +63,21 @@ export function redactLeaks(text: string, patterns: readonly LeakPattern[]): Red
   return { text: out, redactions };
 }
 
-/** `text` from a pane as the board's log may hold it (A11-496): private addresses and key files redacted with the generic patterns, which need no project. PURE. */
+/** `text` from a pane as the board's log may hold it: private addresses and key files redacted with the generic patterns, which need no project. PURE. */
 export const redactForLog = (text: string): string => redactLeaks(text, GENERIC_LEAK_PATTERNS).text;
 
-/** One field of a prompt, redacted. PURE. */
+/**
+ * One field of a prompt, redacted. PURE.
+ * @param value the field's text
+ * @param patterns the leak patterns to replace
+ */
 const clean = (value: string, patterns: readonly LeakPattern[]): string => redactLeaks(value, patterns).text;
 
 /**
  * The prompt the pane shows, read from its text before redaction (`readSafetyPrompt`, the pool's own reader), with every field it carries redacted the same way, so no field says what the text no longer does; null when it
  * shows none. PURE.
+ * @param text the pane's text, as the terminal read it
+ * @param patterns the leak patterns to replace
  */
 export function panePrompt(text: string, patterns: readonly LeakPattern[]): PanePrompt | null {
   const prompt = readSafetyPrompt(stripAnsi(text));

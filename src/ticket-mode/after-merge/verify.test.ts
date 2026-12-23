@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over records and outcome files in memory
-// A11-302: the verifier run's brief and result, and the one-time migration that gives every check a session ran a runner of the org's, or supersedes it
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { auditChecks, closeCheck, emptyChecks, isUnmigrated, seedChecks, type CheckRecord, type ChecksFile } from "./checks.ts";
@@ -14,7 +14,6 @@ const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
 });
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
 
-// --- THE VERIFIER RUN ---
 
 test("A11-302: a verifier run's outcome is passed, failed or superseded with one line of evidence, and nothing else", () => {
   assert.deepEqual(verifyOutcomeOf({ kind: "passed", evidence: "  the doctor shows 0.5.0  " }), { kind: "passed", evidence: "the doctor shows 0.5.0" });
@@ -72,7 +71,6 @@ test("HEY-22: the verifier's brief says how to ask what a page left open showed 
   assert.deepEqual(verifyOutcomeOf({ kind: "cannot-run-here", needs: "open-board-page", evidence: "no page reported the update to v0.324.0" }), { kind: "cannot-run-here", needs: "open-board-page", evidence: "no page reported the update to v0.324.0" }, "the outcome the brief names is one the board reads");
 });
 
-// --- THE MIGRATION ---
 
 const ENTRIES = { kind: "migrated", checks: [
   { id: "A11-294#1", runner: "board", observe: "run-log finished \"lost in a restart\"", pass: "absent", window: "7d", evidence: "the run log, quoted if a run was lost" },
@@ -136,19 +134,16 @@ test("A11-302: the migration brief lists each check with its ticket, age, record
   }
 });
 
-// --- THE LIST OF 2026-10-25, MIGRATED ---
 
 test("A11-302: the 33 session checks of the board's list are each given a runner of the org's or superseded by one pass, and the audit of the Done-when then holds", () => {
   const byKey = new Map<string, string[]>();
   for (const [key, line] of BOARD_LINES_2026_10_25) byKey.set(key, [...(byKey.get(key) ?? []), line]);
   const listed = [...byKey].map(([key, lines]) => ({ ticket: { key }, finishedAt: NOW - 8 * DAY, afterMerge: lines.map((line) => ({ line, owner: null })) }));
   const seeded = seedChecks(emptyChecks(), listed, NOW);
-  // Before the release, the list is on the retired runner: that is what A11-302 found.
   const before: ChecksFile = { checks: Object.fromEntries(Object.values(seeded.checks).map((one) => [one.id, { ...one, runner: "session" as const, sentAt: NOW - 8 * DAY }])) };
   assert.equal(before && unmigratedChecks(before).length, 33);
   assert.equal(auditChecks(before, NOW).ok, false);
   assert.deepEqual(auditChecks(before, NOW).unmigrated.length, 33);
-  // The pass: the chairman's own check is the person's, an onboarding on a laptop is superseded, a line about "the next" event is watched or run by an agent.
   const answers = unmigratedChecks(before).map((one): Record<string, unknown> => {
     if (one.key === "A11-233") return { id: one.id, runner: "person", escalation: "legal", evidence: "the person's choice, recorded on the ticket" };
     if (/laptop/i.test(one.line)) return { id: one.id, runner: "superseded", reason: "the laptop is not in use, so this check cannot be run" };

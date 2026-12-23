@@ -1,11 +1,7 @@
 // @ts-check
-// module: the board's wait cycles (A11-272) -- tickets that wait on each other through blockers, declared waits and the files a run holds, found as one graph so a deadlock nothing else could see is named
-//
-// ON 2026-10-25 A11-231's run waited on A11-229 while A11-229 was held behind A11-231's files: two waits that each looked fine alone. One node is a ticket on the board, and an edge A -> B says A cannot go on until B does:
-//   `blocked-by`  A is queued and a ticket that may still hold it back is B (`waitsOn`);
-//   `files`       A is queued and B holds paths A contests, counted WITHOUT the exemption a holder that waits on A's ticket gets (`overlapHolders`), so the hold the exemption lifts is still seen;
-//   `waits-on`    A is live and its idle worker declared a wait on B, a ticket or a pull request B's run has open (`declaredWaits`).
-// A fleet job and a CI run name no ticket and add no edge. A cycle is a strongly connected component of two or more tickets. PURE. Like the rest of `board-view/`, it is sent to the browser as one script with its relative imports dropped.
+/**
+ * Like the rest of `board-view/`, this file is sent to the browser as one script with its relative imports dropped.
+ */
 import { overlapHolders } from "./overlap-hold.ts";
 import { waitsOn } from "./pull-status-and-notes.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
@@ -23,29 +19,49 @@ export type WaitEdge = Readonly<{ from: string; to: string; kind: WaitEdgeKind }
  */
 export type WaitCycle = Readonly<{ id: string; keys: readonly string[]; loop: readonly string[]; edges: readonly WaitEdge[] }>;
 
-/** Where a ticket comes in a loop, so the edges of a cycle are worded in the order of its loop; a ticket the loop does not pass comes last. */
+/**
+ * Where a ticket comes in a loop, so the edges of a cycle are worded in the order of its loop; a ticket the loop does not pass comes last.
+ * @param loop the keys of a loop, in order
+ * @param key the ticket to place
+ */
 const along = (loop: readonly string[], key: string): number => (loop.includes(key) ? loop.indexOf(key) : loop.length);
 
 /** The cycles last found for each queue, so a card asking of every row walks the board once. The queue is immutable, so its answer is too. */
 const cyclesOf = new WeakMap<readonly ViewEntry[], readonly WaitCycle[]>();
 
-/** The sentence the comment and the banner say of a cycle: its loop, then each edge in words. `Wait cycle A11-229 → A11-231 → A11-229: A11-229 is held behind A11-231's files; A11-231's worker waits on A11-229.` PURE. */
+/**
+ * The sentence the comment and the banner say of a cycle: its loop, then each edge in words. `Wait cycle A11-229 → A11-231 → A11-229: A11-229 is held behind A11-231's files; A11-231's worker waits on A11-229.` PURE.
+ * @param cycle the cycle to put in words
+ */
 export const cycleSentence = (cycle: WaitCycle): string => `Wait cycle ${cycle.loop.join(" → ")}: ${cycle.edges.map(edgeWords).join("; ")}.`;
 
-/** What one edge says, in words: `A11-229 is held behind A11-231's files`. */
+/**
+ * What one edge says, in words: `A11-229 is held behind A11-231's files`.
+ * @param edge the edge to put in words
+ * @param edge.from the ticket that cannot go on
+ * @param edge.to the ticket it cannot go on without
+ * @param edge.kind the reason the edge holds, one of the three kinds
+ */
 function edgeWords({ from, to, kind }: WaitEdge): string {
   if (kind === "blocked-by") return `${from} is blocked by ${to}`;
   if (kind === "files") return `${from} is held behind ${to}'s files`;
   return `${from}'s worker waits on ${to}`;
 }
 
-/** The line a card of a ticket in a wait cycle shows, `in a wait cycle: A11-229 → A11-231 → A11-229`, or null for a ticket in none. PURE. */
+/**
+ * The line a card of a ticket in a wait cycle shows, `in a wait cycle: A11-229 → A11-231 → A11-229`, or null for a ticket in none. PURE.
+ * @param entry the card's ticket
+ * @param entries every ticket on the board
+ */
 export function cycleNote(entry: ViewEntry, entries: readonly ViewEntry[]): string | null {
   const cycle = waitCycles(entries).find(({ keys }) => keys.includes(entry.ticket.key));
   return cycle === undefined ? null : `in a wait cycle: ${cycle.loop.join(" → ")}`;
 }
 
-/** Every wait cycle among the tickets on the board, the one with the smallest key first. Empty when there is none. PURE. */
+/**
+ * Every wait cycle among the tickets on the board, the one with the smallest key first. Empty when there is none. PURE.
+ * @param entries every ticket on the board
+ */
 export function waitCycles(entries: readonly ViewEntry[]): readonly WaitCycle[] {
   const known = cyclesOf.get(entries);
   if (known !== undefined) return known;
@@ -61,7 +77,11 @@ export function waitCycles(entries: readonly ViewEntry[]): readonly WaitCycle[] 
   return cycles;
 }
 
-/** Every edge between tickets on the board, each once. */
+/**
+ * Every edge between tickets on the board, each once. A `files` edge counts the hold without the exemption a holder that waits on A's ticket gets, so the hold the exemption lifts is still seen.
+ * A fleet job or a CI run names no ticket, so it adds no edge.
+ * @param entries every ticket on the board
+ */
 function edgesOf(entries: readonly ViewEntry[]): WaitEdge[] {
   const onBoard = new Set(entries.map(({ ticket }) => ticket.key));
   const found = new Map<string, WaitEdge>();
@@ -78,7 +98,10 @@ function edgesOf(entries: readonly ViewEntry[]): WaitEdge[] {
   return [...found.values()];
 }
 
-/** The strongly connected components of the graph that hold two tickets or more, by Tarjan's walk. */
+/**
+ * The strongly connected components of the graph that hold two tickets or more, by Tarjan's walk.
+ * @param edges every edge between tickets on the board
+ */
 function componentsOf(edges: readonly WaitEdge[]): string[][] {
   const next = new Map<string, string[]>();
   for (const { from, to } of edges) next.set(from, [...(next.get(from) ?? []), to]);
@@ -113,7 +136,11 @@ function componentsOf(edges: readonly WaitEdge[]): string[][] {
   return found;
 }
 
-/** The shortest loop from `start` back to itself over `edges`, as the keys it passes with `start` at both ends. The edges are those of one component, so there is always one. */
+/**
+ * The shortest loop from `start` back to itself over `edges`, as the keys it passes with `start` at both ends. The edges are those of one component, so there is always one.
+ * @param start the key the loop starts and ends at
+ * @param edges the edges the loop may follow
+ */
 function loopThrough(start: string, edges: readonly WaitEdge[]): string[] {
   const came = new Map<string, string>();
   const queue = [start];
@@ -124,7 +151,11 @@ function loopThrough(start: string, edges: readonly WaitEdge[]): string[] {
   return [start, start];
 }
 
-/** The keys from the start of a search to `node`, by the nodes each was reached from. */
+/**
+ * The keys from the start of a search to `node`, by the nodes each was reached from.
+ * @param node the key the path ends at
+ * @param came the node each reached key was reached from
+ */
 function pathTo(node: string, came: ReadonlyMap<string, string>): string[] {
   const path = [node];
   for (let from = came.get(node); from !== undefined; from = came.get(from)) path.unshift(from);

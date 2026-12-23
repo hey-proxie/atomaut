@@ -1,9 +1,10 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure text
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decisionsOf, unsupportedClaims, withoutDecisions } from "./ticket-decisions.ts";
 
-/** A ticket as A11-203 wrote its decision: one line in the Problem, marked as the chairman's. */
+/** A ticket whose decision is one line in the Problem, marked as the chairman's. */
 const A11_203 = [
   "## Problem",
   "",

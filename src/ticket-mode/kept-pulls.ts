@@ -1,9 +1,4 @@
 // @ts-check
-// module: the pull requests the board opened for a ticket and has not seen settle (A11-286) -- PURE
-//
-// THE RUN LOG IS THE BOARD'S RECORD OF A TICKET'S PULL REQUESTS. An entry holds its pull requests only in the outcome or the review round that names them, so the next plan step, a re-queue for a replan or a retry, and a Remove followed by a
-// new Queue each build an entry that holds none, and the watch (`watchFeedback`, which reads a finished run's) never read those pull requests again. The run log survives every one of them (`logEvent`, `GONE_LOGS_MAX`) and records each pull request
-// the board opened (`pr-opened`) and each merge it saw (`merged`), so a ticket's pull requests are what its log opened, less what is known to have settled.
 import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
 import { parsePull } from "./board-view/pull-url.ts";
 import { SETTLED, type Entry, type PullRequest, type Queue } from "./queue/queue-entries-and-outcomes.ts";
@@ -12,6 +7,9 @@ import { logOf } from "./queue/run-log.ts";
 /**
  * The pull requests of `entry`'s ticket that `watchFeedback` does not read: all of the kept ones for an entry that is not finished, and the ones outside its own open pull requests for a finished one, whose outcome or round names only the
  * pull requests it ended on. PURE.
+ * @param queue the queue the entry is on
+ * @param entry the ticket's run
+ * @param settled the addresses of the pull requests a code host read as merged or closed
  */
 export function unwatchedPullsOf(queue: Queue, entry: Entry, settled: ReadonlySet<string>): readonly PullRequest[] {
   const watched = new Set(entry.phase === "finished" ? openPulls(entry).map(({ url }) => url) : []);
@@ -21,7 +19,10 @@ export function unwatchedPullsOf(queue: Queue, entry: Entry, settled: ReadonlySe
 /**
  * The pull requests ticket `key` has from the board that are still open as far as the board knows: those its run log opened and the entry holds (`pullsOf`), each once, less the ones the log saw merge, the ones the entry's last read of the tracker
  * says merged or closed, and the ones a read of the code host found merged or closed (`settled`, which the pool keeps in memory, so a closed pull request is read once for a process). A log address that is no pull request on the code host has no
- * repository to name, and is left out. PURE.
+ * repository to name, and is left out. An entry holds its pull requests only in the outcome or round that names them, and a re-queue, a plan step or a Remove drops them, so the run log is the record: it survives every one of them. PURE.
+ * @param queue the queue the ticket's entry is on
+ * @param key the ticket's key
+ * @param settled the addresses of the pull requests a code host read as merged or closed
  */
 export function keptPullsOf(queue: Queue, key: string, settled: ReadonlySet<string>): readonly PullRequest[] {
   const entry = queue.entries.find((e) => e.ticket.key === key);
@@ -37,12 +38,20 @@ export function keptPullsOf(queue: Queue, key: string, settled: ReadonlySet<stri
   return [...held, ...opened].filter(({ url }) => open(url) && !seen.has(url) && seen.add(url));
 }
 
-/** The address of every pull request a ticket on `queue` holds, settled tickets included: the kept ones, less those `settled` says merged or closed, and the ones its outcome, round or run names. The pass over the pull requests no ticket holds leaves these alone (HEY-31). PURE. */
+/**
+ * The address of every pull request a ticket on `queue` holds, settled tickets included: the kept ones, less those `settled` says merged or closed, and the ones its outcome, round or run names. The pass over the pull requests no ticket holds leaves these alone. PURE.
+ * @param queue the queue whose tickets' pull requests are listed
+ * @param settled the addresses of the pull requests a code host read as merged or closed
+ */
 export function heldPullUrlsOf(queue: Queue, settled: ReadonlySet<string>): ReadonlySet<string> {
   return new Set(queue.entries.flatMap((entry) => [...keptPullsOf(queue, entry.ticket.key, settled), ...pullsOf<PullRequest>(entry)]).map(({ url }) => url));
 }
 
-/** Every kept pull request of every ticket on the queue that the tracker has not settled, each once: what the board's `pulls` map lists whatever phase the run is in. PURE. */
+/**
+ * Every kept pull request of every ticket on the queue that the tracker has not settled, each once: what the board's `pulls` map lists whatever phase the run is in. PURE.
+ * @param queue the queue whose tickets' pull requests are listed
+ * @param settled the addresses of the pull requests a code host read as merged or closed
+ */
 export function boardPullsOf(queue: Queue, settled: ReadonlySet<string>): readonly PullRequest[] {
   const seen = new Set<string>();
   return queue.entries.filter((entry) => !SETTLED.has(entry.trackerState ?? "")).flatMap((entry) => keptPullsOf(queue, entry.ticket.key, settled)).filter(({ url }) => !seen.has(url) && seen.add(url));

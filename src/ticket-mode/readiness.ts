@@ -1,18 +1,4 @@
 // @ts-check
-// module: a ticket's readiness score (A11-443, F4) -- a cheap model scores how ready a ticket is to be worked unattended, and the score is kept by the description's hash
-//
-// OFF UNLESS `tickets.readiness` IS TRUE: the feature ships off and turns on only when the offline check (the plan's step 2) shows low scores go with more rounds, re-plans or Needs-you.
-//
-// AT MOST ONE MODEL CALL PER DESCRIPTION. A score is kept in `<stateDir>/tickets/readiness.json` with the hash of the description it was made from (`descriptionHash`, the one every brief
-// stamps with). A ticket whose description hashes the same is answered from the file and the model is not asked. A call that fails is kept too, by the same hash: it is not tried again until
-// the description changes, so a model that is down costs one call per ticket, not one per page read. A call already under way for that hash is never started twice.
-// A kept file that is there but cannot be read fails closed: every ticket is answered `failed` with why, the model is not asked and the file is not written, so a broken file never costs a
-// second call for a description already scored, nor loses the scores it holds. Only a missing file means nothing is scored yet.
-//
-// THE PAGE NEVER WAITS FOR THE MODEL. A ticket with no score for its description is answered `pending` at once, and its call starts in the background, at most READINESS_PARALLEL at a time;
-// the page asks again while any is pending. The model runs under `execFile` (`realExecAsync`), so the board's loop is never held.
-//
-// IT ONLY ADVISES. Nothing reads a score to hold a ticket back from the queue (the ticket's out of scope).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ExecResult } from "../plugins/manifest.ts";
@@ -29,7 +15,9 @@ const READINESS_TIMEOUT_MS = 120_000;
 /** The cheap model a ticket is scored with, the most one score may spend, and how long it may take. */
 export const READINESS_BOUNDS: ClaudeBounds = { model: "haiku", maxBudgetUsd: 0.1, timeoutMs: READINESS_TIMEOUT_MS };
 
-/** A score under this is low: the page shows its reasons and offers the writer. */
+/**
+ * A score under this is low: the page shows its reasons and offers the writer. Nothing reads a score to hold a ticket back from the queue.
+ */
 export const LOW_READINESS = 60;
 
 /** How many scores are asked of the model at once. */
@@ -62,7 +50,11 @@ export type ReadinessDeps = Readonly<{
   log: (line: string) => void;
 }>;
 
-/** The file the scores are kept in. */
+/**
+ * The file the scores are kept in.
+ *
+ * @param stateDir the board's state folder
+ */
 export const readinessPath = (stateDir: string): string => join(stateDir, "tickets", "readiness.json");
 
 /** The kept scores, by ticket key, or why the file that holds them cannot be read. */
@@ -81,32 +73,43 @@ const FAILED_FIELDS = ["at", "failed", "hash"] as const;
 /** Whether `value` is a finite number from 0 to {@link MAX_SCORE}. PURE. */
 const isScore = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_SCORE;
 
-/** The first line of what a failed run said, for its kept reason. PURE. */
+/**
+ * The first line of what a failed run said, for its kept reason. PURE.
+ *
+ * @param answer the headless run's result, whose status and output say what failed
+ */
 const failureOf = (answer: ExecResult): string => `the model's answer could not be read (exit ${String(answer.status)}): ${(answer.stderr || answer.stdout).trim().split("\n")[0] ?? ""}`.slice(0, REASON_CHARS);
 
 export type Readiness = ReturnType<typeof createReadiness>;
 
-/** The instance's scorer over `stateDir`: the cheap model asked through `realExecAsync`, unless `ask` is given (a test's), and a failure said on stderr. */
+/**
+ * The instance's scorer over `stateDir`: the cheap model asked through `realExecAsync`, unless `ask` is given (a test's), and a failure said on stderr. It runs under `execFile`, so the board's loop is never held.
+ *
+ * @param stateDir the board's state folder
+ * @param ask asks the model a prompt, unless a test gives its own
+ */
 export function instanceReadiness(stateDir: string, ask: ReadinessDeps["ask"] = askHeadless(realExecAsync, stateDir, READINESS_BOUNDS)): Readiness {
   return createReadiness({ stateDir, ask, now: Date.now, log: (line) => process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
-/** The scorer the board keeps for its life: what it has kept, read once from the file, and the calls under way. */
+/**
+ * The scorer the board keeps for its life: what it has kept, read once from the file, and the calls under way.
+ * The page never waits for the model: a ticket with no score is pending at once, and the page asks again while any is pending.
+ * A score is kept by `descriptionHash`, the hash every brief stamps with, so one description is asked at most once; a failed call is kept under the same hash too, so a model that is down costs one call per ticket, not one per page read.
+ * Calls are keyed by hash, so one description is never asked twice at once, and an answer for an older description that ends after a newer one's is dropped rather than kept over it.
+ * `idle` is a test's way to wait for the background, never the board's.
+ *
+ * @param deps the state folder, the model asked through `ask`, the clock and the log
+ */
 export function createReadiness(deps: ReadinessDeps) {
   const store = keptScores(deps);
   const kept = store.loaded;
-  /** The calls under way and waiting, each by `<key> <hash>`, so one description is never asked twice at once. */
   const asked = new Set<string>();
-  /** The hash of each ticket's latest description asked for: an answer for an older one, which ends after the newer one's, is dropped rather than kept over it. */
   const latest = new Map<string, string>();
   const waiting: Ticket[] = [];
   const settling = new Set<Promise<void>>();
   let running = 0;
 
-  /**
-   * `ticket`'s readiness now: its kept score when its description is the one scored, or pending, with its call started when none is under way. A ticket with no description is scored 0 with
-   * no call. While the kept scores cannot be read, every ticket is failed with that reason, and no call starts.
-   */
   function readinessOf(ticket: Ticket): ReadinessView {
     const read = store.load();
     if ("unreadable" in read) return { state: "failed", reason: `The kept scores cannot be read: ${read.unreadable}`.slice(0, REASON_CHARS) };
@@ -132,7 +135,6 @@ export function createReadiness(deps: ReadinessDeps) {
     writeRecords(deps.stateDir, kept());
   }
 
-  /** Start the waiting calls while fewer than {@link READINESS_PARALLEL} run. */
   function drain(): void {
     while (running < READINESS_PARALLEL && waiting.length > 0) {
       const ticket = waiting.shift()!;
@@ -161,7 +163,6 @@ export function createReadiness(deps: ReadinessDeps) {
     keep(ticket.key, { hash, at: deps.now(), ...scored });
   }
 
-  /** Settles once every call under way and waiting has ended: a test's way to wait for the background, never the board's. A call that ends starts the next waiting one before it settles. */
   async function idle(): Promise<void> {
     while (settling.size > 0) await Promise.all([...settling]);
   }
@@ -193,7 +194,11 @@ export function readinessPrompt(ticket: Pick<Ticket, "key" | "title" | "project"
   ].join("\n");
 }
 
-/** A kept record as the page is told it. PURE. */
+/**
+ * A kept record as the page is told it. PURE.
+ *
+ * @param record a kept record, scored or failed
+ */
 function viewOf(record: ReadinessRecord): ReadinessView {
   if ("failed" in record) return { state: "failed", reason: record.failed };
   return { state: "scored", score: record.score, reasons: record.reasons, low: record.score < LOW_READINESS };
@@ -215,7 +220,11 @@ export function scoreOf(reply: string): { score: number; reasons: string[] } | n
   return { score, reasons: reasons.slice(0, MAX_REASONS) };
 }
 
-/** Whether the model's answer is an object with a finite number for its score. PURE. */
+/**
+ * Whether the model's answer is an object with a finite number for its score. PURE.
+ *
+ * @param answer the model's answer, or null when there is none
+ */
 function holdsScore(answer: { score?: unknown; reasons?: unknown } | null): answer is { score: number; reasons?: unknown } {
   return answer !== null && typeof answer === "object" && typeof answer.score === "number" && Number.isFinite(answer.score);
 }
@@ -223,6 +232,9 @@ function holdsScore(answer: { score?: unknown; reasons?: unknown } | null): answ
 /**
  * The kept scores, read once; or, while the file cannot be read, why. An unreadable file is read again on the next load (nothing is kept from it), so a file put right is used without a
  * restart, and until then the scorer asks nothing of the model and writes nothing. The unreadable file is said once per reason, not on every page read.
+ * `loaded` runs only after `load` has succeeded, since the scorer keeps a score only after a load that succeeded.
+ *
+ * @param deps the state folder the scores are kept in, and the log
  */
 function keptScores(deps: Pick<ReadinessDeps, "stateDir" | "log">) {
   let records: Map<string, ReadinessRecord> | null = null;
@@ -237,7 +249,6 @@ function keptScores(deps: Pick<ReadinessDeps, "stateDir" | "log">) {
     }
     return read;
   }
-  /** The kept scores, once {@link load} has read them: the scorer only keeps a score after a load that succeeded, so this never runs before one. */
   function loaded(): Map<string, ReadinessRecord> {
     if (records === null) throw new Error("the readiness scores were kept to before the file was read");
     return records;
@@ -248,7 +259,9 @@ function keptScores(deps: Pick<ReadinessDeps, "stateDir" | "log">) {
 /**
  * The kept scores, by ticket key. A missing file is none: nothing has been scored yet. A file that is there but cannot be read, does not hold `{ scores: {...} }` (see {@link holdsScores}), or holds
  * one record that is not a {@link ReadinessRecord} (see {@link recordFault}), FAILS CLOSED: it is answered `unreadable`, naming the key and the field at fault, so the scorer neither asks the model
- * again for scores it may already hold nor writes over the file (A11-443 review of #2062). The whole file is checked to every depth, not only the record a page asks for.
+ * again for scores it may already hold nor writes over the file. The whole file is checked to every depth, not only the record a page asks for.
+ *
+ * @param stateDir the board's state folder
  */
 function readRecords(stateDir: string): KeptRecords {
   const path = readinessPath(stateDir);
@@ -293,7 +306,12 @@ const MAX_KEYS = 1000;
 
 /**
  * `POST /api/readiness` with `{ keys }`: each named ticket's readiness, from the page's own copy of it (`known`). Off, it answers `on: false` and asks nothing; a ticket the page has no copy of
- * is left out. Any other route is not this one's.
+ * is left out. Any other route is not this one's. The feature ships off, and turns on only when the offline check shows low scores go with more rounds, re-plans or Needs-you.
+ *
+ * @param board whether the feature is on, the scorer, and the tickets the page has a copy of by key
+ * @param method the request's HTTP method
+ * @param path the request's path
+ * @param body the parsed JSON body, which names the tickets as `keys`
  */
 export function readinessRoute(board: Readonly<{ on: boolean; readiness: Readiness; known: ReadonlyMap<string, Ticket> }>, method: string, path: string, body: Json): [number, ReadinessAnswer] | undefined {
   if (method !== "POST" || path !== "/api/readiness") return undefined;

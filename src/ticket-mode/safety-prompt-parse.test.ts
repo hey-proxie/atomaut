@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure reader, handed pane text
-// A11-509: Claude Code's parse-safety prompt, on a command its bash parser cannot read (zsh's `${(f)…}`), is read as a safety prompt the board declines, and the message says to rewrite the
-// command in plain bash. The pane is `PARSE_RM`, a capture of Claude Code 2.1.337.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { declineMessage, readSafetyPrompt } from "./safety-prompt.ts";

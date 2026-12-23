@@ -1,10 +1,4 @@
 // @ts-check
-// module: a batch planning run's `order.json` -- which tickets of the batch wait on which, and the repository each lands in -- read and checked
-//
-// AN UNATTENDED RUN WROTE IT, AND THE BOARD WRITES IT TO THE TRACKER. So it is checked whole before any of it is used: every key is one of the
-// batch's, no ticket waits on itself, and the order has no cycle. A file that fails any check is refused as a whole, and the board writes no
-// relation from it. PURE: the caller reads the file.
-
 /**
  * How a ticket waits on the tickets it is `after`: `stacked` starts it on a blocker's open pull request in its repository when it has one, and
  * `merged` holds it until each of them has merged, then starts it on the default branch.
@@ -20,7 +14,10 @@ export type Place = Readonly<{ repo: string | null; after: readonly string[]; wa
 /** A batch's order, by key. A ticket the file leaves out has no entry. */
 export type Order = ReadonlyMap<string, Place>;
 
-/** The tickets of its batch a ticket waits on to merge, from its place: those of `after` when it says `merged`, none otherwise. PURE. */
+/**
+ * The tickets of its batch a ticket waits on to merge, from its place: those of `after` when it says `merged`, none otherwise. PURE.
+ * @param place the ticket's place in the order, when the order has one
+ */
 export const mergeWaits = (place: Place | undefined): readonly string[] => (place?.wait === "merged" ? place.after : []);
 
 const PLACE_SHAPE = "{ \"repo\": \"<repository>\" or null, \"after\": [\"<key>\", ...], \"wait\": \"stacked\" or \"merged\" (optional) }";
@@ -28,7 +25,12 @@ const WAITS: readonly unknown[] = ["stacked", "merged"];
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The order in `text`, for a batch of `keys`, or why it is refused. */
+/**
+ * The order in `text`, for a batch of `keys`, or why it is refused.
+ * An unattended run wrote the order and the board writes it to the tracker, so it is checked whole before any of it is used. A file that fails any check is refused as a whole, and the board writes no relation from it.
+ * @param text the order file's text
+ * @param keys the keys of the batch's tickets
+ */
 export function parseOrder(text: string, keys: readonly string[]): { order: Order } | { refusal: string } {
   let value: unknown;
   try {
@@ -58,7 +60,10 @@ export function parseOrder(text: string, keys: readonly string[]): { order: Orde
   return { order };
 }
 
-/** A cycle in `order`, as the keys around it with the first repeated at the end, or null when it has none. */
+/**
+ * A cycle in `order`, as the keys around it with the first repeated at the end, or null when it has none.
+ * @param order the batch's order
+ */
 function cycleIn(order: Order): string[] | null {
   const done = new Set<string>();
   const path: string[] = [];
@@ -83,11 +88,11 @@ function cycleIn(order: Order): string[] | null {
 
 /**
  * Each ticket `order` places in a repository that is not one of `clones` (the host file's `clones` keys), with why it is refused, by key. PURE.
- *
- * A NAME, NOT A FOLDER. A planner once named a ticket's repository by the folder its checkout sits in, where the host file's key for it was
- * another name, and the board stored a repository that matched no clone: the run stacked on nothing and nothing said why (A11-70). The rest of
- * the order still stands, its blockers included, because the waits it names are between tickets and say nothing about repositories. Only the
+ * A repository is matched by the name the host file gives its clone, not by the folder the checkout sits in, since the two can differ and then no clone matches.
+ * The rest of the order still stands, its blockers included, because the waits it names are between tickets and say nothing about repositories. Only the
  * named repository is refused, and the caller hands that ticket to a person with the reason, as it does a ticket whose plan it cannot use.
+ * @param order the batch's order
+ * @param clones the keys of the host file's clones
  */
 export function unknownRepos(order: Order, clones: readonly string[]): ReadonlyMap<string, string> {
   const known = new Set(clones);
@@ -98,6 +103,11 @@ export function unknownRepos(order: Order, clones: readonly string[]): ReadonlyM
 
 const PLAN_KEPT = "Its plan is attached: Retry works it with no planned repository, so it starts in its project's repository, or, where its project names none, the worker chooses one";
 
-/** Why the board gave a ticket no repository when the planner placed it in one of the organisation's that it could not clone (A11-355). PURE. */
+/**
+ * Why the board gave a ticket no repository when the planner placed it in one of the organisation's that it could not clone. PURE.
+ * @param key the ticket's key
+ * @param fullName the repository's full name, `owner/name`
+ * @param why what went wrong when the board tried to clone it
+ */
 export const cloneRefusal = (key: string, fullName: string, why: string): string =>
   `the planner placed ${key} in \`${fullName}\`, a repository of the organisation that this machine has not cloned, and the board could not clone it (${why}), so it gave it none. ${PLAN_KEPT}`;

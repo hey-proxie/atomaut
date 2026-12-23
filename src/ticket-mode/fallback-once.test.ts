@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the queue's pure transitions and the record of the board's fallbacks; no pool, no herdr, nothing is spawned
-/** A11-490: each fallback the board takes before it parks a run is taken once per ticket, carried by every requeue the board makes, and cleared by a person's Retry. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, find, replace, retry, reviewRound, type Queue } from "./queue/queue-entries-and-outcomes.ts";

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the hook's verdict is pure; nothing is run
-// A11-504: runs never read or set a host setting, nor run the host's doctor, through the board: the hook refuses the three routes in a Bash command, and restart_board under any server name
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";

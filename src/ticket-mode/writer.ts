@@ -1,10 +1,7 @@
 // @ts-check
-// module: a new-ticket run's outcome, and the record of the tickets it created -- read and checked strictly
-//
-// THE BOARD FILES WHAT THE WRITER WRITES (HEY-285), with a tracker that has `runFiling`: the run ends on its tickets, and `run-filing/` files them. With one that has none, the writer files its own (A11-135): the create-ticket skill runs inside the writer run, creates each ticket with the tracker's create tool
-// and attaches its plan with the attachment tools. `hook.ts` allows exactly those calls and refuses any update. Each creation's key is written to the
-// record beside the outcome file by the PostToolUse hook, as the creation returns, so the board can check the outcome's keys against what the run
-// really made. Nothing here creates a ticket, and nothing here reads the tracker.
+/**
+ * Nothing here creates a ticket, and nothing here reads the tracker.
+ */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
@@ -14,9 +11,11 @@ import { migrationOf, verifyOutcomeOf, type MigrationEntry, type VerifyOutcome }
 
 export { PRIORITIES, type Priority } from "../plugins/contracts/tracker.ts";
 
-/** The file beside a writer run's outcome where the PostToolUse hook records each ticket the run created, one JSON line each. Only the hook writes it. */
+/**
+ * The file beside a writer run's outcome where the PostToolUse hook records each ticket the run created, one JSON line each. Only the hook writes it. The board checks the outcome's keys against it, so the file holds what the run really made.
+ */
 export const CREATED_FILE = "created-issues.jsonl";
-/** The file a Grill run writes its answers to, beside its outcome: the sections the board writes into the ticket (A11-134). */
+/** The file a Grill run writes its answers to, beside its outcome: the sections the board writes into the ticket. */
 export const DECISIONS_FILE = "decisions.md";
 export { MAX_CREATED } from "./writer-limits.ts";
 
@@ -25,19 +24,19 @@ const TICKET_KEY = /^[A-Za-z][A-Za-z0-9]*-\d+$/;
 /** The longest reason a run's outcome may give. */
 const REASON_CHARS = 2000;
 
-/** How a writer run's outcome file says it ended: the keys it created, for a run that cannot finish why, or, for a Grill run, the ticket it answered (A11-134). */
+/** How a writer run's outcome file says it ended: the keys it created, for a run that cannot finish why, or, for a Grill run, the ticket it answered. */
 export type WriterOutcome = Readonly<{ kind: "created"; created: readonly string[] }
   | { kind: "tickets"; tickets: readonly WrittenTicket[]; created: readonly string[] }
   | { kind: "needs-human"; reason: string; created: readonly string[] }
   | { kind: "decided"; ticket: string; created: readonly string[] }
-  /** A verifier run's result for its After-merge check (A11-302). */
   | { kind: "verified"; verdict: VerifyOutcome; created: readonly string[] }
-  /** A migration pass's answers for the After-merge checks it re-read (A11-302). */
   | { kind: "migrated"; entries: readonly MigrationEntry[]; created: readonly string[] }>;
 
 /**
  * A writer run's outcome, from its file's text: `created` with the keys it made, or `needs-human` with the reason and any keys it made before it stopped.
  * Anything else, or text that is not JSON, is the failure the caller shows, named. PURE.
+ * @param text the outcome file's text
+ * @param mode the run's mode, `quick` when absent
  */
 export function parseWriterOutcome(text: string, mode: WriterMode = "quick"): WriterOutcome | string {
   let outcome: unknown;
@@ -124,7 +123,10 @@ function decidedOutcomeOf(outcome: Record<string, unknown>, keys: string[]): Wri
     : "its decided outcome names no ticket key, such as A11-12";
 }
 
-/** The keys an outcome names, each a ticket key, or the reason it is not one. PURE. */
+/**
+ * The keys an outcome names, each a ticket key, or the reason it is not one. PURE.
+ * @param value the outcome's created list, as parsed
+ */
 function keysIn(value: unknown): string[] | string {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return "its created list is not a list of ticket keys";
@@ -136,7 +138,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** A ticket a creation made: its key, and the UUID the answer gave it, which the renamed attach tools name a ticket by (HEY-285). */
+/** A ticket a creation made: its key, and the UUID the answer gave it, which the attach tools name a ticket by. */
 export type CreatedTicket = Readonly<{ identifier: string; id?: string }>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -144,14 +146,19 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Properties of an answer that hold another ticket than the one created. */
 const OTHER_TICKETS: ReadonlySet<string> = new Set(["parent", "relationships", "relations"]);
 
-/** The key {@link createdTicketOf} reads from `response` by the same `shape`, or null. PURE. */
+/**
+ * The key {@link createdTicketOf} reads from `response` by the same `shape`, or null. PURE.
+ * @param response the tool's result
+ * @param shape the tracker plugin's `createdKey` description
+ */
 export const createdKeyOf = (response: unknown, shape: TrackerWriting["createdKey"]): string | null => createdTicketOf(response, shape)?.identifier ?? null;
 
 /**
  * The ticket a creation's result names, from the `response` the tracker's tool returned: its JSON text, found in a content block or the result itself. `shape` is the tracker
  * plugin's `createdKey` (`TrackerWriting`): the ticket under its wrapper field when it names one, and the first of its fields that is a ticket key (`identifier`, or failing
- * that `id`, for Linear's own tools, which answered with the key as `id`). An answer of another shape is read for the shallowest object whose first such field is a key
- * (HEY-285: `CreateIssue`'s answer was not seen when this was written), and none when two share that depth. Null when the result names none. PURE.
+ * that `id`, for Linear's own tools, which answered with the key as `id`). An answer of another shape is read for the shallowest object whose first such field is a key, and none when two share that depth. Null when the result names none. PURE.
+ * @param response the tool's result, in any of the shapes {@link textsOf} reads
+ * @param shape the tracker plugin's `createdKey` description
  */
 export function createdTicketOf(response: unknown, shape: TrackerWriting["createdKey"]): CreatedTicket | null {
   for (const text of textsOf(response)) {
@@ -191,7 +198,10 @@ function shallowestTicketOf(parsed: unknown, field: string): CreatedTicket | nul
 
 const namesTicket = (value: unknown, field: string): value is Record<string, unknown> => isObject(value) && isKey(value[field]);
 
-/** Whether the answer's object `value` holds no new ticket: one with an `id` is an entity, so what it holds is another one, and an answer with an `error` made nothing. */
+/**
+ * Whether the answer's object `value` holds no new ticket: one with an `id` is an entity, so what it holds is another one, and an answer with an `error` made nothing.
+ * @param value the answer's object
+ */
 const holdsNoCreation = (value: object): boolean => "id" in value || "error" in value;
 
 function childrenOf(value: unknown): unknown[] {
@@ -200,7 +210,10 @@ function childrenOf(value: unknown): unknown[] {
   return isObject(value) ? Object.entries(value).filter(([name]) => !OTHER_TICKETS.has(name)).map(([, child]) => child) : [];
 }
 
-/** The text a tool's result carries, in whichever shape the hook is given: a string, content blocks, or an object. */
+/**
+ * The text a tool's result carries, in whichever shape the hook is given: a string, content blocks, or an object.
+ * @param response the tool's result
+ */
 function textsOf(response: unknown): string[] {
   if (typeof response === "string") return [response];
   if (Array.isArray(response)) return response.flatMap(textsOf);
@@ -212,18 +225,30 @@ function textsOf(response: unknown): string[] {
   return [];
 }
 
-/** The record's line for a created ticket: its key `identifier`, and its UUID `id` when one was read, as one JSON object on one line. PURE. */
+/**
+ * The record's line for a created ticket: its key `identifier`, and its UUID `id` when one was read, as one JSON object on one line. PURE.
+ * @param identifier the ticket's key
+ * @param id the ticket's UUID, when one was read
+ */
 export const createdLine = (identifier: string, id?: string): string => `${JSON.stringify({ identifier, id })}\n`;
 
-/** The record's line for a ticket that was created and whose key could not be read: it makes the record unreadable, so the run creates no more and is not retried (HEY-285). */
+/** The record's line for a ticket that was created and whose key could not be read: it makes the record unreadable, so the run creates no more and is not retried. */
 export const UNREAD_CREATION_LINE = `${JSON.stringify({ unread: true })}\n`;
 
-/** The keys a writer run's folder records as created: none when nothing was, or null when the record cannot be read. */
+/**
+ * The keys a writer run's folder records as created: none when nothing was, or null when the record cannot be read.
+ * @param dir the writer run's folder
+ * @param read reads the record's file, `readFileSync` by default
+ */
 export function readCreatedKeys(dir: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): string[] | null {
   return readCreated(dir, read)?.map(({ identifier }) => identifier) ?? null;
 }
 
-/** The tickets the writer run's folder `dir` records as created, each file read through `read`, as {@link readCreatedKeys} reads their keys. */
+/**
+ * The tickets the writer run's folder `dir` records as created, each file read through `read`, as {@link readCreatedKeys} reads their keys.
+ * @param dir the writer run's folder
+ * @param read reads the record's file
+ */
 export function readCreated(dir: string, read: (path: string) => string = (path) => readFileSync(path, "utf8")): CreatedTicket[] | null {
   const file = join(dir, CREATED_FILE);
   if (!existsSync(file)) return [];
@@ -237,6 +262,7 @@ export function readCreated(dir: string, read: (path: string) => string = (path)
 /**
  * The keys a writer run's record names, in the order it made them, or null when the record cannot be read: a record that is missing is no keys, and
  * one the board cannot read names none it can trust. PURE over the text it is given.
+ * @param text the record's text
  */
 export function createdKeysOf(text: string): string[] | null {
   return createdOf(text)?.map(({ identifier }) => identifier) ?? null;
