@@ -168,69 +168,94 @@ const isPullNode = (node: unknown): node is PullNode => node !== null && typeof 
  * @param options.ttlMs how long a repository's snapshot is kept, in ms
  */
 export function createPullSnapshots({ gh, now = Date.now, ttlMs = SNAPSHOT_TTL_MS }: PullSnapshotDeps): PullSnapshots {
-  type Entry = { snapshot: RepoSnapshot; opened: Map<number, PullNode>; expires: number };
-  const reads = readsOf(gh, now);
-  const entries = new Map<string, Entry>();
-  const loading = new Map<string, Promise<Entry | null>>();
-  const oneLoading = new Map<string, Promise<PullRead | null>>();
-  const dropped = new Map<string, number>();
-  const failedUntil = new Map<string, number>();
-  const notOpen = new Map<string, { read: PullRead; until: number }>();
-  const headHolds = headBotReader(gh, now);
-
-  async function entryOf(repository: string): Promise<Entry | null> {
-    const kept = entries.get(repository);
-    if (kept !== undefined && now() < kept.expires) return kept;
-    const until = failedUntil.get(repository);
-    if (until !== undefined && now() < until) return staleOf(repository, kept);
-    failedUntil.delete(repository);
-    return once(loading, repository, () => load(repository, kept));
-  }
-  function staleOf(repository: string, kept: Entry | undefined): Entry | null {
-    if (kept !== undefined && now() < kept.snapshot.at + STALE_TTL_MS) return kept;
-    entries.delete(repository);
-    return null;
-  }
-  async function load(repository: string, kept: Entry | undefined): Promise<Entry | null> {
-    const generation = dropped.get(repository) ?? 0;
-    const snapshot = await reads.repository(repository);
-    const written = (dropped.get(repository) ?? 0) !== generation;
-    if (snapshot === null) {
-      if (!written) failedUntil.set(repository, now() + FAILURE_TTL_MS);
-      return staleOf(repository, written ? undefined : kept);
-    }
-    const entry = { snapshot, opened: new Map<number, PullNode>(), expires: snapshot.at + ttlMs };
-    if (!written) entries.set(repository, entry);
-    return entry;
-  }
-  function oneOf(repository: string, number: number): Promise<PullRead | null> {
-    return once(oneLoading, `${repository}#${number}`, () => reads.one(repository, number));
-  }
+  const state = snapshotStateOf({ gh, now, ttlMs });
   return {
-    snapshot: async (repository) => (await entryOf(repository))?.snapshot ?? null,
-    async pull(repository, number) {
-      const entry = await entryOf(repository);
-      if (entry === null) return null;
-      const listed = entry.snapshot.pulls.get(number) ?? entry.opened.get(number);
-      if (listed !== undefined) return { node: listed, flow: entry.snapshot.flow };
-      const key = `${repository}#${number}`;
-      const remembered = notOpen.get(key);
-      if (remembered !== undefined && now() < remembered.until) return remembered.read;
-      const read = await oneOf(repository, number);
-      if (read === null) return null;
-      if (read.node.state === "OPEN") entry.opened.set(number, read.node);
-      else remember(notOpen, key, { read, until: now() + TERMINAL_TTL_MS });
-      return read;
-    },
-    invalidate(repository) {
-      entries.delete(repository);
-      failedUntil.delete(repository);
-      loading.delete(repository);
-      dropped.set(repository, (dropped.get(repository) ?? 0) + 1);
-    },
-    headHoldsMergeBot: headHolds,
-    moreFiles: reads.files,
+    snapshot: async (repository) => (await entryOf(state, repository))?.snapshot ?? null,
+    pull: (repository, number) => pullFromSnapshot(state, repository, number),
+    invalidate: (repository) => invalidateSnapshot(state, repository),
+    headHoldsMergeBot: headBotReader(gh, now),
+    moreFiles: state.reads.files,
   };
+}
+
+type Entry = { snapshot: RepoSnapshot; opened: Map<number, PullNode>; expires: number };
+
+type SnapshotState = {
+  reads: Reads;
+  now: () => number;
+  ttlMs: number;
+  entries: Map<string, Entry>;
+  loading: Map<string, Promise<Entry | null>>;
+  oneLoading: Map<string, Promise<PullRead | null>>;
+  dropped: Map<string, number>;
+  failedUntil: Map<string, number>;
+  notOpen: Map<string, { read: PullRead; until: number }>;
+};
+
+function snapshotStateOf({ gh, now, ttlMs }: { gh: AsyncGh; now: () => number; ttlMs: number }): SnapshotState {
+  return {
+    reads: readsOf(gh, now), now, ttlMs,
+    entries: new Map(), loading: new Map(), oneLoading: new Map(),
+    dropped: new Map(), failedUntil: new Map(), notOpen: new Map(),
+  };
+}
+
+async function entryOf(state: SnapshotState, repository: string): Promise<Entry | null> {
+  const kept = state.entries.get(repository);
+  if (kept !== undefined && state.now() < kept.expires) return kept;
+  const until = state.failedUntil.get(repository);
+  if (until !== undefined && state.now() < until) return staleOf(state, repository, kept);
+  state.failedUntil.delete(repository);
+  return once(state.loading, repository, () => load(state, repository, kept));
+}
+
+function staleOf(state: SnapshotState, repository: string, kept: Entry | undefined): Entry | null {
+  if (kept !== undefined && state.now() < kept.snapshot.at + STALE_TTL_MS) return kept;
+  state.entries.delete(repository);
+  return null;
+}
+
+async function load(state: SnapshotState, repository: string, kept: Entry | undefined): Promise<Entry | null> {
+  const generation = state.dropped.get(repository) ?? 0;
+  const snapshot = await state.reads.repository(repository);
+  const written = (state.dropped.get(repository) ?? 0) !== generation;
+  if (snapshot === null) {
+    if (!written) state.failedUntil.set(repository, state.now() + FAILURE_TTL_MS);
+    return staleOf(state, repository, written ? undefined : kept);
+  }
+  const entry = { snapshot, opened: new Map<number, PullNode>(), expires: snapshot.at + state.ttlMs };
+  if (!written) state.entries.set(repository, entry);
+  return entry;
+}
+
+async function pullFromSnapshot(state: SnapshotState, repository: string, number: number): Promise<PullRead | null> {
+  const entry = await entryOf(state, repository);
+  if (entry === null) return null;
+  const listed = entry.snapshot.pulls.get(number) ?? entry.opened.get(number);
+  if (listed !== undefined) return { node: listed, flow: entry.snapshot.flow };
+  return await readUnlisted(state, { repository, number, entry });
+}
+
+async function readUnlisted(state: SnapshotState, { repository, number, entry }: { repository: string; number: number; entry: Entry }): Promise<PullRead | null> {
+  const key = `${repository}#${number}`;
+  const remembered = state.notOpen.get(key);
+  if (remembered !== undefined && state.now() < remembered.until) return remembered.read;
+  const read = await oneOf(state, repository, number);
+  if (read === null) return null;
+  if (read.node.state === "OPEN") entry.opened.set(number, read.node);
+  else remember(state.notOpen, key, { read, until: state.now() + TERMINAL_TTL_MS });
+  return read;
+}
+
+function oneOf(state: SnapshotState, repository: string, number: number): Promise<PullRead | null> {
+  return once(state.oneLoading, `${repository}#${number}`, () => state.reads.one(repository, number));
+}
+
+function invalidateSnapshot(state: SnapshotState, repository: string): void {
+  state.entries.delete(repository);
+  state.failedUntil.delete(repository);
+  state.loading.delete(repository);
+  state.dropped.set(repository, (state.dropped.get(repository) ?? 0) + 1);
 }
 
 /**
@@ -276,40 +301,48 @@ function once<T>(running: Map<string, Promise<T>>, key: string, load: () => Prom
   return reading;
 }
 
+type Reads = Readonly<{ repository(repository: string): Promise<RepoSnapshot | null>; one(repository: string, number: number): Promise<PullRead | null>; files(repository: string, number: number, cursor: string): Promise<unknown> }>;
+
 /**
  * What is read of GitHub, through `gh`: a repository's open pull requests, one pull request by its number, and a page of a pull request's changed files. Each answers null (the last rejects) for what GitHub does not say.
  * @param gh the asynchronous executor each `gh` call goes through
  * @param now the clock, in ms, that says when a snapshot was taken
  */
-function readsOf(gh: AsyncGh, now: () => number): Readonly<{ repository(repository: string): Promise<RepoSnapshot | null>; one(repository: string, number: number): Promise<PullRead | null>; files(repository: string, number: number, cursor: string): Promise<unknown> }> {
-  async function readPage(parsed: { owner: string; name: string }, after: string | null): Promise<OpenPage> {
-    const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${LIST_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, ...(after === null ? [] : ["-f", `after=${after}`])]));
-    const repository = answer?.data?.repository;
-    const list = repository?.pullRequests;
-    if (typeof repository?.isPrivate !== "boolean" || !Array.isArray(list?.nodes)) throw new Error("the open pull requests were not in the answer");
-    if (!list.nodes.every(isPullNode)) throw new Error("a pull request of the open list could not be read");
-    const next = nextCursorOf(list.pageInfo);
-    return { flow: { private: repository.isPrivate, mergeBot: holds(repository.bot) }, nodes: await Promise.all(list.nodes.map((node: PullNode) => wholeNode(gh, parsed, node))), next };
-  }
-
+function readsOf(gh: AsyncGh, now: () => number): Reads {
   return {
-    async repository(repository) {
-      const parsed = repositoryOf(repository);
-      if (parsed === null) return null;
-      return snapshotOrNull(repository, (after) => readPage(parsed, after), now);
-    },
-    async one(repository, number) {
-      const parsed = repositoryOf(repository);
-      if (parsed === null) return null;
-      return pullReadOrNull(gh, parsed, number);
-    },
-    async files(repository, number, cursor) {
-      const parsed = repositoryOf(repository);
-      if (parsed === null) throw new Error(`${repository} is not owner/name`);
-      const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${FILES_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`, "-f", `cursor=${cursor}`]));
-      return answer?.data?.repository?.pullRequest?.files;
-    },
+    repository: (repository) => snapshotOfRepository({ gh, repository, now }),
+    one: (repository, number) => readOnePull({ gh, repository, number }),
+    files: (repository, number, cursor) => readMoreFiles({ gh, repository, number, cursor }),
   };
+}
+
+async function snapshotOfRepository({ gh, repository, now }: { gh: AsyncGh; repository: string; now: () => number }): Promise<RepoSnapshot | null> {
+  const parsed = repositoryOf(repository);
+  if (parsed === null) return null;
+  return snapshotOrNull(repository, (after) => readOpenPage(gh, parsed, after), now);
+}
+
+async function readOpenPage(gh: AsyncGh, parsed: { owner: string; name: string }, after: string | null): Promise<OpenPage> {
+  const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${LIST_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, ...(after === null ? [] : ["-f", `after=${after}`])]));
+  const repository = answer?.data?.repository;
+  const list = repository?.pullRequests;
+  if (typeof repository?.isPrivate !== "boolean" || !Array.isArray(list?.nodes)) throw new Error("the open pull requests were not in the answer");
+  if (!list.nodes.every(isPullNode)) throw new Error("a pull request of the open list could not be read");
+  const next = nextCursorOf(list.pageInfo);
+  return { flow: { private: repository.isPrivate, mergeBot: holds(repository.bot) }, nodes: await Promise.all(list.nodes.map((node: PullNode) => wholeNode(gh, parsed, node))), next };
+}
+
+async function readOnePull({ gh, repository, number }: { gh: AsyncGh; repository: string; number: number }): Promise<PullRead | null> {
+  const parsed = repositoryOf(repository);
+  if (parsed === null) return null;
+  return pullReadOrNull(gh, parsed, number);
+}
+
+async function readMoreFiles({ gh, repository, number, cursor }: { gh: AsyncGh; repository: string; number: number; cursor: string }): Promise<unknown> {
+  const parsed = repositoryOf(repository);
+  if (parsed === null) throw new Error(`${repository} is not owner/name`);
+  const answer = JSON.parse(await gh(["api", "graphql", "-f", `query=${FILES_QUERY}`, "-f", `owner=${parsed.owner}`, "-f", `repo=${parsed.name}`, "-F", `number=${number}`, "-f", `cursor=${cursor}`]));
+  return answer?.data?.repository?.pullRequest?.files;
 }
 
 /**

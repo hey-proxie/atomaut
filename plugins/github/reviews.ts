@@ -70,38 +70,44 @@ export const PEEK_MS = 60_000;
  * @param options.now the clock, in ms
  */
 export function createReviewReads({ snapshots, now = Date.now }: Readonly<{ snapshots: PullSnapshots; now?: () => number }>): ReviewReads {
-  const read = new Map<string, { state: ReviewState; at: number }>();
+  const read = new Map<string, Remembered>();
   const remember = (url: string, state: ReviewState): void => {
     for (const [other, last] of read) if (now() - last.at >= PEEK_MS) read.delete(other);
     read.set(url, { state, at: now() });
   };
   return {
-    async state(url, policy, options) {
-      const judge = policy.review();
-      const unheld = judge.fields.split(",").map((field) => field.trim()).filter((field) => field !== "" && !VIEW_FIELDS.includes(field));
-      if (unheld.length > 0) throw new Error(`the reviewer's policy reads ${unheld.join(", ")} of a pull request, which the snapshot of its repository does not hold (plugins/github/reviews.ts VIEW_FIELDS)`);
-      const pull = pullOf(url);
-      if (pull === null) return null;
-      if (options?.fresh === true) snapshots.invalidate(pull.repository);
-      const got = await snapshots.pull(pull.repository, pull.number);
-      if (got === null) return null;
-      return stateOrNull({ url, pull, got, judge, snapshots, remember });
-    },
-
-    async pullState(url) {
-      const pull = pullOf(url);
-      if (pull === null) return null;
-      const state = (await snapshots.pull(pull.repository, pull.number))?.node.state;
-      return state === "OPEN" || state === "MERGED" || state === "CLOSED" ? state : null;
-    },
-
-    peek(url) {
-      const last = read.get(url);
-      if (last !== undefined && now() - last.at >= PEEK_MS) read.delete(url);
-      return last !== undefined && now() - last.at < PEEK_MS ? last.state : null;
-    },
+    state: (url, policy, options) => stateRead({ snapshots, url, policy, options, remember }),
+    pullState: (url) => pullStateOf({ snapshots, url }),
+    peek: (url) => peekState({ read, now, url }),
   };
 }
+
+async function stateRead({ snapshots, url, policy, options, remember }: { snapshots: PullSnapshots; url: string; policy: CodeHostPolicy; options: Readonly<{ fresh?: boolean }> | undefined; remember: (url: string, state: ReviewState) => void }): Promise<ReviewState | null> {
+  const judge = policy.review();
+  const unheld = judge.fields.split(",").map((field) => field.trim()).filter((field) => field !== "" && !VIEW_FIELDS.includes(field));
+  if (unheld.length > 0) throw new Error(`the reviewer's policy reads ${unheld.join(", ")} of a pull request, which the snapshot of its repository does not hold (plugins/github/reviews.ts VIEW_FIELDS)`);
+  const pull = pullOf(url);
+  if (pull === null) return null;
+  if (options?.fresh === true) snapshots.invalidate(pull.repository);
+  const got = await snapshots.pull(pull.repository, pull.number);
+  if (got === null) return null;
+  return stateOrNull({ url, pull, got, judge, snapshots, remember });
+}
+
+async function pullStateOf({ snapshots, url }: { snapshots: PullSnapshots; url: string }): Promise<string | null> {
+  const pull = pullOf(url);
+  if (pull === null) return null;
+  const state = (await snapshots.pull(pull.repository, pull.number))?.node.state;
+  return state === "OPEN" || state === "MERGED" || state === "CLOSED" ? state : null;
+}
+
+function peekState({ read, now, url }: { read: Map<string, Remembered>; now: () => number; url: string }): ReviewState | null {
+  const last = read.get(url);
+  if (last !== undefined && now() - last.at >= PEEK_MS) read.delete(url);
+  return last !== undefined && now() - last.at < PEEK_MS ? last.state : null;
+}
+
+type Remembered = { state: ReviewState; at: number };
 
 /** What the read of one pull request's state is given: its address, its snapshot, the policy's judge, the snapshots to read more from and how to remember the answer. */
 type StateAsk = {
@@ -136,7 +142,7 @@ async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<Re
   const reviews = reviewsOf(pr);
   const { cut } = rollupOf(got.node);
   const allGreen = !cut && judge.settledOf(pr);
-  const required = allGreen || cut ? undefined : await waitedOnChecksOf(got.node, got.flow, pull.repository, ask.snapshots);
+  const required = allGreen || cut ? undefined : await waitedOnChecksOf({ node: got.node, flow: got.flow, repository: pull.repository, snapshots: ask.snapshots });
   const settled = !cut && (allGreen || judge.settledOf(pr, required));
   const unrequiredRed = cut ? [] : judge.unrequiredRedOf(pr, required);
   const view = { ...pr, number: pull.number, ...judgedFrom(got.node, required) };
@@ -172,12 +178,13 @@ export function pullOf(url: string): { repository: string; number: number } | nu
  * The names of the checks the pull request waits on: those its base requires (GitHub's own answer from the base branch's protection rules and rulesets, so a stacked pull request is judged by its own base), or, where it requires none and the
  * repository's flow is the merge bot, the bot's own condition, `gate`. A private repository on GitHub Free has no ruleset to require anything, so every check would hold the review, and a red one that is not the merge condition would hold it for good.
  * A required check that has not reported is not in the rollup, so it is not named.
- * @param node the pull request's node in the snapshot
- * @param flow the repository's merge flow
- * @param repository the repository, `owner/name`
- * @param snapshots the repository snapshots the gate is read from
+ * @param input the arguments of the check names
+ * @param input.node the pull request's node in the snapshot
+ * @param input.flow the repository's merge flow
+ * @param input.repository the repository, `owner/name`
+ * @param input.snapshots the repository snapshots the gate is read from
  */
-async function waitedOnChecksOf(node: PullNode, flow: RepoFlow, repository: string, snapshots: PullSnapshots): Promise<string[]> {
+async function waitedOnChecksOf({ node, flow, repository, snapshots }: { node: PullNode; flow: RepoFlow; repository: string; snapshots: PullSnapshots }): Promise<string[]> {
   const required = [...new Set<string>(rollupOf(node).checks.filter((check) => check?.isRequired === true).map((check) => String(check.name ?? check.context ?? "")).filter((name) => name !== ""))];
   return required.length > 0 ? required : await flowGateOf(snapshots, repository, node, flow);
 }

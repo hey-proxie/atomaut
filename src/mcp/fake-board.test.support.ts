@@ -1,5 +1,5 @@
 // @ts-check
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type BoardClient, BoardRefusal } from "./board-client.ts";
 
@@ -45,16 +45,17 @@ export async function serveFakeBoard(routes: Routes, key: string): Promise<Reado
   const server = createServer((request, response) => {
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
-    request.on("end", async () => {
-      const text = Buffer.concat(chunks).toString("utf8");
-      const body = (text === "" ? {} : JSON.parse(text)) as Body;
-      const path = (request.url ?? "/").replace(/\?answerWithin=\d+$/, "");
-      calls.push({ method: request.method ?? "GET", path, body });
-      const [status, value] = request.headers["x-ticket-token"] === key ? await answerOf(routes, request.method ?? "GET", path, body) : [401, { error: "this server answers only to its key" }];
-      response.writeHead(status, { "content-type": "application/json" });
-      response.end(JSON.stringify(value));
-    });
+    request.on("end", () => answerReceived({ request, response, routes, key, calls, text: Buffer.concat(chunks).toString("utf8") }));
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   return { port: (server.address() as AddressInfo).port, calls, close: () => new Promise<void>((done) => server.close(() => done())) };
+}
+
+async function answerReceived({ request, response, routes, key, calls, text }: Readonly<{ request: IncomingMessage; response: ServerResponse; routes: Routes; key: string; calls: Call[]; text: string }>): Promise<void> {
+  const body = (text === "" ? {} : JSON.parse(text)) as Body;
+  const path = (request.url ?? "/").replace(/\?answerWithin=\d+$/, "");
+  calls.push({ method: request.method ?? "GET", path, body });
+  const [status, value] = request.headers["x-ticket-token"] === key ? await answerOf(routes, request.method ?? "GET", path, body) : [401, { error: "this server answers only to its key" }];
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(value));
 }

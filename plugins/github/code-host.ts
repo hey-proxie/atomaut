@@ -154,21 +154,25 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams & Read
 function invalidatingWrites(snapshots: Pick<ReturnType<typeof createPullSnapshots>, "invalidate">) {
   const drop = (repositories: readonly string[]): void => { for (const repository of repositories) snapshots.invalidate(repository); };
   return {
-    writing: <T>(repositories: readonly string[], write: () => T): T => {
-      try {
-        return write();
-      } finally {
-        drop(repositories);
-      }
-    },
-    writingAsync: async <T>(repositories: readonly string[], write: () => Promise<T>): Promise<T> => {
-      try {
-        return await write();
-      } finally {
-        drop(repositories);
-      }
-    },
+    writing: <T>(repositories: readonly string[], write: () => T): T => writeThenDrop(drop, repositories, write),
+    writingAsync: async <T>(repositories: readonly string[], write: () => Promise<T>): Promise<T> => writeThenDropAsync(drop, repositories, write),
   };
+}
+
+function writeThenDrop<T>(drop: (repositories: readonly string[]) => void, repositories: readonly string[], write: () => T): T {
+  try {
+    return write();
+  } finally {
+    drop(repositories);
+  }
+}
+
+async function writeThenDropAsync<T>(drop: (repositories: readonly string[]) => void, repositories: readonly string[], write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } finally {
+    drop(repositories);
+  }
 }
 
 /**
@@ -178,10 +182,19 @@ function invalidatingWrites(snapshots: Pick<ReturnType<typeof createPullSnapshot
  */
 function rowsRunners(deps: PluginDeps): RowsRunners {
   const echo = deps.log;
+  return { ...ghRowsRunners(deps, echo), ...requestRowsRunners(deps) };
+}
+
+function ghRowsRunners(deps: PluginDeps, echo: PluginDeps["log"]): Pick<RowsRunners, "own" | "queue" | "within"> {
   return {
     own: ghRunner(deps, {}, { echo }),
     queue: ghRunner(deps, {}, { echo, withoutEnv: () => Object.keys(deps.env).filter((name) => name.startsWith("GIT_")) }),
     within: (timeoutMs, options) => ghRunner(deps, {}, { echo, timeoutMs, ...(options?.withoutGitEnv ? { withoutEnv: () => Object.keys(deps.env).filter((name) => name.startsWith("GIT_")) } : {}) }),
+  };
+}
+
+function requestRowsRunners(deps: PluginDeps): Pick<RowsRunners, "gate" | "together" | "with" | "withAsync" | "withAnswer"> {
+  return {
     gate: (options) => gateRunner(deps, options),
     together: (request) => runGhTogether(deps, request),
     with: (request) => runnerWith(deps, request),

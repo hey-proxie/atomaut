@@ -88,24 +88,31 @@ export function carryMain(argv: string[], { run = defaultRun, stamp = stampWorkt
         out?: (text: string) => void; err?: (text: string) => void;
     } = {}): number {
   const args = carryArgs(argv);
-  if (args === null) {
-    err(usage());
-    return EXIT.USAGE;
-  }
-  const { branch, carrier, reason, repoRoot } = args;
-  const result = carryBranch(repoRoot ?? cwd, branch, { run, stamp, workDir });
-  if (!result.carried) {
-    err(`NOT CARRIED: ${result.reason}\n`);
-    if (result.diffstat) err(`(the merge itself had already produced:\n${result.diffstat})\n`);
-    return EXIT.NOT_CARRIED;
-  }
-  out(`CARRIED -- ${branch} merged with origin/main and pushed.\n${result.diffstat}\n`);
-  const note = noteCarryOnPr(branch, carrier, reason);
+  if (args === null) return usageExit(err);
+  const result = carryBranch(args.repoRoot ?? cwd, args.branch, { run, stamp, workDir });
+  if (!result.carried) return reportNotCarried(result, err);
+  out(`CARRIED -- ${args.branch} merged with origin/main and pushed.\n${result.diffstat}\n`);
+  return reportNote(args, out, err);
+}
+
+function usageExit(err: (text: string) => void): number {
+  err(usage());
+  return EXIT.USAGE;
+}
+
+function reportNotCarried(result: { reason: string; diffstat?: string; }, err: (text: string) => void): number {
+  err(`NOT CARRIED: ${result.reason}\n`);
+  if (result.diffstat) err(`(the merge itself had already produced:\n${result.diffstat})\n`);
+  return EXIT.NOT_CARRIED;
+}
+
+function reportNote(args: { branch: string; carrier: string; reason: string; }, out: (text: string) => void, err: (text: string) => void): number {
+  const note = noteCarryOnPr(args.branch, args.carrier, args.reason);
   if (note.commented) {
     out(`Noted on PR #${note.prNumber}.\n`);
     return EXIT.CARRIED;
   }
-  err(`CARRIED, NOT NOTED (exit ${EXIT.CARRIED_NOT_NOTED}) -- ${branch} WAS pushed; no note was left on its PR: `
+  err(`CARRIED, NOT NOTED (exit ${EXIT.CARRIED_NOT_NOTED}) -- ${args.branch} WAS pushed; no note was left on its PR: `
     + `${note.reason}\n`);
   return EXIT.CARRIED_NOT_NOTED;
 }
@@ -132,41 +139,83 @@ export function carryMain(argv: string[], { run = defaultRun, stamp = stampWorkt
 export function carryBranch(repoRoot: string, branch: string, { run = defaultRun, workDir, stamp = stampWorktree, record = recordRemoval }: { run?: typeof defaultRun; workDir?: string; stamp?: typeof stampWorktree; record?: typeof recordRemoval; } = {}): { carried: true; diffstat: string; } | { carried: false; reason: string; diffstat?: string; } {
   const dir = workDir ?? realpathSync(mkdtempSync(join(tmpdir(), "carry-branch-")));
   try {
-    try {
-      run("git", ["worktree", "add", "--detach", dir, `origin/${branch}`], { cwd: repoRoot });
-    } catch (error) {
-      return { carried: false,
-        reason: `could not open a detached checkout of origin/${branch} -- ${errMsg(error)}` };
-    }
-    try {
-      stamp(dir, process.env.A11Y_SESSION ?? "row-carry");
-    } catch (error) {
-      process.stderr.write(`carry-branch: could not stamp ${dir} -- ${errMsg(error)}\n`);
-    }
-    try {
-      run("git", ["fetch", "origin", "main"], { cwd: dir });
-    } catch (error) {
-      return { carried: false, reason: `could not fetch origin/main -- ${errMsg(error)}` };
-    }
-    const beforeTip = run("git", ["rev-parse", "HEAD"], { cwd: dir }).trim();
-    try {
-      run("git", ["-c", "user.name=row-carry", "-c", "user.email=row-carry@agent-org.invalid",
-        "merge", "origin/main", "--no-edit"], { cwd: dir });
-    } catch (error) {
-      return { carried: false, reason: `merge failed -- ${errMsg(error)}` };
-    }
-    const diffstat = run("git", ["diff", "--stat", `${beforeTip}..HEAD`], { cwd: dir });
-    try {
-      run("git", ["push", "origin", `HEAD:refs/heads/${branch}`], { cwd: dir });
-    } catch (error) {
-      return { carried: false, diffstat,
-        reason: `push refused -- this is the ref-lock working as intended: the branch moved under this `
-          + `carry, so the owner's own push (or another carry) won the race. Read it, never force past `
-          + `it. ${errMsg(error)}` };
-    }
-    return { carried: true, diffstat };
+    return carryInDetached({ repoRoot, branch, dir, run, stamp });
   } finally {
     if (!workDir) removeCarryScratch(dir, repoRoot, { run, record });
+  }
+}
+
+type DetachedCarry = { repoRoot: string; branch: string; dir: string; run: typeof defaultRun; stamp: typeof stampWorktree; };
+
+function carryInDetached(carry: DetachedCarry): { carried: true; diffstat: string; } | { carried: false; reason: string; diffstat?: string; } {
+  const prepared = prepareDetached(carry);
+  if (prepared !== null) return { carried: false, reason: prepared };
+  const { run, dir } = carry;
+  const beforeTip = run("git", ["rev-parse", "HEAD"], { cwd: dir }).trim();
+  const merged = mergeMain(carry);
+  if (merged !== null) return { carried: false, reason: merged };
+  const diffstat = run("git", ["diff", "--stat", `${beforeTip}..HEAD`], { cwd: dir });
+  const pushed = pushCarried(carry);
+  if (pushed !== null) return { carried: false, diffstat, reason: pushed };
+  return { carried: true, diffstat };
+}
+
+function prepareDetached(carry: DetachedCarry): string | null {
+  const added = addDetachedWorktree(carry);
+  if (added !== null) return added;
+  stampDetached(carry);
+  return fetchMain(carry);
+}
+
+function addDetachedWorktree(carry: DetachedCarry): string | null {
+  const { run, repoRoot, branch, dir } = carry;
+  try {
+    run("git", ["worktree", "add", "--detach", dir, `origin/${branch}`], { cwd: repoRoot });
+    return null;
+  } catch (error) {
+    return `could not open a detached checkout of origin/${branch} -- ${errMsg(error)}`;
+  }
+}
+
+function stampDetached(carry: DetachedCarry): void {
+  const { stamp, dir } = carry;
+  try {
+    stamp(dir, process.env.A11Y_SESSION ?? "row-carry");
+  } catch (error) {
+    process.stderr.write(`carry-branch: could not stamp ${dir} -- ${errMsg(error)}\n`);
+  }
+}
+
+function fetchMain(carry: DetachedCarry): string | null {
+  const { run, dir } = carry;
+  try {
+    run("git", ["fetch", "origin", "main"], { cwd: dir });
+    return null;
+  } catch (error) {
+    return `could not fetch origin/main -- ${errMsg(error)}`;
+  }
+}
+
+function mergeMain(carry: DetachedCarry): string | null {
+  const { run, dir } = carry;
+  try {
+    run("git", ["-c", "user.name=row-carry", "-c", "user.email=row-carry@agent-org.invalid",
+      "merge", "origin/main", "--no-edit"], { cwd: dir });
+    return null;
+  } catch (error) {
+    return `merge failed -- ${errMsg(error)}`;
+  }
+}
+
+function pushCarried(carry: DetachedCarry): string | null {
+  const { run, dir, branch } = carry;
+  try {
+    run("git", ["push", "origin", `HEAD:refs/heads/${branch}`], { cwd: dir });
+    return null;
+  } catch (error) {
+    return `push refused -- this is the ref-lock working as intended: the branch moved under this `
+      + `carry, so the owner's own push (or another carry) won the race. Read it, never force past `
+      + `it. ${errMsg(error)}`;
   }
 }
 
@@ -192,22 +241,34 @@ function errMsg(error: unknown): string {
  */
 function removeCarryScratch(dir: string, repoRoot: string, { run, record }: { run: typeof defaultRun; record: typeof recordRemoval; }) {
   const line = { path: dir, caller: "carry-branch.ts carryBranch", reason: "the carry's throwaway detached worktree (#656)" };
+  if (!logRemoving(line, dir, record)) return;
+  logRemoved({ ...line, ...removeScratchTree(dir, repoRoot, run) }, dir, record);
+}
+
+function logRemoving(line: { path: string; caller: string; reason: string; }, dir: string, record: typeof recordRemoval): boolean {
   try {
     record({ ...line, event: "removing" });
+    return true;
   } catch (error) {
     process.stderr.write(`carry-branch: the removal log could not be written, so ${dir} was left in place -- ${errMsg(error)}\n`);
-    return;
+    return false;
   }
-  let outcome: { event: "removed" | "failed"; detail?: string; } = { event: "removed" };
+}
+
+function removeScratchTree(dir: string, repoRoot: string, run: typeof defaultRun): { event: "removed" | "failed"; detail?: string; } {
   try {
     run("git", ["worktree", "remove", "--force", dir], { cwd: repoRoot });
+    return { event: "removed" };
   } catch (error) {
-    outcome = { event: "failed", detail: errMsg(error) };
+    return { event: "failed", detail: errMsg(error) };
   }
+}
+
+function logRemoved(entry: { path: string; caller: string; reason: string; event: "removed" | "failed"; detail?: string; }, dir: string, record: typeof recordRemoval): void {
   try {
-    record({ ...line, ...outcome });
+    record(entry);
   } catch (error) {
-    process.stderr.write(`carry-branch: could not record that ${dir} was ${outcome.event} -- ${errMsg(error)}\n`);
+    process.stderr.write(`carry-branch: could not record that ${dir} was ${entry.event} -- ${errMsg(error)}\n`);
   }
 }
 
@@ -221,22 +282,34 @@ function removeCarryScratch(dir: string, repoRoot: string, { run, record }: { ru
  * @param deps.gh the code host's runner; when absent, one is made when first needed
  */
 export function noteCarryOnPr(branch: string, carrier: string, reason: string, { gh }: { gh?: RowsRun; } = {}): { commented: true; prNumber: number; } | { commented: false; reason: string; } {
-  let prNumber: number | null;
-  try {
-    prNumber = rows().openPullNumberOfBranch({ repo: REPO, branch, run: gh ?? codeHostRun() });
-  } catch (error) {
-    return { commented: false, reason: `could not look up the open PR for ${branch} -- ${errMsg(error)}` };
-  }
+  const lookup = lookupPullNumber(branch, gh);
+  if ("failure" in lookup) return { commented: false, reason: lookup.failure };
+  const { prNumber } = lookup;
   if (prNumber === null) {
     return { commented: false, reason: `no open PR found for ${branch} -- nothing to comment on` };
   }
-  try {
-    rows().commentOnPull({ repo: REPO, number: prNumber, body: `Carried by \`${carrier}\` from a detached checkout: ${reason}`, run: gh ?? codeHostRun() });
-  } catch (error) {
-    return { commented: false,
-      reason: `found PR #${prNumber} for ${branch}, but could not post the note on it -- ${errMsg(error)}` };
-  }
+  const failure = postCarryNote({ prNumber, branch, body: `Carried by \`${carrier}\` from a detached checkout: ${reason}`, gh });
+  if (failure !== null) return { commented: false, reason: failure };
   return { commented: true, prNumber };
+}
+
+type PullLookup = { prNumber: number | null; } | { failure: string; };
+
+function lookupPullNumber(branch: string, gh: RowsRun | undefined): PullLookup {
+  try {
+    return { prNumber: rows().openPullNumberOfBranch({ repo: REPO, branch, run: gh ?? codeHostRun() }) };
+  } catch (error) {
+    return { failure: `could not look up the open PR for ${branch} -- ${errMsg(error)}` };
+  }
+}
+
+function postCarryNote(note: { prNumber: number; branch: string; body: string; gh: RowsRun | undefined; }): string | null {
+  try {
+    rows().commentOnPull({ repo: REPO, number: note.prNumber, body: note.body, run: note.gh ?? codeHostRun() });
+    return null;
+  } catch (error) {
+    return `found PR #${note.prNumber} for ${note.branch}, but could not post the note on it -- ${errMsg(error)}`;
+  }
 }
 
 function usage() {

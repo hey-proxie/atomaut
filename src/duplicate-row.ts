@@ -24,6 +24,7 @@ const QUESTIONS: Readonly<Record<"sameChange" | "sameDefect" | "supersedes", Que
 type RowRef = { number: number; title: string };
 export type Verdict = { sameChange: boolean; sameDefect: boolean; supersedes: boolean };
 export type DuplicateCheck = { refusal: string | null; warnings: string[] };
+type CandidateVerdict = { candidate: RowRef & { overlap: number }; verdict: Verdict };
 export type DuplicateInput = {
   argv: string[];
   title: string;
@@ -66,7 +67,7 @@ const regionOf = (body: string): string[] => regionPathsFromBody(extractRegionSe
 const yes = (answer: { value: string | number } | undefined): boolean => answer?.value === "yes";
 const pairId = (title: string, number: number): string => `${title.trim().toLowerCase().replace(/\s+/g, " ")} -> #${number}`;
 
-const refusalText = (title: string, found: { number: number; title: string }, verdict: Verdict, repo: string): string => {
+const refusalText = ({ title, found, verdict, repo }: { title: string; found: RowRef; verdict: Verdict; repo: string; }): string => {
   const what = verdict.sameChange && verdict.sameDefect ? "the same change and the same defect" : verdict.sameChange ? "the same change" : "the same defect";
   return `row-file: REFUSING to file -- the decision provider reads this row as ${what} as the open row #${found.number} ("${found.title}") in ${repo}. `
     + `If #${found.number} is the row you meant, work it there. If this is a different row, say so on the filing: pass \`${DISTINCT_FROM_FLAG}${found.number}\`, `
@@ -92,11 +93,15 @@ export async function duplicateRowCheck(input: DuplicateInput): Promise<Duplicat
   const open = openRows(input.repo, input.run);
   if (open === null) return { refusal: null, warnings: [] };
   const verdicts = await Promise.all(candidatesFor(input.title, open, { skip: numbers }).map(async (candidate) => ({ candidate, verdict: await askPair(input, candidate) })));
+  return refusalFromVerdicts(input, verdicts);
+}
+
+function refusalFromVerdicts(input: DuplicateInput, verdicts: CandidateVerdict[]): DuplicateCheck {
   const same = verdicts.find(({ verdict }) => verdict.sameChange || verdict.sameDefect);
   const warnings = verdicts.filter(({ verdict }) => verdict.supersedes && !verdict.sameChange && !verdict.sameDefect).map(({ candidate }) => supersedeWarning(candidate));
   if (same === undefined) return { refusal: null, warnings };
   recordOutcome(USE, pairId(input.title, same.candidate.number), REFUSED, { ...input.deps, ...(input.ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(input.ledgerPath) }) });
-  return { refusal: refusalText(input.title, same.candidate, same.verdict, input.repo), warnings };
+  return { refusal: refusalText({ title: input.title, found: same.candidate, verdict: same.verdict, repo: input.repo }), warnings };
 }
 
 /**
@@ -128,18 +133,21 @@ function askedAtAll({ host, projectDir, deps }: DuplicateInput): boolean {
  * @param candidate the open row being asked about, with its title overlap
  */
 async function askPair(input: DuplicateInput, candidate: RowRef & { overlap: number }): Promise<Verdict> {
-  const { title, body, repo, run, host, projectDir, ledgerPath, deps } = input;
-  const state = {
-    incoming: { title, region: regionOf(body) },
-    existing: { title: candidate.title, region: regionOf(bodyOf(candidate.number, repo, run)) },
-    titleOverlap: Math.round(candidate.overlap * 100) / 100,
-  };
-  const decision = await decide(USE, state, QUESTIONS, {
+  const { title, host, projectDir, ledgerPath, deps } = input;
+  const decision = await decide(USE, pairStateOf(input, candidate), QUESTIONS, {
     ...deps, host, id: pairId(title, candidate.number),
     ...(projectDir === undefined ? {} : { switchesPath: decisionSwitchesPath(projectDir) }),
     ...(ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(ledgerPath) }),
   });
   return { sameChange: yes(decision.answers.sameChange), sameDefect: yes(decision.answers.sameDefect), supersedes: yes(decision.answers.supersedes) };
+}
+
+function pairStateOf(input: DuplicateInput, candidate: RowRef & { overlap: number }) {
+  return {
+    incoming: { title: input.title, region: regionOf(input.body) },
+    existing: { title: candidate.title, region: regionOf(bodyOf(candidate.number, input.repo, input.run)) },
+    titleOverlap: Math.round(candidate.overlap * 100) / 100,
+  };
 }
 
 /**

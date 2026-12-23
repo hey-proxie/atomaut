@@ -63,40 +63,85 @@ const RUN_ACTIONS = [
  * Each action calls the route the page's button calls, and a refusal is the route's own sentence, unchanged.
  */
 export function actionTools(deps: ActionDeps): Tool[] {
+  return [...runTools(deps), ...removalAndBoardTools(deps)];
+}
+
+function runTools(deps: ActionDeps): Tool[] {
   return [
-    actionTool({ name: "answer_session_ask", title: "Answer a session ask", annotations: CHANGES,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, result: { type: "string", description: "what the session saw when it ran the ask" }, ask: { type: "string", description: "the ask field of the item in needs_attention with detail: true; needed only when the run has more than one" } }, ["key", "result"]),
-      description: "Post the result of something only the person's session can do (a session ask needs_attention lists) back to the run waiting on it. The board refuses an ask the run is not waiting on." }, (args) => answerSessionAsk(deps, args)),
-    actionTool({ name: "queue", title: "Queue tickets", annotations: CHANGES,
-      inputSchema: objectSchema({ keys: { type: "array", items: KEY_SCHEMA, minItems: 1 }, model: { type: "string", description: "the model; the person's saved choice when left out" },
-        effort: { type: "string", description: "the effort; the person's saved choice when left out" }, plan: { type: "boolean", description: "plan unplanned tickets first, as the page does (default true)" } }, ["keys"]),
-      description: "Queue tickets on the board as the page's Queue does, on the person's saved model and effort unless named. A ticket already on the board is queued again on the model and effort named (with neither named it keeps its own): a queued one changes now, a running one from its next round, "
-        + "and the answer says which, from what the board recorded. A finished run whose partial pull requests merged and left a plan step has that step queued, and one with none left is not queued, and the answer says why. The board refuses a ticket another instance holds, and says why." }, (args) => queueTickets(deps, args)),
-    ...RUN_ACTIONS.map(({ name, title, done, description }) => actionTool({ name, title, description, annotations: CHANGES, inputSchema: KEY_ONLY }, (args) => runAction(deps, keyArg(args), name, done))),
-    actionTool({ name: "stop", title: "Stop a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
-      description: "Stop a run that is under way, as the card's Stop does. Needs confirm: true." }, async (args) => {
-      const key = keyArg(args);
-      return confirmRefusal(args, `stopping ${key}`) ?? runAction(deps, key, "stop", "stopped");
-    }),
-    actionTool({ name: "remove", title: "Remove a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
-      description: "Take a queued run off the queue, as the card's Remove does. The board refuses a run that is not queued, and says why: a finished run is dismissed, and a running one is stopped. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => remove(deps, args)),
-    actionTool({ name: "dismiss", title: "Dismiss a finished run", annotations: DESTROYS, inputSchema: DISMISS_INPUT,
-      description: "Take a finished run off the board, as the card's Dismiss does: its ticket is put back where the board found it and a parked workspace is closed; the ticket, branch and pull requests stay. "
-        + "key takes a ticket's key or a new-ticket request's id, and requests a list of request ids, to clear request-failed items. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => dismiss(deps, args)),
-    actionTool({ name: "close", title: "Close a parked run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
-      description: "Close the workspace a finished run still holds, as the card's Close does: the run, its outcome and its worktrees stay, and the pane's last screen is gone. Use it when `retry` is refused because the run still holds its workspace. "
-        + "Needs confirm: true." }, (args) => close(deps, args)),
-    actionTool({ name: "pause", title: "Pause the board", annotations: DESTROYS, inputSchema: objectSchema({ confirm: CONFIRM_SCHEMA }, ["confirm"]),
-      description: "Pause the board: it starts no new run until unpaused; runs under way go on. Needs confirm: true." }, async (args) => confirmRefusal(args, "pausing the board") ?? pauseBoard(deps)),
-    actionTool({ name: "unpause", title: "Unpause the board", annotations: CHANGES, inputSchema: objectSchema({}),
-      description: "Unpause the board: it starts queued runs again." }, () => unpauseBoard(deps)),
-    actionTool({ name: "add_decision", title: "Record a decision", annotations: CHANGES,
-      inputSchema: objectSchema({ key: KEY_SCHEMA, text: { type: "string", description: "the person's decision, as they gave it (at most 4000 characters)" },
-        who: { type: "string", description: "the name the entry is headed with; the tracker's name for the key's person when left out" } }, ["key", "text"]),
-      description: "Append a person's decision to the ticket's Decisions section through the board's tracker, so it is recorded in the ticket before anything acts on it. Needs no run on the board; "
-        + "a run whose pull requests are open is started on a round that answers it. Then retry or respond to act on it. A run with a merged plan step keeps its plan when only a decision is added and starts its next step on it; "
-        + "start the text with `Re-plan` (such as `Re-plan: drop step 3`) to have the plan written again." }, (args) => addDecision(deps, args)),
+    answerSessionAskTool(deps),
+    queueTool(deps),
+    ...RUN_ACTIONS.map(({ name, title, done, description }) => actionTool({ name, title, description, annotations: CHANGES, inputSchema: KEY_ONLY }, (args) => runAction(deps, { key: keyArg(args), verb: name, done }))),
+    stopTool(deps),
   ];
+}
+
+function removalAndBoardTools(deps: ActionDeps): Tool[] {
+  return [
+    removeTool(deps),
+    dismissTool(deps),
+    closeTool(deps),
+    pauseTool(deps),
+    unpauseTool(deps),
+    addDecisionTool(deps),
+  ];
+}
+
+function answerSessionAskTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "answer_session_ask", title: "Answer a session ask", annotations: CHANGES,
+    inputSchema: objectSchema({ key: KEY_SCHEMA, result: { type: "string", description: "what the session saw when it ran the ask" }, ask: { type: "string", description: "the ask field of the item in needs_attention with detail: true; needed only when the run has more than one" } }, ["key", "result"]),
+    description: "Post the result of something only the person's session can do (a session ask needs_attention lists) back to the run waiting on it. The board refuses an ask the run is not waiting on." }, (args) => answerSessionAsk(deps, args));
+}
+
+function queueTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "queue", title: "Queue tickets", annotations: CHANGES,
+    inputSchema: objectSchema({ keys: { type: "array", items: KEY_SCHEMA, minItems: 1 }, model: { type: "string", description: "the model; the person's saved choice when left out" },
+      effort: { type: "string", description: "the effort; the person's saved choice when left out" }, plan: { type: "boolean", description: "plan unplanned tickets first, as the page does (default true)" } }, ["keys"]),
+    description: "Queue tickets on the board as the page's Queue does, on the person's saved model and effort unless named. A ticket already on the board is queued again on the model and effort named (with neither named it keeps its own): a queued one changes now, a running one from its next round, "
+      + "and the answer says which, from what the board recorded. A finished run whose partial pull requests merged and left a plan step has that step queued, and one with none left is not queued, and the answer says why. The board refuses a ticket another instance holds, and says why." }, (args) => queueTickets(deps, args));
+}
+
+function stopTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "stop", title: "Stop a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
+    description: "Stop a run that is under way, as the card's Stop does. Needs confirm: true." }, async (args) => {
+    const key = keyArg(args);
+    return confirmRefusal(args, `stopping ${key}`) ?? runAction(deps, { key, verb: "stop", done: "stopped" });
+  });
+}
+
+function removeTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "remove", title: "Remove a run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
+    description: "Take a queued run off the queue, as the card's Remove does. The board refuses a run that is not queued, and says why: a finished run is dismissed, and a running one is stopped. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => remove(deps, args));
+}
+
+function dismissTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "dismiss", title: "Dismiss a finished run", annotations: DESTROYS, inputSchema: DISMISS_INPUT,
+    description: "Take a finished run off the board, as the card's Dismiss does: its ticket is put back where the board found it and a parked workspace is closed; the ticket, branch and pull requests stay. "
+      + "key takes a ticket's key or a new-ticket request's id, and requests a list of request ids, to clear request-failed items. Needs confirm: true, and is refused while the ticket has an open pull request." }, (args) => dismiss(deps, args));
+}
+
+function closeTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "close", title: "Close a parked run", annotations: DESTROYS, inputSchema: KEY_CONFIRM,
+    description: "Close the workspace a finished run still holds, as the card's Close does: the run, its outcome and its worktrees stay, and the pane's last screen is gone. Use it when `retry` is refused because the run still holds its workspace. "
+      + "Needs confirm: true." }, (args) => close(deps, args));
+}
+
+function pauseTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "pause", title: "Pause the board", annotations: DESTROYS, inputSchema: objectSchema({ confirm: CONFIRM_SCHEMA }, ["confirm"]),
+    description: "Pause the board: it starts no new run until unpaused; runs under way go on. Needs confirm: true." }, async (args) => confirmRefusal(args, "pausing the board") ?? pauseBoard(deps));
+}
+
+function unpauseTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "unpause", title: "Unpause the board", annotations: CHANGES, inputSchema: objectSchema({}),
+    description: "Unpause the board: it starts queued runs again." }, () => unpauseBoard(deps));
+}
+
+function addDecisionTool(deps: ActionDeps): Tool {
+  return actionTool({ name: "add_decision", title: "Record a decision", annotations: CHANGES,
+    inputSchema: objectSchema({ key: KEY_SCHEMA, text: { type: "string", description: "the person's decision, as they gave it (at most 4000 characters)" },
+      who: { type: "string", description: "the name the entry is headed with; the tracker's name for the key's person when left out" } }, ["key", "text"]),
+    description: "Append a person's decision to the ticket's Decisions section through the board's tracker, so it is recorded in the ticket before anything acts on it. Needs no run on the board; "
+      + "a run whose pull requests are open is started on a round that answers it. Then retry or respond to act on it. A run with a merged plan step keeps its plan when only a decision is added and starts its next step on it; "
+      + "start the text with `Re-plan` (such as `Re-plan: drop step 3`) to have the plan written again." }, (args) => addDecision(deps, args));
 }
 
 /**
@@ -125,11 +170,13 @@ async function addDecision(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
 /**
  * A run action the page's button sends: `POST /api/queue/<key>/<verb>`, answered with the run's phase after it.
  * @param deps the board the tools call
- * @param key the ticket's key of the run
- * @param verb the route's verb, such as stop or retry
- * @param done the words the answer starts with
+ * @param spec the run's action
+ * @param spec.key the ticket's key of the run
+ * @param spec.verb the route's verb, such as stop or retry
+ * @param spec.done the words the answer starts with
  */
-async function runAction(deps: ActionDeps, key: string, verb: string, done: string): Promise<ToolAnswer> {
+async function runAction(deps: ActionDeps, spec: Readonly<{ key: string; verb: string; done: string }>): Promise<ToolAnswer> {
+  const { key, verb, done } = spec;
   const queue = await deps.board.send(`/api/queue/${encodeURIComponent(key)}/${verb}`, {});
   return { text: `${done} ${key}${phaseAfter(queue, key)}` };
 }
@@ -267,7 +314,7 @@ async function close(deps: ActionDeps, args: Args): Promise<ToolAnswer> {
   const { entry } = await readEntry(deps.board, key);
   const queue = queueToContinue(entry);
   if (!isParked(entry)) return refused(`refused: ${key} holds no finished run's workspace to close: its run is ${entry.phase}${entry.workspace === undefined ? ", with no workspace" : ""}${queue === null ? "" : `; ${queue}`}`);
-  return runAction(deps, key, "close", "closed the workspace of");
+  return runAction(deps, { key, verb: "close", done: "closed the workspace of" });
 }
 
 /**

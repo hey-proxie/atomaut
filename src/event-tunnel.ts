@@ -93,31 +93,60 @@ const realFetch: Fetch = (url, init) => globalThis.fetch(url, { ...init, signal:
 /** This process's host declaration. The reader is imported on first need: a usage line needs none. */
 const homeHost = async (): Promise<unknown> => (await import("./host-config.ts")).homeHostConfig();
 
+type Runtime = { out: (line: string) => unknown, fetch: Fetch, now: () => number, exposure: () => Promise<Exposure>, sleep: (ms: number) => Promise<void> };
+
 export async function main(argv: string[], deps: { out?: (line: string) => unknown, fetch?: Fetch, now?: () => number, exposure?: () => Promise<Exposure>, sleep?: (ms: number) => Promise<void>, readHost?: () => unknown } = {}): Promise<number> {
   const { out = (line: string) => process.stdout.write(`${line}\n`), fetch = realFetch, now = () => Math.floor(Date.now() / 1000), exposure = hostExposure, sleep = realSleep, readHost = homeHost } = deps;
   const [command] = argv;
-  if (!knownCommand(command)) {
-    out("usage: node src/event-tunnel.ts <up|down|register|deliveries>");
-    return REFUSED_EXIT;
-  }
+  return knownCommand(command) ? runCommand(command, readHost, { out, fetch, now, exposure, sleep }) : usageRefusal(out);
+}
+
+async function runCommand(command: string | undefined, readHost: () => unknown, runtime: Runtime): Promise<number> {
   try {
     const host = await readHost() as Parameters<typeof declaredTunnel>[0];
-    if (command === "up" || command === "down") {
-      const mount = funnelFacts(host);
-      await changeTunnel(command, mount, { out, sleep, exposure: await exposure(), env: process.env });
-      return 0;
-    }
-    const { app, publicUrl, secretPath } = declaredTunnel(host);
-    const call: Call = { fetch, app, privateKey: readFileSync(app.keyPath, "utf8"), now: now() };
-    if (command === "deliveries") return deliverRecent({ call, out });
-    out(`secret file ${secretPath}: ${ensureSecretFile(secretPath)}`);
-    out(`webhook url set: ${(await registerWebhook(call, { publicUrl, secret: readFileSync(secretPath, "utf8").trim() })).url}`);
-    out(`still the chairman's clicks (the API has no field for them): Webhook Active, and subscribe to ${SUBSCRIBED_EVENTS.join(", ")}`);
-    return 0;
+    return command === "deliveries" ? deliveriesFrom(host, runtime) : await commandOn(command, host, runtime);
   } catch (error) {
-    out(error instanceof Error ? error.message : String(error));
+    runtime.out(error instanceof Error ? error.message : String(error));
     return exitAfter(command, error);
   }
+}
+
+function usageRefusal(out: (line: string) => unknown): number {
+  out("usage: node src/event-tunnel.ts <up|down|register|deliveries>");
+  return REFUSED_EXIT;
+}
+
+/**
+ * The deliveries listing, returned unawaited so that a failure of the listing leaves `main` as it always has, uncaught.
+ * @param host the host declaration
+ * @param runtime the output, the fetch and the clock
+ */
+function deliveriesFrom(host: Parameters<typeof declaredTunnel>[0], runtime: Pick<Runtime, "out" | "fetch" | "now">): Promise<number> {
+  return deliverRecent({ call: callOf(declaredTunnel(host), runtime.fetch, runtime.now), out: runtime.out });
+}
+
+async function commandOn(command: string | undefined, host: Parameters<typeof declaredTunnel>[0], runtime: Runtime): Promise<number> {
+  if (command === "up" || command === "down") return changeOn(command, host, runtime);
+  return registerOn(host, runtime);
+}
+
+async function changeOn(command: "up" | "down", host: Parameters<typeof declaredTunnel>[0], { out, sleep, exposure }: Runtime): Promise<number> {
+  const mount = funnelFacts(host);
+  await changeTunnel(command, mount, { out, sleep, exposure: await exposure(), env: process.env });
+  return 0;
+}
+
+async function registerOn(host: Parameters<typeof declaredTunnel>[0], { out, fetch, now }: Runtime): Promise<number> {
+  const declared = declaredTunnel(host);
+  const call = callOf(declared, fetch, now);
+  out(`secret file ${declared.secretPath}: ${ensureSecretFile(declared.secretPath)}`);
+  out(`webhook url set: ${(await registerWebhook(call, { publicUrl: declared.publicUrl, secret: readFileSync(declared.secretPath, "utf8").trim() })).url}`);
+  out(`still the chairman's clicks (the API has no field for them): Webhook Active, and subscribe to ${SUBSCRIBED_EVENTS.join(", ")}`);
+  return 0;
+}
+
+function callOf({ app }: Declared, fetch: Fetch, now: () => number): Call {
+  return { fetch, app, privateKey: readFileSync(app.keyPath, "utf8"), now: now() };
 }
 
 async function deliverRecent({ call, out }: { call: Call; out: (line: string) => unknown }): Promise<number> {
@@ -203,7 +232,7 @@ export function changeFunnel(command: "up" | "down", mount: Mount, deps: { out: 
   if (pathIsServed(exposure, mount) === wanted) return void out(`${path} is already ${wanted ? "served" : "off"}${exposure.ports() === null && !wanted ? " as far as this exposure can tell (it serves on loopback only: a path an earlier exposure opened is that exposure's to remove)" : ""}: nothing to change`);
   out(`${wanted ? "serve" : "unserve"} ${path} on port ${FUNNEL_PORT}, open to the internet`);
   const result = wanted ? exposure.serve(FUNNEL_PORT, mount.port, { path, funnel: true }) : exposure.unserve(FUNNEL_PORT, { path, funnel: true, local: mount.port });
-  if (result.status !== 0) throw failureOf(exposure, command, path, result.refusal ?? (result.stderr || `exit ${result.status}`));
+  if (result.status !== 0) throw failureOf({ exposure, command, path, why: result.refusal ?? (result.stderr || `exit ${result.status}`) });
   if (pathIsServed(exposure, mount) !== wanted) {
     throw new EventTunnelFailure(`the exposure returned and ${path} is still ${wanted ? "NOT served" : "served"}: what it holds at the path says so`);
   }
@@ -211,12 +240,13 @@ export function changeFunnel(command: "up" | "down", mount: Mount, deps: { out: 
 
 /**
  * What a refusal to serve the path means: an exposure that serves nothing cannot reach the internet, and any other has its own reason.
- * @param exposure the exposure that refused
- * @param command `up` or `down`, the change that was refused
- * @param path the path the change was for
- * @param why the exposure's own reason
+ * @param failure the refused change
+ * @param failure.exposure the exposure that refused
+ * @param failure.command `up` or `down`, the change that was refused
+ * @param failure.path the path the change was for
+ * @param failure.why the exposure's own reason
  */
-function failureOf(exposure: Pick<Exposure, "ports">, command: "up" | "down", path: string, why: string): EventTunnelFailure {
+function failureOf({ exposure, command, path, why }: { exposure: Pick<Exposure, "ports">, command: "up" | "down", path: string, why: string }): EventTunnelFailure {
   if (exposure.ports() === null) return new EventTunnelFailure(`the events tunnel needs an exposure that serves to the internet: ${why}`);
   return new EventTunnelFailure(`the exposure could not ${command === "up" ? "serve" : "remove"} ${path}: ${why}`);
 }
@@ -241,12 +271,17 @@ export function pathIsServed(exposure: Pick<Exposure, "portState">, mount: Mount
  */
 export async function waitUntilReady(exposure: Pick<Exposure, "readiness">, deps: { out: (line: string) => unknown, sleep: (ms: number) => Promise<void> }): Promise<void> {
   for (let waited = 0; ; waited += READY_POLL_MS) {
-    const why = exposure.readiness();
-    if (why === null) return;
-    if (waited >= READY_WAIT_MS) throw new EventTunnelFailure(`the exposure was not ready after ${READY_WAIT_MS / MS_PER_SECOND} s: ${why}`);
-    if (waited === 0) deps.out(`the exposure is not ready (${why}): waiting up to ${READY_WAIT_MS / MS_PER_SECOND} s`);
-    await deps.sleep(READY_POLL_MS);
+    if (await pollReadiness(exposure, deps, waited)) return;
   }
+}
+
+async function pollReadiness(exposure: Pick<Exposure, "readiness">, deps: { out: (line: string) => unknown, sleep: (ms: number) => Promise<void> }, waited: number): Promise<boolean> {
+  const why = exposure.readiness();
+  if (why === null) return true;
+  if (waited >= READY_WAIT_MS) throw new EventTunnelFailure(`the exposure was not ready after ${READY_WAIT_MS / MS_PER_SECOND} s: ${why}`);
+  if (waited === 0) deps.out(`the exposure is not ready (${why}): waiting up to ${READY_WAIT_MS / MS_PER_SECOND} s`);
+  await deps.sleep(READY_POLL_MS);
+  return false;
 }
 
 /**
@@ -281,14 +316,21 @@ async function callApp({ fetch, app, privateKey, now, apiBase = GITHUB_API }: Ca
   const jwt = appJwt({ appId: app.appId, privateKey, now });
   const headers: Record<string, string> = { authorization: `Bearer ${jwt}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" };
   if (request.body !== undefined) headers["content-type"] = "application/json";
-  let reply: Reply;
+  const reply = await sendRequest({ fetch, apiBase, headers, request });
+  const text = await reply.text();
+  if (reply.status !== HTTP_OK) throw new EventTunnelFailure(`${request.method} ${request.path} answered ${reply.status}`);
+  return parseJsonOf(text, request);
+}
+
+async function sendRequest({ fetch, apiBase, headers, request }: { fetch: Fetch, apiBase: string, headers: Record<string, string>, request: { method: string, path: string, body?: unknown } }): Promise<Reply> {
   try {
-    reply = await fetch(`${apiBase}${request.path}`, { method: request.method, headers, ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }) });
+    return await fetch(`${apiBase}${request.path}`, { method: request.method, headers, ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }) });
   } catch (cause) {
     throw new EventTunnelFailure(`${request.method} ${request.path} did not answer`, { cause });
   }
-  const text = await reply.text();
-  if (reply.status !== HTTP_OK) throw new EventTunnelFailure(`${request.method} ${request.path} answered ${reply.status}`);
+}
+
+function parseJsonOf(text: string, request: { method: string, path: string }): unknown {
   try {
     return JSON.parse(text) as unknown;
   } catch (cause) {

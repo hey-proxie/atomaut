@@ -51,11 +51,14 @@ export function partitionUnchanged<T extends { number: number; headRefOid: strin
   const reread: T[] = [];
   const unchanged: T[] = [];
   for (const pr of prs) {
-    const last = seen.get(pr.number);
-    const same = last !== undefined && last.headRefOid === pr.headRefOid && last.updatedAt === pr.updatedAt;
-    (same ? unchanged : reread).push(pr);
+    (unchangedSince(pr, seen) ? unchanged : reread).push(pr);
   }
   return { reread, unchanged };
+}
+
+function unchangedSince(pr: { number: number; headRefOid: string; updatedAt: string; }, seen: Seen): boolean {
+  const last = seen.get(pr.number);
+  return last !== undefined && last.headRefOid === pr.headRefOid && last.updatedAt === pr.updatedAt;
 }
 
 export type BudgetSummary = { total: number; cap: number; byCause: Record<string, number>; };
@@ -67,18 +70,32 @@ export type BudgetSummary = { total: number; cap: number; byCause: Record<string
  * @param options.cap the most points the tick may spend, `TICK_POINTS_CAP` by default
  */
 export function budgetOf({ cap = TICK_POINTS_CAP }: { cap?: number; } = {}) {
-  const byCause = new Map<string, number>();
-  let total = 0;
+  const tally = new Tally();
   return {
-    spend(cause: string, points: number): boolean {
-      if (total + points > cap) return false;
-      total += points;
-      byCause.set(cause, (byCause.get(cause) ?? 0) + points);
-      return true;
-    },
-    exhausted: (): boolean => total >= cap,
-    summary: (): BudgetSummary => ({ total, cap, byCause: Object.fromEntries(byCause) }),
+    spend: (cause: string, points: number): boolean => tally.charge({ cap, cause, points }),
+    exhausted: (): boolean => tally.total() >= cap,
+    summary: (): BudgetSummary => ({ total: tally.total(), cap, byCause: tally.byCause() }),
   };
+}
+
+class Tally {
+  #total = 0;
+  readonly #byCause = new Map<string, number>();
+
+  charge({ cap, cause, points }: { cap: number; cause: string; points: number; }): boolean {
+    if (this.#total + points > cap) return false;
+    this.#total += points;
+    this.#byCause.set(cause, (this.#byCause.get(cause) ?? 0) + points);
+    return true;
+  }
+
+  total(): number {
+    return this.#total;
+  }
+
+  byCause(): Record<string, number> {
+    return Object.fromEntries(this.#byCause);
+  }
 }
 
 /**

@@ -49,23 +49,32 @@ const listIssues = ({ held }: World, query: URLSearchParams) => [...held.values(
 export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Milestone[] = []) {
   const held = new Map(issues.map((issue) => [issue.number, issue]));
   const requests: { method: string; path: string; body: unknown }[] = [];
+  const world = worldOf({ held, milestones });
+  return { fetch: fetchOf(world, requests), requests, held, linkPull: linkPullOf(world) };
+}
+
+function worldOf({ held, milestones }: { held: Map<number, FakeIssue>; milestones: readonly Milestone[] }): World {
   let clock = 0;
   let commentIds = 0;
-  const tick = () => new Date(Date.UTC(2026, 10, 13, 12, 0, (clock += 1))).toISOString();
-  const json = (issue: FakeIssue) => {
-    const children = [...held.values()].filter((child) => child.parent === issue.number);
-    const milestone = milestones.find(({ number }) => number === issue.milestone) ?? null;
-    return {
-      id: issue.id, number: issue.number, title: issue.title, body: issue.body, updated_at: tick(), html_url: `https://github.com/${repoOf(issue)}/issues/${issue.number}`,
-      repository_url: `https://api.github.com/repos/${repoOf(issue)}`, state: issue.state, state_reason: issue.state_reason, labels: issue.labels.map((name) => ({ name })),
-      assignee: issue.assignee === null ? null : { id: 7, login: issue.assignee }, milestone,
-      parent_issue_url: issue.parent === null ? null : `https://api.github.com${BASE}/issues/${issue.parent}`,
-      sub_issues_summary: { total: children.length, completed: children.filter((child) => child.state === "closed").length },
-      ...(issue.pullRequest === true ? { pull_request: {} } : {}),
-    };
+  const tick = (): string => new Date(Date.UTC(2026, 10, 13, 12, 0, (clock += 1))).toISOString();
+  const world: World = { held, milestones, json: (issue) => issueJsonOf(world, issue), tick, nextCommentId: () => (commentIds += 1) };
+  return world;
+}
+
+function issueJsonOf(world: Pick<World, "held" | "milestones" | "tick">, issue: FakeIssue): Record<string, unknown> {
+  const children = [...world.held.values()].filter((child) => child.parent === issue.number);
+  return {
+    id: issue.id, number: issue.number, title: issue.title, body: issue.body, updated_at: world.tick(), html_url: `https://github.com/${repoOf(issue)}/issues/${issue.number}`,
+    repository_url: `https://api.github.com/repos/${repoOf(issue)}`, state: issue.state, state_reason: issue.state_reason, labels: issue.labels.map((name) => ({ name })),
+    assignee: issue.assignee === null ? null : { id: 7, login: issue.assignee }, milestone: world.milestones.find(({ number }) => number === issue.milestone) ?? null,
+    parent_issue_url: issue.parent === null ? null : `https://api.github.com${BASE}/issues/${issue.parent}`,
+    sub_issues_summary: { total: children.length, completed: children.filter((child) => child.state === "closed").length },
+    ...(issue.pullRequest === true ? { pull_request: {} } : {}),
   };
-  const world: World = { held, milestones, json, tick, nextCommentId: () => (commentIds += 1) };
-  const fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
+}
+
+function fetchOf(world: World, requests: { method: string; path: string; body: unknown }[]): typeof globalThis.fetch {
+  return (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(String(input));
     const method = init.method ?? "GET";
     const body = init.body === undefined || init.body === null ? {} : JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -74,12 +83,14 @@ export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Mi
     const answered = answer(world, url, { method, body, query: url.searchParams });
     return new Response(answered.body === undefined ? null : JSON.stringify(answered.body), { status: answered.status });
   }) as typeof globalThis.fetch;
-  const linkPull = (number: number, url: string, state: "open" | "merged" | "closed"): void => {
+}
+
+function linkPullOf({ held, tick }: Pick<World, "held" | "tick">): (number: number, url: string, state: "open" | "merged" | "closed") => void {
+  return (number, url, state) => {
     const issue = held.get(number)!;
     const pull = { html_url: url, title: `Pull request for #${number}`, state: state === "open" ? "open" : "closed", merged_at: state === "merged" ? tick() : null };
     issue.crossReferences = [...issue.crossReferences.filter(({ html_url }) => html_url !== url), pull];
   };
-  return { fetch, requests, held, linkPull };
 }
 
 /**
@@ -140,7 +151,7 @@ function issueRouteAnswer(world: World, url: URL, request: FakeRequest): Answer 
   const found = held.get(Number(issuePath[2]));
   const issue = found !== undefined && repoOf(found) === issuePath[1] ? found : undefined;
   if (issue === undefined) return { status: 404, body: { message: "Not Found" } };
-  return answerIssue(world, issue, issuePath[3] ?? "", request);
+  return answerIssue({ world, issue, rest: issuePath[3] ?? "", request });
 }
 
 /** Takes the comment numbered `id` off whichever issue of those `held` has it. */
@@ -163,8 +174,9 @@ function paged<T>(items: T[], query: URLSearchParams): T[] {
   return items.slice((page - 1) * size, page * size);
 }
 
-function answerIssue(world: World, issue: FakeIssue, rest: string, { method, body, query }: FakeRequest): Answer {
+function answerIssue({ world, issue, rest, request }: { world: World; issue: FakeIssue; rest: string; request: FakeRequest }): Answer {
   const { json } = world;
+  const { method, body, query } = request;
   if (rest === "" && method === "GET") return { status: 200, body: json(issue) };
   if (rest === "" && method === "PATCH") return patchIssue(world, issue, body);
   const commentLabel = commentLabelAnswer({ world, issue, rest, method, body, query });

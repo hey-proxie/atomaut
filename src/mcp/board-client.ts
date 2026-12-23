@@ -70,18 +70,26 @@ export function readBoardClients(env: Record<string, string | undefined> = proce
  */
 export function boardClientOf(port: number, key: string, { request = fetch, service = BOARD_SERVICE }: ClientOptions = {}): BoardClient {
   const base = `http://127.0.0.1:${port}`;
-  async function call(method: "GET" | "POST", path: string, body?: Readonly<Record<string, unknown>>, { timeoutMs = CALL_MS, accepts }: CallOptions = {}): Promise<unknown> {
-    const send = (): Promise<Response> => request(`${base}${path}${accepts === true ? `?answerWithin=${ANSWER_WITHIN_MS}` : ""}`, {
-      method, signal: AbortSignal.timeout(timeoutMs),
-      headers: { "x-ticket-token": key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    const running = (): Promise<unknown> => request(`${base}/api/health`, { method: "GET", signal: AbortSignal.timeout(HEALTH_MS), headers: { "x-ticket-token": key } });
-    const response = await responseOrUnreachable(send, { service, base, running, method, timeoutMs });
-    if (!response.ok) throw await refusalOf(response);
-    return answerOf(response);
-  }
-  return { read: (path, options) => call("GET", path, undefined, options), send: (path, body, options) => call("POST", path, body, options) };
+  const exchange = { base, key, request, service };
+  return {
+    read: (path, options = {}) => callBoard({ ...exchange, method: "GET", path, options }),
+    send: (path, body, options = {}) => callBoard({ ...exchange, method: "POST", path, body, options }),
+  };
+}
+
+/** What one call to the board is: where it goes, with which key and fetch, and to which service it is. */
+type CallSpec = Readonly<{ base: string; key: string; request: Fetch; service: Service; method: "GET" | "POST"; path: string; body?: Readonly<Record<string, unknown>>; options: CallOptions }>;
+
+async function callBoard({ base, key, request, service, method, path, body, options: { timeoutMs = CALL_MS, accepts } }: CallSpec): Promise<unknown> {
+  const send = (): Promise<Response> => request(`${base}${path}${accepts === true ? `?answerWithin=${ANSWER_WITHIN_MS}` : ""}`, {
+    method, signal: AbortSignal.timeout(timeoutMs),
+    headers: { "x-ticket-token": key, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const running = (): Promise<unknown> => request(`${base}/api/health`, { method: "GET", signal: AbortSignal.timeout(HEALTH_MS), headers: { "x-ticket-token": key } });
+  const response = await responseOrUnreachable(send, { service, base, running, method, timeoutMs });
+  if (!response.ok) throw await refusalOf(response);
+  return answerOf(response);
 }
 
 /** The JSON of a `response` that did not fail; THROWS {@link BoardPending} with the board's sentence for a write it has not finished. */

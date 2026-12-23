@@ -168,10 +168,14 @@ function reconcileCommand(number: number) {
     process.exit(result.code);
   }
   appendJsonl(agreementLogPath(), result.record);
-  console.log(`#${number}: guard said ${result.record.guardVerdict} `
-    + `(${result.record.guardReasonKinds.join(", ") || "no reasons"}), the platform's real outcome was `
-    + `${result.record.realOutcome} — ${result.record.agreement}.`);
+  reportAgreement(number, result.record);
   process.exit(EXIT.READY);
+}
+
+function reportAgreement(number: number, record: NonNullable<ReturnType<typeof reconcile>["record"]>) {
+  console.log(`#${number}: guard said ${record.guardVerdict} `
+    + `(${record.guardReasonKinds.join(", ") || "no reasons"}), the platform's real outcome was `
+    + `${record.realOutcome} — ${record.agreement}.`);
 }
 
 function facts(number: number) {
