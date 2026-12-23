@@ -105,3 +105,27 @@ testEach("HEY-327: a settled item that is still listed is refused by name, and n
   assert.match(answer.error!, words);
   assert.ok(!(idOf(FIFTY) in board.marks().dismissed));
 });
+
+testEach("HEY-327: an id that stops inside another item's number names nothing", [
+  { name: "a listed item", held: false },
+  { name: "a held item", held: true },
+], ({ held }) => {
+  const board = boardOf([FIFTY]);
+  if (held) saveHeld(board.stateDir, [{ id: idOf(FIFTY), title: "held", runKey: null, why: "cap", escalation: null, since: NOW }]);
+  assert.equal(board.dismiss({ id: idOf(FIVE) })[0], 404);
+  assert.deepEqual(board.marks(), NO_MARKS);
+  assert.equal(board.dismiss({ id: idOf(FIFTY).slice(0, -3) })[0], 200, "a prefix that ends between parts still names it");
+});
+
+test("HEY-327: listed items do not change which held findings are dismissed together", () => {
+  const listed = Array.from({ length: 10 }, (_, index) => signal("stalled", `${PULL}${100 + index} golf hotel india juliet kilo lima mike november oscar papa`));
+  const board = boardOf(listed);
+  const shared = "alpha bravo charlie delta echo foxtrot";
+  const held = ["golf hotel india juliet kilo", "lima mike november oscar papa"].map((own, index) =>
+    ({ id: `found:A-${index}:${"a".repeat(64)}`, title: `${shared} ${own}`, runKey: `A-${index}`, why: "cap" as const, escalation: null, since: NOW }));
+  saveHeld(board.stateDir, held);
+  const [, view] = filingsRoute({ stateDir: board.stateDir, now: () => NOW }, { method: "GET", path: "/api/filings" }) as [number, FilingsView];
+  assert.deepEqual(view.groups.map(({ members }) => members.length), [1, 1], "they are two groups as listed");
+  board.dismiss({ id: held[0].id });
+  assert.deepEqual(Object.keys(board.marks().dismissed), [held[0].id]);
+});

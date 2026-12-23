@@ -7,7 +7,8 @@
  *
  * A release and a dismissal take one `id` or several `ids` (HEY-265), all or nothing. A released filing that the ticket writer or the tracker has not taken yet is listed as held, and says what it waits for.
  *
- * Every action takes an id, or a prefix of one that names exactly one filing it can act on and is at least {@link PREFIX_CHARS} characters long: a held finding's id is `found:<run key>:` and 64 hex characters.
+ * Every action takes an id, or a prefix of one that names exactly one filing it can act on and is at least {@link PREFIX_CHARS} characters long: a held finding's id is `found:<run key>:` and 64 hex characters. A detector item's id ends in its
+ * target, so a prefix that stops inside a number names none: `…/pull/5` is not `…/pull/50`.
  */
 import { loadSignals } from "../board-signals/store.ts";
 import { filingRoom, reserveOf } from "../tracker-upkeep/filing-room.ts";
@@ -245,8 +246,7 @@ function limitWords(upkeep: TrackerUpkeep): string {
 function dismiss(board: FilingsBoard, body: Body): Answer {
   if (!isReason(body.reason)) return refuse(400, `reason must be one line of 1 to ${REASON_CHARS} characters`);
   const { marks, held } = readAll(board.stateDir);
-  const { filings, unmatched } = dismissableIn(board, marks, held);
-  const named = namedGroups(filings, body, unmatched);
+  const named = namedGroups(held, body, unheldIn(board, marks, held));
   if ("refusal" in named) return named.refusal;
   const dismissal = { at: board.now(), reason: body.reason.trim() };
   saveMarks(board.stateDir, withDismissed(marks, named.groups.flatMap(({ group }) => group.members.map(({ id }) => id)), dismissal));
@@ -254,20 +254,17 @@ function dismiss(board: FilingsBoard, body: Body): Answer {
 }
 
 /**
- * What a dismissal can name: the filings that wait and the listed detector items not among them, and how an id that is none of them is taken.
+ * What a dismissal can name beside the filings that wait: the listed detector items not among them, and why an id that names nothing is refused.
  * @param board the board's state and clock
  * @param marks what the person decided
  * @param held the filings that wait
  */
-function dismissableIn(board: FilingsBoard, marks: FilingMarks, held: readonly HeldEntry[]): Readonly<{ filings: readonly HeldEntry[]; unmatched: Unmatched }> {
+function unheldIn(board: FilingsBoard, marks: FilingMarks, held: readonly HeldEntry[]): Unheld {
   const settled = { marks, ledger: loadLedger(board.stateDir), now: board.now() };
   const waiting = new Set(held.map(({ id }) => id));
   return {
-    filings: [...held, ...listedDetectors(board.stateDir, settled).filter(({ id }) => !waiting.has(id))],
-    unmatched: {
-      unknown: (id) => `${id} ${settledWords(settled, id) ?? "is not a held filing or a listed detector item: filings and needs_attention list them"}`,
-      isSettled: (id) => settledWords(settled, id) !== null,
-    },
+    items: listedDetectors(board.stateDir, settled).filter(({ id }) => !waiting.has(id)),
+    unknown: (id) => `${id} ${settledWords(settled, id) ?? "is not a held filing or a listed detector item: filings and needs_attention list them"}`,
   };
 }
 
@@ -293,28 +290,26 @@ const othersOf = (named: NamedGroup): string[] => named.group.members.map(({ id 
 const answerFor = (done: readonly Readonly<{ sentence: string; group: FilingGroupView }>[]): Answer =>
   [200, { sentence: done.map(({ sentence }) => sentence).join("\n"), group: done[0].group, groups: done.map(({ group }) => group) } satisfies FilingActionView];
 
-/**
- * How an action takes an id that none of its filings has: `unknown` is the sentence that refuses it, and `isSettled` says it is the whole id of a settled filing, which is then not read as the start of another's (`…/pull/5` starts `…/pull/50`).
- */
-type Unmatched = Readonly<{ unknown: (named: string) => string; isSettled: (named: string) => boolean }>;
+/** What an action can name that is not held, each a group of its own, and the sentence that refuses an id that names nothing. */
+type Unheld = Readonly<{ items: readonly HeldEntry[]; unknown: (named: string) => string }>;
 
-/** How the actions on held filings alone take such an id. */
-const HELD_ONLY: Unmatched = { unknown: (named) => `${named} is not a held filing: filings lists the held ones`, isSettled: () => false };
+/** The actions on held filings alone. */
+const HELD_ONLY: Unheld = { items: [], unknown: (named) => `${named} is not a held filing: filings lists the held ones` };
 
 /**
  * The group of each filing `body` names, each group once, by the first of its ids named; or the refusal of the first id that names none.
- * @param held the filings that the action can name
+ * @param held the filings that wait
  * @param body the request's JSON: `id`, or `ids`
- * @param unmatched how an id that none of them has is taken
+ * @param unheld what else the action can name, which is never grouped: its titles would change which held filings are alike
  */
-function namedGroups(held: readonly HeldEntry[], body: Body, unmatched: Unmatched): Readonly<{ groups: readonly NamedGroup[] }> | Readonly<{ refusal: Answer }> {
+function namedGroups(held: readonly HeldEntry[], body: Body, unheld: Unheld): Readonly<{ groups: readonly NamedGroup[] }> | Readonly<{ refusal: Answer }> {
   const { id, ids } = body;
   if (id !== undefined && ids !== undefined) return { refusal: refuse(400, "name either id or ids, not both") };
   if (ids !== undefined && !isActionList(ids)) return { refusal: refuse(400, `ids must name 1 to ${ACTION_MAX} held filings`) };
-  const resolved = (ids ?? [id]).map((named) => resolve(held, named, unmatched));
+  const resolved = (ids ?? [id]).map((named) => resolve([...held, ...unheld.items], named, unheld.unknown));
   const refused = resolved.find((each) => "refusal" in each);
   if (refused !== undefined && "refusal" in refused) return refused;
-  const named = resolved.map((each) => (each as { id: string }).id).map((each) => ({ id: each, group: groupOfId(held, each) }));
+  const named = resolved.map((each) => (each as { id: string }).id).map((each) => ({ id: each, group: groupFor(held, unheld.items, each) }));
   return { groups: named.filter(({ group }, index) => named.findIndex((other) => other.group.id === group.id) === index) };
 }
 
@@ -375,7 +370,7 @@ const mergedIntoFilingWords = (limited: string | null): string => (limited === n
  */
 function intoOf(held: readonly HeldEntry[], ids: readonly string[], named: unknown): string | Answer {
   if (typeof named === "string" && isTicketKey(named)) return named;
-  const resolved = resolve(held, named, HELD_ONLY);
+  const resolved = resolve(held, named, HELD_ONLY.unknown);
   if ("refusal" in resolved) return resolved.refusal;
   return ids.includes(resolved.id) ? resolved.id : refuse(400, "into must be one of ids, or a ticket's key such as HEY-160");
 }
@@ -387,7 +382,7 @@ function intoOf(held: readonly HeldEntry[], ids: readonly string[], named: unkno
  */
 function resolvedIds(held: readonly HeldEntry[], ids: unknown): readonly string[] | Answer {
   if (!Array.isArray(ids) || ids.length < MERGE_MIN || ids.length > MERGE_MAX) return refuse(400, `ids must name ${MERGE_MIN} to ${MERGE_MAX} held filings`);
-  const resolved = (ids as unknown[]).map((named) => resolve(held, named, HELD_ONLY));
+  const resolved = (ids as unknown[]).map((named) => resolve(held, named, HELD_ONLY.unknown));
   const refused = resolved.find((each) => "refusal" in each);
   if (refused !== undefined && "refusal" in refused) return refused.refusal;
   const found = [...new Set(resolved.map((each) => (each as { id: string }).id))];
@@ -405,18 +400,25 @@ type Resolved = Readonly<{ id: string }> | Readonly<{ refusal: Answer }>;
 
 /**
  * The held id that `named` names: the id itself, or the one held id it is a prefix of.
- * @param held the filings that the action can name
+ * @param filings the filings that the action can name
  * @param named what the caller named
- * @param unmatched how an id that none of them has is taken
+ * @param unknown the sentence that refuses an id that names none
  */
-function resolve(held: readonly HeldEntry[], named: unknown, unmatched: Unmatched): Resolved {
+function resolve(filings: readonly HeldEntry[], named: unknown, unknown: Unheld["unknown"]): Resolved {
   if (typeof named !== "string" || named === "") return { refusal: refuse(400, "id must be a held filing's id, or a prefix of one of at least 12 characters") };
-  if (held.some(({ id }) => id === named)) return { id: named };
-  const matches = named.length < PREFIX_CHARS || unmatched.isSettled(named) ? [] : held.filter(({ id }) => id.startsWith(named));
+  if (filings.some(({ id }) => id === named)) return { id: named };
+  const matches = named.length < PREFIX_CHARS ? [] : filings.filter((entry) => entry.id.startsWith(named) && !stopsInNumber(entry, named));
   if (matches.length === 1) return { id: matches[0].id };
-  if (matches.length > 1) return { refusal: refuse(409, `${named} is the start of ${matches.length} held filings: name more of the id`) };
-  return { refusal: refuse(404, unmatched.unknown(named)) };
+  if (matches.length > 1) return { refusal: refuse(409, `${named} is the start of ${matches.length} ${matches.every(({ runKey }) => runKey !== null) ? "held filings" : "filings"}: name more of the id`) };
+  return { refusal: refuse(404, unknown(named)) };
 }
+
+/**
+ * Whether `prefix` of a detector item's id ends part way through a number, and so is the whole of another target's (`…/pull/5` of `…/pull/50`). A finding's id ends in a hash, which may be cut anywhere. PURE.
+ * @param entry a filing whose id starts with `prefix`
+ * @param prefix what the caller named
+ */
+const stopsInNumber = (entry: HeldEntry, prefix: string): boolean => entry.runKey === null && /\d$/.test(prefix) && /^\d/.test(entry.id.slice(prefix.length));
 
 /**
  * The sentence that refuses a filing sent to another board.
@@ -425,11 +427,15 @@ function resolve(held: readonly HeldEntry[], named: unknown, unmatched: Unmatche
 const movedRefusal = (entry: HeldEntry): string => `${entry.id} was sent to the board that owns its repository: it is not filed on this board, so dismiss it once that board has it`;
 
 /**
- * The group of `id` among `held`.
+ * The group of `id`: its own when it is not held, else its group among `held`.
  * @param held the held filings that are not marked
- * @param id a held id
+ * @param unheld what else the action can name
+ * @param id an id of one of them
  */
-const groupOfId = (held: readonly HeldEntry[], id: string): HeldGroup => groupHeld(held).find(({ members }) => members.some((member) => member.id === id)) as HeldGroup;
+function groupFor(held: readonly HeldEntry[], unheld: readonly HeldEntry[], id: string): HeldGroup {
+  const alone = unheld.find((entry) => entry.id === id);
+  return alone === undefined ? (groupHeld(held).find(({ members }) => members.some((member) => member.id === id)) as HeldGroup) : groupOf([alone]);
+}
 
 /**
  * The held filings of `stateDir`, and the marks on them, as one read.
