@@ -164,10 +164,10 @@ test("download() also fetches the uploads attached to the ticket, after the desc
 
 test("a download keeps its attachment title as its name only when the title is a plain file name", () => {
   const link = "https://uploads.linear.app/org/a/file";
-  assert.equal(downloadName(2, link, "NBF-1-0001-plan-x.md", "text/markdown"), "attachment-2-NBF-1-0001-plan-x.md");
-  assert.equal(downloadName(2, link, "../../escape.md", "text/markdown"), "attachment-2", "a title with a folder in it names nothing");
-  assert.equal(downloadName(2, link, "Screenshot", "image/png"), "attachment-2.png");
-  assert.equal(downloadName(1, "https://uploads.linear.app/org/a/two.jpg", null, "image/png"), "attachment-1.jpg", "the link's own extension comes first");
+  assert.equal(downloadName({ position: 2, url: link, title: "NBF-1-0001-plan-x.md" }, "text/markdown"), "attachment-2-NBF-1-0001-plan-x.md");
+  assert.equal(downloadName({ position: 2, url: link, title: "../../escape.md" }, "text/markdown"), "attachment-2", "a title with a folder in it names nothing");
+  assert.equal(downloadName({ position: 2, url: link, title: "Screenshot" }, "image/png"), "attachment-2.png");
+  assert.equal(downloadName({ position: 1, url: "https://uploads.linear.app/org/a/two.jpg", title: null }, "image/png"), "attachment-1.jpg", "the link's own extension comes first");
 });
 
 test("pullStates() reads each linked pull request's state by URL from Linear's GitHub attachments, a draft as open, and nothing else", async () => {
