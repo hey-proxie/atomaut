@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a pool whose run NBF-1 holds a pull request the reviewer blocked and the worker answered with no commit, for the tests of a stand-off (A11-290)
-//
-// THE SHAPE OF 2026-10-25 (#1933, #1939): the reviewer requested changes, the worker's round answered with a reply and no commit and ended `reviewed`, the board re-reviewed the same head, and the re-reviewer stayed not convinced. The verdict door
-// refused its second review at an equal patch, so all it left was the verdict file it had written. `refuseRereview` writes that file and ends the re-review's reviewer, as a reviewer does after exit 3.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -27,18 +24,22 @@ export const settled = async (): Promise<void> => { for (let turn = 0; turn < 5;
 /** The clock of the tests, in milliseconds: every look is stamped with it. */
 export const clock = { ms: 0 };
 
-/** The verdict file a re-reviewer wrote before the door refused it: the verdict line the door requires, then its reasons. */
+/**
+ * The verdict file a re-reviewer wrote before the door refused it: the verdict line the door requires, then its reasons.
+ * @param word the verdict the line gives
+ * @param reasons the reasons after the verdict line
+ */
 export const refusedFile = (word: "not convinced" | "convinced" | "needs a decision", reasons = "The 200 KB limit is still exceeded: `dist/app.js` is 340 KB."): string =>
   `**Review of #1 at \`${HEAD}\`, by reviewer-1: ${word} (CI run 41)**\n\n${reasons}\n`;
 
-/** The copy the door keeps of a verdict it refuses, as a re-reviewer that was refused leaves it in its checkout: a re-review that ends with none has posted no verdict at all, and is retried (HEY-145). */
+/** The copy the door keeps of a verdict it refuses, as a re-reviewer that was refused leaves it in its checkout: a re-review that ends with none has posted no verdict at all, and is retried. */
 export function doorRefusedCopy(): string {
   const file = join(tmpDir("standoff-refused-"), "refused-verdict.md");
   writeFileSync(file, refusedFile("not convinced"));
   return file;
 }
 
-/** The login of the reviewer App a host declares, where it is not the default account (HEY-100). */
+/** The login of the reviewer App a host declares, where it is not the default account. */
 export const APP_LOGIN = "atomaut-reviewer";
 
 type Options = Readonly<{ login?: string; plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker>; first?: Readonly<{ state: string; body: string }>; pullBody?: string }>;
@@ -52,12 +53,25 @@ export const trackerWith = (description = ""): ReturnType<typeof createFakeTrack
 /** The reviewer's first review unless a test gives another: the block. */
 const BLOCK = { state: "CHANGES_REQUESTED", body: "The bundle is over the plan's 200 KB limit." };
 
-/** A finished run NBF-1 holding pull request 1, whose reviewer posts as `login`, blocked at `HEAD` by the reviewer (or reviewed as `first` says), with `pullBody` as the pull request's description, whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started. */
+/**
+ * A finished run NBF-1 holding pull request 1, whose reviewer posts as `login`, blocked at `HEAD` by the reviewer (or reviewed as `first` says), with `pullBody` as the pull request's description, whose worker has answered with the reply `reply` and ended its round, and whose re-review has been started.
+ * The verdict door refuses a second review at an equal patch, so a re-reviewer that was refused leaves only the verdict file it wrote.
+ * A pool that restarted after the worker's first round remembers that the block was answered, so the board does not ask for it again.
+ * @param given the options the run is set up with
+ * @param given.plan a plan the board downloaded before the first review, which the reviewer is briefed with and whose decisions its look keeps
+ * @param given.held whether the run holds its pull request as its outcome
+ * @param given.rounds the rounds the run has already had
+ * @param given.descriptions the ticket descriptions the pool reads, by key
+ * @param given.tickets the ticket settings the test overrides
+ * @param given.tracker the tracker the run reads its ticket from
+ * @param given.first the reviewer's first review: its state and body
+ * @param given.pullBody the pull request's description
+ * @param given.login the account the reviewer posts as
+ */
 export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK, pullBody = BODY, login = REVIEWER_LOGIN }: Options = {}) {
   await reviewerPostsAs(login);
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
-  // A plan the board downloaded before the first review: the reviewer is briefed with its decisions, and its look keeps them (A11-290).
   if (plan !== undefined) {
     const paths = join(ticketDir(fixture.settings, "NBF-1"), "paths");
     mkdirSync(paths, { recursive: true });
@@ -79,7 +93,6 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
   pull.reviews = [{ author: login, state: first.state, commit: HEAD, at: clock.ms, body: first.body }];
   pull.view = { reviews: [{ author: { login }, state: first.state, body: first.body }] };
   await pool.reviewNewHeads();
-  // The worker's first round answered this block (the watch asked for it), so the board does not ask for it again: a pool that restarted after that round remembers it.
   const memoryPath = reviewerMemoryPath(fixture.settings.stateDir);
   const { memory } = readReviewerMemory(memoryPath);
   memory.resumed.add(`${url}@${HEAD}`);
@@ -90,13 +103,11 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
   const reply = (text: string, minute = 25) => { pull.replies = [...pull.replies, { author: "worker-bot", at: minute * MINUTE, url: `${url}#c${minute}`, text }]; };
   const endRound = () => fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", finishedAt: clock.ms }] });
   endRound();
-  /** The worker's reply starts the re-review of the same head. */
   const startRereview = async (text: string) => {
     reply(text);
     await pool.reviewNewHeads();
     clock.ms += MINUTE;
   };
-  /** The re-reviewer ended, having left `text` in a verdict file called `name` (by default the copy the door keeps of a verdict it refuses), or none when `text` is null. */
   const refuseRereview = async (text: string | null = refusedFile("not convinced"), name = "refused-verdict.md") => {
     let file: string | null = null;
     if (text !== null) {
@@ -106,7 +117,6 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
     reviewer.wrote(ref, file);
     await pool.reviewNewHeads();
   };
-  /** The board writes a person's answer into the ticket's Decisions and the run's copy of the ticket moves on, as the answer route does; the sweep then re-reviews the head with the changed Decisions in its brief. */
   const decide = async (description: string) => {
     await tracker?.updateTicketText?.("NBF-1", { description });
     fixture.store.set(recordAnswer(fixture.store.get(), "NBF-1", ticketReadOf({ description }, clock.ms)));

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the stacked pull request's wait note, the base's note, and the queue's start order, in memory
-// A11-370: #1984 (A11-366) sat on #1982 (A11-363) with no checks and no reviewer, and its card said nothing of why. A stacked pull request says what it waits on, its base says what is stacked on it, and a run with a stack above it starts first.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stackedOnItNote, stackWaitNote } from "./board-view/stack-wait.ts";
@@ -17,9 +17,16 @@ const run = (fields: Partial<ViewEntry> & { ticket: { key: string } }): ViewEntr
 const reviewed = (url: string) => ({ kind: "reviewed", prs: [{ url, repo: REPO }] }) as ViewEntry["outcome"];
 const stackOn = (key: string) => ({ key, repo: REPO, branch: `${key.toLowerCase()}-branch`, sha: "a".repeat(40) });
 
-/** #1982, the base: finished, one open pull request, read as `head` says. */
+/**
+ * #1982, the base: finished, one open pull request, read as `head` says.
+ * @param head the base's pull request as the code host read it, or undefined when it has not been read
+ * @param over the fields of the run that replace its defaults
+ */
 const base = (head?: PullHead, over: Partial<ViewEntry> = {}) => run({ ticket: { key: "A11-363" }, outcome: reviewed(BASE_URL), pullHeads: head === undefined ? undefined : { [BASE_URL]: head }, ...over });
-/** #1984, stacked on A11-363. */
+/**
+ * #1984, stacked on A11-363.
+ * @param over the fields of the run that replace its defaults
+ */
 const member = (over: Partial<ViewEntry> = {}) => run({ ticket: { key: "A11-366" }, outcome: reviewed(MEMBER_URL), stackBase: stackOn("A11-363"), ...over });
 
 test("a stacked pull request's card reads 'waits on #<base> (<state of the base>)', with the state the base's pull request is read in", () => {

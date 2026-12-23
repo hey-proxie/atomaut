@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
@@ -25,14 +26,14 @@ import { withoutKeys } from "../lib/without-keys.ts";
 
 const KEY = "NBF-1";
 const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";
-/** A11-266's Done-when as it was planned: a Before-merge line that only a published release can meet. */
+/** The ticket's description: a Before-merge line that only a published release can meet. */
 const DESCRIPTION = ["Fix the update.", "", "## Done-when", "", "### Before merge", "", "* The tests above pass.", `* ${RELEASE_LINE}`, "", "### After merge", "", "* None.", ""].join("\n");
 const OTHER = "NBF-2";
 const NO_MOVE_PLAN = "# Fit\n\n## Paths\n\n- `atomaut:src/fit.ts`\n";
 const planMoving = (bullet: string): string => `# Fit\n\n${MOVED_HEADING}\n\n${bullet}\n\n## Paths\n\n- \`atomaut:src/fit.ts\`\n`;
 const RELEASE_MOVE = `- \`\`${RELEASE_LINE}\`\` — release — Chairman session`;
-/** The pool's clock starts an hour ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const HOUR_MS = 3_600_000;
+/** The pool's clock starts an hour ahead of the real one, so an outcome file the test writes now is older than a run that ends on it, as a worker's is on a real clock. */
 const START = Date.now() + HOUR_MS;
 /** How many turns of the event loop a tick's attach is given to finish. */
 const TURNS = 5;
@@ -45,6 +46,9 @@ type Tracking = Readonly<{ attempt?: (n: number, key: string) => void; writable?
 /**
  * A pool over a planning run of NBF-1 that has written `plan` and `planned`, against a tracker that holds the ticket ({@link trackerOf}). With `batch`, the run plans NBF-1 and OTHER together, and OTHER's plan moves nothing.
  * Paused after its first tick, so a freed slot starts nothing.
+ * @param plan the plan file text the planning run writes for NBF-1
+ * @param given the options: `batch`, and the tracker's behaviour as the rest
+ * @param given.batch whether the run plans NBF-1 and OTHER together
  */
 async function planned(plan: string, { batch = false, ...tracking }: Tracking & { batch?: boolean } = {}) {
   const root = tmpDir("ticket-after-merge-move-");
@@ -74,12 +78,16 @@ async function planned(plan: string, { batch = false, ...tracking }: Tracking & 
   return { tick, entry, writes, attached, reads, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description, prompts: () => herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt")).map((args) => String(args.at(-1))) };
 }
 
-/** A tracker that holds NBF-1, and OTHER beside it, wrapped to count its writes and attaches. */
+/**
+ * A tracker that holds NBF-1, and OTHER beside it, wrapped to count its writes and attaches. Once `reads.refused` is set, every read fails, as a tracker that signed the board out does.
+ * @param given the tracker's behaviour, as `Tracking`
+ * @param given.attempt what the tracker does with each attach, given its count and the ticket's key
+ * @param given.writable whether the tracker can edit a ticket's text
+ */
 function trackerOf({ attempt = () => {}, writable = true }: Tracking) {
   const tracker = createFakeTracker([fakeTicket(KEY, { description: DESCRIPTION }), fakeTicket(OTHER)]);
   const writes: string[] = [];
   const attached: string[][] = [];
-  /** Set to refuse every read from then on, as a tracker that signed the board out would. */
   const reads = { refused: false };
   const readOnly = withoutKeys(tracker, "updateTicketText");
   const source: TicketSource = { ...(writable ? tracker : readOnly),

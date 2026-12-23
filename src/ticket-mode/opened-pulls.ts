@@ -1,10 +1,4 @@
 // @ts-check
-// module: the pull requests a ticket already has on the code host, for the brief of a run started again and for Respond (A11-240)
-//
-// A RUN THAT IS QUEUED AGAIN IS NOT TOLD BY THE BOARD'S OWN RECORD what its ticket has opened, because the crash that ended the run before may have emptied it (A11-205: Respond was refused with "has no pull request open" while a11ign/control#140 was open).
-// So the code host is asked which pull requests name the ticket (`pullsNaming`, contract 1.18), and the answer is narrowed here to the ones that are the ticket's: a pull request that only mentions the key in passing ("holds step 2 until A11-240
-// has merged") is not. Only a `Closes` or `Refs` line that names the key counts, the lines `pr:open` makes a worker write. A host without the read, or one that cannot be asked, gives none, and everything is as it was: the board's own record is all there is.
-
 import { earlierPullsOf } from "./board-view/plan-steps.ts";
 import { type OpenedPull } from "./brief-ticket-text.ts";
 import { type PoolContext } from "./pool-context.ts";
@@ -17,7 +11,13 @@ import { DEFAULT_KEYWORDS, type Keywords } from "./source.ts";
 import { declarationOf, referencesIn } from "./ticket-references.ts";
 import type { NamingPull } from "../plugins/contracts/code-host.ts";
 
-/** Whether `body` has a `Closes` or `Refs` line that names `key`: the pull request is the ticket's, not a mention of it. PURE. */
+/**
+ * Whether `body` has a `Closes` or `Refs` line that names `key`: the pull request is the ticket's, not a mention of it. PURE.
+ * Only the lines a worker's `pr:open` writes count.
+ * @param body the pull request's body text
+ * @param key the ticket key
+ * @param keywords the keywords the source reads references with
+ */
 const referencesTicket = (body: string, key: string, keywords: Keywords): boolean =>
   referencesIn(body, keywords).some(({ names }) => names.some((name) => name.toLowerCase() === key.toLowerCase()));
 
@@ -27,21 +27,27 @@ const keywordsOf = ({ source }: PoolContext): Keywords => source.keywords ?? DEF
 type Candidate = Readonly<{ url: string; repo: string; state: OpenedPull["state"]; body: string | null }>;
 
 /**
- * Every pull request `entry`'s ticket has that the brief of a work run should name (A11-240): the host's list (narrowed to the ticket's) and the board's own record, each once, by address. An open one is read for its head and
+ * Every pull request `entry`'s ticket has that the brief of a work run should name: the host's list (narrowed to the ticket's) and the board's own record, each once, by address. An open one is read for its head and
  * its failing checks, and every one for what its body declares of the ticket. A pull request of a merged plan step is left out: the brief lists the steps already. It reads the host and writes nothing.
+ * A failed read of the host must not fail the brief, which only gains from it.
+ * @param ctx the pool context, with the code host and the settings
+ * @param entry the queued run whose ticket's pull requests are read
  */
 export async function openedPullsOf(ctx: PoolContext, entry: Entry): Promise<readonly OpenedPull[]> {
   const key = entry.ticket.key;
   try {
     return await readOpened(ctx, entry);
   } catch (err) {
-    // The brief of a run must not fail for a read of the host that was only to tell it more.
     log(`${key}: the pull requests its ticket has could not be read: ${messageOf(err).split("\n")[0]}`);
     return [];
   }
 }
 
-/** {@link openedPullsOf}, over the reads of the code host, which may throw. */
+/**
+ * {@link openedPullsOf}, over the reads of the code host, which may throw.
+ * @param ctx the pool context, with the code host and the settings
+ * @param entry the queued run whose ticket's pull requests are read
+ */
 async function readOpened(ctx: PoolContext, entry: Entry): Promise<readonly OpenedPull[]> {
   const { codeHost } = ctx;
   const key = entry.ticket.key;
@@ -55,7 +61,11 @@ async function readOpened(ctx: PoolContext, entry: Entry): Promise<readonly Open
   }));
 }
 
-/** The host's list and the entry's own record, each pull request once, by address. The pull requests of the plan steps already merged, and of the earlier runs this one continues (HEY-301), are left out: the brief lists them itself. */
+/**
+ * The host's list and the entry's own record, each pull request once, by address. The pull requests of the plan steps already merged, and of the earlier runs this one continues, are left out: the brief lists them itself.
+ * @param entry the queued run whose own record is read
+ * @param listed the pull requests the code host lists for the ticket
+ */
 function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] {
   const earlier = earlierPullsOf(entry);
   const fromHost = listed.filter(({ url }) => !earlier.has(url)).map(({ url, repo, state, body }): Candidate => ({ url, repo, state, body }));
@@ -69,7 +79,9 @@ function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] 
 
 /**
  * The pull requests of the repositories the board reviews that are `key`'s, in any state, as the code host lists them. None when the host cannot be asked, and the reason is said in the log: the board must not
- * stop a start or a Respond for it.
+ * stop a start or a Respond for it. A run queued again may find its own record emptied by a crash, so the host is asked instead.
+ * @param ctx the pool context, with the code host and the settings
+ * @param key the ticket key whose pull requests are listed
  */
 export async function ticketPullsOf(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
   const { codeHost, settings } = ctx;
@@ -88,8 +100,10 @@ export async function ticketPullsOf(ctx: PoolContext, key: string): Promise<read
 }
 
 /**
- * The open pull requests the code host holds for `entry`'s ticket that its own record does not (A11-240), as the review round Respond queues takes them. Respond is refused for "no pull request open" when the record
+ * The open pull requests the code host holds for `entry`'s ticket that its own record does not, as the review round Respond queues takes them. Respond is refused for "no pull request open" when the record
  * holds none, so this is what it answers by instead. A pull request the record holds, whatever state the record has it in, is the record's to judge, and is not found again.
+ * @param ctx the pool context, with the code host and the settings
+ * @param entry the queued run whose record is compared with the host's list
  */
 export async function openPullsFound(ctx: PoolContext, entry: Entry): Promise<PullRequest[]> {
   const recorded = new Set(pullsOf(entry).map(({ url }) => url));

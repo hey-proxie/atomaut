@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- one server on 127.0.0.1 answers through `answerKeyed` with a stand-in route table; the tracker is a stand-in; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +19,11 @@ async function serving(api: Api): Promise<Readonly<{ port: number; server: Serve
 
 const closing = (server: Server) => new Promise<void>((done) => { server.close(() => done()); });
 
-/** The status of a GET that names `host` as its `Host`, which `fetch` does not let a caller set. */
+/**
+ * The status of a GET that names `host` as its `Host`, which `fetch` does not let a caller set.
+ * @param port the port of the server that is asked
+ * @param host the host name sent as the request's `Host`
+ */
 const statusAsHost = (port: number, host: string) => new Promise<number>((done, fail) => {
   request({ host: "127.0.0.1", port, path: "/api/queue", headers: { host, "x-ticket-token": KEY } }, (response) => { response.resume(); done(response.statusCode ?? 0); }).on("error", fail).end();
 });

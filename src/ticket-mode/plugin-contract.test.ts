@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the manifest is handed in as text and the check is pure; nothing is read from the machine
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,7 +35,14 @@ const contractOf = (declared: unknown): Contract => {
   assert.equal(read.kind, "found");
   return (read as { contract: Contract }).contract;
 };
-/** The rows of the contract `declared` against `host`, with the version and commands the test names. */
+/**
+ * The rows of the contract `declared` against `host`, with the version and commands the test names.
+ * @param declared the fields the contract declares, over the default ones
+ * @param given the host, version and commands the test names, all optional
+ * @param given.host the host facts the contract is checked against
+ * @param given.version the agent-org version reported, or null when none
+ * @param given.commands whether a command is on the PATH
+ */
 const rowsFor = (declared: Record<string, unknown>, { host = HOST, version = "0.260.0", commands = () => true }: { host?: HostFacts; version?: string | null; commands?: (command: string) => boolean } = {}) =>
   contractRows({ entry: "a11ign@a11ign-local", name: "a11ign", contract: contractOf({ ...DECLARED, ...declared }), host, agentOrgVersion: () => version, onPath: commands });
 const kindsOf = (rows: { kind: string }[]) => rows.map(({ kind }) => kind);

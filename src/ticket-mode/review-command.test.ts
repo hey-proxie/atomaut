@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the reviewer port and the pull request's state are injected; nothing starts and nothing reaches GitHub or herdr.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,12 @@ import type { ReviewerPort, ReviewState } from "./reviewer-port.ts";
 const URL = "https://github.com/a11ign/control/pull/119";
 const HEAD = "3aeaba9bd".padEnd(40, "0");
 
-/** A port that records what it was asked, and answers as told. */
+/**
+ * A port that records what it was asked, and answers as told.
+ * @param answer what the port's start answers
+ * @param options how the port answers a live check
+ * @param options.live whether a reviewer is already live for the head
+ */
 const port = (answer: Awaited<ReturnType<ReviewerPort["start"]>>, { live = false }: { live?: boolean } = {}) => {
   const calls: string[] = [];
   const fakePort: ReviewerPort = {
@@ -22,13 +28,25 @@ const port = (answer: Awaited<ReturnType<ReviewerPort["start"]>>, { live = false
   return { fakePort, calls };
 };
 
-/** The pull request as `readState` reads it at `head`, with `reviews` on it. */
+/**
+ * The pull request as `readState` reads it at `head`, with `reviews` on it.
+ * @param head the head the state is read at
+ * @param reviews the reviews on the pull request
+ */
 const stateAt = (head: string, reviews: ReviewState["reviews"] = []) => ({ head, reviews, settled: true, trust: "INSIDE", view: {} }) as unknown as ReviewState;
 
-/** The reviewer's review on `head`, as GitHub lists it. */
+/**
+ * The reviewer's review on `head`, as GitHub lists it.
+ * @param state the review's state, as GitHub words it
+ * @param commit the commit the review is on
+ */
 const reviewOn = (state: string, commit: string) => ({ author: "a11ign-reviewer", state, commit, at: 1 });
 
-/** The arguments `reviewOnDemand` takes with nothing remembered and nothing recorded, reading `state`. */
+/**
+ * The arguments `reviewOnDemand` takes with nothing remembered and nothing recorded, reading `state`.
+ * @param state the pull request's state as it is read, or null when it cannot be read
+ * @param extra the arguments that differ from the default
+ */
 const asked = (state: ReviewState | null, extra: Partial<Parameters<typeof reviewOnDemand>[0]> = {}) => ({ url: URL, port: port({ label: "reviewer-control-119" }).fakePort,
   readState: () => state, started: new Set<string>(), record: () => {}, ...extra });
 
@@ -113,7 +131,6 @@ test("an address that is not a pull request is refused before anything is asked,
   assert.deepEqual(calls, []);
 });
 
-// A11-161: `ticket:review` starts the reviewer the machine has enabled, and nothing when it has none.
 const providersOf = (reviewer: Record<string, unknown> | undefined) => resolveProviders({ tickets: reviewer === undefined ? {} : { providers: { reviewer } } });
 
 test("A11-161: ticket:review with no reviewer plugin enabled starts nothing and refuses by name: install for none, enable for one that is switched off", async () => {

@@ -1,4 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here spawns anything; the host file is handed in as text
+/**
+ * The schema, not the docs, holds the example the writer test reads, because the docs' key table no longer carries example values.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -458,7 +462,6 @@ test("A11-555: tickets.operator refuses a value of the wrong kind, and a shape t
   for (const shape of [true, "on", null, [], { budget: 1 }, { enabled: true, other: 1 }, { constructor: 1 }, { toString: 1 }]) assert.equal(refusedAt(shape), "tickets.operator", JSON.stringify(shape));
 });
 
-// A11-90: the longest the hourly auto-update waits for a live run, in whole hours.
 test("A11-90: a machine names how many hours auto-update may wait on a live run, 2 by default, and a whole number of 1 or more is accepted", () => {
   assert.equal(parseTicketSettings({ clones }).updateMaxDeferHours, 2);
   assert.equal(parseTicketSettings({ clones, tickets: { updateMaxDeferHours: 1 } }).updateMaxDeferHours, 1);
@@ -520,7 +523,6 @@ test("a machine names how a new ticket is written from a person's request: the w
 test("A11-124: the writer's instruction may name the board's mode with {mode}, which is optional, and the shipped example and its fixtures name no mode", () => {
   const withMode = "Run the a11ign:create-ticket skill, {mode}, for this request: {request}. Write each draft under {dir}/drafts.";
   assert.deepEqual(parseTicketSettings({ clones, tickets: { writer: { run: withMode } } }).writer?.run, withMode, "{mode} is accepted, and not required");
-  // The shipped example is the schema's words for `tickets.writer.run`: the key table in docs/guide/configuration.md no longer carries example values (A11-141).
   const writerRun = SCHEMA.find((entry) => entry.key === "tickets.writer.run")?.explanation ?? "";
   const example = /Run the a11ign:create-ticket skill[^"`]*\{dir\}\./.exec(writerRun)?.[0];
   assert.ok(example, "POSITIVE CONTROL: the schema's example is found");
@@ -581,7 +583,6 @@ test("A11-149: an install keeps one eight-character id in its state directory, a
   }
 });
 
-// A11-158: `enabled` is what makes a plugin none. A disabled publisher is `publish: null`, so the board refuses to queue a publish run and publishes nothing.
 const PUBLISH_RUN = "post {prs} into {dir}";
 
 test("A11-158: disabling the publisher gives the board no publisher, and enabling gives back the one the file kept", () => {
@@ -591,7 +592,6 @@ test("A11-158: disabling the publisher gives the board no publisher, and enablin
   assert.deepEqual(settingsOf({ provider: "slack", run: PUBLISH_RUN, enabled: true }).publish?.run, PUBLISH_RUN);
 });
 
-// When a run can be published is `tickets.providers.publish.when`, a setting of the publisher concern that any provider takes, `none` included, as the reviewer's `required` is.
 test("publishWhen is the publisher block's `when` when it holds one, else ready-to-merge, under any provider, none and a disabled one included", () => {
   const whenOf = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets }).publishWhen;
   assert.equal(whenOf({}), "ready-to-merge", "no block: today's behaviour");
@@ -644,7 +644,6 @@ test("A11-162: tailnetPorts are refused where they were: after the fields before
   assert.throws(() => parseTicketSettings({ clones, tickets: { ...bad, stallMinutes: 30 } }), (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.servePorts");
 });
 
-// A11-161: whether this machine's pull requests wait for the reviewer is `tickets.providers.reviewer.required`, a setting of the reviewer concern that any provider takes, `none` included.
 test("A11-161: reviewerRequired is the block's `required` when it holds one, else true when the block or the old tickets.reviewer names a reviewer plugin (enabled or not), else false: no host file is migrated", () => {
   const settingsOf = (tickets: Record<string, unknown>) => parseTicketSettings({ clones, tickets });
   const read = (tickets: Record<string, unknown>) => { const settings = settingsOf(tickets); return [settings.reviewer, settings.reviewerRequired]; };

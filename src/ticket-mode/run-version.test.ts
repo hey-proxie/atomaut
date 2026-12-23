@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker and the clock are all injected; the only process spawned is `node`, to read the path a script runs from
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +13,9 @@ import { approve } from "./queue/queue-transitions.ts";
 import { runVersions, toolRootsInUse } from "./queue/queue-pins.ts";
 import { reasonOf, updateLines } from "./board-view/run-reason.ts";
 
-/** A tool directory with two version folders and a `current` link to the first, each holding a `src/bin.ts` that prints the path node runs it from. */
+/**
+ * A tool directory with two version folders and a `current` link to the first, each holding a `src/bin.ts` that prints the path node runs it from. The `binNow` it returns is the `hook.bin` an instance started through the launcher gets (`server.ts`).
+ */
 function toolWithVersions() {
   const tool = join(tmpDir("ticket-tool-"), "tool");
   for (const version of ["v0.273.0", "v0.280.0"]) {
@@ -24,7 +27,6 @@ function toolWithVersions() {
     symlinkSync(join("versions", version), join(tool, "current"));
   };
   point("v0.273.0");
-  /** The path a process started through `current` runs `src/bin.ts` from, which is the `hook.bin` an instance started through the launcher gets (`server.ts`). */
   const binNow = () => execFileSync(process.execPath, [join(tool, "current", "src", "bin.ts")], { encoding: "utf8" }).trim();
   return { tool, point, binNow };
 }
@@ -34,7 +36,11 @@ const hookOf = (bin: string) => ({ node: "/node", bin });
 const DRAFT = { kind: "draft-pr", prs: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }] };
 const ASKED = { kind: "needs-human", reason: "which repo?" };
 
-/** A pool restarted onto `bin`, where the person asks to talk to NBF-1 and the pass starts the session. */
+/**
+ * A pool restarted onto `bin`, where the person asks to talk to NBF-1 and the pass starts the session.
+ * @param made the fixture the first pool ran in
+ * @param bin the path of the `bin.ts` the restarted pool's hook runs
+ */
 async function talkAfterRestart(made: ReturnType<typeof poolFixture>, bin: string) {
   const after = made.restart({ hook: hookOf(bin) });
   after.talk("NBF-1");
@@ -67,7 +73,6 @@ test("A11-169: after `current` moves, a new round names the new folder and recor
   const old = binNow();
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], hook: hookOf(old) });
   await made.pool.tick();
-  // NBF-1 ends with a draft pull request and is approved, so its round is queued; NBF-2 keeps running.
   await endRun(made, "NBF-1", DRAFT);
   made.store.set(approve(made.store.get(), "NBF-1", 200));
   const runningSettings = settingsOf(made.root, made.settings, "NBF-2");
@@ -114,7 +119,10 @@ test("A11-169: a version folder stays in use while a run holds a workspace, park
   assert.deepEqual(toolRootsInUse(made.store.get()), [], "nothing holds a workspace");
 });
 
-/** NBF-1 finished with a draft pull request and a saved session, under the pool whose hook is `old`. */
+/**
+ * NBF-1 finished with a draft pull request and a saved session, under the pool whose hook is `old`.
+ * @param old the path of the `bin.ts` the pool's hook runs
+ */
 async function finishedWithSession(old: string) {
   const made = poolFixture({ hook: hookOf(old) });
   await made.pool.tick();
@@ -125,7 +133,12 @@ async function finishedWithSession(old: string) {
   return made;
 }
 
-/** The run `key`'s worker goes idle with `outcome` written, and the pool reads it. */
+/**
+ * The run `key`'s worker goes idle with `outcome` written, and the pool reads it.
+ * @param made the fixture the pool runs in
+ * @param key the ticket's key, such as NBF-1
+ * @param outcome the outcome the worker writes to the run's `outcome.json`
+ */
 async function endRun(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>) {
   made.status.set(herdrName(key), "idle");
   writeFileSync(join(ticketDir(made.settings, key), "outcome.json"), JSON.stringify(outcome));

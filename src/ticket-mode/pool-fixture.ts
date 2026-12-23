@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
-// module: a pool over fakes, for the tests of what a run is started on and how an update drains it (A11-169)
-//
-// IT IS `pool.test.ts`'s SETUP IN THE SMALL: a herdr that opens workspaces and reports the status a test sets, the tracker contract's in-memory fake, a queue held in memory, and a state folder of
-// its own. A test names the `hook` the pool is created with (the version folder its runs are started on), the clock, and the drain store, and gets back the pool, its fakes and the queue.
 import { createSettledPool } from "./pool-settled-fixture.ts";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -58,7 +55,25 @@ export type FixtureOptions = Readonly<{
   calls?: CallLedger;
 }>;
 
-/** A pool of `keys` queued and started, over fakes. `restart` is a pool over the same queue and state folder with another `hook`, as an instance restarted onto another version is. */
+/**
+ * A pool of `keys` queued and started, over fakes. `restart` is a pool over the same queue and state folder with another `hook`, as an instance restarted onto another version is.
+ * @param options the fixture's options, each named below
+ * @param options.keys the keys of the tickets queued and started
+ * @param options.max how many runs may be held at once
+ * @param options.hook the version folder the runs are started on
+ * @param options.now the clock, in milliseconds
+ * @param options.tickets the board's ticket settings
+ * @param options.pluginRecord the file the plugins are recorded in
+ * @param options.drain the store an update drain is kept in
+ * @param options.startUpdate what starts an update
+ * @param options.source the tracker the pool reads and writes, the in-memory fake's when absent
+ * @param options.planFirst the keys planned first, by a planning run of their own
+ * @param options.descriptions the description each queued ticket carries, by key
+ * @param options.restartReads what the pool reads a restart from
+ * @param options.clones the repositories the host file's clones name, by name
+ * @param options.privateTmpBase the folder each run's private TMPDIR is made under
+ * @param options.calls the ledger of the board's calls the pool reads to tell the network is back
+ */
 export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, now = () => 100, tickets = {}, pluginRecord, drain, startUpdate, source: tracker = source, planFirst = [], descriptions = {},
   restartReads = { bootId: () => "boot-1", herdrStart: () => "1" }, clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, privateTmpBase, calls = createCallLedger(now) }: FixtureOptions = {}) {
   const root = tmpDir("ticket-pin-");

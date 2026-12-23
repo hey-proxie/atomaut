@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the cards' words for a blocker whose run crashed, in memory
-// A11-399: A11-231 crashed on the network three times and stayed crashed; A11-232, blocked on it, read as an ordinary wait for a partial merge. A crashed blocker is said on its card and on the cards waiting on it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-blockers.ts";
@@ -9,7 +9,9 @@ import type { ViewEntry } from "./view-types-and-filters.ts";
 const AT = Date.UTC(2026, 9, 30, 12, 0);
 const PULL = "https://github.com/a11ign/announcement-emulator/pull/19";
 const crashed = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "finished", outcome: { kind: "crashed", reason: "fetch failed (ECONNRESET)" }, finishedAt: AT, ...over }) as unknown as ViewEntry;
-/** A11-232 queued behind A11-231, whose step 1 merged and declared itself partial (announcement-emulator#19). */
+/**
+ * @param over the fields that replace the queued run's defaults
+ */
 const behind = (over: Record<string, unknown> = {}) => ({
   ticket: { key: "A11-232" }, phase: "queued",
   blockers: [{ key: "A11-231", state: "started", status: "In Progress", pulls: { [PULL]: "merged" } }],

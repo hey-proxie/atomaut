@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the tracker is a stub, the queue is in memory and the state directory is temporary
-// A11-277, A11-302: the sweep copies the runs' After-merge lines into checks that outlive their runs, hands the org's own to the board and to agents, and posts each close once
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -20,7 +20,11 @@ type Entries = Queue["entries"];
 
 /**
  * A sweep over a temporary state directory, a queue holding `entries`, and a tracker whose comments are recorded (and refused while `refuse` is on); no `comment` at all when `comments` is false. Plan files are named
- * as `PLAN` matches, a pull request's reviews are what `reviews` says, and the clock is what `clock.at` says.
+ * as `PLAN` matches, a pull request's reviews are what `reviews` says, and the clock is what `clock.at` says. A plan is written where the board downloads it.
+ * @param entries the entries of the queue
+ * @param options the fixture's switches
+ * @param options.comments whether the tracker can take comments at all
+ * @param options.reviews the review state of each pull request, by its URL
  */
 function world(entries: Entries, { comments = true, reviews = new Map<string, ReviewState>() } = {}) {
   const stateDir = tmpDir("after-merge-sweep-");
@@ -37,7 +41,6 @@ function world(entries: Entries, { comments = true, reviews = new Map<string, Re
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };
   const ctx = { settings: { stateDir, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" } } as never;
   const path = afterMergeChecksPath(stateDir);
-  /** Attach `text` as ticket `key`'s plan, where the board downloads it. */
   const plan = (key: string, text: string) => {
     const dir = join(ticketDir({ stateDir } as never, key), "paths");
     mkdirSync(dir, { recursive: true });
@@ -50,7 +53,12 @@ const PLAN = "-plan-[^/]*\\.md$";
 
 const merged = (key: string, lines: readonly string[]) => ({ ticket: { key, url: `https://linear.app/a11ign/issue/${key}` }, phase: "finished", finishedAt: 1_000, afterMerge: lines.map((line) => ({ line, owner: null })) });
 
-/** Close `id` as a person would through the route: on the file, at once. */
+/**
+ * Close `id` as a person would through the route: on the file, at once.
+ * @param path the checks file of the sweep
+ * @param id the check's id, such as `A11-238#1`
+ * @param result whether the check passed or failed
+ */
 function closeOnFile(path: string, id: string, result: "passed" | "failed" = "passed") {
   const answer = closeCheck(loadChecks(path), id, { result, evidence: "A11-275 woke on its fleet job", by: "person" }, 60_000);
   assert.ok(answer.ok);
@@ -118,7 +126,6 @@ test("A11-277: two sweeps at once post each close once", async () => {
   await board.sweep();
   closeOnFile(board.path, "A11-238#1");
   closeOnFile(board.path, "A11-238#2");
-  // The first sweep reads both closes, posts one and waits on the tracker; the second reads the other and posts it while the first still holds both in hand.
   await Promise.all([board.sweep(), board.sweep()]);
   assert.equal(board.posted.length, 2, "each close is posted once, not once by each sweep");
 });

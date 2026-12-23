@@ -1,4 +1,3 @@
-// A11-437: random event sequences fed to the pull request's check transitions -- reruns of one check on one head stay within the bound, every state that waits gives a reason, and merged, closed and needs-a-person are reachable
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -24,10 +23,16 @@ const headOf = (pushes: number): string => `h${pushes}`.padEnd(40, "0");
 const checkRead = (infrastructure?: string): ReadCheck =>
   ({ name: CHECK, lines: ["FAIL  src/a.test.ts > a test"], refusals: [], infrastructure: infrastructure ?? null, readable: true, detailsUrl: JOB });
 
-/** The record a step leaves for the head, or null when it leaves the one there. */
+/**
+ * The record a step leaves for the head, or null when it leaves the one there.
+ * @param step the step the machine came to
+ */
 const recordOf = (step: CheckStep): CheckHead | null => ("record" in step ? step.record : null);
 
-/** Whether a record says why its head waits: a round is the reason itself, and any other record has its card note. */
+/**
+ * Whether a record says why its head waits: a round is the reason itself, and any other record has its card note.
+ * @param record the record the board holds for the head
+ */
 const recordSaysWhy = (record: CheckHead): boolean => record.step === "round" || (record.note ?? "") !== "";
 
 /** Counts one rerun of the check at `head` in `counts`, as the code host takes it. */
@@ -166,7 +171,9 @@ class CheckWorld {
     return refused;
   }
 
-  /** One watch of the cancelled runs that block the head, as `rerunCancelledGate` makes it. */
+  /**
+   * One watch of the cancelled runs that block the head, as `rerunCancelledGate` makes it. A refused rerun is logged with its reason, which the run's timeline shows, and asked again on the next watch.
+   */
   #watchCancelled(): void {
     if (this.#state !== "open" || !this.#approved || this.#check !== "cancelled") return;
     const tries = this.#tries.get(this.#head) ?? { taken: 0, refused: 0, stopped: false };
@@ -179,7 +186,6 @@ class CheckWorld {
     }
     if (step.do !== "rerun") return;
     if (this.#refuses()) {
-      // The refusal is logged with its reason, which the run's timeline shows (`cancelledRerunWords`), and asked again next watch.
       this.#lastWait = "could not rerun it (HTTP 403)";
       this.#tries.set(this.#head, { ...tries, refused: tries.refused + 1 });
       return;
@@ -228,7 +234,10 @@ function assertSequenceWithinBounds(seed: number, record?: CheckHead): Set<strin
   return world.ends;
 }
 
-/** A seeded generator (mulberry32): a failing sequence is found again from its seed. */
+/**
+ * A seeded generator (mulberry32): a failing sequence is found again from its seed.
+ * @param seed the number the sequence of random numbers starts from
+ */
 function generator(seed: number): () => number {
   let state = seed >>> 0;
   return () => {

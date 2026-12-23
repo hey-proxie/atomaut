@@ -1,12 +1,4 @@
 // @ts-check
-// module: the last good answer `ticket:ui` read from each SSH remote connection, with when it read it, kept in memory and on disk
-//
-// A REMOTE THAT CANNOT BE REACHED STILL HAS SOMETHING TO SHOW: the page draws the "Last known" view of it (`remote-proxy.ts` sends this beside its "cannot reach" answer). It is a
-// cache of what the instance can answer again, so a file that cannot be read counts as empty and the next good answer overwrites it, where the browser sessions' file is refused.
-// One mode-600 file per connection, so one remote's large tickets answer is never rewritten by another's, written atomically as `browser-sessions.ts` writes its file.
-//
-// AN ANSWER BELONGS TO THE MACHINE IT WAS READ FROM, not to the connection's name: `identity` (the ssh target) is kept with each answer, and one read from another target is never
-// recalled, so a connection pointed at a different host does not show the old host's tickets as its own.
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -29,7 +21,10 @@ export const WRITE_GAP_MS = 5_000;
 
 const CONNECTION_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
 
-/** Where the last known answers live under the host's state directory. */
+/**
+ * Where the last known answers live under the host's state directory.
+ * @param stateDir the host's state directory
+ */
 export function lastKnownDir(stateDir: string): string {
   return join(stateDir, "tickets", "last-known");
 }
@@ -39,7 +34,15 @@ type Entries = Map<string, Held>;
 
 export type LastKnownOptions = Readonly<{ now?: () => number; writeGapMs?: number }>;
 
-/** The last known answers kept in the directory `dir`, loaded from a connection's file on its first use. `now` and `writeGapMs` are for a test. */
+/**
+ * The last known answers kept in the directory `dir`, loaded from a connection's file on its first use. `now` and `writeGapMs` are for a test.
+ * A remote that cannot be reached still has something to show: the page draws the Last known view of it, beside its cannot reach answer (`remote-proxy.ts`).
+ * An answer belongs to the machine it was read from, not to the connection's name: `recall` gives none read from another ssh target, so a connection pointed at a different host does not show the old host's tickets as its own.
+ * @param dir the directory the connections' files are in
+ * @param options the clock and the write gap, which a test sets
+ * @param options.now the clock, in milliseconds, that stamps each answer
+ * @param options.writeGapMs the fewest milliseconds between two writes of one connection's file
+ */
 export function createLastKnown(dir: string, { now = Date.now, writeGapMs = WRITE_GAP_MS }: LastKnownOptions = {}): LastKnown {
   const connections = new Map<string, Connection>();
   const connectionOf = (name: string): Connection => {
@@ -62,7 +65,10 @@ export function createLastKnown(dir: string, { now = Date.now, writeGapMs = WRIT
   };
 }
 
-/** A connection's answers in memory, what its file holds, and when it was last written. */
+/**
+ * A connection's answers in memory, what its file holds, and when it was last written.
+ * Each connection has one mode-600 file, so one remote's large tickets answer is never rewritten by another's, and it is written atomically as `browser-sessions.ts` writes its file.
+ */
 class Connection {
   readonly #dir: string;
   readonly #path: string;
@@ -72,7 +78,12 @@ class Connection {
   #wroteAt = Number.NEGATIVE_INFINITY;
   #pending: ReturnType<typeof setTimeout> | undefined = undefined;
 
-  /** The connection whose file is `path` in `dir`, holding what that file holds. */
+  /**
+ * The connection whose file is `path` in `dir`, holding what that file holds.
+ * @param dir the directory the file is in
+ * @param path the connection's file
+ * @param clock the clock and the gap between two writes
+ */
   constructor(dir: string, path: string, clock: Required<LastKnownOptions>) {
     this.#dir = dir;
     this.#path = path;
@@ -125,6 +136,10 @@ class Connection {
   }
 }
 
+/**
+ * The file is a cache of what the instance can answer again, so a file that cannot be read counts as empty and the next good answer overwrites it, where the browser sessions' file is refused.
+ * @param path the connection's file
+ */
 function readEntries(path: string): Entries {
   try {
     const saved: unknown = JSON.parse(readFileSync(path, "utf8"));

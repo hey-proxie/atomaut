@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the queue's pure transitions and the card's pure wording; no pool, no herdr, nothing is spawned
-// A11-279: what the queue keeps of a restart and of the board's resume prompt, and what the card and the brief say of them
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, find, replace, type Queue } from "./queue-entries-and-outcomes.ts";

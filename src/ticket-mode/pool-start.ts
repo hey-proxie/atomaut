@@ -1,6 +1,4 @@
 // @ts-check
-// module: starting a run -- its workspace and agent, the start dialogs it may answer, and the fill of the free slots
-
 import { markApprovedRounds } from "./decision-rounds/approved-rounds.ts";
 import { stepPausedLine } from "./board-view/step-stack.ts";
 import { type Entry, leaveBatch, type Queue, recordMove, replace, SETTLED, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
@@ -79,10 +77,12 @@ const START_TIMEOUT_MS = 90_000;
 /** How long a start waits for one of herdr's other calls (the pane, the listing, a close), in ms: the cut a synchronous call had, which holds no loop now (A11-282). */
 const START_READ_MS = 30_000;
 
-/** herdr's async runner for the calls a start and its settling make besides `agent start`. */
+/**
+ * herdr's async runner for the calls a start and its settling make besides `agent start`.
+ * @param ctx the pool whose herdr calls these are
+ */
 const readRunner = (ctx: PoolContext) => (args: string[]): Promise<string> => ctx.herdrCall(args, START_READ_MS);
 
-// A new pane's shell is not at its prompt for a moment, longer on a loaded host, and herdr refuses an agent start until it is (`agent_pane_busy`).
 const SHELL_TRY_MS = 500;
 const SHELL_TRIES = 30;
 
@@ -112,22 +112,22 @@ const dialogsBeingAnswered = new WeakMap<PoolContext, Set<string>>();
  *
  * NEVER WAITS PAST `ctx.readMs`, AND NEVER THROWS FOR A FAILED OR LATE ANSWER (A11-359, A11-364). A run whose blockers have never been read is asked for on its own when the batch fails, so one ticket the tracker cannot read, or
  * cannot read in time, is the one that fails and the runs beside it are read. The runs whose blockers were read before are asked in one batch, and a batch that fails changes nothing: their last good read stands. Returns why each
- * key that could not be read could not, by key: the caller records it with when the board asks again (`pool-start-reads.ts`).
+ * key that could not be read could not, by key: the caller records it with when the board asks again (`pool-start-reads.ts`). The project read starts first so it runs beside the blocker reads: it holds no start, and a failure of it keeps the repository each run last had.
+ * Awaited only when the source can say, since an extra turn here would delay a start that waits on nothing (see `headsToRead`). Without the tracker's summaries, a run that already has a repository keeps it, and only a run with none is decided from the summary its ticket was queued with.
+ * @param ctx the pool, with its source and its read limit
+ * @param keys the keys of the queued runs to read
  */
 export async function readBlockers(ctx: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, string>> {
   const { source, settings, store } = ctx;
   if (keys.length === 0) return new Map();
-  // Started first, so the project read goes on beside the blocker reads: it holds no start, and a failure of it keeps the repository each run last had.
   const projects = source.projectSummaries === undefined ? undefined : summariesOf(ctx, keys);
   const entries = store.get().entries;
   const unread = keys.filter((key) => entries.find((entry) => entry.ticket.key === key)?.blockers === undefined);
-  // Awaited only when the source can say: an extra turn here would delay a start that waits on nothing (see `headsToRead`).
   const answers = source.blockers === undefined ? [{ keys, found: new Map<string, readonly Blocker[]>() }]
     : await Promise.all([askEach(ctx, unread), askBlockers(ctx, keys.filter((key) => !unread.includes(key)))]).then((groups) => groups.flat());
   const { found, failed } = settled(answers);
   const summaries = projects === undefined ? undefined : await projects;
   const clones = Object.keys(settings.clones);
-  // Without the tracker's summaries a repository is decided from the summary the ticket was queued with, which only a run with none yet needs: the one it was given before stays.
   const repoKeys = summaries !== undefined || source.projectSummaries === undefined ? keys : keys.filter((key) => store.get().entries.find((e) => e.ticket.key === key)?.projectRepo === undefined);
   update(ctx, (queue) => recordProjectRepos(queue, projectRepos(store.get().entries, repoKeys, summaries, clones)));
   update(ctx, (queue) => recordBlockers(queue, found, ctx.now()));
@@ -137,7 +137,10 @@ export async function readBlockers(ctx: PoolContext, keys: readonly string[]): P
 /** What one ask of the tracker for the blockers of `keys` came back with: the blockers it found, or the reason it failed. */
 type BlockerAnswer = Readonly<{ keys: readonly string[]; found: ReadonlyMap<string, readonly Blocker[]> }> | Readonly<{ keys: readonly string[]; failure: string }>;
 
-/** The blockers each answer found, by key (a key the tracker has no ticket for has none), and the reason each key of a failed answer could not be read. PURE. */
+/**
+ * The blockers each answer found, by key (a key the tracker has no ticket for has none), and the reason each key of a failed answer could not be read. PURE.
+ * @param answers what each ask of the tracker came back with: the blockers it found, or why it failed
+ */
 function settled(answers: readonly BlockerAnswer[]): { found: Map<string, readonly Blocker[]>; failed: Map<string, string> } {
   const found = new Map<string, readonly Blocker[]>();
   const failed = new Map<string, string>();
@@ -148,7 +151,11 @@ function settled(answers: readonly BlockerAnswer[]): { found: Map<string, readon
   return { found, failed };
 }
 
-/** `keys`' blockers asked of the tracker in one call that is given `ctx.readMs`. No key is no call. A source that cannot say finds none. Never throws. */
+/**
+ * `keys`' blockers asked of the tracker in one call that is given `ctx.readMs`. No key is no call. A source that cannot say finds none. Never throws.
+ * @param ctx the pool, with its source and its read limit
+ * @param keys the keys whose blockers are asked
+ */
 async function askBlockers(ctx: PoolContext, keys: readonly string[]): Promise<BlockerAnswer[]> {
   const { source } = ctx;
   if (keys.length === 0) return [];
@@ -164,6 +171,8 @@ async function askBlockers(ctx: PoolContext, keys: readonly string[]): Promise<B
 /**
  * The blockers of the runs that have none read, in one call. A call that fails, or does not finish in time, is asked again one run at a time, at once, each given `ctx.readMs`: a ticket the tracker cannot read, or cannot read in time, is
  * the one that fails, and the runs beside it are read (A11-359). A single run's failure is its own.
+ * @param ctx the pool, with its source and its read limit
+ * @param keys the keys whose blockers were not read in the batch
  */
 async function askEach(ctx: PoolContext, keys: readonly string[]): Promise<BlockerAnswer[]> {
   const together = await askBlockers(ctx, keys);
@@ -174,6 +183,8 @@ async function askEach(ctx: PoolContext, keys: readonly string[]): Promise<Block
 /**
  * The project summaries the tracker gives for `keys`, or undefined when it cannot say within `ctx.readMs`: the repositories then come from the ones the runs have, or the summaries the tickets were queued with, and the
  * failure is logged. A failed summary read never stops a start, as it is not a blocker, so a run is not held back by it (A11-116).
+ * @param ctx the pool, with its source and its read limit
+ * @param keys the keys whose projects are read
  */
 async function summariesOf(ctx: PoolContext, keys: readonly string[]): Promise<ReadonlyMap<string, string | null> | undefined> {
   const { source } = ctx;
@@ -187,28 +198,54 @@ async function summariesOf(ctx: PoolContext, keys: readonly string[]): Promise<R
   }
 }
 
-/** Whether a blocker's branch is to be read: it has one, and the blocker is not done, canceled or a duplicate (`readHeads`). PURE. */
+/**
+ * Whether a blocker's branch is to be read: it has one, and the blocker is not done, canceled or a duplicate (`readHeads`). PURE.
+ * @param blocker the blocker to check
+ */
 const branchToRead = (blocker: Blocker): blocker is Blocker & Readonly<{ branch: string }> => blocker.branch !== undefined && !SETTLED.has(blocker.state);
 
-/** The summary a run's project names: the tracker's now, or, where the source cannot say, the one the ticket was queued with. A project the tracker gives none has none. PURE. */
+/**
+ * The summary a run's project names: the tracker's now, or, where the source cannot say, the one the ticket was queued with. A project the tracker gives none has none. PURE.
+ * @param summaries the summaries the tracker gave by key, or undefined when it could not say
+ * @param entry the queued run, when it is known
+ * @param key the ticket key of the run
+ */
 const summaryOf = (summaries: ReadonlyMap<string, string | null> | undefined, entry: Entry | undefined, key: string): string | null | undefined =>
   summaries === undefined ? entry?.ticket.projectSummary : summaries.get(key) ?? null;
 
-/** Whether a queued run among `keys` has a blocker whose branch is to be read (`readHeads`). PURE. */
+/**
+ * Whether a queued run among `keys` has a blocker whose branch is to be read (`readHeads`). PURE.
+ * @param entry the queued run to check
+ * @param keys the keys being read
+ */
 const isReadable = (entry: Entry, keys: readonly string[]): boolean => entry.phase === "queued" && keys.includes(entry.ticket.key) && (entry.blockers ?? []).some(branchToRead);
 
-/** The repository each of `keys`' projects names, among `clones`, by key (`project-repo.ts`), read from the summaries the tracker gave or each ticket's own. PURE. */
+/**
+ * The repository each of `keys`' projects names, among `clones`, by key (`project-repo.ts`), read from the summaries the tracker gave or each ticket's own. PURE.
+ * @param entries the entries of the queue
+ * @param keys the keys whose repository is read
+ * @param summaries the tracker's summaries by key, or undefined when it could not say
+ * @param clones the repositories this machine has a clone of
+ */
 function projectRepos(entries: readonly Entry[], keys: readonly string[], summaries: ReadonlyMap<string, string | null> | undefined, clones: readonly string[]): Map<string, string | null> {
   return new Map(keys.map((key) => [key, repoOfProject(summaryOf(summaries, entries.find((e) => e.ticket.key === key), key), clones)]));
 }
 
-/** Whether any run `isReadable` names has a clone to read in, so the heads are read this pass. */
+/**
+ * Whether any run `isReadable` names has a clone to read in, so the heads are read this pass.
+ * @param ctx the pool, with its settings and its store
+ * @param keys the keys being read
+ */
 export function headsToRead(ctx: PoolContext, keys: readonly string[]): boolean {
   const { settings, store } = ctx;
   return store.get().entries.some((entry) => isReadable(entry, keys) && cloneOfRun(settings, entry) !== undefined);
 }
 
-/** The clone a run's blockers' branches are read in: the one of its planned or project's repository, when this machine has it (`readHeads`). */
+/**
+ * The clone a run's blockers' branches are read in: the one of its planned or project's repository, when this machine has it (`readHeads`).
+ * @param settings the ticket settings, with the clone of each repository
+ * @param entry the queued run whose blockers are read
+ */
 function cloneOfRun(settings: TicketSettings, entry: Entry): string | undefined {
   const repo = repoOf(entry);
   const clone = repo === null ? undefined : settings.clones[repo];
@@ -219,13 +256,14 @@ function cloneOfRun(settings: TicketSettings, entry: Entry): string | undefined 
  * Record the commit each stacked blocker's branch is at on the remote of the repository its blocked run works in, as `head` (A11-116): a branch that is not
  * pushed there has none, and is not stackable. Only the blockers a run could stack on are asked: those with a branch that are not completed, canceled or a
  * duplicate. The branches are asked at once, each given `ctx.readMs` (A11-359), so a remote that never answers costs the pass one wait and not one for each. A failed or late `ls-remote` keeps the head the blocker last had
- * and is logged once per pass, so the pass is never thrown out of.
+ * and is logged once per pass, so the pass is never thrown out of. A repository this machine does not have is no place a branch can be read from, so its blockers carry no head and none of them stacks.
+ * @param ctx the pool, with its git, settings, store and read limit
+ * @param keys the keys whose blockers' heads are read
  */
 export async function readHeads(ctx: PoolContext, keys: readonly string[]): Promise<void> {
   const { git, settings, store } = ctx;
   let logged = false;
   const reads = store.get().entries.flatMap((entry) => {
-    // A repository this machine does not have is no place a branch can be read from, so its blockers carry no head and none of them stacks.
     const clone = cloneOfRun(settings, entry);
     if (!isReadable(entry, keys) || clone === undefined) return [];
     return [{ entry, reads: (entry.blockers ?? []).filter(branchToRead).map(async (blocker) => {
@@ -255,6 +293,8 @@ const NO_MERGE = { held: null, feedback: null } as const;
  * The run as its round starts on it, when its merge of the blocker's branch conflicted (A11-150): an asked round is given the conflict as its feedback, and a
  * round the board started keeps its own feedback, with the conflict line after it. An approval round keeps its brief as it is: `approvedRound` already has the
  * worker merge a conflicting base first, and the feedback it would take here would replace its instruction to mark the draft ready. PURE.
+ * @param entry the queued run as its round starts on it
+ * @param feedback the conflict line of the merge
  */
 const withConflict = (entry: Entry, feedback: string): Entry => {
   if (entry.asked === true) return { ...entry, feedback };
@@ -266,20 +306,25 @@ const withConflict = (entry: Entry, feedback: string): Entry => {
  * Read the paths each of `entries`' plans declares, and record them on the runs, all at once and each as its own read ends, so a plan that is slow to download holds no other. A plan the tracker refuses to give, or does not give
  * within `ctx.readMs` (A11-359, A11-364), or one the board cannot parse, is recorded as that run's failure, with when it is asked again, and said in the log; each other plan is read as it would be: one ticket's plan does not hold the
  * others, since a run whose plan is unread is never started, so a failing one is not started beside a run it may overlap (A11-125). A download that outlives its timeout is not cancelled, and its late files are read by the next try.
+ * A machine that names no plan downloads nothing, so its paths are recorded in the pass that asks.
+ * @param ctx the pool, with its settings, its clock and its read limit
+ * @param entries the queued runs whose plans are read
  */
 export async function readPaths(ctx: PoolContext, entries: readonly Entry[]): Promise<void> {
   const reading = entries.map(({ ticket }) => readPathsOf(ctx, ticket));
-  // A machine that names no plan has nothing to download: every read has ended already, so the paths are recorded in the pass that asks.
   if (ctx.settings.plan !== null) await Promise.all(reading);
 }
 
-/** Read one ticket's plan and record its paths and stamp, or why it could not be read. Never throws. */
+/**
+ * Read one ticket's plan and record its paths and stamp, or why it could not be read. Never throws. The plan's stamp is read from the same download: it says which text of the ticket the plan was written against.
+ * @param ctx the pool, with its settings, its clock and its read limit
+ * @param ticket the ticket whose plan is read
+ */
 async function readPathsOf(ctx: PoolContext, ticket: Ticket): Promise<void> {
   const retryAt = ctx.now() + READ_RETRY_MS;
   try {
     const files = ctx.settings.plan === null ? [] : await withinTime(ctx.readMs, `the download of ${ticket.key}'s plan`, planFiles(ctx, ticket));
     const declared = pathsIn(files, ctx.settings.plan);
-    // The plan's stamp is read with its paths, from the same download: it says which text of the ticket the plan was written against (A11-167).
     const stamp = plannedAgainstIn(files, ctx.settings.plan);
     update(ctx, (queue) => recordPlannedAgainst(recordPaths(queue, new Map([[ticket.key, declared.paths]]), new Map([[ticket.key, declared.stepPaths]])), new Map([[ticket.key, stamp]])));
   } catch (err) {
@@ -292,6 +337,8 @@ async function readPathsOf(ctx: PoolContext, ticket: Ticket): Promise<void> {
 /**
  * What a ticket's plan files declare of the files its work touches: the repository-prefixed paths of their `## Paths` sections, each once, and the paths each step section lists, by step number
  * (A11-175, see `plan-step-sections.ts`). A file that is not a plan, or is too large, declares none. The first plan file to list a step's paths gives them.
+ * @param files the files downloaded for the ticket's plan
+ * @param plan the pattern naming the plan files, or null when the machine names none
  */
 function pathsIn(files: readonly string[], plan: string | null): { paths: string[]; stepPaths: Record<string, string[]> } {
   const found = { paths: [] as string[], stepPaths: {} as Record<string, string[]> };
@@ -320,31 +367,30 @@ const WHY_LISTED = 8;
  * recorded before it begins, so a second tick cannot start it again. A pass that starts nothing says why, once for each reason (A11-359), and keeps the runs it held and why for `/api/health` (A11-363's fill figures).
  * A run that does not fit the host is passed over with why on its card (HEY-143, `host-pressure/pool-fit.ts`), and every pass asks again; the publish run and a new-ticket run are asked too.
  * A SHORT RUN THAT IS DUE TAKES ITS SLOT BEFORE THE TICKET RUNS CHOOSE (HEY-284, `short-run-turn/turn.ts`): the publish, new-ticket and check runs and a stand-off's deciding round. A new-ticket or check run that is not due starts after them.
+ * One turn first: a pass asked for by code that is still running (a watch that queued a round and asked for a tick) decides after that code has finished, as it did when this awaited the reads.
+ * The workspaces the watch just asked herdr to close are closed first, so the listing never reads one that is closing as a leftover or as an agent that holds a name.
+ * A round or a talk session never starts beside an agent that holds its Claude session or its name: one that works holds it back, a leftover is closed.
+ * What the overlap hold decides on is brought up to date from the queue alone, and a stack whose base is done is cleared.
+ * A batch is planned together only while this machine's planner plans batches: otherwise each of its tickets is planned alone.
+ * The instance may have been told to stop during the waits above: the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
+ * A breaking update that is draining starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone. A draining pass is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board.
+ * @param ctx the pool being filled
  */
 export async function fill(ctx: PoolContext): Promise<void> {
   const { batches, deps, store } = ctx;
-  // A stopping instance starts nothing: it is waiting for the runs that are starting to finish (A11-363).
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
-  // One turn first: a pass asked for by code that is still running (a watch that queued a round and asked for a tick) decides after that code has finished, as it did when this awaited the reads.
   await Promise.resolve();
-  // The workspaces the watch just asked herdr to close are closed first, so the listing below never reads one that is closing as a leftover or an agent that holds a name (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
-  // A round or a talk session never starts beside an agent that holds its Claude session or its name (A11-154): one that works holds it back, a leftover is closed.
   const settling = settleSessions(ctx);
   if (settling !== null) await settling;
-  // What the overlap hold decides on is brought up to date from the queue alone, and a stack whose base is done is cleared (A11-374).
   followOverlaps(ctx);
   markApprovedRounds(ctx);
-  // A batch is planned together only while this machine's planner plans batches: otherwise each of its tickets is planned alone.
   if (!batches) updateEach(ctx, store.get().entries.filter((e) => e.phase === "queued" && e.batch !== undefined && !e.talk), leaveBatch);
   const { load, cores } = (deps.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() })))();
   const at = ctx.now();
-  // The instance may have been told to stop during the waits above (A11-504): the stop counted the runs starting then, so a run this pass recorded now would be cut off by the exit.
   if (ctx.fillState.isStopping()) return holdForStop(ctx);
   noteFillHeld(ctx, heldRuns(store.get(), at));
-  // A breaking update that is draining (A11-169) starts nothing: no run, no round, no talk session, no publish run and no new-ticket run, until the update has applied and the record is gone.
   if (isDraining(ctx)) {
-    // The pass did what a draining board does, which is start nothing: it is a completed pass that ended early on purpose, so a drain that lasts is not a stalled board (A11-363).
     noteFillHolding(ctx, DRAINING);
     noteFillCompleted(ctx);
     noteFillEarly(ctx, DRAINING);
@@ -359,6 +405,10 @@ export async function fill(ctx: PoolContext): Promise<void> {
 
 /**
  * Open the ticket runs of a pass of `ctx` at `at`, under a `load` on so many `cores`, the due deciding rounds of `short` first. A preflight that failed for one of those held a start, although none is chosen.
+ * A pass that starts nothing because the board holds on purpose says so in `holding`, as this pass decided, not what a fresh load sample between passes would say.
+ * A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that lasts keeps when it began.
+ * A host's own condition for starting work (`tickets.preflight`): while one fails, no ticket run starts and every queued one stays Queued, with the reason on the board. Publishing and the new-ticket writer need none of it, so they go on.
+ * Each start below follows a wait (the preflight, the runs opening), so each asks again whether the instance is stopping, and a stop that came during one starts nothing after it.
  */
 async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: PoolContext; load: number; cores: number; at: number; short: DueShortRuns }>): Promise<void> {
   const { store } = ctx;
@@ -366,16 +416,10 @@ async function startChosenRuns({ ctx, load, cores, at, short }: Readonly<{ ctx: 
   const { starts, unfit } = await chooseRuns({ ctx, load, cores, at, short });
   recordFitWaits(ctx, unfit);
   const none = starts.length === 0 && !preflight;
-  // A pass that starts nothing because the board holds on purpose says so in `holding` (A11-472): the figures then read nothing startable, as this pass decided, and not what a fresh load sample between passes would.
-  // A pass that would start runs ends any other hold before it asks the preflight, so the figures never show an ended hold while it is asked; a failing preflight's own hold stands until the answer, so a hold that
-  // lasts keeps when it began (A11-473).
   noteFillHolding(ctx, none ? fitHold(unfit) ?? deliberateHold(store.get(), load, cores, at) : ctx.fillState.holdReason() === PREFLIGHT_FAILING ? PREFLIGHT_FAILING : null);
-  // A host's own condition for starting work (`tickets.preflight`): while one fails, no ticket run starts and every queued one stays Queued, with the reason on the board.
-  // Publishing and the new-ticket writer need none of it, so they go on.
   const held = preflight !== undefined ? preflight : await preflightOfStarts(ctx, starts);
   if (!none) noteFillHolding(ctx, held === null ? null : PREFLIGHT_FAILING);
   saidWhyIdle(ctx, none ? fitHold(unfit) ?? whyNothingStarts(store.get(), load, cores, at) : held === null ? null : `${held}, so no ticket run starts`);
-  // Each start below follows a wait (the preflight, the runs opening), so each asks again whether the instance is stopping, and a stop that came during one starts nothing after it (A11-504).
   if (held === null && !ctx.fillState.isStopping()) { recordStacks(ctx, starts); await openChosen(ctx, starts); }
 }
 
@@ -405,6 +449,10 @@ function fitHold(unfit: ReadonlyMap<string, Wait>): string | null {
  * Why the board holds every queued run on purpose, or null: the queue is paused, the host is loaded past its cores, the Claude allowance is spent until its reset (A11-434), or the host's Claude login is expired (HEY-120). A restart mends none of these, so `fill()`
  * records it in `holding` and the watchdog does not restart for `no-start` while it stands (A11-472). Null, like {@link whyNothingStarts}, when no run is queued or every slot is held. The load is left out of the text,
  * so a hold that lasts reads the same on every pass. PURE.
+ * @param queue the queue whose hold is read
+ * @param load the host's load average
+ * @param cores the cores of the host
+ * @param now the pool's clock, in ms
  */
 export function deliberateHold(queue: Queue, load: number, cores: number, now: number): string | null {
   const queued = queuedWithFreeSlots(queue);
@@ -416,7 +464,10 @@ export function deliberateHold(queue: Queue, load: number, cores: number, now: n
   return null;
 }
 
-/** The queued runs, or none when every slot is held: a full board starts nothing and says nothing. PURE. */
+/**
+ * The queued runs, or none when every slot is held: a full board starts nothing and says nothing. PURE.
+ * @param queue the queue whose free slots are counted
+ */
 function queuedWithFreeSlots(queue: Queue): Entry[] {
   return queue.max - slotsHeld(queue) <= 0 ? [] : queue.entries.filter((entry) => entry.phase === "queued");
 }
@@ -425,6 +476,10 @@ function queuedWithFreeSlots(queue: Queue): Entry[] {
  * Why no queued run starts now, or null when there is nothing the pass can explain: no run is queued, or every slot is held (a full board starts nothing and says nothing). The queue is paused, the host is loaded past its
  * cores, the Claude allowance is spent until its reset (A11-434), or each queued run is held, with the reason the board shows on its card (`now` is the pool's clock, which the age of what was read is judged by, A11-364). The reasons leave out the time a retry is at, so a read that
  * keeps failing is said once. PURE.
+ * @param queue the queue whose runs are read
+ * @param load the host's load average
+ * @param cores the cores of the host
+ * @param now the pool's clock, in ms
  */
 export function whyNothingStarts(queue: Queue, load: number, cores: number, now: number): string | null {
   const queued = queuedWithFreeSlots(queue);
@@ -435,12 +490,21 @@ export function whyNothingStarts(queue: Queue, load: number, cores: number, now:
   return `${queued.length} queued with free slots, and none starts: ${held.slice(0, WHY_LISTED).join("; ")}${held.length > WHY_LISTED ? `; and ${held.length - WHY_LISTED} more` : ""}`;
 }
 
-/** What holds a queued run now, as the board says it: its blockers or plan not read (or read too long ago), its repository held (HEY-109), the wait its card shows, or a slot kept for an urgent run (HEY-276). PURE. */
+/**
+ * What holds a queued run now, as the board says it: its blockers or plan not read (or read too long ago), its repository held (HEY-109), the wait its card shows, or a slot kept for an urgent run (HEY-276). PURE.
+ * @param entry the queued run
+ * @param queue the queue the run is in
+ * @param now the pool's clock, in ms
+ */
 function heldNote(entry: Entry, queue: Queue, now: number): string {
   return startReadHold(entry, now, SAID_ONCE) ?? repoHoldReason(entry, queue) ?? waitNote(entry, queue.entries) ?? (entry.talk === true ? null : stepPausedLine(entry)) ?? (keptSlots(queue, now) > 0 ? "a slot is kept for an urgent run that was just planned" : "nothing holds it");
 }
 
-/** Say why `fill` starts nothing, when it is not what it said last (`ctx.idleSaid`). `null` is a pass that has no reason to give, and makes the next reason new. */
+/**
+ * Say why `fill` starts nothing, when it is not what it said last (`ctx.idleSaid`). `null` is a pass that has no reason to give, and makes the next reason new.
+ * @param ctx the pool being filled
+ * @param reason why nothing starts, or null when there is no reason to give
+ */
 function saidWhyIdle(ctx: PoolContext, reason: string | null): void {
   if (ctx.idleSaid.isRepeat(reason)) return;
   ctx.idleSaid.keep(reason);
@@ -450,6 +514,7 @@ function saidWhyIdle(ctx: PoolContext, reason: string | null): void {
 /**
  * Why the host's preflight holds the starts, or null when it passes. It is asked within `ctx.readMs`: a check that throws or does not answer holds the starts as a failed one does (A11-359). The reason is `fill`'s to say, once
  * (`saidWhyIdle`), so a gate that keeps failing is not logged on every pass.
+ * @param ctx the pool, with its gate and its read limit
  */
 async function preflightHold(ctx: PoolContext): Promise<string | null> {
   try {
@@ -460,7 +525,10 @@ async function preflightHold(ctx: PoolContext): Promise<string | null> {
   }
 }
 
-/** A pass of a stopping instance: it starts nothing, and is a completed pass that ended early on purpose, saying why (A11-363). */
+/**
+ * A pass of a stopping instance: it starts nothing, and is a completed pass that ended early on purpose, saying why. A stopping instance is waiting for the runs that are starting to finish.
+ * @param ctx the pool being filled
+ */
 function holdForStop(ctx: PoolContext): void {
   noteFillHolding(ctx, STOPPING);
   noteFillCompleted(ctx);
@@ -469,21 +537,20 @@ function holdForStop(ctx: PoolContext): void {
 
 /**
  * Open every run a pass chose ({@link nextStarts}), side by side (A11-442), and wait until each has opened or failed. A batch's tickets open as its one run, and a batch's talk sessions as their one session. Stacked review
- * rounds open one after another ({@link mergesBaseFirst}), beside the rest.
+ * rounds open one after another ({@link mergesBaseFirst}), beside the rest. Stacked review rounds fetch and merge their base in clones they may share before they open, so they keep starting one after another. A chained round starts after the rounds before it have opened, so it asks again whether the instance is stopping.
+ * @param ctx the pool being filled
+ * @param starts the runs a pass chose to start
  */
 async function openChosen(ctx: PoolContext, starts: readonly Entry[]): Promise<void> {
   const { removing, rebasing, store } = ctx;
   const begun = new Set<string>();
   const opening: Promise<void>[] = [];
-  // Stacked review rounds fetch and merge their base in clones they may share before they open, so they keep starting one after another, beside the rest.
   let rounds: Promise<void> = Promise.resolve();
   for (const entry of starts) {
-    // A talk session resumes a finished run's own session where it ran: no brief is written, and no plan or worktree is touched. A batch's tickets share that session: one pane (A11-171).
     if (entry.talk) { startTalkBatch({ ctx, entry, begun, opening, store }); continue; }
     if (begun.has(entry.ticket.key) || removing.has(entry.ticket.key) || rebasing.has(entry.ticket.key)) continue;
     const batch = entry.batch === undefined ? [entry] : starts.filter((e) => e.batch === entry.batch && !e.talk);
     for (const member of batch) begun.add(member.ticket.key);
-    // A chained round starts after the rounds before it have opened, so it asks again whether the instance is stopping (A11-504).
     if (mergesBaseFirst(entry)) rounds = rounds.then(() => (ctx.fillState.isStopping() ? undefined : startOne(ctx, entry)));
     else opening.push(batch.length > 1 ? startBatch(ctx, batch) : startOne(ctx, entry));
   }
@@ -492,9 +559,17 @@ async function openChosen(ctx: PoolContext, starts: readonly Entry[]): Promise<v
 
 type StartTalkBatchPr = Readonly<{ ctx: PoolContext; entry: Entry; begun: Set<string>; opening: Promise<void>[]; store: PoolContext["store"]; }>;
 
+/**
+ * Every queued talk session of the batch starts with the one that is let start: the run is one, in one slot, and a member left behind would open a second pane.
+ * @param given the talk session let start, with the pass it starts in
+ * @param given.ctx the pool
+ * @param given.entry the run whose talk session is let start
+ * @param given.begun the keys of the runs begun in this pass
+ * @param given.opening the starts of this pass under way
+ * @param given.store the store of the queue
+ */
 function startTalkBatch({ ctx, entry, begun, opening, store }: StartTalkBatchPr): void {
   if (begun.has(entry.ticket.key)) return;
-  // Every queued talk session of the batch starts with the one that is let start: the run is one, in one slot, and a member left behind would open a second pane.
   const together = entry.batch === undefined ? [entry] : store.get().entries.filter((e) => e.batch === entry.batch && e.talk === true && e.phase === "queued");
   together.forEach((member) => begun.add(member.ticket.key));
   opening.push(startTalk(ctx, together));
@@ -504,6 +579,7 @@ function startTalkBatch({ ctx, entry, begun, opening, store }: StartTalkBatchPr)
  * Wait for every start a pass chose, opened side by side (A11-442): a planned epic's independent tickets start at once, and the third does not wait for the first two to read the tracker, open their panes and settle.
  * Who starts was decided before any opened ({@link nextStarts}, overlap and slots included), so opening them together changes no choice. Each start records its own failure on its run; one that throws anyway is
  * thrown on once every other start has ended, so the pass never ends with a start still under way.
+ * @param opening the starts a pass chose, each a promise that ends when it has opened
  */
 async function allStarted(opening: readonly Promise<void>[]): Promise<void> {
   const thrown = (await Promise.allSettled(opening)).flatMap((result) => (result.status === "rejected" ? [result.reason as unknown] : []));
@@ -514,16 +590,23 @@ async function allStarted(opening: readonly Promise<void>[]): Promise<void> {
 /**
  * Whether a queued run merges its stacked base into its branch before it opens ({@link mergeBeforeRound}): a review round on a stack. Its `git fetch` and merge run in a clone another such round may share, where two at
  * once can fail on the remote branch's lock, so these start one after another as before A11-442. PURE.
+ * @param entry the queued run to check
  */
 const mergesBaseFirst = (entry: Entry): boolean => entry.review !== undefined && entry.stackBase !== undefined;
 
-/** Where a run starts (A11-219): this instance's name and this machine's host name. Over an SSH connection the page reads the remote instance's own queue, so the instance there is the remote's. */
+/**
+ * Where a run starts (A11-219): this instance's name and this machine's host name. Over an SSH connection the page reads the remote instance's own queue, so the instance there is the remote's.
+ * @param given the pool
+ * @param given.settings the ticket settings, with this instance's name
+ */
 const workerOf = ({ settings }: PoolContext): RunWorker => ({ instance: settings.instance, host: hostname() });
 
 /**
  * Open a finished run's saved session in a new pane, for a person to talk to its agent. The outcome it ended on is marked stale, as when a person answers a
  * parked run, so the stop hook asks for a new one. A batch's tickets share the one session, so their talk sessions start together, in one pane (A11-171): `members` are
- * them, and the first leads. A session that cannot start puts the finished runs back on the board as they were, and says why in the log.
+ * them, and the first leads. A session that cannot start puts the finished runs back on the board as they were, and says why in the log. The session resumes the run's own settings, which name its pinned version folder: a finished run holds no folder, so one pruned since has its hooks written again, naming this instance's. A failure after the pane opened leaves a run that is live: only one still starting goes back, and its outcome mark is taken off with it.
+ * @param ctx the pool
+ * @param members the runs whose talk sessions start together
  */
 async function startTalk(ctx: PoolContext, members: readonly Entry[]): Promise<void> {
   const { now } = ctx;
@@ -537,7 +620,6 @@ async function startTalk(ctx: PoolContext, members: readonly Entry[]): Promise<v
     const place = runPlace(ctx, entry);
     const resume = talkSession(ctx, entry);
     if (resume === undefined) throw new Error(`${key} has no saved session to resume`);
-    // The session resumes the run's own settings, which name its pinned version folder. A finished run holds no folder (A11-169), so one pruned since has its hooks written again, naming this instance's.
     if (entry.toolRoot !== undefined && !existsSync(entry.toolRoot)) {
       await writeRunFiles(ctx, entry, place.folder, place.dir);
       update(ctx, (queue) => recordToolPin(queue, keys, toolPinOf(ctx)));
@@ -547,7 +629,6 @@ async function startTalk(ctx: PoolContext, members: readonly Entry[]): Promise<v
     rmSync(join(place.dir, STOP_COUNT_FILE), { force: true });
     if (await openRun(ctx, entry, place.folder, place.dir, resume, members)) await settleStart(ctx, place);
   } catch (err) {
-    // A failure after the pane opened leaves a run that is live: only one still starting goes back, and its outcome mark is taken off with it.
     if (phaseOf(ctx, key) !== "starting") return log(`${key}: the talk session failed after it started (${messageOf(err)})`);
     const { dir } = runPlace(ctx, entry);
     rmSync(join(dir, STALE_OUTCOME_FILE), { force: true });
@@ -558,24 +639,34 @@ async function startTalk(ctx: PoolContext, members: readonly Entry[]): Promise<v
 
 /**
  * Open the run's workspace and start its agent there, and record the run as running: every one of `members`, the tickets that share the one pane (`entry` alone, unless it is
- * a batch's talk session). False when a person stopped it while it started.
+ * a batch's talk session). False when a person stopped it while it started. The one line that says a run started is what `board_log`'s `start` kind reads, and every work, planning, review and batch run is marked running here.
+ * @param ctx the pool
+ * @param entry the run being opened
+ * @param folder the folder the run's workspace opens in
+ * @param dir the run's directory
+ * @param resume the Claude session to resume, when the run has one
+ * @param members the runs that share the one pane
  */
 async function openRun(ctx: PoolContext, entry: Entry, folder: string, dir: string, resume?: string, members: readonly Entry[] = [entry]): Promise<boolean> {
   const { workspace, pane } = await start(ctx, entry, folder, dir, resume);
   if (stoppedWhileStarting(ctx, entry.ticket.key, workspace)) return false;
   updateEach(ctx, members, (queue, key) => markRunning(queue, key, workspace, pane));
-  // The one line that says a run started (A11-478): `board_log`'s `start` kind reads it, and every work, planning, review and batch run is marked running here.
   log(`start: ${members.map(({ ticket }) => ticket.key).join(", ")} started in ${workspace}`);
   return true;
 }
 
 /**
  * Open the workspace and start Claude in it. Returns the workspace and its pane, or throws with herdr's reason after closing anything it opened. `first` is the prompt Claude starts with when the run's own first
- * prompt is not the one: the resume prompt of a run started again where it was (A11-279).
+ * prompt is not the one: the resume prompt of a run started again where it was (A11-279). The worker's shell carries its ticket, its branch and the host file, which `ticket:worktree` reads; a batch's run has no one ticket, and makes no worktree.
+ * @param ctx the pool
+ * @param entry the run being started
+ * @param folder the folder the workspace opens in
+ * @param dir the run's directory
+ * @param resume the Claude session to resume, when the run has one
+ * @param first the prompt Claude starts with, when it is not the run's first prompt
  */
 export async function start(ctx: PoolContext, entry: Entry, folder: string, dir: string, resume?: string, first?: string): Promise<{ workspace: string; pane: string }> {
   const runId = entry.batch ?? entry.ticket.key;
-  // The worker's shell carries its ticket, its branch and the host file, which `ticket:worktree` reads. A batch's run has no one ticket, and makes no worktree.
   const env = withRunTmpMade(ctx, runEnvOf(ctx, entry), runId);
   const { model, effort } = runChoice(ctx, entry);
   const cause = entry.asked ? "asked" : entry.feedback !== undefined ? "feedback" : entry.decisions ? "decisions" : "approved";
@@ -586,22 +677,24 @@ export async function start(ctx: PoolContext, entry: Entry, folder: string, dir:
 /**
  * Open a workspace named `place.name` in `place.folder`, with `env` in its shell, and start Claude in it with `tail` after the command. Returns
  * the workspace and its pane, or throws with herdr's reason, naming `what`, after closing anything it opened. The folder and `place.dir`, the one `--add-dir` names, must be
- * trusted in Claude Code's config first ({@link pretrust}): when they are not, it throws before opening anything.
+ * trusted in Claude Code's config first ({@link pretrust}): when they are not, it throws before opening anything. A run queued again at once opens its workspace after the close of the one it replaces, as when that close held the loop. A start can outlast its timeout and still succeed, so the listing is asked before a start is called a failure. herdr's failure is the cause, so a herdr that never answered is transient, and the board starts the run again by itself.
+ * @param ctx the pool
+ * @param place the run's place: its name, its folder and its directory
+ * @param env the environment of the workspace's shell
+ * @param tail the arguments after the command that starts Claude
+ * @param what the run's name, for the log and the error
  */
 async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, env: Record<string, string>, tail: readonly string[], what: string): Promise<{ workspace: string; pane: string }> {
   const { session, startedHere } = ctx;
   refuseDoomedStart(ctx, place, what);
-  // A run queued again at once opens its workspace after the close of the one it replaces, as when that close held the loop (A11-282).
   if (closesOut(ctx)) await closesSettled(ctx);
   const run = readRunner(ctx);
   const opened = await openCappedPane(ctx, place, { env, label: what });
   try {
     await startOnceShellReady(ctx, agentStartArgs(place.name, "claude", opened.pane, [...tail], session));
   } catch (err) {
-    // A start can outlast its timeout and still succeed: ask the listing before calling it a failure.
     const listed = (await readAgentsAsync(run, session))?.find((agent) => agent.label === place.name);
     if (listed === undefined || listed.status === "unknown") {
-      // herdr's failure is the cause, so the one rule classes the crash by it (A11-436): a herdr that never answered is transient, and the board starts the run again by itself.
       throw new Error(`herdr could not start Claude for ${what} (${herdrRefusal(err)})${await closedNoteAsync(run, opened.workspace, session)}`, { cause: err });
     }
   }
@@ -624,7 +717,11 @@ async function openCappedPane(ctx: PoolContext, place: RunPlace & Readonly<{ run
   return opened;
 }
 
-/** Run herdr's `agent start` for `args`, trying again while herdr says the pane's shell is not ready, and throw whatever else it refuses with. */
+/**
+ * Run herdr's `agent start` for `args`, trying again while herdr says the pane's shell is not ready, and throw whatever else it refuses with. A new pane's shell is not at its prompt for a moment, longer on a loaded host, and herdr refuses an agent start until it is (`agent_pane_busy`).
+ * @param ctx the pool, with its herdr calls
+ * @param args the arguments of `agent start`
+ */
 async function startOnceShellReady(ctx: PoolContext, args: string[]): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -641,7 +738,10 @@ async function retryShellStart(ctx: PoolContext, err: unknown, attempt: number):
   await ctx.wait(SHELL_TRY_MS);
 }
 
-/** Did herdr refuse because the pane's shell is not ready yet? PURE. */
+/**
+ * Did herdr refuse because the pane's shell is not ready yet? PURE.
+ * @param err the error herdr's call threw
+ */
 export function paneShellNotReady(err: unknown): boolean {
   const stderr = (err as { stderr?: unknown } | null)?.stderr;
   return (typeof stderr === "string" || Buffer.isBuffer(stderr)) && String(stderr).includes('"agent_pane_busy"');
@@ -657,6 +757,9 @@ function refuseDoomedStart(ctx: PoolContext, place: RunPlace, what: string): voi
  * Make sure Claude Code's config trusts the run's folders (A11-468, A11-511): since 2.1.326 `--add-dir` asks about a directory with no record, even with permissions bypassed, and nobody answers
  * an unattended run. The board's roots are re-asserted and the config read back (`ensureTrusted`). When the folders are still not trusted, or the config cannot be written, this is said and
  * thrown before any workspace is opened: Claude is never launched into a dialog nobody will answer, and the run fails to start like any refused start.
+ * @param ctx the pool, whose trust is written
+ * @param place the run's place, with its folder and its directory
+ * @param what the run's name, for the log and the error
  */
 function pretrust(ctx: PoolContext, place: RunPlace, what: string): void {
   try {
@@ -673,6 +776,9 @@ const refusedStart = (err: unknown): string => `Claude was not started: ${messag
 /**
  * Whether the run `key` is in was stopped while it was starting. The stop is the person's last word, so the workspace its start raced is closed
  * and the run stays stopped.
+ * @param ctx the pool
+ * @param key the ticket key of the run
+ * @param workspace the workspace its start raced
  */
 function stoppedWhileStarting(ctx: PoolContext, key: string, workspace: string): boolean {
   if (phaseOf(ctx, key) === "starting") return false;
@@ -680,7 +786,11 @@ function stoppedWhileStarting(ctx: PoolContext, key: string, workspace: string):
   return true;
 }
 
-/** Record the numbered steps of the plan each of `keys` starts with, read from the plan files the run was queued with, before its brief is written (A11-219). A planning run has no plan yet and records none. Throws when a plan file cannot be read, so the run does not start as if it had no plan. */
+/**
+ * Record the numbered steps of the plan each of `keys` starts with, read from the plan files the run was queued with, before its brief is written (A11-219). A planning run has no plan yet and records none. Throws when a plan file cannot be read, so the run does not start as if it had no plan.
+ * @param ctx the pool
+ * @param keys the ticket keys of the runs starting
+ */
 function recordPlan(ctx: PoolContext, keys: readonly string[]): void {
   for (const key of keys) {
     const steps = plannedStepsOf(ctx, key);
@@ -691,6 +801,8 @@ function recordPlan(ctx: PoolContext, keys: readonly string[]): void {
 /**
  * Just after a start, answer the start dialogs as they appear, rather than one per tick: a few short waits, then the tick takes over. The pane is the one just opened, which herdr lists under the run's label: a pane
  * the entry held before this start is not it.
+ * @param ctx the pool
+ * @param started the place of the run just started
  */
 export async function settleStart(ctx: PoolContext, started: RunPlace): Promise<void> {
   const { session, startedHere, wait } = ctx;
@@ -706,12 +818,15 @@ export async function settleStart(ctx: PoolContext, started: RunPlace): Promise<
   }
 }
 
-/** Answer a start dialog on this run's pane, if one is showing and the run has answers left. True when it answered. The agent is reached by its pane, never its name (A11-279). */
+/**
+ * Answer a start dialog on this run's pane, if one is showing and the run has answers left. True when it answered. The agent is reached by its pane, never its name (A11-279). One answer at a time for a run: the settling after a start and the watch can both reach its dialog, and the pane is read and the keys sent without holding the loop.
+ * @param ctx the pool
+ * @param place the run's place, with its pane
+ */
 export async function answerStartDialog(ctx: PoolContext, place: RunPlace): Promise<boolean> {
   const { name } = place;
   const answering = dialogsBeingAnswered.get(ctx) ?? new Set<string>();
   dialogsBeingAnswered.set(ctx, answering);
-  // One answer at a time for a run: the settling after a start and the watch can both reach its dialog, and the pane is read and the keys sent without holding the loop (A11-282).
   if (answering.has(name)) return false;
   answering.add(name);
   try {
@@ -721,6 +836,11 @@ export async function answerStartDialog(ctx: PoolContext, place: RunPlace): Prom
   }
 }
 
+/**
+ * Read the run's pane once and answer the dialog on it, if there is one. The pane was read without holding the loop, so the settling after a start and the watch can both have read this dialog: only the one that still finds the count it started from answers.
+ * @param ctx the pool
+ * @param place the run's place, with its pane
+ */
 async function answerOnce(ctx: PoolContext, place: RunPlace): Promise<boolean> {
   const { answered, herdrCall, settings, startedHere } = ctx;
   const { name, folder } = place;
@@ -736,7 +856,6 @@ async function answerOnce(ctx: PoolContext, place: RunPlace): Promise<boolean> {
     return false;
   }
   if (!isStartDialog(screen, folder)) return false;
-  // The pane was read without holding the loop (A11-282), so the settling after a start and the watch can both have read this dialog: only the one that still finds the count it started from answers.
   if ((answered.get(name) ?? 0) !== count) return false;
   answered.set(name, count + 1);
   try {
@@ -748,12 +867,19 @@ async function answerOnce(ctx: PoolContext, place: RunPlace): Promise<boolean> {
   return true;
 }
 
-/** Is the pane showing one of {@link START_DIALOGS} for `worktree`? A trust dialog must name the worktree, which a pane may wrap across lines. PURE. */
+/**
+ * Is the pane showing one of {@link START_DIALOGS} for `worktree`? A trust dialog must name the worktree, which a pane may wrap across lines. PURE.
+ * @param screen the text the pane shows
+ * @param worktree the worktree the dialog must name
+ */
 export function isStartDialog(screen: string, worktree: string): boolean {
   return START_DIALOGS.some(({ heading, ownFolder }) => screen.includes(heading) && (!ownFolder || squash(screen).includes(squash(worktree))));
 }
 
-/** Whether a run has a talk session that is queued, starting or running, or parked: waiting for the person in its terminal. */
+/**
+ * Whether a run has a talk session that is queued, starting or running, or parked: waiting for the person in its terminal.
+ * @param entry the run to check
+ */
 const hasTalkSession = (entry: Entry): boolean => entry.talk === true && (entry.phase !== "finished" || isParked(entry));
 
 /**
@@ -761,6 +887,8 @@ const hasTalkSession = (entry: Entry): boolean => entry.talk === true && (entry.
  * or another ticket of its batch has (a batch is one run, with one session and one pane): the second press finds the first (A11-171). Otherwise it is refused, naming why,
  * when there is no session to resume, and while a review round of the run is queued or running, since the round and the talk session would share the run's Claude
  * session (A11-154). Else the session is queued, and starts on the next pass.
+ * @param ctx the pool
+ * @param key the ticket key of the run
  */
 export function talkTo(ctx: PoolContext, key: string): void {
   const { now, store } = ctx;
@@ -773,21 +901,23 @@ export function talkTo(ctx: PoolContext, key: string): void {
   update(ctx, (queue) => talk(queue, key, now()));
 }
 
-/** Start one run for one ticket, the rest of its batch, if it had one, being started already or waiting on a blocker. */
+/**
+ * Start one run for one ticket, the rest of its batch, if it had one, being started already or waiting on a blocker. The sweep is merging this run's branch in its worktree, so the run waits, still queued, for a later tick.
+ * The copy of atomaut this start writes its hooks and commands for is recorded as the start is, before any file names it.
+ * The planner's round for a wait cycle plans no ticket, so a plan its ticket already has does not end it. A plan reached the ticket since it was queued, such as one a person attached or an earlier attempt left, is worked from that.
+ * @param ctx the pool
+ * @param queued the queued run to start
+ */
 async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   const { now } = ctx;
-  // The sweep is merging this run's branch in its worktree: the run waits, still queued, for a later tick (A11-150).
   if (ctx.rebasing.has(queued.ticket.key) || (await withoutSettled(ctx, [queued])).length === 0 || ctx.fillState.isStopping()) return;
   if (queued.batch !== undefined) update(ctx, (queue) => leaveBatch(queue, queued.ticket.key));
   const entry = withoutKeys(queued, "batch");
-  // The copy of atomaut this start writes its hooks and commands for is recorded as the start is, before any file names it (A11-169).
   update(ctx, (queue) => recordToolPin(markStarting(queue, entry.ticket.key, now(), workerOf(ctx)), [entry.ticket.key], toolPinOf(ctx)));
   noteRunStarted(ctx);
   try {
     if (!isPlanning(ctx, entry)) recordPlan(ctx, [entry.ticket.key]);
-    // The planner's round for a wait cycle plans no ticket, so a plan its ticket already has does not end it (A11-497).
     if (isPlanning(ctx, entry) && entry.cycleRound === undefined && await planReached(ctx, entry.ticket)) {
-      // A plan reached the ticket since it was queued, such as one a person attached or an earlier attempt left: it is worked from that.
       update(ctx, (queue) => planDone(queue, entry.ticket.key, { unattended: false, now: now() }));
       return;
     }
@@ -803,12 +933,15 @@ async function startOne(ctx: PoolContext, queued: Entry): Promise<void> {
   }
 }
 
+/**
+ * Pick the round a queued run starts as, after its stacked base is merged in: a work run no longer waits for a person to settle an open decision, its planner settled it and a worker decides the rest. A review round may wait on its stacked base instead.
+ * Only a work run reads the tracker here, so a planning run or a review round starts as it did before. A work run whose plan was stamped with a description the ticket no longer has, or that a blocker's findings reached after the plan was written, plans again before it starts.
+ * @param ctx the pool
+ * @param entry the queued run
+ */
 async function roundToStart(ctx: PoolContext, entry: Entry): Promise<{ round: Entry; queuedRun: Entry } | null> {
-  // A work run no longer waits for a person to settle an open decision (A11-257): its planner settled it, and a worker decides the rest. A review round may wait on its stacked base instead. Only a work run
-  // reads the tracker here, so a planning run or a review round starts as it did before.
   const isWork = !isPlanning(ctx, entry) && entry.review === undefined;
   const fresh = isWork ? await current(ctx, entry.ticket) : undefined;
-  // A work run whose plan was stamped with a description the ticket no longer has, or that a blocker's findings reached after the plan was written, plans again before it starts (A11-167).
   const queuedRun = fresh !== undefined ? await replanStale(ctx, entry, fresh) : entry;
   const merge = queuedRun.review !== undefined && queuedRun.stackBase !== undefined ? await mergeBeforeRound(ctx, queuedRun) : NO_MERGE;
   const held = merge.held;
@@ -836,7 +969,9 @@ function heldMergeOnce(ctx: PoolContext, entry: Entry, held: string): string | n
 /**
  * Merge a stacked review round's blocker branch in before it starts, so the round begins on the merged branch (A11-116, A11-150). Returns why the run cannot
  * start on it, and, when the merge conflicted, the feedback the round starts with: the conflict lines, so that the round merges the base in first. A merge that
- * fails for another reason is `held`: its round starts once with the merge left to the worker ({@link heldMergeOnce}, A11-490), and after that ends the run needing a person's look.
+ * fails for another reason is `held`: its round starts once with the merge left to the worker ({@link heldMergeOnce}, A11-490), and after that ends the run needing a person's look. The lock is taken before the first await, in the same turn as the sweep's check (`rebaseOneStack`), so no merge runs in this worktree beside this one.
+ * @param ctx the pool
+ * @param entry the stacked review round to merge for
  */
 async function mergeBeforeRound(ctx: PoolContext, entry: Entry): Promise<{ held: string | null; feedback: string | null }> {
   const { git, now, settings, store } = ctx;
@@ -844,7 +979,6 @@ async function mergeBeforeRound(ctx: PoolContext, entry: Entry): Promise<{ held:
   const record = entry.stackBase;
   const clone = record === undefined ? undefined : settings.clones[record.repo];
   if (record === undefined || clone === undefined) return NO_MERGE;
-  // The lock is taken before the first await, in the same turn as the sweep's check (`rebaseOneStack`), so no merge runs in this worktree beside this one.
   ctx.rebasing.add(key);
   try {
     const head = await remoteHead(git, clone, record.branch);
@@ -866,11 +1000,12 @@ const isLaterRun = (run: Entry): boolean => (run.steps ?? []).length > 0 || run.
 /**
  * What a run does in the tracker once its agent is open: a work run puts the ticket back first when the tracker's integration completed it between plan steps, then moves it to the working state, and a
  * work or planning run claims it for this instance. A review round moves nothing it has not moved and claims nothing, and a talk session does neither. Every step is idempotent, so a run adopted after a
- * restart (A11-240) takes the steps its start was cut short of.
+ * restart (A11-240) takes the steps its start was cut short of. A later step may be queued before the tracker's integration completes the ticket on the merge of the step before it: it is put back first, so the move finds it started.
+ * @param ctx the pool
+ * @param run the run whose tracker steps are taken
  */
 export async function takeTicket(ctx: PoolContext, run: Entry): Promise<void> {
   if (!isPlanning(ctx, run)) {
-    // A later step may be queued before the tracker's integration completes the ticket on the merge of the step before it (A11-178): put back first, so the move below finds it started.
     if (run.review === undefined && isLaterRun(run)) await undoEarlyCompletion(ctx, run);
     moveTicketToWorkingState(ctx, run.ticket.key);
   }
@@ -880,7 +1015,9 @@ export async function takeTicket(ctx: PoolContext, run: Entry): Promise<void> {
 /**
  * Start one planning run for the tickets of a batch that are ready, in queue order. A ticket whose plan reached it since it was queued is
  * worked from that plan, and leaves the batch. Fewer than two left are each planned alone. A start that fails, such as a tracker that cannot
- * be read for one ticket, crashes every ticket of the batch, and a retry plans each one alone.
+ * be read for one ticket, crashes every ticket of the batch, and a retry plans each one alone. A stop of any ticket while it was starting stopped the whole batch.
+ * @param ctx the pool
+ * @param queuedBatch the queued runs of the batch
  */
 async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Promise<void> {
   const { now } = ctx;
@@ -893,7 +1030,6 @@ async function startBatch(ctx: PoolContext, queuedBatch: readonly Entry[]): Prom
     const [lead] = members;
     const { folder, dir } = await prepareBatch(ctx, members);
     const { workspace, pane } = await start(ctx, lead, folder, dir);
-    // A stop of any ticket while it was starting stopped the whole batch.
     if (stoppedWhileStarting(ctx, lead.ticket.key, workspace)) return;
     updateEach(ctx, members, (queue, key) => markRunning(queue, key, workspace, pane));
     for (const member of members) claimTicket(ctx, member.ticket.key);
@@ -922,6 +1058,8 @@ async function startEachAlone(ctx: PoolContext, members: readonly Entry[]): Prom
  * requests and what remains, and the run reads the tracker's state again on the next sweep, so its next step is queued like that of any partial run. A ticket a person completed is left alone, and the run reads
  * Completed. A refusal, a tracker that cannot undo a completion, and a completion it cannot attribute are recorded on the run, which the card flags, and the next sweep asks again. Never throws.
  * A run that has not finished reads no Completed from the tracker, so for it only the move back is recorded: a person's completion, or a failure, is the sweep's to find when the run finishes.
+ * @param ctx the pool
+ * @param entry the run whose ticket may have been completed early
  */
 export async function undoEarlyCompletion(ctx: PoolContext, entry: Entry): Promise<void> {
   const { source } = ctx;
@@ -949,14 +1087,15 @@ const START_WRITE_WAITS_MS = ATTACH_WAITS_MS.slice(0, 2);
 /**
  * Tell the tracker a worker has started on the ticket, by moving it to this machine's working state, and keep the state it moved it out of on
  * the run, so the board can put it back. Nothing waits on the move and nothing turns on it, so a failure is written to the board's log rather
- * than stopping the run. The move is kept in `pendingMoves` until it has resolved, so a restore that comes first waits for it.
+ * than stopping the run. The move is kept in `pendingMoves` until it has resolved, so a restore that comes first waits for it. Started inside a promise, so even a source that throws before it answers cannot reach the run.
+ * @param ctx the pool
+ * @param key the ticket key of the run
  */
 function moveTicketToWorkingState(ctx: PoolContext, key: string): void {
   const { pendingMoves, settings, source } = ctx;
   const { workingState } = settings;
   const move = source.moveToWorkingState?.bind(source);
   if (workingState === null || move === undefined) return;
-  // Started inside a promise, so even a source that throws before it answers cannot reach the run.
   const pending: Promise<void> = Promise.resolve().then(() => bestEffort(ctx, () => move(key, workingState)))
     .then(({ moved, note }) => {
       if (moved !== null) update(ctx, (queue) => recordMove(queue, key, moved));
@@ -969,6 +1108,8 @@ function moveTicketToWorkingState(ctx: PoolContext, key: string): void {
 /**
  * A tracker write a run makes as it starts, which nothing waits on and nothing turns on (A11-345): a failure of the network or a 5xx is tried again after the first two waits of a plan attach ({@link ATTACH_WAITS_MS}: 5 s and 30 s, so a move that
  * keeps failing holds a restore of the ticket's state no longer than that), and the write that still fails throws to the caller, which writes it to the board's log. The run itself never waits on it and never crashes on it.
+ * @param ctx the pool, with its wait
+ * @param write the tracker write to make
  */
 async function bestEffort<T>(ctx: PoolContext, write: () => Promise<T>): Promise<T> {
   for (let tried = 0; ; tried += 1) {
@@ -989,18 +1130,23 @@ async function retryWrite(ctx: PoolContext, err: unknown, tried: number): Promis
 /**
  * Tell the tracker this instance holds the ticket, as a run starts on it to plan or to implement it (A11-168): another instance's queue reads the claim and does not queue the
  * ticket, and this instance's own finished run is not taken for another's. The tracker writes nothing when this instance's claim is already the latest. As with the move to the
- * working state, nothing waits on it and nothing turns on it: a failure goes to the board's log, and the run goes on.
+ * working state, nothing waits on it and nothing turns on it: a failure goes to the board's log, and the run goes on. Started inside a promise, so even a source that throws before it answers cannot reach the run.
+ * @param ctx the pool
+ * @param key the ticket key of the run
  */
 function claimTicket(ctx: PoolContext, key: string): void {
   const { settings, source } = ctx;
   const claim = source.claim?.bind(source);
   if (claim === undefined) return;
-  // Started inside a promise, so even a source that throws before it answers cannot reach the run.
   void Promise.resolve().then(() => bestEffort(ctx, () => claim(key, claimantOf(settings))))
     .catch((err) => log(`${key} could not be claimed in the tracker: ${messageOf(err)}`));
 }
 
-/** Whether the ticket has a plan of its own in the tracker now. */
+/**
+ * Whether the ticket has a plan of its own in the tracker now.
+ * @param ctx the pool
+ * @param queued the ticket to check
+ */
 async function planReached(ctx: PoolContext, queued: Ticket): Promise<boolean> {
   const { settings, source } = ctx;
   const fresh = await source.read(queued.key);
@@ -1011,7 +1157,9 @@ async function planReached(ctx: PoolContext, queued: Ticket): Promise<boolean> {
  * Start the queued new-ticket or check run `queued`: its brief (with its mode), its mark, which lets the run read the tracker and file the one ticket it creates (A11-135), and its settings, then its agent,
  * on the model and effort it was queued with (the writer's, when it has none of its own: a run queued before the choice was stamped). A run stopped
  * while it starts is closed, as a ticket run stopped while it starts is. A start that fails ends the run failed, saying why, and is queued again once (A11-494) when it was still starting: a run a person stopped or a
- * drain ended meanwhile has had its last word, and one whose agent is already open must not get a second.
+ * drain ended meanwhile has had its last word, and one whose agent is already open must not get a second. A verifier run and a migration pass file no ticket, so they need no `tickets.writer`: they run on the verifier's model and effort, and may read the tracker and nothing else.
+ * @param ctx the pool
+ * @param queued the queued run to start
  */
 async function startWriter(ctx: PoolContext, queued: WriterRun): Promise<void> {
   const { now, settings, store } = ctx;
@@ -1019,7 +1167,6 @@ async function startWriter(ctx: PoolContext, queued: WriterRun): Promise<void> {
   update(ctx, (queue) => recordWriterPin(markWriterStarting(queue, queued.id, now()), queued.id, toolPinOf(ctx)));
   try {
     const checkRun = isCheckRun(queued.mode);
-    // A verifier run and a migration pass (A11-302) file no ticket, so they need no `tickets.writer`: they run on the verifier's model and effort, and may read the tracker and nothing else.
     if (writer === null && !checkRun) throw new Error("this machine names no tickets.writer");
     const { place, tail } = await writeWriterFiles(ctx, { queued, writer, checkRun });
     const { workspace, pane } = await startAgent(ctx, place, checkRun ? checkRunEnv(ctx) : {}, tail, checkRun ? "the After-merge check run" : "the new-ticket run");
@@ -1034,12 +1181,19 @@ async function startWriter(ctx: PoolContext, queued: WriterRun): Promise<void> {
   }
 }
 
+/**
+ * Write the brief, the mark and the settings of a new-ticket or check run, and say where it runs and with what tail. A Grill run's ticket is read as it is now: its brief is the grill of that text, and the run may file nothing.
+ * @param ctx the pool
+ * @param given the run to write for, with its writer and whether it is a check run
+ * @param given.queued the queued run
+ * @param given.writer the writer settings of this machine
+ * @param given.checkRun whether the run is an After-merge check run
+ */
 async function writeWriterFiles(ctx: PoolContext, { queued, writer, checkRun }: { queued: WriterRun; writer: PoolContext["settings"]["writer"]; checkRun: boolean }): Promise<{ place: ReturnType<typeof writerPlace>; tail: string[] }> {
   const model = checkRun ? VERIFIER_MODEL : queued.model ?? writer!.model; const effort = checkRun ? VERIFIER_EFFORT : queued.effort ?? writer!.effort;
   const place = writerPlace(ctx, queued);
   const writing = checkRun ? null : trackerWritingOf(ctx.settings.providers);
   const boardFiles = ctx.source.runFiling !== undefined;
-  // A Grill run's ticket is read as it is now: its brief is the grill of that text, and the run may file nothing (A11-134).
   const grilled = queued.ticket === undefined ? undefined : await readGrilled(ctx.source, queued.ticket);
   clearRunDir(ctx, place.folder, place.dir); const brief = checkRun ? checkRunBrief(ctx, queued, place.dir) : writerBriefText({ run: writer!.run, request: queued.request, mode: queued.mode as TicketWriterMode, placement: queued.placement, form: queued.form, clones: ctx.settings.clones,
     dir: place.dir, team: queued.team ?? null, pickTeam: pickTeamOf(ctx.settings.pick), writing: writing!, boardFiles, ...(grilled === undefined ? {} : { ticket: grilled }) });
@@ -1058,7 +1212,11 @@ function failWriterStart(ctx: PoolContext, id: string, err: unknown): void {
   if (starting) retryWriterOnce(ctx, id, null);
 }
 
-/** The ticket a Grill run grills, as the tracker has it now. Throws when the tracker has no such ticket: the run fails, and says so (A11-134). */
+/**
+ * The ticket a Grill run grills, as the tracker has it now. Throws when the tracker has no such ticket: the run fails, and says so.
+ * @param source the source whose tracker is read
+ * @param key the ticket key to read
+ */
 async function readGrilled(source: Pick<TicketSource, "read">, key: string): Promise<Ticket> {
   const found = await source.read(key);
   if (found === null) throw new Error(`${key} is not in the tracker`);
@@ -1070,6 +1228,7 @@ async function readGrilled(source: Pick<TicketSource, "read">, key: string): Pro
  * connectors and the agent are the enabled publisher plugin's (A11-161); the run's instruction is the host file's, which the reader validated. A start that fails ends it failed, saying why (started again once while it
  * was still starting, A11-494),
  * and its runs stay as they were.
+ * @param ctx the pool
  */
 async function startPublish(ctx: PoolContext): Promise<void> {
   const { now, publisher, settings, store } = ctx;
@@ -1103,12 +1262,11 @@ function failPublishStart(ctx: PoolContext, err: unknown): void {
 
 /**
  * The session's herdr server answers, starting it when it does not. herdr has a service of its own (A11-169), and when it is registered the unit is started, so the server is never the instance's child
- * and survives every restart of it. Only a machine with no herdr service (a hand-run `ticket:serve`) spawns the server itself.
+ * and survives every restart of it. Only a machine with no herdr service (a hand-run `ticket:serve`) spawns the server itself. The listing is asked without holding the loop: an instance checks the session at every start, and a herdr that is slow to answer held the board thread for each of up to twenty tries. It is asked directly, not through the board's client: twenty tries while a server starts would open herdr's breaker, which would then refuse the try that finds it up.
+ * @param ctx the pool
  */
 export async function ensureSession(ctx: PoolContext): Promise<void> {
   const { deps, herdrProbe, session, settings, wait } = ctx;
-  // The listing is asked without holding the loop (A11-282): an instance checks the session at every start, and a herdr that is slow to answer held the board thread for each of up to twenty tries.
-  // It is asked directly, not through the board's client (A11-436): twenty tries while a server starts would open herdr's breaker, which would then refuse the try that finds it up.
   const run = (args: string[]): Promise<string> => herdrProbe(args, START_READ_MS);
   if (await readAgentsAsync(run, session) !== null) return;
   const service = deps.herdrService ?? (deps.startServer === undefined ? herdrServiceOf(defaultServiceDeps()) : undefined);

@@ -1,15 +1,4 @@
 // @ts-check
-// module: which synchronous spawns held this process's loop, and for how long (A11-282) -- a count, the total and the longest call of each call site
-//
-// THE SPAWNS ARE TIMED WHERE NODE MAKES THEM, NOT WHERE THEY ARE WRITTEN. There are hundreds of `spawnSync`, `execFileSync` and `execSync` calls in `src/` and `plugins/`.
-// `install` puts a timed wrapper in place of each of the three on `node:child_process` and calls `syncBuiltinESMExports`, so the named imports every module already holds
-// go through the wrappers too. No call site is edited.
-//
-// A WRAPPER CHANGES NOTHING. It calls the original with the same arguments and answers, or throws, what the original did. It only measures.
-//
-// THE CALL SITE IS THE CODE THAT ASKED, as `path:line` from the checkout's root: the first frame of the stack outside Node, this file and the SEAMS, the modules whose one job
-// is to hand a spawn on (`realExec`, the `gh` runner made of it, and the counter every code-host `gh` passes through), which would otherwise stand for every plugin call at once. A call that holds the loop
-// HOLD_MS or more is written to stderr as one line when it returns: the same threshold `/api/health` counts a hold at, so every hold the board's figure counts is a line in the journal with its site (A11-282).
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import { basename, dirname, join, relative } from "node:path";
@@ -52,9 +41,11 @@ export type BlockingLedger = Readonly<{
   worst: (count: number) => readonly BlockingSite[];
 }>;
 
+/**
+ * The frames of the seams and the wrappers come first, so the default ten could stop before the code that asked.
+ */
 const ownStack = (): string => {
   const { stackTraceLimit } = Error;
-  // The frames of the seams and the wrappers come first, so the default ten could stop before the code that asked.
   Error.stackTraceLimit = 30;
   try {
     return new Error("call site").stack ?? "";
@@ -65,7 +56,17 @@ const ownStack = (): string => {
 
 const round = (ms: number): number => Math.round(ms * 10) / 10;
 
-/** A ledger of this process's synchronous spawns. `install` it once at start; `worst` reads it. */
+/**
+ * A ledger of this process's synchronous spawns. `install` it once at start; `worst` reads it.
+ * The spawns are timed where Node makes them, not where they are written: `install` replaces the three spawns on `node:child_process`, so the named imports go through the wrappers too.
+ * A wrapper calls the original with the same arguments and answers, or throws, what it did; a call the ledger cannot count counts as nothing and never stands in for the spawn's own answer.
+ * @param deps the clock, the slow-call output, the command name, the stack reader and the call listener
+ * @param deps.now the clock the calls are timed by, in ms
+ * @param deps.err where a slow call is said
+ * @param deps.name the name the slow-call line starts with: the command, such as `ticket:serve`
+ * @param deps.stack the stack the call site is read from: this call's own unless a test gives one
+ * @param deps.onCall told of every call as it is counted: the request thread counts the ones made after it listens (A11-282)
+ */
 export function createBlockingLedger({ now = () => performance.now(), err = (line) => process.stderr.write(line), name = "atomaut", stack = ownStack, onCall }: LedgerDeps = {}): BlockingLedger {
   const sites = new Map<string, { site: string; program: string; count: number; totalMs: number; maxMs: number }>();
   let uninstall: (() => void) | null = null;
@@ -95,11 +96,11 @@ export function createBlockingLedger({ now = () => performance.now(), err = (lin
     } as F;
   }
 
-  /** Counts one call. A ledger that cannot count it (a stack it cannot read, a stderr that refuses the line) counts nothing, and never stands in for the spawn's own answer. */
   function count(kind: SyncSpawn, first: unknown, ms: number): void {
     try {
       record(callSiteOf(stack()), programOf(kind, first), ms);
     } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // Measuring is never worth changing what the spawn answered.
     }
   }
@@ -123,7 +124,12 @@ export function createBlockingLedger({ now = () => performance.now(), err = (lin
   return { wrap, install, worst };
 }
 
-/** The call site a stack names: the first frame outside Node, this file and the seams, as `path:line` from `root`, or `unknown`. PURE. */
+/**
+ * The call site a stack names: the first frame outside Node, this file and the seams, as `path:line` from `root`, or `unknown`. PURE.
+ * @param stack the stack trace text, its first line being the error's message
+ * @param root the folder the frame paths are made relative to, the checkout's root by default
+ * @param own this file's own path, whose frames are skipped
+ */
 export function callSiteOf(stack: string, root: string = CHECKOUT, own: string = HERE): string {
   for (const line of stack.split("\n").slice(1)) {
     const frame = frameOf(line);
@@ -135,7 +141,10 @@ export function callSiteOf(stack: string, root: string = CHECKOUT, own: string =
   return "unknown";
 }
 
-/** A stack frame's file and line, as `at fn (file:line:col)` or `at file:line:col` write it, or null when it names none. PURE. */
+/**
+ * A stack frame's file and line, as `at fn (file:line:col)` or `at file:line:col` write it, or null when it names none. PURE.
+ * @param line one line of a stack trace
+ */
 function frameOf(line: string): Readonly<{ file: string; line: string }> | null {
   const match = /\(?((?:file:\/\/)?[^\s()]+):(\d+):\d+\)?\s*$/.exec(line.trim());
   if (match === null || !line.trim().startsWith("at ")) return null;
@@ -143,7 +152,11 @@ function frameOf(line: string): Readonly<{ file: string; line: string }> | null 
   return { file, line: match[2] };
 }
 
-/** The program a synchronous spawn ran: the file's own name, or a command line's first word for `execSync`, and `node` for this Node. PURE. */
+/**
+ * The program a synchronous spawn ran: the file's own name, or a command line's first word for `execSync`, and `node` for this Node. PURE.
+ * @param kind which of the three synchronous spawns ran
+ * @param first the spawn's first argument: the file, or the command line for `execSync`
+ */
 export function programOf(kind: SyncSpawn, first: unknown): string {
   const text = typeof first === "string" ? first : String(first);
   const file = kind === "execSync" ? (text.trim().split(/\s+/)[0] ?? "") : text;

@@ -1,8 +1,4 @@
 // @ts-check
-// module: what the watchdog has done, in one file (A11-363) -- the restarts it made and why, and when the instance last stopped answering
-//
-// `watchdog.json` in the board's tickets directory, replaced whole by rename as the queue is. The WATCHDOG is its one writer: it runs outside the board (a timer's oneshot service), so a stalled board cannot keep it from
-// writing, and the board only reads it (`/api/health` serves the view, `doctor` reads it, and the defect sweep asks for a ticket from it). Restarts are kept for a week; `count` is every restart since the file was made.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -33,7 +29,11 @@ export const RETAINED_RESTARTS = 200;
 
 export const emptyRecord = (): WatchdogRecord => ({ count: 0, restarts: [], unansweredSince: null });
 
-/** The file the record is kept in. */
+/**
+ * The file the record is kept in. Only the watchdog writes it: it runs outside the board, so a stalled board cannot keep it from writing.
+ *
+ * @param stateDir the instance's state directory, whose `tickets/` holds the file
+ */
 export const watchdogPath = (stateDir: string): string => join(stateDir, "tickets", "watchdog.json");
 
 const isReason = (value: unknown): value is WatchdogReason => WATCHDOG_REASONS.includes(value as WatchdogReason);
@@ -53,6 +53,9 @@ const isRecord = (value: unknown): value is Pick<WatchdogRecord, "count" | "rest
 /**
  * Sets an unreadable record aside, beside itself as `<path>.unreadable-<stamp>`, so the watchdog starts a record of its own without writing over the one it could not read (a person can look at it, and what it held is kept).
  * Answers where it went, or null when it could not be moved.
+ *
+ * @param path the record that could not be read
+ * @param at when it is set aside, in ms since the epoch, which names the copy
  */
 export function setUnreadableAside(path: string, at: number): string | null {
   const aside = `${path}.unreadable-${new Date(at).toISOString().replace(/[:.]/g, "-")}`;
@@ -64,7 +67,12 @@ export function setUnreadableAside(path: string, at: number): string | null {
   }
 }
 
-/** Replace the file whole: write beside it, then rename over it. */
+/**
+ * Replace the file whole: write beside it, then rename over it.
+ *
+ * @param path the record file to replace
+ * @param record what to write there
+ */
 export function writeRecord(path: string, record: WatchdogRecord): void {
   mkdirSync(dirname(path), { recursive: true });
   const next = `${path}.next`;
@@ -72,12 +80,22 @@ export function writeRecord(path: string, record: WatchdogRecord): void {
   renameSync(next, path);
 }
 
-/** The record with a restart added, and the ones older than RETAINED_MS dropped. PURE. */
+/**
+ * The record with a restart added, and the ones older than RETAINED_MS dropped. PURE.
+ *
+ * @param record the record so far
+ * @param restart the restart to add
+ */
 export function withRestart(record: WatchdogRecord, restart: WatchdogRestart): WatchdogRecord {
   return { count: record.count + 1, restarts: [...record.restarts, restart].filter(({ at }) => at > restart.at - RETAINED_MS).slice(-RETAINED_RESTARTS), unansweredSince: null };
 }
 
-/** The restarts in the hour that starts at `hourStart` (ms since the epoch, a whole hour). PURE. */
+/**
+ * The restarts in the hour that starts at `hourStart` (ms since the epoch, a whole hour). PURE.
+ *
+ * @param record the record whose restarts are counted
+ * @param hourStart where the hour starts, in ms since the epoch
+ */
 export const restartsInHour = (record: WatchdogRecord, hourStart: number): readonly WatchdogRestart[] => record.restarts.filter(({ at }) => at >= hourStart && at < hourStart + HOUR_MS);
 
 /** The whole hour `at` is in, as ms since the epoch. PURE. */
@@ -91,7 +109,12 @@ export type WatchdogView = Readonly<{ restartsLastHour: number; restartsLastDay:
 /** How long the page's thread keeps the view it read, in ms: the record changes a few times a day, and `/api/health` is read every few seconds. */
 export const VIEW_CACHE_MS = 5_000;
 
-/** The view of the record at `path`, read at most every VIEW_CACHE_MS, and null when the record has no restart on it (so `/api/health` says nothing of a watchdog that never acted). */
+/**
+ * The view of the record at `path`, read at most every VIEW_CACHE_MS, and null when the record has no restart on it (so `/api/health` says nothing of a watchdog that never acted).
+ *
+ * @param path the record file to read
+ * @param now the clock the view's age is measured on, `Date.now` by default
+ */
 export function cachedWatchdogView(path: string, now: () => number = Date.now): () => WatchdogView | null {
   let kept: Readonly<{ at: number; view: WatchdogView | null }> | null = null;
   return () => {
@@ -111,7 +134,11 @@ export function viewOfFile(path: string, now: number): WatchdogView | null {
   return record.count === 0 ? null : watchdogView(record, now);
 }
 
-/** The record on disk, or an empty one when there is no file. A file that cannot be read THROWS: reading it as empty would forget the restarts and the hour a defect was asked for. */
+/**
+ * The record on disk, or an empty one when there is no file. A file that cannot be read THROWS: reading it as empty would forget the restarts and the hour a defect was asked for.
+ *
+ * @param path the record file to read
+ */
 export function readRecord(path: string): WatchdogRecord {
   if (!existsSync(path)) return emptyRecord();
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
@@ -129,7 +156,11 @@ export function recordProblem(path: string): string | null {
   }
 }
 
-/** The view of a record at `now`. PURE. */
+/**
+ * The view of a record at `now`. PURE.
+ *
+ * @param record the record to view
+ */
 export function watchdogView(record: WatchdogRecord, now: number): WatchdogView {
   const within = (ms: number) => record.restarts.filter(({ at }) => at > now - ms).length;
   return { restartsLastHour: within(HOUR_MS), restartsLastDay: within(DAY_MS), restartsTotal: record.count, last: record.restarts[record.restarts.length - 1] ?? null };

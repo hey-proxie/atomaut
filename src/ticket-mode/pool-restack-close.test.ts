@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the pool over the fake code host: a stack world is seeded in memory, and the member is closed only through the fake's `closePull`
-// module: the board closes a member of a stack that holds nothing of its own once the member below it merged and `main` was merged into it (A11-248)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../plugins/fakes/code-host.ts";
@@ -20,14 +20,23 @@ const CLOSED = "#2 closed: everything it held merged with #1";
 
 const bottomRun = (): Entry => ({ ticket: { key: "A11-1" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: BOTTOM }] }, pullStates: { [BOTTOM]: "merged" } }) as unknown as Entry;
 
-/** The member was not closed: no close was asked, it reads open, and the card still says it was restacked. */
+/**
+ * The member was not closed: no close was asked, it reads open, and the card still says it was restacked.
+ * @param scene the run's world as the test reads it
+ * @param scene.host the fake code host
+ * @param scene.next reads the member's run as the queue holds it now
+ * @param scene.closes counts the closes asked of the host
+ */
 async function assertKeptOpen({ host, next, closes }: Pick<ReturnType<typeof world>, "host" | "next" | "closes">): Promise<void> {
   assert.equal(closes(), 0);
   assert.equal(await host.readPullState(NEXT), "OPEN");
   assert.equal(next().retargets![NEXT], RESTACKED);
 }
 
-/** The run of the next member: finished, stacked on A11-1's branch, its pull request open. */
+/**
+ * The run of the next member: finished, stacked on A11-1's branch, its pull request open.
+ * @param over the fields that replace the defaults of the run
+ */
 const nextRun = (over: Record<string, unknown> = {}): Entry => ({
   ticket: { key: "A11-2", branch: "a11-2-work" }, phase: "finished", finishedAt: NOW / 2, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: NEXT }] }, pullStates: { [NEXT]: "open" },
   blockers: [{ key: "A11-1", state: "started", status: "In Review", branch: BOTTOM_BRANCH, pulls: {} }],
@@ -37,6 +46,9 @@ const nextRun = (over: Record<string, unknown> = {}): Entry => ({
 /**
  * A stack of #1 (merged into `main`) and #2 above it, with a run for each. #2 starts with a file of its own. `restacked` moves it through the sweep that restacks it, and `emptied` is what the merge of `main` leaves it: no file of its own, at a new head,
  * as GitHub reads a pull request whose work merged below it.
+ * @param over the code host and the next run's fields a test changes
+ * @param over.codeHost the code host to use in place of the fake
+ * @param over.next the fields that replace the defaults of the next run
  */
 function world(over: { codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost; next?: Record<string, unknown> } = {}) {
   const host = createFakeCodeHost("worker-bot");
@@ -49,22 +61,18 @@ function world(over: { codeHost?: (host: ReturnType<typeof createFakeCodeHost>) 
   const next = () => fixture.store.get().entries.find((entry) => entry.ticket.key === "A11-2")!;
   const reads = () => host.calls.filter((call) => call === `readPullFeedback ${NEXT}`).length;
   const closes = () => host.calls.filter((call) => call === `closePull ${NEXT}`).length;
-  /** The sweep that restacks the member, and the merge of `main` into it that moves its head. */
   const restacked = async () => {
     await pool.retargetStacked();
     assert.equal(next().retargets![NEXT], RESTACKED, "the first sweep restacks it");
     host.pullAt(NEXT)!.head = MERGED_IN_HEAD;
   };
   const emptied = () => { host.pullAt(NEXT)!.files = [".acceptance/admin~a11-2.md"]; };
-  /** The sweep that reads the member empty a first time, which only remembers it. */
   const sawEmpty = async () => {
     await pool.retargetStacked();
     assert.equal(closes(), 0, "one read of an empty list closes nothing");
     assert.equal(next().retargets![NEXT], RESTACKED);
   };
-  /** The member restacked, and read empty once. */
   const emptyOnce = async () => { await restacked(); emptied(); await sawEmpty(); };
-  /** The board restarted after the member was restacked and read empty by GitHub: the host answers an update of its branch as `answer`. */
   const restartedAs = async (answer: UpdateBranchResult) => {
     await restacked();
     emptied();
@@ -173,7 +181,6 @@ test("A11-248: a board that restarted after it restacked a member asks the host 
 
 test("A11-248: after a restart a read that still shows the head from before the restack does not close the member, however often it repeats", async () => {
   const { host, next, closes, restartedAs } = world();
-  // The restack was merged in just before the restart, and the host's file list and head are still those from before it: the host answers that the merge is only now made.
   const restarted = await restartedAs({ kind: "updated" });
   for (let sweep = 0; sweep < 4; sweep += 1) await restarted.retargetStacked();
   await assertKeptOpen({ host, next, closes });
@@ -274,7 +281,6 @@ test("A11-248: a member another run is stacked on is not closed, so that run kee
 });
 
 test("A11-248: a member that is closed is not handed to the arm bot, and one the board could not close still is, as before", async () => {
-  /** The reviewer approves the restacked head after the board has read the member empty once. */
   const approved = (scene: ReturnType<typeof world>) => {
     const ready = { pullHeads: { [NEXT]: { head: MERGED_IN_HEAD, approved: true, review: "approved" as const, red: [], pending: [] } }, outcomeHeads: { [NEXT]: MERGED_IN_HEAD } };
     scene.fixture.store.set({ ...scene.fixture.store.get(), entries: scene.fixture.store.get().entries.map((entry) => (entry.ticket.key === "A11-2" ? { ...entry, ...ready } : entry)) });

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the fake code host answers each read and update; the board's fix record is a file in a temporary directory, and the queue is in memory
-// A11-428: a check red on main with no owner gets a fix ticket, named on every pull request it holds, and the held pull requests are brought up to date with main once the fix merges
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -28,15 +28,28 @@ const stamped = (lines: string[]) => lines.map((line) => `2026-10-20T10:00:00.12
 const ERROR_LINES = ["not ok 3 - migrate-host collects no tests", "AssertionError: expected 1 to equal 0"];
 const LOG = stamped(ERROR_LINES);
 
-/** A pull request's feedback at `head`, failing `names`, each with its job's page. */
+/**
+ * A pull request's feedback at `head`, failing `names`, each with its job's page.
+ * @param names the checks the pull request fails
+ * @param over the fields that replace the defaults
+ */
 const feedback = (names: readonly string[], over: Partial<PullFeedback> = {}): PullFeedback => ({
   state: "open", feedbackAt: null, authors: [], failing: names, failures: names.map((name, i) => ({ name, detailsUrl: job(i + 1) })), failedAt: null, conflicting: false,
   mergeable: true, head: HEAD, approvedAtHead: false, base: "main", files: ["src/ticket-mode/pool.ts"], filesComplete: true, ...over,
 });
-/** A finished run of `key` with one open pull request at `url`, whose plan's paths are agent-org's `src/ticket-mode/`. */
+/**
+ * A finished run of `key` with one open pull request at `url`, whose plan's paths are agent-org's `src/ticket-mode/`.
+ * @param key the ticket key of the run
+ * @param url the pull request the run holds
+ * @param over the fields that replace the run's defaults
+ */
 const run = (key: string, url: string, over: Partial<Entry> = {}) =>
   ({ ticket: { key }, paths: ["atomaut:src/ticket-mode/"], phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" }, ...over }) as unknown as Entry;
-/** The fix ticket's own run, finished with its pull request in `state`. */
+/**
+ * The fix ticket's own run, finished with its pull request in `state`.
+ * @param key the fix ticket's key
+ * @param state whether its pull request is still open or merged
+ */
 const fixRun = (key: string, state: "open" | "merged") => {
   const url = `https://github.com/${REPO}/pull/1900`;
   return { ...run(key, url), outcome: { kind: state === "merged" ? "ready-pr" : "needs-human", reason: "r", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: state } } as unknown as Entry;
@@ -44,13 +57,25 @@ const fixRun = (key: string, state: "open" | "merged") => {
 /** `names` red on the default branch, which reports no passing check and none running (a repository with no CI on main reads the same for the checks it does not run). */
 const redOn = (names: readonly string[]): ForeignReds => async () => ({ names: new Set(names), onMain: new Set(names), mainPassing: new Set(), mainPending: new Set(), mainBranch: "main" });
 
-/** The watch's answer for one held pull request, recorded on its run as the watch records it. */
+/**
+ * The watch's answer for one held pull request, recorded on its run as the watch records it.
+ * @param made the board and pool context the answer is read through
+ * @param entry the run that holds the pull request
+ * @param url the held pull request
+ * @param read the pull request's feedback as the code host reports it
+ * @param reds which checks are red on the default branch
+ */
 async function hold(made: ReturnType<typeof world>, entry: Entry, url: string, read: PullFeedback = feedback([CHECK]), reds: ForeignReds = redOn([CHECK])): Promise<Entry> {
   const answer = await answerChecks(made.ctx, entry, [{ url, read }], reds);
   return { ...entry, checkHeads: answer.withoutRound } as Entry;
 }
 
-/** A pool context over the fake code host, the queue `queue` holds, and the fix record at a temporary path; `fixes: false` is a machine whose `tickets.fixRedMain` is off. */
+/**
+ * A pool context over the fake code host, the queue `queue` holds, and the fix record at a temporary path; `fixes: false` is a machine whose `tickets.fixRedMain` is off.
+ * @param options the switches and the starting records of the machine
+ * @param options.fixes whether the fix record is on, false for a machine with `tickets.fixRedMain` off
+ * @param options.records the dependency tickets the fix record starts with
+ */
 function world(options: { fixes?: boolean; records?: Record<string, DependencyEntry> } = {}) {
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(job(1), LOG);
@@ -125,7 +150,6 @@ test("A11-428: when the fix ticket's pull request merges, every pull request hel
   const made = world({ records: { [fixKey("a11ign/toolchain", "gate")]: { state: "filed", ticket: "A11-600", queue: true, queued: true } } });
   const toolchain = (number: number) => `https://github.com/a11ign/toolchain/pull/${number}`;
   for (const number of [40, 41]) made.host.seedPull("a11ign/toolchain", number, { head: HEAD });
-  // Each is held on `gate` because the other fails it too; toolchain's main has no run of it at all.
   const elsewhere: ForeignReds = async () => ({ names: new Set(["gate"]), onMain: new Set(), mainPassing: new Set(), mainPending: new Set(), mainBranch: "main" });
   const runs = [run("A11-510", toolchain(40)), run("A11-511", toolchain(41))].map((entry) => ({ ...entry, paths: ["toolchain:src/"] }) as unknown as Entry);
   const held = [await hold(made, runs[0]!, toolchain(40), feedback(["gate"]), elsewhere), await hold(made, runs[1]!, toolchain(41), feedback(["gate"]), elsewhere)];

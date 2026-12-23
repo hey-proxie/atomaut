@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- A11-374: approved, overlapping pull requests are enqueued one at a time, over the fake code host
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +12,13 @@ const REPO = "agent-org";
 const SLUG = `a11ign/${REPO}`;
 const pullOf = (number: number): string => fakePullUrl(SLUG, number);
 
-/** A finished run with one open pull request, which changes `files`. */
+/**
+ * A finished run with one open pull request, which changes `files`.
+ * @param key the ticket's key
+ * @param number the pull request's number
+ * @param files the files the pull request changes
+ * @param over fields of the run that replace the defaults
+ */
 const finishedWith = (key: string, number: number, files: readonly string[], over: Record<string, unknown> = {}): Entry => ({
   ticket: { key, title: key, description: "", url: `https://linear.app/a11ign/issue/${key}`, branch: `admin/${key.toLowerCase()}` }, repos: [], model: "opus", effort: "high", phase: "finished", queuedAt: 1, finishedAt: 5, projectRepo: REPO,
   outcome: { kind: "ready-pr", prs: [{ repo: REPO, url: pullOf(number) }] }, pullStates: { [pullOf(number)]: "open" }, pullFiles: { [pullOf(number)]: files }, ...over }) as unknown as Entry;

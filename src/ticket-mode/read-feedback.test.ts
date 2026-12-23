@@ -1,6 +1,9 @@
+/**
+ * Every read that reaches the board names the reviewer's accounts and the host file's review comments. A read that left the comments out would lose the card's clause for them without a word.
+ */
+
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure: a recording code host in, the arguments it was read with out
-//
-// Every read that reaches the board names the reviewer's accounts and the host file's review comments (code host contract 4.2): a read that left the comments out would lose the card's clause for them without a word.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../plugins/fakes/code-host.ts";
@@ -25,7 +28,10 @@ const iso = (at: number): string => new Date(at).toISOString();
 const reply = (author: string, at: number, text: string) => ({ author, at, text, url: `${PULL}#${at}` });
 const reviewOf = (author: string, state: string, at: number) => ({ author, state, at: iso(at), commit: "head", body: "", url: `${PULL}#r${at}` });
 
-/** `feedbackAt` and `authors` as read from a pull request seeded with `seed`, whose newest feedback is at 3000 by ci and carol. */
+/**
+ * `feedbackAt` and `authors` as read from a pull request seeded with `seed`, whose newest feedback is at 3000 by ci and carol.
+ * @param seed the pull request's fields to override in the fake code host
+ */
 async function filtered(seed: Partial<FakePull>): Promise<{ feedbackAt: number | null | undefined; authors: readonly string[] | undefined }> {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull("example/app", 1, { feedback: { feedbackAt: 3000, authors: ["ci", "carol"] }, ...seed });

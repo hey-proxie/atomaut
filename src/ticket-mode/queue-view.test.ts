@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a board over a stub pool, a fake tracker and a temporary state directory, served on a Unix socket in a temporary directory
-// A11-270: the queue the pages poll is a list of what they draw (under 200 KB on the wire for a queue shaped like the agents host's, which was 1.1 MB), and one run is read in full on demand
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
@@ -15,7 +15,14 @@ import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { hostShapedQueue, serveBoard, type Served } from "./queue-view-fixture.ts";
 import { listEntry, LIST_FIELDS, queueView, shownEntry, type QueueEntryView, type QueueView } from "./queue-view.ts";
 
-/** What a client sends the instance: the key and the host the instance answers to, as the page's service does, and `Accept-Encoding: gzip` unless `packed` is false. */
+/**
+ * What a client sends the instance: the key and the host the instance answers to, as the page's service does, and `Accept-Encoding: gzip` unless `packed` is false.
+ *
+ * @param served the instance the board serves, with its socket, host and key
+ * @param path the request path, such as `/api/queue`
+ * @param options how the client asks for the answer
+ * @param options.packed whether the client takes gzip, true unless the test says it does not
+ */
 function read(served: Served, path: string, { packed = true }: { packed?: boolean } = {}) {
   return new Promise<{ status: number; encoding: string | undefined; wireBytes: number; body: string }>((done, fail) => {
     const headers = { host: served.host, "x-ticket-token": served.key, ...(packed ? { "accept-encoding": "gzip" } : {}) };
@@ -101,7 +108,13 @@ test("A11-270: what a queued run learns from is sent for a queued run alone, and
   assert.deepEqual(listEntry(waiting).blockersDeclared, waiting.blockersDeclared);
 });
 
-/** Whether a run's files are read: it is queued or live, or its ticket is still open (`holds`, `contested`). */
+/**
+ * Whether a run's files are read: it is queued or live, or its ticket is still open (`holds`, `contested`).
+ *
+ * @param entry the run
+ * @param entry.phase where the run is: queued, running or finished
+ * @param entry.trackerState the state of the run's ticket in the tracker
+ */
 const holdsPaths = (entry: { phase: string; trackerState?: string }): boolean => entry.phase !== "finished" || entry.trackerState !== "completed";
 
 test("A11-270: the rows the pages word are the same from the list as from the full queue", () => {
@@ -112,7 +125,6 @@ test("A11-270: the rows the pages word are the same from the list as from the fu
   }));
   const fromList = wordings(view.entries);
   assert.deepEqual(fromList, wordings(queue.entries.map(shownEntry)));
-  // 1246 is a pull request only a queued run's log says the board opened; 1247 and 9 belong to no run.
   const reviews = { "https://github.com/a11ign/agent-org/pull/1246": "approved", "https://github.com/a11ign/agent-org/pull/1247": "approved", "https://github.com/a11ign/agent-org/pull/9": "approved" };
   const unlisted = unlistedPulls(view.entries, reviews, view.openedPullLog);
   assert.deepEqual(unlisted, unlistedPulls(queue.entries, reviews, queue.runLog), "the pull requests no run lists are the same from the list as from the full log");

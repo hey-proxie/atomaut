@@ -1,9 +1,4 @@
 // @ts-check
-// One-time codes that pair a browser with the board. A person reads the code in a terminal and types it into the browser, so the board's key
-// never travels in a URL.
-//
-// One code is live at a time, for ten minutes, and it works once. Five wrong guesses burn it, so a process on this machine cannot walk the
-// code space: eight characters from an alphabet of 30 is about 6.6e11 codes, and a guesser gets five.
 import { randomInt, timingSafeEqual } from "node:crypto";
 
 export const PAIR_MINUTES = 10;
@@ -12,10 +7,15 @@ const PAIR_TRIES = 5;
 const ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 const LENGTH = 8;
 
+/** A person reads the code in a terminal and types it into the browser, so the board's key never travels in a URL. */
 export type Pairing = Readonly<{
   /** Makes a new code, which replaces any code still live, and returns it as a person reads it: `ABCD-EFGH`. */
   mint: () => string;
-  /** Whether `given` is the live code. A match uses the code up. Case, spaces and dashes in `given` do not matter. */
+  /**
+   * Whether `given` is the live code. A match uses the code up. Case, spaces and dashes in `given` do not matter.
+   * Five wrong guesses burn the code, so a process on this machine cannot walk the code space: eight characters from an alphabet of 30 is about 6.6e11 codes, and a guesser gets five.
+   * @param given what the person typed
+   */
   redeem: (given: unknown) => boolean;
 }>;
 

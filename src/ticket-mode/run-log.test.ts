@@ -1,4 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure transitions, one file in a temporary directory, and a pool over fakes
+/**
+ * The pool writes no outcome record for a run whose agent left no transcript, so the run's tokens are unknown.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -18,7 +22,6 @@ import { GONE_LOGS_MAX, RUN_LOG_MAX, logEvent, logOf, markQueuedBy, shortReason,
 import { emptyQueue, loadQueue, saveQueue } from "./queue.ts";
 import type { Ticket } from "./source.ts";
 
-// A11-219: a run's event log, kept on the queue by ticket.
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const choice = { model: "opus", effort: "high" };
 const worker = { instance: "agents", host: "agents-host" };
@@ -28,7 +31,11 @@ const ready: Outcome = { kind: "ready-pr", prs: PRS };
 
 const kinds = (queue: Queue, key = "A"): string[] => logOf(queue, key).map((event) => event.kind);
 
-/** The log of `key` without its times, for deepEqual. */
+/**
+ * The log of `key` without its times, for deepEqual.
+ * @param queue the queue whose run logs are read
+ * @param key the ticket whose log is read, A unless given
+ */
 const bodies = (queue: Queue, key = "A") => logOf(queue, key).map(({ at: _at, ...body }) => body);
 
 /** Ticket A queued at 1 on a queue of two slots, started at 2 with the worker, and finished at 3 on `outcome`. */
@@ -223,7 +230,12 @@ test("a reason is the first line of what was said, cut to a short line", () => {
   assert.equal(shortReason("x".repeat(500))?.length, 160);
 });
 
-/** Write the run's outcome file. */
+/**
+ * Write the run's outcome file.
+ * @param made the pool fixture whose settings place the ticket's directory
+ * @param key the ticket whose run the outcome is for
+ * @param outcome the outcome record, written as JSON
+ */
 function writeOutcome(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>): void {
   mkdirSync(ticketDir(made.settings, key), { recursive: true });
   writeFileSync(join(ticketDir(made.settings, key), OUTCOME_FILE), JSON.stringify(outcome));
@@ -238,7 +250,6 @@ test("the pool logs what it does to a run: queued, started on this instance, fin
   assert.deepEqual(bodies(made.store.get(), "NBF-1"), [
     { kind: "queued", model: "sonnet", effort: "high", planFirst: false },
     { kind: "started", model: "sonnet", effort: "high", instance: made.settings.instance },
-    // The fixture's agent wrote no transcript, so its tokens are unknown and no outcome record was written (A11-430).
     { kind: "outcome-unread", reason: "no transcript was found for the run's Claude session" },
     { kind: "finished", outcome: "checked", reason: "nothing to change" },
   ]);

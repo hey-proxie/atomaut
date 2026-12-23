@@ -35,7 +35,11 @@ function setup(root: string) {
   return { ctx, entry: (key: string) => held.entries.find((each) => each.ticket.key === key)! };
 }
 
-/** A worktree of A11-444 on `branch`, branched from `origin/main` of a bare remote, with `commit` run in it. */
+/**
+ * A worktree of A11-444 on `branch`, branched from `origin/main` of a bare remote, with `commit` run in it.
+ * @param root the scratch folder the remote, the seed and the worktree are made in
+ * @param commit writes and commits what the worktree holds, given its path
+ */
 function worktreeWith(root: string, commit: (worktree: string) => void): void {
   const remote = join(root, "remote.git");
   const seed = join(root, "seed");

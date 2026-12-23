@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the queue and the board's words, in memory; nothing is read or spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +12,10 @@ const ASK = "check needs_attention hourly for the next 24 hours";
 const queuedRun = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", projectRepo: REPO, ...over }) as unknown as ViewEntry;
 const working = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "running", projectRepo: REPO, ...over }) as unknown as ViewEntry;
 const sessionWait = { reason: "waits on the chairman's session", at: 1, waiting: true, waits: [{ kind: "session" }] };
-/** A run shaped like A11-508's on 2026-12-05, with `over` laid on it: running in a declared session wait, no plan, no Region, a worktree read with no commit, no branch, no pull request. */
+/**
+ * A run at work in a declared session wait, with no plan, no Region, a worktree read with no commit, no branch, no pull request, and `over` laid on it.
+ * @param over the fields laid on the run
+ */
 const personWaiting = (over: Record<string, unknown> = {}) => working("A11-508", { working: sessionWait, committedFiles: [], ...over });
 
 test("A11-533: a queued ticket with plan paths beside a run waiting on a person with no file known is startable", () => {

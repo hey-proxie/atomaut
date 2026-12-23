@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure transitions over a queue in memory; nothing is read or spawned
-// A11-272: a run whose worker waits on another ticket is queued again behind it, keeping what it needs to resume, and the queue holds it there until the ticket is done
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, type Queue } from "./queue-entries-and-outcomes.ts";

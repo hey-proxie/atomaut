@@ -1,6 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure notes, a queue held in memory, and a pool over fakes with an injected clock; nothing is spawned
-//
-// A11-221: a reviewer stopped on a dialog the board cannot answer is the run's Needs you note, in a sentence form of its own, and the pull request's review line says it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { emptyQueue } from "../queue.ts";
@@ -47,7 +46,10 @@ test("A11-221: the pull request's review line says the reviewer is stopped, ahea
   assert.equal(pullReviewText(read()), "reviewing");
 });
 
-/** A queue of one finished run. */
+/**
+ * A queue of one finished run.
+ * @param outcome the outcome the run finishes with, by default a review of its pull requests
+ */
 const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { model: "sonnet", effort: "high" }, 0);
   return finish(queue, "A11-203", outcome!, 100);

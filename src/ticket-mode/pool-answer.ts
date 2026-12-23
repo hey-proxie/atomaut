@@ -1,12 +1,4 @@
 // @ts-check
-// module: a person's answer to a run that asked a question -- written into the ticket's Decisions, then sent to the run (A11-250)
-//
-// THE BOARD WRITES THE TICKET, AND ONLY FROM A PERSON'S REQUEST. `POST /api/queue/<KEY>/answer` is the one way a person's answer reaches a ticket's `## Decisions (<who>, <date>)`: the chairman session and the asks bot
-// call it with the instance's key. The entry holds the question as the board holds it (the run's own `needs-human` reason, which nothing an agent writes later can change) and the answer as it was given. No worker's,
-// planner's or reviewer's text is ever copied into one, so a reviewer that honours only what the ticket holds (`decisionsOf`) honours only what a person said.
-//
-// THE TICKET IS WRITTEN FIRST. A write the tracker refuses sends the run nothing. A message herdr refuses leaves the answer in the ticket, and a repeat of the same answer finds its entry there (`withAnswer`) and only
-// sends. A run whose workspace is gone has nothing waiting: the answer stays in the ticket, and the run that works the ticket next reads it first.
 
 import { isParked } from "./board-view/pull-status-and-notes.ts";
 import { WHO_CHARS, withAnswer, UNNAMED } from "./answer-decision.ts";
@@ -35,10 +27,16 @@ export type Answered = Readonly<{ written: true; delivered: boolean; why?: strin
 /** The answer is in the ticket, and herdr would not take the message to the run: a repeat of the same answer only sends. */
 export class AnswerNotDelivered extends Error {}
 
-/** Whether a name is not one non-empty line of at most {@link WHO_CHARS} characters. PURE. */
+/**
+ * Whether a name is not one non-empty line of at most {@link WHO_CHARS} characters. PURE.
+ * @param who the name the person gave
+ */
 export const badName = (who: string): boolean => who.trim() === "" || /[\r\n]/.test(who) || who.trim().length > WHO_CHARS;
 
-/** Whether an automatic answer is there and still open: no person has overruled it, or answered a later question of the run. PURE. */
+/**
+ * Whether an automatic answer is there and still open: no person has overruled it, or answered a later question of the run. PURE.
+ * @param answered the automatic answer the run holds, if any
+ */
 const isOpen = (answered: AutoAnswer | undefined): answered is AutoAnswer => answered !== undefined && answered.overruledAt === undefined && answered.closedAt === undefined;
 
 /** What the run is told once the answer is in the ticket: the question, the answer as given, the heading the entry stands under, and whether it overrules an automatic answer (A11-438). */
@@ -47,16 +45,19 @@ type Told = Readonly<{ question: string; answer: string; heading: string; overru
 /**
  * A person's answer to the run that is waiting on them for `key`. Refused, naming why, unless the run is finished on a `needs-human` the board could read and the ticket is not settled, the request is well formed,
  * and the tracker can write a ticket's text. Then the answer is written into the ticket ({@link writeAnswer}), and then sent to the run ({@link deliver}). Two answers for one ticket are not taken at once.
+ * No worker's, planner's or reviewer's text is ever copied into a ticket's Decisions, so a reviewer that honours only what the ticket holds honours only what a person said.
+ * Whether the answer overrules an automatic one is decided once, on the run as it was asked, and the ticket is held with the decision route's lock, so neither drops the other's entry.
+ * @param ctx the pool's context: its tracker, store, herdr call and clock
+ * @param key the ticket's key, which the run waits on
+ * @param given the person's answer, and the name it is headed with when they give one
  */
 export async function answer(ctx: PoolContext, key: string, given: Answer): Promise<Answered> {
   const { answering, source, store } = ctx;
   const entry = find(store.get(), key);
-  // Decided once, on the run as it was asked: whether this answer overrules an automatic one (A11-438) is what the route checks, writes and says.
   const overruling = overrules(entry) ? entry.autoAnswer : undefined;
   const refusal = requestRefusal(given) ?? (overruling !== undefined ? null : waitingRefusal(key, entry)) ?? (source.updateTicketText === undefined ? `this tracker cannot edit ${key}'s text, so the answer cannot be recorded, and nothing is sent to the run` : null);
   if (refusal !== null || entry === undefined) throw new Error(refusal ?? `${key} is not on the board`);
   if (answering.has(key)) throw new Error(`an answer to ${key} is being written: send yours when it has been`);
-  // Held with the decision route's (A11-467) for the ticket's read and write, so neither drops the other's entry.
   if (!holdDecisions(key)) throw new Error(DECISIONS_BUSY(key));
   answering.add(key);
   try {
@@ -69,6 +70,9 @@ export async function answer(ctx: PoolContext, key: string, given: Answer): Prom
 /**
  * Send the run its answer, if a run is waiting for it: one message to the agent of a parked run, which the pool then sees working again and resumes (`watchParked`). A run whose workspace is gone gets nothing, and
  * the answer says so. Throws {@link AnswerNotDelivered} when herdr refuses the message.
+ * @param ctx the pool's context
+ * @param key the ticket's key
+ * @param told the answer the run is told: its question, answer, heading, and whether it overrules an automatic one
  */
 async function deliver(ctx: PoolContext, key: string, told: Told): Promise<Answered> {
   const { herdrCall, now, settings, store } = ctx;
@@ -85,7 +89,15 @@ async function deliver(ctx: PoolContext, key: string, told: Told): Promise<Answe
   return { written: true, delivered: true };
 }
 
-/** The message the run is sent: who answered what, where the ticket records it, and what to do with it. A person who overrules an automatic answer is said to (A11-438). */
+/**
+ * The message the run is sent: who answered what, where the ticket records it, and what to do with it. A person who overrules an automatic answer is said to.
+ * @param entry the run the message is sent to
+ * @param told the answer the run is told
+ * @param told.question the question the run asked
+ * @param told.answer the answer as the person gave it
+ * @param told.heading the heading the entry stands under in the ticket
+ * @param told.overruled whether the person overrules an automatic answer
+ */
 function messageOf(entry: Entry, { question, answer, heading, overruled }: Told): string {
   const quoted = (text: string): string => text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
   const opening = overruled
@@ -97,14 +109,22 @@ function messageOf(entry: Entry, { question, answer, heading, overruled }: Told)
 }
 
 /**
- * Whether `entry`'s agent is there to be told: a run parked on its question, or, for a person who overrules an automatic answer (A11-438), a run that is still running or parked with its workspace open. PURE.
+ * Whether `entry`'s agent is there to be told: a run parked on its question, or, for a person who overrules an automatic answer, a run that is still running or parked with its workspace open. PURE.
+ * @param entry the run
+ * @param told the answer the run is told
+ * @param told.overruled whether the person overrules an automatic answer
  */
 function waitsForAnswer(entry: Entry, { overruled }: Told): boolean {
   if (overruled) return entry.workspace !== undefined && (entry.phase === "running" || isParked(entry));
   return isParked(entry) && entry.outcome?.kind === "needs-human";
 }
 
-/** {@link writeAnswer} for a ticket {@link holdDecisions} holds, released once the write is done or refused, so the delivery after it holds no decision back. */
+/**
+ * {@link writeAnswer} for a ticket {@link holdDecisions} holds, released once the write is done or refused, so the delivery after it holds no decision back.
+ * @param ctx the pool's context
+ * @param entry the run whose ticket is written
+ * @param asked the person's answer, and the automatic answer it overrules when there is one
+ */
 async function writeHeld(ctx: PoolContext, entry: Entry, asked: Readonly<{ given: Answer; overruling: AutoAnswer | undefined }>): Promise<Told> {
   try {
     return await writeAnswer(ctx, entry, asked.given, asked.overruling);
@@ -116,6 +136,11 @@ async function writeHeld(ctx: PoolContext, entry: Entry, asked: Readonly<{ given
 /**
  * Write the answer into the ticket's description, read fresh, under the question of the automatic answer it is `overruling`, when there is one (A11-438), unless it is there already, and move the run's copy of the ticket on. Throws, naming why, when the tracker has no such ticket or refuses the write: nothing
  * has been sent to the run then.
+ * The answer is recorded with the write, delivered or not, so it is the person's from now on, and it overrules or closes an automatic answer the run still holds.
+ * @param ctx the pool's context
+ * @param entry the run whose ticket is written
+ * @param given the person's answer and the name it is headed with
+ * @param overruling the automatic answer the answer overrules, when there is one
  */
 async function writeAnswer(ctx: PoolContext, entry: Entry, given: Answer, overruling: AutoAnswer | undefined): Promise<Told> {
   const { now, source } = ctx;
@@ -136,13 +161,16 @@ async function writeAnswer(ctx: PoolContext, entry: Entry, given: Answer, overru
   const hadLatest = planReadOf(entry)?.hash === descriptionHash(fresh.description);
   const move = isPlannersRound(entry) ? movePlannerRead : moveBriefing;
   const read = ticketReadOf({ description: entered.description, updatedAt: fresh.updatedAt }, at);
-  // Recorded with the write, delivered or not: the answer is the person's from now on, and an automatic answer the run still holds is overruled by it, or closed by an answer to a later question.
   const recorded = (queue: Queue): Queue => recordPersonAfterAuto(recordAnswer(queue, key, read), key, at, overruled ? "overruled" : "closed");
   update(ctx, (queue) => (hadLatest ? move(recorded(queue), key, read) : recorded(queue)));
   return { question, answer: given.answer, heading: entered.heading, overruled };
 }
 
-/** The name the entry is headed with: the one given, else the tracker's name for the key's person, else "a person". */
+/**
+ * The name the entry is headed with: the one given, else the tracker's name for the key's person, else "a person".
+ * @param source the tracker the name is asked of
+ * @param who the name the person gave, if any
+ */
 export async function nameOf(source: TicketSource, who: string | undefined): Promise<string> {
   if (who !== undefined) return who.trim();
   try {
@@ -152,13 +180,20 @@ export async function nameOf(source: TicketSource, who: string | undefined): Pro
   }
 }
 
-/** The question a person's answer to `entry` answers: the one the automatic answer it overrules answered, when there is one, else the run's own `needs-human` reason. PURE. */
+/**
+ * The question a person's answer to `entry` answers: the one the automatic answer it overrules answered, when there is one, else the run's own `needs-human` reason, which nothing an agent writes later can change. PURE.
+ * @param entry the run
+ * @param overruling the automatic answer the answer overrules, when there is one
+ */
 function questionOf(entry: Entry, overruling: AutoAnswer | undefined): string {
   if (overruling !== undefined) return overruling.question;
   return entry.outcome?.kind === "needs-human" ? entry.outcome.reason.trim() : "";
 }
 
-/** The board's local date, `YYYY-MM-DD`. */
+/**
+ * The board's local date, `YYYY-MM-DD`.
+ * @param at the time, in milliseconds
+ */
 export function dateOf(at: number): string {
   const day = new Date(at);
   return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part, at) => String(part).padStart(at === 0 ? 4 : 2, "0")).join("-");
@@ -170,12 +205,15 @@ export function dateOf(at: number): string {
  */
 function overrules(entry: Entry | undefined): entry is Entry & { autoAnswer: AutoAnswer } {
   if (entry === undefined || entry.talk === true || !isOpen(entry.autoAnswer)) return false;
-  // Only a run whose agent is there to be told: running, or parked on something that is not a new question (which the ordinary answer settles, closing this one).
   const live = entry.phase === "running" || (isParked(entry) && entry.outcome?.kind !== "needs-human");
   return live && !SETTLED.has(entry.trackerState ?? "");
 }
 
-/** Why `key`'s run is not waiting on a person, or null when it is: finished on a `needs-human` the board could read, and its ticket not settled in the tracker. PURE. */
+/**
+ * Why `key`'s run is not waiting on a person, or null when it is: finished on a `needs-human` the board could read, and its ticket not settled in the tracker. PURE.
+ * @param key the ticket's key
+ * @param entry the run, when the board has it
+ */
 function waitingRefusal(key: string, entry: Entry | undefined): string | null {
   if (entry === undefined) return `${key} is not on the board`;
   if (entry.talk === true) return `${key} is a talk session, which a person is talking to in its terminal`;
@@ -186,7 +224,12 @@ function waitingRefusal(key: string, entry: Entry | undefined): string | null {
   return null;
 }
 
-/** Why the request itself is refused, or null: the answer is text of at most {@link ANSWER_CHARS}, and a name is one line of at most {@link WHO_CHARS}. PURE. */
+/**
+ * Why the request itself is refused, or null: the answer is text of at most {@link ANSWER_CHARS}, and a name is one line of at most {@link WHO_CHARS}. PURE.
+ * @param given the person's request
+ * @param given.answer the answer text
+ * @param given.who the name the person gave, if any
+ */
 function requestRefusal({ answer, who }: Answer): string | null {
   if (answer.trim() === "") return "the answer is empty";
   if (answer.trim().length > ANSWER_CHARS) return `the answer is over ${ANSWER_CHARS} characters`;

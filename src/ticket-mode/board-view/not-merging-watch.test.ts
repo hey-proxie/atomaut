@@ -1,7 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- a pool over fakes with an injected clock; nothing is spawned
-//
-// A11-291: the pool's watch reads an approved pull request, stamps it from its own clock, records the reason, sets the run's `mergeNote` after an hour or at once for a merge flow's first install, and takes it off again. The pure functions are
-// `not-merging.test.ts`.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { MergeFlow } from "../../plugins/contracts/code-host.ts";
@@ -15,7 +13,6 @@ import { runStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
-// The pool: its watch reads the pull request, stamps it from its own clock, records the reason, and sets the run's mergeNote.
 function approvedPool({ files = ["README.md"], flow = NO_FLOW as MergeFlow | null, kind = "ready-pr" as "ready-pr" | "draft-pr" } = {}) {
   const clock = new FakeClock(NOW);
   const host = createFakeCodeHost("worker-bot");
@@ -28,7 +25,14 @@ function approvedPool({ files = ["README.md"], flow = NO_FLOW as MergeFlow | nul
   return { clock, host, pool, entry, store: fixture.store };
 }
 
-/** The pool's watch, read `minutes` after the first read. */
+/**
+ * The pool's watch, read `minutes` after the first read.
+ *
+ * @param given the clock and the pool whose watch is read
+ * @param given.clock the fake clock the watch reads its time from
+ * @param given.pool the pool whose watch is read
+ * @param minutes how many minutes after the first read the watch is read
+ */
 const watchAt = async ({ clock, pool }: Readonly<{ clock: FakeClock; pool: { watchFeedback(): Promise<void> } }>, minutes: number): Promise<void> => {
   clock.set(NOW + minutes * MINUTE);
   await pool.watchFeedback();
@@ -54,7 +58,6 @@ test("A11-291: the watch says Approved, not merging after 15 minutes with the re
   const written = JSON.stringify(entry());
   await watchAt({ clock, pool }, 75);
   assert.equal(JSON.stringify(entry()), written, "a later watch finds the same state and rewrites nothing");
-  // The merge queue takes it: nothing is stuck any more.
   host.pullAt(PR)!.queue = { queued: true, removals: [] };
   await pool.watchFeedback();
   assert.equal(entry().mergeNote, undefined, "the note goes");

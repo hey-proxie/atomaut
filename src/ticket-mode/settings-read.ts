@@ -1,14 +1,4 @@
 // @ts-check
-// module: reads the files the Settings page describes, fresh, and hands what it read to `settings-view.ts`
-//
-// EACH FILE IS READ AND REFUSED ON ITS OWN. The host file's top level goes through `parseHostConfig`, its `tickets` block through
-// `parseTicketSettings`, and a project's declaration through `parseProjectDeclaration` (all three in `settings-verdict.ts`, which a save uses too). A
-// refusal is kept as its message, which names the field, and the other sections still render. A machine that declares no project (a board-only host,
-// which names no `primary`) is a note, not an error.
-//
-// THE READERS ARE LOADED LAZILY. `host-config.ts` and `project-config.ts` resolve a project declaration when they are imported, and a ticket-only
-// machine has none. So they are imported only where the host file is not shaped as a ticket-only one. A project that cannot be resolved on any other
-// machine is a refusal of the project section, never the note of a machine that declares none.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ChoicePart } from "./config-schema.ts";
@@ -49,15 +39,20 @@ type Sections = Readonly<{ host: Section; tickets: Section; project: Section; no
 /** The note a machine that names no primary gets: it is a board-only machine, and not an error. */
 const NO_PROJECT = "This machine declares no project: its host file names no primary, so no project.json is read.";
 
-/** `project-config.ts`, loaded now. Its import resolves the project of this process, and a machine whose project cannot be resolved refuses here. */
+/**
+ * `project-config.ts`, loaded now. Its import resolves the project of this process, and a machine whose project cannot be resolved refuses here.
+ * The import is lazy because it resolves a project when imported, and a ticket-only machine has none, so it is imported only where the host file is not ticket-only.
+ */
 const loadProjectConfigModule = (): Promise<ProjectConfig> => import("../project-config.ts");
 
-/** The Settings page's view, read now from the files it describes. A refused file is a refusal in the view, and the rest of the view still draws. */
+/**
+ * The Settings page's view, read now from the files it describes. A refused file is a refusal in the view, and the rest of the view still draws. The host file's refusal stands for the tickets block too: with no file there are no ticket keys to draw.
+ * @param options the paths of the files to read, and what the board was made with
+ */
 export async function readSettingsView(options: SettingsReadOptions): Promise<View> {
   const file = hostFile(options.hostPath);
   if ("refusal" in file) {
     const host: Section = { file: "host.json", raw: null, refusal: file.refusal };
-    // The host file's refusal stands for the block too: with no file there are no ticket keys to draw.
     return viewOver(options, { host, tickets: { file: "host.json (tickets)", raw: null, refusal: null }, project: { file: "project.json", raw: null, refusal: null }, notes: [], hostWriter: {}, hostRaw: null });
   }
   const project = await projectSection(options, file.host);
@@ -65,7 +60,10 @@ export async function readSettingsView(options: SettingsReadOptions): Promise<Vi
     hostWriter: writerOfHost(file.host), hostRaw: file.host });
 }
 
-/** The host file's text and parsed object, or the refusal that says why it cannot be read. */
+/**
+ * The host file's text and parsed object, or the refusal that says why it cannot be read.
+ * @param hostPath the host file's path, which the environment names
+ */
 function hostFile(hostPath: string): { text: string; host: Json } | { refusal: string } {
   const text = readOrNull(hostPath);
   if (text === null) return { refusal: `ticket mode: \`${HOST_FILE_ENV}\` names ${hostPath}, which cannot be read` };
@@ -74,7 +72,10 @@ function hostFile(hostPath: string): { text: string; host: Json } | { refusal: s
   return { text, host };
 }
 
-/** The parsed JSON object of `text`, or null when it is not one. */
+/**
+ * The parsed JSON object of `text`, or null when it is not one.
+ * @param text the file's text, or null when it was not read
+ */
 function objectOf(text: string | null): Json | null {
   if (text === null) return null;
   try {
@@ -85,7 +86,10 @@ function objectOf(text: string | null): Json | null {
   }
 }
 
-/** The text of a file, or null when it cannot be read. */
+/**
+ * The text of a file, or null when it cannot be read.
+ * @param path the file to read
+ */
 function readOrNull(path: string): string | null {
   try {
     return readFileSync(path, "utf8");
@@ -97,6 +101,8 @@ function readOrNull(path: string): string | null {
 /**
  * The project's declaration as `parseProjectDeclaration` reads it. The note that this machine declares no project is for a ticket-only host, and for a
  * process with no project checkout to read. Any other failure to resolve or read the project is a refusal of the project section, which says why.
+ * @param options the paths and loader the read was given
+ * @param host the host file's parsed object
  */
 async function projectSection(options: SettingsReadOptions, host: Json): Promise<Readonly<{ section: Section; notes: readonly string[] }>> {
   let path: string | null;
@@ -109,7 +115,10 @@ async function projectSection(options: SettingsReadOptions, host: Json): Promise
   return { section: await declarationOf(path), notes: [] };
 }
 
-/** A declaration read by `parseProjectDeclaration`, as its section: the file's own object, and its refusal when it names one. */
+/**
+ * A declaration read by `parseProjectDeclaration`, as its section: the file's own object, and its refusal when it names one.
+ * @param path the declaration's file
+ */
 async function declarationOf(path: string): Promise<Section> {
   const text = readOrNull(path);
   if (text === null) return { file: "project.json", raw: null, refusal: `${path}: the declaration cannot be read` };
@@ -119,6 +128,8 @@ async function declarationOf(path: string): Promise<Section> {
 /**
  * The path of the project declaration the Settings page reads and a save edits: `projectPath` when one is named (a test's), else the primary project's
  * `.agent-org/project.json`, under its settings root (HEY-2). Null when this machine declares no project, so there is no file to read or to edit. Throws when the project cannot be resolved.
+ * @param options the project path and loader the read was given
+ * @param host the host file's parsed object
  */
 export async function projectPathOf(options: Pick<SettingsReadOptions, "projectPath" | "loadProject">, host: Json): Promise<string | null> {
   if (options.projectPath === undefined && isTicketOnly(host)) return null;
@@ -127,12 +138,21 @@ export async function projectPathOf(options: Pick<SettingsReadOptions, "projectP
   return options.projectPath ?? join(config.HOME_SETTINGS, config.PROJECT_DECLARATION_PATH);
 }
 
-/** The host file's top level, read by `parseHostConfig`, unless the file is a ticket-only one, which names no project to read it against. */
+/**
+ * The host file's top level, read by `parseHostConfig`, unless the file is a ticket-only one, which names no project to read it against.
+ * @param text the host file's text
+ * @param hostPath the host file's path
+ * @param host the host file's parsed object
+ */
 async function hostSection(text: string, hostPath: string, host: Json): Promise<Section> {
   return { file: "host.json", raw: host, refusal: await hostLevelRefusal(text, hostPath, host) };
 }
 
-/** The view over what was read: the sections, the choice saved, the number of workers and its source, and the plugins the board runs with and their contracts. */
+/**
+ * The view over what was read: the sections, the choice saved, the number of workers and its source, and the plugins the board runs with and their contracts. Tracker rows that only the trackers this host does not name declare are not in use here.
+ * @param options the read's options, with what the board was made with
+ * @param sections what was read from each file
+ */
 function viewOver(options: SettingsReadOptions, sections: Sections): View {
   const pluginRecord = options.pluginRecord === undefined ? {} : { record: options.pluginRecord };
   const plugins = pluginProblems({ wanted: options.settings.plugins, folder: ticketFolder(options.settings, "<ticket>"), host: hostFactsOf(options.settings) }, { ...options.problems, ...pluginRecord });
@@ -147,32 +167,42 @@ function viewOver(options: SettingsReadOptions, sections: Sections): View {
     plugins: plugins.states,
     contract: plugins.rows,
     exists: existsSync,
-    // A11-447: the tracker rows only the tracker this host does not name declares are not in use here.
     otherPlugins: keysOfOtherPlugins("tracker", options.settings.providers.blocks.tracker.provider),
   });
 }
 
-/** The saved choice parts this board offers, each one only when the file names one it offers. */
+/**
+ * The saved choice parts this board offers, each one only when the file names one it offers.
+ * @param path the choice file
+ */
 function savedChoice(path: string): Partial<Record<ChoicePart, string>> {
   const saved = objectOf(readOrNull(path)) ?? {};
   const offered = (part: ChoicePart, allowed: readonly string[]) => (typeof saved[part] === "string" && allowed.includes(saved[part]) ? { [part]: saved[part] } : {});
   return { ...offered("model", MODELS), ...offered("effort", EFFORTS), ...offered("planModel", MODELS), ...offered("planEffort", EFFORTS), ...offered("writerModel", MODELS), ...offered("writerEffort", EFFORTS) };
 }
 
-/** Where the number of workers comes from: the queue file when it names one, else the host file's `tickets.max`, else the built-in default. */
+/** Where the number of workers comes from: the queue file when it names one, else the host file's `tickets.max`, else the built-in default.
+ * @param queuePath the queue file's path
+ * @param host the host file's parsed object
+ */
 function maxSource(queuePath: string, host: Json): "queue.json" | "host.json" | "built-in default" {
   const queue = objectOf(readOrNull(queuePath));
   if (queue !== null && typeof queue.max === "number") return "queue.json";
   return isObject(host.tickets) && host.tickets.max !== undefined ? "host.json" : "built-in default";
 }
 
-/** The `tickets` block, read by `parseTicketSettings`, with the block (or none) as its raw. */
+/**
+ * The `tickets` block, read by `parseTicketSettings`, with the block (or none) as its raw.
+ * @param host the host file's parsed object
+ */
 function ticketsSection(host: Json): Section {
   const raw = isObject(host.tickets) ? host.tickets : {};
   return { file: "host.json (tickets)", raw, refusal: ticketsRefusal(host) };
 }
 
-/** The host file's writer model and effort, when its `tickets.writer` names them: what a choice made nowhere else falls back to. */
+/** The host file's writer model and effort, when its `tickets.writer` names them: what a choice made nowhere else falls back to.
+ * @param host the host file's parsed object
+ */
 function writerOfHost(host: Json): Readonly<{ writerModel?: string; writerEffort?: string }> {
   const writer = isObject(host.tickets) && isObject(host.tickets.writer) ? host.tickets.writer : {};
   return {

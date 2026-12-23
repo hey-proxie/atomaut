@@ -1,12 +1,15 @@
 // @ts-check
-// module: why a person's Respond cannot act on a finished run (A11-154) -- PURE, shared by Respond and by the round the board starts when a ticket's Decisions change (A11-305)
+/** Why a person's Respond cannot act on a run. Pure: it does no I/O. */
 import { CONCLUDED, openPulls } from "../board-view/view-types-and-filters.ts";
 import { queueToContinue } from "./queue-next-step.ts";
 import { SETTLED, type Entry, type PullRequest } from "./queue-entries-and-outcomes.ts";
 
 /**
- * Why a person's Respond cannot act on `entry`, or null when it can (A11-154): the run is not on the board, is not finished, has a round queued already, its
- * tracker has completed or canceled the ticket, or it has no pull request open, on the board's record or on `found` (A11-240). A parked run is not refused here: the pool closes its workspace first. PURE.
+ * Why a person's Respond cannot act on `entry`, or null when it can: the run is not on the board, is not finished, has a round queued already, its
+ * tracker has completed or canceled the ticket, or it has no pull request open, on the board's record or on `found`. A parked run is not refused here: the pool closes its workspace first.
+ * @param key the run's key
+ * @param entry the run's board entry, when it is on the board
+ * @param found the pull requests found alongside the board's record
  */
 export function respondRefusal(key: string, entry: Entry | undefined, found: readonly PullRequest[]): string | null {
   if (entry === undefined) return `${key} is not on the board`;
@@ -18,7 +21,7 @@ export function respondRefusal(key: string, entry: Entry | undefined, found: rea
 
 /**
  * Why a queued run's Respond cannot act on it: a talk session is already queued and a round would share its session, or a round is already queued, or the run
- * has not run yet and so names no pull request to answer. Null when the run is not queued, which is not a refusal here. PURE.
+ * has not run yet and so names no pull request to answer. Null when the run is not queued, which is not a refusal here.
  * @param key the run's key
  * @param entry the run's board entry, when it is on the board
  * @returns the refusal, or `null`
@@ -31,7 +34,7 @@ function queuedRoundRefusal(key: string, entry: Entry): string | null {
 
 /**
  * Why a finished run's Respond cannot act on it: the tracker has completed or canceled the ticket, no pull request is open on the board's record or on `found`,
- * or the outcome concluded or was stopped. When a continuation can be queued (HEY-225), the first two refusals say so instead. Null when it can act. PURE.
+ * or the outcome concluded or was stopped. When a continuation can be queued, the first two refusals say so instead. Null when it can act.
  * @param key the run's key
  * @param entry the run's board entry, finished
  * @param found the pull requests found alongside the board's record

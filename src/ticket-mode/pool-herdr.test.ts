@@ -1,6 +1,8 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr is a fake `exec` the test gives, and the client counts into its own ledger; nothing is spawned
-//
-// A11-436 (R3), step 3: the pool's herdr calls go through the one outside client, with the one rule for what is transient.
+/**
+ * The start's own 90 s cannot pass in a test, so the herdr start is cut short where a test needs it.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCallLedger } from "./call-outcomes.ts";
@@ -89,7 +91,11 @@ test("After ten failed herdr attempts in a row herdr's breaker refuses the next 
 const KEY = "NBF-1";
 const FIRST_WAIT = 30_000;
 
-/** The fixture's fake herdr as an `exec`: its answer, or its refusal as herdr's exit 1. */
+/**
+ * The fixture's fake herdr as an `exec`: its answer, or its refusal as herdr's exit 1.
+ *
+ * @param run the fake herdr: given the arguments, it returns the answer text, or throws its refusal
+ */
 const execOver = (run: (args: string[]) => string): ExecAsync => async (_file, args) => {
   try {
     return answered(run([...args]));
@@ -106,7 +112,6 @@ test("Given herdr's agent start never answers, the run's start fails as transien
   const exec: ExecAsync = (file, args, options) => (hanging.on && args.includes("start") ? new Promise<never>(() => undefined) : fake(file, args, options));
   const outside = createOutsideClient({ ledger: createCallLedger(() => clock.now), sleep: async () => undefined });
   const herdr = herdrThroughClient({ outside, exec, echo: false });
-  // The start's own 90 s cannot pass in a test: the client is handed a herdr whose start is cut at 5 ms, as the 90 s would cut it.
   const pool = made.restart({ herdr: () => assert.fail("synchronous herdr called"), herdrAsync: (args, timeoutMs) => herdr(args, args.includes("start") ? 5 : timeoutMs) });
   await pool.tick();
   const crashed = made.entry(KEY);

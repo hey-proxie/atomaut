@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure arithmetic over runs a test writes out
-// A11-261: what a ticket's pushes cost in CI. Minutes are a job's time rounded UP to a whole minute; a macOS minute counts ten, a Windows minute two, any other hosted minute one, and a self-hosted runner none but still counts as a job.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
@@ -31,7 +31,6 @@ test("A11-261: a job that has not completed, never ran, or cannot be read costs 
 });
 
 test("A11-261: the minutes of a head are summed per runner OS and weighted by it", () => {
-  // One push: a macOS job of 2 min 10 s (3 min billed, ×10), a Windows job of 90 s (2 min, ×2), two Linux jobs of 61 s and 30 s (2 and 1 min), and a self-hosted job of 10 min (weighs nothing).
   const [head] = spendByHead([run(1, "aaa", [job(["macos-14"], 130), job(["windows-latest"], 90), job(["ubuntu-latest"], 61), job(["ubuntu-latest"], 30), job(["self-hosted", "linux"], 600)])]);
   assert.deepEqual(head, {
     head: "aaa", jobs: 5, minutes: 3 + 2 + 2 + 1 + 10, weighted: 30 + 4 + 2 + 1 + 0,

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the board is made over a stub pool, a fake tracker and a temporary state directory; the one socket is a loopback server that proves the key is asked for
-// A11-275: an ask only the person's session can do is answered through `POST /api/session-asks/<KEY>/answer`; the answer is kept on disk and finishes the run's wait
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -30,7 +30,11 @@ function queueWith(keys: readonly string[], note: WorkingNote | undefined): Queu
 
 const waiting = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "needs the Mac", at: AT, waits: [{ kind: "session", ask: ASK }], ...over });
 
-/** A board over a stub pool whose queue is `queue`, with its state in a directory of its own. */
+/**
+ * A board over a stub pool whose queue is `queue`, with its state in a directory of its own.
+ * @param queue the queue the board starts with
+ * @param port the port the board is set to serve on, 4747 when none is given
+ */
 function board(queue: Queue, port = 4747) {
   const dir = tmpDir("session-answers-");
   const clock = { at: 9_000 };

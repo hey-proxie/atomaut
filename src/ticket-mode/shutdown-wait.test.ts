@@ -1,10 +1,16 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wait and the clock are injected; nothing is spawned
-// A11-363: an instance that is stopping waits for the runs that are still starting, so a restart finds their agents in herdr and queues none of them again
+/**
+ * An instance that is stopping waits for the runs still starting, so a restart finds their agents in herdr and queues none of them again.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { STARTS_POLL_MS, STARTS_WAIT_MS, untilNoneStarting } from "./shutdown-wait.ts";
 
-/** A clock that moves only when the test's wait does, and the counts of starting runs it is given in turn (the last repeats). */
+/**
+ * A clock that moves only when the test's wait does, and the counts of starting runs it is given in turn (the last repeats).
+ * @param counts the number of runs still starting at each look, in order
+ */
 function over(counts: number[]) {
   let clock = 0;
   const waits: number[] = [];

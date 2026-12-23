@@ -1,8 +1,4 @@
 // @ts-check
-// module: a queue shaped like the agents host's on 2026-10-25 (A11-270) -- a test fixture
-//
-// 163 runs: 134 finished with their tickets completed, 12 finished with theirs still open, 12 queued and 5 running; each ticket with a 3 KB description, each run with the lists of files, blockers, declarations and log lines
-// a worker leaves on it. The host's `GET /api/queue` was 1.1 MB over a queue this size. The kinds of run are those the pages word differently, so a list view that drops a field a page reads changes a row.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
@@ -21,7 +17,10 @@ const DESCRIPTION = "Given the agents host under load, when the plugins are read
 const NOW = Date.UTC(2026, 9, 25, 20, 0, 0);
 const MINUTE = 60_000;
 
-/** The repository paths a plan lists for a ticket: a dozen files across `src/ticket-mode/` and the page. */
+/**
+ * The repository paths a plan lists for a ticket: a dozen files across `src/ticket-mode/` and the page.
+ * @param n the ticket's number
+ */
 const pathsOf = (n: number): string[] => Array.from({ length: 12 }, (_, i) => `atomaut:src/ticket-mode/part-${(n + i) % 40}/file-${i}.ts`);
 const filesOf = (n: number): string[] => Array.from({ length: 30 }, (_, i) => `src/ticket-mode/part-${(n + i) % 40}/changed-${i}.ts`);
 
@@ -36,7 +35,10 @@ const IN_PROGRESS = { status: "In Progress", statusType: "started" } as const;
 
 const pullOf = (n: number) => `https://github.com/a11ign/agent-org/pull/${1000 + n}`;
 
-/** A run that finished and whose ticket was completed: its pull request merged. */
+/**
+ * A run that finished and whose ticket was completed: its pull request merged.
+ * @param ticketNumber the ticket's number
+ */
 const settledOf = (ticketNumber: number): Entry => ({
   ...baseOf(ticketNumber, "finished", DONE), startedAt: NOW - (180 - ticketNumber) * 9 * MINUTE, finishedAt: NOW - (170 - ticketNumber) * 8 * MINUTE, trackerState: "completed",
   outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: pullOf(ticketNumber) }] }, pullStates: { [pullOf(ticketNumber)]: "merged" }, declared: { kind: "closes", urls: [pullOf(ticketNumber)] },
@@ -44,7 +46,12 @@ const settledOf = (ticketNumber: number): Entry => ({
   afterMerge: [{ line: "On the chairman's Mac after the release, the page draws within 1 s.", owner: "Chairman session", role: null }],
 } as unknown as Entry);
 
-/** What every run carries: the choice it was queued with, its times, and the lists a worker leaves on it. */
+/**
+ * What every run carries: the choice it was queued with, its times, and the lists a worker leaves on it.
+ * @param ticketNumber the ticket's number
+ * @param phase the run's phase
+ * @param state the ticket's status and its type
+ */
 function baseOf(ticketNumber: number, phase: Entry["phase"], state: Readonly<{ status: string; statusType: string }>): Record<string, unknown> {
   return {
     ticket: ticketOf(ticketNumber, state.status, state.statusType), repos: ["agent-org"], model: "sonnet", effort: "high", planned: true, phase, queuedAt: NOW - (200 - ticketNumber) * 10 * MINUTE, plannedRepo: "agent-org", projectRepo: "agent-org",
@@ -58,20 +65,29 @@ function baseOf(ticketNumber: number, phase: Entry["phase"], state: Readonly<{ s
   };
 }
 
-/** A run that finished with its pull request open and its ticket still in progress: it holds its files. */
+/**
+ * A run that finished with its pull request open and its ticket still in progress: it holds its files.
+ * @param ticketNumber the ticket's number
+ */
 const openOf = (ticketNumber: number): Entry => ({
   ...baseOf(ticketNumber, "finished", IN_PROGRESS), startedAt: NOW - 90 * MINUTE, finishedAt: NOW - 30 * MINUTE, trackerState: "started",
   outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: pullOf(ticketNumber) }] }, pullStates: { [pullOf(ticketNumber)]: "open" },
 } as unknown as Entry);
 
-/** A run waiting its turn: it contests the files the open and running runs hold, and its ticket changed since it was planned. */
+/**
+ * A run waiting its turn: it contests the files the open and running runs hold, and its ticket changed since it was planned.
+ * @param ticketNumber the ticket's number
+ */
 const queuedOf = (ticketNumber: number): Entry => ({
   ...baseOf(ticketNumber, "queued", IN_PROGRESS), paths: pathsOf(ticketNumber % 4), stepPaths: { "1": pathsOf(ticketNumber % 4).slice(0, 6) },
   ticketChange: { at: NOW - 5 * MINUTE, from: DESCRIPTION, to: `${DESCRIPTION} And it says so in the pull request.` },
   ...(ticketNumber % 3 === 0 ? { lostInRestart: { at: NOW - 20 * MINUTE } } : {}),
 } as unknown as Entry);
 
-/** A run being worked: it holds its plan's files, and its worker has said it is on a step. */
+/**
+ * A run being worked: it holds its plan's files, and its worker has said it is on a step.
+ * @param ticketNumber the ticket's number
+ */
 const runningOf = (ticketNumber: number): Entry => ({
   ...baseOf(ticketNumber, "running", IN_PROGRESS), startedAt: NOW - 25 * MINUTE, paths: pathsOf(ticketNumber % 4), stepPaths: { "1": pathsOf(ticketNumber % 4).slice(0, 6) }, workspace: `w${ticketNumber}`, pane: `p${ticketNumber}`, currentStep: 1, worker: { instance: "agents" },
   ...(ticketNumber % 2 === 0 ? { readopted: { at: NOW - 10 * MINUTE, from: "starting" } } : {}),
@@ -82,7 +98,10 @@ const eventsOf = (ticketNumber: number): RunEvent[] => [
   { kind: "answered", by: "respond", at: NOW - 15 * MINUTE }, ...(ticketNumber % 3 === 0 ? [{ kind: "pr-opened", url: pullOf(ticketNumber), at: NOW - 12 * MINUTE }] : []), { kind: "finished", at: NOW - 10 * MINUTE, outcome: "ready-pr", ticket: `A11-${ticketNumber}` },
 ] as unknown as RunEvent[];
 
-/** The host's queue: 134 settled runs, 12 with an open pull request, 12 queued and 5 running, with a log for each. */
+/**
+ * The host's queue: 134 settled runs, 12 with an open pull request, 12 queued and 5 running, with a log for each.
+ * The kinds of run are those the pages word differently, so a list view that drops a field a page reads changes a row.
+ */
 export function hostShapedQueue(): Queue {
   const entries: Entry[] = [];
   for (let n = 100; n < 234; n += 1) entries.push(settledOf(n));
@@ -93,8 +112,6 @@ export function hostShapedQueue(): Queue {
   return { entries, max: 2, paused: false, runLog };
 }
 
-// ---- A board over that queue, served on a socket ----
-
 /** What serving a board takes: its queue, the time its tracker takes to list the tickets, and the plugins' seam. */
 export type ServeOptions = Readonly<{ queue: Queue; ticketsMs?: number; tickets?: number; plugins?: PluginsSeam }>;
 
@@ -104,7 +121,15 @@ export type Served = Readonly<{ board: ReturnType<typeof createBoard>; socket: s
 const KEY = "k".repeat(48);
 const BLOCKS = { tracker: { provider: "linear", enabled: true }, codeHost: { provider: "github", enabled: true }, exposure: { provider: "tailscale", port: 5000 } };
 
-/** Serve a board over `queue`, whose tracker takes `ticketsMs` to list `tickets` tickets (the host's `/api/tickets` took 0.6 s), over a stub pool and the plugins `plugins` names: no program runs and no network is reached. */
+/**
+ * Serve a board over `queue`, whose tracker takes `ticketsMs` to list `tickets` tickets (the host's `/api/tickets` took 0.6 s), over a stub pool and the plugins `plugins` names: no program runs and no network is reached.
+ * The socket is in a short directory, since a socket's path is cut near 104 bytes and the suite's own TMPDIR is longer than that.
+ * @param options the queue, the tracker's delay and ticket count, and the plugins
+ * @param options.queue the queue the board serves
+ * @param options.ticketsMs how long the tracker takes to list the tickets, in ms
+ * @param options.tickets how many tickets the tracker lists
+ * @param options.plugins the plugins seam, when the board has one
+ */
 export async function serveBoard({ queue, ticketsMs = 0, tickets = 0, plugins }: ServeOptions): Promise<Served> {
   const dir = tmpDir("queue-view-");
   const hostPath = join(dir, "host.json");
@@ -119,7 +144,6 @@ export async function serveBoard({ queue, ticketsMs = 0, tickets = 0, plugins }:
   saveQueue(queuePath, queue);
   const board = createBoard({ settings, source, codeHost: createFakeCodeHost(), key: KEY, queuePath, choicePath: join(dir, "choice.json"), hostPath, pool, now: () => NOW, version: null, next: () => null, plugins });
   const server = createServer((request, response) => void board.handle(request, response));
-  // A short directory: a socket's path is cut near 104 bytes, and the suite's own TMPDIR is longer than that.
   const socketDir = mkdtempSync("/tmp/ao-qv-");
   const socket = join(socketDir, "s");
   await new Promise<void>((done) => server.listen(socket, done));

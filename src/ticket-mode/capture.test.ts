@@ -1,14 +1,15 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the host file is built and read in memory; no process starts and no file is written
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
 import { parseTicketSettings, readTicketSettings } from "./settings.ts";
 
+/** The facts the throwaway host file is built from. The tests read it with the reader the instance uses, so a key renamed on either side breaks them rather than a capture. */
 const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir: "/tmp/cap/bin", port: 47901, uiPort: 47902, keyPath: "/tmp/cap/linear-key" };
 
 test("the throwaway host file loads through the settings reader, with the two ports, a local exposure and the state folder it names", () => {
   const host = captureHost(FACTS);
-  // The reader is the one the instance uses, so a key renamed in either breaks this test rather than a capture.
   const settings = parseTicketSettings(host, "/home/me");
   assert.equal(settings.port, 47901);
   assert.equal(settings.uiPort, 47902);

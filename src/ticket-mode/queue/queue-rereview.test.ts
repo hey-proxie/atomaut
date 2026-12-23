@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- queues built with the board's own transitions
-// A11-274: a blocked head is re-reviewed whatever state the run is in, waiting only while its worker is working, and a body change answers the block at once for any run the block gives no worker round
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { finishedWith, ticketOf } from "../kept-pulls-fixture.ts";
@@ -20,14 +20,23 @@ const LATER = 4_000;
 const SLOTS = 3;
 const LINES = [{ kind: "added", text: "Closes A11-253" }] as const;
 
-/** `KEY` queued, starting, or running with `more` set on it. */
+/**
+ * `KEY` queued, starting, or running with `more` set on it.
+ * @param phase where the run stands
+ * @param more the entry fields to set on it
+ */
 function live(phase: "queued" | "starting" | "running", more: Partial<Entry> = {}): Entry {
   const queued = enqueue(emptyQueue(SLOTS), [ticketOf(KEY)], { model: "sonnet", effort: "high" }, 0);
   const moved = phase === "queued" ? queued : phase === "starting" ? markStarting(queued, KEY, 1) : markRunning(markStarting(queued, KEY, 1), KEY, "w1", "w1:p1");
   return { ...find(moved, KEY)!, review: PRS, ...more };
 }
 
-/** `KEY` finished on `outcome` at `at`, holding `PRS` as the round it answered, with `more` set on it. */
+/**
+ * `KEY` finished on `outcome` at `at`, holding `PRS` as the round it answered, with `more` set on it.
+ * @param outcome the outcome the run finished on
+ * @param at when it finished
+ * @param more the entry fields to set on it
+ */
 function finished(outcome: Parameters<typeof finishedWith>[1], at: number, more: Partial<Entry> = {}): Queue {
   return replace(finishedWith(KEY, outcome, at), KEY, (entry) => ({ ...entry, review: PRS, ...more }));
 }

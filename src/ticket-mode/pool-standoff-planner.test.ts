@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr, the tracker and the clock are all injected fakes; nothing is spawned
-// module: the deciding agent's round for a stand-off (A11-290, A11-553) -- it gets the review, the reply and the re-review, and it decides: it amends the plan's decision (and the reviewer re-reviews bound by the amendment), or it upholds it (and the worker acts)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,7 +13,10 @@ import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE } from "./standoff-files.
 const OLD_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 200 KB.\n";
 const NEW_PLAN = "# Plan\n\n## Key decisions\n\n- The bundle stays under 400 KB, the entry point's own size.\n\n## Decisions made without a person\n\n- Technical: the limit is 400 KB. Reason: the entry point is 300 KB.\n";
 
-/** A stand-off the worker's reply sent to the planner, with the planner's round started and its files written, as a planner leaves them. */
+/**
+ * A stand-off the worker's reply sent to the planner, with the planner's round started and its files written, as a planner leaves them.
+ * The clock is a stand-in far older than the files it is compared with: a run that ended after its outcome was written must not read the file again as the outcome written after it ended, however many passes run.
+ */
 async function plannerRound() {
   const tracker = trackerWith("Make the pages draw their last data at once.");
   const attached: { key: string; files: readonly string[] }[] = [];
@@ -27,9 +30,7 @@ async function plannerRound() {
   clock.ms += MINUTE;
   await run.pool.tick();
   await settled();
-  /** The planner ends its round with `decision`, having written `plan` into its plan folder when it amended. */
   const decide = async (decision: "amended" | "upheld", plan?: string) => {
-    // The clock is a stand-in far older than the files it is compared with: a run that ended after its outcome was written must not read the file again as the outcome written after it ended, however many passes run (A11-282).
     clock.ms = Date.now() + MINUTE;
     writeFileSync(join(dir, STANDOFF_DECISION_FILE), JSON.stringify({ decision, reason: decision === "amended" ? "The limit cannot be met by this entry point." : "The entry point can be split." }));
     if (plan !== undefined) writeFileSync(join(dir, "plan", "NBF-1-0001-plan-first.md"), plan);
@@ -97,7 +98,6 @@ test("A11-290: the planner AMENDS the decision: the amended plan is attached, th
 test("A11-290: a planner round that decides nothing, or whose amended plan the board refuses, once its fresh planner is spent, is handed to a person with the reason, never lost", async () => {
   const none = await plannerRound();
   none.fixture.store.set({ ...none.fixture.store.get(), entries: none.fixture.store.get().entries.map((entry) => ({ ...entry, fallbacks: ["planner-no-decision"] })) });
-  // The clock is a stand-in far older than the file it is compared with: a run that ended after the file was written must not read it again as the outcome written after it ended, however many passes run (A11-282).
   clock.ms = Date.now() + MINUTE;
   writeFileSync(join(none.dir, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   none.fixture.status.set(herdrName("NBF-1"), "idle");

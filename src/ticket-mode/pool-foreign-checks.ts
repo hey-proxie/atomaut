@@ -1,9 +1,8 @@
 // @ts-check
-// module: the pool's red checks that are not the run's (A11-179) -- which failing checks of a finished run's pull request fail just as much where the run's files are not: on the default branch, or on another run's pull request
-//
-// A RED CHECK THE RUN CANNOT MEND GETS NO FIX ROUND. A check that is red on the head of the repository's default branch, or on another open pull request of the repository whose files touch none of this run's plan
-// paths, is red for a reason no diff of the run's changes (A11-127's `refusalOwners`, an old-org check outside A11-177's region, was handed to its worker round after round). "Fails identically" is read as the
-// same check name failing: it is decided again on every watch, from fresh reads, so a check main has since fixed goes back to the run, or, when main reports it passing, its pull request is brought up to date with main (A11-215).
+/**
+ * A check red on the head of the default branch, or on another open pull request whose files touch none of the run's plan paths, is red for a reason no diff of the run's changes can mend, so it gets no fix round.
+ * "Fails identically" means the same check name fails: it is decided again on every watch from fresh reads, so a check main has since fixed goes back to the run, and one main reports passing brings its pull request up to date with main.
+ */
 import { stackBlockersOf } from "./board-view/waits-on.ts";
 import { pathsOverlap } from "./board-view/overlap-hold.ts";
 import { openPulls } from "./board-view/view-types-and-filters.ts";
@@ -41,13 +40,20 @@ export const NO_FOREIGN_REDS: ForeignReds = async () => NOTHING;
 /** What a pass read of the head of a repository's default branch: the checks failing there, and the ones it reports as passing (A11-215). */
 type MainRead = Readonly<{ failing: ReadonlySet<string>; passing: ReadonlySet<string> | null; pending: ReadonlySet<string> | null; branch: string | null }>;
 
-/** Whether a pull request in `repo` changes none of `paths`: its list of files is whole, and no file in it is under a path. A list cut short may touch one. PURE. */
+/**
+ * Whether a pull request in `repo` changes none of `paths`: its list of files is whole, and no file in it is under a path. A list cut short may touch one. PURE.
+ * @param read what the pass read of the pull request
+ * @param repo the name of the pull request's repository, without its owner
+ * @param paths the plan's paths, each prefixed with its repository
+ */
 const touchesNone = (read: PullFeedback, repo: string, paths: readonly string[]): boolean =>
   read.filesComplete && !read.files.some((file) => paths.some((path) => pathsOverlap(path, `${repo}:${file}`)));
 
 /**
  * Whether two runs are sequenced on purpose, one the other's blocker: the one stacked on the other runs its checks over the other's code, so a failure of one is the other's code speaking and says nothing
  * of the first (`exempt` in `pull-status-and-notes.ts` keeps them from holding each other for the same reason). PURE.
+ * @param entry one run
+ * @param other the run it may be sequenced with
  */
 const isSequenced = (entry: Entry, other: Entry): boolean =>
   stackBlockersOf(entry).some(({ key }) => key === other.ticket.key) || stackBlockersOf(other).some(({ key }) => key === entry.ticket.key);
@@ -55,6 +61,9 @@ const isSequenced = (entry: Entry, other: Entry): boolean =>
 /**
  * What a watch pass knows of checks that fail where a run cannot mend them: the default branch's red checks, read once for each repository in the pass, and the red checks of the other runs' pull requests
  * the pass read. {@link ForeignReds} answers for one open pull request of a run.
+ * A check main reports passing is not held for other runs' pull requests failing it too, since a batch of runs that all failed one check would otherwise hold one another for ever.
+ * @param ctx the pool's context, for the code host's reads
+ * @param pass the finished runs the watch pass read, with their open pull requests
  */
 export function foreignRedsOf(ctx: PoolContext, pass: readonly PassRead[]): ForeignReds {
   const main = new Map<string, MainRead>();
@@ -63,8 +72,6 @@ export function foreignRedsOf(ctx: PoolContext, pass: readonly PassRead[]): Fore
     if (repository === null) return NOTHING;
     if (!main.has(repository)) main.set(repository, await readMain(ctx, repository));
     const { failing, passing, pending, branch } = main.get(repository)!;
-    // A check main reports passing is not someone else's because other runs' pull requests fail it too: main says the code that fails it is in the pull requests. Held for that, a batch of runs whose pull
-    // requests all failed one check held one another, and main going green released none of them, since none was waiting on main (A11-429).
     const elsewhere = [...failingElsewhere(pass, entry, url)].filter((name) => passing === null || !passing.has(name));
     return { names: new Set([...failing, ...elsewhere]), onMain: failing, mainPassing: passing, mainPending: pending, mainBranch: branch };
   };
@@ -73,6 +80,9 @@ export function foreignRedsOf(ctx: PoolContext, pass: readonly PassRead[]): Fore
 /**
  * The checks failing on the other open pull requests of `url`'s repository that the pass read, belonging to other runs on the board that are not its blocker or its dependent and changing none of the run's plan paths. A run whose plan declares no
  * paths has no region to compare with, and a pull request whose list of files was cut short may touch it: neither counts. PURE.
+ * @param pass the finished runs the watch pass read, with their open pull requests
+ * @param entry the run whose check is answered
+ * @param url the pull request of that run that is answered
  */
 function failingElsewhere(pass: readonly PassRead[], entry: Entry, url: string): ReadonlySet<string> {
   const paths = entry.paths ?? [];
@@ -88,6 +98,8 @@ function failingElsewhere(pass: readonly PassRead[], entry: Entry, url: string):
 /**
  * The checks failing on the head of `repository`'s default branch and the ones passing there, or none of either when the code host cannot say: a host without the read, one that could not ask, and one that threw are all
  * "main is not known to be red", so the run's checks are answered as before, and none is known to be green either (A11-215): a read that failed leaves `passing` empty, a host that cannot say leaves it null. Said in the log once for the pass when the host could not ask.
+ * @param ctx the pool's context, for the code host
+ * @param repository the repository's slug, its owner and name
  */
 async function readMain(ctx: PoolContext, repository: string): Promise<MainRead> {
   const unread: MainRead = { failing: new Set(), passing: new Set(), pending: null, branch: null };

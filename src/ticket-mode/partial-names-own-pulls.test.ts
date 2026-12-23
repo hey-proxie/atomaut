@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the declaration reading is pure; nothing is spawned
-//
-// A11-394: a merged pull request's `Partial:` line that only describes the run's own pull requests must not keep the ticket open once they have all merged. A11-370's outcome listed one of its two pull requests, so the
-// sibling rule saw a run of one and kept `The ticket completes when both have merged` as a remainder; A11-254's words named step 2 of 2, the plan's last, whose pull requests had all merged. The words below are the
-// two bodies' own, from the board's record.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_KEYWORDS } from "./source.ts";
@@ -21,7 +18,6 @@ const LAB = "https://github.com/a11ign/lab/pull/150";
 const body = (words: string): string => `Refs A11-370\n\nPartial: ${words}\n`;
 const read = (url: string, words: string) => ({ url, declaration: declarationOf(body(words), "A11-370", DEFAULT_KEYWORDS) });
 
-/** A11-370's run: the outcome lists #5734 only, the tracker links both pull requests. */
 const finished = (over: Partial<Entry> = {}): Entry => ({ ticket: { key: "A11-370" }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "a11ign/a11ign", url: WEB }] },
   pullStates: { [WEB]: "merged", [BOARD]: "merged" }, ...over }) as Entry;
 const queueOf = (...entries: Entry[]): Queue => ({ entries }) as unknown as Queue;

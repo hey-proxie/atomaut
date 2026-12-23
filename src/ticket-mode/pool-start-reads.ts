@@ -1,11 +1,4 @@
 // @ts-check
-// module: the reads a start is decided on, made in the background (A11-364) -- blockers, the heads of stacked blockers' branches, and the paths of plans
-//
-// A LIVE READ NEVER GATES A START. `fill` awaits no network call: it decides from what these reads last recorded on each queued run (`queue/start-reads.ts` says which run is held for what it does not know). A read is made
-// here, beside the pass, with a timeout; a read that fails records why on the runs it was for and when it is asked again, and holds those runs alone. Runs whose state is known start whatever the tracker is doing.
-//
-// Blockers and plans are two reads, and each is made for the runs that are due and no read is out for: a read that hangs holds the runs it was for until its timeout, and none queued since. When a read ends the pool is woken, so a
-// start that was waiting on it is decided at once and not at the next pass.
 import { dueBlockerKeys, duePaths, recordBlockersFailure } from "./queue/queue-start-reads.ts";
 import { READ_RETRY_MS, retryTime } from "./queue/start-reads.ts";
 import { headsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
@@ -25,7 +18,10 @@ export type StartReadsState = Readonly<{ pending: Set<Promise<void>>; reading: S
 const blockersReading = (key: string): string => `blockers:${key}`;
 const planReading = (key: string): string => `plan:${key}`;
 
-/** The first line of what went wrong, as the board says it. */
+/**
+ * The first line of what went wrong, as the board says it.
+ * @param text the text whose first line is wanted
+ */
 const firstLine = (text: string): string => text.split("\n")[0];
 const whyOf = (err: unknown): string => firstLine(messageOf(err));
 
@@ -33,6 +29,9 @@ const whyOf = (err: unknown): string => firstLine(messageOf(err));
  * Bring what a start is decided on up to date, in the pass before `fill`: the runs whose blockers were never read or are too old, and the runs whose plan paths were never read, each not waiting out the retry after a failed
  * read. A read the source can answer without the network is recorded now, so a run that needs none starts in this pass. The others are started beside the pass and NOT waited for (see {@link readBeside}), so a tracker that is
  * slow, down or hung holds the runs it was asked about and no other. A paused queue reads no plan: the plans are read when it is unpaused.
+ * A start is decided from what these reads last recorded, so a live read never gates it. The files a run at work has committed are read too, so it holds those and not its whole repository.
+ * @param ctx the pool
+ * @param wake runs the pass
  */
 export function refreshStartReads(ctx: PoolContext, wake: () => Promise<void>): void {
   const { settings, source, store } = ctx;
@@ -46,10 +45,8 @@ export function refreshStartReads(ctx: PoolContext, wake: () => Promise<void>): 
   if (plans.length > 0 && settings.plan === null) void readPaths(ctx, plans).catch((err) => log(`the plans of the queued runs could not be recorded: ${whyOf(err)}`));
   if (keys.length > 0 && remote) readBeside(ctx, keys.map(blockersReading), () => readBlockersAndHeads(ctx, keys), wake);
   if (plans.length > 0 && settings.plan !== null) readBeside(ctx, plans.map(({ ticket }) => planReading(ticket.key)), () => readPaths(ctx, plans), wake);
-  // The branches a queued run could stack on while their runs have no pull request (A11-374): read beside the pass, and never waited for.
   const branches = reading.has(BRANCHES_READING) ? [] : takeBranchesToRead(ctx);
   if (branches.length > 0) readBeside(ctx, [BRANCHES_READING], () => readPushedHeads(ctx, branches), wake);
-  // The files a run at work has committed, so it holds those and not its whole repository (A11-452): read beside the pass too.
   const worktrees = reading.has(WORKTREES_READING) ? [] : takeWorktreesToRead(ctx);
   if (worktrees.length > 0) readBeside(ctx, [WORKTREES_READING], () => readCommittedFiles(ctx, worktrees), wake);
   readGeneratedBeside(ctx, wake);
@@ -82,7 +79,14 @@ function readGeneratedBeside(ctx: PoolContext, wake: () => Promise<void>): void 
   if (declarations.length > 0) readBeside(ctx, [GENERATED_READING], () => readGenerated(ctx, declarations), wakeIfChanged);
 }
 
-/** Start `read` beside the pass, not waiting for it, holding `held` against a second read: when it ends they are free to be read again and `wake` decides what its answer lets start. */
+/**
+ * Start `read` beside the pass, not waiting for it, holding `held` against a second read: when it ends they are free to be read again and `wake` decides what its answer lets start.
+ * The pool is woken when it ends, so a start waiting on it is decided at once and not at the next pass.
+ * @param ctx the pool
+ * @param held what `reading` holds while the read is out
+ * @param read the read itself
+ * @param wake runs the pass once the read has ended
+ */
 function readBeside(ctx: PoolContext, held: readonly string[], read: () => Promise<void>, wake: () => Promise<void>): void {
   const { pending, reading } = ctx.startReads;
   for (const each of held) reading.add(each);
@@ -93,7 +97,11 @@ function readBeside(ctx: PoolContext, held: readonly string[], read: () => Promi
   pending.add(mine);
 }
 
-/** Read the blockers of `keys`, and then the heads of their stacked blockers' branches, which a stacked start decides on. Never throws. */
+/**
+ * Read the blockers of `keys`, and then the heads of their stacked blockers' branches, which a stacked start decides on. Never throws.
+ * @param ctx the pool
+ * @param keys the keys of the runs whose blockers are read
+ */
 async function readBlockersAndHeads(ctx: PoolContext, keys: readonly string[]): Promise<void> {
   const read = await readBlockersRecorded(ctx, keys);
   const heads = await attemptAsync(async () => {
@@ -104,7 +112,9 @@ async function readBlockersAndHeads(ctx: PoolContext, keys: readonly string[]): 
 
 /**
  * Read the blockers of `keys`. A read that fails, or does not answer in time, records why on each of `keys` it was for, with when the board asks again (from when it started, so the next pass asks), and says so in the log: those runs
- * are held by it while their blockers are unread or too old to start on, and no other run is. Returns the keys whose blockers were read. Never throws.
+ * are held by it while their blockers are unread or too old to start on, and no other run is. A failure that stands is logged once, so a tracker that stays down is not logged on every pass; the retry is recorded each time. Returns the keys whose blockers were read. Never throws.
+ * @param ctx the pool
+ * @param keys the keys of the runs whose blockers are read
  */
 export async function readBlockersRecorded(ctx: PoolContext, keys: readonly string[]): Promise<string[]> {
   const retryAt = ctx.now() + READ_RETRY_MS;
@@ -116,7 +126,6 @@ export async function readBlockersRecorded(ctx: PoolContext, keys: readonly stri
   }
   const before = ctx.store.get().entries;
   for (const [reason, failedKeys] of groupedByReason(failed)) {
-    // A failure that stands is said once: a tracker that stays down is not logged on every pass (A11-359). The retry is recorded each time.
     const isNew = failedKeys.some((key) => before.find((entry) => entry.ticket.key === key)?.blockersFailure?.error !== reason);
     if (isNew) log(`${failedKeys.join(", ")}: the tracker could not say which tickets block ${failedKeys.length === 1 ? "it" : "them"} (${reason}); the board asks again at ${retryTime(retryAt)}`);
     recordFailure(ctx, failedKeys, reason, retryAt);
@@ -131,7 +140,13 @@ function groupedByReason(failed: ReadonlyMap<string, string>): Map<string, strin
   return grouped;
 }
 
-/** Record why a read failed on the runs it was for. A queue that cannot be written is said, and the failure is not recorded: the read is asked again, as it would be. */
+/**
+ * Record why a read failed on the runs it was for. A queue that cannot be written is said, and the failure is not recorded: the read is asked again, as it would be.
+ * @param ctx the pool
+ * @param keys the keys of the runs the read was for
+ * @param error the first line of why the read failed
+ * @param retryAt when the board asks again
+ */
 function recordFailure(ctx: PoolContext, keys: readonly string[], error: string, retryAt: number): void {
   const recorded = attempt(() => update(ctx, (queue) => recordBlockersFailure(queue, keys, error, retryAt)));
   if (!recorded.ok) log(`${keys.join(", ")}: why their blockers could not be read was not recorded (${whyOf(recorded.error)})`);
@@ -149,7 +164,10 @@ const TRANSFERS_READING = "transfers";
 /** What `reading` holds while the branches of the runs at work are being read (A11-374): one read at a time. */
 const BRANCHES_READING = "branches";
 
-/** Settles once every read {@link refreshStartReads} started has ended and the pass it woke has run (at once when none is out). Never rejects. */
+/**
+ * Settles once every read {@link refreshStartReads} started has ended and the pass it woke has run (at once when none is out). Never rejects.
+ * @param ctx the pool
+ */
 export async function startReadsSettled(ctx: PoolContext): Promise<void> {
   const { pending } = ctx.startReads;
   while (pending.size > 0) await Promise.all([...pending]);

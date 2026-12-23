@@ -1,21 +1,4 @@
 // @ts-check
-// module: a plugin's secret, typed on the Plugins page and stored by the instance: write-only, and never shown again (A11-445)
-//
-// THE VALUE GOES ONE WAY. It arrives in the body of `POST /api/plugins/secret`, is held in a `Secret` (whose `String`, `JSON` and `inspect` all say `<secret>`), is written where the plugin
-// reads it, and is never answered, logged or kept anywhere else. Every refusal is worded without it: the shape of a wrong value is described, never quoted, and any message that could
-// carry it (a program's stderr) has the value cut out of it (`withoutValue`) before it leaves.
-//
-// WHERE IT GOES IS THE PLUGIN'S, NOT THE REQUEST'S. The request names the plugin and the setting; the place is `secretPlace`'s, decided again here on the files as they are now: the value
-// the setting holds, else the place the manifest's command names. The request never names a path.
-//
-//   a file       directly in `~/.config/agent-org/` or the atomaut home (`~/.atomaut/`), named `*.key`, `*.token` or `*-token`; a file already there is replaced only when it is a
-//                regular file of this user's with mode 600, never through a symbolic link. The value is written to a new mode-600 file beside it, synced, then renamed over it, so a reader
-//                never sees half a token and the mode is never wider for a moment.
-//   a Keychain   macOS only, through `security -i` with the command on its standard input, so the value is never an argument in a process list (the Linear plugin's onboard does the
-//                same). The service name is held to characters `security` reads as they are.
-//
-// A SETTING THAT NAMED NO PLACE IS POINTED AT IT. When the file held no value for the setting, the place is the manifest's default, and the plugin reads it only once the setting names it:
-// the store then writes the setting through the one writer (`writePlan`, the CLI's), checked against the `base` the page read, after the value is stored.
 import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
@@ -32,6 +15,7 @@ import type { Json } from "./local-http.ts";
 /**
  * A sentence with the value cut out of it, and nothing else changed. `Secret.scrub` also redacts every token-shaped string, which would cut paths and names a person needs out of
  * the page's sentences; only this value can be in them.
+ * @param value the secret to cut out of the sentence the returned function is given
  */
 export const withoutValue = (value: Secret) => (text: string): string => text.split(value.reveal()).join("<redacted>");
 
@@ -69,9 +53,16 @@ export type SecretDeps = Pick<PluginCliDeps, "hostPath" | "projectPath" | "catal
   security: SecurityRun;
 }>;
 
+/**
+ * Throws a refusal. Every refusal is worded without the value: the shape of a wrong value is described, never quoted.
+ * @param why what is wrong, in words that do not carry the value
+ */
 const refuse = (why: string): never => { throw new SecretRefusal(why); };
 
-/** The request a body makes, or the refusal that says what is wrong with it. A wrong value is described by its shape and never quoted. */
+/**
+ * The request a body makes, or the refusal that says what is wrong with it. A wrong value is described by its shape and never quoted.
+ * @param body the request body the page sent
+ */
 export function secretRequestOf(body: Json): SecretRequest {
   const { name, setting, value, base } = body;
   if (typeof name !== "string" || name === "") return refuse("name must be the plugin's name");
@@ -84,10 +75,20 @@ export function secretRequestOf(body: Json): SecretRequest {
   return { name, setting, value: createSecret(trimmed), base: base ?? "" };
 }
 
-/** The place in words: what the page and the answer say, never the value. */
+/**
+ * The place in words: what the page and the answer say, never the value.
+ * @param found where the secret is stored
+ * @param absolute the place as an absolute path, for a file
+ */
 const placeWords = (found: SecretPlace, absolute: string): string => (found.kind === "path" ? `the file ${absolute}` : `the Keychain service ${found.place}`);
 
-/** Stores the secret where the plugin reads it, and points the setting at that place when the file named none. REFUSES, storing nothing, what this page may not store. */
+/**
+ * Stores the secret where the plugin reads it, and points the setting at that place when the file named none. REFUSES, storing nothing, what this page may not store.
+ * The value is never answered, logged or kept anywhere else. The request never names a path: the place is decided again here on the files as they are now.
+ * Saving the field is the person's confirmation of the one key it names, which the field said it would set.
+ * @param request what the page asks to store
+ * @param deps the files, catalog and security command the store uses
+ */
 export async function storeSecret(request: SecretRequest, deps: SecretDeps): Promise<Stored> {
   const context = await planContextOf(deps);
   const { plugin, report } = targetOf(request.name, context);
@@ -99,7 +100,6 @@ export async function storeSecret(request: SecretRequest, deps: SecretDeps): Pro
   await putSecret(found, place, request.value, deps);
   const stored = `stored ${request.setting} of ${plugin.name} in ${placeWords(found, place)}`;
   if (plan === null) return { said: stored, inForce: [], backup: null };
-  // Saving the field is the person's confirmation of the one key it names, which the field said it would set.
   const { key } = pointerOf(plugin, request.setting, place);
   let written;
   try {
@@ -110,14 +110,24 @@ export async function storeSecret(request: SecretRequest, deps: SecretDeps): Pro
   return { said: `${stored}, and pointed ${key} at it`, ...written };
 }
 
-/** Puts the value in the place: a mode-600 file, or the Keychain. */
+/**
+ * Puts the value in the place: a mode-600 file, or the Keychain.
+ * @param found where the secret is stored
+ * @param place the place, as an absolute path or a Keychain service name
+ * @param value the secret to store
+ * @param deps the files and security command the store uses
+ */
 async function putSecret(found: SecretPlace, place: string, value: Secret, deps: SecretDeps): Promise<void> {
   if (found.kind === "keychain") return storeInKeychain(place, value, deps);
   refuseUnsafeFile(place, deps);
   writeSecretFile(place, value);
 }
 
-/** Refuses a file the page may not write: outside the secret folders, not named as a secret file, or one already there that is not this user's mode-600 regular file. */
+/**
+ * Refuses a file the page may not write: outside the secret folders, not named as a secret file, or one already there that is not this user's mode-600 regular file.
+ * @param path the file the secret would be written to
+ * @param deps the home folder and user the folders are read from
+ */
 function refuseUnsafeFile(path: string, deps: SecretDeps): void {
   const folders = [join(deps.home, ".config", "agent-org"), resolve(deps.agentOrgHome)];
   if (!folders.includes(dirname(path))) refuse(`${path} is not directly in ${folders.join(" or ")}, the only folders this page writes a secret to: set it with its command`);
@@ -134,12 +144,16 @@ function refuseUnsafeFile(path: string, deps: SecretDeps): void {
   if ((stats.mode & 0o777) !== SECRET_MODE) refuse(`${path} has mode ${(stats.mode & 0o777).toString(8).padStart(4, "0")}, not 0600, so it is not replaced: fix its mode or remove it`);
 }
 
-/** Writes the secret to a new mode-600 file beside `path`, syncs it and renames it over `path`. Nothing else is left behind, whatever fails. */
+/**
+ * Writes the secret to a new mode-600 file beside `path`, syncs it and renames it over `path`. Nothing else is left behind, whatever fails.
+ * A reader never sees half a token, and the mode is never wider for a moment. The descriptor is closed once only, since a number closed twice may by then be another file's.
+ * @param path the file the secret is written to
+ * @param value the secret to write
+ */
 function writeSecretFile(path: string, value: Secret): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = join(dirname(path), `.${basename(path)}.${randomBytes(6).toString("hex")}.tmp`);
   const descriptor = openSync(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, SECRET_MODE);
-  // Closed once only: a descriptor number closed twice may by then be another file's.
   let open = true;
   try {
     writeSync(descriptor, `${value.reveal()}\n`);
@@ -154,7 +168,13 @@ function writeSecretFile(path: string, value: Secret): void {
   }
 }
 
-/** Puts the secret in the Keychain under `service`, through `security -i`'s standard input. */
+/**
+ * Puts the secret in the Keychain under `service`, through `security -i`'s standard input. The command goes on standard input, so the value is never an argument in a process list.
+ * Any message that could carry the value (the program's stderr) has it cut out before it leaves.
+ * @param service the Keychain service name
+ * @param value the secret to store
+ * @param deps the platform, account name and security command the store uses
+ */
 async function storeInKeychain(service: string, value: Secret, deps: SecretDeps): Promise<void> {
   if (deps.platform !== "darwin") refuse("the macOS Keychain is only on a Mac");
   if (!PLAIN_NAME.test(service)) refuse(`${service} is not a Keychain service name this page writes: use letters, digits, ".", "_" and "-"`);
@@ -166,6 +186,13 @@ async function storeInKeychain(service: string, value: Secret, deps: SecretDeps)
 /**
  * The change that points the setting at the place, when the file names none yet, planned and previewed so a plan the CLI or the readers refuse, or a file changed since the page read
  * it, refuses before anything is stored. Null when the setting already names the place.
+ * The plugin reads the place only once the setting names it, so the setting is pointed at it after the value is stored.
+ * @param request what the page asks to store
+ * @param plugin the plugin the secret is for
+ * @param found where the secret is stored
+ * @param place the place, as an absolute path or a Keychain service name
+ * @param context the plan context the files are read in
+ * @param deps the files the plan is previewed against
  */
 async function pointerPlan(request: SecretRequest, plugin: CatalogPlugin, found: SecretPlace, place: string, context: PlanContext, deps: SecretDeps): Promise<Plan | null> {
   if (found.held) return null;
@@ -176,7 +203,11 @@ async function pointerPlan(request: SecretRequest, plugin: CatalogPlugin, found:
   return plan;
 }
 
-/** The plugin named, and the place it is configured in as the files are now. */
+/**
+ * The plugin named, and the place it is configured in as the files are now.
+ * @param name the plugin's name
+ * @param context the plan context the files are read in
+ */
 function targetOf(name: string, context: PlanContext): Readonly<{ plugin: CatalogPlugin; report: BlockReport }> {
   const plugin = context.catalog.plugins.find((candidate) => candidate.name === name && candidate.where !== "fake");
   if (plugin === undefined) return refuse(`no plugin is named ${name}`);
@@ -184,7 +215,11 @@ function targetOf(name: string, context: PlanContext): Readonly<{ plugin: Catalo
   return { plugin, report: block === null ? messagingReport(context.messaging) : context.providers.blocks[block] };
 }
 
-/** `place` with `~` as the home folder, made absolute and normal so a `..` in it cannot leave the folder it names. */
+/**
+ * `place` with `~` as the home folder, made absolute and normal so a `..` in it cannot leave the folder it names.
+ * @param place the place as the plugin names it
+ * @param home the person's home folder
+ */
 function absolutePlace(place: string, home: string): string {
   const expanded = place === "~" || place.startsWith("~/") ? join(home, place.slice(1)) : place;
   if (!isAbsolute(expanded)) return refuse(`${place} is not an absolute path`);

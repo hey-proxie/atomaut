@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure parsing of the files a wait-cycle round is given and writes; nothing is read or spawned
-// module: what the planner's round for a wait cycle decided (A11-497): one of the cycle's blocker relations, with a reason, or the words that refuse it
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseCycleDecision, parseCycleMark } from "./cycle-decision.ts";

@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the card's words and status for a parked run, in memory
-// A11-272: a run parked on a wait is Waiting and says what it waits on and until when, never In progress or Working; a queued ticket held by an overlap names the ticket that holds it
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reasonOf } from "./run-reason.ts";
@@ -28,7 +28,11 @@ const reading = (wait: Wait): Reading => {
   }
 };
 
-/** A running run parked on `wait`, with the words the board stored at its last poll. */
+/**
+ * A running run parked on `wait`, with the words the board stored at its last poll.
+ * @param wait the wait the run is parked on
+ * @param over the fields of the run's working record that differ from the parked ones
+ */
 const parkedOn = (wait: Wait, over: Record<string, unknown> = {}) =>
   ({ ticket: { key: "A11-231" }, phase: "running", working: { reason: "step 2 needs it", at: AT, waiting: true, waits: [wait], waitText: waitText([reading(wait)], NOW), ...over } }) as unknown as ViewEntry;
 

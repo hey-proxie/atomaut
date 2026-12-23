@@ -14,12 +14,29 @@ const SENT_BACK = ["not-convinced", "convinced"];
 
 type RunOf = Readonly<{ pullNumber: number; model: string; effort: string; verdicts: readonly string[]; repos?: readonly string[]; labels?: readonly string[] }>;
 
-/** `passed` runs approved at their first review and `failed` runs sent back by it, on `model`/`effort`, numbered from `from`. */
+/**
+ * `passed` runs approved at their first review and `failed` runs sent back by it, on `model`/`effort`, numbered from `from`.
+ * @param model the model the runs used
+ * @param effort the effort level the runs used
+ * @param passed how many runs are approved at their first review
+ * @param failed how many runs are sent back at their first review
+ * @param from the number of the first run's pull request
+ * @param extra the fields that differ from the defaults of each run's record
+ */
 function runs(model: string, effort: string, passed: number, failed: number, from = 0, extra: Partial<RunOf> = {}): OutcomeRecord[] {
   return Array.from({ length: passed + failed }, (_, at) => runOf({ pullNumber: from + at, model, effort, verdicts: at < passed ? APPROVED : SENT_BACK, ...extra }));
 }
 
-/** One run's record: one round that opened a pull request, and the reviewer's `verdicts` on it, in order. No verdict is a run the reviewer has not reviewed. */
+/**
+ * One run's record: one round that opened a pull request, and the reviewer's `verdicts` on it, in order. No verdict is a run the reviewer has not reviewed.
+ * @param run the run to record
+ * @param run.pullNumber the number of its pull request
+ * @param run.model the model it ran on
+ * @param run.effort the effort level it ran at
+ * @param run.verdicts the reviewer's verdicts on its pull request, in order
+ * @param run.repos the repositories of its ticket
+ * @param run.labels the labels of its ticket
+ */
 function runOf({ pullNumber, model, effort, verdicts, repos = ["agent-org"], labels = ["dependency-update"] }: RunOf): OutcomeRecord {
   const pr = `https://github.com/a11ign/agent-org/pull/${pullNumber}`;
   const reviews = verdicts.map((verdict, at) => ({ pr, head: `h${at}`, verdict, posted: AT + at, at: AT + at }));

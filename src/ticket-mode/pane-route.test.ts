@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the pool's pane read is an injected function over the recorded panes in `fixtures/pane/`; nothing is spawned and no network is reached
-// A11-479: `GET /api/pane` answers the end of a run's terminal, redacted with the instance's leak patterns, with the prompt it shows; each refusal says what is allowed
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
@@ -12,7 +12,11 @@ const NOW = Date.parse("2026-12-04T21:01:10Z");
 
 const tailOf = (fixture: PaneFixture): PaneTail => ({ key: "A11-467", phase: "running", workspace: "w7", pane: "w7-1", text: paneFixture(fixture) });
 
-/** The route's answer to `GET /api/pane?<query>`, over `pane`. */
+/**
+ * The route's answer to `GET /api/pane?<query>`, over `pane`.
+ * @param query the request's query string
+ * @param pane the pool's pane read, when it has one
+ */
 const ask = (query: string, pane?: PaneRouteDeps["pane"]) => paneRoute({ now: () => NOW, pane }, "GET", "/api/pane", {}, new URLSearchParams(query));
 
 testEach("a bad key or line count is a 400 that says what is allowed, and asks the pool nothing", [

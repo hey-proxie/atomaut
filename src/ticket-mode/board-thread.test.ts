@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the board is a real `createBoard` over a fake tracker and code host with a stand-in pool; the request thread is a stand-in that records what it is told; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,6 +19,12 @@ import type { Ticket } from "./source.ts";
 import { copiesOf, type Known, LISTEN_FAILED, namedKeys, REQUEST_THREAD, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
 
 const KEY = "a".repeat(48);
+/**
+ * A ticket built here has no description, so readiness scores it 0 without a model call.
+ *
+ * @param key the ticket's key
+ * @param title the ticket's title, which is its key by default
+ */
 const ticket = (key: string, title = key) => ({ key, title, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const inProgress = (key: string, title = key) => ({ ...ticket(key, title), status: "In Progress", statusType: "started" }) as Ticket;
 const BOARD_LOOP = { p50Ms: 1, p99Ms: 2_013, maxMs: 2_020, windowMs: 60_000, sinceStartMaxMs: 2_020, at: 7 };
@@ -63,7 +70,6 @@ test("A11-443: the request thread answers POST /api/readiness itself, from its o
   const settings = { ...data.settings, readiness: true };
   const reads = readBoardOf({ ...data, settings, snapshot }, { source: tracker, plugins: PLUGINS, latest: () => snapshot, health: () => null, terminalRead: () => undefined });
   await localRoute(reads, "GET", "/api/tickets", {}, new URLSearchParams());
-  // The fake tracker's tickets have no description, so each is scored 0 without a model call.
   assert.deepEqual(await localRoute(reads, "POST", "/api/readiness", { keys: ["NBF-1"] }, new URLSearchParams()),
     [200, { on: true, scores: { "NBF-1": { state: "scored", score: 0, reasons: ["The ticket has no description."], low: true } } }]);
   assert.equal(board.known.tickets.size, 0, "the board thread holds no copy of the listed tickets");

@@ -1,7 +1,3 @@
-// module: what the board keeps of each ticket's CI (A11-261, `Queue.ciSpend`) -- the workflow runs read from its branch, whether it was warned, and how far it has been held -- PURE
-//
-// KEPT ON THE QUEUE BY TICKET, beside the run log (ADR 0013), because a ticket's pushes outlive any one run of it: a run that is dropped or retried keeps its ticket's total. A COMPLETED RUN IS SETTLED: its jobs are kept, and it is never
-// asked about again. The tickets that left the queue keep their record up to {@link GONE_TICKETS_MAX}, as the run log keeps its. When the history was first read and the ticket last held are kept too (HEY-122), so a restart forgets neither.
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
@@ -15,6 +11,7 @@ export const GONE_TICKETS_MAX = 50;
  * multiple of its budget it was last held at (`held`, 2 for the first hold at twice the budget) with the budget it was a multiple of (`heldBudget`). `heldAt` is when the board last held the run, and is unset for a multiple recorded without a
  * hold. `historyReadAt` is when the first read every repository answered began. `closedReadAt` is when the first read in full began that was made after every pull request of the run had merged or closed (HEY-201): the closing read.
  * `advisory` is set while the run works only in public repositories, whose ticket is warned and never held. `total` stands for the runs whose jobs nothing reads any more, which are then no longer in `runs` (HEY-274, `total.ts`).
+ * The record is kept by ticket, beside the run log, because a ticket's pushes outlive any one run of it: a run that is dropped or retried keeps its ticket's total. Its history and last hold stay on the queue too, so a restart forgets neither.
  */
 export type TicketCi = Readonly<{ runs: Readonly<Record<string, BranchCiRun>>; readAt: number; warned?: number; held?: number; heldBudget?: number; heldAt?: number; historyReadAt?: number; closedReadAt?: number; advisory?: true; total?: CiTotal }>;
 
@@ -27,7 +24,11 @@ export type CiHold = Readonly<{ reason: string; at: number; passes: number; rele
 /** The board's passes a hold lasts: it is set between two passes, so the first it sees is a part of one at most, and the second is a whole one in which the run does not start. */
 export const HOLD_PASSES = 2;
 
-/** The runs of ticket `key`, as the board last read them and still holds their jobs; none for a ticket it has not read. PURE. */
+/**
+ * The runs of ticket `key`, as the board last read them and still holds their jobs; none for a ticket it has not read. PURE.
+ * @param queue the queue whose CI record is read
+ * @param key the ticket's key
+ */
 export const runsOf = (queue: Queue, key: string): readonly BranchCiRun[] => Object.values(queue.ciSpend?.[key]?.runs ?? {});
 
 /** The runs of ticket `key` in `queue` that are settled, completed with their jobs held or in its total, by id, each with the attempt held (1 for a record that holds none). A run is not asked for again unless the host lists a newer attempt of it. PURE. */

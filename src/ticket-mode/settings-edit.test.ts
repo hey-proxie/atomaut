@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the edits run against files in a temporary folder, through a seam that counts the reads and fails a step; no route, no `gh`, no herdr
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,11 @@ import { NODE_FS, PROJECT_NOTE, type EditOptions, type FileSystem, previewEdit, 
 import { readSettingsView } from "./settings-read.ts";
 import { parseTicketSettings } from "./settings.ts";
 
-/** A host file with no `primary`, so it is a ticket-only one and no project is read against it; its prose keys sit between its keys. */
+/**
+ * A host file with no `primary`, so it is a ticket-only one and no project is read against it; its prose keys sit between its keys.
+ * @param dir the folder the host file is in, which its state directory is under
+ * @param tickets the extra text written in the tickets block after `drafts`, empty for none
+ */
 const hostWith = (dir: string, tickets: string = "") => `{
   "_about": "Prose the page never changes.",
   "clones": { "nbl-ui-netbox": "/r/netbox" },
@@ -23,7 +28,10 @@ const hostWith = (dir: string, tickets: string = "") => `{
 
 const PROJECT = `${JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/agent-org" }] }, null, 2)}\n`;
 
-/** A folder with a host file (mode 600, as the real one is), a project declaration, a queue file and the options that name them. */
+/**
+ * A folder with a host file (mode 600, as the real one is), a project declaration, a queue file and the options that name them.
+ * @param host the function that gives the host file's text for the folder
+ */
 function setup(host = (dir: string) => hostWith(dir)) {
   const dir = tmpDir("settings-edit-");
   const hostPath = join(dir, "host.json");
@@ -36,7 +44,11 @@ function setup(host = (dir: string) => hostWith(dir)) {
   return { dir, hostPath, projectPath, queuePath, options };
 }
 
-/** A file system that is the real one, except that it records each read and fails the call `fail` names. */
+/**
+ * A file system that is the real one, except that it records each read and fails the call `fail` names.
+ * @param reads the list that each path read is added to
+ * @param fail the file system calls to replace, such as one that fails
+ */
 function seam(reads: string[] = [], fail: Partial<FileSystem> = {}): FileSystem {
   return { ...NODE_FS, readFile: (path) => { reads.push(path); return NODE_FS.readFile(path); }, ...fail };
 }
@@ -251,7 +263,6 @@ test("the page's refusal and a save's refusal of the same file are the same word
   assert.equal(preview.message, shown);
 });
 
-// A11-158: a plugin's block, its `provider` and its `enabled` are read-only on the Settings page, and `atomaut plugin` alone may write them.
 const ENABLED = [{ key: "tickets.providers.reviewer.enabled", value: false }, { key: "tickets.providers.reviewer.provider", value: "atomic" }];
 
 test("A11-158: the page cannot change a plugin's provider or `enabled`, and a save with the plugin option can, through the same checks", async () => {

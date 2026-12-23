@@ -1,8 +1,4 @@
 // @ts-check
-// module: what the instance (`server.ts`) and the page's service (`ui-server.ts`) both do with a request on 127.0.0.1
-//
-// A `Host` that is not the server's own is refused, which stops a DNS-rebinding page from reaching it, and a write from another origin is
-// refused. A secret is compared in time that does not depend on where it differs. A body is read up to a limit, and must be a JSON object.
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
@@ -17,7 +13,10 @@ export type Served = Readonly<{ hosts: readonly string[]; origins: readonly stri
 
 /**
  * Why a request is refused before it is read, or `null`. PURE over the request's headers, this server's port and, when the exposure serves the page under a name, the `Host` and
- * `Origin` values it answers to: those may also name it, and nothing else does.
+ * `Origin` values it answers to: those may also name it, and nothing else does. A `Host` that is not the server's own is refused, which stops a DNS-rebinding page from reaching it.
+ * @param request the request's headers and method
+ * @param port this server's port
+ * @param served the hosts and origins the exposure answers to besides the loopback, when it serves the page under a name
  */
 export function refusal(request: Pick<IncomingMessage, "headers" | "method">, port: number, served?: Served): string | null {
   const loopback = [`127.0.0.1:${port}`, `localhost:${port}`];
@@ -29,7 +28,11 @@ export function refusal(request: Pick<IncomingMessage, "headers" | "method">, po
   return null;
 }
 
-/** Whether `given` is `expected`, in time that does not depend on where they differ. Comparing digests makes any two inputs the same length. */
+/**
+ * Whether `given` is `expected`, in time that does not depend on where they differ. Comparing digests makes any two inputs the same length.
+ * @param given the value the request sent
+ * @param expected the secret it is compared with
+ */
 export function sameSecret(given: string, expected: string): boolean {
   const digest = (value: string) => createHash("sha256").update(value).digest();
   return timingSafeEqual(digest(given), digest(expected));
@@ -45,7 +48,10 @@ export function sendJson(response: ServerResponse, status: number, value: unknow
 
 /**
  * Answer the `request` with `answer.value` as JSON, gzipped when the answer is 4 KB or more and the request takes gzip: the board's lists are repeated text, and the instance's answers cross an SSH tunnel to the page's
- * service (A11-270), where the bytes are the cost.
+ * service, where the bytes are the cost.
+ * @param request the request being answered, for its `Accept-Encoding`
+ * @param response the response written to
+ * @param answer the status and the value sent as JSON
  */
 export function sendJsonFor(request: Pick<IncomingMessage, "headers">, response: ServerResponse, answer: Readonly<{ status: number; value: unknown }>): void {
   const body = JSON.stringify(answer.value);
@@ -54,7 +60,10 @@ export function sendJsonFor(request: Pick<IncomingMessage, "headers">, response:
   response.end(packed ? gzipSync(body, { level: 3 }) : body);
 }
 
-/** Whether the request names gzip among the encodings it takes (`Accept-Encoding`), and not with a quality of 0. */
+/**
+ * Whether the request names gzip among the encodings it takes (`Accept-Encoding`), and not with a quality of 0.
+ * @param request the request whose `Accept-Encoding` is read
+ */
 export function takesGzip(request: Pick<IncomingMessage, "headers">): boolean {
   const offered = String(request.headers["accept-encoding"] ?? "").split(",").map((part) => part.trim().toLowerCase().split(";").map((piece) => piece.trim()));
   return offered.some(([coding, quality]) => coding === "gzip" && !/^q=0(?:\.0{0,3})?$/.test(quality ?? ""));
@@ -62,7 +71,9 @@ export function takesGzip(request: Pick<IncomingMessage, "headers">): boolean {
 
 /**
  * A request's JSON object, or `{}` when it has no body. REFUSES a body over `limit` bytes, and one that is not a JSON object. A body that does not parse is refused in words of its own:
- * `JSON.parse`'s message quotes the text around the fault, which may be a secret the page sent (A11-445), and the refusal is answered and logged.
+ * `JSON.parse`'s message quotes the text around the fault, which may be a secret the page sent, and the refusal is answered and logged.
+ * @param request the request whose body is read
+ * @param limit the most bytes the body may hold
  */
 export async function readJson(request: IncomingMessage, limit: number): Promise<Json> {
   const chunks: Buffer[] = [];

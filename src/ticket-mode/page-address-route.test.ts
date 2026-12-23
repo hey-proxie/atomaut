@@ -1,5 +1,6 @@
+/** The tailscale plugin answers for port 443 (`tailnetHosts`) with the name with the port, then the bare name a browser sends. */
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the exposure is the in-memory fake (`plugins/fakes/exposure.ts`), never the real tailscale plugin; nothing is spawned and no network is reached
-// A11-480: `GET /api/page-address` answers the address of the board's page: the exposure's tailnet address for the page's port, the loopback address when it serves nothing, and none, with why, when it cannot name the machine
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Exposure } from "../plugins/contracts/exposure.ts";
@@ -20,7 +21,6 @@ test("an exposure that serves under a name gives the page's tailnet address for 
 });
 
 test("a page served on 443 is named by the bare name: the last of the exposure's origins", async () => {
-  // As the tailscale plugin answers for 443 (`tailnetHosts`): the name with the port, then the bare name a browser sends.
   const on443 = Object.assign(createFakeExposure(NAME, { ui: 443, terminal: 9444 }), { origins: ({ name, port }: { name: string; port: number }) => [`https://${name}:${port}`, `https://${name}`] });
   assert.deepEqual(await pageAddressOf(on443, UI_PORT), { page: `https://${NAME}/`, reach: "tailnet" });
 });

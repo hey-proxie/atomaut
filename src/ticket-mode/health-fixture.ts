@@ -1,5 +1,4 @@
 // @ts-check
-// module: the figures a test's health view carries when the test is about something else (A11-363)
 import { CALL_SERVICES, type CallFigures } from "./call-outcomes.ts";
 import type { MeasuredFigures } from "./health-figures.ts";
 import type { LoopReading } from "./loop-delay.ts";

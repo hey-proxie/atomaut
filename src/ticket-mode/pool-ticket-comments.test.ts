@@ -1,8 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-//
-// A ticket's comments reach the run before it plans or works (tracker contract 1.8). A ticket's description floated one theory, a later comment gave the real cause and said it superseded the
-// description, and the worker, briefed with the description alone, re-raised the theory the comment had ruled out. So the planner's and the worker's briefs carry every person's comment, oldest
-// first, and the board's own bookkeeping is left out.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -28,14 +25,22 @@ function discussed() {
   return source;
 }
 
-/** The brief a first start of ABC-7 writes, as a worker or, with `tickets`, as a planner. */
+/**
+ * The brief a first start of ABC-7 writes, as a worker or, with `tickets`, as a planner.
+ * @param source the tracker source the board reads ABC-7 from
+ * @param over the pool options that replace the fixture's defaults
+ */
 async function briefOf(source: TicketSource, over: Partial<Parameters<typeof poolFixture>[0]> = {}): Promise<string> {
   const made = poolFixture({ keys: [KEY], max: 1, source, ...over });
   await made.pool.tick();
   return readFileSync(join(ticketDir(made.settings, KEY), "brief.md"), "utf8");
 }
 
-/** The comments in `brief`, oldest first, and the rest of what the section must say. */
+/**
+ * The comments in `brief`, oldest first, and the rest of what the section must say.
+ * @param brief the brief the run was given
+ * @param rule the line the section must also match
+ */
 function assertComments(brief: string, rule: RegExp): void {
   const earlier = brief.indexOf("**Alex Author, 2026-10-19T09:00:00.000Z:**");
   const later = brief.indexOf("**Sam Reviewer, 2026-10-20T12:00:00.000Z:**");

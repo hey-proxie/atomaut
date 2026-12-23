@@ -1,9 +1,6 @@
-// module: the account a ticket's next run gives of the work a closed pull request held, the brief that asks for it, and the check that refuses a plan without it (A11-249)
-//
-// STEP 1 OF A11-249 KEPT THE LIST (`pool-closed-work.ts` writes `<ticket folder>/closed-pulls/<owner>-<repo>-<n>.json`). THIS IS WHAT IS DONE WITH IT. A plan, and every pull request of the ticket, carries a `## Work from closed pull
-// requests` section with a bullet for each commit and each file of every record that held unique work: the item, then `carried over` and where, or `dropped` and why. The check refuses a plan that leaves one out, as `findingsRefusal`
-// refuses a plan that leaves a blocker's findings out, and the reviewer is handed the same list (`ReviewBrief.closedWork`) to check the pull request's account against the diff. A record of kind `none` held nothing and asks for none.
-// Texts in, texts out, except `closedWorkOf`, which reads the ticket's folder.
+/**
+ * Texts in, texts out, except `closedWorkOf`, which reads the ticket's folder.
+ */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLOSED_PULLS_DIR, isClosedWorkRecord, type ClosedWorkRecord } from "./closed-work.ts";
@@ -23,7 +20,10 @@ const NAMED_AT_MOST = 12;
 /** Which audience a brief section is for: the planner, who writes the plan's account, or the worker, whose pull request body carries it. */
 export type Audience = "plan" | "pull request";
 
-/** The ticket's records of closed pull requests that held unique work, with the `.md` list kept for each, oldest pull request first. A record that cannot be read is skipped: the board's sweep writes it again. */
+/**
+ * The ticket's records of closed pull requests that held unique work, with the `.md` list kept for each, oldest pull request first. A record that cannot be read is skipped: the board's sweep writes it again.
+ * @param ticketFolder the ticket's folder
+ */
 export function closedWorkOf(ticketFolder: string): KeptClosedWork[] {
   const dir = join(ticketFolder, CLOSED_PULLS_DIR);
   const names = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")).sort() : [];
@@ -32,7 +32,7 @@ export function closedWorkOf(ticketFolder: string): KeptClosedWork[] {
       const record: unknown = JSON.parse(readFileSync(join(dir, name), "utf8"));
       return isClosedWorkRecord(record) && record.kind === "unique" ? [{ file: join(dir, name.replace(/\.json$/, ".md")), record }] : [];
     } catch (error) {
-      void error; // a record that does not parse is rewritten by the sweep from the code host's own read
+      void error;
       return [];
     }
   }).sort((a, b) => a.record.number - b.record.number);
@@ -54,12 +54,17 @@ const VERDICT = /carried over|dropped/i;
 
 const label = ({ kind, name, pull }: Item): string => `${kind === "commit" ? `commit ${name.slice(0, MIN_SHA)}` : `file ${name}`} (#${pull})`;
 
-/** The names of up to {@link NAMED_AT_MOST} items, and a count of the rest. */
+/**
+ * The names of up to {@link NAMED_AT_MOST} items, and a count of the rest.
+ * @param items the items to name
+ */
 const listed = (items: readonly Item[]): string => `${items.slice(0, NAMED_AT_MOST).map(label).join(", ")}${items.length > NAMED_AT_MOST ? ` and ${items.length - NAMED_AT_MOST} more` : ""}`;
 
 /**
  * Why a plan is refused for what it leaves out of the account of closed work, or null when nothing is missing. `texts` are the plan's files; the section may be in any one file. A ticket whose records all held nothing asks for no
  * account. The reason names what is missing, so the planner, or the person who reads the card, can add it. PURE.
+ * @param texts the plan's files
+ * @param kept the closed pull requests' records that held unique work
  */
 export function accountRefusal(texts: readonly string[], kept: readonly KeptClosedWork[]): string | null {
   const items = itemsOf(kept);
@@ -73,13 +78,20 @@ export function accountRefusal(texts: readonly string[], kept: readonly KeptClos
   return missing.length === 0 ? null : `the plan's "${ACCOUNT_HEADING}" section does not say carried over (where) or dropped (why) for ${listed(missing)}`;
 }
 
-/** The items of `items` no bullet of the account names with a verdict. PURE. */
+/**
+ * The items of `items` no bullet of the account names with a verdict. PURE.
+ * @param account the text of the section
+ * @param items the items the account must name
+ */
 function unaccounted(account: string, items: readonly Item[]): Item[] {
   const named = bulletsOf(account).map(({ subject }) => namedIn(subject));
   return items.filter((item) => !named.some((words) => words.some((word) => namesItem(word, item))));
 }
 
-/** The bullets of a section that carry a verdict with something after it (where, or why), each with the text before the verdict as its subject. A bullet may wrap onto indented lines. PURE. */
+/**
+ * The bullets of a section that carry a verdict with something after it (where, or why), each with the text before the verdict as its subject. A bullet may wrap onto indented lines. PURE.
+ * @param section the text of the section
+ */
 function bulletsOf(section: string): Bullet[] {
   const bullets: string[] = [];
   for (const line of section.replace(/\*\*|__/g, "").split("\n")) {
@@ -94,20 +106,31 @@ function bulletsOf(section: string): Bullet[] {
   });
 }
 
-/** The words a bullet's subject names: each backticked span whole, then the other words with the punctuation of the sentence left off. PURE. */
+/**
+ * The words a bullet's subject names: each backticked span whole, then the other words with the punctuation of the sentence left off. PURE.
+ * @param subject the text of a bullet before its verdict
+ */
 function namedIn(subject: string): string[] {
   const spans = [...subject.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
   const words = subject.replace(/`[^`]+`/g, " ").split(/[\s,;()]+/).map((word) => word.replace(/[.:]+$/, "")).filter((word) => word !== "");
   return [...spans, ...words].map((word) => word.trim());
 }
 
-/** Whether a word of a subject names `item`: a commit by the first {@link MIN_SHA} or more characters of its SHA, a file by its path, or by a directory (`path/`) it is under. PURE. */
+/**
+ * Whether a word of a subject names `item`: a commit by the first {@link MIN_SHA} or more characters of its SHA, a file by its path, or by a directory (`path/`) it is under. PURE.
+ * @param word a word of a bullet's subject
+ * @param item the commit or file the account must name
+ * @param item.kind whether the item is a commit or a file
+ * @param item.name the commit's SHA, or the file's path
+ */
 function namesItem(word: string, { kind, name }: Item): boolean {
   if (kind === "commit") return word.length >= MIN_SHA && /^[0-9a-f]+$/i.test(word) && name.startsWith(word.toLowerCase());
   return word === name || (word.endsWith("/") && word.length > 1 && name.startsWith(word));
 }
 
-/** The text of a document's `## Work from closed pull requests` section, or null when it has none: from the heading to the next heading of its own level or above. PURE. */
+/** The text of a document's `## Work from closed pull requests` section, or null when it has none: from the heading to the next heading of its own level or above. PURE.
+ * @param text the document's text
+ */
 export function accountSection(text: string): string | null {
   const lines = text.split("\n");
   const start = lines.findIndex((line) => line.trim().toLowerCase() === ACCOUNT_HEADING.toLowerCase());
@@ -117,14 +140,22 @@ export function accountSection(text: string): string | null {
   return (end === -1 ? rest : rest.slice(0, end)).join("\n");
 }
 
-/** One record as the brief lists it: its list file, the pull request, its branch and head, the fetch line, and how many commits and files it held. */
+/**
+ * One record as the brief lists it: its list file, the pull request, its branch and head, the fetch line, and how many commits and files it held.
+ * @param given the kept record and its list file
+ * @param given.file the record's list file
+ * @param given.record the closed pull request's record
+ */
 const recordLine = ({ file, record }: KeptClosedWork): string =>
   `- \`${file}\`: #${record.number}, ${record.url}, branch \`${record.branch}\` at \`${record.head}\` (${record.commits.length} commit(s), ${record.files.length} file(s) not on \`${record.base}\`). `
   + `To get the commits even if the branch is gone: \`git fetch origin pull/${record.number}/head\`, in a clone of the pull request's repository.`;
 
 const commitLine = ({ sha, subject }: { sha: string; subject: string }): string => `  - \`${sha}\` ${subject}`;
 
-/** What the planner is asked to write, the check's own rule and the exact form it accepts. PURE. */
+/**
+ * What the planner is asked to write, the check's own rule and the exact form it accepts. PURE.
+ * @param kept the closed pull requests' records that held unique work
+ */
 const plannerRule = (kept: readonly KeptClosedWork[]): string =>
   `The plan must carry a \`${ACCOUNT_HEADING}\` section, before \`## Paths\`, with a bullet for each commit and each file in those lists: name a commit by its SHA (at least the first ${MIN_SHA} characters) and a file by its path, then say **carried over** and where (a path, a commit, a pull request or a step), or **dropped** and why. A bullet that names a directory (\`path/\`) covers every listed file under it. A plan without that section, or one that leaves an item out, is refused, and so is a bullet that says nothing after \`carried over\` or \`dropped\`. Write the section in exactly this form:\n\n${formOf(kept)}`;
 
@@ -144,6 +175,8 @@ const workerRule = (): string =>
 /**
  * The brief section for a ticket with closed work: every record with its list file, and the rule that the account names each commit and file as carried over (where) or dropped (why). The planner's gets the commits inline and the form
  * the check accepts; the worker's says its pull request body carries the same section, kept up to date. Nothing when the ticket has no such record. PURE.
+ * @param kept the closed pull requests' records that held unique work
+ * @param audience who the brief is for: the planner, or the worker
  */
 export function closedWorkText(kept: readonly KeptClosedWork[], audience: Audience): string {
   if (kept.length === 0) return "";
@@ -166,6 +199,7 @@ const REVIEWER_LIST_LIMIT = 16000;
 /**
  * The list the reviewer is handed for a ticket with closed work, one line per commit and file under a line for the pull request, or null when it has none. It is the board's record, so a claim in the pull request body is checked
  * against it and the diff. PURE.
+ * @param kept the closed pull requests' records that held unique work
  */
 export function closedWorkLines(kept: readonly KeptClosedWork[]): string | null {
   if (kept.length === 0) return null;

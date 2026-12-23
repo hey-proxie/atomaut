@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on files and on a `pull` stub that answers what `gh pr view` would; nothing is spawned
-// module: the Stop hook on the two rounds of a stand-off (A11-290) -- a second reply with no change at the same head is refused, and the planner's round must decide
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -15,16 +15,22 @@ const DESCRIPTION = "Closes A11-270\n\nThe bundle is 340 KB.\n";
 
 const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
 
-/** The agent writing its outcome again after a refusal: a file newer than the one refused. */
+/**
+ * The agent writing its outcome again after a refusal: a file newer than the one refused. The count of refusals in a row starts again for a new kind of mistake.
+ * @param dir the round's folder
+ * @param outcome the outcome written again
+ */
 function writeAgain(dir: string, outcome: object): void {
-  // The count of refusals in a row starts again for a new kind of mistake, as the test reads one refusal at a time.
   rmSync(join(dir, "stop-refusals"), { force: true });
   const later = Date.now() / 1000 + 5;
   write(dir, outcome);
   utimesSync(join(dir, "outcome.json"), later, later);
 }
 
-/** The worker's round for a stand-off: the board left `standoff-round.json` with the head and the description's hash the pull request had when the round began. */
+/**
+ * The worker's round for a stand-off: the board left `standoff-round.json` with the head and the description's hash the pull request had when the round began.
+ * @param outcome the outcome the worker wrote, reviewed by default
+ */
 function workerRound(outcome: object = { kind: "reviewed" }) {
   const dir = tmpDir("ticket-hook-standoff-");
   write(dir, outcome);

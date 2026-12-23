@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure transitions over an in-memory queue
-// A11-355: a run that ended `wrong-repo` naming a repository of the organisation is queued again there, and Retry says why it cannot act
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { enqueue, retry, type Entry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";

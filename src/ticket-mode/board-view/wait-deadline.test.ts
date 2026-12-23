@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the pure rule of when a wait ends
-// A11-272: the card's "until 16:30" and the board's wake read one rule
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BACKGROUND_WAIT_MS, deadlineOf } from "./wait-deadline.ts";

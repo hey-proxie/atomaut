@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
-// module: a stand-off is routed once for each head (A11-290) -- to the planner when the worker's reply disputes a decision, else to the worker
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { logOf } from "./queue/run-log.ts";
@@ -7,7 +7,11 @@ import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun } from "./poo
 
 const DECISIONS = "## Decisions (the chairman's session, 2026-10-26)\n\n- The bundle stays under 200 KB, whatever the plan says about it.\n";
 
-/** A run whose stand-off is open: the worker replied with `text`, the re-review ran and the door refused it. */
+/**
+ * A run whose stand-off is open: the worker replied with `text`, the re-review ran and the door refused it.
+ * @param text the worker's reply that opens the stand-off
+ * @param over the fixture settings the run is built with, such as its tickets or descriptions
+ */
 async function openStandoff(text: string, over: Parameters<typeof standoffRun>[0] = {}) {
   const run = await standoffRun(over);
   await run.startRereview(text);
@@ -19,7 +23,6 @@ async function openStandoff(text: string, over: Parameters<typeof standoffRun>[0
 test("A11-290: a reply that disputes no decision sends the stand-off to the worker, with the re-reviewer's reasons, and charges no round", async () => {
   const { fixture, pool, entry, url } = await openStandoff("Fixed in the description: the measurement is redone.", { tickets: PLANNER });
   const rounds = entry().rounds ?? 0;
-  // A paused queue starts nothing, so the round the watch queues stays queued for the test to read.
   fixture.store.set({ ...fixture.store.get(), paused: true });
   await pool.watchFeedback();
   const queued = entry();
@@ -53,7 +56,6 @@ test("A11-553: with no planner on the machine a disputed decision goes to the de
   await pool.watchFeedback();
   assert.equal(entry().standoff?.stage, "planner", "the deciding agent runs on every machine, whether or not tickets.planner is set");
   assert.equal(entry().phase, "queued");
-  // The worker's round ended with no change at the head: the stand-off is done, and is not routed again.
   fixture.store.set({ ...fixture.store.get(), entries: [{ ...entry(), phase: "finished", standoff: { ...entry().standoff!, stage: "done" } }] });
   await pool.watchFeedback();
   assert.equal(entry().phase, "finished");

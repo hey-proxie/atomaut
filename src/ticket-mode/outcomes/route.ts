@@ -1,9 +1,4 @@
 // @ts-check
-// module: `GET /api/outcomes` (A11-430) -- the outcome rollups of a time window, read from the outcome log and priced at the prices the host file names now
-//
-// READ FRESH ON EACH REQUEST: the outcome log, so a run that just ended is in it, and the host file's `tickets.prices`, so a price changed there is in force at the next read without a restart.
-// THE WINDOW is `?from=` and `?to=`, each an ISO date or time or a number of ms; `to` defaults to now and `from` to seven days before `to`.
-// AN UNREADABLE LOG OR PRICE TABLE IS AN ERROR, NOT EMPTY (A11-358): the answer is a 500 that names it, never a rollup of nothing.
 
 import { readFileSync } from "node:fs";
 import { latestOutcomes, outcomesPath, readOutcomes } from "./outcome-record.ts";
@@ -16,7 +11,15 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 /** What the route reads: the board's state folder, the host file and the clock. */
 export type OutcomesReads = Readonly<{ stateDir: string; hostPath: string; now: number }>;
 
-/** The answer to `GET /api/outcomes`: 200 with the rollups, 400 naming a query that is not a window, or 500 naming the log or the host file that could not be read. */
+/**
+ * The answer to `GET /api/outcomes`: 200 with the rollups, 400 naming a query that is not a window, or 500 naming the log or the host file that could not be read.
+ * The log and the host file are read fresh on each request, so a run that just ended is in the log, and a price changed in the host file's `tickets.prices` is in force without a restart. An unreadable log or price table is an error, never an empty rollup.
+ * @param reads the board's state folder, the host file and the clock
+ * @param reads.stateDir the board's state folder
+ * @param reads.hostPath the host file the prices are read from
+ * @param reads.now the clock, which ends the window when the query names no `to`
+ * @param query the request's query string, with `from` and `to`
+ */
 export function outcomesAnswer({ stateDir, hostPath, now }: OutcomesReads, query: URLSearchParams): [number, unknown] {
   let window: OutcomeWindow;
   try {
@@ -42,7 +45,12 @@ function pricesNow(hostPath: string): ReturnType<typeof pricesOf> {
   return pricesOf(ticketsBlock(host).prices);
 }
 
-/** The window the query names. THROWS when an end is not a time, or `from` is not before `to`. PURE. */
+/**
+ * The window the query names. THROWS when an end is not a time, or `from` is not before `to`. PURE.
+ * Each of `from` and `to` takes an ISO date or time or a number of ms; `to` defaults to now and `from` to seven days before `to`.
+ * @param query the request's query string
+ * @param now the clock's time, the end of the window by default
+ */
 export function windowOf(query: URLSearchParams, now: number): OutcomeWindow {
   const to = timeOf(query, "to", now);
   const from = timeOf(query, "from", to - WEEK_MS);
@@ -50,7 +58,12 @@ export function windowOf(query: URLSearchParams, now: number): OutcomeWindow {
   return { from, to };
 }
 
-/** One end of the window from the query, or `fallback` when it is absent. THROWS naming the parameter when it is not a time. PURE. */
+/**
+ * One end of the window from the query, or `fallback` when it is absent. THROWS naming the parameter when it is not a time. PURE.
+ * @param query the request's query string
+ * @param name the parameter to read, `from` or `to`
+ * @param fallback the time used when the parameter is absent
+ */
 function timeOf(query: URLSearchParams, name: string, fallback: number): number {
   const text = query.get(name);
   if (text === null || text === "") return fallback;

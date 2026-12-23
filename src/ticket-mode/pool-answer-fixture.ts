@@ -1,9 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker and the clock are all injected; nothing is spawned
-// module: a pool over fakes with one run parked on a question, for the tests of the answer route (A11-250)
-//
-// THE RUN IS PARKED THE WAY THE BOARD PARKS IT: NBF-1 starts, its worker writes a `needs-human` outcome and goes idle, and the pool's next pass finishes the run with its workspace still open. The tracker holds the ticket's
-// description, records every write to it with the number of herdr calls made before it (so a test can say the ticket was written before the run was told), and can be made to refuse. The herdr in front of the fake
-// can be made to refuse the one message the answer sends.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
@@ -22,7 +18,7 @@ export type HeldTicket = { description: string; updatedAt: string };
 export const NOON = new Date(2026, 9, 25, 12).getTime();
 
 /**
- * What a test sets: the description the ticket holds, and the name the tracker gives the key's person. The answerer's tests (A11-438) also set the ticket's parent (its key and description), the host file's `tickets`
+ * What a test sets: the description the ticket holds, and the name the tracker gives the key's person. The answerer's tests also set the ticket's parent (its key and description), the host file's `tickets`
  * settings and the answerer the pool asks.
  */
 export type AnswerFixtureOptions = Readonly<{
@@ -30,10 +26,20 @@ export type AnswerFixtureOptions = Readonly<{
   parent?: Readonly<{ key: string; description: string }>; tickets?: Readonly<Record<string, unknown>>; answerer?: PoolDeps["answerer"];
 }>;
 
+/**
+ * Builds a pool over fakes with one run parked on a question. Each tracker write records how many herdr calls came before it, so a test can say the ticket was written before the run was told.
+ * The step `endsOn` runs before settling lets a tracker fail only at that point.
+ * @param options what the test sets, as `AnswerFixtureOptions` describes
+ * @param options.description the description the ticket holds
+ * @param options.viewer the name the tracker gives the key's person, or null for none
+ * @param options.withoutUpdate leaves the tracker without a write
+ * @param options.parent the ticket's parent, or none
+ * @param options.tickets the host file's tickets settings
+ * @param options.answerer the answerer the pool asks, instead of the default
+ */
 export function answerFixture({ description = "Fix the toast.", viewer = "Dana Beck", withoutUpdate = false, parent, tickets = {}, answerer }: AnswerFixtureOptions = {}) {
   const held: HeldTicket = { description, updatedAt: "2026-10-25T10:00:00.000Z" };
   const writes: { description: string; herdrCallsBefore: number }[] = [];
-  // `refuseRead` makes the tracker throw for that key, and `missing` answers no such ticket for it (A11-438), from when a test sets either.
   const control = {
     refuseWrite: null as string | null, refuseMessage: null as string | null, refuseRead: null as string | null, missing: null as string | null, calls: () => 0,
     refuseReadsOf(key: string): void { control.refuseRead = key; },
@@ -63,7 +69,6 @@ export function answerFixture({ description = "Fix the toast.", viewer = "Dana B
   control.calls = () => made.herdr.calls.length;
   const dir = ticketDir(made.settings, "NBF-1");
 
-  /** The worker of NBF-1 writes `outcome` and goes idle, and the pool settles it. `beforeSettle` runs just before that pass, once the run has started (A11-438: a tracker that fails only then). */
   async function endsOn(outcome: Record<string, unknown>, beforeSettle: () => void = () => {}): Promise<void> {
     await pool.tick();
     made.status.set(herdrName("NBF-1"), "working");
@@ -74,7 +79,6 @@ export function answerFixture({ description = "Fix the toast.", viewer = "Dana B
     await pool.tick();
   }
 
-  /** The prompts herdr was sent, each as the message that followed the agent's pane. */
   const prompts = (): string[][] => made.herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt"));
   return { ...made, pool, held, writes, control, endsOn, dir, prompts };
 }

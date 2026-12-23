@@ -1,16 +1,5 @@
 // @ts-check
-// module: the instance's board thread's side of the split (A11-282) -- the snapshot it posts the request thread, the forwarded requests it answers, and the request thread's life
-//
-// THE BOARD THREAD IS THE QUEUE'S ONE WRITER, AS THE INSTANCE ALWAYS WAS. It keeps the pool, the tick and the sweeps, whose `gh`, `git` and `herdr` calls are synchronous. The HTTP
-// server runs on the request thread (`request-thread.ts`), so those calls hold only this thread: a read is answered from the latest snapshot, and a write is forwarded here whole and
-// answered by `createBoard(...).api`, the routes the instance always had.
-//
-// A SNAPSHOT IS POSTED AFTER EVERY QUEUE CHANGE AND EVERY SNAPSHOT_MS, changed or not: the request thread reads the snapshot's age as how long this thread has been held, so a quiet board
-// must not look like a held one. Its queue is left out when the thread has that one already. The terminal address is worked out here, so the request thread never asks the exposure: once at start, and again each time a read used it, as the
-// exposure was asked on every page read before (its name is kept once it has one).
-//
-// A REQUEST THREAD THAT DIES IS STARTED AGAIN, at most RESTARTS times in RESTART_WINDOW_MS. One more death ends the instance with 1, and its service starts it again, as a failed
-// start always has. One that cannot listen (LISTEN_FAILED: the port is taken) ends it at once with the refusal's status, which its service does not restart (HEY-123).
+/** The board thread is the queue's one writer: the request thread forwards each write here whole. */
 import { REFUSED_EXIT } from "../install/refused-exit.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { budgetCard } from "./budget-waits/card.ts";
@@ -21,7 +10,7 @@ import type { HealthView } from "./health-route.ts";
 import { healthFigures, type HealthFigures } from "./health-figures.ts";
 import { applyCopies, type BoardSnapshot, type CallMessage, copiesOf, LISTEN_FAILED, type RequestThreadData, type ToBoard, type ToRequests } from "./thread-messages.ts";
 
-/** How often a snapshot is posted when nothing changed, in ms. */
+/** How often a snapshot is posted when nothing changed, in ms. The request thread reads a snapshot's age as how long this thread has been held, so a quiet board must not look like a held one. */
 export const SNAPSHOT_MS = 1_000;
 /** How many times the request thread is started again within RESTART_WINDOW_MS before the instance gives up. */
 export const RESTARTS = 3;
@@ -63,7 +52,12 @@ export type BoardThreadDeps = Readonly<{
   exit?: (code: number) => void;
 }>;
 
-/** Starts the request thread and serves it: snapshots, forwarded requests and restarts. Answers `queueChanged`, which `createBoard`'s `queueChanged` calls. */
+/**
+ * Starts the request thread and serves it: snapshots, forwarded requests and restarts. Answers `queueChanged`, which `createBoard`'s `queueChanged` calls.
+ * The pool's `gh`, `git` and `herdr` calls are synchronous and hold this thread alone, so the request thread answers reads from the latest snapshot. A request thread that dies is started again at most `RESTARTS` times in `RESTART_WINDOW_MS`, and one more death ends the instance with 1, so its service starts it again. One that cannot listen ends the instance at once with the refusal's status, which its service does not restart.
+ * The terminal address is worked out here, so the request thread never asks the exposure. The figures are worked out at most once a second, though a snapshot follows every queue change: a pass that starts several runs changes the queue a dozen times. A value that cannot be cloned fails that message, never this thread.
+ * @param deps the board, its health view, the request thread's start and the instance's hooks
+ */
 export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged: () => void; stop: () => Promise<void> }> {
   const { board, health, start, every = setInterval, now = Date.now, listening = () => undefined, err = (line) => process.stderr.write(line), exit = (code) => process.exit(code) } = deps;
   let terminal = deps.terminal;
@@ -72,7 +66,6 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
   let current: RequestThread | null = null;
   let stopping = false;
   const startedAt = deps.startedAt ?? now() - process.uptime() * 1000;
-  // The figures are worked out at most once a second, though a snapshot follows every queue change: a pass that starts several runs changes the queue a dozen times.
   let figures: Readonly<{ at: number; value: HealthFigures | null }> | null = null;
   const card = budgetCard(deps.budgetWaits);
   const snapshot = () => {
@@ -83,7 +76,6 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
     return { ...made, queue: card(made.queue) };
   };
 
-  /** Starts a request thread, and answers how to tell it something. */
   const run = (): ((message: ToRequests) => void) => {
     const first = snapshot();
     const thread = start({ ...deps.data, snapshot: first });
@@ -94,7 +86,6 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
         thread.postMessage(message.kind === "snapshot" ? withoutQueueSent(message, sent) : message);
         if (message.kind === "snapshot") sent = message.snapshot.queue ?? sent;
       } catch (error) {
-        // A value that cannot be cloned fails that message, never this thread: a call is still answered, as the socket answered a failure.
         err(`ticket:serve: the request thread could not be told a ${message.kind}: ${String((error as Error)?.message ?? error)}\n`);
         if (message.kind === "answer") thread.postMessage({ kind: "answer", id: message.id, status: 500, value: { error: "the instance failed to answer" }, known: { tickets: [], claims: [] } });
       }
@@ -127,7 +118,6 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
   };
 
   let tell = run();
-  /** Tells the request thread to kill its checks and end, and answers once it has, or after STOP_WAIT_MS. It is not started again. */
   const stop = (): Promise<void> => new Promise((done) => {
     stopping = true;
     const timer = setTimeout(done, STOP_WAIT_MS);
@@ -136,7 +126,6 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
     tell({ kind: "stop" });
   });
   const postSnapshot = () => tell({ kind: "snapshot", snapshot: snapshot() });
-  /** Works the terminal address out again, once at a time, and posts it. */
   let refreshing: Promise<void> | null = null;
   function refreshTerminal(): void {
     refreshing ??= board.terminalAddress().then((address) => { terminal = address; postSnapshot(); }, () => undefined).finally(() => { refreshing = null; });
@@ -146,12 +135,19 @@ export function startBoardThread(deps: BoardThreadDeps): Readonly<{ queueChanged
   return { queueChanged: postSnapshot, stop };
 }
 
-/** The snapshot `message` without its queue when that is the very one `sent` last: a queue that did not change keeps its reference (`queue-store/settle.ts`). PURE. */
+/**
+ * The snapshot `message` without its queue when that is the very one `sent` last: a queue that did not change keeps its reference (`queue-store/settle.ts`). PURE.
+ * @param message the snapshot message to send
+ * @param sent the queue the request thread was last sent
+ */
 function withoutQueueSent(message: Extract<ToRequests, { kind: "snapshot" }>, sent: Queue): ToRequests {
   return message.snapshot.queue === sent ? { ...message, snapshot: withoutKeys(message.snapshot, "queue") } : message;
 }
 
-/** Whether a death at `now` may still be followed by a start: RESTARTS deaths within RESTART_WINDOW_MS are, one more is not. */
+/**
+ * Whether a death at `now` may still be followed by a start: RESTARTS deaths within RESTART_WINDOW_MS are, one more is not.
+ * @param now the clock, in ms
+ */
 export function restartBudget(now: () => number = Date.now): () => boolean {
   const deaths: number[] = [];
   return () => {
@@ -166,6 +162,8 @@ export function restartBudget(now: () => number = Date.now): () => boolean {
  * The answer to a forwarded request: the board routes on the page's copies of the tickets it names and on no others, the board's own routes answer it, and what they left for
  * those tickets goes back. The board keeps no copy between calls, so an old one never stands in for the page's or the tracker's. A route that throws is a 400 with its sentence,
  * as a request on the board's own socket was.
+ * @param board the routes and the copies of the tickets the page holds
+ * @param call the forwarded request
  */
 export async function answerCall(board: Pick<ThreadBoard, "api" | "known">, call: CallMessage): Promise<Extract<ToRequests, { kind: "answer" }>> {
   board.known.tickets.clear();
@@ -181,12 +179,25 @@ export async function answerCall(board: Pick<ThreadBoard, "api" | "known">, call
   return { kind: "answer", id: call.id, status: answer[0], value: answer[1], known: copiesOf(board.known, keys) };
 }
 
-/** The rolling health figures of `board` as they are at `at`, or null when its pool keeps none (A11-363). */
+/**
+ * The rolling health figures of `board` as they are at `at`, or null when its pool keeps none.
+ * @param board the board whose pool keeps the figures
+ * @param health the board thread's health view
+ * @param at the time the figures are read at, in ms
+ * @param startedAt when this instance started, in ms
+ */
 export function figuresOf(board: Pick<ThreadBoard, "pool">, health: HealthView, at: number, startedAt: number): HealthFigures | null {
   return board.pool.figures === undefined ? null : healthFigures(health.measured, board.pool.figures(), startedAt, at);
 }
 
-/** The snapshot of `board` as it is now, with the terminal address last worked out and the board thread's health. */
+/**
+ * The snapshot of `board` as it is now, with the terminal address last worked out and the board thread's health.
+ * @param board the board the snapshot is of
+ * @param terminal the terminal address last worked out, or null
+ * @param health the board thread's health view
+ * @param at the time of the snapshot, in ms
+ * @param figures the rolling health figures, or null when there are none
+ */
 export function snapshotOf(board: Pick<ThreadBoard, "store" | "pool" | "update">, terminal: string | null, health: HealthView, at: number, figures: HealthFigures | null = null): BoardSnapshot {
   const { pool } = board;
   return { queue: board.store.get(), held: pool.held?.() ?? null, pullReviews: pool.pullReviews?.() ?? {}, claimWarning: pool.claimWarning?.() ?? null, hostAlerts: pool.hostAlerts?.() ?? [], reviewerState: pool.reviewerState?.() ?? null,

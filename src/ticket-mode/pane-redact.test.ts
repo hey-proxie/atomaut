@@ -1,5 +1,6 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over strings; nothing is run
-// A11-479: a pane's text is passed through the instance's leak patterns before a person is sent it: each match replaced and counted, ANSI escapes stripped
+/** A pane's text is passed through the instance's leak patterns before a person is sent it. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GENERIC_LEAK_PATTERNS } from "../lib/generic-leak-patterns.ts";

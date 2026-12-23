@@ -1,11 +1,9 @@
 // @ts-check
-// module: what the briefs say of a ticket's scope -- the outcome is the job, a problem on its path is fixed or named, and a live check must be able to fail; kept in one place so every brief quotes the same words
-//
-// THE OUTCOME BEATS THE OUT-OF-SCOPE LIST. A ticket's "out of scope" names separate work. A run once left the slow request it was asked to remove on the first click of the page, because the ticket called that code out of scope,
-// and noted it as a decision made without a person: the cost moved and the outcome was not met. A ticket's author writes its scope before anyone has traced the work, so a run that finds the list in the way of the outcome
-// follows the outcome.
 
-/** What a worker, and a review round, do with the ticket's scope and with a problem they find on the path of their change. */
+/**
+ * What a worker, and a review round, do with the ticket's scope and with a problem they find on the path of their change.
+ * A ticket's author writes its scope before anyone has traced the work, so the outcome beats the out-of-scope list.
+ */
 export const SCOPE_RULE = `## Leave the code better than you found it
 
 The ticket's outcome is the job. Its out-of-scope list names separate work, and never excuses a problem on the path to that outcome. If something the ticket calls out of scope stops the outcome being met, the outcome wins: treat it as in scope, list that choice under "Decisions made without a person", and say so at the top of the pull request body. The out-of-scope list is not the ticket's Decisions, and this never reaches past the escalation list: a change that falls on it still stops for a person.

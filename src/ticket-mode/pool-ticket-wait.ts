@@ -1,10 +1,4 @@
 // @ts-check
-// module: a run whose worker waits on another ticket lets go of its slot and its files (A11-272) -- the board records the ticket as its blocker, closes the run's workspace and queues it behind the ticket
-//
-// A11-245 READS A TICKET WAIT AND WAKES THE WORKER WHEN THE TICKET IS DONE, but a run left `running` that long holds a slot and its whole footprint, and a ticket that needs those files waits behind it: on
-// 2026-10-25 A11-231 waited on A11-229 while A11-229 waited on A11-231's files. So once the wait's first reading finds a ticket not done, the run is stopped here, on the tick, before the slots are filled:
-// the tracker is told the ticket blocks it, its workspace is closed the way an update's drain closes one, and it is queued again behind the ticket with the session its agent had (`queue-blocker-wait.ts`).
-// A wait whose tickets are already done is an ordinary declared wait: the worker is woken for it as before. A batch's run is shared by its tickets, so it is left to that wake too.
 import { closedOrGone } from "./pool-drain.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "./pool-state.ts";
 import { find, type Entry, type WorkingNote } from "./queue/queue-entries-and-outcomes.ts";
@@ -19,16 +13,24 @@ import { attemptAsync } from "../lib/attempt.ts";
 
 const isTicketWait = (wait: Wait): wait is TicketWait => wait.kind === "ticket";
 
-/** Whether a run is running, and its own: a batch's run is shared by its tickets. */
+/**
+ * Whether a run is running, and its own: a batch's run is shared by its tickets.
+ * @param entry the queue entry of the run
+ */
 const parkedAlone = (entry: Entry): boolean => entry.phase === "running" && entry.batch === undefined;
 
-/** Whether a note is a wait its idle worker sits in, and has not been woken from. */
+/**
+ * Whether a note is a wait its idle worker sits in, and has not been woken from.
+ * @param note the run's latest working note
+ */
 const inUnwokenWait = (note: WorkingNote): boolean => note.waiting === true && note.woke === undefined;
 
 /**
  * One pass: let go of every live run whose worker waits on a ticket not done, and, at once, every run in a wait cycle whose worker waits on another ticket of it, since a ticket on the board in the same cycle is not
  * done (A11-272); then tell the chairman's session of the cycles found (`pool-wait-cycles.ts`), and read the tickets queued stopped runs wait on that the tracker does not list. Null when none of it is due, so a tick
  * with nothing to do here awaits nothing, and its slots are filled in the same turn as before.
+ * A run left running holds its slot and its files for the whole wait, and a ticket that needs those files waits behind it.
+ * @param ctx the pool's context: its clock, queue store and tracker source
  */
 export function releaseTicketWaits(ctx: PoolContext): Promise<void> | null {
   const { now, store } = ctx;
@@ -52,6 +54,8 @@ export function releaseTicketWaits(ctx: PoolContext): Promise<void> | null {
 /**
  * Read where each ticket a queued stopped run waits on stands, when the tracker's blockers, once read, do not list it: the hold lets go of it once it is completed, canceled or a duplicate (`waitsOn`, A11-497). At most once a minute per
  * run, and not once its wait has ended. A refused read changes nothing, and the next tick asks again.
+ * @param ctx the pool's context: its clock and tracker source
+ * @param due the queued stopped runs, each with the tickets it waits on that the tracker does not list
  */
 async function readUnlisted(ctx: PoolContext, due: readonly Readonly<{ entry: Entry; keys: readonly string[] }>[]): Promise<void> {
   const { now, source } = ctx;
@@ -61,12 +65,17 @@ async function readUnlisted(ctx: PoolContext, due: readonly Readonly<{ entry: En
       const states = await source.stateTypes(keys);
       update(ctx, (queue) => recordStoppedStates(queue, entry.ticket.key, states, now()));
     } catch {
+      // eslint-disable-next-line clean-code-book/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
       // the tracker could not be asked: the next tick asks again
     }
   }
 }
 
-/** The other tickets of the wait cycle a ticket is in, or undefined when it is in none: the tickets its wait may name for the board to let it go before it has read the wait. */
+/**
+ * The other tickets of the wait cycle a ticket is in, or undefined when it is in none: the tickets its wait may name for the board to let it go before it has read the wait.
+ * @param cycles the wait cycles on the board
+ * @param key the ticket whose cycle mates are wanted
+ */
 function cycleMates(cycles: readonly WaitCycle[], key: string): ReadonlySet<string> | undefined {
   const cycle = cycles.find(({ keys }) => keys.includes(key));
   return cycle === undefined ? undefined : new Set(cycle.keys.filter((member) => member !== key));
@@ -76,12 +85,14 @@ function cycleMates(cycles: readonly WaitCycle[], key: string): ReadonlySet<stri
  * What lets a live run go, or null when nothing does: its worker is idle in a declared wait it has not been woken from, and the wait is not over. The wait's latest reading is still pending and found some ticket of
  * it, other than the run's own, not done; or, with no reading yet, the run is in a wait cycle (`cycle` holds the tickets of the cycle) and the wait names another ticket of it, which is on the board and so not done
  * (A11-272). Every ticket the wait names, not done, is what it is queued behind, and the wait's other events are kept beside them.
+ * @param ctx the pool's context
+ * @param entry the run's queue entry
+ * @param cycle the other tickets of the run's wait cycle, when it is in one
  */
 function blockerWaitOf(ctx: PoolContext, entry: Entry, cycle?: ReadonlySet<string>): BlockerWait | null {
   const note = entry.working;
   if (!parkedAlone(entry) || note?.waits === undefined || !inUnwokenWait(note)) return null;
   const judged = judgedWait(ctx.waitPolls, runPlace(ctx, entry).name, note);
-  // Two grounds to let go: the reading is pending and found a ticket not done, or there is no reading yet and a ticket the wait names is in a wait cycle with the run (it is on the board, so not done).
   const readingPending = judged !== null && judged.verdict.outcome === "pending";
   const ended = new Set((judged?.verdict.ended ?? []).map(waitKey));
   const tickets = note.waits.filter(isTicketWait).filter((wait) => wait.key !== entry.ticket.key && !ended.has(waitKey(wait)));
@@ -93,18 +104,21 @@ function blockerWaitOf(ctx: PoolContext, entry: Entry, cycle?: ReadonlySet<strin
 /**
  * Let one run go: the tracker is told its tickets block it, its workspace is closed, and it is queued behind them with its agent's session. A run whose worker moved on while the tracker answered (a newer note,
  * or a wake) is left alone, and so is one whose workspace would not close: the next tick tries again, and nothing is queued beside a live agent. True when the run was queued.
+ * The workspace close is asked without holding the loop, so a run that ended or was stopped meanwhile is not queued behind its blockers.
+ * @param ctx the pool's context
+ * @param entry the run's queue entry
+ * @param asked the wait the run's worker was found in, with the tickets it names
+ * @param cycle the other tickets of the run's wait cycle, when it is in one
  */
 async function release(ctx: PoolContext, entry: Entry, asked: BlockerWait, cycle?: ReadonlySet<string>): Promise<boolean> {
   const { claudeSessions, now, store } = ctx;
   const key = entry.ticket.key;
   await addBlockers(ctx, key, asked.keys);
-  // Read again after the tracker answered: the worker may have written a newer note, or been woken, meanwhile.
   const current = find(store.get(), key);
   const wait = current === undefined || current.working?.at !== entry.working?.at ? null : blockerWaitOf(ctx, current, cycle);
   if (current === undefined || wait === null) return false;
   const behind = wait.keys.join(", ");
   if (!await closedOrGone(ctx, current, `to queue it behind ${behind}`)) return false;
-  // The close was asked without holding the loop: a run that ended or was stopped meanwhile is not queued behind its blockers.
   if (find(store.get(), key)?.phase !== "running") return false;
   const session = current.workspace === undefined ? undefined : claudeSessions.get(current.workspace);
   forgetRun(ctx, runPlace(ctx, current).name);
@@ -117,7 +131,12 @@ async function release(ctx: PoolContext, entry: Entry, asked: BlockerWait, cycle
 /** The tickets of `keys` that the blockers `listed` did not name before the board recorded them (HEY-248): the relation is the board's own, which a person's decision on the ticket ends the wait for. PURE. */
 const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => !(listed ?? []).some((blocker) => sameKey(blocker.key, waited)));
 
-/** Record in the tracker that each of `keys` blocks ticket `key`. A tracker that cannot, or refuses, is said in the log: the stop's own record holds the run behind them all the same. */
+/**
+ * Record in the tracker that each of `keys` blocks ticket `key`. A tracker that cannot, or refuses, is said in the log: the stop's own record holds the run behind them all the same.
+ * @param ctx the pool's context
+ * @param key the ticket that is blocked
+ * @param keys the tickets that block it
+ */
 async function addBlockers(ctx: PoolContext, key: string, keys: readonly string[]): Promise<void> {
   const { source } = ctx;
   const named = keys.join(", ");

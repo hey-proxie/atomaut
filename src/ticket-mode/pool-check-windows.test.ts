@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
-// A11-361: a check about a delay after release is not run before its window ends, a check this host cannot run is parked and its missing capability filed once; A11-302: the board starts a verifier run for an `agent` check once its change is installed, closes the check with the run's result and files a failure's follow-up, and a one-time pass gives the checks a session ran a runner of the org's
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -22,14 +22,23 @@ const check = (id: string, over: Partial<CheckRecord> = {}): CheckRecord => ({
   id, key: id.split("#")[0], url: `https://linear.app/a11ign/issue/${id.split("#")[0]}`, line: LINE, owner: null, runner: "agent", evidence: EVIDENCE, listedAt: 1_000, state: "open", ...over,
 });
 
-/** A sweep and a tick on a world holding one installed agent check: the id of the verifier run that started for it. */
+/**
+ * A sweep and a tick on a world holding one installed agent check: the id of the verifier run that started for it.
+ * @param board the world the sweep and the tick run on
+ */
 async function startVerifier(board: ReturnType<typeof world>): Promise<string> {
   await board.sweep();
   await board.tick();
   return board.writers()[0].id;
 }
 
-/** A pool over fakes whose clock `clock.at` the test moves, whose host names a ticket writer, and whose checks file holds `checks`; the queue's run log says which pull requests merged. */
+/**
+ * A pool over fakes whose clock `clock.at` the test moves, whose host names a ticket writer, and whose checks file holds `checks`; the queue's run log says which pull requests merged.
+ * @param checks the checks the file starts with
+ * @param options the fakes' settings
+ * @param options.writer whether the host names a ticket writer
+ * @param options.merged the run log's events, by ticket key
+ */
 function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: { writer?: boolean; merged?: Record<string, readonly RunEvent[]> } = {}) {
   const clock = { at: 10 * HOUR };
   const made = poolFixture({ keys: [], max: 3, now: () => clock.at, tickets: writer ? { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } : {} });
@@ -41,7 +50,6 @@ function world(checks: readonly CheckRecord[], { writer = true, merged = {} }: {
   const sweep = async () => { await made.pool.refreshTracker(); await settledAll(); };
   const tick = async () => { await made.pool.tick(); await settledAll(); };
   const dirOf = (id: string) => writerDir(made.settings, id);
-  /** The agent of run `id` writes `outcome` and goes idle, and the pool reads it. */
   const answers = async (id: string, outcome: Record<string, unknown>) => {
     writeFileSync(join(dirOf(id), "outcome.json"), JSON.stringify(outcome));
     made.status.set(herdrName(`writer-${id}`), "working");

@@ -1,12 +1,7 @@
 // @ts-check
-// module: a plugin's declared atomaut contract, read from its install, and the rows that say where it and the host's keys disagree
-//
-// THE CONTRACT IS DATA AND THE CHECK IS PURE. `readPluginContract` reads the `metadata.agentOrg` object of a plugin's `.claude-plugin/plugin.json` and
-// nothing else. `contractRows` compares it with the host's keys and returns one row per mismatch, each naming its fix in one sentence. Neither reads
-// the host file, Claude Code's install record or the machine: a test passes the text, the commands and the version it wants.
-//
-// A PLUGIN WITH NO CONTRACT HAS NO ROWS. Only a contract that is present and wrong is a row, so a plugin that declares nothing starts as it always did.
-// A contract that is present and cannot be read is a row too, because silently ignoring a half-written contract would hide the mistake it exists to show.
+/**
+ * Nothing here reads the host file, Claude Code's install record or the machine: a test passes the text, the commands and the version it wants.
+ */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -33,7 +28,10 @@ export type Contract = Readonly<{
   needs: Readonly<{ connectors: readonly string[]; commands: readonly string[] }>;
 }>;
 
-/** No contract, a contract this reads (with the plugin's own name, which its skills are namespaced by), or one that is present and wrong, with why. */
+/**
+ * No contract, a contract this reads (with the plugin's own name, which its skills are namespaced by), or one that is present and wrong, with why. A plugin with no contract has no rows, so one that declares nothing starts as it always did.
+ * A contract that is present and cannot be read is a row too, since silently ignoring a half-written contract would hide the mistake it exists to show.
+ */
 export type ContractRead = Readonly<{ kind: "none" }> | Readonly<{ kind: "found"; name: string; contract: Contract }> | Readonly<{ kind: "malformed"; why: string }>;
 
 /** A row of the check: which plugin it is about, what kind of mismatch, and the one sentence that names the fix. */
@@ -59,15 +57,24 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 const readText = (path: string): string => readFileSync(path, "utf8");
 const malformed = (why: string): ContractRead => ({ kind: "malformed", why });
 
-/** The host's keys the check reads, from the settings the host file was parsed into. */
+/**
+ * The host's keys the check reads, from the settings the host file was parsed into.
+ * @param settings the settings the host file was parsed into
+ */
 export function hostFactsOf(settings: Pick<TicketSettings, "plugins" | "connectors" | "plan" | "prReview" | "planner" | "writer">): HostFacts {
   return { plugins: settings.plugins, connectors: settings.connectors, plan: settings.plan, prReview: settings.prReview, planner: settings.planner?.run ?? null, writer: settings.writer?.run ?? null };
 }
 
-/** The plugin's name in `name@marketplace`, which is how `tickets.plugins` lists it. */
+/**
+ * The plugin's name in `name@marketplace`, which is how `tickets.plugins` lists it.
+ * @param entry the entry as `tickets.plugins` lists it
+ */
 export const pluginName = (entry: string): string => entry.split("@")[0];
 
-/** Whether a command is on the path of the instance that runs the check. */
+/**
+ * Whether a command is on the path of the instance that runs the check.
+ * @param command the command's name
+ */
 export const onPathDefault = (command: string): boolean => {
   try {
     execFileSync("sh", ["-c", "command -v \"$1\"", "sh", command], { stdio: "ignore" });
@@ -88,12 +95,18 @@ export const agentOrgVersionDefault = (): string | null => {
 
 const isMatch = (match: RegExpExecArray | null): match is RegExpExecArray => match !== null;
 
-/** The skill a plugin provides at an extension point, as its name without the plugin's prefix. */
+/**
+ * The skill a plugin provides at an extension point, as its name without the plugin's prefix.
+ * @param skill the skill as the contract names it, with the plugin's prefix
+ */
 const skillPart = (skill: string): string => skill.slice(skill.indexOf(":") + 1);
 
 /**
  * The plugin's declared contract, read from `<installPath>/.claude-plugin/plugin.json`. A file that cannot be read or parsed, or has no
- * `metadata.agentOrg`, is no contract. One that has it and gets a field wrong is malformed, and the reason names the field.
+ * `metadata.agentOrg`, is no contract. One that has it and gets a field wrong is malformed, and the reason names the field. It reads that object and nothing else.
+ * @param installPath the plugin's install folder
+ * @param options the reader, given by a test in place of reading the file
+ * @param options.read reads the manifest's text from a path
  */
 export function readPluginContract(installPath: string, { read = readText }: { read?: (path: string) => string } = {}): ContractRead {
   let manifest: unknown;
@@ -108,7 +121,11 @@ export function readPluginContract(installPath: string, { read = readText }: { r
   return parseContract(manifest.name, declared);
 }
 
-/** A declared contract, field by field: each rule names the field it checks. PURE. */
+/**
+ * A declared contract, field by field: each rule names the field it checks. PURE.
+ * @param name the plugin's own name, from its manifest
+ * @param declared the value of `metadata.agentOrg`, as the manifest has it
+ */
 function parseContract(name: string, declared: unknown): ContractRead {
   if (!isObject(declared)) return malformed("metadata.agentOrg must be an object");
   const { contract, agentOrg, provides = {}, needs = {} } = declared;
@@ -123,7 +140,10 @@ function parseContract(name: string, declared: unknown): ContractRead {
   return { kind: "found", name, contract: { contract, agentOrg, provides: skills, needs: needed } };
 }
 
-/** A range's comparators, each an operator and an `X.Y.Z`, with an upper bound. Null for any other text. */
+/**
+ * A range's comparators, each an operator and an `X.Y.Z`, with an upper bound. Null for any other text.
+ * @param text the range as the contract writes it
+ */
 function rangeOf(text: string): { op: string; want: number[] }[] | null {
   const matches = text.trim().split(/\s+/).map((part) => COMPARATOR.exec(part));
   if (!matches.every(isMatch)) return null;
@@ -131,7 +151,11 @@ function rangeOf(text: string): { op: string; want: number[] }[] | null {
   return comparators.some(({ op }) => op === "<" || op === "<=") ? comparators : null;
 }
 
-/** The extension points a contract provides, each with its skill namespaced by the plugin's name; the reason it is wrong, else. Unknown points are ignored. */
+/**
+ * The extension points a contract provides, each with its skill namespaced by the plugin's name; the reason it is wrong, else. Unknown points are ignored.
+ * @param name the plugin's own name, from its manifest
+ * @param provides the `provides` object of the contract
+ */
 function providesOf(name: string, provides: Record<string, unknown>): Contract["provides"] | string {
   const out: Partial<Record<Point, { skill: string; planFile?: string }>> = {};
   for (const key of ["planner", "writer", "prReview"] as const) {
@@ -145,7 +169,10 @@ function providesOf(name: string, provides: Record<string, unknown>): Contract["
   return out;
 }
 
-/** What a contract needs: connector patterns anchored at `^mcp__`, and command names. Unknown needs are ignored. */
+/**
+ * What a contract needs: connector patterns anchored at `^mcp__`, and command names. Unknown needs are ignored.
+ * @param needs the `needs` object of the contract
+ */
 function needsOf(needs: Record<string, unknown>): Contract["needs"] | string {
   const { connectors = [], commands = [] } = needs;
   if (!Array.isArray(connectors) || !connectors.every((pattern) => typeof pattern === "string" && pattern.startsWith("^mcp__"))) return "metadata.agentOrg.needs.connectors must be a list of patterns anchored at \"^mcp__\"";
@@ -156,6 +183,13 @@ function needsOf(needs: Record<string, unknown>): Contract["needs"] | string {
 /**
  * The mismatch rows of one plugin with a contract, against the host's keys. A major the code does not read is the only row, since the rest of the object
  * is not understood. A null `agentOrgVersion` (no release at HEAD, or none readable) is no range mismatch, since this cannot tell what it is running.
+ * @param given the plugin's entry, its name and its contract, and the host's keys
+ * @param given.entry the plugin's entry as `tickets.plugins` lists it
+ * @param given.name the plugin's own name, from its manifest
+ * @param given.contract the plugin's declared contract
+ * @param given.host the host's keys the check compares with
+ * @param given.agentOrgVersion reads this atomaut's release, `X.Y.Z`, or null
+ * @param given.onPath says whether a command is on the path
  */
 export function contractRows({ entry, name, contract, host, agentOrgVersion = agentOrgVersionDefault, onPath = onPathDefault }: Readonly<{
   entry: string; name: string; contract: Contract; host: HostFacts; agentOrgVersion?: () => string | null; onPath?: (command: string) => boolean;
@@ -171,7 +205,11 @@ export function contractRows({ entry, name, contract, host, agentOrgVersion = ag
   return [...rangeRows, ...connectorRows, ...commandRows, ...skillRowsOf({ entry, name }, contract, host), ...planFileRows(entry, contract, host), ...notEnabledRows(host)];
 }
 
-/** Whether `version` (`X.Y.Z`) is inside `range`, every comparator holding. A range that does not parse holds for nothing. */
+/**
+ * Whether `version` (`X.Y.Z`) is inside `range`, every comparator holding. A range that does not parse holds for nothing.
+ * @param version the release, as `X.Y.Z`
+ * @param range the range the contract declares
+ */
 function satisfies(version: string, range: string): boolean {
   const comparators = rangeOf(range);
   if (comparators === null) return false;
@@ -184,6 +222,11 @@ function satisfies(version: string, range: string): boolean {
 /**
  * The host's skill names this contract does not provide at their extension point. A bare `prReview` name is no plugin's, so it is compared with every
  * contract's; a `plugin:skill` name is compared with its own plugin's contract only.
+ * @param given the plugin's entry and its name
+ * @param given.entry the plugin's entry as `tickets.plugins` lists it
+ * @param given.name the plugin's own name, from its manifest
+ * @param contract the plugin's declared contract
+ * @param host the host's keys the check compares with
  */
 function skillRowsOf({ entry, name }: Readonly<{ entry: string; name: string }>, contract: Contract, host: HostFacts): ContractRow[] {
   return skillRefs(host).filter(({ plugin, key }) => plugin === name || (plugin === null && key === "prReview"))
@@ -191,7 +234,10 @@ function skillRowsOf({ entry, name }: Readonly<{ entry: string; name: string }>,
     .map((ref): ContractRow => ({ plugin: entry, kind: "skill-not-provided", why: notProvidedWhy(entry, ref) }));
 }
 
-/** The skill names the host's keys hold: `prReview` as a bare name or `plugin:skill`, and every `plugin:skill` a run text names. PURE. */
+/**
+ * The skill names the host's keys hold: `prReview` as a bare name or `plugin:skill`, and every `plugin:skill` a run text names. PURE.
+ * @param host the host's keys the check compares with
+ */
 export function skillRefs(host: HostFacts): SkillRef[] {
   const prReview = host.prReview === null ? [] : [refOf("prReview", host.prReview)];
   const runs = (["planner", "writer"] as const).flatMap((key) => (host[key] === null ? [] : [...host[key].matchAll(SKILL_IN_TEXT)].map(([token]) => refOf(key, token))));
@@ -203,14 +249,32 @@ function refOf(key: Point, text: string): SkillRef {
   return at === -1 ? { key, plugin: null, skill: text } : { key, plugin: text.slice(0, at), skill: text.slice(at + 1) };
 }
 
-/** Whether `contract` provides, at the extension point its host key names, the skill `ref` names. A bare name is compared with its prReview skill. */
+/**
+ * Whether `contract` provides, at the extension point its host key names, the skill `ref` names. A bare name is compared with its prReview skill.
+ * @param contract the plugin's declared contract
+ * @param given the skill a host key names
+ * @param given.key the extension point the host key names
+ * @param given.skill the skill's name, without its plugin
+ */
 export const providesSkill = (contract: Contract, { key, skill }: SkillRef): boolean => skill === skillPart(contract.provides[key]?.skill ?? "");
 
-/** The sentence that says a host key names a skill its plugin does not provide at that key's extension point, and the fix it ends with. */
+/**
+ * The sentence that says a host key names a skill its plugin does not provide at that key's extension point, and the fix it ends with.
+ * @param entry the plugin's entry as `tickets.plugins` lists it
+ * @param ref the skill a host key names
+ * @param ref.key the extension point the host key names
+ * @param ref.plugin the plugin the skill is namespaced by, or null for a bare name
+ * @param ref.skill the skill's name, without its plugin
+ */
 export const notProvidedWhy = (entry: string, { key, plugin, skill }: SkillRef): string =>
   `${KEY_OF[key]} names ${plugin === null ? skill : `${plugin}:${skill}`}, which ${entry} does not provide as its ${key} skill: name a skill it provides, or remove the key.`;
 
-/** The plan file the planner writes, with a sample ticket's id and slug, must match `tickets.plan`. No row when the host names no plan pattern. */
+/**
+ * The plan file the planner writes, with a sample ticket's id and slug, must match `tickets.plan`. No row when the host names no plan pattern.
+ * @param entry the plugin's entry as `tickets.plugins` lists it
+ * @param contract the plugin's declared contract
+ * @param host the host's keys the check compares with
+ */
 function planFileRows(entry: string, contract: Contract, host: HostFacts): ContractRow[] {
   const planFile = contract.provides.planner?.planFile;
   if (host.plan === null || planFile === undefined) return [];
@@ -222,6 +286,7 @@ function planFileRows(entry: string, contract: Contract, host: HostFacts): Contr
 /**
  * A host key that names a plugin `tickets.plugins` does not enable. It is a row only where a plugin declares a contract, so a machine whose plugins
  * declare none is checked as it always was. The row is about the named plugin, and the caller de-duplicates it across contracts. PURE.
+ * @param host the host's keys the check compares with
  */
 function notEnabledRows(host: HostFacts): ContractRow[] {
   const enabled = host.plugins.map(pluginName);

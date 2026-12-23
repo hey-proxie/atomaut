@@ -1,5 +1,5 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- herdr, the tracker, the preflight and the clock are injected; the pool is driven over fakes
-// A11-473: the board serves how long its hold of every queued run has stood (`runs.holdingForMs`), from when the hold began, whatever reason it has given since
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
@@ -11,7 +11,10 @@ const CORES = 16;
 const OVERLOADED = 37.5;
 const UNDER = 12;
 
-/** A pool of `keys` queued over a host whose load the test moves, and a clock it moves. */
+/**
+ * A pool of `keys` queued over a host whose load the test moves, and a clock it moves.
+ * @param keys the keys of the queued runs
+ */
 function heldPool(keys: readonly string[] = ["NBF-1", "NBF-2"]) {
   const clock = { at: AT };
   const host = { load: OVERLOADED, cores: CORES };

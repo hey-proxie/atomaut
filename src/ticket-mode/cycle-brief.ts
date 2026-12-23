@@ -1,5 +1,4 @@
 // @ts-check
-// module: the planner's brief for the round that breaks a wait cycle of blockers alone (A11-497)
 import type { Ticket } from "./source.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "./brief-common.ts";
 import { relationsWords } from "./cycle-decision.ts";
@@ -12,13 +11,26 @@ import { OUTCOME_FILE } from "./worker-files.ts";
 /** What the planner reads of a wait cycle: the board's sentence for it, its blocker relations, and each of its tickets as the board holds them. */
 export type CycleFacts = Readonly<{ sentence: string; edges: readonly CycleEdge[]; tickets: readonly Ticket[] }>;
 
-/** One ticket of the cycle as the brief shows it: its key, title and link, then its description quoted, which holds its Decisions. */
+/**
+ * One ticket of the cycle as the brief shows it: its key, title and link, then its description quoted, which holds its Decisions.
+ * @param ticket the ticket of the cycle
+ * @param ticket.key the ticket's key
+ * @param ticket.title the ticket's title
+ * @param ticket.url the ticket's link
+ * @param ticket.description the ticket's description, which holds its Decisions
+ */
 const ticketSection = ({ key, title, url, description }: Ticket): string => `### ${key}: ${title}\n\n${url}\n\n${quoted(description)}`;
 
 /**
  * The planner's round for a wait cycle made only of blocker relations between queued runs (A11-497), as markdown. Nothing live in the cycle can be released, and a wait cycle is not on the escalation list, so the cycle does not go to a
  * person: it comes to the planner, who reads the tickets, their Decisions and their blocker relations, and DECIDES which relation the board stops waiting on. It writes that one relation to `cycle-decision.json`; or it escalates with a
  * `needs-human` outcome, only when the reason is an item of the escalation list.
+ * @param given what the round is built from
+ * @param given.seat the ticket the round is for
+ * @param given.ticketDir the directory the round's files are written in
+ * @param given.facts what the planner reads of the cycle
+ * @param given.notes what is said of this machine, when anything is
+ * @param given.connectors the connectors the planner may use, none by default
  */
 export function cycleBriefText({ seat, ticketDir, facts, notes, connectors = [] }: Readonly<{
   seat: Ticket; ticketDir: string; facts: CycleFacts; notes?: string; connectors?: readonly string[];
