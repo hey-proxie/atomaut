@@ -11,7 +11,7 @@
 import { LINK_KINDS, PRIORITIES } from "../ticket-mode/source.ts";
 import { LINK_WORDS } from "../ticket-mode/tracker-write-route.ts";
 import { actionTool } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg } from "./args.ts";
+import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg, WHO_SCHEMA } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
 import { oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
@@ -33,7 +33,6 @@ type Unlinked = Readonly<{ removed: boolean; heading?: string }>;
 const WRITES_TRACKER = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;
 const DESTRUCTIVE_WRITE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;
 
-const WHO_SCHEMA = { type: "string", description: "the name the Decisions entry is headed with; the tracker's name for the key's person when left out" } as const;
 const OTHER_SCHEMA = { ...KEY_SCHEMA, description: "the other ticket's key" } as const;
 const KIND_SCHEMA = { type: "string", enum: [...LINK_KINDS], description: "blocks: key blocks other; related; duplicate: key is a duplicate of other" } as const;
 const REASON_SCHEMA = { type: "string", description: "why, in the person's words: recorded in the ticket's Decisions before the write (at most 4000 characters)" } as const;

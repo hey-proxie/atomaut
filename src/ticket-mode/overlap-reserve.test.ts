@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { longWaits } from "./board-view/long-waits.ts";
+import { overlapHits, overlapWait } from "./board-view/overlap-hold.ts";
 import { reservedBy } from "./board-view/overlap-reserve.ts";
+import { holdersOf } from "./idle-fill/detect.ts";
 import { runActions, waitNote } from "./board-view/pull-status-and-notes.ts";
 import { enqueue, retry, type Entry, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { recordWaits } from "./queue/queue-long-waits.ts";
@@ -25,9 +27,11 @@ const FILE_A = "agent-org:src/a.ts";
 const FILE_B = "agent-org:src/b.ts";
 const FILE_C = "agent-org:src/c.ts";
 
-/** R running on a.ts, T1 (a.ts, b.ts) waiting on it, T2 (b.ts) queued after T1 and T3 (c.ts) after T2, the passes up to `minutes` after T0 run. */
-function waiting(minutes: number): Queue {
-  const base = running(queued({ R: [FILE_A], T1: [FILE_A, FILE_B], T2: [FILE_B], T3: [FILE_C] }), "R");
+/**
+ * R running on `held`, T1 (a.ts, b.ts) waiting on it, T2 (b.ts) queued after T1 and T3 (c.ts) after T2, the passes up to `minutes` after T0 run. With both files held T1 waits on b.ts too, so its reservation covers it (HEY-297).
+ */
+function waiting(minutes: number, held: string[] = [FILE_A, FILE_B]): Queue {
+  const base = running(queued({ R: held, T1: [FILE_A, FILE_B], T2: [FILE_B], T3: [FILE_C] }), "R");
   return [0, minutes].reduce((queue, at) => passAt(queue, at), base);
 }
 
@@ -44,8 +48,11 @@ function queued(plans: Record<string, string[]>): Queue {
   return recordPaths(resumeQueue(added), new Map(Object.entries(plans)));
 }
 
+/** A run that ended with nothing to change, and so holds nothing. */
+const DONE = { kind: "checked", reason: "nothing to change" } as const;
+
 /** `queue` after R, which finished and holds nothing. */
-const afterR = (queue: Queue): Queue => finish(queue, "R", { kind: "checked", reason: "nothing to change" }, T0 + 41 * MINUTE);
+const afterR = (queue: Queue): Queue => finish(queue, "R", DONE, T0 + 41 * MINUTE);
 
 /** The ticket keys of `entries`, in order. */
 const keys = (entries: readonly Entry[]): string[] => entries.map((entry) => entry.ticket.key);
@@ -58,7 +65,7 @@ test("A11-556: T1 waits on overlap past X, so a newer T2 that overlaps T1 does n
   assert.equal(entryOf(reserved, "T1").reservedSince, T0 + 40 * MINUTE, "and holds a reservation from the pass that found it past X");
   assert.ok(keys(nextStarts(reserved, 0, 14)).includes("T1"), "T1 starts");
   assert.ok(!keys(nextStarts(reserved, 0, 14)).includes("T2"), "T2 does not");
-  assert.equal(waitNote(entryOf(reserved, "T2"), reserved.entries), "Reserved by T1 since 23:40 UTC: both touch src/b.ts");
+  assert.equal(waitNote(entryOf(reserved, "T2"), reserved.entries), "Reserved by T1 since 23:40 UTC: both touch src/b.ts; Holds a reservation since 23:40 UTC on src/b.ts: newer runs that touch it wait");
   assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), null, "T1 waits on nothing now, so its card says nothing of a reservation it no longer needs");
 });
 
@@ -69,7 +76,7 @@ test("A11-556: T3, newer than T1 and touching none of its files, starts although
 });
 
 test("A11-556: below X, T2 may start as it does today, and T1 holds no reservation", () => {
-  const early = waiting(10);
+  const early = waiting(10, [FILE_A]);
   assert.equal(entryOf(early, "T1").reservedSince, undefined);
   assert.equal(entryOf(early, "T1").overlapSince, T0);
   assert.deepEqual(keys(nextStarts(early, 0, 14)), ["T2", "T3"], "T1 waits on R, the others start");
@@ -77,10 +84,12 @@ test("A11-556: below X, T2 may start as it does today, and T1 holds no reservati
 });
 
 test("A11-556: a reservation holds back a newer run before its holder finishes too, and Runs are never stopped for it", () => {
-  const reserved = waiting(40);
+  const waited = waiting(40);
+  const reserved = { ...waited, entries: waited.entries.map((entry) => (entry.ticket.key === "R" ? { ...entry, paths: [FILE_A] } : entry)) };
+  assert.equal(overlapWait(entryOf(reserved, "T2"), reserved.entries), null, "R no longer holds b.ts, so only T1's reservation can hold T2");
   assert.deepEqual(keys(nextStarts(reserved, 0, 14)), ["T3"], "R keeps running, T1 waits for it, T2 waits for T1, T3 starts");
   assert.equal(entryOf(reserved, "R").phase, "running");
-  assert.match(waitNote(entryOf(reserved, "T1"), reserved.entries) ?? "", /^Waits (on|for) R.*; Holds a reservation since 23:40 UTC: newer runs that touch its files wait for it$/);
+  assert.match(waitNote(entryOf(reserved, "T1"), reserved.entries) ?? "", /^Waits (on|for) R.*; Holds a reservation since 23:40 UTC on src\/a\.ts, src\/b\.ts: newer runs that touch them wait$/);
 });
 
 test("A11-556: a run's wait keeps its start when the run it waits on changes (R ends, and R2, which it also overlaps, starts), and it holds a reservation X after that first start", () => {
@@ -100,7 +109,8 @@ test("A11-556: a run that waits on no files has neither time, and a run that sto
   const freed = passAt(afterR(waited), 41);
   assert.equal(entryOf(freed, "T1").overlapSince, undefined, "T1 is held by nothing once R is gone");
   assert.equal(entryOf(freed, "T1").reservedSince, undefined);
-  assert.equal(entryOf(freed, "T2").overlapSince, T0 + 41 * MINUTE, "T2 waits on T1's reservation, which counts as a wait on files");
+  assert.equal(entryOf(freed, "T1").waitedPaths, undefined);
+  assert.equal(entryOf(freed, "T2").overlapSince, T0, "T2 waited on R and now waits on T1's reservation, which counts as a wait on files");
 });
 
 test("A11-556: a pass that finds the same waits returns the same queue", () => {
@@ -174,7 +184,7 @@ test("A11-556: the page is sent both times, and offers Start anyway for the held
   assert.deepEqual([t1.overlapSince, t1.reservedSince], [T0, T0 + 40 * MINUTE]);
   const t2 = sent.find((entry) => entry.ticket.key === "T2") as Entry;
   assert.deepEqual(runActions(t2, undefined, sent as Entry[]), ["start-anyway", "remove"]);
-  assert.equal(waitNote(t2, sent as Entry[]), "Reserved by T1 since 23:40 UTC: both touch src/b.ts");
+  assert.equal(waitNote(t2, sent as Entry[]), "Reserved by T1 since 23:40 UTC: both touch src/b.ts; Holds a reservation since 23:40 UTC on src/b.ts: newer runs that touch it wait");
 });
 
 test("A11-556: the pool records the times each tick with tickets.overlapReserveMinutes, and when the holder ends the oldest waiting run starts and the newer one does not", async () => {
@@ -212,4 +222,82 @@ test("A11-556: a run the board gives back after a wait cycle starts with no over
   const back = entryOf(retry({ ...emptyQueue(3), entries: [round] }, "T1", T0 + 50 * MINUTE), "T1");
   assert.equal(back.phase, "queued");
   assert.deepEqual([back.overlapSince, back.reservedSince], [undefined, undefined]);
+});
+
+test("HEY-297: a newer run starts on a file the oldest run does not wait on, though the oldest holds a reservation", () => {
+  const reserved = waiting(40, [FILE_A]);
+  assert.deepEqual(entryOf(reserved, "T1").waitedPaths, [FILE_A]);
+  assert.deepEqual(keys(nextStarts(reserved, 0, 14)), ["T2", "T3"]);
+  assert.equal(waitNote(entryOf(reserved, "T1"), reserved.entries), "Waits on R: both touch src/a.ts; Holds a reservation since 23:40 UTC on src/a.ts: newer runs that touch it wait");
+});
+
+test("HEY-297: the oldest run gets all its files although newer runs keep arriving for them", () => {
+  const taken = running(waiting(40, [FILE_A]), "T2");
+  const later = recordPaths(enqueue(taken, [ticket("T4")], choice, 100), new Map([["T4", [FILE_B]]]));
+  const grown = passAt(later, 41);
+  assert.deepEqual(entryOf(grown, "T1").waitedPaths, [FILE_A, FILE_B], "the file T2 took is now one T1 waits on");
+  assert.equal(waitNote(entryOf(grown, "T4"), grown.entries), "Waits on T2: both touch src/b.ts");
+  assert.equal(reservedBy(entryOf(grown, "T4"), grown.entries)?.key, "T1", "no newer run takes it from T1 again");
+  const ended = passAt(finish(finish(grown, "R", DONE, T0 + 42 * MINUTE), "T2", DONE, T0 + 43 * MINUTE), 43);
+  assert.deepEqual(keys(nextStarts(ended, 0, 14)), ["T1", "T3"], "T1 starts, and T4 does not");
+});
+
+test("HEY-297: the list only grows while the wait lasts, so a file its holder let go stays reserved", () => {
+  const reserved = waiting(40);
+  const freed = passAt(afterR(reserved), 41);
+  assert.equal(entryOf(freed, "T1").waitedPaths, undefined, "a run that waits on nothing has no list");
+  const still = { ...reserved, entries: reserved.entries.map((entry) => (entry.ticket.key === "R" ? { ...entry, paths: [FILE_A] } : entry)) };
+  assert.deepEqual(entryOf(passAt(still, 41), "T1").waitedPaths, [FILE_A, FILE_B]);
+});
+
+test("HEY-297: a file a new plan drops is dropped from the reservation", () => {
+  const reserved = waiting(40);
+  const replanned = recordPaths(reserved, new Map([["T1", [FILE_A]]]));
+  assert.equal(reservedBy(entryOf(replanned, "T2"), replanned.entries), null);
+  assert.equal(reservedBy(entryOf(reserved, "T2"), reserved.entries)?.key, "T1", "it was held before");
+});
+
+test("HEY-297: a wait that names no file, and a queue saved with no list, reserve the whole claim", () => {
+  const reserved = waiting(40, [FILE_A]);
+  const patched = (patch: Partial<Entry>): readonly Entry[] => reserved.entries.map((entry) => (entry.ticket.key === "T1" ? { ...entry, ...patch } : entry));
+  for (const patch of [{ waitedUnnamed: true as const }, { waitedPaths: undefined }]) {
+    const entries = patched(patch);
+    assert.equal(reservedBy(entries[2], entries)?.key, "T1");
+  }
+  const unread = running(queued({ R: [], T1: [FILE_A, FILE_B] }), "R");
+  const repoHeld = { ...unread, entries: unread.entries.map((entry) => ({ ...entry, plannedRepo: "agent-org" })) };
+  assert.equal(entryOf(passAt(repoHeld, 0), "T1").waitedUnnamed, true);
+});
+
+test("HEY-297: the card of a run that holds a reservation names at most five files, then how many more", () => {
+  const files = [1, 2, 3, 4, 5, 6].map((n) => `agent-org:src/${n}.ts`);
+  const all = passAt(running(queued({ R: files, T1: files }), "R"), 0);
+  const note = waitNote(entryOf(passAt(all, 30), "T1"), passAt(all, 30).entries) ?? "";
+  assert.ok(note.endsWith("on src/1.ts, src/2.ts, src/3.ts, src/4.ts, src/5.ts, and 1 more: newer runs that touch them wait"), note);
+});
+
+test("HEY-297: the page is sent the files a reservation covers, so it words the hold as the pool decides it", () => {
+  const reserved = waiting(40, [FILE_A]);
+  const sent = reserved.entries.map((entry) => listEntry(entry)) as Entry[];
+  assert.deepEqual(sent.find((entry) => entry.ticket.key === "T1")?.waitedPaths, [FILE_A]);
+  assert.equal(reservedBy(sent[2], sent), null);
+});
+
+test("HEY-297: a run that claims a folder reserves the folder, so newer runs cannot take its other files one after another", () => {
+  const folder = "agent-org:src/";
+  const base = running(queued({ R: [FILE_A], T1: [folder], T2: [FILE_B] }), "R");
+  const reserved = [0, 40].reduce((queue, at) => passAt(queue, at), base);
+  assert.deepEqual(entryOf(reserved, "T1").waitedPaths, [folder]);
+  assert.equal(reservedBy(entryOf(reserved, "T2"), reserved.entries)?.key, "T1");
+});
+
+test("HEY-297: the idle fill counts a reserving run as holding what it reserves, and no other file of its plan", () => {
+  const held = (queue: Queue, path: string): boolean => {
+    const candidate = { ticket: ticket("NEW"), phase: "queued", paths: [path] } as unknown as Entry;
+    return overlapHits(candidate, holdersOf({ ...queue, entries: queue.entries.filter((entry) => entry.ticket.key === "T1") })).length > 0;
+  };
+  const narrow = waiting(40, [FILE_A]);
+  assert.deepEqual([held(narrow, FILE_A), held(narrow, FILE_B)], [true, false]);
+  const gone = recordPaths(narrow, new Map([["T1", [FILE_B]]]));
+  assert.equal(held({ ...gone, entries: gone.entries.map((entry) => ({ ...entry, projectRepo: "agent-org" })) }, FILE_C), false, "a reservation that covers nothing holds no repository");
 });

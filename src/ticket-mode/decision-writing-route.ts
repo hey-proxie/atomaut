@@ -22,7 +22,7 @@ export async function decisionWritingRoute(board: DecisionBoard, { verb, key, bo
   const { source, now, store } = board;
   const deps = { source, now, landed: (written: Parameters<NonNullable<DecisionDeps["landed"]>>[0]) => store.set(decisionLanded(store.get(), written, now())) };
   if (verb === "decision") return decisionRoute(deps, key, body);
-  const [status, done] = await startAnywayRoute({ ...deps, queue: () => store.get(), start: board.start }, key, body.reason);
+  const [status, done] = await startAnywayRoute({ ...deps, queue: () => store.get(), start: board.start }, key, body);
   if (status !== 200) return [status, done];
   board.wake();
   return [200, { ...board.view(), ...(done as object) }];

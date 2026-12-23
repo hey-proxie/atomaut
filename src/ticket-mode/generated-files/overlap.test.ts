@@ -56,7 +56,7 @@ test("A11-558: a declaration stamped on one run alone is enough: its claim leave
 test("A11-558: a holder with an open pull request whose files include the generated file does not hold a ticket that shares only that file", () => {
   const url = "https://github.com/a11ign/agent-org/pull/7";
   const both = markRunning(markStarting(queued({ "A11-1": ["agent-org:src/a.ts"], "A11-2": [SUPPRESSIONS] }, [SUPPRESSIONS]), "A11-1", 2), "A11-1", "w1", "w1:p1");
-  const holder = { ...both.entries[0], phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url }] }, pullFiles: { [url]: ["eslint-suppressions.json", "src/a.ts"] } };
+  const holder = { ...both.entries[0], phase: "queued", review: [{ repo: "agent-org", url }], outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url }] }, pullFiles: { [url]: ["eslint-suppressions.json", "src/a.ts"] } };
   const entries = [holder, both.entries[1]] as never[];
   assert.equal(overlapWait(entries[1], entries), null);
   assert.deepEqual(holderClaimOf(entries[0]).paths, ["agent-org:src/a.ts"]);
@@ -65,7 +65,7 @@ test("A11-558: a holder with an open pull request whose files include the genera
 test("A11-558: the same holder, with no declaration, holds the ticket on that file", () => {
   const url = "https://github.com/a11ign/agent-org/pull/7";
   const both = markRunning(markStarting(queued({ "A11-1": ["agent-org:src/a.ts"], "A11-2": [SUPPRESSIONS] }), "A11-1", 2), "A11-1", "w1", "w1:p1");
-  const holder = { ...both.entries[0], phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url }] }, pullFiles: { [url]: ["eslint-suppressions.json", "src/a.ts"] } };
+  const holder = { ...both.entries[0], phase: "queued", review: [{ repo: "agent-org", url }], outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url }] }, pullFiles: { [url]: ["eslint-suppressions.json", "src/a.ts"] } };
   const entries = [holder, both.entries[1]] as never[];
   assert.equal(overlapWait(entries[1], entries)?.key, "A11-1");
 });

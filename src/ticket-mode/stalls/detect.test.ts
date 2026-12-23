@@ -183,7 +183,7 @@ test("A11-552: a pull request no ticket holds, 5 h without an event, is listed w
   const free = pullStall({ url: URL5, key: null, last }, LIMIT);
   assert.deepEqual(free, { kind: "stalled", key: null, target: URL5, since: NOW - 5 * HOUR,
     reason: "a11ign/a11ign #5755 has had no new event for 5 h 0 min (stall timeout 3 h): last pull request updated at 07:00Z",
-    act: `no board action: comment on it, close it with close_pr(url: "${URL5}"), or file a ticket for it with file_ticket` });
+    act: `no board action: comment on it, close it with close_pr(pull: "${URL5}"), or file a ticket for it with file_ticket` });
   assert.equal(pullStall({ url: URL5, key: "A11-9", last }, LIMIT)?.act, "respond(key: \"A11-9\") to start a round on it");
   assert.equal(pullStall({ url: URL5, key: null, last: { at: NOW - 2 * HOUR, what: "x" } }, LIMIT), null);
 });

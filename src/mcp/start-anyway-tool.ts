@@ -2,25 +2,31 @@
 /** module: `atomaut mcp`'s `start_anyway` (HEY-297): the card's Start anyway, with the person's reason recorded in the ticket's Decisions */
 import type { StartedAnyway } from "../ticket-mode/start-anyway-route.ts";
 import { actionTool, CHANGES, phaseAfter } from "./action-tools.ts";
-import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, textArg } from "./args.ts";
+import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, objectSchema, optionalText, textArg, WHO_SCHEMA } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** The tool, over `deps`. */
 export function startAnywayTools(deps: Readonly<{ board: BoardClient }>): Tool[] {
   return [actionTool({ name: "start_anyway", title: "Start anyway", annotations: CHANGES,
-    inputSchema: objectSchema({ key: KEY_SCHEMA, reason: { type: "string", description: "why the person starts it now, recorded in the ticket's Decisions" }, confirm: CONFIRM_SCHEMA }, ["key", "reason", "confirm"]),
+    inputSchema: objectSchema({ key: KEY_SCHEMA, reason: { type: "string", description: "why the person starts it now, recorded in the ticket's Decisions" }, who: WHO_SCHEMA, confirm: CONFIRM_SCHEMA }, ["key", "reason", "confirm"]),
     description: "Start a queued run that waits on files another run holds, as the card's Start anyway does, and record the reason in the ticket's Decisions first. A clash is then settled by the rebase. "
       + "The board refuses a run that nothing overlaps, or that waits on a ticket or its plan, and records nothing. Needs confirm: true." }, (args) => startAnyway(deps.board, args))];
 }
 
-/** `start_anyway(key, reason, confirm)`: the `board` records the reason and starts the run, and answers which run it was started past; `args` are the call's. */
+/** `start_anyway(key, reason, who?, confirm)`: the `board` records the reason and starts the run, and answers which run it was started past; `args` are the call's. */
 async function startAnyway(board: BoardClient, args: Args): Promise<ToolAnswer> {
   const key = keyArg(args);
   const unconfirmed = confirmRefusal(args, `starting ${key} beside the run that holds its files`);
   if (unconfirmed !== null) return unconfirmed;
-  const answer = (await board.send(`/api/queue/${encodeURIComponent(key)}/start-anyway`, { reason: textArg(args, "reason") })) as { startedAnyway: StartedAnyway };
+  const answer = (await board.send(`/api/queue/${encodeURIComponent(key)}/start-anyway`, startBody(args))) as { startedAnyway: StartedAnyway };
   const { heading, past } = answer.startedAnyway;
   const done = past === null ? `nothing holds ${key} any more, so it starts on its own` : `started ${key} anyway, past its overlap with ${past}`;
   return { text: `${done}; the reason is recorded in its Decisions under "${heading}"${phaseAfter(answer, key)}` };
+}
+
+/** What the call of `args` sends: the reason, and the name the entry is headed with when the call gives one. THROWS when either is not text. */
+function startBody(args: Args): Readonly<{ reason: string; who?: string }> {
+  const who = optionalText(args, "who");
+  return { reason: textArg(args, "reason"), ...(who === undefined ? {} : { who }) };
 }

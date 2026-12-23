@@ -179,8 +179,9 @@ test("A11-559: of two ready tickets of priority 3 and one of priority 1, a singl
 test("A11-559: a slot with a queued run held only by a reservation is idle, and a ready ticket that overlaps the reserving run's files is placed after a disjoint one", async () => {
   const FILE_A = "agent-org:src/a.ts";
   const FILE_B = "agent-org:src/b.ts";
-  const base = running(resumeQueue([["R", [FILE_A]], ["T1", [FILE_A, FILE_B]], ["T2", [FILE_B]]].reduce((queue, [key, paths]) => recordPaths(enqueue(queue, [ready(key as string)], SAVED, 10), new Map([[key as string, paths as string[]]])), emptyQueue(5))), "R", [FILE_A]);
-  const reserved = [0, 40].reduce((queue, minutes) => recordReservations(queue, T0 + minutes * MINUTE, 30 * MINUTE), base);
+  const base = running(resumeQueue([["R", [FILE_A, FILE_B]], ["T1", [FILE_A, FILE_B]], ["T2", [FILE_B]]].reduce((queue, [key, paths]) => recordPaths(enqueue(queue, [ready(key as string)], SAVED, 10), new Map([[key as string, paths as string[]]])), emptyQueue(5))), "R", [FILE_A, FILE_B]);
+  const waited = [0, 40].reduce((queue, minutes) => recordReservations(queue, T0 + minutes * MINUTE, 30 * MINUTE), base);
+  const reserved = { ...waited, entries: waited.entries.map((entry) => (entry.ticket.key === "R" ? { ...entry, paths: [FILE_A] } : entry)) };
   assert.ok(reserved.entries.find((entry) => entry.ticket.key === "T1")?.reservedSince !== undefined, "T1 holds a reservation");
   const scene = world({ queue: reserved, tickets: [ready("A11-1", { createdAt: "2026-12-01T00:00:00.000Z" }, "src/b.ts"), ready("A11-2", { createdAt: "2026-12-02T00:00:00.000Z" }, "src/c.ts")] });
   await scene.at(0);

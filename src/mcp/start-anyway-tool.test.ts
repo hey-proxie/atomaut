@@ -44,3 +44,8 @@ test("HEY-297: start_anyway answers the board's own sentence when it refuses", a
   assert.equal(isError, true);
   assert.match(text, /nothing overlaps HEY-2 now/);
 });
+
+test("HEY-297: start_anyway sends who, so an agent's act is not recorded under the key's person", async () => {
+  const { calls } = await call({ key: "HEY-2", reason: "idle", who: "the managing agent", confirm: true });
+  assert.deepEqual(calls.map((each) => ("body" in each ? each.body : null)), [{ reason: "idle", who: "the managing agent" }]);
+});

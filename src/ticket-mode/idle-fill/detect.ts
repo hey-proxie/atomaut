@@ -3,6 +3,7 @@
  * What the board's idle fill (A11-559) decides without asking anyone: whether free slots are idle, which tickets are ready, in what order they are taken, and which of them are taken for the room there is. PURE: the sweep (`sweep.ts`)
  * reads the tracker and the queue, calls these, and acts.
  */
+import { narrowReservationOf } from "../board-view/overlap-reserve.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { repoOfProject } from "../project-repo.ts";
@@ -117,10 +118,21 @@ function takeDisjoint(request: FillRequest): Ticket[] {
 }
 
 /**
- * The runs that hold files for the overlap rule: every entry of the queue, with a queued run that holds a reservation (A11-556) counted as starting, since runs that overlap its files wait behind it. PURE.
+ * The runs that hold files for the overlap rule: every entry of the queue, with a queued run that holds a reservation (A11-556) counted as starting, since runs that overlap what it reserves wait behind it. PURE.
  * @param queue the board's queue, whose entries are the runs that hold files
  */
-export const holdersOf = (queue: Queue): readonly ViewEntry[] => queue.entries.map((entry) => (entry.phase === "queued" && entry.reservedSince !== undefined ? { ...entry, phase: "starting" as const } : entry));
+export const holdersOf = (queue: Queue): readonly ViewEntry[] => queue.entries.map((entry) => (entry.phase === "queued" && entry.reservedSince !== undefined ? holderWhileReserving(entry) : entry));
+
+/**
+ * The queued run `entry`, which holds a reservation, as a holder of what that covers: its whole claim, or the files it has waited on alone (HEY-297). One whose reservation covers nothing is left queued, since a running run with no file
+ * would hold its whole repository. PURE.
+ * @param entry the run
+ */
+function holderWhileReserving(entry: ViewEntry): ViewEntry {
+  const reserved = narrowReservationOf(entry);
+  if (reserved === null) return { ...entry, phase: "starting" };
+  return reserved.length === 0 ? entry : { ...entry, phase: "starting", paths: reserved, stepPaths: undefined, pullFiles: {}, regionPaths: [], committedFiles: undefined };
+}
 
 /**
  * The queued run the ticket would be, for the overlap rule to read its claim: the paths its Region names, and its project's repository. PURE.

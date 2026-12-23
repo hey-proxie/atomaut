@@ -54,7 +54,7 @@ test("A11-552: an open pull request no ticket holds, 5 h without an event, is on
   await sync(ctx);
   assert.deepEqual(stalled(stateDir), [{ kind: "stalled", key: null, target: FREE, since: NOW - 5 * HOUR,
     reason: "a11ign/a11ign #5755 has had no new event for 5 h 0 min (stall timeout 3 h): last pull request updated at 07:00Z",
-    act: `no board action: comment on it, close it with close_pr(url: "${FREE}"), or file a ticket for it with file_ticket` }]);
+    act: `no board action: comment on it, close it with close_pr(pull: "${FREE}"), or file a ticket for it with file_ticket` }]);
   const items = attentionItems({ asks: [], queue: { entries: [], paused: false, max: 3 }, health: null, signals: loadSignals(stateDir) }, NOW);
   assert.deepEqual(items.map(({ kind, target }) => [kind, target]), [["stalled", FREE]]);
 });
