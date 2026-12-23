@@ -1,12 +1,3 @@
-// module: the questions onboard asks at a terminal that a line of typing cannot answer well (A11-186) -- pick several from a list, answer yes or no, edit a prefilled line
-//
-// THE SEAM IS THREE CALLS, so `onboard-repos.ts` imports no library and its tests stub `Prompts` with a script. `clackPrompts` is the one implementation. A yes or no and a prefilled line are `@clack/prompts` 1.8.1's,
-// made with `withGuide: false`, so their output is plain lines with no bar down the left (A11-185's readable style).
-//
-// A LIST IS AGENT-ORG'S OWN (A11-222), for both kinds, because clack's cannot be made to read as a picker: its filtered list ticks with Space only after an arrow key has moved (before that Space is typed into the filter, so Tab
-// was the only key) and it hard-codes its hint lines. The keys here are the convention of every terminal picker: arrows move, SPACE TICKS AND UNTICKS THE HIGHLIGHTED ITEM ALWAYS (a filter never takes a space: a repository's
-// name has none), Enter confirms. In a filtered list printable keys edit the filter and Backspace deletes; Tab ticks as well. It reads Node's own `readline` keypresses, which are the same in macOS Terminal, iTerm and Linux
-// terminals, and draws ASCII marks where the terminal has no Unicode. A cancel (Ctrl-C or Esc) is thrown as {@link PromptCancelled}.
 import { createInterface, emitKeypressEvents, type Key } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import { confirm, isCancel, text } from "@clack/prompts";
@@ -18,11 +9,23 @@ export type Choice<V> = Readonly<{ value: V; label: string; hint?: string }>;
 /** A list to pick from: those in `ticked` start ticked, `filter` lets the person type to narrow it, and `required` refuses an empty answer. */
 export type PickQuestion<V extends string> = Readonly<{ message: string; choices: readonly Choice<V>[]; ticked: readonly V[]; filter: boolean; required: boolean }>;
 
+/**
+ * It is three calls so that `onboard-repos.ts` imports no library, and its tests stub it with a script.
+ */
 export interface Prompts {
-  /** Pick any number of the choices. @returns the ticked values, in the list's order */
+  /**
+   * Pick any number of the choices.
+   * @param question the list to ask
+   * @returns the ticked values, in the list's order
+   */
   pickMany<V extends string>(question: PickQuestion<V>): Promise<V[]>;
   confirm(question: { message: string; initial: boolean }): Promise<boolean>;
-  /** A line that starts as `initial`: enter accepts it. */
+  /**
+   * A line that starts as `initial`: enter accepts it.
+   * @param question the line to ask, with the text it starts as
+   * @param question.message the question the line answers
+   * @param question.initial the text the line starts as
+   */
   text(question: { message: string; initial: string }): Promise<string>;
 }
 
@@ -38,7 +41,11 @@ const WINDOW = 10;
 
 type Streams = Readonly<{ input?: Readable; output?: Writable }>;
 
-/** The prompts: lists of atomaut's own, and clack's yes or no and prefilled line, on this process's terminal unless `streams` name others (a test drives them with key bytes). */
+/**
+ * The prompts: lists of atomaut's own, and clack's yes or no and prefilled line, on this process's terminal unless `streams` name others (a test drives them with key bytes).
+ * A yes or no and a prefilled line come from `@clack/prompts` with `withGuide: false`, so their output is plain lines with no bar down the left.
+ * @param streams the input and output to use, when not this process's terminal
+ */
 export function clackPrompts(streams: Streams = {}): Prompts {
   const common = { ...streams, withGuide: false };
   return {
@@ -52,20 +59,27 @@ export function clackPrompts(streams: Streams = {}): Prompts {
   };
 }
 
-/** The answer of a prompt, or {@link PromptCancelled} when it was cancelled. */
+/**
+ * The answer of a prompt, or {@link PromptCancelled} when it was cancelled.
+ * @param value what the prompt returned
+ */
 function answered<T>(value: unknown): T {
   if (isCancel(value)) throw new PromptCancelled();
   return value as T;
 }
 
-/** One list, asked on `streams` (this process's terminal unless a test names others). */
+/**
+ * One list, asked on `streams` (this process's terminal unless a test names others).
+ * The list is atomaut's own, because clack's list cannot be made to read as a picker: it ticks with Space only after an arrow key has moved, and it hard-codes its hint lines. It reads Node's own readline keypresses, which behave the same in macOS Terminal, iTerm and Linux terminals, and draws ASCII marks where the terminal has no Unicode.
+ * @param question the list to ask
+ * @param streams the input and output the list is drawn on and read from
+ */
 function pickMany<V extends string>(question: PickQuestion<V>, streams: Streams): Promise<V[]> {
   const input = streams.input ?? process.stdin;
   const output = streams.output ?? process.stdout;
   const model = new ListModel(question);
   const rows = Math.max(3, Math.min(WINDOW, ((output as Writable & { rows?: number }).rows ?? 24) - 6));
   return new Promise<V[]>((resolve, reject) => {
-    // The interface only turns the stream into keypresses (and, on a terminal, raw mode); with no `output` it echoes nothing.
     const lines = createInterface({ input, tabSize: 1, prompt: "", escapeCodeTimeout: 50, terminal: true });
     emitKeypressEvents(input, lines);
     if ((input as Readable & { isTTY?: boolean }).isTTY) (input as Readable & { setRawMode?: (mode: boolean) => void }).setRawMode?.(true);
@@ -102,6 +116,10 @@ function actionOf(str: string | undefined, key: Key | undefined): KeyAction {
   return navKeyOf(key?.name) ?? typedOf(str, key);
 }
 
+/**
+ * Space ticks and unticks the highlighted item always, even in a filter, since a filter never takes a space: a repository's name has none.
+ * @param name the key's name, as readline gives it
+ */
 function navKeyOf(name: string | undefined): KeyAction | undefined {
   switch (name) {
     case "escape": return "cancel";
@@ -119,7 +137,12 @@ function typedOf(str: string | undefined, key: Key | undefined): KeyAction {
   return printable ? { typed: str } : null;
 }
 
-/** Draws `lines` over the `drawn` lines before them. */
+/**
+ * Draws `lines` over the `drawn` lines before them.
+ * @param output the stream the lines are written to
+ * @param lines the lines to draw
+ * @param drawn how many lines were drawn last time, to draw over
+ */
 function redraw(output: Writable, lines: readonly string[], drawn: number): void {
   const columns = (output as Writable & { columns?: number }).columns ?? 80;
   const fit = (line: string): string => (line.length >= columns ? `${line.slice(0, Math.max(1, columns - 2))}${marks.more}` : line);

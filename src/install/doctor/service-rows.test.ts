@@ -49,7 +49,6 @@ test("a service neither registered nor answering is told to start, and its port 
   assert.match(checks["instance answering"].detail, /nothing answers on http:\/\/127\.0\.0\.1:4800/);
 });
 
-// A11-67: a unit systemd refuses is a failure with systemd's reason, not a "stopped" service.
 test("doctor reports a unit systemd loads as bad-setting, with the line it refused, and start as the fix", async () => {
   const reason = "systemd reads atomaut-instance.service as bad-setting: atomaut-instance.service:6: WorkingDirectory= path is not absolute";
   const checks = byName(await diagnose(deps({ unitProblem: (name) => (name === "instance" ? reason : null), serviceState: () => "stopped" })));

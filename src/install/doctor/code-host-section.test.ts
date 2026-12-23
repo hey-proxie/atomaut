@@ -18,8 +18,6 @@ test("A11-144: a code host that names stack false is not asked for the gh stack 
   assert.equal(checks["code host (github)"].ok, true);
 });
 
-// A11-84, A11-160: the installed `gh` wrapper and each declared role's mint are the GitHub plugin's rows (`plugins/github/identity-checks.test.ts` holds the rows themselves); what doctor owns is handing the plugin the host's place.
-
 /** The place of a host whose tool is installed under /opt, as the host file's reader hands it over. */
 const PLACE = { binDir: "/home/me/.local/bin", tool: "/opt/agent-org", checkout: "/home/me/project", stateEntry: (name: string) => `/home/me/state/${name}` };
 
@@ -117,7 +115,6 @@ test("A11-160: the plugin's rows come from the host's clones and the workers' ac
   await diagnose(deps({ readFile: () => WORKERS_HOST, exec }));
   const said = asked.map(({ args }) => args.join(" "));
   assert.deepEqual(said.slice(0, 2), ["extension list", "api repos/a11ign/nbl-ui-netbox/stacks"]);
-  // A11-291, A11-274: and whether each repository of the clone's organisation has a merge flow, in one query that lists them.
   assert.equal(said.length, 3);
   assert.match(said[2], /^api graphql -f query=query \{ organization\(login: "a11ign"\) \{ repositories\(first: 100\) \{ pageInfo \{ hasNextPage endCursor \} nodes \{ name isArchived autoMergeAllowed isPrivate defaultBranchRef \{ name \} object\(expression: "HEAD:\.github\/workflows\/auto-arm\.yml"\)/);
   assert.ok(asked.every(({ env }) => JSON.stringify(env) === JSON.stringify({ GH_CONFIG_DIR: "/home/agent/workers/gh" })), "every call acts as the workers' account");

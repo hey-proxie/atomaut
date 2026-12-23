@@ -1,27 +1,4 @@
 // @ts-check
-// module: start, stop and status -- run an atomaut service (`herdr`, `instance`, `ui`, `terminal`, `auto-update`, `watchdog` or `listener`) as a launchd user agent on macOS or a systemd user unit on Linux
-//
-// A SERVICE IS A NAME AND THE PROGRAM IT RUNS. `instance` runs `ticket:serve` (the queue and the workers) and `ui` runs `ticket:ui` (the page), each
-// looked up in `commands.ts`'s table: a service whose command the table does not hold is refused by name, so a checkout older than the split says so
-// and starts nothing. `terminal` runs herdr web ui against ticket mode's herdr session (`terminal.ts`), so the board can link each run to its live
-// worker (A11-66). `auto-update` runs `atomaut update` every ten minutes: on a ticket-mode machine nothing else moves the tool (the org's gate used
-// to), so a merged fix never reached the running instance. Update restarts a service only when `current` moved, so a run with nothing new restarts
-// nothing. `atomaut stop auto-update` is the opt-out, and the channel it follows is `<home>/update-channel` (`release`, or `main`), which onboard writes.
-//
-// HERDR IS A SERVICE OF ITS OWN (A11-169). `herdr` runs `herdr --session <tickets.herdrSession> server` and holds every worker's pane. The instance and the terminal `Want=` and start `After=` it,
-// so starting either starts it, and nothing `Requires=`, `BindsTo=` or `PartOf=` it, so a restart of the instance, the ui or the terminal never reaches it: that is the whole of "an update
-// lands while workers run". `start herdr` starts the unit and never restarts it (a restart ends every pane); `start herdr --move` is the one move from a server started outside the
-// unit (`herdr-move.ts`). Its working directory is the agent-org home, never a tool folder, because a version folder can be pruned.
-//
-// A UNIT SYSTEMD REFUSES IS SAID, WITH WHY (A11-67). A unit with a setting systemd cannot read loads as `bad-setting` and never starts, and
-// `systemctl is-active` says only `inactive`. `unitProblem` asks systemd for the load state and, for a bad one, asks `systemd-analyze verify` for
-// the line it refused, so `status` and `doctor` print the reason, and the fix is `atomaut start`, which writes the unit again.
-//
-// WHY NOT `host-units.ts`: its templates are rendered from a project's declaration (a unit prefix, the project's checkout, the org's `gh` routing), and
-// `host:install` installs every template it ships. A person running ticket mode on a laptop has no project, and an org host must not start a board
-// because a template appeared. So the unit is written here, from the host file's path, the tool's checkout and this process's `node` and `PATH`.
-//
-// NO SECRET IS IN A UNIT. The unit names the host file, and the board reads the tracker key from where the host file says.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { homedir, userInfo, constants } from "node:os";
@@ -78,7 +55,10 @@ export const WATCHDOG_INTERVAL_SECONDS = 60;
 /** The services the instance's unit and the terminal's `Want=` and start after: starting either starts herdr, and a restart of either leaves it alone. */
 const NEEDS_HERDR: readonly ServiceName[] = ["instance", "terminal"];
 export type UpdateChannel = "release" | "main";
-/** The file that names the channel `auto-update` follows; absent or anything else is `release`. */
+/** The file that names the channel `auto-update` follows; absent or anything else is `release`.
+ * @param env the environment, which may name the agent-org home
+ * @param home the person's home folder, which the agent-org home is under when the environment names none
+ */
 export const updateChannelPath = (env: Env, home: string) => join(agentOrgHome(env, home), "update-channel");
 export type ServiceState = "not-registered" | "stopped" | "running";
 
@@ -128,9 +108,14 @@ const RUN_TIMEOUT_MS = 120_000;
 
 const defaultRun: Run = (file, args) => runWithin(file, args, RUN_TIMEOUT_MS);
 
-/** `spawnSync` with a time limit (A11-225): a call that does not finish in `timeoutMs` is a failed result whose `stderr` names it, never a wait without an end. */
+/**
+ * `spawnSync` with a time limit (A11-225): a call that does not finish in `timeoutMs` is a failed result whose `stderr` names it, never a wait without an end.
+ * The exposure's `tailscale` goes through here when the service runs it itself, so a test that reaches it is refused as `realExec` refuses it (A11-279).
+ * @param file the program to run
+ * @param args its arguments
+ * @param timeoutMs the time limit in milliseconds
+ */
 export function runWithin(file: string, args: readonly string[], timeoutMs: number): RunResult {
-  // The exposure's `tailscale` goes through here when the service runs it itself, so a test that reaches it is refused as `realExec` refuses it (A11-279).
   const refused = refuseUnderTests(file, process.env);
   if (refused !== null) return { status: null, stdout: "", stderr: refused };
   const result = spawnSync(file, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: timeoutMs });
@@ -140,14 +125,19 @@ export function runWithin(file: string, args: readonly string[], timeoutMs: numb
 }
 
 const escapeXml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-/** A systemd value in double quotes: `%` is a specifier, `$` a variable, and `\` and `"` are the quoting's own. */
+/** A systemd value in double quotes: `%` is a specifier, `$` a variable, and `\` and `"` are the quoting's own.
+ * @param text the value to write in quotes
+ */
 const systemdQuoted = (text: string) => `"${text.replace(/\\/g, "\\\\").replace(/"/g, "\\\"").replace(/%/g, "%%").replace(/\$/g, "$$$$")}"`;
-/** A systemd path with no quotes, as `WorkingDirectory=` takes it: systemd reads a quote as part of the path and refuses the unit. Only `%` is a specifier there. */
+/** A systemd path with no quotes, as `WorkingDirectory=` takes it: systemd reads a quote as part of the path and refuses the unit. Only `%` is a specifier there.
+ * @param text the path to write
+ */
 const systemdPath = (text: string) => text.replace(/%/g, "%%");
 
 /**
  * The PATH a service runs with: the caller's, without a relative or empty entry and without a project's `node_modules/.bin`, which `pnpm run` and `pnpm exec`
  * put first and which would then answer for `git`, `gh` and `claude` in every run.
+ * @param path the PATH the caller has, which may be unset
  */
 export const servicePath = (path: string | undefined) =>
   (path ?? "").split(":").filter((dir) => dir.startsWith("/") && !/\/node_modules\/\.bin\/?$/.test(dir)).join(":") || "/usr/local/bin:/usr/bin:/bin";
@@ -174,7 +164,10 @@ type Program = Readonly<BeforeWrite & {
 /** What a unit file is written from: the program, and the log file its output is appended to. */
 type UnitSource = Program & { log: string };
 
-/** The unit's place in the manager's namespace: `gui/<uid>/<label>` for launchd. */
+/** The unit's place in the manager's namespace: `gui/<uid>/<label>` for launchd.
+ * @param unit the unit, whose id names its label
+ * @param deps the machine, whose uid names the user's domain
+ */
 const launchdTarget = (unit: Unit, deps: ServiceDeps) => `gui/${deps.uid}/${unit.id}`;
 
 const BOOTOUT_WAIT_SECONDS = 25;
@@ -202,19 +195,36 @@ const isLoaded = ({ unit, deps }: LaunchdAgent) => deps.run("launchctl", ["print
 
 const bootstrap = (agent: LaunchdAgent) => launchctlMust(agent, "register", ["bootstrap", `gui/${agent.deps.uid}`, agent.unit.path]);
 
-/** Runs `launchctl <args>`. REFUSES, in {@link launchdRefusal}'s words, any exit but 0. */
+/** Runs `launchctl <args>`. REFUSES, in {@link launchdRefusal}'s words, any exit but 0.
+ * @param agent the service the command acts on
+ * @param step what the command was doing
+ * @param args the launchctl arguments
+ */
 function launchctlMust(agent: LaunchdAgent, step: LaunchdStep, args: string[]): void {
   const result = agent.deps.run("launchctl", args);
   if (result.status !== 0) throw launchdRefusal(agent, failureOf(step, args, result));
 }
 
-/** What launchctl said to a command that failed, without the advice to run as root, or its exit status when it said nothing. */
+/** What launchctl said to a command that failed, without the advice to run as root, or its exit status when it said nothing.
+ * @param step the step the command was part of
+ * @param args the arguments the command ran with
+ * @param result what the command returned
+ */
 function failureOf(step: LaunchdStep, args: string[], result: RunResult): LaunchdFailure {
   const said = (result.stderr || result.stdout).replace(ROOT_ADVICE, "").trim();
   return { step, command: `launchctl ${args.join(" ")} failed`, said: said || `exit ${result.status}` };
 }
 
-/** The refusal for a failed launchctl step: which service, what launchctl said, and the one line that fixes it by hand. Never "re-run as root". PURE. */
+/** The refusal for a failed launchctl step: which service, what launchctl said, and the one line that fixes it by hand. Never "re-run as root". PURE.
+ * @param agent the service: its name, its unit and the machine
+ * @param agent.name the service's name, such as `herdr`
+ * @param agent.unit the unit the service runs under
+ * @param agent.deps the machine
+ * @param failure the launchctl command that failed
+ * @param failure.step the step that failed
+ * @param failure.command the launchctl command line that failed
+ * @param failure.said what launchctl said about it
+ */
 function launchdRefusal({ name, unit, deps }: LaunchdAgent, { step, command, said }: LaunchdFailure): ServiceRefusal {
   const target = launchdTarget(unit, deps);
   const byHand = `launchctl bootout ${target}; launchctl bootstrap gui/${deps.uid} ${unit.path}`;
@@ -230,18 +240,24 @@ function launchdRefusal({ name, unit, deps }: LaunchdAgent, { step, command, sai
 
 /**
  * Load the plist just written for a job that is running (an interval job: loaded), since a loaded job keeps the plist it was loaded with (A11-266): booted out, waited for, and bootstrapped. A job that is not loaded is left as it is,
- * for `atomaut start`, and herdr is never booted out, because that ends every worker's pane. @returns whether the job was loaded again. REFUSES, as `bootoutAndWait` and `bootstrap` do, when launchctl does
+ * for `atomaut start`, and herdr is never booted out, because that ends every worker's pane. REFUSES, as `bootoutAndWait` and `bootstrap` do, when launchctl does.
+ * `serviceState` counts an interval job as running while it is loaded, and a daemon only while it runs, so a daemon left loaded after it exited is not started here.
+ * @param name the service
+ * @param unit the unit, whose plist was just written
+ * @param deps the machine
+ * @returns whether the job was loaded again
  */
 export function reloadRewrittenLaunchd(name: ServiceName, unit: Unit, deps: ServiceDeps): boolean {
   const agent = { name, unit, deps };
-  // `serviceState` counts an interval job as running while it is loaded and a daemon only while it runs: a daemon that exited and was left loaded is not started by this.
   if (name === "herdr" || serviceState(name, deps) !== "running") return false;
   bootoutAndWait(agent);
   bootstrap(agent);
   return true;
 }
 
-/** Boots the label out and waits until launchd no longer lists it, because a bootstrap sent while it is listed fails with `Bootstrap failed: 5`. REFUSES a label still listed after the wait. */
+/** Boots the label out and waits until launchd no longer lists it, because a bootstrap sent while it is listed fails with `Bootstrap failed: 5`. REFUSES a label still listed after the wait.
+ * @param agent the service, its unit and the machine
+ */
 function bootoutAndWait(agent: LaunchdAgent): void {
   const { unit, deps } = agent;
   const target = launchdTarget(unit, deps);
@@ -258,18 +274,24 @@ function bootoutAndWait(agent: LaunchdAgent): void {
 /** The one call that says whether a registered service runs, and how its result is read; `not-registered` when no call is needed (A11-478: shared by the synchronous and asynchronous reads). */
 type StateProbe = "not-registered" | Readonly<{ file: "launchctl" | "systemctl"; args: string[]; stateOf: (result: RunResult) => ServiceState }>;
 
-/** Whether `name` is registered, and if so whether it runs. A service this version or this platform cannot run is not registered. */
+/** Whether `name` is registered, and if so whether it runs. A service this version or this platform cannot run is not registered.
+ * @param name the service
+ * @param deps the machine
+ */
 export function serviceState(name: ServiceName, deps: ServiceDeps): ServiceState {
   const probe = stateProbe(name, deps);
   return probe === "not-registered" ? probe : probe.stateOf(deps.run(probe.file, probe.args));
 }
 
-/** How to tell whether `name` runs. A service this version or this platform cannot run is not registered. */
+/** How to tell whether `name` runs. A service this version or this platform cannot run is not registered.
+ * An interval job is between runs nearly always, so loaded counts as running for it.
+ * @param name the service
+ * @param deps the machine
+ */
 function stateProbe(name: ServiceName, deps: ServiceDeps): StateProbe {
   const unit = unitOrNull(name, deps);
   if (unit === null || !deps.exists(unit.path)) return "not-registered";
   if (unit.manager === "launchd") {
-    // An interval job is between runs nearly always: loaded is as running as it gets.
     return { file: "launchctl", args: ["print", launchdTarget(unit, deps)],
       stateOf: (printed) => {
         const running = printed.status === 0 && (unit.interval || /^\s*state = running\s*$/m.test(printed.stdout));
@@ -339,7 +361,10 @@ function unitOrNull(name: ServiceName, deps: ServiceDeps): Unit | null {
   }
 }
 
-/** The unit file that runs `name`. PURE over `deps`. REFUSES a platform with neither launchd nor systemd, and a service `programFor` refuses. */
+/**
+ * The unit file that runs `name`. PURE over `deps`. REFUSES a platform with neither launchd nor systemd, and a service `programFor` refuses.
+ * It is written here and not in `host-units.ts`, whose templates need a project's declaration and are all installed by `host:install`: a laptop has no project, and an org host must not start a board because a template appeared.
+ */
 export function unitFor(name: ServiceName, deps: ServiceDeps): Unit {
   if (deps.platform !== "darwin" && deps.platform !== "linux") {
     throw new ServiceRefusal(`atomaut runs its services under launchd (macOS) or systemd (Linux), and this machine is ${deps.platform}`);
@@ -372,7 +397,9 @@ function herdrProgram(deps: ServiceDeps): Program {
     workingDirectory: agentOrgHome(deps.env, deps.home), tool: false, everySeconds: null };
 }
 
-/** The `atomaut` command the service `name` runs, over `deps`. */
+/**
+ * The `atomaut` command the service `name` runs, over `deps`. A command the table lacks is refused by name, so a checkout older than the split says so and starts nothing.
+ */
 function commandProgram(name: "instance" | "ui", deps: ServiceDeps): Program {
   const { command, args } = SERVICE_COMMANDS[name];
   if (!Object.hasOwn(deps.commands, command)) {
@@ -381,6 +408,10 @@ function commandProgram(name: "instance" | "ui", deps: ServiceDeps): Program {
   return { description: `atomaut ${name} service (atomaut ${command})`, argv: toolArgv(deps, [command, ...args]), environment: toolEnvironment(deps), workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
 }
 
+/**
+ * On a ticket-mode machine nothing else moves the tool, so without this a merged fix never reached the running instance.
+ * @param deps the machine
+ */
 function autoUpdateProgram(deps: ServiceDeps): Program {
   if (!Object.hasOwn(deps.commands, "update")) throw new ServiceRefusal("the auto-update service runs `atomaut update`, which this version of atomaut does not have");
   const channel = updateChannel(deps);
@@ -411,6 +442,10 @@ function listenerProgram(deps: ServiceDeps): Program {
     environment: toolEnvironment(deps), workingDirectory: deps.toolRoot, tool: true, everySeconds: null };
 }
 
+/**
+ * The terminal runs herdr web ui against ticket mode's herdr session (`terminal.ts`), so the board can link each run to its live worker.
+ * @param deps the machine
+ */
 function terminalServiceProgram(deps: ServiceDeps): Program {
   const root = pluginRoot(deps.read(join(herdrConfigDir(deps.env, deps.home), "plugins.json")));
   if (root === null) throw new ServiceRefusal(`the terminal service runs herdr web ui, which herdr has not installed. Run \`atomaut onboard\`, which installs it at its newest release tag.`);
@@ -448,6 +483,7 @@ function toolArgv(deps: ServiceDeps, args: readonly string[]): string[] {
 /**
  * The environment a service that runs for `deps` is given. `gh` is the workers' account the host file declares, else the one the person who started it named: an org host's `gh` wrapper refuses a
  * call that names none, and a service has no workspace id for it to route by. `herdr`, `claude`, `gh` and `git` are found on the PATH of the person who started it: a service gets no login shell's.
+ * The unit names the host file and no secret: the board reads the tracker key from where the host file says.
  */
 function toolEnvironment(deps: ServiceDeps): Record<string, string> {
   const host = hostFilePath(deps.env, deps.home, deps.read);
@@ -463,6 +499,8 @@ function toolEnvironment(deps: ServiceDeps): Record<string, string> {
 /**
  * The host file's JSON, which names the terminal's session and port. REFUSES, naming the file, one that cannot be read or is not a JSON object:
  * a terminal started on the defaults would serve another herdr session and port than the host file means, and say nothing.
+ * @param deps the machine
+ * @param service the service that reads the file, `terminal` by default
  */
 function hostJson(deps: ServiceDeps, service: "terminal" | "herdr" = "terminal"): Record<string, unknown> {
   const path = hostFilePath(deps.env, deps.home, deps.read);
@@ -473,7 +511,11 @@ function hostJson(deps: ServiceDeps, service: "terminal" | "herdr" = "terminal")
     `${path} does not hold a JSON object, so the ${service} service has no herdr session${service === "terminal" ? " or port to serve" : ""}`);
 }
 
-/** The host file's text as a JSON object. `notJson` and `notObject` are the refusals for text that is not JSON and for JSON that is not an object. */
+/** The host file's text as a JSON object. `notJson` and `notObject` are the refusals for text that is not JSON and for JSON that is not an object.
+ * @param text the host file's text
+ * @param notJson the refusal for text that is not JSON
+ * @param notObject the refusal for JSON that is not an object
+ */
 function parseHostObject(text: string, notJson: string, notObject: string): Record<string, unknown> {
   const parsed = parseJsonOrRefuse(text, notJson);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new ServiceRefusal(notObject);
@@ -488,28 +530,45 @@ function parseJsonOrRefuse(text: string, refusal: string): unknown {
   }
 }
 
-/** The herdr session ticket mode runs in, from the host file: `tickets.herdrSession`, `tickets` when it names none. REFUSES a host file that cannot be read. */
+/** The herdr session ticket mode runs in, from the host file: `tickets.herdrSession`, `tickets` when it names none. REFUSES a host file that cannot be read.
+ * @param deps the machine
+ */
 export function herdrSessionOfHost(deps: ServiceDeps): string {
   return terminalTarget(hostJson(deps, "herdr")).session;
 }
 
-/** The first `herdr` in `path` that exists: a unit's `ExecStart` is an absolute path, and a service gets no login shell's PATH to find it by. Null when there is none. */
+/** The first `herdr` in `path` that exists: a unit's `ExecStart` is an absolute path, and a service gets no login shell's PATH to find it by. Null when there is none.
+ * @param path the `PATH` to search
+ * @param exists whether a path exists
+ */
 function herdrBinary(path: string, exists: (path: string) => boolean): string | null {
   return path.split(":").map((dir) => join(dir, "herdr")).find((candidate) => exists(candidate)) ?? null;
 }
 
-/** The channel `auto-update` follows: `main` when `<home>/update-channel` says so, `release` otherwise. */
+/** The channel `auto-update` follows: `main` when `<home>/update-channel` says so, `release` otherwise.
+ * @param deps the machine
+ */
 export function updateChannel(deps: Pick<ServiceDeps, "env" | "home" | "read">): UpdateChannel {
   return deps.read(updateChannelPath(deps.env, deps.home))?.trim() === "main" ? "main" : "release";
 }
 
-/** The launchd plist for `name`. PURE over `deps`. A `tool` daemon's asks `bin.ts` to exit 0 on a refusal, which is how launchd is told not to restart it (`refused-exit.ts`). */
+/** The launchd plist for `name`. PURE over `deps`. A `tool` daemon's asks `bin.ts` to exit 0 on a refusal, which is how launchd is told not to restart it (`refused-exit.ts`).
+ * A daemon starts at load and again after a crash; an interval job runs every `everySeconds` and not at load, so a login is not an update.
+ * @param name the service
+ * @param deps the machine
+ * @param source what the unit runs, and its log file
+ * @param source.argv the command line
+ * @param source.environment the variables it is given
+ * @param source.workingDirectory the folder it starts in
+ * @param source.tool whether it runs `atomaut`
+ * @param source.everySeconds the interval in seconds, or null for a daemon
+ * @param source.log the file its output is appended to
+ */
 function launchdUnit(name: ServiceName, deps: ServiceDeps, { argv, environment, workingDirectory, tool, everySeconds, log }: UnitSource): Unit {
   const id = `io.github.atomaut.${name}`;
   const strings = (values: string[]) => values.map((value) => `    <string>${escapeXml(value)}</string>`).join("\n");
   const variables = tool && everySeconds === null ? { ...environment, [REFUSED_EXIT_ENV]: "0" } : environment;
   const env = Object.entries(variables).map(([key, value]) => `    <key>${key}</key>\n    <string>${escapeXml(value)}</string>`).join("\n");
-  // A daemon starts at load and again after a crash; an interval job runs every `everySeconds`, and not at load, so a login is not an update.
   const schedule = everySeconds === null
     ? `  <key>RunAtLoad</key>
   <true/>
@@ -581,7 +640,18 @@ const ENDLESS_RESTARTS: Readonly<Partial<Record<ServiceName, string>>> = {
 const restartLimitLines = (name: ServiceName): string =>
   Object.hasOwn(ENDLESS_RESTARTS, name) ? `# ENDLESS RESTARTS: ${ENDLESS_RESTARTS[name]}\nStartLimitIntervalSec=0\n` : RESTART_LIMIT_LINES;
 
-/** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`. */
+/** The systemd units for `name`: a service that restarts on failure, or a oneshot service with the timer that starts it. PURE over `deps`.
+ * The instance and the terminal only `Wants=` herdr and start after it, since systemd carries a restart only through `Requires=`, `BindsTo=` and `PartOf=`, so a restart of either leaves herdr running.
+ * @param name the service
+ * @param deps the machine
+ * @param source what the unit runs
+ * @param source.description the unit's description
+ * @param source.argv the command line
+ * @param source.environment the variables it is given
+ * @param source.workingDirectory the folder it starts in
+ * @param source.tool whether it runs `atomaut`
+ * @param source.everySeconds the interval in seconds, or null for a daemon
+ */
 function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, environment, workingDirectory, tool, everySeconds }: UnitSource): Unit {
   const dir = systemdUserDir(deps);
   const service = `atomaut-${name}.service`;
@@ -590,7 +660,6 @@ function systemdUnit(name: ServiceName, deps: ServiceDeps, { description, argv, 
 ExecStart=${argv.map(systemdQuoted).join(" ")}
 ${Object.entries(environment).map(([key, value]) => `Environment=${systemdQuoted(`${key}=${value}`)}`).join("\n")}${CLAUDE_ENV_UNITS.includes(name) ? `\n${CLAUDE_ENV_LINE}` : ""}`;
   if (everySeconds !== null) return timerUnit({ name, dir, service, description, body });
-  // `Wants=` plus `After=` and nothing stronger: starting the instance or the terminal starts herdr, and restarting either leaves it running (systemd carries a restart only through `Requires=`, `BindsTo=` and `PartOf=`).
   const herdr = NEEDS_HERDR.includes(name) ? `Wants=${HERDR_UNIT.systemd}\n` : "";
   const text = `[Unit]
 Description=${description}
@@ -647,7 +716,11 @@ WantedBy=timers.target
 `;
 }
 
-/** {@link serviceState}, with its one `launchctl` or `systemctl` call made through `runAsync`, so a caller on the board thread holds no loop while it runs (A11-478). */
+/** {@link serviceState}, with its one `launchctl` or `systemctl` call made through `runAsync`, so a caller on the board thread holds no loop while it runs (A11-478).
+ * @param name the service
+ * @param deps the machine
+ * @param runAsync the call, made asynchronously
+ */
 export async function serviceStateAsync(name: ServiceName, deps: ServiceDeps, runAsync: (file: "launchctl" | "systemctl", args: readonly string[]) => Promise<RunResult>): Promise<ServiceState> {
   const probe = stateProbe(name, deps);
   return probe === "not-registered" ? probe : probe.stateOf(await runAsync(probe.file, probe.args));
@@ -656,6 +729,8 @@ export async function serviceStateAsync(name: ServiceName, deps: ServiceDeps, ru
 /**
  * Register a service the exposure never serves and start it, synchronously (A11-363): what `update` does for the `watchdog` on a machine that has the instance and not the watchdog.
  * {@link startService} does the same and is asynchronous only for the exposure.
+ * @param name the service, which the exposure never serves
+ * @param deps the machine
  */
 export function registerService(name: Exclude<ServiceName, "ui" | "terminal">, deps: ServiceDeps): void {
   installUnit(name, { unit: unitFor(name, deps) }, deps);
@@ -1015,12 +1090,14 @@ function must(result: RunResult, what: string) {
  * Loads the agent's plist into the user's launchd domain, whatever is there already (A11-224): `launchctl bootstrap` refuses a label that is loaded. A label not loaded is bootstrapped. A loaded
  * one is booted out, waited for, and bootstrapped when its plist differs from the `previous` text on disk (a loaded agent keeps the plist it was loaded with; a plist that was not there is
  * different), and kickstarted with `-k` when it does not. herdr is the exception: it is only kickstarted without `-k`, because a restart ends every worker's pane.
+ * A herdr job that exited is started again, since a `server stop` is a successful exit that `KeepAlive` leaves alone.
+ * @param agent the service, its unit and the machine
+ * @param previous the plist's text on disk before it was written, or null when there was none
  */
 function loadLaunchd(agent: LaunchdAgent, previous: string | null): void {
   const { name, unit, deps } = agent;
   const target = launchdTarget(unit, deps);
   if (isLoaded(agent)) {
-    // A loaded herdr job that exited (a `server stop` is a successful exit, which `KeepAlive` leaves alone) is started again; one that runs is left running by a kickstart without `-k`.
     if (name === "herdr") launchctlMust(agent, "restart", ["kickstart", target]);
     else if (previous === unit.text) launchctlMust(agent, "restart", ["kickstart", "-k", target]);
     else {
@@ -1041,6 +1118,7 @@ const SERVED_SERVICES = ["ui", "terminal"] as const;
  * every terminal link dead until a person served them again (2026-10-25: twice). For each service the exposure serves that is REGISTERED AND RUNNING (a service `atomaut stop` stopped keeps its unit file, and its serve was removed on purpose): a port with this board's entry is left as it is, a free port is served again, and a
  * port another entry holds (or that is open to the internet) is reported and never touched. A host the readers refuse, an exposure that is not ready, and a serve that fails are each one `refused` check with the sentence to act on. NEVER
  * THROWS: it runs inside the instance's tick. A service that is not registered or not running, and a host on `local`, have no check.
+ * @param deps the machine
  */
 export async function reapplyServes(deps: ServiceDeps): Promise<readonly ServeCheck[]> {
   const checks: ServeCheck[] = [];
@@ -1061,7 +1139,10 @@ async function checkServe(name: "ui" | "terminal", deps: ServiceDeps): Promise<S
   }
 }
 
-/** The serve check of one running service that the exposure serves: its entry is looked at, and put back when the port is free. PRESENT is the answer for this board's own entry; a port another entry holds is `foreign` and is never touched. */
+/** The serve check of one running service that the exposure serves: its entry is looked at, and put back when the port is free. PRESENT is the answer for this board's own entry; a port another entry holds is `foreign` and is never touched.
+ * @param name the service
+ * @param deps the machine
+ */
 async function reapplyOne(name: "ui" | "terminal", deps: ServiceDeps): Promise<ServeCheck | null> {
   const served = await servedAt(name, deps);
   if (served === null) return null;
@@ -1079,6 +1160,8 @@ async function reapplyOne(name: "ui" | "terminal", deps: ServiceDeps): Promise<S
 /**
  * Which port `name` is served on by the exposure, and the loopback port it listens on. Null when the service is not served: the instance and auto-update never are, and neither is a
  * host whose exposure serves nothing (`local`). A host file the readers refuse, or an exposure whose settings are not valid, is refused by name.
+ * @param name the service
+ * @param deps the machine
  */
 async function servedAt(name: ServiceName, deps: ServiceDeps): Promise<Served | null> {
   if (name !== "ui" && name !== "terminal") return null;
@@ -1097,6 +1180,7 @@ async function servedAt(name: ServiceName, deps: ServiceDeps): Promise<Served | 
 /**
  * The host file's JSON object, for the exposure's own reads. Null when the file is absent. A file that is there but cannot be read, or is not a JSON
  * object, REFUSES, naming it: a page or terminal must not start, or be left on loopback, on a host file that cannot say whether it is served.
+ * @param deps the machine
  */
 function hostObject(deps: ServiceDeps): Record<string, unknown> | null {
   const path = hostFilePath(deps.env, deps.home, deps.read);
@@ -1109,7 +1193,10 @@ function hostObject(deps: ServiceDeps): Record<string, unknown> | null {
     `${path} does not hold a JSON object, so the exposure cannot be checked: fix it, then run the command again`);
 }
 
-/** The exposure plugin a host file enables, loaded with every program it runs going through `deps.run`. REFUSES, naming it, a host file the readers refuse and a plugin the loader refuses. */
+/** The exposure plugin a host file enables, loaded with every program it runs going through `deps.run`. REFUSES, naming it, a host file the readers refuse and a plugin the loader refuses.
+ * @param host the host file's JSON object
+ * @param deps the machine
+ */
 async function exposureOf(host: Record<string, unknown>, deps: ServiceDeps): Promise<Exposure> {
   return deps.exposure !== undefined ? deps.exposure(host) : bundledExposure(host, deps);
 }
@@ -1120,7 +1207,6 @@ async function bundledExposure(host: Record<string, unknown>, deps: ServiceDeps)
     const active = await loadExposurePlugin(host, deps);
     return active.exposure();
   } catch (err) {
-    // The readers' refusals and the loader's both name what is wrong; the service says them as its own.
     throw err instanceof Error ? new ServiceRefusal(err.message) : err;
   }
 }
@@ -1136,6 +1222,9 @@ function loadExposurePlugin(host: Record<string, unknown>, deps: ServiceDeps) {
 /**
  * How long `name`'s unit has been active, in ms, or null when it is not running (A11-363): the watchdog leaves an instance that is still starting alone, and one a person stopped. `uptimeMs` is how long the machine has been up,
  * which systemd's monotonic timestamp is measured against. A launchd job is not timed (its job restarts it by itself), so it reads as long active.
+ * @param name the service
+ * @param deps the machine
+ * @param uptimeMs how long the machine has been up
  */
 export function activeForMs(name: ServiceName, deps: ServiceDeps, uptimeMs: number): number | null {
   if (serviceState(name, deps) !== "running") return null;
@@ -1148,6 +1237,8 @@ export function activeForMs(name: ServiceName, deps: ServiceDeps, uptimeMs: numb
 /**
  * Write a registered service's unit again from what is installed now, and restart it (A11-184). The terminal's unit names the `plugin_root` of herdr web ui, so a plugin that moved is run only
  * once the unit is rewritten; `restartService` alone would start the old folder again. Synchronous, as `update` is: it does not touch the exposure's entry, which is the service's port, not its process.
+ * @param name the service
+ * @param deps the machine
  */
 export function reloadService(name: ServiceName, deps: ServiceDeps): void {
   const unit = unitFor(name, deps);
@@ -1188,6 +1279,8 @@ function restartUnit(id: string, deps: ServiceDeps): void {
 /**
  * Restart a registered service, so it loads the tool's `current` version again. Writes no unit: the plist names `<tool>/current`, which an update does not change. On launchd a service that
  * is registered but not loaded is bootstrapped, and one that is not registered is refused.
+ * @param name the service
+ * @param deps the machine
  */
 export function restartService(name: ServiceName, deps: ServiceDeps): void {
   const unit = unitFor(name, deps);
@@ -1208,6 +1301,7 @@ export function restartFreedTerminal(deps: ServiceDeps): void {
 /**
  * Run the auto-update job now, rather than at its next timer (A11-169): a draining update applies the moment the last run has been stopped. Systemd starts the oneshot service the timer
  * starts, and launchd kickstarts the interval job. Throws a {@link ServiceRefusal} when the manager refuses.
+ * @param deps the machine
  */
 export function runAutoUpdateNow(deps: ServiceDeps): void {
   const unit = unitFor("auto-update", deps);
@@ -1215,10 +1309,14 @@ export function runAutoUpdateNow(deps: ServiceDeps): void {
   else startJob(unit.companion?.path ? basename(unit.companion.path) : unit.id, deps);
 }
 
-/** Start the oneshot service `job` through `deps`, its failures forgotten first. REFUSES a start the manager refuses. */
+/**
+ * Start the oneshot service `job` through `deps`, its failures forgotten first. REFUSES a start the manager refuses.
+ * It does not wait for the service: the oneshot runs `update`, which restarts the instance that asked for it, and waiting would hold that instance's loop while it is stopped.
+ * @param job the oneshot service's unit name
+ * @param deps the machine
+ */
 function startJob(job: string, deps: ServiceDeps): void {
   resetFailed(job, deps);
-  // `--no-block`: the oneshot service runs `update`, which restarts the instance that asked for it, so waiting for it would hold the instance's loop while it is stopped.
   must(deps.run("systemctl", ["--user", "start", "--no-block", job]), `systemctl --user start --no-block ${job}`);
 }
 
@@ -1226,7 +1324,15 @@ const STATE_WORDS: Readonly<Record<ServiceState, string>> = { "not-registered": 
 /** `status`'s exit code when the service does not run, as an init script's `status` answers. */
 const NOT_RUNNING = 3;
 
-/** `atomaut start|stop|status [herdr|instance|ui|terminal|auto-update]`, and `start herdr --move`. @returns the exit code */
+/**
+ * `atomaut start|stop|status [herdr|instance|ui|terminal|auto-update]`, and `start herdr --move`.
+ * It is called from `service-cli.ts`, never by a top-level `await` in this file: `herdr-move.ts` imports this file and is imported by `main`, so each would wait on the other and Node would exit 13 on `start herdr`.
+ * @param argv the arguments after the program name
+ * @param deps the machine
+ * @param out where the lines go
+ * @param moveDeps a test's seams for the move of herdr
+ * @returns the exit code
+ */
 export async function main(argv: string[], deps: ServiceDeps = defaultServiceDeps(), out: Pick<Console, "log" | "error"> = console, moveDeps?: MoveDeps): Promise<number> {
   try {
     return await runAction(argv, { deps, out, moveDeps });
@@ -1262,11 +1368,11 @@ function commandLineOf(argv: string[]) {
 /**
  * `start herdr` has its own path, over `deps`, saying to `out`: a server outside the unit is refused unless `move`, and a start never restarts the one in the unit. `moveDeps` are a test's.
  * `herdr-move.ts` is a DYNAMIC import, and it imports this file: this file must never be an entry module again (`service-cli.ts` is), or the import waits on the entry's own `await main()` and nothing settles (A11-225).
+ * With `--move`, the result line is said by `startHerdr` after its four steps, so nothing more is printed here.
  */
 async function startHerdrService({ move }: Readonly<{ move: boolean }>, { deps, out, moveDeps }: Cli): Promise<number> {
   const { defaultMoveDeps, startHerdr } = await import("./herdr-move.ts");
   const started = await startHerdr({ move }, moveDeps ?? defaultMoveDeps(deps), (line) => out.log(line));
-  // `--move` ends on its own result line, said by `startHerdr` after its four steps.
   if (!move) out.log(`started the herdr service (${started.manager} ${started.id}), logging to ${started.log ?? "`journalctl --user -u atomaut-herdr`"}`);
   for (const line of ioWeightWarning(deps)) out.error(`atomaut: ${line}`);
   return 0;
@@ -1314,6 +1420,9 @@ function reportStatus(name: ServiceName, { deps, out }: Cli): number {
 /**
  * Why systemd will not load `name`'s unit, or null when it loads (or the service is not registered, or runs under launchd). systemd's load state
  * says only `bad-setting`; the line it refused is `systemd-analyze verify`'s, such as `WorkingDirectory= path is not absolute`.
+ * A unit systemd cannot read loads as `bad-setting` and never starts, and `systemctl is-active` says only `inactive`, so this asks for the load state.
+ * @param name the service
+ * @param deps the machine
  */
 export function unitProblem(name: ServiceName, deps: ServiceDeps): string | null {
   const unit = unitOrNull(name, deps);
@@ -1329,6 +1438,8 @@ export function unitProblem(name: ServiceName, deps: ServiceDeps): string | null
 /**
  * Stop the service and keep it from starting at login. The unit file stays, so `start` and `doctor` still find it. A page or terminal that
  * the exposure serves then loses its own entry, and nothing else. An auto-update is also marked as off on purpose, and one that is not registered is not refused (HEY-280).
+ * @param name the service
+ * @param deps the machine
  */
 export async function stopService(name: ServiceName, deps: ServiceDeps): Promise<void> {
   const unit = unitFor(name, deps);
@@ -1371,7 +1482,10 @@ function stopLaunchd(agent: LaunchdAgent): void {
   launchctlMust(agent, "disable", ["disable", target]);
 }
 
-/** Removes this service's own entry from the exposure, once the service has stopped. Only that port's entry is removed, and only when it still proxies to this service. */
+/**
+ * Removes this service's own entry from the exposure, once the service has stopped. Only that port's entry is removed, and only when it still proxies to this service.
+ * @param served the service, its port, its loopback port and its exposure
+ */
 function removeServe(served: Served): void {
   const left = `the ${served.name} service is stopped, but its entry on port ${served.port} was not removed`;
   if (portStateOrRefuse(served, left).kind !== "ours") return;
@@ -1391,6 +1505,9 @@ function portStateOrRefuse(served: Served, left: string) {
 /**
  * Write the unit, register it to start at login, and start it. Starting a service that runs already leaves it running. A page or terminal that
  * the exposure serves is checked first (nothing starts on a refusal), then started, then given its entry. An auto-update that starts is no longer marked as off.
+ * The address it returns is the origin that names the served port, as a browser is given it, else the exposure's first origin.
+ * @param name the service
+ * @param deps the machine
  */
 export async function startService(name: ServiceName, deps: ServiceDeps): Promise<Started> {
   const unit = unitFor(name, deps);
@@ -1407,12 +1524,14 @@ export async function startService(name: ServiceName, deps: ServiceDeps): Promis
   if (served === null || dns === null) return { ...unit, address: null };
   const result = served.exposure.serve(served.port, served.local);
   if (result.status !== 0) throw new TailnetRefusal(`the ${name} service started on 127.0.0.1, but the exposure does not reach it: ${result.refusal ?? result.stderr}`);
-  // The address says the port it is served on, as a browser is given it: the origin that names it, else the first one the exposure gives.
   const origins = served.exposure.origins({ name: dns, port: served.port });
   return { ...unit, address: `${origins.find((origin) => origin.endsWith(`:${served.port}`)) ?? origins[0]}/` };
 }
 
-/** The name the exposure answers to: refuses before anything starts when this machine cannot be served, with the exposure's own sentence and its fix. */
+/**
+ * The name the exposure answers to: refuses before anything starts when this machine cannot be served, with the exposure's own sentence and its fix.
+ * @param served the service, its port and its exposure
+ */
 async function machineName(served: Served): Promise<string> {
   const { exposure } = served;
   const why = exposure.readiness();
@@ -1422,7 +1541,10 @@ async function machineName(served: Served): Promise<string> {
   return name;
 }
 
-/** The service name a command line gives, `instance` when it gives none. REFUSES any other word. */
+/**
+ * The service name a command line gives, `instance` when it gives none. REFUSES any other word.
+ * @param word the word the command line gives, or none
+ */
 export function serviceName(word: string | undefined): ServiceName {
   if (word === undefined) return "instance";
   if ((SERVICE_NAMES as readonly string[]).includes(word)) return word as ServiceName;

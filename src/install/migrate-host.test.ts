@@ -1,5 +1,5 @@
-// no-token: none -- the planner is given each host file as text, and the one write is injected; the last test spawns `doctor` as its own process on a
-// temporary host file, and reads nothing else
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- the planner is given each host file as text, and the one write is injected; the last test spawns `doctor` as its own process on a temporary host file, and reads nothing else
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -49,13 +49,19 @@ const WORK_HOST = {
 
 const text = (host: unknown) => JSON.stringify(host, null, 2);
 
-/** The flat settings a host file reads, without the providers: what the migration must keep. */
+/**
+ * The flat settings a host file reads, without the providers: what the migration must keep.
+ * @param host the host file, read as JSON
+ */
 function flatSettingsOf(host: unknown) {
   const settings = withoutKeys(parseTicketSettings(host), "providers");
   return { ...settings, connectors: [...settings.connectors].sort() };
 }
 
-/** The move a host file makes, which the test asserts it makes: the file's text, and the moves. */
+/**
+ * The move a host file makes, which the test asserts it makes: the file's text, and the moves.
+ * @param host the host file, as an object that is written out as text
+ */
 async function moveOf(host: unknown) {
   const fix = await planHostFix(text(host));
   assert.ok(fix.kind === "move", `${fix.kind} is not a move: ${JSON.stringify(fix)}`);
@@ -152,14 +158,20 @@ function assertFixLeavesNoAlias(doctor: string, name: string, file: object): voi
   assert.match(plain.stdout, /tracker \(linear\)/, `${name}: the tracker's provider row is there`);
 }
 
-/** The environment a `doctor` child runs with: the host file it names, and no ticket run (`ATOMAUT_TICKET` unset), as a plain shell has it. */
+/**
+ * The environment a `doctor` child runs with: the host file it names, and no ticket run (`ATOMAUT_TICKET` unset), as a plain shell has it.
+ * @param host the path of the host file the child reads
+ */
 function plainDoctorEnv(host: string): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = { ...process.env, ATOMAUT_HOST: host };
   delete env.ATOMAUT_TICKET;
   return env;
 }
 
-/** A ticket-only machine's host file, as the chairman's work Mac holds it: the clones and the tickets, and no `primary` (A11-144). */
+/**
+ * A ticket-only machine's host file, as the chairman's work Mac holds it: the clones and the tickets, and no `primary`.
+ * The project declaration is loaded at import unless the host file has this ticket-only shape (tickets, no primary, no projects), and a doctor that loads it refuses the file.
+ */
 const TICKET_ONLY_FILE = { clones: { "nbl-ui-netbox": "/home/agent/repos/nbl-ui-netbox" }, tickets: { linearKey: { keychain: "agent-org-linear" }, port: 4800 } };
 
 test("A11-144: a ticket-only host with no primary is migrated by the planner, which loads no project declaration", async () => {
@@ -168,7 +180,6 @@ test("A11-144: a ticket-only host with no primary is migrated by the planner, wh
 });
 
 test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary, in processes that do not load the project declaration", () => {
-  // The project declaration is loaded at import unless the host file has the ticket-only shape (hasTicketOnlyShape: tickets, no primary, no projects): a doctor that loads it refuses here.
   const host = join(tmpDir("doctor-ticket-only-"), "host.json");
   writeFileSync(host, JSON.stringify(TICKET_ONLY_FILE, null, 2));
   const env = plainDoctorEnv(host);
@@ -183,7 +194,6 @@ test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary
 });
 
 test("A11-144: doctor --fix, then doctor, on a copy of each host shape leaves no alias row, on this branch's own code", () => {
-  // The chairman's live check runs this same pair on the real host files; this runs it on a copy of each shape, so the branch carries the evidence.
   const doctor = fileURLToPath(new URL("./doctor.ts", import.meta.url));
   for (const [name, file] of [["ticket-only", TICKET_ONLY_FILE], ["agents", AGENTS_HOST]] as const) assertFixLeavesNoAlias(doctor, name, file);
 });

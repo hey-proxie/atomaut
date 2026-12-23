@@ -14,8 +14,6 @@ import { releaseLink } from "../terminal-release-fixture.ts";
 const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
 const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];
 
-// A11-184: herdr's side of the install -- its claude and codex integrations fail when not current, an opencode integration herdr does not list WARNS with the herdr upgrade as its fix, and herdr and its plugins warn when behind.
-
 test("A11-169: herdr scope passes for a server in atomaut-herdr.service, and fails inside the instance's cgroup and in the old transient scope, each with the --move command", async () => {
   const unit = await scopeOf({});
   assert.equal(unit.ok, true);
@@ -142,7 +140,12 @@ test("A11-184: doctor warns when an installed herdr plugin is behind its newest 
   assert.equal((await herdrRows({ herdrStatus: () => SEEN }))["herdr plugin devswha/herdr-web-ui"], undefined, "no plugins.json lists it");
 });
 
-// A11-287: the web UI's manifest id changed at v0.4.16 and herdr kept both entries; the row reads the current copy by its source, warns on an older copy, and fails on a recorded failure.
+/**
+ * herdr kept both entries when the web UI's manifest id changed at v0.4.16, so the old and the renamed copy can be listed together.
+ * @param id the plugin id of the entry
+ * @param ref the release ref the entry was installed at
+ * @param at the install time in unix milliseconds
+ */
 const copy = (id: string, ref: string, at: number) => ({ plugin_id: id, plugin_root: `/h/p/${id}-1`, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", requested_ref: ref, resolved_commit: "35bf28fa1234567890", installed_unix_ms: at } });
 const WEB = "herdr plugin devswha/herdr-web-ui";
 

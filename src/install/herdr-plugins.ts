@@ -1,11 +1,4 @@
 // @ts-check
-// module: read a herdr plugin out of herdr's `plugins.json` BY ITS SOURCE REPOSITORY, never by its manifest id (A11-287)
-//
-// herdr keys an install by the `id` in the plugin's own manifest. At v0.4.16 `devswha/herdr-web-ui` changed that id from `devswha.herdr-web-ui` to `devswha.ovis`, so `herdr plugin install` did not
-// replace the old entry: it ADDED a second one with the same `source`. atomaut installs by `owner/repo`, so that is the stable key; the id is whatever the release says. Every reader of
-// `plugins.json` (upkeep's read-back, doctor, the terminal service's `plugin_root`) goes through here, so they all pick the same entry.
-//
-// PURE over the text of the file.
 import { isAbsolute } from "node:path";
 import { compareReleaseTags, isReleaseTag } from "../lib/release-tag.ts";
 
@@ -30,32 +23,56 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 const sourceRepo = (source: unknown): string | null => (isObject(source) && typeof source.owner === "string" && typeof source.repo === "string" ? `${source.owner}/${source.repo}`.toLowerCase() : null);
 
-/** Whether the entry was installed from `wanted` (`owner/repo`, lower case) by its `source`. */
+/**
+ * Whether the entry was installed from `wanted` (`owner/repo`, lower case) by its `source`.
+ *
+ * @param entry an entry of herdr's `plugins.json`
+ * @param wanted the repository to match, as `owner/repo` in lower case
+ */
 const installedFrom = (entry: unknown, wanted: string): boolean => isObject(entry) && sourceRepo(entry.source) === wanted;
 
-/** Whether the entry has no `source` and its id is the repository's (`owner.repo`): linked by hand, or an old fixture. */
+/**
+ * Whether the entry has no `source` and its id is the repository's (`owner.repo`): linked by hand, or an old fixture.
+ * A copy with no source is matched only when no copy was installed from the repository, and it is never uninstalled in favour of another.
+ *
+ * @param entry an entry of herdr's `plugins.json`
+ * @param wanted the repository to match, as `owner/repo` in lower case
+ */
 const namedFor = (entry: unknown, wanted: string): boolean =>
   isObject(entry) && sourceRepo(entry.source) === null && typeof entry.plugin_id === "string" && entry.plugin_id.toLowerCase() === wanted.replace("/", ".");
 
 const tagOf = (candidate: Candidate): string | null => (candidate.plugin.ref !== null && isReleaseTag(candidate.plugin.ref) ? candidate.plugin.ref : null);
 
-/** The copy of `repo` that counts, or null when it is not installed or the file is not herdr's. */
+/**
+ * The copy of `repo` that counts, or null when it is not installed or the file is not herdr's.
+ *
+ * @param pluginsJson the text of herdr's `plugins.json`, or null when there is none
+ * @param repo the repository, as `owner/repo`
+ */
 export const installedPlugin = (pluginsJson: string | null, repo: string): InstalledPlugin | null => pluginEntries(pluginsJson, repo)?.current ?? null;
 
-/** The copies of `repo` (`owner/repo`, any case) in the text of herdr's `plugins.json`, or null when it is not installed or the file is not herdr's. */
+/**
+ * The copies of `repo` (`owner/repo`, any case) in the text of herdr's `plugins.json`, or null when it is not installed or the file is not herdr's.
+ * herdr keys an install by the manifest id, which a release can rename, leaving the old copy beside the new one with the same source. So copies are matched by the repository they were installed from, the stable key, and every reader of `plugins.json` goes through here so they all pick the same entry.
+ *
+ * @param pluginsJson the text of herdr's `plugins.json`, or null when there is none
+ * @param repo the repository, as `owner/repo`
+ */
 export function pluginEntries(pluginsJson: string | null, repo: string): PluginEntries | null {
   const plugins = listed(pluginsJson);
   if (plugins === null) return null;
   const wanted = repo.toLowerCase();
-  // Copies herdr installed from the repository are the ones that can be stale. An entry with no source is matched by its id only when nothing was installed from the repository: it is a copy a person
-  // linked, or a fixture, and it is never uninstalled in favour of another.
   const bySource = plugins.flatMap((entry, index) => (installedFrom(entry, wanted) ? (candidateOf(entry, index) ?? []) : []));
   const found = (bySource.length > 0 ? bySource : plugins.flatMap((entry, index) => (namedFor(entry, wanted) ? (candidateOf(entry, index) ?? []) : []))).toSorted(compareCandidates);
   const current = found.at(-1);
   return current === undefined ? null : { current: current.plugin, stale: found.slice(0, -1).map(({ plugin }) => plugin) };
 }
 
-/** The plugins `plugins.json` lists, or null when the text is not a list of them. */
+/**
+ * The plugins `plugins.json` lists, or null when the text is not a list of them.
+ *
+ * @param pluginsJson the text of herdr's `plugins.json`, or null when there is none
+ */
 function listed(pluginsJson: string | null): unknown[] | null {
   return pluginsJson === null ? null : parsedList(pluginsJson);
 }
@@ -82,7 +99,12 @@ function candidateOf(entry: unknown, index: number): Candidate | null {
   return { plugin, installedAt: typeof source.installed_unix_ms === "number" ? source.installed_unix_ms : 0, index };
 }
 
-/** Orders copies so the CURRENT one sorts last: the highest release tag, then the latest install, then the last in the file. A copy on no release tag sorts below any copy on one. */
+/**
+ * Orders copies so the CURRENT one sorts last: the highest release tag, then the latest install, then the last in the file. A copy on no release tag sorts below any copy on one.
+ *
+ * @param candidate one copy to compare
+ * @param other the copy it is compared with
+ */
 function compareCandidates(candidate: Candidate, other: Candidate): number {
   const [left, right] = [tagOf(candidate), tagOf(other)];
   if (left !== null && right !== null && compareReleaseTags(left, right) !== 0) return compareReleaseTags(left, right);

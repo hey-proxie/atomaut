@@ -19,14 +19,20 @@ const RUNNER_COMMAND: Record<PnpmRunner, string> = {
   "npm exec": `npm exec --yes pnpm@${TOOL_PNPM_VERSION} -- --version`,
 };
 
-/** The `launcher`'s row: where it is when it is on PATH, else the failure and the fix that puts it there. */
+/**
+ * The `launcher`'s row: where it is when it is on PATH, else the failure and the fix that puts it there.
+ * @param launcher where `atomaut` is found on PATH, or null when it is not
+ */
 export function launcherCheck(launcher: string | null): Check {
   return launcher === null
     ? failed("launcher", "`atomaut` is not on PATH", `add its directory to PATH: export PATH="$HOME/.local/bin:$PATH" in your shell's rc file`)
     : ok("launcher", launcher);
 }
 
-/** Install and update run one pinned pnpm through corepack beside node, a corepack on PATH, or `npm exec`; a machine where none can start it can install nothing. */
+/**
+ * Install and update run one pinned pnpm through corepack beside node, a corepack on PATH, or `npm exec`; a machine where none can start it can install nothing.
+ * @param deps the doctor's readings of this machine, which say which pnpm answers and through what
+ */
 export function pnpmCheck(deps: DoctorDeps): Check {
   const { version, via } = deps.pnpmVersion();
   if (version === TOOL_PNPM_VERSION) return ok("pnpm", `${version} through ${via}, which install and update use`);
@@ -47,6 +53,7 @@ export function nodeCheck(deps: DoctorDeps): Check {
 /**
  * One check per Chromium build, so each names what it lacks. A missing binary is fixed by the browser install, which the person runs; missing libraries by
  * `install-deps`, which runs as root and is never run from here (A11-151). `ticket:capture` needs both builds, so each is checked.
+ * @param deps the doctor's readings of this machine, including its Chromium report and its repairs
  */
 export function chromiumChecks(deps: DoctorDeps): Check[] {
   const report = deps.chromium();
@@ -59,7 +66,6 @@ export function chromiumChecks(deps: DoctorDeps): Check[] {
       return withRepair(failed(label, "no browser is installed", `run \`node ${PLAYWRIGHT_CLI} install chromium\``),
         repairs === undefined ? undefined : programRepair(repairs, { file: "node", args: [PLAYWRIGHT_CLI, "install", "chromium"] }));
     }
-    // The system libraries install as root, which no repair is given (A11-151).
     const asRoot = `run \`sudo node ${PLAYWRIGHT_CLI} install-deps chromium\``;
     return withRepair(failed(label, `lacks ${build.missing.join(", ")}`, asRoot), { item: "access", says: `${asRoot} as root` });
   });

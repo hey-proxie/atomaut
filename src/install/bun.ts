@@ -1,13 +1,4 @@
 // @ts-check
-// module: put `bun` in `~/.bun/bin` when this machine has none, for the web terminal service (herdr web ui runs on bun)
-//
-// NO `unzip`, NO `sudo`, NO INSTALL SCRIPT. bun's own installer (`curl https://bun.sh/install | bash`) needs `unzip`, which a minimal Linux image
-// lacks, and the agents host had none on 2026-10-17: bun was put there by hand, from the release zip, extracted with python. So onboard does the
-// same in code: it downloads `bun-<os>-<arch>.zip` from bun's newest GitHub release and reads the one `bun` binary out of it with node's own
-// `zlib`, which every machine that runs atomaut has. The zip is read by its central directory, and an entry whose CRC does not match is refused,
-// so a truncated download never becomes a `bun` that crashes at its first start.
-//
-// It writes only `~/.bun/bin/bun`, the place bun's installer uses, so a later `bun upgrade` finds it where it expects.
 import { existsSync } from "node:fs";
 import { crc32, inflateRawSync } from "node:zlib";
 import { delimiter, join } from "node:path";
@@ -18,7 +9,10 @@ export class BunRefusal extends Error {}
 
 export const bunReleaseUrl = (asset: string) => `https://github.com/oven-sh/bun/releases/latest/download/${asset}.zip`;
 
-/** Where onboard puts bun, and where the terminal service looks first. */
+/**
+ * Where onboard puts bun, and where the terminal service looks first.
+ * @param home the machine's home directory
+ */
 export const bunHomePath = (home: string) => join(home, ".bun", "bin", "bun");
 
 const EOCD = 0x06054b50;
@@ -55,7 +49,12 @@ export function realBunDeps(machine: Pick<BunDeps, "home" | "env" | "platform" |
   };
 }
 
-/** The `bun` this machine has, installing it into `~/.bun/bin` when it has none. @returns its path, and whether this call installed it */
+/**
+ * The `bun` this machine has, installing it into `~/.bun/bin` when it has none. It is installed for the web terminal service, since the herdr web ui runs on bun.
+ * It writes only `~/.bun/bin/bun`, where bun's installer puts it, so a later `bun upgrade` finds it.
+ * @param deps the machine's home, env and platform, and the seams that fetch and write bun
+ * @returns its path, and whether this call installed it
+ */
 export async function ensureBun(deps: BunDeps): Promise<{ path: string; installed: boolean }> {
   const found = findBun(deps.home, deps.env.PATH, deps.exists);
   if (found !== null) return { path: found, installed: false };
@@ -69,6 +68,9 @@ export async function ensureBun(deps: BunDeps): Promise<{ path: string; installe
 /**
  * The bytes of the entry whose name is `name` or ends `/<name>`, from a zip held in memory. PURE. REFUSES a buffer that is not a zip, an absent
  * entry, a compression other than stored or deflate, and an entry whose CRC-32 does not match.
+ * It reads the zip with node's zlib, since bun's installer needs `unzip`, which a minimal Linux image lacks. A CRC mismatch refuses a truncated download before it can become a `bun` that crashes at its first start.
+ * @param zip the release zip's bytes
+ * @param name the entry to read, by its file name
  */
 export function zipEntry(zip: Buffer, name: string): Buffer {
   let end = -1;
@@ -111,13 +113,22 @@ function entryData(zip: Buffer, { entry, method, crc, size, local }: DirectoryRe
   return data;
 }
 
-/** The `bun` the terminal service runs: `~/.bun/bin/bun`, else the first on `path`, else null. */
+/**
+ * The `bun` the terminal service runs: `~/.bun/bin/bun`, else the first on `path`, else null.
+ * @param home the machine's home directory
+ * @param path the machine's PATH, or undefined when it has none
+ * @param exists whether a file is there
+ */
 export function findBun(home: string, path: string | undefined, exists: (path: string) => boolean): string | null {
   const candidates = [bunHomePath(home), ...(path ?? "").split(delimiter).filter((dir) => dir.startsWith("/")).map((dir) => join(dir, "bun"))];
   return candidates.find((candidate) => exists(candidate)) ?? null;
 }
 
-/** The release asset for this machine, named as bun names them: `bun-darwin-aarch64`, `bun-linux-x64`. REFUSES any other platform. */
+/**
+ * The release asset for this machine, named as bun names them: `bun-darwin-aarch64`, `bun-linux-x64`. REFUSES any other platform.
+ * @param platform the machine's platform, as node names it
+ * @param arch the machine's CPU, as node names it
+ */
 export function bunAsset(platform: NodeJS.Platform, arch: string): string {
   const os = platform === "darwin" ? "darwin" : platform === "linux" ? "linux" : null;
   const cpu = arch === "arm64" ? "aarch64" : arch === "x64" ? "x64" : null;

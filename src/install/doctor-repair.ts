@@ -1,14 +1,4 @@
 // @ts-check
-// module: run the repair each failing doctor row carries, unless its fix is a person's (A11-500)
-//
-// A DOCTOR ROW USED TO PRINT ITS FIX FOR A PERSON TO RUN, AND NOTHING RAN IT. A row now may carry a `repair` (`Repair` in `plugins/manifest.ts`): the fix it prints, as something to run. `doctor --fix` and the update
-// service both hand their rows to `repairAll`, which runs, one at a time, the repair of each row that failed or warns. A repair whose fix is a person's names its escalation item (`access`: a login or a secret;
-// `frozen`: a pinned tool or the machine's setup), and is never run: it is said as left for a person. Two kinds of repair wait for their moment: one that runs `atomaut update` is not run by the update itself, and one that
-// restarts what live runs use (the herdr move, a running instance) is not run while a run is live. A third waits for a person: the update does not start a service that is not running (stopped, or never
-// registered), which may be a person's choice (`atomaut stop`, `onboard --no-terminal`), as the watchdog's upkeep leaves a stopped watchdog; `doctor --fix` does. The runner never throws, and the caller diagnoses again to see what is left.
-//
-// THE PROGRAMS A REPAIR RUNS GO THROUGH `RepairSeams`, so a test hands in its own and nothing runs. The real seams refuse every program while the test runner's run root is set (A11-279's backstop, widened): a
-// test that reaches them by accident starts no service and installs nothing.
 import { readFileSync, realpathSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { RUN_ROOT_ENV } from "../private-tmp.ts";
@@ -71,13 +61,24 @@ export type RepairSeams = Readonly<{
   reinstallHerdrPlugin: (repo: string, tag?: string) => Promise<string>;
 }>;
 
-/** A row that the runner looks at: one that failed, or one that warns. */
+/**
+ * A row that the runner looks at: one that failed, or one that warns.
+ * @param row the row, with whether its check passed and whether it warns
+ */
 export const needsFix = (row: Pick<RepairableRow, "ok" | "warning">): boolean => !row.ok || row.warning === true;
 
-/** The first line of what a repair threw: the line it is said with. */
+/**
+ * The first line of what a repair threw: the line it is said with.
+ * @param err what the repair threw, of any kind
+ */
 export const messageOf = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
 
-/** A repair that runs `atomaut <args>`: ok when it exits 0, else the first line it printed. */
+/**
+ * A repair that runs `atomaut <args>`: ok when it exits 0, else the first line it printed.
+ * @param seams the seams the repair runs its program through
+ * @param args the arguments after `atomaut`
+ * @param runs the kind of run the repair starts, when it starts one
+ */
 export function agentOrgRepair(seams: RepairSeams, args: readonly string[], runs?: RepairRuns): Runnable {
   const command = `atomaut ${args.join(" ")}`;
   return {
@@ -89,12 +90,22 @@ export function agentOrgRepair(seams: RepairSeams, args: readonly string[], runs
   };
 }
 
-/** The first line of what a program printed, or its exit status: what a repair line quotes of a program that failed. */
+/**
+ * The first line of what a program printed, or its exit status: what a repair line quotes of a program that failed.
+ * @param result the program's exit status and what it printed
+ */
 export function firstLineOf(result: ExecResult): string {
   return (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status ?? result.signal ?? "unknown"}`;
 }
 
-/** A repair that runs `file args` (in `cwd`): ok when it exits 0, else the first line it printed. */
+/**
+ * A repair that runs `file args` (in `cwd`): ok when it exits 0, else the first line it printed.
+ * @param seams the seams the repair runs its program through
+ * @param target the program to run
+ * @param target.file the program to run
+ * @param target.args its arguments
+ * @param target.cwd the folder it runs in, when given
+ */
 export function programRepair(seams: RepairSeams, { file, args, cwd }: Readonly<{ file: string; args: readonly string[]; cwd?: string }>): Runnable {
   const command = [file, ...args].join(" ");
   return {
@@ -106,7 +117,11 @@ export function programRepair(seams: RepairSeams, { file, args, cwd }: Readonly<
   };
 }
 
-/** A repair from a function that may throw: its throw is the failed line. */
+/**
+ * A repair from a function that may throw: its throw is the failed line.
+ * @param says the line the repair is said with before it runs
+ * @param work the function that does the repair, answering its line or throwing
+ */
 export function guardedRepair(says: string, work: () => Promise<string> | string): Runnable {
   return {
     says,
@@ -125,12 +140,12 @@ export function guardedRepair(says: string, work: () => Promise<string> | string
  * one held back here (the update's own repair inside the update, a restart while a run is live, the start of a service that is not running, inside the update) is said with why. Two rows with the same repair run it once,
  * and THE FIRST ROW THAT CARRIES A FIX DECIDES IT: the machine's service rows, which read the service's state, come before the plugins' sections, whose rows carry the same start without knowing that state. NEVER THROWS: a repair that fails is its line.
  * The caller diagnoses again to see what is left.
+ * @param rows every row the doctor answered, in order
+ * @param options who runs the repairs, whether this is a dry run, and whether a run is live
  */
 export async function repairAll(rows: readonly RepairableRow[], options: RepairOptions): Promise<string[]> {
   const lines: string[] = [];
-  // Each fix, by what it says, and why the first row that carried it held it back (null: it ran). That row decides for every later row with the same fix.
   const decided = new Map<string, string | null>();
-  // Whether a run is live is read once, and only when a row asks it.
   let live: boolean | undefined;
   const asked: RepairOptions = { ...options, runsLive: () => (live ??= options.runsLive()) };
   for (const row of rows) {
@@ -140,7 +155,12 @@ export async function repairAll(rows: readonly RepairableRow[], options: RepairO
   return lines;
 }
 
-/** The line for `row`, or null when it has none: `decided` holds why each fix before it was held back, and `options` say who is running them. */
+/**
+ * The line for `row`, or null when it has none: `decided` holds why each fix before it was held back, and `options` say who is running them.
+ * @param row the row to answer for
+ * @param decided why each fix before it was held back, or null when it ran
+ * @param options who is running the repairs
+ */
 function repairLine(row: RepairableRow, decided: Map<string, string | null>, options: RepairOptions): string | Promise<string> | null {
   const { repair } = row;
   if (repair === undefined || !needsFix(row)) return null;
@@ -154,20 +174,34 @@ function repairLine(row: RepairableRow, decided: Map<string, string | null>, opt
   return options.dryRun ? previewed(row.name, repair) : attempted(row.name, repair);
 }
 
-/** Runs `repair` and answers its line; a repair that throws is a failed line. */
+/**
+ * Runs `repair` and answers its line; a repair that throws is a failed line.
+ * @param name the row's name
+ */
 async function attempted(name: string, repair: Runnable): Promise<string> {
   const result = await repair.run().catch((err: unknown): RepairResult => ({ ok: false, line: messageOf(err) }));
   return result.ok ? `repaired ${name}: ${result.line}` : `could not repair ${name}: ${result.line}`;
 }
 
-/** What `--dry-run` says of `repair`: its preview when it has one, else what it says it does. Nothing is changed. */
+/**
+ * What `--dry-run` says of `repair`: its preview when it has one, else what it says it does. Nothing is changed.
+ * @param name the row's name
+ */
 async function previewed(name: string, repair: Runnable): Promise<string> {
   if (repair.preview === undefined) return `would repair ${name}: ${repair.says}`;
   const preview = await repair.preview().catch((err: unknown): RepairResult => ({ ok: false, line: messageOf(err) }));
   return `would repair ${name}: ${preview.line}`;
 }
 
-/** Why a repair is not run here, or null when it runs. The update runs none that creates something in a shared service (`Repair.creates`, HEY-8): `doctor --fix` and onboarding do. */
+/**
+ * Why a repair is not run here, or null when it runs. The update runs none that creates something in a shared service (`Repair.creates`, HEY-8): `doctor --fix` and onboarding do.
+ * A repair whose fix is a person's names its escalation item (`access`: a login or a secret; `frozen`: a pinned tool or the machine's setup), and is never run.
+ * The update holds back a repair that restarts what live runs use while one is live, and a service that is not running, which may be a person's choice (the watchdog's upkeep leaves a stopped watchdog).
+ * @param repair the repair to judge
+ * @param options who is running the repairs, and whether a run is live
+ * @param options.context `doctor` or `update`, who is running them
+ * @param options.runsLive whether a run is live now
+ */
 function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string | null {
   if (repair.item !== undefined) return `left for a person (${repair.item})`;
   if (repair.creates !== undefined && context === "update") return "left for `atomaut doctor --fix`, since the update creates nothing a person has not asked for";
@@ -178,7 +212,7 @@ function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string 
   return null;
 }
 
-/** What a real seam answers when the test runner is running: nothing is started (A11-279's backstop, for every program a repair runs). */
+/** What a real seam answers when the test runner is running: nothing is started, for every program a repair runs. */
 const UNDER_TESTS = "refused: a test never runs a repair's real program (A11-500); inject RepairSeams";
 
 const underTests = (env: Env): boolean => Boolean(env[RUN_ROOT_ENV]);
@@ -187,7 +221,14 @@ const refusedUnderTests: ExecResult = { status: null, stdout: "", stderr: UNDER_
 /** How long one repair's program may run: an install or a clone takes minutes. */
 const REPAIR_TIMEOUT_MS = 600_000;
 
-/** The real seams: `atomaut` is this copy's own `src/bin.ts` under this `node`, since the `atomaut` on PATH may be the very thing that is wrong. Each refuses under the test runner. */
+/**
+ * The real seams: `atomaut` is this copy's own `src/bin.ts` under this `node`, since the `atomaut` on PATH may be the very thing that is wrong. Each refuses under the test runner.
+ * @param target the machine the repairs run on
+ * @param target.env the environment, which marks a test run
+ * @param target.home the user's home folder
+ * @param target.platform the operating system
+ * @param target.arch the processor architecture
+ */
 export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>): RepairSeams {
   const bin = join(TOOL_ROOT, "src", "bin.ts");
   return {
@@ -232,9 +273,14 @@ const stampOf = (now: Date): string => now.toISOString().replace(/[:.]/g, "-");
 /** The permission bits of a file's mode. */
 const PERMISSION_BITS = 0o777;
 
-/** The real `editHostFile`: the edits spliced into the text, the old text kept beside it with mode 0600, and the file written whole with its own mode. */
+/**
+ * The real `editHostFile`: the edits spliced into the text, the old text kept beside it with mode 0600, and the file written whole with its own mode.
+ * A host file that is a link is written where the link points, so the link stays one.
+ * @param hostFile the host file to edit
+ * @param edits asks for the edits, given the host file as it reads now
+ * @param now the time the backup's name is stamped with
+ */
 export function editHostFile(hostFile: string, edits: (host: Readonly<Record<string, unknown>>) => readonly Edit[], now: Date): string | null {
-  // A host file that is a link is written where the link points, so the link stays one.
   const path = realpathSync(hostFile);
   const text = readFileSync(path, "utf8");
   const wanted = edits(JSON.parse(text) as Record<string, unknown>);

@@ -1,12 +1,3 @@
-// module: the house notes every worker and reviewer is briefed with, written beside the host file and named under `tickets.brief` and `tickets.review` (A11-145)
-//
-// THE SHIPPED TEXT IS MACHINE-INDEPENDENT. It says the outcome-file shapes, proof before merge, and how a pull request is opened, and nothing about any
-// organisation's repositories, fleet, decision records, accounts or conventions plugin: atomaut is public (A11-143 Decision 2). An organisation's own rules
-// travel in its profile, as `notes.worker` and `notes.review`, and the file those name is copied instead. The shipped text does not claim a GitHub App
-// identity: on a laptop the workers act as the person (A11-143 Decision 9).
-//
-// A FILE THAT EXISTS IS NEVER OVERWRITTEN, and its difference from the shipped text is not an error: a person edits these. The key is set only when the
-// file and the key are both absent, so a host that already has its own notes keeps them.
 import { join } from "node:path";
 import { CHECK_CHANGED_RULE, PUSH_ONCE_RULE } from "../ticket-mode/ci-spend/rules.ts";
 import { escalationList } from "../ticket-mode/escalation.ts";
@@ -14,6 +5,9 @@ import { END_AT_PUSH } from "../ticket-mode/ci-wait.ts";
 import { LIVE_HOST_RULE } from "../ticket-mode/live-host-rule.ts";
 import { agentOrgHome, type Env } from "./paths.ts";
 
+/**
+ * The shipped worker text names no organisation, because atomaut is public; an organisation's own rules travel in its profile as `notes.worker`. It claims no GitHub App identity, because on a laptop the workers act as the person.
+ */
 export const WORKER_NOTES = `# Worker house rules
 
 - **Identity.** Every \`gh\` call goes out as the GitHub login this machine's \`gh\` uses. Never set \`GH_TOKEN\` by hand.
@@ -75,6 +69,13 @@ export type HouseNotes = Readonly<{ writes: readonly Readonly<{ path: string; te
 /**
  * The notes to write for a host whose `tickets` hold `keys`, and whose files exist where `exists` says. A note whose key is named, or whose file exists, is left
  * as it is and said. A profile's `notes` file is copied instead of the shipped text, when it is written. PURE: the reads and the existence check are injected.
+ * @param options the inputs the notes are written from
+ * @param options.env the environment the agent-org home is found from
+ * @param options.home the person's home folder
+ * @param options.keys the `tickets` keys the host file already names
+ * @param options.exists tells whether a file is there
+ * @param options.read reads the text of a file
+ * @param options.profile the profile's own notes files, by profile name
  */
 export function houseNotes({ env, home, keys, exists, read, profile = {} }: Readonly<{
   env: Env; home: string; keys: Readonly<Record<string, unknown>>; exists: (path: string) => boolean; read: (path: string) => string;
@@ -91,6 +92,16 @@ export function houseNotes({ env, home, keys, exists, read, profile = {} }: Read
 /** What is done about one note: the line that says it, and the file to write when it is written. */
 type NoteDone = Readonly<{ key: NoteKey; line: string; write?: Readonly<{ path: string; text: string }> }>;
 
+/**
+ * A file that exists is never overwritten, because a person edits these, so a difference from the shipped text is not an error.
+ * @param note the note being decided
+ * @param path the file the note is written to
+ * @param options the keys, the existence check, the reads and the profile
+ * @param options.keys the `tickets` keys the host file already names
+ * @param options.exists tells whether a file is there
+ * @param options.read reads the text of a file
+ * @param options.profile the profile's own notes files, by profile name
+ */
 function noteDone(note: (typeof NOTES)[number], path: string, { keys, exists, read, profile = {} }: Omit<Parameters<typeof houseNotes>[0], "env" | "home">): NoteDone {
   const { key } = note;
   if (keys[key] !== undefined) return { key, line: `tickets.${key} is named already: its notes are left as they are` };

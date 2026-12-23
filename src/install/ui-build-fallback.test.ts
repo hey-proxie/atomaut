@@ -1,6 +1,6 @@
 // @ts-check
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fetches go to a static server on 127.0.0.1 that this file starts (`fixtures/release-server.ts`); nothing reaches GitHub
-// The board's UI build survives a version that has none (2026-10-26): the prune keeps the release the board falls back to, doctor --fix fetches a missing build, and the ui server heals itself.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

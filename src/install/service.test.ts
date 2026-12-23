@@ -1,3 +1,4 @@
+// eslint-disable-next-line clean-code-book/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `launchctl` and `systemctl` are a recording stand-in, and every unit is written into a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -122,7 +123,6 @@ test("start writes the unit and enables and starts it; status reads running; sto
 });
 
 test("on launchd, start boots a loaded agent out before bootstrapping the new plist", async () => {
-  // Loaded when start looks, gone when the wait after the bootout looks, running once it is bootstrapped.
   const prints = [done("state = running\n"), absent];
   const { deps: serviceDeps, calls } = deps("darwin", { "launchctl print": () => prints.shift() ?? done("state = running\n") }, { pause: () => {} });
   await startService("instance", serviceDeps);
@@ -184,7 +184,9 @@ test("a tool root with a space is written as is, and one with % is written %%, b
   assert.match(percent.text, /^WorkingDirectory=\/opt\/a%%b$/m);
 });
 
-// systemd-analyze is the reader systemd itself uses: it refuses a quoted WorkingDirectory as "path is not absolute", so a grep for the quotes alone would not prove the unit starts.
+/**
+ * systemd-analyze is the reader systemd itself uses: it refuses a quoted WorkingDirectory as "path is not absolute", so a grep for the quotes alone would not prove the unit starts.
+ */
 const systemdAnalyze = spawnSync("systemd-analyze", ["--version"]);
 test("systemd-analyze reads the written unit and reports no WorkingDirectory finding", { skip: systemdAnalyze.error && "systemd-analyze is not on this machine" }, () => {
   const { deps: serviceDeps } = deps("linux", {}, { toolRoot: "/opt/a b%c" });
@@ -241,7 +243,6 @@ test("the launchd plist of the instance, byte for byte: the linux unit's setting
 `);
 });
 
-// THE WEB TERMINAL (A11-66): herdr web ui's supervisor under bun, on loopback, attached to the tickets session's own socket.
 const ROOT = "/u/.config/herdr/plugins/github/devswha.herdr-web-ui-210f619d6b7b";
 function withTerminal(platform: NodeJS.Platform, host: Record<string, unknown> = {}, answers: Record<string, Answer> = {}) {
   const made = deps(platform, answers);
@@ -379,7 +380,6 @@ test("A11-184: reloading the terminal writes its unit from the plugin_root insta
   assert.throws(() => reloadService("terminal", { ...linux.deps, run: () => ({ status: 1, stdout: "", stderr: "Failed to restart" }) }), /systemctl --user daemon-reload failed: Failed to restart/);
 });
 
-// AUTO-UPDATE: `atomaut update` every ten minutes (A11-169), so a merged fix reaches the instance without a person.
 test("auto-update on systemd is a timer that fires every ten minutes; start writes it and enables the timer", async () => {
   const { deps: serviceDeps, calls } = deps("linux");
   const unit = await startService("auto-update", serviceDeps);
@@ -474,7 +474,6 @@ test("HEY-280: updates are off when a person disabled the timer, and not while a
   assert.equal(areUpdatesOff(mac.deps), true);
 });
 
-// WATCHDOG (A11-363): `atomaut ticket:watchdog` every minute, which restarts the instance when it is stalled.
 test("the watchdog on systemd is a timer that fires every minute, on the minute, and not a catch-up; its oneshot service runs ticket:watchdog and is ended by systemd if it hangs", async () => {
   const { deps: serviceDeps, files, home, calls } = deps("linux");
   const unit = await startService("watchdog", serviceDeps);
@@ -514,7 +513,6 @@ test("activeForMs is how long the instance's unit has been active against the ma
   assert.equal(activeForMs("instance", deps("linux").deps, 3_090_000), null, "not registered");
 });
 
-// A11-67: a unit systemd loads as bad-setting is said, with the line it refused, and start is the fix.
 test("a unit systemd reads as bad-setting is said with the line systemd-analyze refused, and status names start as the fix", async () => {
   const refused = "/u/.config/systemd/user/atomaut-instance.service:6: WorkingDirectory= path is not absolute, ignoring: \"/home/agent/repos/agent-org\"";
   const { deps: serviceDeps, files } = deps("linux", {
@@ -556,9 +554,10 @@ async function assertTerminalRefuses(made: ReturnType<typeof deps>, [text, reaso
   assert.equal(serviceState("terminal", made.deps), "not-registered");
 }
 
-// THE EXPOSURE (A11-162; `tickets.serve` is its alias for tailscale): the page and the terminal are served by the Tailscale plugin with `tailscale serve`, never Funnel, and nothing else on the host is named.
 const STATUS = JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7"] } });
-/** The agents host's serve config: Funnel on :443 for `/webhook`, a plain serve on :8443, and this board's own entry on :9443. */
+/**
+ * The agents host's serve config: Funnel on :443 for `/webhook`, a plain serve on :8443, and this board's own entry on :9443. The page and the terminal are served with `tailscale serve`, never Funnel.
+ */
 const AGENTS_HOST = JSON.stringify({
   TCP: { 443: { HTTPS: true }, 8443: { HTTPS: true }, 9443: { HTTPS: true } },
   Web: {
@@ -684,8 +683,7 @@ test("stop refuses, after it has stopped the unit, when the host file cannot be 
   assert.ok(tailnet.calls.includes("systemctl --user disable --now atomaut-ui.service"), "the unit was stopped first");
 });
 
-// ---- A11-162: the exposure is a plugin, so a block that names `local` serves nothing, and an injected exposure serves whatever it says
-
+/** The exposure is a plugin, so a block that names `local` serves nothing. */
 const LOCAL_BLOCK = { providers: { exposure: { provider: "local", uiPort: 4748 } } };
 
 test("A11-162: with the exposure block on local, a start serves nothing and asks tailscale nothing, and a stop removes nothing: the restart after a switch from tailscale", async () => {
@@ -751,14 +749,19 @@ function withFirstOnPath(dir: string, check: () => void) {
   }
 }
 
-// ---- A11-279: the serves are checked and put back after a start, not only at `atomaut start`
-
 const BOARD_ENTRY = { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" } } };
 const TERMINAL_ENTRY = { Handlers: { "/": { Proxy: "http://127.0.0.1:7400" } } };
 const serveConfig = (web: Record<string, unknown>) => JSON.stringify({ Web: Object.fromEntries(Object.entries(web).map(([port, entry]) => [`agents.tail1234.ts.net:${port}`, entry])) });
 const TERMINAL_TICKETS = { ...SERVED, terminal: "http://127.0.0.1:7400/?ws={workspace}&pane={pane}&view=terminal" };
 
-/** A tailnet machine whose ui and terminal units are registered and `running` as systemd says (`running` false: stopped), and whose serve config is `serve`. */
+/**
+ * A tailnet machine whose ui and terminal units are registered and `running` as systemd says (`running` false: stopped), and whose serve config is `serve`.
+ * @param serve the serve config the tailnet answers with, as JSON
+ * @param tickets the host file's `tickets`
+ * @param answers what the tailnet's commands answer
+ * @param options the unit state
+ * @param options.running whether the units are running; defaults to true
+ */
 function registered(serve: string, tickets: Record<string, unknown> = TERMINAL_TICKETS, answers: Parameters<typeof onTailnet>[1] = {}, { running = true }: { running?: boolean } = {}) {
   const tailnet = onTailnet(tickets, { ...answers, serve });
   for (const name of ["ui", "terminal"] as const) tailnet.files.set(unitFor(name, tailnet.deps).path, "");

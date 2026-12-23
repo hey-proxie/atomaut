@@ -18,7 +18,10 @@ export function autoUpdateCheck(deps: DoctorDeps): Check {
   return registeredCheck("auto-update", deps, { what: "it runs `atomaut update` every ten minutes", state });
 }
 
-/** The watchdog service is registered, or a warning that a stalled board will wait for a person: the update registers it, and `--no-auto-update` or a ui-only machine leaves it to `atomaut start watchdog` (A11-363). */
+/**
+ * The watchdog service is registered, or a warning that a stalled board will wait for a person: the update registers it, and `--no-auto-update` or a ui-only machine leaves it to `atomaut start watchdog` (A11-363).
+ * @param deps the machine
+ */
 export function watchdogCheck(deps: DoctorDeps): Check {
   const registered = registeredCheck("watchdog", deps, { what: "it restarts the instance when it stalls, checking every minute" });
   if (registered.ok) return registered;
@@ -26,7 +29,14 @@ export function watchdogCheck(deps: DoctorDeps): Check {
     ? withRepair(warned("watchdog service", "the watchdog service is not registered, so a stalled board waits for a person to restart it", "run `atomaut start watchdog`"), startRepair(deps, "watchdog", "not-registered")) : registered;
 }
 
-/** Whether `name` is registered, and loads: a unit systemd refuses is said with the line it refused. */
+/**
+ * Whether `name` is registered, and loads: a unit systemd refuses is said with the line it refused.
+ * @param name the service to check
+ * @param deps the machine
+ * @param options the check's optional texts
+ * @param options.what what the service does, added to an ok row when given
+ * @param options.state the service's state, read from the machine when not given
+ */
 export function registeredCheck(name: ServiceName, deps: DoctorDeps, { what = "", state = deps.serviceState(name) }: Readonly<{ what?: string; state?: ServiceState }> = {}): Check {
   const problem = deps.unitProblem(name);
   if (problem !== null) return withRepair(failed(`${name} service`, problem, `run \`atomaut start ${name}\`, which writes the unit again`), startRepair(deps, name, state));
@@ -37,7 +47,11 @@ export function registeredCheck(name: ServiceName, deps: DoctorDeps, { what = ""
 
 /**
  * Whether `name` is registered, and whether its port answers. The port is asked either way: a service started by hand answers without being
- * registered, and saying nothing answers then sends the person after a problem they do not have.
+ * registered, and saying nothing answers then sends the person after a problem they do not have. A service started by hand answers on the port, and which process to stop is not known here, so that row has no repair.
+ * @param name the service to check
+ * @param port the port the service answers on
+ * @param state the service's state as the row read it
+ * @param deps the machine
  */
 export async function serviceChecks(name: ServiceName, port: number, state: ServiceState, deps: DoctorDeps): Promise<Check[]> {
   const problem = deps.unitProblem(name);
@@ -47,7 +61,6 @@ export async function serviceChecks(name: ServiceName, port: number, state: Serv
     ? failed(`${name} service`, `the ${name} service is not registered, but something answers on port ${port}: probably one started by hand`,
       `stop the one started by hand, then ${start}, so it starts at login and restarts after a crash`)
     : withRepair(failed(`${name} service`, `the ${name} service is not registered`, start), startRepair(deps, name, state));
-  // A service started by hand answers on the port: which process to stop is not known here, so that row has no repair.
   return [
     problem !== null ? withRepair(failed(`${name} service`, problem, `${start}, which writes the unit again`), startRepair(deps, name, state))
       : state === "not-registered" ? notRegistered : ok(`${name} service`, `the ${name} service is registered and ${state}`),

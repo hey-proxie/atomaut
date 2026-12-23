@@ -7,7 +7,6 @@ import { test } from "node:test";
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 
-// `tickets.preflight`: each command is run, as the pool runs it before a start, and a failure says what the command printed.
 const hostWithPreflight = (preflight: unknown) => JSON.stringify({ ...JSON.parse(HOST), tickets: { ...JSON.parse(HOST).tickets, preflight } });
 
 test("doctor runs each preflight command and reports a pass and a failure, naming the command and what it printed", async () => {

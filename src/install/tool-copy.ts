@@ -1,14 +1,4 @@
 // @ts-check
-// module: which copy of the tool a path is, and whether it is at least as new as the installed one (A11-285)
-//
-// THE INSTALLED TOOL IS `<tool>/current`, resolved. A COPY is the root a `bin.ts` lives in: a version folder, a checkout, or anything else. On 2026-10-25 a person's `agent-org`
-// was an alias to a checkout at v0.276.0 while the install was v0.304.1, and `atomaut update` run from that copy moved `current` without the UI build. So doctor, the install
-// and the bin's guard all ask the one question here: is this copy the installed tool, and if it is not, is it older?
-//
-// HOW TWO VERSIONS ARE ORDERED. Two release tags are ordered numerically (`compareReleaseTags`). Anything else is ordered by git ancestry, because a checkout of `main` says
-// `0.2.0` in its package.json (`release.yml` says main's version lags the last tag) and a version number cannot place it against a release. The installed release's SOURCE commit is
-// the first parent of its tag commit in the mirror (the release commit is built on top of the merge); a `main-<sha>` folder is that sha. A copy is at least as new when that
-// commit is an ancestor of the copy's own commit. A copy that lacks the commit is `unknown`, and `unknown` is refused as older: a copy not shown to be newer is not allowed.
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
@@ -58,7 +48,12 @@ const succeeded = (result: GitResult): boolean => result.status === 0;
 const firstLine = (result: GitResult): string | null => (succeeded(result) ? result.stdout.trim().split("\n")[0] || null : null);
 
 /**
- * How the copy at `copyRoot` stands against the installed tool of `tool` (`<agent-org home>/tool`).
+ * How the copy at `copyRoot` stands against the installed tool of `tool` (`<agent-org home>/tool`). A copy is the root a `bin.ts` lives in: a version folder, a checkout, or anything else.
+ * Doctor, the install and the bin's guard all ask this one question, so they share it.
+ * @param copyRoot the root of the copy being compared
+ * @param target the installed tool to compare with
+ * @param target.tool the agent-org home's `tool` folder, which holds `current`
+ * @param seams the machine's reads, real unless a test injects them
  * @returns `installed` when it is the tool `current` names, `no-install` when there is no `current` (nothing to compare with), else whether it is `older`.
  */
 export function compareWithInstalled(copyRoot: string, { tool }: Readonly<{ tool: string }>, seams: CopySeams = realCopySeams): CopyComparison {
@@ -72,7 +67,11 @@ export function compareWithInstalled(copyRoot: string, { tool }: Readonly<{ tool
   return byAncestry({ tool, copyRoot, copy, installedName }, seams);
 }
 
-/** The version a copy displays as: its version folder's name, else its exact tag, else `main@<short sha>`, else its package's version. */
+/**
+ * The version a copy displays as: its version folder's name, else its exact tag, else `main@<short sha>`, else its package's version.
+ * @param root the copy's root folder
+ * @param seams the machine's reads, real unless a test injects them
+ */
 export function copyVersion(root: string, seams: CopySeams = realCopySeams): string {
   const folder = versionNameOf(root);
   if (folder !== null) return folder;
@@ -82,6 +81,16 @@ export function copyVersion(root: string, seams: CopySeams = realCopySeams): str
   return sha !== null ? `main@${sha}` : seams.packageVersion(root) ?? "an unknown version";
 }
 
+/**
+ * Orders a copy by git ancestry, since a checkout of `main` says `0.2.0` in its package.json, and a version number cannot place it against a release.
+ * Exit status 1 means not an ancestor; any other status means git lacks the commit or could not run, which is not the same as older. A copy that lacks the commit is `unknown`, and `unknown` is refused as older: a copy not shown to be newer is not allowed.
+ * @param target the copy and the installed version it is compared with
+ * @param target.tool the agent-org home's `tool` folder
+ * @param target.copyRoot the root of the copy
+ * @param target.copy the copy's display version
+ * @param target.installedName the installed version's folder name or tag
+ * @param seams the machine's reads, real unless a test injects them
+ */
 function byAncestry({ tool, copyRoot, copy, installedName }: Readonly<{ tool: string; copyRoot: string; copy: string; installedName: string }>, seams: CopySeams): CopyComparison {
   const unknown = (reason: string, fix: string): CopyComparison => ({ kind: "unknown", copy, installed: installedName, reason, fix });
   const source = installedSource(tool, installedName, seams);
@@ -90,12 +99,16 @@ function byAncestry({ tool, copyRoot, copy, installedName }: Readonly<{ tool: st
   if (at === null) return unknown(`${copyRoot} is not a git checkout, so its age cannot be told from ${installedName}`, `use the installed tool: node ${currentLink(tool)}/src/bin.ts`);
   const ancestry = seams.git(at.repo, ["merge-base", "--is-ancestor", source, at.commit]);
   if (succeeded(ancestry)) return { kind: "newer-or-same", copy, installed: installedName };
-  // Exit 1 is "not an ancestor"; any other status is git saying it does not have the commit (or could not run), which is not the same as older.
   if (ancestry.status === 1) return { kind: "older", copy, installed: installedName };
   return unknown(`${copyRoot} does not hold ${installedName}'s source commit ${source.slice(0, SHORT_SHA)}`, `git -C ${copyRoot} fetch origin --tags`);
 }
 
-/** The commit a copy is at, and the repository that holds it: the mirror for a release or `main-<sha>` folder, the copy itself otherwise. */
+/**
+ * The commit a copy is at, and the repository that holds it: the mirror for a release or `main-<sha>` folder, the copy itself otherwise.
+ * @param tool the agent-org home's `tool` folder
+ * @param root the copy's root folder
+ * @param seams the machine's reads, real unless a test injects them
+ */
 function copyCommit(tool: string, root: string, seams: CopySeams): { repo: string; commit: string } | null {
   const folder = versionNameOf(root);
   const main = folder === null ? null : MAIN_FOLDER.exec(folder);
@@ -106,7 +119,12 @@ function copyCommit(tool: string, root: string, seams: CopySeams): { repo: strin
   return commit === null ? null : { repo, commit };
 }
 
-/** The commit the installed release was built from: a `main-<sha>` folder's sha, else the first parent of the tag's commit in the mirror. Null when the mirror cannot say. */
+/**
+ * The commit the installed release was built from: a `main-<sha>` folder's sha, else the first parent of the tag's commit in the mirror. Null when the mirror cannot say.
+ * @param tool the agent-org home's `tool` folder
+ * @param name the installed version's folder name or tag
+ * @param seams the machine's reads, real unless a test injects them
+ */
 function installedSource(tool: string, name: string, seams: CopySeams): string | null {
   const main = MAIN_FOLDER.exec(name);
   if (main !== null) return main[1];

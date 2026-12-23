@@ -1,8 +1,4 @@
 // @ts-check
-// module: a bound on a wait -- a promise that does not settle in time becomes a refusal that names it (A11-225)
-//
-// AN AWAIT NOTHING CAN SETTLE ENDS THE PROCESS SILENTLY: with no handle left the event loop empties, and Node exits 13 with only "Detected unsettled top-level await". The timer here is NOT
-// `unref`'d, on purpose: it is the handle that keeps the loop alive, so a promise nothing can settle becomes a message after `ms` and not a silent exit.
 
 export const MS_PER_SECOND = 1000;
 
@@ -11,6 +7,7 @@ export class TimeLimitError extends Error {}
 
 /**
  * `promise`, or a rejection `` `<what>` did not finish within <n>s `` when `ms` passes first. The timer is cleared as soon as `promise` settles, so a settled wait leaves nothing behind.
+ * With no live handle the event loop empties and Node exits 13 silently when nothing can settle the wait. The timer is not unref'd on purpose, so that wait becomes this message after `ms`.
  * @param ms the bound on the wait, in ms
  * @param what the step, as the message names it
  * @param promise the wait to bound: `ms` passes first and it becomes a rejection

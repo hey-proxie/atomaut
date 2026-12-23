@@ -12,7 +12,6 @@ import { writeReviewerMemory, reviewerMemoryPath, noReviewerMemory } from "../..
 import { defaultDoctorDeps } from "./machine-deps.ts";
 import { join } from "node:path";
 
-// A11-145, A11-161: Codex, which the atomic reviewer runs on, is on the path and logged in. The reviewer plugin's checks run `which codex` and `codex login status` through the exec seam.
 test("A11-145: doctor checks Codex under the atomic reviewer: on the path, and logged in; no reviewer checks nothing of it", async () => {
   const atomic = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { reviewer: { provider: "atomic" } } } });
   const loggedIn = byName(await diagnose(deps({ readFile: () => atomic })));
@@ -45,7 +44,6 @@ test("A11-144: an atomic reviewer fails when its gate does not load, and the row
   assert.equal(asked, false, "no reviewer, so no gate is loaded");
 });
 
-// A11-161: reviews required, and no reviewer to do them. The reviewer's section fails, naming the command that puts one back; a machine that does not require one says nothing more.
 test("A11-161: with reviews required and the reviewer switched off, the reviewer section fails with `atomaut plugin enable atomic`; with none installed it says `atomaut plugin install atomic`", async () => {
   const disabled = byName(await diagnose(deps({ readFile: () => hostWithProviders({ reviewer: { provider: "atomic", enabled: false } }) })));
   assertRow(disabled, "reviewer (atomic, disabled)", { ok: false, detail: "reviews are required and the reviewer is off: starts no reviewer", fix: "atomaut plugin enable atomic" });
@@ -69,7 +67,6 @@ test("A11-161: reviews required with a reviewer that is on is not the failure: i
   assert.equal(refusing["reviewer (atomic)"].fix, "fix what it names: no reviewer starts while the gate does not load", "the fix is the gate's, not the enable command: the reviewer is enabled");
 });
 
-// A11-241: herdr refusing to start the reviewer is shown in doctor with herdr's reason, rather than retried in silence.
 const ATOMIC = hostWithProviders({ reviewer: { provider: "atomic" } });
 const REFUSED_START: DoctorDeps["reviewerRefusals"] = () => [{ url: "https://github.com/a11ign/announcement-emulator/pull/11", head: "1a2b3c4d5e6f", count: 3,
   reason: 'herdr refused to start "reviewer-announcement-emulator-11" (invalid_agent_name: agent name must start with a lowercase letter and contain only lowercase letters, digits, \'-\' or \'_\' (1-32 characters))' }];
