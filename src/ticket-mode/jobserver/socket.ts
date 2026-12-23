@@ -94,10 +94,11 @@ const opOf = (name: unknown): ((call: Call) => void) | null => (typeof name === 
 /** `value` when it is a text, else empty. PURE. */
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 
-/** Withdraw the requests of a closed connection that wait, and only then give `desk` back its leases, so none of them is given to the connection that closed: both are what it `held`. */
+/** Withdraw the requests of a closed connection that wait, and only then give `desk` back its leases, so none of them is given to the connection that closed: both are what it `held`. Those who still wait then have their turn. */
 function giveBack(desk: Desk, held: Held): void {
   for (const pending of held.pending) pending.withdraw();
   for (const id of held.leases) desk.release(id);
+  desk.serve();
 }
 
 /** Each op, answered over its connection. */

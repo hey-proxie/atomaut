@@ -4,7 +4,7 @@
  *
  * AN ASK THAT HAS WAITED {@link PASSED_OVER_MS} MAY START ON HALF ITS JOBS, and if even that does not fit, the cores that come free are kept for it. One ask at a time has that reservation: the one that asked first.
  *
- * A RESERVATION IS GIVEN ONLY WHEN LEASES THAT END CAN SATISFY IT, so a run that holds a lease while it waits for a wider one does not stop the host.
+ * A RESERVATION IS GIVEN ONLY WHEN LEASES THAT END CAN SATISFY IT. A lease whose holder is itself waiting for another may never end, since that other may be what it waits on, so a run that holds a lease while it asks again does not stop the host.
  */
 import { type Asker, type Look, reserveOf } from "./budget.ts";
 import { unleasedServices } from "../host-pressure/services.ts";
@@ -32,13 +32,15 @@ export function leastOf({ jobs, minJobs, single, elastic }: LeastOf, waitedMs: n
 /** Whether an ask is for one job: one whose `jobs` is one, or one `single` process. PURE. */
 export const isOneJob = ({ jobs, single }: LeastOf): boolean => single === true || jobs === 1;
 
-/** The cores a lease of `asker` could take on `look` if every lease but its own run's had ended: at least one for a caller that holds nothing. None is worked out for a host that cannot be read. PURE. */
-export function capacityOf(asker: Asker, look: Look): number {
+/** The cores a lease of `asker` could take on `look` if every lease had ended but its own run's and those of the holders among `waiting`: at least one for a caller that holds nothing. None is worked out for a host that cannot be read. PURE. */
+export function capacityOf(asker: Asker, look: Look, waiting: readonly Asker[]): number {
   const { sample, ledger, runs } = look;
   if ("unavailable" in sample) return 0;
-  const own = ledger.filter((lease) => holderOf(lease) === holderOf(asker));
+  const staying = new Set([asker, ...waiting].map(holderOf));
+  const stay = ledger.filter((lease) => staying.has(holderOf(lease)));
   const host = { cores: sample.cores, services: unleasedServices(ledger, sample.services) };
-  return Math.max(tokensLeft(own, host, runs) - reserveOf(sample).tokens, own.length === 0 ? 1 : 0);
+  const holdsNothing = !ledger.some((lease) => holderOf(lease) === holderOf(asker));
+  return Math.max(tokensLeft(stay, host, runs) - reserveOf(sample).tokens, holdsNothing ? 1 : 0);
 }
 
 /** How many leases of one job may be held past a reservation whose ask needs `least` of the `capacity` cores: never one the ask needs. PURE. */

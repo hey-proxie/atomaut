@@ -56,8 +56,8 @@ const BYTES_PER_JOB = BYTES_PER_GB;
 /** What the lone job of an empty ledger is given of the `perJob` bytes it takes: the `memoryBytes` its budget has when that is less, though not under a gigabyte, so that it waits rather than start in none (HEY-249). PURE. */
 const loneBytes = (perJob: number, { memoryBytes }: Budget): number => Math.min(perJob, Math.max(memoryBytes, BYTES_PER_GB));
 
-/** When an ask that waits last began to be passed over (`from`), and since when cores have been kept for it while it was short of memory. */
-type Patience = { from: number; shortSince?: number };
+/** When an ask that waits last began to be passed over (`from`), how long cores have been kept for it while it was short of memory (`shortMs`), and when it was last seen so (`shortAt`). */
+type Patience = { from: number; shortMs: number; shortAt?: number };
 
 /** Why an ask that nothing holds back is still listed: it fits, and is given at the next look. */
 const NEXT_LOOK = "waits for the next look at the host";
@@ -115,9 +115,14 @@ export class Desk {
     this.#serve();
     const unit = this.#seams.unitOf(ask.pid);
     const since = this.#seams.now();
-    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since } };
+    const waiter: Waiter = { ask, reply, asker: { unit, pid: ask.pid }, since, service: unit === null ? this.#seams.serviceOf(ask.pid) : null, patience: { from: since, shortMs: 0 } };
     this.#answer(waiter);
-    return { withdraw: () => this.#withdraw(waiter) };
+    return { withdraw: () => { this.#waiters = this.#waiters.filter((each) => each !== waiter); } };
+  }
+
+  /** Give those who wait their turn now, as after requests are withdrawn: cores may have been kept for one of them. */
+  serve(): void {
+    this.#serve();
   }
 
   /** The asks that wait, in the order they asked. */
@@ -286,7 +291,7 @@ export class Desk {
     return needed <= room ? null : `waits for memory: needs about ${gigabytes(needed)}, ${gigabytes(room)} free`;
   }
 
-  /** The reservation that stands now: that of the first ask which has been passed over for long, does not fit, and could once the leases of others end. */
+  /** The reservation that stands now: that of the first ask which has been passed over for long and could be satisfied once leases end. One that already fits has it until it is given its lease, so no younger one is kept cores before it. */
   #reservation(): Reservation | null {
     for (const waiter of this.#waiters) {
       const kept = this.#reservationFor(waiter);
@@ -295,12 +300,12 @@ export class Desk {
     return null;
   }
 
-  /** The reservation `waiter` would have, or null when it has waited too little, fits, or could not be satisfied by leases that end. */
+  /** The reservation `waiter` would have, or null when it has waited too little or could not be satisfied by leases that end. */
   #reservationFor(waiter: Waiter): Reservation | null {
     if (this.#seams.now() - waiter.patience.from < PASSED_OVER_MS) return null;
     const least = this.#leastOf(waiter) ?? 1;
-    const capacity = capacityOf(waiter.asker, this.#look());
-    if (least > capacity || this.#shortage(waiter, this.#wantedBy(waiter)) === null) return null;
+    const capacity = capacityOf(waiter.asker, this.#look(), this.#waiters.map((each) => each.asker));
+    if (least > capacity) return null;
     return { waiter, room: roomPast(capacity, least) };
   }
 
@@ -412,16 +417,20 @@ export class Desk {
     this.#grant(waiter, wanted, kept === null || kept.waiter === waiter ? {} : PASSED);
   }
 
-  /** Take the reservation from an ask that has been short of memory for {@link MEMORY_KEPT_MS} while it had it: it is passed over anew from now. */
+  /** Take the reservation from an ask that has been short of memory for {@link MEMORY_KEPT_MS} in all while it had it: it is passed over anew from now. */
   #lapseForMemory(): void {
-    const kept = this.#reservation();
-    if (kept === null || !this.#isShortOfMemory(kept.waiter)) return;
-    const { patience } = kept.waiter;
+    const kept = this.#reservation()?.waiter;
+    for (const waiter of this.#waiters) if (waiter !== kept) delete waiter.patience.shortAt;
+    if (kept === undefined) return;
+    if (!this.#isShortOfMemory(kept)) return void delete kept.patience.shortAt;
+    this.#countShortage(kept.patience);
+  }
+
+  /** Add to `patience` the time since its ask was last seen short of memory, and start its wait anew once that makes {@link MEMORY_KEPT_MS}. */
+  #countShortage(patience: Patience): void {
     const now = this.#seams.now();
-    patience.shortSince ??= now;
-    if (now - patience.shortSince < MEMORY_KEPT_MS) return;
-    patience.from = now;
-    delete patience.shortSince;
+    const shortMs = patience.shortMs + now - (patience.shortAt ?? now);
+    Object.assign(patience, shortMs < MEMORY_KEPT_MS ? { shortMs, shortAt: now } : { from: now, shortMs: 0, shortAt: undefined });
   }
 
   /** Whether `waiter` is short of memory for what it would be given now. */
@@ -430,13 +439,6 @@ export class Desk {
     const { sample } = look;
     if ("unavailable" in sample) return false;
     return shortOfMemory(this.#wantedBy(waiter), { ...look, sample }) !== null || this.#underLeast(waiter) !== null;
-  }
-
-  /** Take `waiter` from those who wait, and give the others their turn: cores may have been kept for it. */
-  #withdraw(waiter: Waiter): void {
-    if (!this.#waiters.includes(waiter)) return;
-    this.#waiters = this.#waiters.filter((each) => each !== waiter);
-    this.#serve();
   }
 
   /** Whether the holder of `lease` is gone. */

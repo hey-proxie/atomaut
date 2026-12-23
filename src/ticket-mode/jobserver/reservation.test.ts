@@ -4,10 +4,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
+import { connectJobserver } from "./client.ts";
 import type { Desk, ShareAsk } from "./desk.ts";
-import { asked, madeUpDesk, UNIT_A, type World } from "./desk.test.support.ts";
+import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until, type World } from "./desk.test.support.ts";
 import type { Lease } from "./ledger.ts";
 import { capacityOf, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
+import { serveJobserver } from "./socket.ts";
 
 type Asked = ReturnType<typeof asked>;
 
@@ -139,7 +141,7 @@ test("HEY-306: one-job asks pass the reservation, two at a time and no more", ()
 
 test("HEY-306: no one-job ask passes when the ask cores are kept for needs every one it could have", () => {
   const { desk } = kept(12);
-  assert.equal(capacityOf({ unit: UNIT_A, pid: 1 }, { sample: hostSample(), state: CALM, ledger: desk.leases(), runs: 2 }), 12);
+  assert.equal(capacityOf({ unit: UNIT_A, pid: 1 }, { sample: hostSample(), state: CALM, ledger: desk.leases(), runs: 2 }, []), 12);
   assert.match(reasonIn(asked(desk, { pid: 11, jobs: 1 })), /cores are kept for replay/);
 });
 
@@ -179,7 +181,42 @@ test("HEY-306: a withdrawn ask frees the cores kept for it at once", () => {
   const small = asked(desk, { pid: 3, jobs: 2, wait: true });
   assert.equal(leaseIn(small), undefined);
   wide.withdraw();
+  desk.serve();
   assert.equal(granted(small).jobs, 2);
+});
+
+test("HEY-306: the oldest ask takes the cores it now fits, though a younger one that does not fit has waited long too", () => {
+  const { desk, world } = madeUpDesk();
+  const leases = [11, 12, 13].map((pid) => granted(asked(desk, { pid, jobs: 4 })));
+  const older = asked(desk, { pid: 1, jobs: 4, minJobs: 4, wait: true });
+  const younger = asked(desk, { pid: 2, jobs: 8, minJobs: 8, wait: true });
+  after(desk, world, PASSED_OVER_MS);
+  desk.release(leases[0]!.id);
+  assert.equal(granted(older).jobs, 4);
+  assert.equal(leaseIn(younger), undefined);
+});
+
+test("HEY-306: a run that holds a lease and asks again is not held behind an ask that needs that lease to end", () => {
+  const { desk, world } = madeUpDesk();
+  granted(asked(desk, { pid: 1, jobs: 4 }));
+  const wide = asked(desk, { pid: 2, jobs: 12, minJobs: 12, wait: true });
+  after(desk, world, PASSED_OVER_MS);
+  const nested = asked(desk, { pid: 1, jobs: 2, wait: true });
+  after(desk, world, 5000);
+  assert.equal(granted(nested).jobs, 2);
+  assert.equal(leaseIn(wide), undefined);
+});
+
+test("HEY-306: brief shortages of memory far apart do not add up to the 10 minutes that lose the cores", () => {
+  const { desk, world } = kept(8);
+  const short = hostSample({ availableBytes: 2 * GB + FLOOR });
+  const enough = world.sample;
+  for (const sample of [short, enough, short]) {
+    Object.assign(world, { sample });
+    after(desk, world, sample === enough ? MEMORY_KEPT_MS : 5000);
+  }
+  Object.assign(world, { sample: enough });
+  assert.match(reasonIn(asked(desk, { pid: 3, jobs: 2 })), /cores are kept for replay/);
 });
 
 test("HEY-306: a new ask has no turn before one that waits and now fits", () => {
@@ -238,4 +275,19 @@ test("HEY-306: the list marks the ask cores are kept for, with the fewer jobs th
     ["replay", true, "waits for CPU: asks for 8 jobs, 4 free", 4],
     ["lint", undefined, `waits: cores are kept for replay (${UNIT_A}), which asked for 8 jobs 5 min ago`, undefined],
   ]);
+});
+
+test("HEY-306: when the connection that waits for the kept cores closes, those who wait are served at once", async () => {
+  const { desk, world } = fourFree();
+  const path = socketPath();
+  const server = await serveJobserver(path, desk);
+  closedAfter(() => server.close());
+  const client = await connectJobserver(path);
+  void client.acquire({ pid: 1, name: "replay", jobs: 8, minJobs: 8, wait: true }, () => {}).catch(() => {});
+  await until(() => desk.waiting().length === 1);
+  world.now += PASSED_OVER_MS;
+  const small = asked(desk, { pid: 3, jobs: 2, wait: true });
+  assert.equal(leaseIn(small), undefined);
+  client.close();
+  await until(() => leaseIn(small) !== undefined);
 });
