@@ -2,9 +2,11 @@
 /**
  * The board's side of a change hint: what it holds open, and the reads it makes for it (HEY-287).
  */
+import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { boardPullsOf } from "../kept-pulls.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { startGreenReviewersOf } from "../pool-reviewers.ts";
+import { watchFeedback } from "../pool-watch.ts";
 import { recordPullStandingNow } from "../pull-merges/sweep.ts";
 import type { HeldPull, HintedReads } from "./read-requests.ts";
 
@@ -44,11 +46,24 @@ async function recordStanding(ctx: PoolContext, url: string): Promise<void> {
 }
 
 /**
- * Looks at the green heads of the pull requests at `urls`, fresh.
+ * Looks at the green heads of the pull requests at `urls`, fresh, and then reads the feedback of their repository.
+ * @param ctx the pool
+ * @param urls pull requests' addresses, all of one repository
+ */
+async function readPulls(ctx: PoolContext, urls: readonly string[]): Promise<void> {
+  try {
+    await lookFresh(ctx, urls);
+  } finally {
+    await watchFeedback(ctx, repositorySlugOf(urls[0]) ?? undefined);
+  }
+}
+
+/**
+ * Drops what was read of the pull requests at `urls`, then looks at their green heads.
  * @param ctx the pool
  * @param urls the pull requests' addresses
  */
-async function readPulls(ctx: PoolContext, urls: readonly string[]): Promise<void> {
+async function lookFresh(ctx: PoolContext, urls: readonly string[]): Promise<void> {
   for (const url of urls) ctx.codeHost.refreshPull?.(url);
   await startGreenReviewersOf(ctx, urls);
 }

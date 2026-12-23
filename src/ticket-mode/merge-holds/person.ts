@@ -21,11 +21,11 @@ type Watched = Readonly<{ url: string; key: string }>;
 /** A watched pull request, and when it was read. */
 type Seen = Watched & Readonly<{ now: number }>;
 
-/** Read through `ctx` the person's hold on each open pull request of the `finished` runs, and on each already held for a person, and record what was read. A pull request that cannot be read keeps what was last known. */
-export async function watchPersonHolds(ctx: PoolContext, finished: readonly Entry[]): Promise<void> {
+/** Read through `ctx` the person's hold on each open pull request of the `finished` runs, and on each already held for a person that `isAsked` names (all by default), and record what was read. A pull request that cannot be read keeps what was last known. */
+export async function watchPersonHolds(ctx: PoolContext, finished: readonly Entry[], isAsked: (url: string) => boolean = () => true): Promise<void> {
   const held = recordedHolds(ctx.settings.stateDir);
   if (held === null) return;
-  const watched = watchedPulls(finished, held);
+  const watched = watchedPulls(finished, held).filter(({ url }) => isAsked(url) || finished.some((entry) => openPulls(entry).some((pull) => pull.url === url)));
   if (watched.length === 0) return;
   const reads = await readEach(watched, ({ url }) => readPersonHold(ctx, url));
   const before = recordedHolds(ctx.settings.stateDir);

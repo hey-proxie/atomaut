@@ -66,7 +66,9 @@ import { noteWaitDay } from "./wait-days/file.ts";
 import { noteSpans } from "./span-record/note.ts";
 import { ageHolds } from "./ci-spend/hold.ts";
 import { watchCiSpend } from "./ci-spend/watch.ts";
-import { joinRunning, readEach } from "./pool-reads.ts";
+import { readEach } from "./pool-reads.ts";
+import { isPullIn, runsComparedWith, runsIn, unstackedOf } from "./change-hints/watch-scope.ts";
+import { takeTurn } from "./change-hints/watch-turns.ts";
 import { readoptCrashed } from "./pool-readopt.ts";
 import { answerChecks, type CheckAnswer } from "./pool-checks.ts";
 import type { RoundOptions } from "./queue/queue-cap.ts";
@@ -166,22 +168,23 @@ const finishedNow = (ctx: PoolContext, entry: Entry): Entry | undefined => {
  * checks alone (A11-89): its workspace is closed, then a round is queued, so a question it parked on is not answered by a new comment. A check that failed for an
  * infrastructure reason is rerun first, and named, and no worker gets it. An approved, armed pull request that is BLOCKED behind a cancelled run of its required check has the cancelled run rerun, once for the head ({@link rerunCancelledGate}, A11-342). Every finished run's read records the files its open pull requests change, which is its
  * footprint while it is held (a draft too). A run whose pull request could not be read is asked again next time, and one merged or closed since is left alone.
+ *
+ * WITH A `repository` (HEY-287) only the finished runs with an open pull request there are read and answered, and a stacked one is left to the full watch; what is kept for the whole board (CI spend, queued rounds, notes of runs with nothing open) is the full watch's too. It runs after a watch under way ({@link takeTurn}).
  */
-export function watchFeedback(ctx: PoolContext): Promise<void> {
-  return joinRunning(WATCHING, ctx, () => watchEach(ctx));
+export function watchFeedback(ctx: PoolContext, repository?: string): Promise<void> {
+  const scope = repository?.toLowerCase() ?? null;
+  return takeTurn(ctx, scope, () => watchEach(ctx, scope));
 }
 
-const WATCHING = new WeakMap<object, Promise<void>>();
-
-/** {@link watchFeedback}, one pass. */
-async function watchEach(ctx: PoolContext): Promise<void> {
-  const begun = await beginFeedbackWatch(ctx);
+/** {@link watchFeedback}, one pass over the repository `scope`, or over all when it is null. */
+async function watchEach(ctx: PoolContext, scope: string | null): Promise<void> {
+  const begun = await beginFeedbackWatch(ctx, scope);
   if (begun === null) return;
   const recorded: string[] = [];
   const ended = new Map<string, EndedPull>();
   let queued = false;
   for (const read of begun.reads) {
-    if (await watchReadRun({ ctx, read, foreign: begun.foreign, recorded, ended })) queued = true;
+    if (await watchReadRun({ ctx, scope, read, foreign: begun.foreign, recorded, ended })) queued = true;
   }
   flagRecorded(ctx, recorded, ended);
   if (queued) void tick(ctx);
@@ -191,20 +194,28 @@ async function watchEach(ctx: PoolContext): Promise<void> {
 type FeedbackReads = Readonly<{ reads: { entry: Entry; reads: { url: string; read: PullFeedback | null }[] }[]; foreign: ForeignReds }>;
 
 /**
- * The pass before the finished runs: the CI spend watch beside it, which never throws and is not waited for (A11-261), the stale blocks cleared, and the queued rounds settled — a queued round holds the files of the pull requests it names until one is read merged or closed (A11-298) — before the finished runs, which may return early. Then every finished run's pull requests are read before any is answered: a red check that another run's pull request fails too is not this run's (A11-179). Null when the pass ends before the answers.
+ * The pass before the finished runs: {@link tendBoard} for the full watch. Then every finished run's pull requests are read before any is answered: a red check that another run's pull request fails too is not this run's (A11-179). Null when the pass ends before the answers.
  * @param ctx the pool's context
+ * @param scope the repository the pass watches, or null for all
  */
-async function beginFeedbackWatch(ctx: PoolContext): Promise<FeedbackReads | null> {
+async function beginFeedbackWatch(ctx: PoolContext, scope: string | null): Promise<FeedbackReads | null> {
+  if (scope === null) await tendBoard(ctx);
+  const finished = ctx.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0);
+  const asked = scope === null ? finished : runsIn(finished, scope);
+  await noteFinishedPulls(ctx, asked, scope);
+  if (asked.length === 0) return null;
+  const self = await selfLoginOf(ctx);
+  if (self === null) return null;
+  const reads = await readFeedback(ctx, scope === null ? finished : runsComparedWith(finished, asked), self);
+  const foreign = foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") })));
+  return { reads: scope === null ? reads : await unstackedOf(ctx, reads.filter(({ entry }) => runsIn([entry], scope).length > 0)), foreign };
+}
+
+/** What the full watch does for the whole board before it reads: the CI spend watch beside it, which never throws and is not waited for (A11-261), the stale blocks cleared, and the queued rounds settled — a queued round holds the files of the pull requests it names until one is read merged or closed (A11-298) — before the finished runs, which may return early. `ctx` is the pool. */
+async function tendBoard(ctx: PoolContext): Promise<void> {
   void watchCiSpend(ctx);
   clearOverStaleBlocks(ctx);
   await endSettledRounds(ctx);
-  const finished = ctx.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0);
-  await noteFinishedPulls(ctx, finished);
-  if (finished.length === 0) return null;
-  const self = await selfLoginOf(ctx);
-  if (self === null) return null;
-  const reads = await readFeedback(ctx, finished, self);
-  return { reads, foreign: foreignRedsOf(ctx, reads.map(({ entry, reads: pulls }) => ({ entry, open: pulls.filter((pull): pull is { url: string; read: PullFeedback } => pull.read?.state === "open") }))) };
 }
 
 /** Ends the queued rounds nothing is left for (A11-298, HEY-325), before the watch reads which runs are finished, so it picks them up in the same pass. `ctx` is the pool. */
@@ -213,10 +224,10 @@ async function endSettledRounds(ctx: PoolContext): Promise<void> {
   await settleApprovedDecisionRounds(ctx);
 }
 
-/** What `ctx` notes of the pull requests of the `finished` runs before any is answered: the unread ones, and who holds which. A person's hold is read with no finished run too, as it outlives the run it was made on (HEY-305). */
-async function noteFinishedPulls(ctx: PoolContext, finished: readonly Entry[]): Promise<void> {
+/** What `ctx` notes of the pull requests of the `finished` runs before any is answered: the unread ones, and who holds which. A person's hold is read with no finished run too, as it outlives the run it was made on (HEY-305); a watch of the repository `scope` reads those of that repository alone. */
+async function noteFinishedPulls(ctx: PoolContext, finished: readonly Entry[], scope: string | null): Promise<void> {
   syncUnreadPulls(ctx);
-  await watchPersonHolds(ctx, finished);
+  await watchPersonHolds(ctx, finished, (url) => scope === null || isPullIn(url, scope));
 }
 
 /**
@@ -230,7 +241,7 @@ async function selfLoginOf(ctx: PoolContext): Promise<string | null> {
 }
 
 /** What one finished run's reads are answered with: the pool, the run's read of its pull requests, the foreign reds, and the records the pass keeps for runs that move on (HEY-194). */
-type ReadRunPass = Readonly<{ ctx: PoolContext; read: { entry: Entry; reads: { url: string; read: PullFeedback | null }[] }; foreign: ForeignReds; recorded: string[]; ended: Map<string, EndedPull> }>;
+type ReadRunPass = Readonly<{ ctx: PoolContext; scope: string | null; read: { entry: Entry; reads: { url: string; read: PullFeedback | null }[] }; foreign: ForeignReds; recorded: string[]; ended: Map<string, EndedPull> }>;
 
 /**
  * One finished run's reads, answered: the run is looked at as the queue holds it when its turn comes, and again after the reads that take time — a run that was stopped, dismissed or handed a round meanwhile is not acted on from the copy this watch began with (A11-356); what a pass already did on the code host for a run that moved on is still kept (HEY-194). Answers whether this pass queued a round for it.
@@ -256,12 +267,17 @@ async function pastUnreadReads(pass: ReadRunPass): Promise<Entry | undefined> {
   const first = finishedNow(pass.ctx, pass.read.entry);
   if (first === undefined) return undefined;
   const unread = pass.read.reads.filter(({ read }) => read === null).map(({ url }) => url);
-  noteUnreadPulls(pass.ctx, first, unread);
+  countUnread(pass, first, unread);
   if (unread.length > 0) {
     log(`${first.ticket.key}: the feedback on ${unread.join(", ")} could not be read, so it was not checked; the next watch asks again`);
     return undefined;
   }
   return first;
+}
+
+/** Counts the pull requests of `entry` the pass could not read, `unread`. `ctx` is the pool and `scope` the pass's: the count is of the full watch's passes, as hinted ones come far more often, and would signal a pull request after moments, so they only clear it. */
+function countUnread({ ctx, scope }: ReadRunPass, entry: Entry, unread: readonly string[]): void {
+  if (scope === null || unread.length === 0) noteUnreadPulls(ctx, entry, unread);
 }
 
 /**
@@ -306,7 +322,7 @@ async function pastChecks(pass: ReadRunPass, read: FeedbackRead): Promise<Checke
  * @param read the run as the pass recorded its reads
  */
 async function mergeBaseForUnwatched(pass: ReadRunPass, read: FeedbackRead): Promise<undefined> {
-  if (mergesBase(read.entry)) await mergeBaseOf(pass.ctx, read.entry, read.open);
+  if (mergesBase(read.entry)) await mergeBaseOf(pass, read.entry, read.open);
   return undefined;
 }
 
@@ -357,7 +373,7 @@ async function pastBaseMerge(pass: ReadRunPass, reviewed: ReviewedRun): Promise<
   const unanswered = blocks.map(blockRoundLine);
   const feedback = [reviewed.checks.feedback, reviewed.removals.feedback, reviewed.removals.conflict, ...reviewed.reviewer, ...unanswered];
   if (startsAnotherRound(reviewed.entry, reviewed.readable, feedback)) return { run: reviewed, blocks };
-  const afterMerge = await mergeBaseOf(pass.ctx, reviewed.entry, reviewed.open);
+  const afterMerge = await mergeBaseOf(pass, reviewed.entry, reviewed.open);
   if (afterMerge === undefined) {
     keepPassRecord(pass.ctx, reviewed.entry, { checks: reviewed.checks, removals: reviewed.removals });
     return undefined;
@@ -1330,15 +1346,15 @@ function routeStandoff(ctx: PoolContext, key: string): boolean {
 
 /**
  * Merge the base into the open pull requests of a finished run that conflict or are behind (A11-286, {@link mergeBaseInto}), whatever the run's status ({@link mergesBase}, A11-293). A conflict the host reports as real is decided again, by a second watch, once its files are listed; a second watch that
- * throws is said, as the sweep's own failure is, and not left to be an unhandled rejection of the process. Answers the run as the queue holds it afterwards, or undefined when it is no longer finished.
+ * throws is said, as the sweep's own failure is, and not left to be an unhandled rejection of the process. Answers the run as the queue holds it afterwards, or undefined when it is no longer finished. `ctx` is the pool, and the second watch keeps the pass's `scope`.
  */
-async function mergeBaseOf(ctx: PoolContext, entry: Entry, open: readonly { url: string; read: PullFeedback }[]): Promise<Entry | undefined> {
+async function mergeBaseOf({ ctx, scope }: Pick<ReadRunPass, "ctx" | "scope">, entry: Entry, open: readonly { url: string; read: PullFeedback }[]): Promise<Entry | undefined> {
   for (const pull of unheld(ctx, open)) {
     // The run is looked at as the queue holds it for each pull request: a Stop or a Remove that landed while the last update was asked is not brought up to date.
     const current = finishedNow(ctx, entry);
     if (current === undefined) return undefined;
     // The update is asked, and its outcome recorded, before the pass goes on: the pass reads the record. Only the listing of a real conflict's files is left running.
-    (await mergeBaseInto(ctx, current, pull))?.settled.then(() => watchFeedback(ctx)).catch((err: unknown) => log(`${entry.ticket.key}: ${pull.url} could not be answered once its conflict was listed: ${messageOf(err).split("\n")[0]}`));
+    (await mergeBaseInto(ctx, current, pull))?.settled.then(() => watchFeedback(ctx, scope ?? undefined)).catch((err: unknown) => log(`${entry.ticket.key}: ${pull.url} could not be answered once its conflict was listed: ${messageOf(err).split("\n")[0]}`));
   }
   return finishedNow(ctx, entry);
 }
