@@ -17,15 +17,16 @@ import { readLedgerDeliveries, readTextOrNull } from "./ledger-deliveries-readin
  * A span that ended is appended to the durable log first, and a caller with no ledger keeps no log, since it cannot say the order was delivered.
  *
  * @param path the deferral history file the ages are remembered in
- * @param keys the causeKeys deferred THIS tick
- * @param now the current time, epoch ms
+ * @param tick what this tick saw
+ * @param tick.keys the causeKeys deferred THIS tick
+ * @param tick.now the current time, epoch ms
  * @param [io] the seams the history is read and written through, and the ledger an ended deferral is checked against
  * @param io.read reads the history file
  * @param io.write writes the history file
  * @param io.ledgerPath `ledgerPath` is the delivery ledger an ended deferral is checked against (#3510)
  * @returns each of `keys` to how long (ms) it has been deferred, 0 for one first seen now
  */
-export function deferralAges(path: string, keys: string[], now: number, { read = readFileSync, write = writeFileSync, ledgerPath = undefined }: { read?: typeof readFileSync; write?: typeof writeFileSync; ledgerPath?: string; } = {}): Map<string, number> {
+export function deferralAges(path: string, { keys, now }: { keys: string[]; now: number; }, { read = readFileSync, write = writeFileSync, ledgerPath = undefined }: { read?: typeof readFileSync; write?: typeof writeFileSync; ledgerPath?: string; } = {}): Map<string, number> {
   const since = readDeferralHistory(path, read);
   const kept = new Map(keys.map((key) => [key, since.get(key) ?? now]));
   mkdirSync(dirname(path), { recursive: true });

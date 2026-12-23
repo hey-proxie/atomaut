@@ -28,13 +28,13 @@ type DeliverCall = {
   roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps: Parameters<typeof settlingDeliver>[2];
 };
 type DeliverHandoffsCall = {
-  handoffs: Parameters<typeof settlingDeliverHandoffs>[0]; agents: Parameters<typeof settlingDeliverHandoffs>[1];
-  roster: Parameters<typeof settlingDeliverHandoffs>[2]; deps: Parameters<typeof settlingDeliverHandoffs>[3];
+  handoffs: Parameters<typeof settlingDeliverHandoffs>[0]; agents: Parameters<typeof settlingDeliverHandoffs>[1]["agents"];
+  roster: Parameters<typeof settlingDeliverHandoffs>[1]["roster"]; deps: Parameters<typeof settlingDeliverHandoffs>[2];
 };
 const deliver = (call: DeliverCall) =>
   settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 const deliverHandoffs = (call: DeliverHandoffsCall) =>
-  settlingDeliverHandoffs(call.handoffs, call.agents, call.roster, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
+  settlingDeliverHandoffs(call.handoffs, { agents: call.agents, roster: call.roster }, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 
 
 const HOUR = 3_600_000;

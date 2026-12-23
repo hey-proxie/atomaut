@@ -135,7 +135,7 @@ function wakeSeat(comment: string, issues: { number: number; }[], { herdrRun, al
   if (why) {
     return { kind: "not-woken", comment, why };
   }
-  const wakeReport = clearThenPrompt(herdrRun, SESSION, wakeText(issues), { sleep });
+  const wakeReport = clearThenPrompt(herdrRun, { label: SESSION, text: wakeText(issues) }, { sleep });
   if (wakeReport?.startsWith(PROMPT_REFUSED_PREFIX)) {
     return { kind: "not-woken", comment, why: wakeReport };
   }

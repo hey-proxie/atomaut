@@ -90,13 +90,12 @@ testEach("#2546 (2) the same seam reaches deliverHandoffs and clearThenPrompt, e
   withTranscriptRoot(scenario.handoffLabel, scenario.cacheRead, (handoffDir) => {
     withTranscriptRoot(scenario.directLabel, scenario.cacheRead, (directDir) => {
       const handed = recorder();
-      const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }],
-        agents([scenario.handoffLabel]), ROSTER, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDir });
+      const out = deliverHandoffs([{ id: "h1", session: scenario.handoffLabel, prompt: ORDER_TEXT, queuedAt: Date.now() }], { agents: agents([scenario.handoffLabel]), roster: ROSTER }, { run: handed.run, sleep: handed.sleep, contextRoot: handoffDir });
       assert.deepEqual(out.refused, [], `delivered: ${JSON.stringify(out)}`);
       assert.deepEqual(handed.log.filter((e) => e.startsWith("sleep")), [`sleep:${CLEAR_SETTLE_MS}`]);
 
       const direct = recorder();
-      assert.equal(clearThenPrompt(direct.run, scenario.directLabel, ORDER_TEXT, { sleep: direct.sleep, contextRoot: directDir }), null);
+      assert.equal(clearThenPrompt(direct.run, { label: scenario.directLabel, text: ORDER_TEXT }, { sleep: direct.sleep, contextRoot: directDir }), null);
       assert.deepEqual(direct.log.slice(0, 3), [`prompt:${scenario.command}`, "wait", `sleep:${CLEAR_SETTLE_MS}`]);
     });
   });

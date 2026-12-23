@@ -324,8 +324,9 @@ type DeliverDeps = {
  *
  *
  * @param handoffs the queued handoffs, each with its id, session and prompt
- * @param agents the seats, each with its label and live status
- * @param roster the org's roster of seats
+ * @param seats who may be handed one
+ * @param seats.agents the seats, each with its label and live status
+ * @param seats.roster the org's roster of seats
  * @param [deps] `goneSeats` is `deliver`'s (#3568), passed straight through; `clock` is
  *   `deliver`'s last-order record (#3440), passed straight through; `sleep` is `deliver`'s clear settle,
  *   passed straight through (#2546); `contextRoot` is `deliver`'s compact-check transcript root, the same way (#2688);
@@ -346,7 +347,7 @@ type DeliverDeps = {
  * @returns `ids` is every
  *   order a delivery CARRIED, which is what the caller subtracts before calling anything still stale; `settled` and `goneSeats` are `deliver`'s (#3568)
  */
-export function deliverHandoffs(handoffs: { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; }[], agents: { label: string; status: string; }[], roster: string[],
+export function deliverHandoffs(handoffs: { id: string; session: string; prompt: string; queuedAt?: number; decision?: boolean; }[], { agents, roster }: { agents: { label: string; status: string; }[]; roster: string[]; },
   { run = defaultRun, queuePath, drop = dropHandoffs, now = Date.now(),
     budget = HANDOFF_BATCH_BYTES, unavailable, sleep, contextRoot, checkout, clock, goneSeats, session }: DeliverDeps = {}): { sent: string[]; refused: string[]; settled: string[]; goneSeats: Map<string, string>; ids: string[]; busied: Set<string>; } {
   const batches = handoffBatches(handoffs, { now, budget, roster });

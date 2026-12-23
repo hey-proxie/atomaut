@@ -126,8 +126,7 @@ function assertQueuedMovesNothing(co: ReturnType<typeof fakeCheckout>, dir: stri
 function assertTickDeliversQueued(co: ReturnType<typeof fakeCheckout>) {
   const typed: string[] = [];
   const id = handoffId("reviewer-2754", "Pushed a fix.");
-  const tick = deliverHandoffs([{ id, session: "reviewer-2754", prompt: "Pushed a fix.", queuedAt: Date.now() }],
-    agents({ "reviewer-2754": "idle" }), [], { run: (args) => { typed.push(args[args.length - 1]); return "{}"; }, sleep: () => {}, checkout: co.seams });
+  const tick = deliverHandoffs([{ id, session: "reviewer-2754", prompt: "Pushed a fix.", queuedAt: Date.now() }], { agents: agents({ "reviewer-2754": "idle" }), roster: [] }, { run: (args) => { typed.push(args[args.length - 1]); return "{}"; }, sleep: () => {}, checkout: co.seams });
   assert.deepEqual(tick.refused, []);
   assert.deepEqual(tick.ids, [id]);
   assert.equal(treeOf(co, 2754), headOf(2754, 2), "delivered, and the tree is at the head the pull request is now at");

@@ -35,7 +35,7 @@ const clock = { now: () => NOW, lastOrderAt: () => null, recordOrder: () => {} }
 const fakes = { sleep: () => {}, contextRoot: scratch, clock };
 
 const byTick = (status: string): Deliver => (queuePath, run) =>
-  deliverHandoffs(readHandoffs(queuePath), agents(status), [], { ...fakes, run, queuePath, now: NOW });
+  deliverHandoffs(readHandoffs(queuePath), { agents: agents(status), roster: [] }, { ...fakes, run, queuePath, now: NOW });
 const toSeat = (status: string): Deliver => (queuePath, run) =>
   deliverToSeat(readHandoffs(queuePath), agents(status), { ...fakes, label: "liaison", run, queuePath, now: NOW });
 

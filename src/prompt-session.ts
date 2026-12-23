@@ -178,7 +178,7 @@ function deliverOrQueue({ run, label, text, agents, path, stance, sender, sleep,
 
 function promptDirect({ run, label, text, agents, path, stance, sender, sleep, checkout, contextRoot, clock, session }: PromptOrder): number {
   const { prompt } = repointedForReviewer({ session: label, prompt: text }, checkout);
-  const { action, report } = promptWithContext(run, label, prompt, { sender, sleep, contextRoot, clock, session });
+  const { action, report } = promptWithContext(run, { label, text: prompt }, { sender, sleep, contextRoot, clock, session });
   if (report?.startsWith(PROMPT_REFUSED_PREFIX)) return queueOrLose({ label, text, why: report, agents, path, stance, sender });
   recordDirectDelivery(path, { label, text, sender, cleared: action === CONTEXT_ACTION.CLEARED && !report, decision: stance === STANCE.DECISION });
   if (report) return reportRefusedClear(report);
@@ -218,7 +218,7 @@ const takesChatWhileBusy = (label: string, agents: PromptOrder["agents"]): boole
  */
 function promptLive(order: PromptOrder): number {
   const { run, label, text, agents, path, stance, sender, clock, session = ORG_SESSION } = order;
-  const refusal = typePrompt({ run, session, label }, () => `${deliveredText(label, text, sender, { followUp: true })}${overtakenNote(label, path)}`);
+  const refusal = typePrompt({ run, session, label }, () => `${deliveredText({ label, text, sender }, { followUp: true })}${overtakenNote(label, path)}`);
   if (refusal !== null) return queueOrLose({ label, text, why: refusal, agents, path, stance, sender });
   clock?.recordOrder(label);
   recordDirectDelivery(path, { label, text, sender, cleared: false, decision: stance === STANCE.DECISION, live: true });

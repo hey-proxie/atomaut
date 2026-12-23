@@ -128,7 +128,7 @@ function withStallOrders({ ledgerPath }: TickPaths, { orders }: GateTick, { back
 function deliverHandoffsNow({ paths, agents, queued, gate }: { paths: TickPaths; agents: GateTick["agents"]; queued: QueuedTick; gate: GateTick; }) {
   const unavailable = memoised(allowanceRefusal(gate.accountPause));
   const clock = orderClockIn(join(dirname(paths.ledgerPath), "last-order"));
-  const handed = deliverHandoffs(queued.waiting, agents, paths.roster, { queuePath: paths.queuePath, unavailable, clock, goneSeats: gate.released });
+  const handed = deliverHandoffs(queued.waiting, { agents, roster: paths.roster }, { queuePath: paths.queuePath, unavailable, clock, goneSeats: gate.released });
   for (const line of staleReport(queued.waiting, handed.ids)) process.stderr.write(line);
   const free = agents.map((a) => (handed.busied.has(a.label) || gate.escalated.busied.includes(a.label) ? { ...a, status: "working" } : a));
   return { handed, free, unavailable, clock };
@@ -281,7 +281,7 @@ function queuedWorkOf(handoffs: ReturnType<typeof readHandoffs>, agents: NonNull
  */
 function exitIfNothingToDeliver(gateOrders: ReturnType<typeof parseOrders>, early: ReturnType<typeof foldFyis>, { ledgerPath, digestFile }: { ledgerPath: string; digestFile: string; }) {
   if (nothingToDeliver(gateOrders, [...early.deliver, ...early.expired]) && !digestDue(readDigest(digestFile), Date.now())) {
-    deferralAges(`${dirname(ledgerPath)}/wake-deferred`, [], Date.now(), { ledgerPath });
+    deferralAges(`${dirname(ledgerPath)}/wake-deferred`, { keys: [], now: Date.now() }, { ledgerPath });
     process.exit(EXIT.QUIET);
   }
 }
@@ -378,7 +378,7 @@ function exitWithRefusals(refused: string[], ledgerPath: string): never {
 }
 
 function reportRefusals(refused: string[], ledgerPath: string) {
-  const report = refusalReport(refused, (keys) => deferralAges(`${dirname(ledgerPath)}/wake-deferred`, keys, Date.now(), { ledgerPath }));
+  const report = refusalReport(refused, (keys) => deferralAges(`${dirname(ledgerPath)}/wake-deferred`, { keys, now: Date.now() }, { ledgerPath }));
   for (const line of report.deferred) process.stderr.write(`DEFERRED ${line}\n`);
   const startsDeferred = startBudgetDeferrals(refused);
   if (startsDeferred > 0) process.stderr.write(`START BUDGET: ${startsDeferred} start(s) deferred to the next tick, the ${START_BUDGET_MS / 1000} s budget for \`herdr agent start\` being spent.\n`);

@@ -21,8 +21,8 @@ export const noSettle = () => {};
 
 export const deliver: typeof settlingDeliver = (orders, targets, seams) => settlingDeliver(orders, targets, { ...seams, sleep: noSettle });
 
-export const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, agents, roster, deps) =>
-  settlingDeliverHandoffs(handoffs, agents, roster, { ...deps, sleep: noSettle });
+export const deliverHandoffs: typeof settlingDeliverHandoffs = (handoffs, seats, deps) =>
+  settlingDeliverHandoffs(handoffs, seats, { ...deps, sleep: noSettle });
 
 /**
  * Builds the agent list `route` reads. `route` picks an engineer by liveness alone: whether a row is yours is `row-claim.ts`'s question, so the pool only picks someone free to go and ask it.

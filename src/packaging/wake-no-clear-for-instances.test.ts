@@ -47,12 +47,12 @@ const deliver: typeof settlingDeliver = (...args) => {
   return settlingDeliver(orders, { agents, roster }, { contextRoot: NO_TRANSCRIPTS, checkout: FAKE_CHECKOUT, ...deps, sleep: noSettle });
 };
 const deliverHandoffs: typeof settlingDeliverHandoffs = (...args) => {
-  const [handoffs, agents, roster, deps] = args;
-  return settlingDeliverHandoffs(handoffs, agents, roster, { contextRoot: NO_TRANSCRIPTS, ...deps, sleep: noSettle });
+  const [handoffs, seats, deps] = args;
+  return settlingDeliverHandoffs(handoffs, seats, { contextRoot: NO_TRANSCRIPTS, ...deps, sleep: noSettle });
 };
 const clearThenPrompt: typeof settlingClearThenPrompt = (...args) => {
-  const [run, label, text, options] = args;
-  return settlingClearThenPrompt(run, label, text, { contextRoot: NO_TRANSCRIPTS, ...options, sleep: noSettle });
+  const [run, order, options] = args;
+  return settlingClearThenPrompt(run, order, { contextRoot: NO_TRANSCRIPTS, ...options, sleep: noSettle });
 };
 
 function assertCacheReadFromTranscript(): void {
@@ -90,14 +90,14 @@ const agents = (labels: string[]) => labels.map((label) => ({ label, status: "id
 
 function assertPromptedWithoutClear(label: string): void {
   const recording = recorder();
-  assert.equal(clearThenPrompt(recording.run, label, "the check failed", { sender: "worker-5" }), null);
+  assert.equal(clearThenPrompt(recording.run, { label, text: "the check failed" }, { sender: "worker-5" }), null);
   assert.deepEqual(recording.cleared(), [], `${label} was not cleared`);
   assert.equal(recording.typed().length, 1, `${label}: the text was typed`);
 }
 
 function assertClearedFirstWhenPrompted(label: string): void {
   const recording = recorder();
-  assert.equal(clearThenPrompt(recording.run, label, "a ruling", { sender: "worker-5" }), null);
+  assert.equal(clearThenPrompt(recording.run, { label, text: "a ruling" }, { sender: "worker-5" }), null);
   assert.deepEqual(recording.cleared(), [label], `${label} was cleared`);
   assert.equal(recording.typed()[0], `${label}: /clear`, `${label}: first`);
 }
@@ -153,12 +153,12 @@ test("#2483 a queued handoff to a spawned worker is delivered without a clear; o
   const handoff = (session: string) =>
     [{ id: `handoff/${session}/0001`, session, prompt: "the check failed", queuedAt: now - 60_000 }];
   const inst = recorder();
-  const out = deliverHandoffs(handoff("worker-4"), agents(["worker-4"]), ROSTER, { run: inst.run, now });
+  const out = deliverHandoffs(handoff("worker-4"), { agents: agents(["worker-4"]), roster: ROSTER }, { run: inst.run, now });
   assert.equal(out.ids.length, 1, "it landed");
   assert.deepEqual(inst.cleared(), []);
   assert.equal(inst.typed().length, 1);
   const ceo = recorder();
-  assert.equal(deliverHandoffs(handoff("ceo"), agents(["ceo"]), ROSTER, { run: ceo.run, now }).ids.length, 1);
+  assert.equal(deliverHandoffs(handoff("ceo"), { agents: agents(["ceo"]), roster: ROSTER }, { run: ceo.run, now }).ids.length, 1);
   assert.deepEqual(ceo.cleared(), ["ceo"], "the control: a standing seat's queued order is cleared");
 });
 
@@ -360,7 +360,7 @@ test("#2688 deliver: an over-threshold instance is compacted before its order; a
 
 function assertCompactedNotClearedBeforeText(dir: string): void {
   const recording = recorder();
-  assert.equal(clearThenPrompt(recording.run, "reviewer-2456", "the check failed", { sender: "worker-5", contextRoot: dir }), null);
+  assert.equal(clearThenPrompt(recording.run, { label: "reviewer-2456", text: "the check failed" }, { sender: "worker-5", contextRoot: dir }), null);
   assert.deepEqual(recording.cleared(), []);
   assert.equal(recording.typed()[0], "reviewer-2456: /compact");
   assert.equal(recording.typed().length, 2, "the compact, then the text");

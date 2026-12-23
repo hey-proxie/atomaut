@@ -61,7 +61,7 @@ test("the ledger is read only when something ended", () => {
  * @param now the tick's clock, in milliseconds
  */
 function tick(dir: string, keys: string[], now: number) {
-  return deferralAges(join(dir, "wake-deferred"), keys, now, { ledgerPath: join(dir, "wake-ledger") });
+  return deferralAges(join(dir, "wake-deferred"), { keys, now }, { ledgerPath: join(dir, "wake-ledger") });
 }
 
 const logOf = (dir: string) => { try { return readFileSync(join(dir, DEFERRAL_LOG_FILE), "utf8"); } catch (cause) { if ((cause as any).code === "ENOENT") return ""; throw cause; } };
@@ -107,12 +107,12 @@ test("the log is appended BEFORE `wake-deferred` is rewritten: a failed append l
 
 test("a caller that names no ledger keeps no log (it could not say `delivered`), and the gate's own call names one", () => {
   inTmp((dir) => {
-    deferralAges(join(dir, "wake-deferred"), [KEY], T0);
-    deferralAges(join(dir, "wake-deferred"), [], T0 + MINUTE);
+    deferralAges(join(dir, "wake-deferred"), { keys: [KEY], now: T0 });
+    deferralAges(join(dir, "wake-deferred"), { keys: [], now: T0 + MINUTE });
     assert.equal(logOf(dir), "");
   });
   const wake = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "wake.ts"), "utf8");
-  assert.match(wake, /deferralAges\(`\$\{dirname\(ledgerPath\)\}\/wake-deferred`, keys, Date\.now\(\), \{ ledgerPath \}\)/);
+  assert.match(wake, /deferralAges\(`\$\{dirname\(ledgerPath\)\}\/wake-deferred`, \{ keys, now: Date\.now\(\) \}, \{ ledgerPath \}\)/);
 });
 
 test("a line that does not parse THROWS, naming the file, as readDeferralHistory does", () => {

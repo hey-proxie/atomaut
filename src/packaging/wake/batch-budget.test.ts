@@ -12,8 +12,7 @@ afterEach(() => forgetActivation());
 test("57 ORDERS FOR ONE SESSION ARE ONE DELIVERY, NOT 57 -- and all 57 are retired", () => {
   const { run, calls } = recorder();
   const now = 10 * 60 * 60 * 1000;
-  const out = deliverHandoffs(backlogOf("product-manager", 57, { now }),
-    agents({ "product-manager": "idle" }), ROSTER, { run, now, queuePath: undefined });
+  const out = deliverHandoffs(backlogOf("product-manager", 57, { now }), { agents: agents({ "product-manager": "idle" }), roster: ROSTER }, { run, now, queuePath: undefined });
 
   assert.equal(out.sent.length, 1, "one wake");
   assert.deepEqual(out.refused, [], "and nothing refused for being behind a session this tick just woke");
@@ -156,7 +155,7 @@ test("THE CALL SITE IS CHARGED TOO -- deliverHandoffs budgets against the roster
     .map((h) => ({ ...h, prompt: "<you>".repeat(100) }));
   const { run, calls } = recorder();
 
-  const out = deliverHandoffs(queued, agents({ "worker-capture": "idle" }), ROSTER, { run, now });
+  const out = deliverHandoffs(queued, { agents: agents({ "worker-capture": "idle" }), roster: ROSTER }, { run, now });
 
   const orders = calls.filter((a) => a[2] === "agent" && a[3] === "prompt" && a[5] !== "/clear");
   assert.equal(orders.length, 1, "one batch, one prompt -- the coalescing this row is about");
@@ -178,8 +177,7 @@ test("WHAT DID NOT FIT STAYS QUEUED -- a bound must never be a drop", () => {
   const big = backlogOf("product-manager", 40, { now }).map((h) => ({ ...h, prompt: "x".repeat(4_000) }));
   const { run } = recorder();
   const dropped: string[][] = [];
-  const out = deliverHandoffs(big, agents({ "product-manager": "idle" }), ROSTER,
-    { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
+  const out = deliverHandoffs(big, { agents: agents({ "product-manager": "idle" }), roster: ROSTER }, { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
 
   assert.equal(out.ids.length, 15);
   assert.deepEqual(dropped, [out.ids], "only what the accepted batch carried is retired");
@@ -202,8 +200,7 @@ test("FIFO: the oldest order is in the batch, whatever it costs", () => {
 test("each target gets its OWN delivery, and a busy one blocks only its own", () => {
   const { run } = recorder();
   const now = 10 * 60 * 60 * 1000;
-  const out = deliverHandoffs([...backlogOf("product-manager", 3, { now }), ...backlogOf("reviewer-2", 2, { now })],
-    agents({ "product-manager": "working", "reviewer-2": "idle" }), ROSTER, { run, now });
+  const out = deliverHandoffs([...backlogOf("product-manager", 3, { now }), ...backlogOf("reviewer-2", 2, { now })], { agents: agents({ "product-manager": "working", "reviewer-2": "idle" }), roster: ROSTER }, { run, now });
 
   assert.deepEqual([...out.busied], ["reviewer-2"]);
   assert.equal(out.ids.length, 2, "the reviewer's two orders landed");
@@ -215,9 +212,7 @@ test("a refused BATCH retires nothing at all, not even part of it", () => {
   const { run, calls } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const dropped: string[][] = [];
-  const out = deliverHandoffs(backlogOf("product-manager", 20, { now }),
-    agents({ "product-manager": "working" }), ROSTER,
-    { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
+  const out = deliverHandoffs(backlogOf("product-manager", 20, { now }), { agents: agents({ "product-manager": "working" }), roster: ROSTER }, { run, now, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
 
   assert.deepEqual(out.ids, []);
   assert.deepEqual(dropped.flat(), [], "NOTHING was removed from the queue");
@@ -228,7 +223,7 @@ test("AN ORDER JUST DELIVERED IS NOT ANNOUNCED AS 'still not delivered'", () => 
   const { run } = recorder();
   const now = 10 * 60 * 60 * 1000;
   const queued = backlogOf("product-manager", 30, { now });
-  const out = deliverHandoffs(queued, agents({ "product-manager": "idle" }), ROSTER, { run, now });
+  const out = deliverHandoffs(queued, { agents: agents({ "product-manager": "idle" }), roster: ROSTER }, { run, now });
 
   const pretendNothingLanded = staleReport(queued, [], now);
   assert.ok(pretendNothingLanded.length > 0, "these orders ARE stale by age");

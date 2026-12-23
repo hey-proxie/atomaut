@@ -22,8 +22,9 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  * session -- a systemd unit such as the nightly firing is named as unidentified, never guessed.
  *
  * @param run how herdr is called
- * @param label the seat the text goes to
- * @param text what is submitted to the seat
+ * @param order what is said, and to whom
+ * @param order.label the seat the text goes to
+ * @param order.text what is submitted to the seat
  * @param [options] `clock` is the seat's last-order record and the time (#3440); `sleep` is
  *   the clear's settle ({@link prepareContext}): real by default, injected only by a test that is not about
  *   the delay (#2546); `contextRoot` is the compact check's transcript root (#2688), and `sessions` the roster
@@ -35,19 +36,20 @@ export const PROMPT_REFUSED_PREFIX = "prompt refused: ";
  * @param options.clock `clock` is the seat's last-order record and the time (#3440)
  * @param options.session `session` is the herdr session the seat lives in, `org` by default (HEY-103)
  */
-export function clearThenPrompt(run: (args: string[]) => string, label: string, text: string, options: {
+export function clearThenPrompt(run: (args: string[]) => string, order: { label: string; text: string; }, options: {
     sender?: string | null; sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL;
     clock?: import("../ticket-mode/seat-prompt/order-clock.ts").OrderClock; session?: string;
 } = {}) {
-  return promptWithContext(run, label, text, options).report;
+  return promptWithContext(run, order, options).report;
 }
 
 /**
  * {@link clearThenPrompt} AND WHAT IT DID TO THE WINDOW (#3440), for a caller that SAYS what happened to its own sender: `action` is a
  * {@link CONTEXT_ACTION} value, `report` is `clearThenPrompt`'s return. Same arguments.
  * @param run how herdr is called
- * @param label the seat the text goes to
- * @param text what is submitted to the seat
+ * @param order what is said, and to whom
+ * @param order.label the seat the text goes to
+ * @param order.text what is submitted to the seat
  * @param [options] its `session` is the herdr session the seat lives in, `org` by default
  * @param options.sender the sender
  * @param options.sleep the sleep
@@ -59,10 +61,10 @@ export function clearThenPrompt(run: (args: string[]) => string, label: string, 
  * It clears the seat first, because a raw herdr prompt skips the clear `wake.ts` applies, so a standing seat's context grows across unrelated topics. A re-prompt about the same draft is the one case for the raw call, since it keeps the reviewer's context.
  * The time is written only once the prompt landed, because the next order's keep-or-clear reads it. A refused clear is reported without failing the prompt, because the text already went on a context that is more expensive than it should be.
  */
-export function promptWithContext(run: (args: string[]) => string, label: string, text: string, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: Parameters<typeof clearThenPrompt>[3] = {}): { action: string; report: string | null; } {
+export function promptWithContext(run: (args: string[]) => string, { label, text }: { label: string; text: string; }, { sender = null, sleep, contextRoot, sessions, clock, session = ORG_SESSION }: Parameters<typeof clearThenPrompt>[2] = {}): { action: string; report: string | null; } {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock, session });
   const followUp = action !== CONTEXT_ACTION.CLEARED;
-  const refused = typePrompt({ run, session, label }, () => deliveredText(label, text, sender, { followUp, context: action }));
+  const refused = typePrompt({ run, session, label }, () => deliveredText({ label, text, sender }, { followUp, context: action }));
   if (refused !== null) return { action, report: refused };
   clock?.recordOrder(label);
   return { action, report: refusal };
@@ -88,13 +90,14 @@ export function typePrompt({ run, session, label }: { run: (args: string[]) => s
  * A SESSION NOT CLEARED FIRST is a per-row instance mid-row (#2483), whose window already holds the first-contact preamble, so
  * `followUp` gives it the one-line header instead (#2538); a standing seat, cleared, gets the whole of it.
  *
- * @param label the seat the text is delivered to
- * @param text the one-line header or the standing seat's whole text
- * @param sender the session that asked, `null` for one that is not a known session
+ * @param order what is said, by whom and to whom
+ * @param order.label the seat the text is delivered to
+ * @param order.text the order the seat is given
+ * @param order.sender the session that asked, `null` for one that is not a known session
  * @param [how] `context` is what {@link prepareContext} did to the window (#3440)
  * @param how.followUp A SESSION NOT CLEARED FIRST is a per-row instance mid-row (#2483), whose window already holds the first-contact preamble, so `followUp` gives it the one-line header instead (#2538)
  * @param how.context `context` is what {@link prepareContext} did to the window (#3440)
  */
-export function deliveredText(label: string, text: string, sender: string | null, { followUp = false, context }: { followUp?: boolean; context?: string; } = {}) {
+export function deliveredText({ label, text, sender }: { label: string; text: string; sender: string | null; }, { followUp = false, context }: { followUp?: boolean; context?: string; } = {}) {
   return addressed({ session: label, prompt: attributed(text, sender) }, label, { followUp, context });
 }

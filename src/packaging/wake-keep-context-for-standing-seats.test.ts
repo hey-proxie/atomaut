@@ -106,7 +106,7 @@ function recorder(refuse: string[] = []) {
 function viaClearThenPrompt(scenario: Scenario) {
   const recording = recorder();
   const clock = clockWith(LEAD, scenario.ago);
-  const report = clearThenPrompt(recording.run, LEAD, "Your PR has a refusal to answer.", { sleep: noSettle, contextRoot: rootFor(scenario), clock });
+  const report = clearThenPrompt(recording.run, { label: LEAD, text: "Your PR has a refusal to answer." }, { sleep: noSettle, contextRoot: rootFor(scenario), clock });
   return { recording, clock, report, typedOrder: recording.typed().at(-1) ?? "" };
 }
 
@@ -128,7 +128,7 @@ for (const scenario of SCENARIOS) {
     assert.deepEqual(clearThenPrompted.recording.commands(), delivered.recording.commands(), "the same commands before the order, from either caller");
     assert.equal(clearThenPrompted.recording.typed().length, delivered.recording.typed().length);
     assert.equal(FOLLOW_UP.test(clearThenPrompted.typedOrder), FOLLOW_UP.test(delivered.typedOrder), "and the same shape");
-    assert.equal(promptWithContext(recorder().run, LEAD, "x", { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) }).action,
+    assert.equal(promptWithContext(recorder().run, { label: LEAD, text: "x" }, { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) }).action,
       scenario.action, "and prepareContext's own word for it");
   });
 }
@@ -149,7 +149,7 @@ test("#3440 (3) a refused /compact is reported and the order still goes (mirrors
   assert.match(got.sent[0], /\[.*\/compact refused/);
   assert.equal(recording.typed().at(-1)?.startsWith(`${LEAD}: [order:wake:${LEAD}:`), true, "and the order was typed after the refused /compact");
   const recordingForClear = recorder(["/compact"]);
-  const report = clearThenPrompt(recordingForClear.run, LEAD, "x", { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
+  const report = clearThenPrompt(recordingForClear.run, { label: LEAD, text: "x" }, { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
   assert.match(String(report), /compact/);
   assert.equal(recordingForClear.typed().length, 2, "clearThenPrompt too: /compact was attempted and the order went");
 });
@@ -157,7 +157,7 @@ test("#3440 (3) a refused /compact is reported and the order still goes (mirrors
 test("#3440 a prompt that was refused records no time: the next order cannot be kept on an order that never landed", () => {
   const recording = recorder(["Your PR has a refusal to answer."]);
   const clock = clockWith(LEAD, 10 * MINUTE);
-  const report = clearThenPrompt(recording.run, LEAD, "Your PR has a refusal to answer.", { sleep: noSettle, contextRoot: transcriptRootFor(LEAD, 1), clock });
+  const report = clearThenPrompt(recording.run, { label: LEAD, text: "Your PR has a refusal to answer." }, { sleep: noSettle, contextRoot: transcriptRootFor(LEAD, 1), clock });
   assert.match(String(report), /^prompt refused/);
   assert.deepEqual(clock.recorded, []);
 });
@@ -177,8 +177,7 @@ function batchedHeaderOf(scenario: Scenario): string {
   const handoff = [{ id: `handoff/${LEAD}/0001`, session: LEAD, prompt: "the check failed", queuedAt: NOW - 60_000 },
     { id: `handoff/${LEAD}/0002`, session: LEAD, prompt: "and another", queuedAt: NOW - 30_000 }];
   const recording = recorder();
-  deliverHandoffs(handoff, agents([LEAD]), ROSTER,
-    { run: recording.run, now: NOW, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
+  deliverHandoffs(handoff, { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, now: NOW, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
   return recording.typed().at(-1) ?? "";
 }
 

@@ -132,13 +132,13 @@ describe("clearBeforeOrder", () => {
 describe("clearThenPrompt (the prompt:session path goes through the same function)", () => {
   test("a persistent seat's order is typed with no /clear, as a follow-up; `ceo`'s is typed after a /clear", () => {
     const seat = recorder();
-    assert.equal(clearThenPrompt(seat.run, SEAT, "the chairman says hello", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS }), null);
+    assert.equal(clearThenPrompt(seat.run, { label: SEAT, text: "the chairman says hello" }, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS }), null);
     assert.equal(seat.typed().length, 1, "one prompt and no /clear");
     assert.match(seat.typed()[0], /^liaison: .*the chairman says hello/s);
     assert.ok(!seat.typed().some((t) => t.endsWith(": /clear")));
 
     const ceo = recorder();
-    clearThenPrompt(ceo.run, "ceo", "the chairman says hello", { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS });
+    clearThenPrompt(ceo.run, { label: "ceo", text: "the chairman says hello" }, { sleep: noSettle, contextRoot: NO_TRANSCRIPTS, sessions: SESSIONS });
     assert.equal(ceo.typed()[0], "ceo: /clear", "CONTROL: the clear is the first thing a standing seat is sent");
     assert.equal(ceo.typed().length, 2);
   });

@@ -62,8 +62,7 @@ test("a missing queue is empty; an unreadable one is NOT, and a malformed line T
 test("A REFUSED HANDOFF STAYS QUEUED -- the assertion the whole row is about", () => {
   const { run, calls } = recorder();
   const dropped: string[][] = [];
-  const out = deliverHandoffs([HANDOFF], agents({ reviewer: "working" }), ROSTER,
-    { run, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
+  const out = deliverHandoffs([HANDOFF], { agents: agents({ reviewer: "working" }), roster: ROSTER }, { run, queuePath: "/q", drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
 
   assert.deepEqual(out.sent, []);
   assert.deepEqual(out.refused, [`${HANDOFF.id}: "reviewer" is working`]);
@@ -75,8 +74,7 @@ test("A REFUSED HANDOFF STAYS QUEUED -- the assertion the whole row is about", (
 test("a delivered handoff is CLEARED first, then prompted, then and only then dropped", () => {
   const { run, calls } = recorder();
   const dropped: string[][] = [];
-  const out = deliverHandoffs([HANDOFF], agents({ reviewer: "idle" }), ROSTER,
-    { run, queuePath: "/q", now: 1_000,
+  const out = deliverHandoffs([HANDOFF], { agents: agents({ reviewer: "idle" }), roster: ROSTER }, { run, queuePath: "/q", now: 1_000,
       drop: ((_p: string, ids: string[]) => dropped.push(ids)) as never });
 
   assert.deepEqual(out.sent, [`reviewer <- ${HANDOFF.id}`]);

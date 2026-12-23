@@ -58,7 +58,7 @@ test("the long label is one herdr rejects and the shortened name is one it takes
 
 test("A11-241: `agent prompt` of a delivered order (prompt-session promptWithContext) is addressed by the short name", () => {
   const herdr = recorder();
-  promptWithContext(herdr.run, LONG, "an order", { sleep: () => {} });
+  promptWithContext(herdr.run, { label: LONG, text: "an order" }, { sleep: () => {} });
   assert.ok(herdr.named("prompt").length > 0);
   assert.deepEqual([...new Set(herdr.named("prompt"))], [SHORT]);
 });
