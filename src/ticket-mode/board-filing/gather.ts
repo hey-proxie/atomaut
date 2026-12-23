@@ -238,8 +238,7 @@ async function settleElsewhere(state: PassState, read: Read): Promise<boolean> {
   if (named !== undefined) return settleNamed(state, read, named);
   if (run.entry === undefined) return keepMoved(state, finding);
   const moved = movedRepoOf(run.entry, state.ctx.store.get());
-  if (moved !== undefined) await sendFinding(state, finding, moved);
-  return moved !== undefined;
+  return moved === undefined ? false : settleForOther(state, read, () => sendFinding(state, finding, moved));
 }
 
 /** The repository a finding is about, whose it is, and why the connections file was refused, or null. */
@@ -261,8 +260,7 @@ async function namedOwner(state: PassState, found: Finding): Promise<Named | und
 }
 
 /**
- * Settle the finding `read`, whose repository is known by name, answering false for one of this board's, which goes on to be filed here. Another board's or an unknown one is not sent or held once the step it asks
- * for has happened.
+ * Settle the finding `read`, whose repository is known by name, answering false for one of this board's, which goes on to be filed here. Another board's or an unknown one is settled as {@link settleForOther} does.
  * @param state the pass
  * @param read the finding
  * @param named the repository, and whose it is
@@ -271,9 +269,17 @@ async function settleNamed(state: PassState, read: Read, named: Named): Promise<
   const { finding } = read;
   const { owner } = named;
   if (owner.kind === "own") return false;
-  if (!finding.released && (await dropIfHappened(state, read))) return true;
-  if (owner.kind === "elsewhere") await sendFinding(state, finding, owner.target);
-  else holdUnowned(state, finding, named);
+  return settleForOther(state, read, async () => (owner.kind === "elsewhere" ? sendFinding(state, finding, owner.target) : holdUnowned(state, finding, named)));
+}
+
+/**
+ * Settle the finding `read`, which is not this board's to file: dropped once the step it asks for has happened, unless a person released it, else settled by `settle`. Always true.
+ * @param state the pass
+ * @param read the finding
+ * @param settle what sends or holds it
+ */
+async function settleForOther(state: PassState, read: Read, settle: () => Promise<void>): Promise<true> {
+  if (read.finding.released || !(await dropIfHappened(state, read))) await settle();
   return true;
 }
 

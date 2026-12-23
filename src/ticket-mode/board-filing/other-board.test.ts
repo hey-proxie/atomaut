@@ -149,6 +149,7 @@ test("HEY-318: a title that names two other boards' repositories says neither, s
 testEach("HEY-318: a finding for another board, or an unknown repository, whose step has happened is dropped, neither sent nor held", [
   { name: "another board's", repository: THEIRS },
   { name: "unknown", repository: "acme/shop" },
+  { name: "of a run whose repository moved, naming none", repository: undefined },
 ], async ({ repository }) => {
   const board = boardOf(finding({ repository, step: { after: "https://github.com/hey-proxie/atomaut/pull/7", needs: "merged" } }));
   await board.pass();
