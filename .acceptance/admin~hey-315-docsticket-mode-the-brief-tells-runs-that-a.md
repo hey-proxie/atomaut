@@ -5,6 +5,6 @@ Acceptance:
 node --import ./src/test-host-setup.ts --test src/ticket-mode/brief-common-shell.test.ts
 ```
 
-Mutation: remove the new sentence from `src/ticket-mode/brief-common.ts`, and the HEY-143 test's two assertions on the whole line fail.
+Mutation: remove the new sentence from `src/ticket-mode/brief-common.ts`, and the HEY-143 test fails.
 
 Consumer-declaration: none -- no host file key or contract changes; one sentence of brief text.
