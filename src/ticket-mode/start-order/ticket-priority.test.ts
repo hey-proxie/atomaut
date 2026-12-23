@@ -4,7 +4,6 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { herdrName } from "../pool-herdr.ts";
 import { poolFixture, type FixtureOptions } from "../pool-fixture.ts";
 import { PLANNER, settled } from "../pool-standoff-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -91,7 +90,7 @@ test("HEY-312: a run raised during its planning keeps its planner's slot", async
   const dir = ticketDir(made.settings, "NBF-1");
   writeFileSync(join(dir, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
   writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
-  made.status.set(herdrName("NBF-1"), "idle");
+  made.status.set("t-nbf-1", "idle");
   const kept = await logged("a slot is kept for an urgent run that was just planned", async () => {
     await made.tick();
     await made.tick();
