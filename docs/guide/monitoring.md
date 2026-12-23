@@ -37,7 +37,7 @@ Three steps join a shipper to the store. Here the store is `ai-server` and the s
    node ~/.atomaut/tool/current/src/monitoring/install.ts --role=shipper --tunnel-key="ssh-ed25519 AAAA..."
    ```
 
-   It prints one line for `~/.ssh/authorized_keys`, which you paste there, in place of any line that holds the same key (sshd takes the first). The line lets the key open the two ports and run one script, `release-tunnel.sh`, from the addresses of its `from=`: the one the old line had, else the shipper's own /24 network. A `from=` that names the store's one address stops the tunnel when that address changes. It cannot open a connection from the shipper to a port or a Unix socket there. It can still create a Unix socket of its own on the shipper: only `AllowStreamLocalForwarding` in the shipper's `sshd` settings stops that. It also prints step 3's command, with the shipper's own host key.
+   It prints one line for `~/.ssh/authorized_keys`, which you paste there, in place of any line that holds the same key (sshd takes the first). The line lets the key open the two ports and run one script, `release-tunnel.sh`, from the addresses of its `from=`: the one the old line had, else the shipper's own /24 network. A `from=` that names the store's one address stops the tunnel when that address changes. It cannot open a connection from the shipper to a port or a Unix socket there. It can still create a Unix socket of its own on the shipper until you [stop that in `sshd`](#stop-the-key-from-creating-unix-sockets). It also prints step 3's command, with the shipper's own host key.
 
 3. On the store, run that command:
 
@@ -46,6 +46,32 @@ Three steps join a shipper to the store. Here the store is `ai-server` and the s
    ```
 
 A store that already has a `Host` entry and a pinned key in `known_hosts` for the shipper needs no `--host-key`, and `--tunnel-to=agents` works as it did. The installer never edits `~/.ssh/config` or `authorized_keys`, and it never pins a key it has only scanned.
+
+## Stop the key from creating Unix sockets
+
+No option in `authorized_keys` stops a remote forward to a Unix socket path (`ssh -R /path/x.sock:...`), so the store's key can create a socket file as the shipper's user. Only the shipper's `sshd` settings stop that, and they are root's. The tunnel works without this step.
+
+Run the check below first. If it already prints `allowstreamlocalforwarding no`, do nothing: the key is held, and the command would loosen that user to `local`, because a `Match` block overrides the setting for the whole host.
+
+Step 2 prints the command last. Run it on the shipper as a user with `sudo`, with the shipper's user in place of `<user>`:
+
+```bash
+printf 'Match User <user>\n    AllowStreamLocalForwarding local\n' | sudo tee /etc/ssh/sshd_config.d/60-atomaut-monitoring.conf && sudo sshd -t && sudo systemctl reload ssh
+```
+
+Then this must print `allowstreamlocalforwarding local`:
+
+```bash
+sudo sshd -T -C user=<user>,host=localhost,addr=127.0.0.1 | grep -i allowstreamlocalforwarding
+```
+
+On Fedora and Arch the service is `sshd`, not `ssh`, here and when you undo it. Any other answer means that `/etc/ssh/sshd_config` does not include `sshd_config.d`, or that an earlier `Match` block for this user sets it: among the blocks that match, `sshd` keeps the first value. Sessions that are open keep what they had, so the tunnel is held from its next login.
+
+The setting covers every SSH login of that user, not only the store's key: with no key of theirs can they forward a socket from the shipper any more (a forwarded `gpg-agent`, say). `ssh -A` has a setting of its own and still works, and so does their `ssh -L` to a socket on the shipper. To undo it:
+
+```bash
+sudo rm /etc/ssh/sshd_config.d/60-atomaut-monitoring.conf && sudo systemctl reload ssh
+```
 
 ## When the shipper's address changes
 

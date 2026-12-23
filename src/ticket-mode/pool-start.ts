@@ -1,6 +1,7 @@
 // @ts-check
 // module: starting a run -- its workspace and agent, the start dialogs it may answer, and the fill of the free slots
 
+import { markApprovedRounds } from "./decision-rounds/approved-rounds.ts";
 import { stepPausedLine } from "./board-view/step-stack.ts";
 import { type Entry, leaveBatch, type Queue, recordMove, replace, SETTLED, type WriterRun } from "./queue/queue-entries-and-outcomes.ts";
 import { fallbackLeft, withFallback } from "./fallback-once.ts";
@@ -333,6 +334,7 @@ export async function fill(ctx: PoolContext): Promise<void> {
   if (settling !== null) await settling;
   // What the overlap hold decides on is brought up to date from the queue alone, and a stack whose base is done is cleared (A11-374).
   followOverlaps(ctx);
+  markApprovedRounds(ctx);
   // A batch is planned together only while this machine's planner plans batches: otherwise each of its tickets is planned alone.
   if (!batches) updateEach(ctx, store.get().entries.filter((e) => e.phase === "queued" && e.batch !== undefined && !e.talk), leaveBatch);
   const { load, cores } = (deps.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() })))();

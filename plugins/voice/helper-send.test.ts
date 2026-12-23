@@ -154,7 +154,7 @@ test("a person who talks over the reply stops it, without waiting for the uttera
   world.helper.speak(speech(talking));
   await until(() => world.helper.of("stop").length >= 1);
   assert.equal((await sending).interrupted, true, "the reply was cut while the person was still talking");
-  assert.equal(world.helper.plays, 0);
+  await until(() => world.helper.plays === 0);
   world.helper.speak(silence(UTTERANCE_END));
   await realSleep(60);
   world.controller.abort();
@@ -170,7 +170,8 @@ test("a stop phrase over the reply stops it and sends the stop intent", async ()
   await until(() => world.helper.plays === 1 && world.isRecorded());
   world.helper.speak(Buffer.concat([speech(BARGE_IN_MS / 30 + 6), silence(UTTERANCE_END)]));
   await until(() => world.heard.intents.length === 1);
-  assert.deepEqual([(await sending).interrupted, world.heard.intents, world.helper.plays], [true, ["stop"], 0]);
+  assert.deepEqual([(await sending).interrupted, world.heard.intents], [true, ["stop"]]);
+  await until(() => world.helper.plays === 0);
   world.controller.abort();
   await done;
 });

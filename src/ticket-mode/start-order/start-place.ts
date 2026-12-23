@@ -11,7 +11,7 @@ import { type ShortRunTurn, shortRunTurns } from "../short-run-turn/turn.ts";
 import { isSelfQueuedFinding } from "../self-queued/after-priority.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { retryTime } from "../queue/start-reads.ts";
-import { LEVEL_UP_MS, leadersOf, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, type StartKind, waitingSince } from "./order.ts";
+import { isApprovedRound, LEVEL_UP_MS, leadersOf, levelName, levelOf, NOT_RECORDED, priorityRank, startKindOf, type StartKind, waitingSince } from "./order.ts";
 
 /** What each kind is called. A first start has no name: its reason says when it was queued. */
 const KIND_WORDS: Readonly<Partial<Record<StartKind, string>>> = { decisions: "a Decisions round", interrupted: "stopped at work and queued again", talk: "a talk session", round: "a feedback round", step: "the next step of its plan", planned: "planned, and goes on to its first step" };
@@ -66,10 +66,16 @@ function placeReason(placed: Placed): string {
   const { entry, leader, now, isStackedOn, isLastFinding } = placed;
   return [
     ...(isLastFinding ? [FINDING_WORDS] : levelWords(leader, now)),
-    KIND_WORDS[startKindOf(leader)] ?? queuedWords(waitingSince(leader), now),
+    kindWords(leader, now),
     ...(leader === entry ? [] : [`in one batch with ${leader.ticket.key}`]),
     ...(isStackedOn ? ["a run is stacked on it"] : []),
   ].join(", ");
+}
+
+/** What the run of `leader` is for, or when it was queued at `now` if it is a first start; an approved round says that it is one (HEY-325). PURE. */
+function kindWords(leader: Entry, now: number): string {
+  const words = KIND_WORDS[startKindOf(leader)] ?? queuedWords(waitingSince(leader), now);
+  return isApprovedRound(leader) ? `${words} for an approved pull request` : words;
 }
 
 /** The level the run of `leader` counts at at `now`, and what it moved up from. PURE. */

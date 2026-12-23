@@ -22,7 +22,7 @@ import { isCiHeld } from "./ci-spend/hold.ts";
 import { pathsUnread, startReadHold } from "./queue/start-reads.ts";
 import { logOf } from "./queue/run-log.ts";
 import { awaitsReadsAfterPlanning } from "./start-order/kept-slot.ts";
-import { inStartOrder } from "./start-order/order.ts";
+import { approvedRoundsAhead, inStartOrder, isApprovedRound } from "./start-order/order.ts";
 import { afterPriority, hasPriority, isSelfQueuedFinding } from "./self-queued/after-priority.ts";
 import { heldRepoOf } from "./repo-holds/holds.ts";
 import { isCyclePlanner } from "./queue/queue-cycle.ts";
@@ -69,9 +69,30 @@ type StartWalk = Readonly<{ walked: readonly Entry[]; kept: ReadonlySet<Entry>; 
  * `kept`, not started ({@link keepsSlot}), so no run after it in the order has that slot. PURE.
  */
 export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
-  const { free, now, fits } = reading;
+  const { now } = reading;
   const kept = new Set(queue.entries.filter((entry) => keepsSlot(entry, queue, now)));
   const ready = new Set(queue.entries.filter((entry) => startable(entry, queue, now)));
+  const offering = { queue, now, kept, ready };
+  const ordered = afterPriority(inStartOrder(queue.entries, { now, ready }), queue);
+  const { walked, stacks } = offerSlots(withApprovedRoundsAhead(offering, ordered), offering, reading);
+  return { walked, kept, ready, stacked: keysWithStackAbove(queue.entries), stacks };
+}
+
+/** What slots are offered from: the queue, the clock, and which queued runs `kept` a slot or are `ready`, as {@link walkStarts} says. */
+type Offering = Readonly<{ queue: Queue; now?: number; kept: ReadonlySet<Entry>; ready: ReadonlySet<Entry> }>;
+
+/**
+ * `ordered`, offered from `offering`, with the approved rounds moved ahead of the new tickets of their priority that could start (`approvedRoundsAhead`, HEY-325). Which could is asked with no limit on slots, of the runs the host was not last found unable to take: `fits` keeps
+ * what it admits, so it is asked only of the order slots are offered in. PURE.
+ */
+function withApprovedRoundsAhead(offering: Offering, ordered: readonly Entry[]): readonly Entry[] {
+  if (!ordered.some(isApprovedRound)) return ordered;
+  const { walked } = offerSlots(ordered, offering, { free: Number.POSITIVE_INFINITY, fits: (entry) => entry.fitWait === undefined });
+  return approvedRoundsAhead(ordered, new Set(walked));
+}
+
+/** Offer the `free` slots to the runs of `ordered` in turn, from `queue` at `now`: those `ready` that take one or have one `kept` and `fits` the host, and the overlap stack of each that starts on one. */
+function offerSlots(ordered: readonly Entry[], { queue, now, kept, ready }: Offering, { free, fits }: WalkReading): Pick<StartWalk, "walked" | "stacks"> {
   const runs = new Set<string>();
   const unfit = new Set<string>();
   const walked: Entry[] = [];
@@ -88,13 +109,13 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
     if (stack !== null) stacks.set(entry.ticket.key, overlapRecordOf(stack));
     return true;
   };
-  for (const entry of afterPriority(inStartOrder(queue.entries, { now, ready }), queue)) {
+  for (const entry of ordered) {
     const takesSlot = hasSlot(entry) && (kept.has(entry) || mayStart(entry));
     if (!takesSlot) continue;
     walked.push(entry);
     runs.add(runOf(entry));
   }
-  return { walked, kept, ready, stacked: keysWithStackAbove(queue.entries), stacks };
+  return { walked, stacks };
 }
 
 /** Whether the queued run `entry` of `queue` has a priority and waits at `now` for nothing but the board's own reads of its blockers and plan, none of which has failed. PURE. */
