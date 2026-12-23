@@ -46,6 +46,7 @@ import { syncReliabilityWatches } from "./reliability/sweep.ts";
 import { syncBoardSignals } from "./board-signals/sweep.ts";
 import { syncBoardFiling } from "./board-filing/sweep.ts";
 import { attemptAsync } from "../lib/attempt.ts";
+import { errorLine } from "./error-line.ts";
 
 /**
  * Ask the tracker where each finished run's ticket and pull requests stand, so a run whose pull requests merged reads as completed, except a partial run whose ticket the tracker's integration completed, which is put back (A11-178) once the merged bodies are read, since a merged `Closes` or `Partial:` decides over the outcome's `partial`
@@ -139,7 +140,7 @@ async function completeMerged(ctx: PoolContext): Promise<void> {
       update(ctx, (queue) => recordClosedByBoard(queue, ticket.key));
       if (written.answer !== null) log(written.answer);
     });
-    if (!completed.ok) log(`${ticket.key}: the merged pull request could not complete its ticket: ${messageOf(completed.error)}`);
+    if (!completed.ok) log(errorLine(`${ticket.key}: the merged pull request could not complete its ticket: ${messageOf(completed.error)}`, { code: "tracker-write-failed", ticket: ticket.key }));
   }
 }
 

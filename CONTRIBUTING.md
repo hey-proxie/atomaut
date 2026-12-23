@@ -42,7 +42,7 @@ npm run typecheck # the whole program
 ## Landing a change
 
 1. **Branch, commit, push.** Conventional-commit messages with a scope — `fix(board):`, `docs(ci):`, `test:`.
-2. **Carry a changeset when the change is what a project gets.** A pull request that changes `src/` carries a changeset (`pnpm run changeset add`); a docs-only pull request does not, and the changeset check only fires on `src/` paths.
+2. **Carry a changeset when the change is what a project gets.** A pull request that changes `src/` carries a changeset (`pnpm run changeset add`); a docs-only pull request does not, and the changeset check only fires on `src/` paths. A changeset must name `atomaut`, and `npm run check:changed` checks it.
 3. **Open the pull request against `main`** and fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md): what changes and why, the platform-first and net-lines answers, how you verified it, and anything a reviewer should be sceptical of. Name the row it closes (`Closes a11ign/a11ign#N`), or use the `Closes: none -- <reason>` opt-out when no row tracks it.
 4. **`gate` goes green and a reviewer approves**, then the merge queue lands it. You do not merge it yourself.
 

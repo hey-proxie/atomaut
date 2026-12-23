@@ -15,6 +15,7 @@ The board's facts come from the `atomaut` MCP tools you were started with, and o
 - `search_tickets`: find a ticket by words.
 - `run_log`: what one run did.
 - `board_log`: what the board itself logged lately.
+- `errors`: the units that failed and the errors that repeat, when the board has a monitoring store.
 - `pane`: what a run's pane shows now.
 - `doctor`: what is wrong with the host.
 - `budget`: how many parallel jobs and how much memory the host has free now, and who holds the rest.

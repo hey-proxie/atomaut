@@ -12,7 +12,11 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { alertSignals, firingAlerts as boardAlerts } from "../ticket-mode/failure-alerts/grafana.ts";
+import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
+import { sendSamples } from "../ticket-mode/failure-alerts/remote-write.ts";
 import { writeStoreFiles } from "./install.ts";
+import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import { MONITORING_DIR } from "./journal.ts";
 import { shouldHaveRun, shouldHaveRunRules } from "./render.ts";
 import { drill, finished, ticketDay, type Line } from "./replay-fixture.ts";
@@ -32,6 +36,8 @@ interface Alert {
 }
 
 interface Store {
+  dir: string;
+  metrics: string;
   logs: string;
   grafana: string;
   authorization: string;
@@ -52,7 +58,7 @@ async function startStore(): Promise<Store> {
   isStarted = true;
   composeUp(dir, { MONITORING_GRAFANA_PORT: String(grafana), MONITORING_LOGS_PORT: String(logs), MONITORING_METRICS_PORT: String(metrics) });
   const password = readFileSync(join(dir, "admin_password"), "utf8");
-  const store = { logs: `http://127.0.0.1:${logs}`, grafana: `http://127.0.0.1:${grafana}`, authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` };
+  const store = { dir, metrics: `http://127.0.0.1:${metrics}`, logs: `http://127.0.0.1:${logs}`, grafana: `http://127.0.0.1:${grafana}`, authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` };
   await until("the store answers", async () => (await fetch(`${store.grafana}/api/health`)).ok && (await fetch(`${store.logs}/health`)).ok);
   return store;
 }
@@ -123,6 +129,30 @@ async function failingNow(store: Store): Promise<{ unit: string; last_line?: str
   return (await response.text()).split("\n").filter((row) => row !== "").map((row) => JSON.parse(row) as { unit: string; last_line?: string });
 }
 
+/** The board's own reading of `store`: a Viewer token made as the install makes it, and one item for each of the `expected` failures. */
+async function assertBoardLists(store: Store, expected: number): Promise<void> {
+  await makeViewerToken(store.dir, store.grafana);
+  const items = alertSignals(await boardAlerts({ grafana: store.grafana, tokenFile: viewerTokenFile(store.dir) }), "act");
+  assert.equal(items.length, expected, items.map((item) => item.reason).join("\n"));
+}
+
+/** What the board sends of its calls is in the metrics store of `store`. */
+async function assertCountsArrive(store: Store): Promise<void> {
+  await sendSamples(store.metrics, [{ labels: { __name__: "atomaut_calls_last_hour", host: "replay", service: "linear" }, value: 12 }], Date.now() - 60_000);
+  await until("the count is stored", async () => {
+    const response = await fetch(`${store.metrics}/api/v1/export?match[]=atomaut_calls_last_hour`);
+    return (await response.text()).includes('"values":[12]');
+  });
+}
+
+/** What `atomaut errors` reads from `store`: the failed units, and the coded lines as one kind. */
+async function assertErrorsList(store: Store): Promise<void> {
+  const read = await readErrors(store.logs, { sinceMs: Date.now() - 4 * 3_600_000, host: "drill" });
+  assert.equal(read.errors.find((error) => error.kind === "error=tracker-write-failed")?.total, 24);
+  const everyHost = await readErrors(store.logs, { sinceMs: Date.now() - 3_600_000 });
+  assert.ok(everyHost.failedUnits.some((unit) => unit.unit === "atomaut-chairman-listen.service" && unit.failed > 0));
+}
+
 const FAILING = [
   "a11ign-event-tunnel.service",
   ...["board-report", "chairman-listen", "chairman-watch", "instance", "manager-spend-post", "terminal", "tmp-prune", "trace-ingest", "trace-publish", "ui"].map((name) => `atomaut-${name}.service`),
@@ -145,6 +175,8 @@ const DRILL = [
   drillKind("far-above-usual", "the spiking call"),
   drillKind("keeps-failing", "the spiking call"),
   drillKind("keeps-failing", "the steady call"),
+  "new-and-repeats drill drill-instance.service error=tracker-write-failed",
+  "keeps-failing drill drill-instance.service error=tracker-write-failed",
   "should-have-run drill drill-auto-update.service no-success",
 ];
 
@@ -160,10 +192,14 @@ test("a replay of the ticket's 24 hours raises one alert for each row, once, and
   assert.deepEqual(failingRows.map((row) => row.unit).sort(), FAILING, "the recovered service is not failing now");
   assert.equal(failingRows.find((row) => row.unit === "atomaut-terminal.service")?.last_line, "cannot listen: the port is in use", "its own last line, not systemd's");
 
+  await assertBoardLists(store, rows.length);
+  await assertCountsArrive(store);
+
   await sleep(EVALUATION_MS);
   assert.deepEqual(await firing(store), [...rows].sort(), "raised once, and not again while open");
 
   await load(store, [finished(Date.now(), { host: "agents", unit: "atomaut-terminal.service" }), ...drill(Date.now())]);
   await firesExactly(store, [COMMENTS, ...OTHER_ROWS, ...DRILL]);
   assert.ok(!(await failingNow(store)).some((row) => row.unit === "atomaut-terminal.service"), "a success takes a unit off the panel");
+  await assertErrorsList(store);
 });

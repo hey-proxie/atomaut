@@ -91,6 +91,7 @@ function fakeHost() {
     readsWholeJournal: () => true,
     settle: async () => {},
     scan: async () => "scan: 0 lines",
+    viewerToken: async () => {},
     say: (line) => void said.push(line),
     uid: 1234,
   };
@@ -126,6 +127,15 @@ test("the store gets Vector, the stack and the tunnel, with a private password t
   assert.ok(ran.includes("systemctl --user restart monitoring-tunnel.service"));
   await install(options, place, seams);
   assert.equal(readFileSync(passwordFile, "utf8"), password);
+});
+
+test("the store's install says the setting that lists its alerts on the board, and a token that cannot be made ends nothing", async () => {
+  const made = fakeHost();
+  await install(optionsOf(["--role=store"]), made.place, made.seams);
+  assert.match(made.said.join("\n"), /tickets\.monitoring to \{"grafana":"http:\/\/127\.0\.0\.1:3300","tokenFile":"[^"]+viewer_token"/);
+  const refused = fakeHost();
+  await install(optionsOf(["--role=store"]), refused.place, { ...refused.seams, viewerToken: async () => { throw new Error("answered 401"); } });
+  assert.match(refused.said.join("\n"), /No Viewer token for the board was made \(answered 401\)/);
 });
 
 test("a shipper gets Vector only", async () => {

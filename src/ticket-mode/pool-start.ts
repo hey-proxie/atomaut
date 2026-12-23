@@ -23,7 +23,7 @@ import { hostname } from "node:os";
 import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "./pool-herdr.ts";
 import { defaultServiceDeps } from "../install/service.ts";
-import { finish, markPublishRunning, markPublishStarting, markRunning, markStarting, planDone, publishFailed, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordStackBase, slotsHeld } from "./queue/queue-transitions.ts";
+import { finish, markPublishRunning, markPublishStarting, markRunning, markStarting, planDone, recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos, recordStackBase, slotsHeld } from "./queue/queue-transitions.ts";
 import { READ_RETRY_MS, retryTime, SAID_ONCE, startReadHold } from "./queue/start-reads.ts";
 import { type Blocker, type Ticket, type TicketSource } from "./source.ts";
 import { repoOfProject } from "./project-repo.ts";
@@ -45,7 +45,7 @@ import { parsePaths } from "./overlap.ts";
 import { stepPathsOf } from "./plan-step-sections.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { talk, talkFailed } from "./queue/talk.ts";
-import { retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
+import { recordPublishFailure, retryPublishOnce, retryWriterOnce } from "./pool-board-runs.ts";
 import { allowanceHolds, keptSlots, markWriterRunning, markWriterStarting, nextStarts, recordWriterPin, writerFailed, writerOf } from "./queue.ts";
 import { type DueShortRuns, nothingToOffer, startDueShortRuns, type Starters, startWaitingRuns, withStarting } from "./short-run-turn/start.ts";
 import { toolPinOf } from "./pool-pin.ts";
@@ -67,6 +67,7 @@ import { RUN_UNIT_ENV, runUnitName } from "./run-scope/scope.ts";
 import { endCrashed } from "./pool-crash-retry.ts";
 import { ATTACH_WAITS_MS, isTransient, MS_PER_SECOND } from "./attach-retry.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
+import { errorLine } from "./error-line.ts";
 
 /** How the short runs open (HEY-284). Each is a function of this module, declared below. */
 const STARTERS: Starters = { publish: (ctx) => startPublish(ctx), writer: (ctx, run) => startWriter(ctx, run), preflight: (ctx) => preflightHold(ctx) };
@@ -958,7 +959,7 @@ function moveTicketToWorkingState(ctx: PoolContext, key: string): void {
     .then(({ moved, note }) => {
       if (moved !== null) update(ctx, (queue) => recordMove(queue, key, moved));
       if (note !== null) log(note);
-    }, (err) => log(`${key} could not be moved to ${workingState}: ${messageOf(err)}`));
+    }, (err) => log(errorLine(`${key} could not be moved to ${workingState}: ${messageOf(err)}`, { code: "tracker-write-failed", ticket: key })));
   pendingMoves.set(key, pending);
   void pending.then(() => { if (pendingMoves.get(key) === pending) pendingMoves.delete(key); });
 }
@@ -1094,7 +1095,7 @@ async function startPublish(ctx: PoolContext): Promise<void> {
 /** The publish run of the pool `ctx` failed to start on `err`: it ends failed, saying why, and is started again once when it was still starting (A11-494). */
 function failPublishStart(ctx: PoolContext, err: unknown): void {
   const starting = ctx.store.get().publish?.phase === "starting";
-  update(ctx, (queue) => publishFailed(queue, messageOf(err).split("\n")[0], ctx.now()));
+  recordPublishFailure(ctx, messageOf(err).split("\n")[0]);
   if (starting) retryPublishOnce(ctx);
 }
 

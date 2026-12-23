@@ -9,6 +9,7 @@ import { FAILED_RETRY, fallbackLeft, withFallback } from "./fallback-once.ts";
 import { finish } from "./queue/queue-transitions.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { crashed, log, messageOf, update } from "./pool-state.ts";
+import { errorLine } from "./error-line.ts";
 
 /** End each of `keys` crashed on `err`, and say in the board's log why, and whether the board will try again. */
 export function endCrashed(ctx: PoolContext, keys: readonly string[], err: unknown): void {
@@ -16,7 +17,7 @@ export function endCrashed(ctx: PoolContext, keys: readonly string[], err: unkno
   update(ctx, (queue) => keys.reduce((next, key) => finishCrashed(next, key, err, at), queue));
   for (const key of keys) {
     const { crashRetry } = find(ctx.store.get(), key) ?? {};
-    log(`${key} crashed: ${messageOf(err).split("\n")[0]} (${againWords(crashRetry, at)})`);
+    log(errorLine(`${key} crashed: ${messageOf(err).split("\n")[0]} (${againWords(crashRetry, at)})`, { code: "run-crashed", ticket: key }));
   }
 }
 
