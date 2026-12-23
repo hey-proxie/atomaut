@@ -1022,13 +1022,21 @@ export function compileCacheNotes({ zshenvPath = GLOBAL_ZSHENV, home = process.e
   read = readFileSync }: { zshenvPath?: string; home?: string; read?: typeof readFileSync; } = {}): Finding[] {
   const zshenv = readZshenv(zshenvPath, read);
   if ("unreadable" in zshenv) return [zshenvNote(zshenvPath, zshenv.unreadable)];
-  const value = zshenvCompileCache(zshenv.text);
-  const spellings = ["$HOME/.cache/", "${HOME}/.cache/", ...(home === "" ? [] : [`${home}/.cache/`])];
-  const underHomeCache = value !== null && spellings.some((prefix) => value.startsWith(prefix));
-  if (underHomeCache) return [];
-  return [zshenvNote(zshenvPath, value === null
-    ? "it has no `export NODE_COMPILE_CACHE=` line"
-    : `it exports \`NODE_COMPILE_CACHE=${value}\`, which is not under \`$HOME/.cache\``)];
+  return exportNotes(zshenvPath, zshenvCompileCache(zshenv.text), home);
+}
+
+/** The note on what `zshenvPath` exports, `exported`, for `home`: none for a default under the home's `.cache` that yields to the session's value. */
+function exportNotes(zshenvPath: string, exported: string | null, home: string): Finding[] {
+  const yields = exported === null ? null : YIELDS_TO_THE_SESSION.exec(exported);
+  const value = yields ? yields[1]! : exported;
+  if (value === null) return [zshenvNote(zshenvPath, "it has no `export NODE_COMPILE_CACHE=` line")];
+  if (!isUnderHomeCache(value, home)) return [zshenvNote(zshenvPath, `it exports \`NODE_COMPILE_CACHE=${value}\`, which is not under \`$HOME/.cache\``)];
+  return yields ? [] : [replacesRunCacheNote(zshenvPath, value)];
+}
+
+/** Whether `value` names a directory under the `.cache` of `home`, in any of a shell's spellings of it. */
+function isUnderHomeCache(value: string, home: string): boolean {
+  return ["$HOME/.cache/", "${HOME}/.cache/", ...(home === "" ? [] : [`${home}/.cache/`])].some((prefix) => value.startsWith(prefix));
 }
 
 function readZshenv(zshenvPath: string, read: typeof readFileSync): { text: string } | { unreadable: string } {
@@ -1052,12 +1060,25 @@ function zshenvCompileCache(text: string): string | null {
   return values.at(-1) ?? null;
 }
 
+/** `${NODE_COMPILE_CACHE:-<default>}`: the export keeps the cache a session was started with, and `<default>` is what a shell without one gets. */
+const YIELDS_TO_THE_SESSION = /^\$\{NODE_COMPILE_CACHE:-(.*)\}$/;
+
+/** The line `.zshenv` should hold. */
+const ZSHENV_LINE = 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"';
+
+/** HEY-320: zsh reads `.zshenv` for every command, so a plain export of `value` in the file `unit` replaces the private cache the board gave a run. */
+function replacesRunCacheNote(unit: string, value: string): Finding {
+  return { unit, problem: "INTERACTIVE SHELLS REPLACE A RUN'S OWN COMPILE CACHE",
+    detail: `it exports \`NODE_COMPILE_CACHE=${value}\` whatever the shell was started with, so a run's commands write the shared cache and not the run's own, which goes when the run ends. `
+      + `Not a failure, and \`host:install\` will not change it: write \`${ZSHENV_LINE}\` in its place (HEY-320).` };
+}
+
 /** @param unit @param {string} why @returns {Finding} */
 function zshenvNote(unit: string, why: string): Finding {
   return { unit, problem: "INTERACTIVE SHELLS GET NO COMPILE CACHE UNDER THE HOME",
     detail: `${why}, so \`tsc\`/\`eslint\`/\`rstest\` in an agent session write the compile cache under /tmp, one `
       + "entry per file per checkout path. Not a failure, and `host:install` will not change it: add "
-      + "`export NODE_COMPILE_CACHE=\"$HOME/.cache/node-compile-cache\"` to it (#2458, docs/known-gaps.md §50)." };
+      + `\`${ZSHENV_LINE}\` to it (#2458, docs/known-gaps.md §50).` };
 }
 
 /**

@@ -136,6 +136,7 @@ export const COMMANDS = {
   "outside-trunk": "outside-trunk.ts",
   "owned-path-signoff": "owned-path-signoff.ts",
   "parent-recheck-summary": "parent-recheck-summary.ts",
+  "prune-compile-cache": "compile-cache/command.ts",
   "prune-tmp": "prune-tmp.ts",
   "queue-stalled": "queue-stalled.ts",
   "reconstitution-drill": "reconstitution-drill.ts",

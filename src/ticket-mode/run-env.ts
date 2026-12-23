@@ -7,13 +7,13 @@
 import { readFileSync } from "node:fs";
 import { HERDR_CALL_MS, type HerdrAsync } from "./pool-herdr.ts";
 import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
-import { runTmpDir, TMPDIR_ENV } from "../session-tmp.ts";
+import { COMPILE_CACHE_ENV, runTmpDir, sessionTmpEnv, TMPDIR_ENV } from "../session-tmp.ts";
 import { TICKET_ENV } from "./worktree-command.ts";
 
 export { TMPDIR_ENV };
 
 /**
- * The variables a run's shell carries: its ticket and branch (a batch's run has no one ticket, and none), the host file `ticket:worktree` reads, and its private `TMPDIR` under `runTmpBase` (`run-isolation.ts`), when the pool
+ * The variables a run's shell carries: its ticket and branch (a batch's run has no one ticket, and none), the host file `ticket:worktree` reads, and its private `TMPDIR` under `runTmpBase` with its compile cache inside it (`run-isolation.ts`), when the pool
  * gives runs one. The directory is named by the run's id alone, so the environment of a re-seated run names the directory it was started with. PURE.
  */
 export function runEnvOf({ hostFile, runTmpBase }: Readonly<{ hostFile: string | undefined; runTmpBase?: string | undefined }>, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
@@ -21,7 +21,7 @@ export function runEnvOf({ hostFile, runTmpBase }: Readonly<{ hostFile: string |
   return {
     ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),
     ...(hostFile ? { [TICKET_ENV.host]: hostFile } : {}),
-    ...(runTmpBase === undefined ? {} : { [TMPDIR_ENV]: runTmpDir(runTmpBase, runId) }),
+    ...(runTmpBase === undefined ? {} : sessionTmpEnv(runTmpDir(runTmpBase, runId))),
   };
 }
 
@@ -61,11 +61,14 @@ export function claudePidOf(processInfo: string): number | null {
   }
 }
 
+/** The variables a session's private directory brings: an older run has none of them and is healthy. */
+const SESSION_DIR_KEYS: ReadonlySet<string> = new Set([TMPDIR_ENV, COMPILE_CACHE_ENV]);
+
 /**
  * The keys of `wanted` that `held` lacks or holds with another value, which is how "as the board set it at start" is checked: a pane herdr restored holds none of them. The host file's path is the one key checked
  * for presence alone: it is the board's current `hostFile`, which may have moved since the run started (a re-onboard), and the worker's `ticket:worktree` is healthy with the path it has. The ticket and its branch come
- * from the run's own entry, so a different value there is a wrong run's environment. `TMPDIR` is never a lost key: a run started before the pool gave runs a private directory has none, and is healthy (its gh wrapper
+ * from the run's own entry, so a different value there is a wrong run's environment. `TMPDIR` is never a lost key, nor is `NODE_COMPILE_CACHE`, which lies in it: a run started before the pool gave runs a private directory has none, and is healthy (its gh wrapper
  * needs the ticket's keys, not a temp directory), so it must not be started again for that alone. A pane herdr restored has lost the ticket's keys too, and its new start carries the `TMPDIR`. PURE.
  */
 export const lostKeys = (wanted: Readonly<Record<string, string>>, held: Readonly<Record<string, string>>): string[] =>
-  Object.entries(wanted).filter(([key, value]) => key !== TMPDIR_ENV && (held[key] === undefined || (key !== TICKET_ENV.host && held[key] !== value))).map(([key]) => key);
+  Object.entries(wanted).filter(([key, value]) => !SESSION_DIR_KEYS.has(key) && (held[key] === undefined || (key !== TICKET_ENV.host && held[key] !== value))).map(([key]) => key);

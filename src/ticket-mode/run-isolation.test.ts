@@ -32,8 +32,8 @@ test("A11-279: a run's private TMPDIR is named by its id alone under the base, r
 
 test("A11-279: runEnvOf carries TMPDIR under the base for a ticket's run and for a batch's run, and none when the pool gives runs no base", () => {
   const entry = { ticket: { key: "A11-1", branch: "a11-1" } } as Pick<Entry, "batch" | "ticket">;
-  assert.deepEqual(runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json", TMPDIR: "/base/run-t-A11-1" });
-  assert.deepEqual(runEnvOf({ hostFile: undefined, runTmpBase: "/base" }, { ...entry, batch: "b-1" }), { TMPDIR: "/base/run-t-b-1" });
+  assert.deepEqual(runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json", TMPDIR: "/base/run-t-A11-1", NODE_COMPILE_CACHE: "/base/run-t-A11-1/node-compile-cache" });
+  assert.deepEqual(runEnvOf({ hostFile: undefined, runTmpBase: "/base" }, { ...entry, batch: "b-1" }), { TMPDIR: "/base/run-t-b-1", NODE_COMPILE_CACHE: "/base/run-t-b-1/node-compile-cache" });
   assert.equal("TMPDIR" in runEnvOf({ hostFile: "/h.json" }, entry), false);
   assert.equal("A11Y_PRIVATE_TMP_RUN" in runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, entry), false, "the pane gets no test-run marker, so step 1's guard still applies only under rstest");
 });
@@ -76,7 +76,7 @@ test("A11-279: a directory that cannot be made starts the run without a TMPDIR r
   const base = tmpDir("run-isolation-");
   writeFileSync(join(base, "a-file"), "");
   const run = await liveRuns(["NBF-1"], join(base, "a-file"));
-  assert.deepEqual(createdWith(run.herdr.calls).map((env) => ["TMPDIR" in env, env.ATOMAUT_TICKET]), [[false, "NBF-1"]]);
+  assert.deepEqual(createdWith(run.herdr.calls).map((env) => ["TMPDIR" in env, "NODE_COMPILE_CACHE" in env, env.ATOMAUT_TICKET]), [[false, false, "NBF-1"]]);
   assert.equal(run.entry("NBF-1").phase, "running");
 });
 
@@ -104,7 +104,7 @@ test("A11-279: a pane that has the ticket's variables and no TMPDIR (a run start
   const run = await liveRuns(["NBF-1"], base);
   const before = createdWith(run.herdr.calls).length;
   const pane = run.entry("NBF-1").pane ?? "";
-  const older = withoutKeys(run.herdr.envs.get(pane) ?? {}, "TMPDIR");
+  const older = withoutKeys(run.herdr.envs.get(pane) ?? {}, "TMPDIR", "NODE_COMPILE_CACHE");
   run.herdr.envs.set(pane, older);
   run.held.herdr = "2";
   run.status.set(herdrName("NBF-1"), "idle");
@@ -118,6 +118,10 @@ test("A11-279: a finished run's directory is removed on the tick that sees its w
   const base = tmpDir("run-isolation-");
   const run = await liveRuns(["NBF-1", "NBF-2", "NBF-3"], base);
   for (const key of ["NBF-1", "NBF-2", "NBF-3"]) writeFileSync(join(runTmpDir(base, key), "scratch.txt"), "left by a test");
+  const cache = run.herdr.envs.get(run.entry("NBF-1").pane ?? "")?.NODE_COMPILE_CACHE ?? "";
+  assert.equal(cache, join(runTmpDir(base, "NBF-1"), "node-compile-cache"));
+  mkdirSync(join(cache, "v24.21.0-x64-964aae3f-1000"), { recursive: true });
+  writeFileSync(join(cache, "v24.21.0-x64-964aae3f-1000", "entry"), "code");
   const old = new Date(run.now() - SWEEP_GRACE_MS - 1);
   for (const key of ["NBF-1", "NBF-2", "NBF-3"]) utimesSync(runTmpDir(base, key), old, old);
   await run.advance(30_000);

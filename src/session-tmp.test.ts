@@ -43,9 +43,10 @@ function recordingHerdr() {
 test("A11-303: privateTmpEnv makes the session's directory under the base and names it, and says why it could not", () => {
   const base = tmpDir("session-tmp-");
   assert.deepEqual(privateTmpEnv(undefined, "reviewer-7"), { env: {} }, "a board that gives sessions no base gives none");
-  assert.deepEqual(privateTmpEnv(base, "reviewer-7"), { env: { TMPDIR: join(base, "run-t-reviewer-7") } });
+  const own = { TMPDIR: join(base, "run-t-reviewer-7"), NODE_COMPILE_CACHE: join(base, "run-t-reviewer-7", "node-compile-cache") };
+  assert.deepEqual(privateTmpEnv(base, "reviewer-7"), { env: own });
   assert.ok(existsSync(join(base, "run-t-reviewer-7")));
-  assert.deepEqual(privateTmpEnv(base, "reviewer-7"), { env: { TMPDIR: join(base, "run-t-reviewer-7") } }, "a session started again under its label has its directory");
+  assert.deepEqual(privateTmpEnv(base, "reviewer-7"), { env: own }, "a session started again under its label has its directory");
   writeFileSync(join(base, "a-file"), "");
   const refused = privateTmpEnv(join(base, "a-file"), "reviewer-7");
   assert.deepEqual(refused.env, {});
@@ -56,7 +57,7 @@ test("A11-303: openPane opens the pane with TMPDIR naming a directory it made fo
   const base = tmpDir("session-tmp-");
   const herdr = recordingHerdr();
   assert.ok("pane" in openPane(herdr.run, "reviewer-7", { A: "1" }, "/work/tree", { tmpBase: base }));
-  assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1", TMPDIR: join(base, "run-t-reviewer-7") }]);
+  assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1", TMPDIR: join(base, "run-t-reviewer-7"), NODE_COMPILE_CACHE: join(base, "run-t-reviewer-7", "node-compile-cache") }], "HEY-320: and a compile cache of its own inside it");
   assert.deepEqual(readdirSync(base), ["run-t-reviewer-7"]);
 
   const named = recordingHerdr();

@@ -2416,11 +2416,19 @@ testEach("#2552: a .zshenv that does not export NODE_COMPILE_CACHE under $HOME/.
   { name: "pointing at /tmp", zshenv: "export NODE_COMPILE_CACHE=/tmp/node-compile-cache\n", count: 1 },
   { name: "a comment is not an export", zshenv: "# export NODE_COMPILE_CACHE=\"$HOME/.cache/x\"\n", count: 1 },
   { name: "a missing file is the regression itself", zshenv: null, count: 1 },
-  { name: "CONTROL: the shipped spelling reads clean", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n\nexport X=1\n', count: 0 },
-  { name: "braced HOME", zshenv: "export NODE_COMPILE_CACHE=${HOME}/.cache/nc\n", count: 0 },
-  { name: "the literal home", zshenv: "export NODE_COMPILE_CACHE=/home/agent/.cache/nc\n", count: 0 },
+  { name: "CONTROL: the recommended spelling reads clean", zshenv: 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"\n\nexport X=1\n', count: 0 },
+  { name: "braced HOME", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-${HOME}/.cache/nc}\n", count: 0 },
+  { name: "the literal home", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-/home/agent/.cache/nc}\n", count: 0 },
+  { name: "HEY-320: a plain export replaces a run's own cache", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n', count: 1 },
+  { name: "HEY-320: a default outside the home's .cache", zshenv: "export NODE_COMPILE_CACHE=${NODE_COMPILE_CACHE:-/tmp/nc}\n", count: 1 },
   { name: "the LAST export is the one in force", zshenv: 'export NODE_COMPILE_CACHE="$HOME/.cache/nc"\nexport NODE_COMPILE_CACHE=/tmp/x\n', count: 1 },
 ], (c) => assert.equal(zshenvNotes(c.zshenv).length, c.count, c.name));
+
+test("HEY-320: a plain export under $HOME/.cache has a note of its own, which gives the line that keeps a run's cache", () => {
+  const [note] = zshenvNotes('export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n');
+  assert.equal(note.problem, "INTERACTIVE SHELLS REPLACE A RUN'S OWN COMPILE CACHE");
+  assert.ok(note.detail.includes('export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"'), note.detail);
+});
 
 test("#2552: the one note for a missing export names its file and problem, and never turns a clean host into problems", () => {
   const [note] = zshenvNotes(null);
@@ -2444,7 +2452,7 @@ test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOM
       { mode: 0o755 });
     writeFileSync(join(home, ".gitconfig"), helperFile(["", `!${home}/.local/bin/gh auth git-credential`])
       + "[user]\n\tname = Dan Beck\n");
-    writeFileSync(join(home, ".zshenv"), 'export NODE_COMPILE_CACHE="$HOME/.cache/node-compile-cache"\n');
+    writeFileSync(join(home, ".zshenv"), 'export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/node-compile-cache}"\n');
     // #2620: THE MACHINE'S PATHS COME FROM `host.json`, so a temp HOME needs a temp host declaration -- `ATOMAUT_HOST` says which. Without
     // it this test would install the host's real `~/leads/workspaces.txt` and `~/workers/README.md` from a "temp" run.
     const declared = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));

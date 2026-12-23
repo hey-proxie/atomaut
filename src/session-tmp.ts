@@ -1,5 +1,5 @@
 // @ts-check
-// module: the private TMPDIR of one agent session -- its name, its making, and the environment that points the session at it (A11-279, A11-303)
+// module: the private TMPDIR of one agent session -- its name, its making, and the environment that points the session at it (A11-279, A11-303, HEY-320)
 //
 // ONE DIRECTORY PER SESSION, NAMED BY THE SESSION'S LABEL. A ticket run's label is its key and a reviewer's is its seat (`reviewer-1554`), and `<base>/run-t-<label>` is the directory a session's tests and tools write
 // into through `os.tmpdir()`. The name is an interface: `run-t-` starts with `run-`, which `private-tmp.ts`'s `requirePrivate` accepts (so no removal can leave the base) and which #3849's user tmpfiles rule ages out
@@ -14,6 +14,18 @@ import { requirePrivate } from "./private-tmp.ts";
 
 /** The variable that points a process's temporary files at a directory. */
 export const TMPDIR_ENV = "TMPDIR";
+
+/** Where Node keeps V8's compile cache. */
+export const COMPILE_CACHE_ENV = "NODE_COMPILE_CACHE";
+
+/** The name of a compile cache's directory, the shared one under `~/.cache` and a session's own under its `TMPDIR`. */
+export const COMPILE_CACHE_DIR_NAME = "node-compile-cache";
+
+/**
+ * The variables that point a session at its private directory `dir`: its temporary files, and its compile cache (HEY-320). A run's paths are its own, so what it adds to a shared cache is read by nobody
+ * after it: its cache goes with its directory, and costs it one slow first start a command. PURE.
+ */
+export const sessionTmpEnv = (dir: string): Record<string, string> => ({ [TMPDIR_ENV]: dir, [COMPILE_CACHE_ENV]: join(dir, COMPILE_CACHE_DIR_NAME) });
 
 /** The prefix of a session's directory under the base: `run-` for `requirePrivate` and the tmpfiles backstop, `t-` to tell it from a test run's `run-<stamp>-<pid>`. */
 export const RUN_TMP_PREFIX = "run-t-";
@@ -35,7 +47,7 @@ export function privateTmpEnv(base: string | undefined, label: string): PrivateT
   if (base === undefined) return { env: {} };
   const dir = runTmpDir(base, label);
   const refusal = makeRunTmp(base, dir);
-  return refusal === null ? { env: { [TMPDIR_ENV]: dir } } : { env: {}, refusal };
+  return refusal === null ? { env: sessionTmpEnv(dir) } : { env: {}, refusal };
 }
 
 /** Make a session's directory, or say why it could not be made. A session whose directory cannot be made is started without a `TMPDIR` and not refused: the shared `/tmp` is the old behaviour, and a stopped session is worse. */

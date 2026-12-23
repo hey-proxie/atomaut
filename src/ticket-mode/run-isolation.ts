@@ -22,6 +22,7 @@ import { lstatSync, readdirSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { readAgentsAsync } from "../herdr-agents.ts";
 import { requirePrivate } from "../private-tmp.ts";
+import { withoutKeys } from "../lib/without-keys.ts";
 import { makeRunTmp, RUN_TMP_PREFIX, runTmpName } from "../session-tmp.ts";
 import { Budget, removeWithin } from "./bounded-removal.ts";
 import { sweepLegacyTmp } from "./legacy-tmp.ts";
@@ -39,16 +40,16 @@ export const MAX_REMOVALS_PER_PASS = 500;
 export const SWEEP_GRACE_MS = 10 * 60_000;
 
 /**
- * `env` with its private `TMPDIR` made before the run's shell exists. A directory that cannot be made leaves the run on the shared `/tmp`, said in the log, and `env` without a `TMPDIR`: the run is not refused for it.
+ * `env` with its private `TMPDIR` made before the run's shell exists. A directory that cannot be made leaves the run on the shared `/tmp`, said in the log, and `env` without a `TMPDIR` or a cache in it: the run is not refused for it.
  * An `env` that names no `TMPDIR` (the pool gives runs none) is returned as it is.
  */
 export function withRunTmpMade(ctx: PoolContext, env: Record<string, string>, runId: string): Record<string, string> {
-  const { TMPDIR: dir, ...rest } = env;
+  const dir = env.TMPDIR;
   if (dir === undefined) return env;
   const refusal = makeRunTmp(ctx.runTmpBase!, dir);
   if (refusal === null) return env;
   log(`${runId} was started without a private TMPDIR: ${refusal}`);
-  return rest;
+  return withoutKeys(env, "TMPDIR", "NODE_COMPILE_CACHE");
 }
 
 /** The names of the run directories of every run in the queue, held or not: a directory with one of these names is a run's, and is known to be over when the run holds nothing. PURE. */
