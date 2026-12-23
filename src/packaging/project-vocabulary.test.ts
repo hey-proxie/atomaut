@@ -142,6 +142,7 @@ const nonVocabulary = (file: string, literals: string[], reason: string): Declar
  * `pr-hold-state.ts` spells its own `blocked`, since it must not import `worker-state.ts`, which reads the file system.
  */
 const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
+  ...nonVocabulary("ticket-mode/worker-files/brief-fixture.ts", ['"started"'], "a tracker state's type in the briefs' tests, not a label"),
   ...nonVocabulary("engineer-route/engineer-route-fixture.ts", ['"ready"'], "the rows the engineer-route tests feed the reader, moved out of a test file"),
   ...nonVocabulary("packaging/board-snapshot/board-snapshot-fixture.ts", ['"ready"'], "the rows the board-snapshot tests feed the reader, moved out of a test file"),
   ...nonVocabulary("packaging/row-claim-own-pr-health-rule/own-pr-health-fixture.ts", ['"in-progress"', '`session:'], "the claimed rows the own-pull-request rule's tests feed it, moved out of a test file"),
@@ -189,7 +190,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-reading.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claims/claim-stall.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
-  ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
+  ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
   ...nonVocabulary("wake/fyi-queue/start-readiness.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("wake/exit-and-limits.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),
   ...nonVocabulary("interrupt-session.ts", ['"blocked"'], "an agent's `herdr` status, and the command's outcome of the same name, never the `blocked` label"),
