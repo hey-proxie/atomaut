@@ -92,6 +92,13 @@ test("a lasting refusal is one short line without the query, after four tries", 
   assert.equal(logs.queries.length, 4);
 });
 
+test("a read whose time runs out between tries still says the store is short of memory", async (context) => {
+  const logs = await store({ refusals: Number.POSITIVE_INFINITY });
+  const timeout = AbortSignal.timeout.bind(AbortSignal);
+  context.mock.method(AbortSignal, "timeout", () => timeout(100));
+  await assert.rejects(errorsAnswer([], boardOver(logs.url), NOW), /short of memory and refused the query once\. Run this again/);
+});
+
 test("another 400 is not asked again, and an argument's refusal still says the usage", async () => {
   const logs = await store({ refusals: Number.POSITIVE_INFINITY, refusal: "cannot parse query" });
   await assert.rejects(errorsAnswer([], boardOver(logs.url), NOW), /answered 400: cannot parse query/);

@@ -56,13 +56,21 @@ type Reading = Readonly<{ logs: string; sinceMs: number; signal: AbortSignal }>;
  * when it stays short of memory.
  */
 async function rows(from: Reading, query: string, waits: readonly number[] = RETRY_AFTER_MS): Promise<Record<string, string>[]> {
-  const { response, text } = await asked(from, query);
+  const refused = RETRY_AFTER_MS.length - waits.length;
+  const { response, text } = await asked(from, query).catch((error: unknown) => {
+    throw refused > 0 && from.signal.aborted ? shortOfMemory(refused) : error;
+  });
   if (response.ok) return text.split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, string>);
   if (response.status !== 400 || !text.includes("not enough memory")) throw new Error(`${from.logs} answered ${response.status}: ${text.slice(0, 200)}`);
   const [wait, ...left] = waits;
-  if (wait === undefined) throw new Error(`it is short of memory and refused the query ${RETRY_AFTER_MS.length + 1} times. Run this again in a minute, or ask for a shorter time (since).`);
+  if (wait === undefined) throw shortOfMemory(refused + 1);
   await sleep(wait);
   return rows(from, query, left);
+}
+
+/** The one line said of a query the store refused `times` times for want of memory. */
+function shortOfMemory(times: number): Error {
+  return new Error(`it is short of memory and refused the query ${times === 1 ? "once" : `${times} times`}. Run this again in a minute, or ask for a shorter time (since).`);
 }
 
 /** One try of `query` against the store at `logs`, over the lines since `sinceMs`, given up at `signal`. */
