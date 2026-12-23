@@ -1,7 +1,3 @@
-// module: the screenshot baselines of the responsive checks (A11-427, ADR 0018) -- a capture compared pixel by pixel with the PNG committed under `ui/captures/responsive/`
-//
-// BASELINES ARE MADE AND COMPARED ON LINUX ONLY, in the Chromium build `playwright-core` pins: font anti-aliasing differs on another system even with the bundled fonts, so there the comparison is
-// skipped with a printed note, and the overflow and hit-area checks still run. `UPDATE_CAPTURES=1` on Linux writes the baselines from the new captures.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import pixelmatch from "pixelmatch";
@@ -31,6 +27,10 @@ export type Outcome = Readonly<{ kind: "matched"; share: number }> | Readonly<{ 
 /**
  * Compares `capture` with the baseline `name` in `dir`. Off Linux it is skipped and the note printed; with `update` on Linux the baseline is written. REFUSES, naming the file and the share, a capture
  * that differs by more than `DIFFERENCE_THRESHOLD`, and a capture with no baseline, naming the command that makes it.
+ * @param name the baseline's file name in `dir`
+ * @param capture the new capture, as PNG bytes
+ * @param mode where the comparison runs and whether it writes the baseline
+ * @param dir the folder the baselines are in
  */
 export function compareWithBaseline(name: string, capture: Buffer, mode: Mode = MODE, dir: string = BASELINE_DIR): Outcome {
   const file = join(dir, name);
@@ -42,6 +42,11 @@ export function compareWithBaseline(name: string, capture: Buffer, mode: Mode = 
   return { kind: "matched", share };
 }
 
+/**
+ * Notes a comparison skipped off Linux. Font anti-aliasing differs on another system even with the bundled fonts, so baselines are made and compared on Linux only, in the Chromium build `playwright-core` pins.
+ * @param name the capture's file name
+ * @param platform the platform the comparison runs on
+ */
 function skipOffLinux(name: string, platform: NodeJS.Platform): Outcome {
   const note = `${name}: the pixel comparison is skipped on ${platform}; baselines are made and compared on Linux only (ADR 0018)`;
   console.log(note);
@@ -54,7 +59,11 @@ function writeBaseline(file: string, capture: Buffer): Outcome {
   return { kind: "written" };
 }
 
-/** The share of pixels that differ between two PNGs of the same size, or 1 when their sizes differ. */
+/**
+ * The share of pixels that differ between two PNGs of the same size, or 1 when their sizes differ.
+ * @param baseline the committed PNG
+ * @param capture the new PNG to compare with it
+ */
 export function differingShare(baseline: Buffer, capture: Buffer): number {
   const [baselineImage, captureImage] = [PNG.sync.read(baseline), PNG.sync.read(capture)];
   if (baselineImage.width !== captureImage.width || baselineImage.height !== captureImage.height) return 1;

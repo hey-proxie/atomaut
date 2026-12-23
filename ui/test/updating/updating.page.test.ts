@@ -1,3 +1,7 @@
+/**
+ * The page's clock is Playwright's, so the minute that makes an update Slow passes at once.
+ * The Tickets page reads the writer's requests too, so its stand answers them.
+ */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
@@ -9,8 +13,6 @@ import { runsStand } from "../runs/runs-stand.ts";
 import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
 
-// The update in progress, in Chromium over the built site: the four Updating screens on the page that was open, and the drain banner on Tickets and Runs, at 1440px and at 390px. The instance is a
-// stand-in that goes down and comes back on a new version; the page's clock is Playwright's, so the minute that makes it Slow passes at once. Each state writes its capture beside the others.
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -30,7 +32,13 @@ const BACK = { version: "v0.280.0", note: null, next: null };
 
 type Opened = Readonly<{ page: Page; context: BrowserContext; link: ReturnType<typeof linkOf> }>;
 
-/** The Tickets page open on `update`, at `width`, with the clock the test drives, once its sidebar has the instance's counts. */
+/**
+ * The Tickets page open on `update`, at `width`, with the clock the test drives, once its sidebar has the instance's counts.
+ * The sidebar's count is in the page at every width; the top bar leaves it out at 1024px and below.
+ * @param update the update the instance is on
+ * @param width the viewport's width in pixels
+ * @param path the page to open, Tickets by default
+ */
 async function openOn(update: object, width: number, path = "/tickets"): Promise<Opened> {
   const { link, stand } = instance(update);
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
@@ -38,12 +46,14 @@ async function openOn(update: object, width: number, path = "/tickets"): Promise
   const page = await context.newPage();
   await page.clock.install({ time: new Date(2026, 9, 24, 14, 0) });
   await page.goto(`${site.origin}${path}`);
-  // The sidebar's count is in the page at every width; the top bar leaves it out at 1024px and below (A11-427).
   await page.locator(".nav-count").filter({ hasText: "37" }).waitFor({ state: "attached" });
   return { page, context, link };
 }
 
-/** The instance the page is left open on: the Tickets board's, whose queue says `update` and whose service answers 503 while its link is stopped. */
+/**
+ * The instance the page is left open on: the Tickets board's, whose queue says `update` and whose service answers 503 while its link is stopped.
+ * @param update the update the queue says the instance is on
+ */
 function instance(update: object) {
   const link = linkOf(update);
   const base = ticketsBoardStand();
@@ -54,7 +64,10 @@ function instance(update: object) {
   return { link, stand: { ...base, instances: { personal: live } } satisfies Stand };
 }
 
-/** The page's way to the instance, up on `update` at first: `stop` takes the service down, and `startOn` brings it back on another version. */
+/**
+ * The page's way to the instance, up on `update` at first: `stop` takes the service down, and `startOn` brings it back on another version.
+ * @param update the update the service is on at first
+ */
 function linkOf(update: object) {
   const state = { down: false, update };
   return {
@@ -68,14 +81,23 @@ function linkOf(update: object) {
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 const fits = (page: Page) => page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
 
-/** The service goes down and the page finds it. */
+/**
+ * The service goes down and the page finds it.
+ * @param opened the page and its way to the instance
+ * @param opened.page the page that is open
+ * @param opened.link the way to the instance
+ */
 async function goDown({ page, link }: Opened): Promise<void> {
   link.stop();
   await runFor(page, 5000);
   await page.locator(".updating-card").waitFor();
 }
 
-/** Lets the page's polls run for `ms` of its clock, a second at a time, so each read settles before the next timer. */
+/**
+ * Lets the page's polls run for `ms` of its clock, a second at a time, so each read settles before the next timer.
+ * @param page the page whose clock runs
+ * @param ms how long to run, in milliseconds of the page's clock
+ */
 async function runFor(page: Page, ms: number): Promise<void> {
   for (let elapsed = 0; elapsed < ms; elapsed += 1000) {
     await page.clock.runFor(1000);
@@ -83,7 +105,12 @@ async function runFor(page: Page, ms: number): Promise<void> {
   }
 }
 
-/** The service answers again on the new version, and the page shows Back. */
+/**
+ * The service answers again on the new version, and the page shows Back.
+ * @param opened the page and its way to the instance
+ * @param opened.page the page that is open
+ * @param opened.link the way to the instance
+ */
 async function comeBack({ page, link }: Opened): Promise<void> {
   link.startOn(BACK);
   await runFor(page, 6000);
@@ -91,6 +118,10 @@ async function comeBack({ page, link }: Opened): Promise<void> {
 }
 
 type Stage = Readonly<{ name: string; update: object; drive: (opened: Opened) => Promise<void>; heading: string }>;
+/**
+ * The four Updating screens and how each is reached.
+ * The page's clock is Playwright's, so the minute that makes the update Slow passes at once.
+ */
 const STAGES: readonly Stage[] = [
   { name: "updating", update: NORMAL, heading: "Updating Atomaut", drive: goDown },
   { name: "updating-breaking", update: BREAKING, heading: "Updating Atomaut", drive: goDown },
@@ -170,9 +201,7 @@ describe("the drain banner, in Chromium", () => {
     { name: "runs-draining", path: "/runs", ready: (page: Page) => page.locator(".run-row").first().waitFor() },
   ] as const;
 
-  /** The page `path` over a stand whose queue carries the drain note. */
   async function drainingOn(path: string, width: number): Promise<{ page: Page; context: BrowserContext }> {
-    // The Tickets page reads the writer's requests too, so its stand answers them, and its Backlog is open as the board draws it.
     const stand = path === "/runs" ? runsStand() : (withWriter({ stand: ticketsBoardStand() }).stand as Stand);
     const connection = Object.keys(stand.instances!)[0];
     const answers = stand.instances![connection];

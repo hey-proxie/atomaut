@@ -1,7 +1,4 @@
-// module: what a run's Timeline says -- one row for each thing that happened to the run, newest first, as the Run detail boards draw it (A11-202)
-//
-// THE EVENTS ARE THE BACKEND'S (`runTimeline` in `board-view/run-timeline.ts`: the log the board recorded, or what the run's own times rebuild). The boards' lines are illustrations of the wording ("Started", "Run finished",
-// "Approved at 1f6009d"), so each kind of event is worded here in their voice, from the event's own fields and never from a board's example. A reason is the backend's own first line.
+/** Each event is worded from its own fields, never from an example line on a board: the examples only illustrate the wording. */
 import { baseMergeWords } from "../../../src/ticket-mode/board-view/base-merge-words.ts";
 import { cancelledRerunWords } from "../../../src/ticket-mode/board-view/cancelled-rerun-words.ts";
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
@@ -71,7 +68,11 @@ const PROCESS_STEPS: Readonly<Record<TicketProcessStep, Readonly<{ words: string
 /** The words for the kind an item of a `wake` event's `wait` begins with, as the board's card says them (HEY-43). */
 const WAIT_WORDS: Readonly<Record<string, string | undefined>> = { fleetJob: "fleet job", ciRun: "CI run", pullRequest: "pull request", ticket: "ticket", session: "the person's session:", fleetLease: "fleet lease", fleetFree: "the fleet to be free", background: "background work" } satisfies Record<Wait["kind"] | "background", string>;
 
-/** How long ago an event was: "just now" inside the first minute, then "5 min ago". */
+/**
+ * How long ago an event was: "just now" inside the first minute, then "5 min ago".
+ * @param at when the event happened, in milliseconds
+ * @param now the time now, in milliseconds
+ */
 const agoOf = (at: number, now: number): string => (now - at < 60_000 ? "just now" : `${since(at, now)} ago`);
 
 const joined = (...parts: readonly (string | null)[]): string => parts.filter((part): part is string => part !== null && part !== "").join(NOTE_JOIN);
@@ -83,8 +84,11 @@ const FAILED_OUTCOMES: ReadonlySet<string> = new Set(["crashed", "failed"]);
 type Context = Readonly<{ now: number; startedAt: number | undefined; newest: boolean; going: boolean; canceled: boolean; planned: boolean }>;
 
 /**
- * The Timeline of a run, from its `log` (the run's full read sends it, A11-270): the events `runTimeline` gives, newest first, each as a row. A run still going has its newest event, when that is "Started", in amber, as the running board draws it; once anything else has happened it is grey. The ticket the tracker canceled ends the run's newest finish in the words of the Cancelled board, and a run that ended asking a person is "Handed back to a person", as the Handed back board says it. A run with no event
+ * The Timeline of a run, from its `log`: the events `runTimeline` gives, newest first, each as a row. The events are the backend's, from the log the board recorded or what the run's own times rebuild, and a reason is the backend's own first line. A run still going has its newest event, when that is "Started", in amber, as the running board draws it; once anything else has happened it is grey. The ticket the tracker canceled ends the run's newest finish in the words of the Cancelled board, and a run that ended asking a person is "Handed back to a person", as the Handed back board says it. A run with no event
  * (a log that was never recorded and times that rebuild nothing) has no Timeline. PURE.
+ * @param entry the run whose Timeline is drawn
+ * @param log the run's events, as its full read sends them
+ * @param now the time now, in milliseconds
  */
 export function timelineOf(entry: RunEntry, log: readonly RunEvent[], now: number): readonly TimelineRow[] {
   const events = runTimeline(entry, log);
@@ -93,7 +97,17 @@ export function timelineOf(entry: RunEntry, log: readonly RunEvent[], now: numbe
   return events.map((event, index) => rowOf(event, { now, startedAt, newest: index === events.length - 1, going: entry.phase !== "finished", canceled, planned: entry.planned === true })).reverse();
 }
 
-/** The row of one event. */
+/**
+ * The row of one event.
+ * @param event the event to word
+ * @param ctx what the row is worded against
+ * @param ctx.now the time now, in milliseconds
+ * @param ctx.startedAt when the run began, when the events say
+ * @param ctx.newest whether the event is the run's newest
+ * @param ctx.going whether the run is still going
+ * @param ctx.canceled whether the ticket's tracker state is canceled
+ * @param ctx.planned whether the run's plan is the unattended one
+ */
 function rowOf(event: TimelineEvent, { now, startedAt, newest, going, canceled, planned }: Context): TimelineRow {
   const ago = agoOf(event.at, now);
   const note = event.rebuilt === true ? "from the run's times" : null;
@@ -297,7 +311,12 @@ function waitWords(wait: string): string {
   return items.includes(null) ? wait : items.join(WAIT_ITEM_SEPARATOR);
 }
 
-/** The model and effort a run was given, "sonnet/high", and after a comma how its plan was made ("plan first", "unattended plan"), as the boards' Queued and Started rows say it. */
+/**
+ * The model and effort a run was given, "sonnet/high", and after a comma how its plan was made ("plan first", "unattended plan"), as the boards' Queued and Started rows say it.
+ * @param model the model the run was given, or empty when none
+ * @param effort the effort the run was given, or empty when none
+ * @param plan how the run's plan was made, or null when it is not said
+ */
 function choiceOf(model: string, effort: string, plan: string | null): string | null {
   if (model === "") return plan;
   const choice = effort === "" ? model : `${model}/${effort}`;

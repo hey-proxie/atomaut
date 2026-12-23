@@ -7,7 +7,9 @@ import { BASE } from "./src/shell/routes.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../", import.meta.url));
 
-// The dev server only: `/api/*` goes to this machine's instance, with its key, so a page can be built against live data. A build has no server and no proxy.
+/**
+ * The dev server only: `/api/*` goes to this machine's instance, with its key, so a page can be built against live data. A build has no server and no proxy.
+ */
 const instanceApi: AstroIntegration = {
   name: "instance-api",
   hooks: {
@@ -19,14 +21,15 @@ const instanceApi: AstroIntegration = {
   },
 };
 
-// Static output, no adapter: the instance's own server (`ui-server.ts`) is the only server, and it serves `dist/` at `/` (A11-190 served it under `/next`; A11-202 moved it).
+/**
+ * The output is static with no adapter: the instance's own server (`ui-server.ts`) is the only server, and it serves `dist/` at `/`.
+ * Its content security policy (`PAGE_CSP` in `ui-server.ts`) allows `style-src` only as `'unsafe-inline'`, which blocks a linked stylesheet, so every page carries its styles inline, and the fonts they name are the page's own files, which `default-src 'self'` allows.
+ * Vite would put a font under 4kB into the stylesheet as a `data:` address, which that policy refuses for a font (`font-src` falls back to `default-src 'self'`), so no asset is inlined.
+ */
 export default defineConfig({
   output: "static",
   base: BASE || "/",
-  // The instance serves its pages under a content security policy whose `style-src` is `'unsafe-inline'` alone (`PAGE_CSP` in `ui-server.ts`), which blocks a linked stylesheet. So every page carries its
-  // styles inline. The fonts they name are the page's own files, which `default-src 'self'` allows.
   build: { inlineStylesheets: "always" },
-  // Vite would put a font small enough (under 4kB) into the stylesheet as a `data:` address, which the same policy refuses for a font (`font-src` falls back to `default-src 'self'`). So no asset is inlined.
   vite: { build: { assetsInlineLimit: 0 } },
   integrations: [react(), instanceApi],
 });

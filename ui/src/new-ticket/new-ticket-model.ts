@@ -1,4 +1,6 @@
-// module: the New ticket dialog's rules -- the form it holds, the options its Manual fields offer, the writer pill, and the words of a refusal and of a request's rows. PURE.
+/**
+ * Every function here is pure.
+ */
 import { goalNames, projectNames, safeHref, WRITER_PRIORITY_LABEL, writerBody, writerChoiceLabel, type WriterRunView, type WriterTicketView } from "../../../src/ticket-mode/board-view.ts";
 import type { Placement } from "../../../src/ticket-mode/writer-placement.ts";
 import type { ConfigView, QueueView, TicketView, WritersView } from "../api/types.ts";
@@ -35,7 +37,11 @@ export const GRILL_NEEDS_TERMINAL = "Needs a terminal: name tickets.terminal in 
 /** The priorities an instance that does not say which it offers is taken to offer, as `ui.html` takes them. */
 const DEFAULT_PRIORITIES: readonly string[] = Object.keys(WRITER_PRIORITY_LABEL);
 
-/** The options of the Manual fields: the projects and goals the tickets read carry, the repositories the host names, and the priorities the instance offers (an older instance names no repositories or priorities). */
+/**
+ * The options of the Manual fields: the projects and goals the tickets read carry, the repositories the host names, and the priorities the instance offers (an older instance names no repositories or priorities).
+ * @param config the instance's config, for its repositories and priorities
+ * @param tickets the tickets whose projects and goals are offered
+ */
 export function manualOptionsOf(config: Partial<Pick<ConfigView, "repos" | "priorities">>, tickets: readonly TicketView[]): ManualOptions {
   return {
     projects: projectNames(tickets),
@@ -45,7 +51,10 @@ export function manualOptionsOf(config: Partial<Pick<ConfigView, "repos" | "prio
   };
 }
 
-/** The writer pill's words: the model and effort the next request is stamped with (the Settings choice, else the host file's), where to change them, and how it is named to a screen reader. */
+/**
+ * The writer pill's words: the model and effort the next request is stamped with (the Settings choice, else the host file's), where to change them, and how it is named to a screen reader.
+ * @param config the instance's config
+ */
 export function writerPillOf(config: ConfigView): Readonly<{ model: string; effort: string; title: string; label: string }> {
   const model = config.choice.writerModel || (config.writerDefault?.model ?? "");
   const effort = config.choice.writerEffort || (config.writerDefault?.effort ?? "");
@@ -54,6 +63,8 @@ export function writerPillOf(config: ConfigView): Readonly<{ model: string; effo
 
 /**
  * The words under "After writing" (A11-420): where the tickets wait, and, when they are queued while the queue is paused, that they wait there until it is resumed.
+ * @param after the "After writing" choice
+ * @param queue the queue, or null before it is read
  */
 export function afterTextOf(after: AfterWriting, queue: Pick<QueueView, "paused"> | null): string {
   if (after === "backlog") return "The tickets wait in the backlog until you queue them.";
@@ -64,13 +75,22 @@ export function afterTextOf(after: AfterWriting, queue: Pick<QueueView, "paused"
 /**
  * The Queue pill's words (A11-420): the queue defaults a request that queues its tickets is stamped with (the saved choice's model and effort), "plan first" only when the board
  * plans, where to change them, and how it is named to a screen reader.
+ * @param props the instance's saved queue choice and whether its board plans
+ * @param props.choice the saved queue choice
+ * @param props.planner whether the board plans first
  */
 export function queuePillOf({ choice, planner }: Pick<ConfigView, "choice" | "planner">): Readonly<{ choice: string; title: string; label: string }> {
   const words = [choice.model, `${choice.effort} effort`, ...(planner ? ["plan first"] : [])].join(", ");
   return { choice: queueChoiceLabel({ ...choice, plan: planner }), title: "Model and effort the queued tickets run on. Change in Settings", label: `Queue: ${words}. Change in Settings` };
 }
 
-/** A queue choice as the boards write it (A11-420): "sonnet · high · plan first", the plan part only when its tickets are planned first. */
+/**
+ * A queue choice as the boards write it (A11-420): "sonnet · high · plan first", the plan part only when its tickets are planned first.
+ * @param props the queue choice
+ * @param props.model the model
+ * @param props.effort the effort
+ * @param props.plan whether the tickets are planned first
+ */
 export function queueChoiceLabel({ model, effort, plan }: Readonly<{ model: string; effort: string; plan: boolean }>): string {
   return [model, effort, ...(plan ? ["plan first"] : [])].join(" · ");
 }
@@ -78,19 +98,26 @@ export function queueChoiceLabel({ model, effort, plan }: Readonly<{ model: stri
 /**
  * The body `POST /api/writer` is sent: `writerBody` of the form, which sends no choices under Auto and only the ones made under Manual, and `after` when the tickets are to be queued
  * (A11-420). It names no model, effort or plan: the server stamps the saved queue defaults.
+ * @param form the form the dialog holds
  */
 export function bodyOf(form: NewTicketForm): Record<string, string> {
   const body = writerBody(form);
   return form.after === "queue" ? { ...body, after: "queue" } : body;
 }
 
-/** The server's sentence with a full stop, added only when it lacks one, as the refused board ends its sentence before "Your request is still here.". */
+/**
+ * The server's sentence with a full stop, added only when it lacks one, as the refused board ends its sentence before "Your request is still here.".
+ * @param sentence the server's sentence
+ */
 export function sentenceEnding(sentence: string): string {
   const trimmed = sentence.trim();
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-/** A request's head line, "Ticket writer · sonnet/high · Quick": the model part is left out for a run queued before the choice was stamped on it. */
+/**
+ * A request's head line, "Ticket writer · sonnet/high · Quick": the model part is left out for a run queued before the choice was stamped on it.
+ * @param run the request's run
+ */
 export function headLineOf(run: Pick<WriterRunView, "model" | "effort" | "mode">): string {
   const choice = writerChoiceLabel(run);
   return ["Ticket writer", ...(choice === "" ? [] : [choice]), run.mode === "grill" ? "Grill" : "Quick"].join(" · ");
@@ -99,6 +126,8 @@ export function headLineOf(run: Pick<WriterRunView, "model" | "effort" | "mode">
 /**
  * What an unfinished request's card adds to its head line when it will queue its tickets (A11-420), as the boards write it: "Queues them when done (sonnet/high, plan first)", the
  * plan part only on a board that plans. "" for a request that keeps them in the backlog.
+ * @param run the unfinished request's run
+ * @param config the instance's config, or null before it is read
  */
 export function queuesWhenDoneOf(run: Pick<WritersView["runs"][number], "queueAfter">, config: Pick<ConfigView, "planner"> | null): string {
   const after = run.queueAfter;
@@ -106,5 +135,8 @@ export function queuesWhenDoneOf(run: Pick<WritersView["runs"][number], "queueAf
   return `Queues them when done (${after.model}/${after.effort}${after.plan && config?.planner === true ? ", plan first" : ""})`;
 }
 
-/** The address of a made ticket in the tracker, or "" when the board has none or it is not an http address. */
+/**
+ * The address of a made ticket in the tracker, or "" when the board has none or it is not an http address.
+ * @param ticket the ticket the writer made
+ */
 export const ticketHrefOf = (ticket: Pick<WriterTicketView, "url">): string => safeHref(ticket.url);

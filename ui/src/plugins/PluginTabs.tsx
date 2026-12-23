@@ -13,6 +13,10 @@ export const panelId = (tab: Tab): string => `plugins-panel-${tab}`;
 /**
  * The two kinds of plugin, as tabs: the integrations atomaut runs and the Claude plugins its workers load. A count is blank while the plugins are being read. The arrow keys move between the
  * tabs, as a tablist does.
+ * @param props the tabs' props
+ * @param props.tab the tab shown
+ * @param props.counts the plugin count of each tab, or null while it is read
+ * @param props.onChoose takes the tab the person picks
  */
 export function PluginTabs({ tab, counts, onChoose }: Readonly<{ tab: Tab; counts: Readonly<Record<Tab, number | null>>; onChoose: (tab: Tab) => void }>) {
   const onKeyDown = (event: KeyboardEvent) => {

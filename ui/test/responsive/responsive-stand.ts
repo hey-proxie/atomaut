@@ -1,7 +1,3 @@
-// module: the stand-in instance of the responsive checks (A11-427) -- one machine that writes and searches tickets, with runs running and failed, and the Settings and Plugins answers
-//
-// EVERY RESPONSIVE SCREEN READS THIS ONE INSTANCE, so the tablet and phone captures of the pages can be set side by side. It is built from the page tickets' own stands: the Tickets board's tickets, the
-// Runs board's named runs with two that failed, the notifications board's finished requests, and the Settings and Plugins boards' files.
 import type { BrowserContext } from "playwright-core";
 import type { QueueView } from "../../src/api/types.ts";
 import type { Suggestion } from "../../src/tickets/use-suggestion.ts";
@@ -16,7 +12,7 @@ const MINUTE = 60_000;
 
 /**
  * The runs: the Runs board's nine named ones (one planning and two at work, so three running, one ready to merge, five completed) and two that failed. Made when the stand is, so their times count
- * back from the clock the stand is made at, as the page's does (A11-458): made once at import, they counted from the real clock while the page drew them at a frozen one.
+ * back from the clock the stand is made at.
  */
 export const responsiveRuns = (): readonly RunFields[] => [
   ...boardRuns().slice(0, 9),
@@ -24,7 +20,12 @@ export const responsiveRuns = (): readonly RunFields[] => [
   crashed("A11-175", "fleet:status reads three worktree hashes on a split fleet", 3 * 60 * MINUTE),
 ];
 
-/** A run that ended Failed: the worker's session crashed. */
+/**
+ * A run that ended Failed: the worker's session crashed.
+ * @param key the run's ticket key
+ * @param title the ticket's title
+ * @param startedAgo how many milliseconds before now the run started
+ */
 function crashed(key: string, title: string, startedAgo: number): RunFields {
   const startedAt = Date.now() - startedAgo;
   return {
@@ -48,13 +49,18 @@ const notified = (): readonly Run[] => [
 /** The SSH link to the instance: while `down`, its queue read cannot reach it, which the Unreachable page draws. */
 export type Link = { down: boolean };
 
-/** Options of the stand: workers `paused`, an SSH `link` that a check can take down, and the `suggestion` the queue bar is answered with (A11-435). */
+/** Options of the stand: workers `paused`, an SSH `link` that a check can take down, and the `suggestion` the queue bar is answered with. */
 export type Options = Readonly<{ paused?: boolean; link?: Link; suggestion?: Suggestion }>;
 
 /** The plugins of the Plugins board's host: Slack publishes, so Uninstall has something to confirm. */
 const PUBLISHING_HOST = { tickets: { ...BOARD_HOST.tickets, providers: { ...BOARD_HOST.tickets.providers, publish: { provider: "slack", enabled: true } } } };
 
-/** Answers every read the page at `route` makes of the stand: Settings' and Plugins' own on a Settings page, whose stand-in answers the queue as its own (`routeSettings`). */
+/**
+ * Answers every read the page at `route` makes of the stand: Settings' and Plugins' own on a Settings page, whose stand-in answers the queue as its own (`routeSettings`).
+ * @param context the browser context the reads are answered in
+ * @param route the page path whose reads are answered
+ * @param options the stand's settings
+ */
 export async function serveResponsive(context: BrowserContext, route: string, options: Options = {}): Promise<void> {
   await serveInstance(context, { stand: responsiveStand(options) });
   if (!route.startsWith("/settings")) return;
@@ -64,7 +70,11 @@ export async function serveResponsive(context: BrowserContext, route: string, op
 
 /**
  * The stand: `here`, the instance that writes and searches tickets, and `personal` beside it with nothing on it, so the instance chip has two connections to move between. With a `link`, the busy
- * instance is `personal` alone, an SSH connection whose queue read fails while the link is down.
+ * instance is `personal` alone, an SSH connection whose queue read fails while the link is down. Every responsive screen reads this one instance, so the tablet and phone captures can be set side by side.
+ * @param options the stand's settings
+ * @param options.paused whether the workers are paused
+ * @param options.link the SSH link a check can take down
+ * @param options.suggestion the suggestion the queue bar is answered with
  */
 export function responsiveStand({ paused = false, link, suggestion }: Options = {}): Stand {
   const board = writingStand({ runs: notified(), config: { search: true } as never });

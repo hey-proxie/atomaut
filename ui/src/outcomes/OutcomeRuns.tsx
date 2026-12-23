@@ -5,10 +5,19 @@ import { chosenRuns, dollarsFull, dollarsText, firstPassText, runsHeading, type 
 
 const endedText = (at: number): string => new Date(at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
-/** The number a pull request's address ends in, as `#<n>`. */
+/**
+ * The number a pull request's address ends in, as `#<n>`.
+ * @param url the pull request's address
+ */
 const pullText = (url: string): string => `#${url.split("/").pop() ?? ""}`;
 
-/** The runs behind the figure chosen, or every run of the window, each linking to its own page. "Show every run" undoes a choice. */
+/**
+ * The runs behind the figure chosen, or every run of the window, each linking to its own page. "Show every run" undoes a choice.
+ * @param props the window's outcomes, the figure chosen and the way to clear it
+ * @param props.view the outcomes the runs are listed from
+ * @param props.choice the figure whose runs are listed, or null for every run
+ * @param props.onClear undoes the choice
+ */
 export function OutcomeRuns({ view, choice, onClear }: Readonly<{ view: OutcomesView; choice: Choice | null; onClear: () => void }>) {
   const runs = chosenRuns(view, choice);
   return (
@@ -43,7 +52,12 @@ export function OutcomeRuns({ view, choice, onClear }: Readonly<{ view: Outcomes
   );
 }
 
-/** One run: its ticket, which opens the run's page, and its figures. */
+/**
+ * One run: its ticket, which opens the run's page, and its figures.
+ * @param props the run and the time its cost is priced at
+ * @param props.run the run to draw
+ * @param props.pricedAt when the costs were priced
+ */
 function RunLine({ run, pricedAt }: Readonly<{ run: OutcomeRunView; pricedAt: string }>) {
   return (
     <tr>

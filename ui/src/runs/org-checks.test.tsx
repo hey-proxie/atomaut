@@ -4,7 +4,6 @@ import { PERSONAL, queueingConfig } from "../../test/fixtures.ts";
 import { completed, queueWith } from "../../test/runs/runs-stand.ts";
 import { RunsApp } from "./RunsApp.tsx";
 
-// A11-302: the pool bar counts the After-merge checks the org itself has open past three days, and the person's list shows only their own.
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();

@@ -15,8 +15,6 @@ import { RunsApp } from "../runs/RunsApp.tsx";
 import { SettingsApp } from "../settings/SettingsApp.tsx";
 import { PluginsApp } from "../plugins/PluginsApp.tsx";
 
-// THE RETURN VISIT (A11-270): every route is a page load of its own. A page the tab has drawn before draws its last data at once, with no skeleton, while every read it makes (the
-// connections too) is still in flight, and refreshes in place when they answer. Until they do, the controls that write wait.
 beforeEach(() => {
   localStorage.clear();
 });
@@ -48,12 +46,19 @@ const PAGES: Readonly<Record<string, Page>> = {
   Plugins: { path: "/settings/plugins", serve: () => pluginsFetch(here(), pluginsOf({ answer: () => answerOf({ host: WITH_SLACK }) }), pluginsSettings()), draw: (fetchWith) => render(<PluginsApp fetchWith={fetchWith} />), drawn: () => screen.findByRole("tabpanel") },
 };
 
-/** `heldReturnTo`, resolving to the release of the held reads. */
+/**
+ * `heldReturnTo`, resolving to the release of the held reads.
+ * @param page the page to draw again
+ */
 const returnTo = async (page: Page) => (await heldReturnTo(page)).release;
 
 /**
  * Draw `page` once with its reads answered, leave it, and draw it again at `path` (its own by default) with every read held, answered from `again` (the page's stand-in by default), as a
  * click back to it does: resolves to the held reads.
+ * @param page the page to draw
+ * @param options the address and the stand-in to draw it again with
+ * @param options.path the address to draw it at, its own by default
+ * @param options.again the stand-in the page reads from when it is drawn again, its own by default
  */
 async function heldReturnTo(page: Page, { path = page.path, again = page.serve }: Readonly<{ path?: string; again?: () => Fetch }> = {}) {
   history.replaceState(null, "", page.path);
@@ -67,7 +72,10 @@ async function heldReturnTo(page: Page, { path = page.path, again = page.serve }
   return reads;
 }
 
-/** A `fetch` that holds every call, `/api/connections` too, until `release`, then answers it from `inner`: a page whose reads are all still in flight. `paths` are the calls made, as they are made. */
+/**
+ * A `fetch` that holds every call, `/api/connections` too, until `release`, then answers it from `inner`: a page whose reads are all still in flight. `paths` are the calls made, as they are made.
+ * @param inner the fetch that answers each call once it is released
+ */
 function held(inner: Fetch) {
   const paths: string[] = [];
   let open = (): void => undefined;
@@ -118,7 +126,9 @@ describe("a page the tab has drawn before", () => {
   });
 });
 
-/** The controls that write on each page, found once `open` has opened what the page draws closed. */
+/**
+ * The controls that write on each page, found once `open` has opened what the page draws closed. A kept page draws some of these controls a tick after the rest, so each is waited for, not read once.
+ */
 const WRITERS: Readonly<Record<string, Readonly<{ page: Page; controls: () => readonly (Element | null)[]; open?: () => void }>>> = {
   "Runs: the pool's Pause": { page: PAGES.Runs, controls: () => [...document.querySelectorAll(".pool-bar button")] },
   "Run detail: the run's verbs": { page: PAGES["Run detail"], controls: () => [...document.querySelectorAll(".run-buttons button")] },
@@ -143,7 +153,6 @@ describe("the controls that write, on a page drawn from what the tab kept", () =
     const { page, controls, open } = WRITERS[name];
     const release = await returnTo(page);
     open?.();
-    // Waited for, not read once: a kept page draws some controls a tick after the rest (a ticket request's Stop failed `ui` with none drawn yet on #2062 and #2065, 2026-11-16).
     await waitFor(() => expect(controls().length).toBeGreaterThan(0));
     expect(controls()).not.toContain(null);
     expect(controls().some(enabled)).toBe(false);
@@ -152,7 +161,6 @@ describe("the controls that write, on a page drawn from what the tab kept", () =
   });
 });
 
-// WHAT THE KEPT DATA MUST NOT DO (A11-270): stand in for the instance's own answer where that answer is the proof.
 describe("a page drawn from what the tab kept, where only the instance's answer will do", () => {
   it("Tickets asks for the parents only once the instance has listed the tickets again, since it works them out from that list", async () => {
     const reads = await heldReturnTo(PAGES.Tickets);

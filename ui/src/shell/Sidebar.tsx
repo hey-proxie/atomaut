@@ -18,6 +18,9 @@ type NavLinkProps = Readonly<{ href: string; current: boolean; icon: ReactNode; 
  *
  * At 1024px and below the same element is the sticky top bar (A11-427, `shell.css`): the top bar's mark and tabs, drawn only there, then the bell, the instance chip and the search icon, which are this
  * sidebar's own controls. The page's middle section is then a strip under the bar (the Settings sections, the Runs statuses) or is left out (the projects and goals, which the Tickets page offers as chips).
+ * @param props the sidebar's inputs.
+ * @param props.page the page shown, which marks its nav link as current.
+ * @param props.children what the page puts in the middle section, or nothing.
  */
 export function Sidebar({ page, children }: Readonly<{ page: Page; children?: ReactNode }>) {
   const { connectionsReady } = useShell();
@@ -54,7 +57,11 @@ function NavLink({ href, current, icon, label, trailing }: NavLinkProps) {
   );
 }
 
-/** Tickets with its count, Runs with the number of runs running, Outcomes (A11-430) and Lessons (A11-432). The counts are blank while their read is loading, and the Runs badge is hidden at 0. */
+/**
+ * Tickets with its count, Runs with the number of runs running, Outcomes (A11-430) and Lessons (A11-432). The counts are blank while their read is loading, and the Runs badge is hidden at 0.
+ * @param props the nav's inputs.
+ * @param props.page the page shown.
+ */
 function MainNav({ page }: Readonly<{ page: Page }>) {
   const { ticketCount, runningRuns } = useShell();
   const running = runningRuns === null || runningRuns === 0 ? null : (

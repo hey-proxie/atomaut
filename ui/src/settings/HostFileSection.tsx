@@ -17,7 +17,10 @@ export type Editing = Readonly<{
   remote: string | null;
 }>;
 
-/** The id of a group's heading, which names its section. */
+/**
+ * The id of a group's heading, which names its section.
+ * @param group the group's name, as its heading reads
+ */
 const headingId = (group: string): string => `h-g-${group.toLowerCase().replace(/[^a-z]+/g, "-")}`;
 
 const ofFile = (groups: readonly RowGroup[], file: EditFile): RowGroup[] =>
@@ -26,10 +29,14 @@ const ofFile = (groups: readonly RowGroup[], file: EditFile): RowGroup[] =>
 /**
  * The host file's keys on one page of the split, over the rows `page` owns: the heading and sentence of the boards, the search and "Show settings at their defaults", and the keys by group.
  * The project file's keys sit under their own heading in the same pattern, since a review and a save are one file each.
+ * The boards draw the keys at their defaults, so they start shown.
+ * @param props the section's props
+ * @param props.view the Settings view the rows come from
+ * @param props.page the page of the split whose rows are drawn
+ * @param props.editing what the rows need to draw and to stage a change on
  */
 export function HostFileSection({ view, page, editing }: Readonly<{ view: SettingsView; page: SettingsPage; editing: Editing }>) {
   const [query, setQuery] = useState("");
-  // The boards draw the keys at their defaults, so they start shown.
   const [showDefaults, setShowDefaults] = useState(true);
   const groups = visibleGroups(pageGroups(view, page), { query, showDefaults });
   const [hostGroups, projectGroups] = EDIT_FILES.map((file) => ofFile(groups, file));
@@ -51,7 +58,13 @@ export function HostFileSection({ view, page, editing }: Readonly<{ view: Settin
   );
 }
 
-/** The heading of a file's rows: "Host file host.json", or "Project file project.json". */
+/**
+ * The heading of a file's rows: "Host file host.json", or "Project file project.json".
+ * @param props the heading's props
+ * @param props.title the heading's words, such as "Host file"
+ * @param props.file the file whose rows follow
+ * @param props.words the sentence under the heading, or null for none
+ */
 function FileHeading({ title, file, words }: Readonly<{ title: string; file: EditFile; words: string | null }>) {
   return (
     <div className="settings-divider settings-divider-file">
@@ -61,7 +74,12 @@ function FileHeading({ title, file, words }: Readonly<{ title: string; file: Edi
   );
 }
 
-/** The groups of one file, each with its rows. */
+/**
+ * The groups of one file, each with its rows.
+ * @param props the groups' props
+ * @param props.groups the groups to draw, each with its rows
+ * @param props.editing what the rows need to draw and to stage a change on
+ */
 function Groups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; editing: Editing }>) {
   const stagedIds = new Set(editing.staged.map(({ id }) => id));
   return (
@@ -82,7 +100,14 @@ function Groups({ groups, editing }: Readonly<{ groups: readonly RowGroup[]; edi
   );
 }
 
-/** The search box and the switch for settings at their defaults, as the boards draw them. */
+/**
+ * The search box and the switch for settings at their defaults, as the boards draw them.
+ * @param props the search row's props
+ * @param props.query the text typed in the search box
+ * @param props.setQuery sets the text typed in the search box
+ * @param props.showDefaults whether settings at their defaults are shown
+ * @param props.setShowDefaults sets whether settings at their defaults are shown
+ */
 function SearchRow({ query, setQuery, showDefaults, setShowDefaults }: Readonly<{ query: string; setQuery: (query: string) => void; showDefaults: boolean; setShowDefaults: (show: boolean) => void }>) {
   return (
     <div className="settings-search-row">

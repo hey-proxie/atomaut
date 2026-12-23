@@ -5,9 +5,6 @@ import { lessonsPath, readLessons } from "../../../src/ticket-mode/retro/lessons
 import { CHANGESET, lessonsFetch, lessonsState } from "../../test/lessons/lessons-stand.ts";
 import { LessonsApp } from "./LessonsApp.tsx";
 
-// THE LESSONS PAGE (A11-432, step 2 of 3) over the instance's own route: the stand answers `/api/lessons` with `lessonsRoute` over lessons files in a scratch state folder (`lessons-stand.ts`), so
-// an edit or a delete made on the page is in the files the next brief reads.
-
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -15,7 +12,12 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-/** The Lessons page over `stateDir`; resolves once agent-org's lessons are drawn. */
+/**
+ * The Lessons page over `stateDir`; resolves once agent-org's lessons are drawn.
+ * @param stateDir the state folder the page reads, a fresh scratch one by default
+ * @param options the page's options
+ * @param options.on false when tickets.lessons is off, so no brief carries the lessons
+ */
 async function pageOn(stateDir = lessonsState(), { on = true }: { on?: boolean } = {}) {
   const fetchWith = lessonsFetch(stateDir, { on });
   render(<LessonsApp fetchWith={fetchWith} />);
@@ -30,7 +32,10 @@ const lessonItem = (text: string): HTMLElement => {
   return item;
 };
 
-/** What the next brief of a run in atomaut carries of its lessons. */
+/**
+ * What the next brief of a run in atomaut carries of its lessons.
+ * @param stateDir the state folder the brief reads its lessons from
+ */
 const nextBrief = (stateDir: string): string => lessonsText(briefLessons({ stateDir, repos: ["agent-org"], log: () => {} }), "worker");
 
 describe("the Lessons page", () => {

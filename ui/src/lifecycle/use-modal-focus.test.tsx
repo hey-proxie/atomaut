@@ -2,11 +2,14 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { useModalFocus } from "./use-modal-focus.ts";
 
-/** A button that asks the instance before it opens its dialog, as Review changes does: it is disabled while it waits, which drops the focus to the page. */
+/**
+ * A button that asks the instance before it opens its dialog, as Review changes does: it is disabled while it waits, which drops the focus to the page.
+ * @param props the promise the instance answers with
+ * @param props.answer resolves when the instance has answered, so the dialog opens
+ */
 function Asker({ answer }: Readonly<{ answer: Promise<void> }>) {
   const [phase, setPhase] = useState<"idle" | "asking" | "open">("idle");
   const ask = async () => {
-    // What a browser does when the focused button is disabled: the focus drops to the page.
     (document.activeElement as HTMLElement).blur();
     setPhase("asking");
     await answer;

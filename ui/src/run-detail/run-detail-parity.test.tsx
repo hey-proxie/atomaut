@@ -5,16 +5,22 @@ import { PERSONAL, queueingConfig, standInTab, type InstanceAnswers } from "../.
 import { detailStand, queueOf, RUNS_OF, TERMINAL, type RunFields } from "../../test/run-detail/run-detail-stand.ts";
 import { pageFor, screen, textOf, waitFor, within } from "./run-detail-harness.tsx";
 
-// What `ui.html` shows of a run that A11-198's callout leaves out (A11-220): what changed in the ticket, what the plan learns from, the proposed edit's text, and every line of the run's note.
-
 const MINUTE = 60_000;
 const ticketOf = (key: string) => ({ key, title: `Title of ${key}`, url: `https://linear.app/a11ign/issue/${key}` });
 
-/** A run still on the queue, with `more` to say what it holds. */
+/**
+ * A run still on the queue, with `more` to say what it holds.
+ * @param key the ticket key of the run
+ * @param more what the run holds beyond the queued defaults
+ */
 const queued = (key: string, more: RunFields = {}): RunFields =>
   ({ ticket: ticketOf(key), phase: "queued", model: "sonnet", effort: "high", repos: ["a11ign"], queuedAt: Date.now() - 2 * MINUTE, ...more });
 
-/** A run that finished, with `more` to say how. */
+/**
+ * A run that finished, with `more` to say how.
+ * @param key the ticket key of the run
+ * @param more what the run holds beyond the finished defaults
+ */
 const finished = (key: string, more: RunFields = {}): RunFields => {
   const startedAt = Date.now() - 20 * MINUTE;
   return { ticket: ticketOf(key), phase: "finished", model: "sonnet", effort: "high", planned: true, repos: ["a11ign"], queuedAt: startedAt - MINUTE, startedAt, finishedAt: startedAt + 14 * MINUTE, ...more };
@@ -24,7 +30,10 @@ const CHANGE = { at: Date.now(), from: "Keep this line\nThe old line\n", to: "Ke
 const BLOCKER_PULL = "https://github.com/a11ign/agent-org/pull/3";
 const EDIT = { why: "the ticket names a file that moved", base: { title: "Old title", description: "Old description" }, title: "New title" };
 
-/** Run detail for a single run, opened at its address. */
+/**
+ * Run detail for a single run, opened at its address.
+ * @param run what the run holds, its ticket included
+ */
 const open = (run: RunFields) => pageFor("queued", detailStand("queued", { runs: [run] }), `/runs/${(run.ticket as { key: string }).key}`);
 
 const disclosure = (name: string): HTMLElement => {
@@ -149,7 +158,6 @@ describe("the run's terminal link read afresh when its queue is older than one p
   const FRESH = `/terminal?link=${encodeURIComponent("https://worker.example/ws-11/p-1")}`;
   const blankTab = () => standInTab("about:blank");
   const link = (): HTMLAnchorElement => screen.getByRole("link", { name: "Talk to it" }) as HTMLAnchorElement;
-  /** The page open on the running board, then the clock moved on by `ms`: the queue it drew is that much older. */
   async function aged(ms: number, runs: readonly RunFields[] = [holder]) {
     const instance: InstanceAnswers = { config: queueingConfig({ terminal: TERMINAL } as never), get queue() { return queueOf(runs); } };
     await pageFor("running", { connections: [PERSONAL], instances: { personal: instance } });

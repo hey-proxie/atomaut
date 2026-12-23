@@ -35,12 +35,14 @@ async function open(stand: Stand, address: string, width = 1440): Promise<Opened
 }
 
 const widthOf = (page: Page) => page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
-/** What each board draws first, which the capture waits for: the run's breadcrumb on Run detail, and the ticked rows' bar on the Runs page. */
+/**
+ * What each board draws first, which the capture waits for: the run's breadcrumb on Run detail, and the ticked rows' bar on the Runs page.
+ * @param page the page of the board
+ */
 const drawn = (page: Page) => page.getByRole("navigation", { name: "Breadcrumb" }).waitFor();
 const posted = (asked: Asked) => asked.requests.filter(({ method, path }) => method === "POST" && path.endsWith("/api/publish")).map(({ body }) => body);
 
 describe("the five Publish boards in Chromium", () => {
-  /** A board at `screen`: measured for overflow, and written as `publish-<board>-<W>x<H>.png`. */
   async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
     const runs = board === "select";
     const failedPost = board === "failed" ? { post: () => ({ status: 409, error: REFUSAL }) } : {};
@@ -64,7 +66,6 @@ describe("the five Publish boards in Chromium", () => {
     await page.locator(".run-row").first().waitFor();
     for (const key of ["A11-180", "A11-29"]) await page.getByRole("checkbox", { name: `Select ${key} to publish` }).check();
     await page.getByRole("region", { name: "Selected runs" }).waitFor();
-    // The bar sticks to the bottom of the viewport: a viewport as tall as the page shows it after the list, as the board draws it, and covers no row.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.setViewportSize({ width, height: await page.evaluate(() => document.documentElement.scrollHeight) });
   }
@@ -100,7 +101,6 @@ describe("Publish, driven in Chromium", () => {
   it("reads the publish call only once the stand-in has recorded it, however late that is", async () => {
     const detail = await open(detailOf("ready", { post: () => ({ entries: [] }) }), detailAddress);
     await drawn(detail.page);
-    // Registered after the stand-in, so it is asked first (Playwright runs the last route that matches): the page has sent the call, and the stand-in has not yet seen it.
     await detail.context.route("**/api/publish", async (route) => {
       await new Promise((done) => setTimeout(done, LATE_MS));
       await route.fallback();

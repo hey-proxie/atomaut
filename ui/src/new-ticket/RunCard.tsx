@@ -13,6 +13,11 @@ type CardProps = Readonly<{ run: Run; readAt: number | null; /** A Stop is out, 
 /**
  * One new-ticket request still under way, as the boards draw it: its status and who is writing (and the queueing it will do when done, A11-420), Open terminal and Stop, the request, and the note. A finished request is no card: it is a
  * notification (`NotificationCentre`).
+ * @param props the card's inputs.
+ * @param props.run the request the card shows.
+ * @param props.readAt when the runs were last read, or null before the first read.
+ * @param props.busy whether a Stop is out or the connection is paused, which makes the button wait.
+ * @param props.onStop stops the request with the given id.
  */
 export function RunCard({ run, readAt, busy, onStop }: CardProps) {
   const actions = writerRunActions(run);
@@ -33,7 +38,11 @@ export function RunCard({ run, readAt, busy, onStop }: CardProps) {
   );
 }
 
-/** The note under a request that waits: what a Grill's writer is waiting to be asked, in the backend's own words. */
+/**
+ * The note under a request that waits: what a Grill's writer is waiting to be asked, in the backend's own words.
+ * @param props the note's inputs.
+ * @param props.run the request the note belongs to.
+ */
 function RunNote({ run }: Readonly<{ run: Run }>) {
   if (run.status === "waiting" && run.waiting !== undefined) return <div className="run-note">{run.waiting.question}</div>;
   return null;
@@ -42,6 +51,9 @@ function RunNote({ run }: Readonly<{ run: Run }>) {
 /**
  * Open terminal, in a new tab. A link built from runs read longer ago than one poll interval may name a pane that has moved (the instance restarted since), so a plain click on it opens
  * the tab itself, in the click, and points it at the link read afresh, as `ui.html` does. A click that asks for something else (a modifier, another button) follows the link as it is.
+ * @param props the link's inputs.
+ * @param props.run the request the link opens the terminal of.
+ * @param props.readAt when the runs were last read, or null before the first read.
  */
 function OpenTerminal({ run, readAt }: Readonly<{ run: Run; readAt: number | null }>) {
   const { client, config, connection } = useShell();
@@ -58,7 +70,10 @@ function OpenTerminal({ run, readAt }: Readonly<{ run: Run; readAt: number | nul
   return <a className="ghost" href={href} target="_blank" rel="noreferrer" title="Opens the writer's session in herdr" onClick={follow}>Open terminal</a>;
 }
 
-/** A request's terminal, as the page's worker link for its pane, or null while the run has none or the board has no terminal to open it in. */
+/**
+ * A request's terminal, as the page's worker link for its pane, or null while the run has none or the board has no terminal to open it in.
+ * @param run the request whose terminal is wanted.
+ */
 function useTerminalHref(run: Run): string | null {
   const { config, connection } = useShell();
   const link = writerRunActions(run).terminal ? runLink(config?.terminal ?? null, run) : null;

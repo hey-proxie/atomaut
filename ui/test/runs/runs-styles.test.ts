@@ -2,24 +2,27 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { UI_ROOT } from "../site.ts";
 
-// A11-277: the Runs page opens the New ticket dialog for a failed After-merge check's follow-up. Loading the whole New ticket stylesheet brought its request strip's `.run-note` card rule, which drew every run's
-// note on the page as a warning box. Each stylesheet the Runs page loads beside `runs.css` must leave the run rows' `run-*` classes to it.
-
 const PAGE = join(UI_ROOT, "src", "pages", "runs", "index.astro");
 const RUNS_CSS = join(UI_ROOT, "src", "runs", "runs.css");
 
 const read = (path: string): string => readFileSync(path, "utf8");
 
-/** The stylesheets the Runs page imports itself, with theirs. */
+/** The stylesheets the Runs page imports itself, with theirs. Each stylesheet the Runs page loads beside `runs.css` must leave the run rows' `run-*` classes to it. */
 const pageSheets = (): string[] => [...read(PAGE).matchAll(/^import "(\.{1,2}\/[^"]+\.css)";$/gm)].flatMap(([, to]) => withImports(join(dirname(PAGE), to!)));
 
-/** The stylesheet `path` and every local one it `@import`s, in order. */
+/**
+ * The stylesheet `path` and every local one it `@import`s, in order.
+ * @param path the stylesheet to start from
+ */
 function withImports(path: string): string[] {
   const local = [...read(path).matchAll(/@import "(\.{1,2}\/[^"]+)"/g)].map(([, to]) => join(dirname(path), to!));
   return [path, ...local.flatMap(withImports)];
 }
 
-/** The `run-*` classes a stylesheet's selectors name, comments left out. */
+/**
+ * The `run-*` classes a stylesheet's selectors name, comments left out.
+ * @param path the stylesheet to read
+ */
 const runClasses = (path: string): Set<string> => new Set([...read(path).replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/\.(run-[\w-]+)/g)].map(([, name]) => name!));
 
 describe("the Runs page's stylesheets", () => {

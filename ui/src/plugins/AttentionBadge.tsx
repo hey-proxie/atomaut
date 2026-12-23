@@ -2,7 +2,10 @@ import type { PluginsAnswer } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { usePluginsRead, useProvidedPluginsRead, type PluginsReadValue } from "./PluginsRead.tsx";
 
-/** What the badge says of the number of plugins that need attention, as the boards draw it: "1 needs attention", "2 need attention". */
+/**
+ * What the badge says of the number of plugins that need attention, as the boards draw it: "1 needs attention", "2 need attention".
+ * @param count the number of plugins that need attention
+ */
 export const attentionWords = (count: number): string => `${count} ${count === 1 ? "needs" : "need"} attention`;
 
 /**
@@ -16,17 +19,21 @@ export function AttentionBadge() {
   return connectionsReady ? <OwnReadBadge /> : null;
 }
 
-/** The badge of one read. An instance that cannot be reached shows none either: what it last answered may no longer be true. */
+/**
+ * The badge of one read. An instance that cannot be reached shows none either: what it last answered may no longer be true. The space keeps the link's name "Plugins 1 needs attention" for a screen reader, which would otherwise run the label into the count.
+ * @param props the badge's props
+ * @param props.read the one read the count comes from
+ */
 function Badge({ read }: Readonly<{ read: Pick<PluginsReadValue, "state" | "data"> }>) {
   const { queue } = useShell();
   const count = queue.state === "unreachable" ? null : attentionShown(read);
-  // The space keeps the link's name "Plugins 1 needs attention" for a screen reader, which would otherwise run the label into the count.
   return count === null ? null : <>{" "}<span className="attention-badge">{attentionWords(count)}</span></>;
 }
 
 /**
- * The count to show, or null to show none: only an answered read counts (this page's, or the one the tab kept from an earlier page, A11-270), and only above zero. A failed read and a read still loading have no count to show, since the last answer may no
- * longer be true, and nor has an answer from before the instance's first checks finished (A11-270), which has no failing check yet.
+ * The count to show, or null to show none: only an answered read counts (this page's, or the one the tab kept from an earlier page), and only above zero. A failed read and a read still loading have no count to show, since the last answer may no
+ * longer be true, and nor has an answer from before the instance's first checks finished, which has no failing check yet.
+ * @param read the plugins read to count, with its state and data
  */
 export function attentionShown(read: Pick<PluginsReadValue, "state" | "data">): number | null {
   const data: PluginsAnswer | null = read.data;

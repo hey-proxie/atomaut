@@ -156,7 +156,6 @@ describe("the states of the page's read", () => {
     within(frame).getByRole("button", { name: "Retry" }).click();
     await screen.findByText(/^Host file/);
     expect(screen.queryByRole("alert")).toBeNull();
-    // The next read fails: the frame comes back above the settings that were read.
     state.viewFails = { status: 502, error: "cannot reach personal over SSH: timed out" };
     document.dispatchEvent(new Event("visibilitychange"));
     const again = await screen.findByRole("alert");

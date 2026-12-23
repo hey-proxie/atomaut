@@ -43,7 +43,10 @@ const ROUTES = [
   { path: "/settings/plugins", h1: "Plugins", title: "Atomaut: Plugins", current: ["Plugins", "Settings"] },
 ] as const;
 
-/** How long a page may take to hydrate before the check gives up on it. */
+/**
+ * How long a page may take to hydrate before the check gives up on it.
+ * What the page draws only then is waited for, not read once: a run's heading and title, the sidebar's marks, which can come after them, and the sidebar itself, drawn again when the connections arrive.
+ */
 const HYDRATION_MS = 10_000;
 
 /** A hold on the build's scripts: they wait for `release` before they are passed on, and `held` counts the requests waiting. */
@@ -65,7 +68,12 @@ async function assertSendsOn(from: string, to: string): Promise<void> {
   await context.close();
 }
 
-/** A page of a new context at `width`, its instance calls answered by `serving`. Returns the page and the paths of the calls. */
+/**
+ * A page of a new context at `width`, its instance calls answered by `serving`. Returns the page and the paths of the calls.
+ * @param path the address the page opens at
+ * @param serving the stand that answers the instance's calls
+ * @param width the viewport's width in pixels
+ */
 async function open(path: string, serving: Serving = { stand: STAND }, width = 1440): Promise<{ page: Page; asked: string[]; context: BrowserContext }> {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
   const asked = await serveInstance(context, serving);
@@ -74,7 +82,10 @@ async function open(path: string, serving: Serving = { stand: STAND }, width = 1
   return { page, asked, context };
 }
 
-/** A page of a new context whose scripts are held, so it can be read before the island hydrates. */
+/**
+ * A page of a new context whose scripts are held, so it can be read before the island hydrates.
+ * @param path the address the page opens at
+ */
 async function openWithHeldScripts(path: string): Promise<{ page: Page; context: BrowserContext; hold: ScriptHold }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await serveInstance(context, { stand: STAND });
@@ -84,7 +95,10 @@ async function openWithHeldScripts(path: string): Promise<{ page: Page; context:
   return { page, context, hold };
 }
 
-/** Holds every script of the build until `release`, so the page can be read before its island hydrates. Registered after `serveInstance`, so it runs first and `fallback` hands the request on to it. */
+/**
+ * Holds every script of the build until `release`, so the page can be read before its island hydrates. Registered after `serveInstance`, so it runs first and `fallback` hands the request on to it.
+ * @param context the browser context whose scripts are held
+ */
 async function holdScripts(context: BrowserContext): Promise<ScriptHold> {
   let held = 0;
   let release = (): void => undefined;
@@ -97,36 +111,54 @@ async function holdScripts(context: BrowserContext): Promise<ScriptHold> {
   return { release, held: () => held };
 }
 
-/** The text of the page's level-1 heading, read now. */
+/**
+ * The text of the page's level-1 heading, read now.
+ * @param page the page whose heading is read
+ */
 const headingOf = (page: Page): Promise<string | null> => page.getByRole("heading", { level: 1 }).textContent();
 
-/** Waits until the page's level-1 heading reads `h1` and its document title is `title`, and fails with the text it saw. A one-shot read of either races the island. */
+/**
+ * Waits until the page's level-1 heading reads `h1` and its document title is `title`, and fails with the text it saw. A one-shot read of either races the island. A route such as `/runs/<key>` is served as the runs page, so its heading and title name the run only once the island has hydrated.
+ * @param page the page to wait on
+ * @param expected the heading and title to wait for
+ * @param expected.h1 the text the level-1 heading reads
+ * @param expected.title the document title
+ */
 async function expectSettled(page: Page, { h1, title }: { h1: string; title: string }): Promise<void> {
   await expect.poll(() => headingOf(page), { timeout: HYDRATION_MS }).toBe(h1);
   await expect.poll(() => page.title(), { timeout: HYDRATION_MS }).toBe(title);
 }
 
-/** Waits until the address of `page`, past its origin, reads `address`, and fails with the address it stayed at. */
+/**
+ * Waits until the address of `page`, past its origin, reads `address`, and fails with the address it stayed at.
+ * @param page the page whose address is read
+ * @param address the path, query and hash it must read
+ */
 async function expectLandedOn(page: Page, address: string): Promise<void> {
   await expect.poll(() => { const url = new URL(page.url()); return `${url.pathname}${url.search}${url.hash}`; }, { timeout: HYDRATION_MS }).toBe(address);
 }
 
-/** Waits until the instance switcher of `page` has `name` chosen, and fails with the one it has. */
+/**
+ * Waits until the instance switcher of `page` has `name` chosen, and fails with the one it has.
+ * @param page the page whose switcher is read
+ * @param name the instance that must be chosen
+ */
 async function expectChosenInstance(page: Page, name: string): Promise<void> {
   await expect.poll(() => page.evaluate(() => (document.querySelector("select") as HTMLSelectElement | null)?.value), { timeout: HYDRATION_MS }).toBe(name);
 }
 
 const sidebarOf = (page: Page): Locator => page.getByRole("complementary", { name: "Atomaut" });
-/** The text of every link the sidebar marks as the current page, number badges dropped. */
+/**
+ * The text of every link the sidebar marks as the current page, number badges dropped. The marks are drawn as the island hydrates, which can end after the heading and title settle, so they are waited for, not read once.
+ * @param page the page whose sidebar is read
+ */
 const currentItems = (page: Page): Promise<string[]> => sidebarOf(page).locator("[aria-current=page]").evaluateAll((elements) => elements.filter((element) => element.checkVisibility()).map((element) => (element.textContent ?? "").replace(/\d+$/, "")));
 
 describe("every route renders inside the shell", () => {
   it.each(ROUTES)("$path: the sidebar, the page's heading, its title, and the active items marked", async ({ path, h1, title, current }) => {
     const { page, context } = await open(path);
     await sidebarOf(page).waitFor();
-    // The sidebar is in the static HTML, but `/runs/<key>` is served as the runs page: its heading and title name the run only once the island has hydrated.
     await expectSettled(page, { h1, title });
-    // The marks are drawn as the island hydrates, which can end after the heading and title settle: they are waited for as those are, not read once (A11-436's merge queue failed on `[]`).
     await expect.poll(async () => (await currentItems(page)).sort(), { timeout: HYDRATION_MS }).toEqual([...current].sort());
     await context.close();
   });
@@ -194,8 +226,6 @@ describe("the sidebar over a stand-in instance", () => {
     await page.waitForURL("**/runs");
     await page.getByRole("heading", { level: 1 }).waitFor();
     await page.waitForFunction(() => (document.querySelector("select") as HTMLSelectElement | null)?.value === "personal");
-    // The Runs page asks after the heading is drawn: wait for its first request, as for the other islands above.
-    // Two calls at the root are the service's own and no instance's: `/api/health`, which the loop line reads beside the instance's (A11-282), and `/api/page-draws`, where the page says how long it took to draw (HEY-30).
     const ofTheService = ["/api/health", "/api/page-draws"];
     const afterConnections = () => asked.slice(asked.lastIndexOf("/api/connections") + 1).filter((path) => !ofTheService.includes(path));
     await expect.poll(() => afterConnections().length, { timeout: HYDRATION_MS }).toBeGreaterThan(0);
@@ -222,7 +252,6 @@ describe("the sidebar over a stand-in instance", () => {
 
 describe("the breakpoint at 1024px (A11-427), which replaces the collapse at 820px", () => {
   const boxes = async (page: Page) => {
-    // The sidebar is drawn again when the connections arrive, so it is measured once they have.
     await page.waitForFunction(() => document.querySelector("select")?.disabled === false);
     const aside = await sidebarOf(page).boundingBox();
     const main = await page.getByRole("main").boundingBox();
@@ -262,7 +291,6 @@ describe("no horizontal overflow, and the screenshots", () => {
 });
 
 describe("keyboard focus", () => {
-  /** Tab from the top of the page `count` times and name each element that takes focus. */
   async function tabbed(page: Page, count: number): Promise<string[]> {
     const names: string[] = [];
     for (let index = 0; index < count; index += 1) {
@@ -304,7 +332,6 @@ describe("keyboard focus", () => {
     await page.keyboard.press("Tab");
     for (const target of ["select", "a", "button"]) {
       const ring = await page.evaluate((tag) => {
-        // The sidebar's own first control of the kind: the top bar's mark and tabs are not drawn at this width (A11-427).
         const element = [...document.querySelectorAll<HTMLElement>(`aside ${tag}`)].find((candidate) => candidate.checkVisibility()) as HTMLElement;
         element.focus({ focusVisible: true } as FocusOptions);
         const { outlineStyle, outlineWidth, outlineColor, outlineOffset } = getComputedStyle(element);

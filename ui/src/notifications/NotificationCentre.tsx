@@ -22,12 +22,15 @@ type PanelProps = Readonly<{
 }>;
 
 const isEscape = (event: KeyboardEvent): boolean => event.key === "Escape" && !event.defaultPrevented;
-/** A control that takes Escape for itself, as the ticket search does. */
+/**
+ * A control that takes Escape for itself, as the ticket search does.
+ * @param target the element the key went to
+ */
 const keepsEscape = (target: EventTarget | null): boolean => target instanceof HTMLElement && target.matches("input, textarea, select, [contenteditable]");
 
 /**
  * The bell in the sidebar's head and the panel under it, on every page: the finished new-ticket requests with what each filed or why it failed, cleared one at a time or all at once.
- * A request that finishes while the page is open opens the panel, without taking the focus from where the person is. Escape closes it and puts the focus on the bell. The panel is anchored to the sidebar (`shell.css`).
+ * A request that finishes while the page is open opens the panel, without taking the focus from where the person is. Escape closes the panel wherever the focus is, as the panel may have opened by itself: a field keeps its own Escape, and the focus goes back to the bell from the panel. A paused connection, or runs that are the tab's kept copy, wait for the instance's own answer before anything is cleared. The panel is anchored to the sidebar (`shell.css`).
  */
 export function NotificationCentre() {
   const { writers, unreachable, queue, config } = useShell();
@@ -37,14 +40,12 @@ export function NotificationCentre() {
   const openPanel = useCallback(() => setOpen(true), []);
   const fresh = useArrivals(writers.runs, openPanel);
   const items = notificationsOf(writers.runs, fresh, queueReadingOf(queue.data, config));
-  // A paused connection, or runs that are the tab's kept copy, wait for the instance's own answer before anything is cleared.
   const paused = unreachable !== null || writers.cached;
 
   useEffect(() => {
     if (!open) return;
     const close = (event: KeyboardEvent) => {
       const inside = event.target instanceof Node && (panel.current?.contains(event.target) === true || bell.current === event.target);
-      // Escape closes the panel wherever the focus is, as the panel may have opened by itself: a field keeps its own Escape, and the focus goes back to the bell from the panel.
       const ignoresEscape = !isEscape(event) || (!inside && keepsEscape(event.target));
       if (ignoresEscape) return;
       setOpen(false);
@@ -69,14 +70,28 @@ export function NotificationCentre() {
   );
 }
 
-/** What the notifications read of the live queue (A11-420): the keys it holds, none before it is read, and whether the board plans. */
+/**
+ * What the notifications read of the live queue: the keys it holds, none before it is read, and whether the board plans.
+ * @param queue the live queue, or null before it is read
+ * @param config the board's config, or null before it is read
+ */
 function queueReadingOf(queue: QueueView | null, config: ConfigView | null): QueueReading {
   return { keys: queue === null ? null : new Set(queue.entries.map((entry) => entry.ticket.key)), planner: config?.planner === true };
 }
 
 /**
  * The panel: its title and Clear all, the filters with their counts, and the list, or what to say when there is nothing to list. On a phone, where it fills the screen over the bell, it has a Close
- * button of its own (A11-427); it is not drawn at a wider screen, where the bell beside the panel closes it.
+ * button of its own; it is not drawn at a wider screen, where the bell beside the panel closes it.
+ * @param props the panel's props
+ * @param props.ref the panel's element, which the bell checks a press against
+ * @param props.items the notifications the panel lists
+ * @param props.busy whether the clear buttons are disabled while the connection is paused or cached
+ * @param props.acting the ids of the notifications and the batch being cleared
+ * @param props.refusal the server's refusal to show, or null
+ * @param props.onClear clears one notification by id
+ * @param props.onClearAll clears every finished notification
+ * @param props.onHideRefusal hides the refusal
+ * @param props.onClose closes the panel
  */
 function Panel({ ref, items, busy, acting, refusal, onClear, onClearAll, onHideRefusal, onClose }: PanelProps) {
   const [filter, setFilter] = useState<NotificationFilter>("all");
@@ -129,7 +144,14 @@ function useNow(): number {
   return now;
 }
 
-/** One notification: how it ended, who wrote it and when, the request, why it failed, the tickets it filed, and how their queueing went (A11-420). */
+/**
+ * One notification: how it ended, who wrote it and when, the request, why it failed, the tickets it filed, and how their queueing went.
+ * @param props the notification and what the list gives it
+ * @param props.item the notification the row draws
+ * @param props.now the time the ages are counted to
+ * @param props.busy whether its clear button is disabled
+ * @param props.onClear clears the notification by id
+ */
 function NotificationItem({ item, now, busy, onClear }: ItemProps) {
   const failed = item.outcome === "failed";
   return (
@@ -159,8 +181,11 @@ function NotificationItem({ item, now, busy, onClear }: ItemProps) {
 }
 
 /**
- * How the queueing a request asked for went (A11-420): what its tickets were queued on, or the amber note with the run's reason and "Queue them", which sends the keys the queue does not
+ * How the queueing a request asked for went: what its tickets were queued on, or the amber note with the run's reason and "Queue them", which sends the keys the queue does not
  * hold yet to `POST /api/queue` on the request's stamped choice. The note goes once the queue holds them all. A refusal is said in the note, in the server's words.
+ * @param props the queueing note's props
+ * @param props.queueing how the queueing went, and the keys and choice to queue them with
+ * @param props.busy whether the note's button is disabled
  */
 function QueueingNote({ queueing, busy }: Readonly<{ queueing: Queueing; busy: boolean }>) {
   const { client, queue } = useShell();
@@ -184,8 +209,11 @@ function QueueingNote({ queueing, busy }: Readonly<{ queueing: Queueing; busy: b
 }
 
 /**
- * A ticket the request filed: its key and a one-line title, linked to the tracker when the board has its address, and marked Queued while the queue holds it (A11-420). A ticket the
+ * A ticket the request filed: its key and a one-line title, linked to the tracker when the board has its address, and marked Queued while the queue holds it. A ticket the
  * board could not read back shows its key alone.
+ * @param props the filed row's props
+ * @param props.ticket the ticket the request filed
+ * @param props.queued whether the queue holds the ticket
  */
 function FiledRow({ ticket, queued }: Readonly<{ ticket: FiledTicket; queued: boolean }>) {
   const href = ticketHrefOf(ticket);

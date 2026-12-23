@@ -9,9 +9,6 @@ import { overflowProblem, SCREENS } from "../screenshots.ts";
 import { launchBrowser, startSite, UI_ROOT, type Site } from "../site.ts";
 import { DAY, NOW, outcomesFiles, type OutcomesFiles } from "./outcomes-stand.ts";
 
-// THE OUTCOMES PAGE IN CHROMIUM (A11-430, step 3 of 3): the built page, its `/api/outcomes` answered by the instance's own route over a scratch log (`outcomes-stand.ts`), every other call by the
-// shell's stand-in. It fits a desktop and a phone with no horizontal scroll (a wide table scrolls in its own box), and a figure lists its runs. The PNGs are this pull request's screenshots.
-
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -41,7 +38,11 @@ async function assertDrawsFigureRunsThenCapture(context: BrowserContext, screen:
   writeFileSync(join(CAPTURES, captureName("outcomes", screen)), await page.screenshot({ fullPage: true }));
 }
 
-/** Answers `/api/outcomes` with the real route over `files`; every other instance call as the board-sized stand-in does. Routes added later are matched first. */
+/**
+ * Answers `/api/outcomes` with the real route over `files`; every other instance call as the board-sized stand-in does. Routes added later are matched first.
+ * @param context the browser context the routes are added to
+ * @param files the scratch log the route reads, by its state directory and host path
+ */
 async function serveOutcomes(context: BrowserContext, files: OutcomesFiles): Promise<void> {
   await serveInstance(context, { stand: boardSizedStand() });
   await context.route(/\/api\/outcomes(\?|$)/, (route) => {

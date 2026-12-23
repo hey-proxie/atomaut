@@ -3,12 +3,19 @@ import { Sections, type SectionsContext } from "./Sections.tsx";
 import { sectionsOf } from "./tickets-model.ts";
 import type { WorkspaceSearch } from "./use-workspace-search.ts";
 
-/** "3 open tickets elsewhere in the tracker": how many matches the list does not hold. */
+/**
+ * "3 open tickets elsewhere in the tracker": how many matches the list does not hold.
+ * @param count how many matches the list does not hold
+ */
 export const elsewhereText = (count: number): string => `${count} open ${count === 1 ? "ticket" : "tickets"} elsewhere in the tracker`;
 
 /**
- * The search's matches the list does not hold (A11-378): open tickets of the whole workspace, whoever holds them and whatever their project, each a row that names its owner and project and
+ * The search's matches the list does not hold: open tickets of the whole workspace, whoever holds them and whatever their project, each a row that names its owner and project and
  * can be opened and queued as a listed one can. Its sections are always open, and nothing is drawn when every match is listed already.
+ * @param props the results' content
+ * @param props.search the workspace search and what it found
+ * @param props.listed the tickets the list holds, which are not repeated here
+ * @param props.context the sections' settings the list draws its rows with
  */
 export function SearchResults({ search, listed, context }: Readonly<{ search: WorkspaceSearch; listed: readonly TicketView[]; context: SectionsContext }>) {
   if (search.searching) return <div role="status" className="filter-note">Searching the tracker…</div>;

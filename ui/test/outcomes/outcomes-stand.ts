@@ -1,7 +1,6 @@
-// module: a stand-in for `/api/outcomes` of an instance -- the answer the Outcomes page reads -- for this page's checks (A11-430)
-//
-// THE ANSWER IS THE INSTANCE'S OWN: the real route (`outcomesAnswer`) over an outcome log and a host file in a scratch folder, so the figures, the words a dollar figure is priced at, and the
-// refusal of an unreadable log are the backend's, and a price changed in the host file is in the next read, as on an instance. Every other call is the shell's stand-in (`../fixtures.ts`).
+/**
+ * The answer is the instance's own: the real route (`outcomesAnswer`) answers over an outcome log and a host file in a scratch folder, so the figures, the words a dollar figure is priced at and the refusal of an unreadable log are the backend's.
+ */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,7 +56,9 @@ export function outcomesFiles(records: readonly OutcomeRecord[] = WEEK, prices?:
   return { stateDir, hostPath, setPrices, setLog: (text) => writeFileSync(outcomesPath(stateDir), text) };
 }
 
-/** A `fetch` whose `/api/outcomes` is the real route over `files` at {@link NOW}, or `fails`, and whose every other call is the shell's stand-in over `stand`. */
+/**
+ * A `fetch` whose `/api/outcomes` is the real route over `files` at {@link NOW}, or `fails`, and whose every other call is the shell's stand-in over `stand`. A price changed in the host file is in the next read, as on an instance.
+ */
 export function outcomesFetch(files: OutcomesFiles, { stand = { connections: [HERE] }, fails }: Readonly<{ stand?: Stand; fails?: Failure }> = {}): Fetch & Readonly<{ paths: string[] }> {
   const shell = standFetch(stand);
   const serve = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {

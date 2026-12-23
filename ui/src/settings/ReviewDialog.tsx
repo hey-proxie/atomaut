@@ -6,6 +6,11 @@ import type { Review } from "./use-host-file.ts";
 /**
  * The review of the staged changes of one file: each change's key, what it was and what it becomes and when it is in force, from the instance's own preview. A dangerous change says why and
  * must be ticked by its key before Save is offered; the save names exactly the ticked keys. Back keeps every staged change.
+ * @param props what the review shows
+ * @param props.review the staged changes of one file, with the instance's preview of them
+ * @param props.busy true while the save is being made
+ * @param props.onBack called to close the review and keep every staged change
+ * @param props.onSave called with the keys the person ticked, to save them
  */
 export function ReviewDialog({ review, busy, onBack, onSave }: Readonly<{ review: Review; busy: boolean; onBack: () => void; onSave: (confirmed: ReadonlySet<string>) => void }>) {
   const { file, preview } = review;

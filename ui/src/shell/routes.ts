@@ -1,9 +1,8 @@
-// module: the routes the shell serves -- their addresses, their labels, and which page a path is
-//
-// THE ADDRESSES ARE THE TICKET'S: `/tickets`, `/runs`, `/runs/<key>`, `/outcomes` (A11-430), `/lessons` (A11-432) and `/settings/<models|workers|machine|plugins>`, served from the site's root since A11-202 (they were under `/next`, which now
-// redirects here). `ui/test/package.test.ts` holds `BASE` to the Astro config's `base`, so the two cannot drift. Every link is a plain address, as on the boards, so moving between pages is a page load.
+/** Every link is a plain address, as on the boards, so moving between pages is a page load. */
 
-/** Where the build is served, as a prefix of every address: empty, the site's root. Astro's `base` is `BASE || "/"`. */
+/**
+ * Where the build is served, as a prefix of every address: empty, the site's root. Astro's `base` is `BASE || "/"`. `ui/test/package.test.ts` holds it to the Astro config's `base`, so the two cannot drift.
+ */
 export const BASE = "";
 
 /** The sections of Settings, in the order the boards list them. */
@@ -23,24 +22,37 @@ export const ticketsHref = `${BASE}/tickets`;
 export const runsHref = `${BASE}/runs`;
 export const outcomesHref = `${BASE}/outcomes`;
 export const lessonsHref = `${BASE}/lessons`;
-/** A run's own page, `/runs/<key>`. */
+/**
+ * A run's own page, `/runs/<key>`.
+ * @param key the run's key, which is encoded in the address
+ */
 export const runHref = (key: string): string => `${BASE}/runs/${encodeURIComponent(key)}`;
 /** The Settings link at the bottom of the sidebar goes to Models, the first section. */
 export const settingsHref = `${BASE}/settings/models`;
 export const settingsSectionHref = (section: SettingsSection): string => `${BASE}/settings/${section}`;
 
-/** The page a path shows, given the section of the site it was served from: the runs page serves `/runs/<key>` too, since a static build cannot list the keys. */
+/**
+ * The page a path shows, given the section of the site it was served from: the runs page serves `/runs/<key>` too, since a static build cannot list the keys.
+ * @param section the page of the site the path was served from
+ * @param pathname the path the page shows
+ */
 export function pageOf(section: Page, pathname: string): Page {
   return section === "runs" && runKeyOf(pathname) !== null ? "run" : section;
 }
 
-/** The run a path names, `/runs/<key>`, or null for the runs list. A key is one path segment. */
+/**
+ * The run a path names, `/runs/<key>`, or null for the runs list. A key is one path segment.
+ * @param pathname the path to read
+ */
 export function runKeyOf(pathname: string): string | null {
   const [, segment = ""] = /^\/runs\/([^/]+)\/?$/.exec(pathname) ?? [];
   return segment === "" ? null : decodedSegment(segment);
 }
 
-/** A `segment` that is not a valid encoding is the key as written. */
+/**
+ * A `segment` that is not a valid encoding is the key as written.
+ * @param segment the key as it appears in the path
+ */
 function decodedSegment(segment: string): string {
   try {
     return decodeURIComponent(segment);
@@ -62,5 +74,8 @@ export const TITLES: Readonly<Record<Page, string>> = {
   plugins: "Atomaut: Plugins",
 };
 
-/** Whether a page is one of Settings' sections, which also mark the Settings link. */
+/**
+ * Whether a page is one of Settings' sections, which also mark the Settings link.
+ * @param page the page to test
+ */
 export const isSettingsPage = (page: Page): page is SettingsSection => SETTINGS_SECTIONS.some(({ id }) => id === page);

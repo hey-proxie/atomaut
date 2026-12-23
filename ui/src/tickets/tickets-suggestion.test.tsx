@@ -2,8 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { Suggestion } from "./use-suggestion.ts";
 import { answers, BACKLOG, bar, openPage, posts, standOf, textOf, tick } from "./tickets-harness.tsx";
 
-// The queue footer's suggested model and effort (A11-435): shown with its reason and sample size when past runs give one, and never chosen for the person.
-
+/** A suggestion as the queue footer shows it: its reason and sample size when past runs give one, and never chosen for the person. */
 const SONNET: Suggestion = { model: "sonnet", effort: "medium", firstPass: 94, n: 31, label: "dependency-update", repo: "agent-org", reason: "94% first-pass, n=31, on dependency-update tickets in agent-org" };
 
 const asked: string[][] = [];

@@ -14,7 +14,10 @@ async function saveStall(): Promise<void> {
   review();
   fireEvent.click(await screen.findByRole("button", { name: "Save to host.json" }));
 }
-/** The refused banner with the server's reasons, no dialog, and the one change still staged. */
+/**
+ * The refused banner with the server's reasons, no dialog, and the one change still staged.
+ * @param reasons the reasons the server gave for refusing the file
+ */
 async function expectRefused(reasons: string): Promise<void> {
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Not saved. The host file would be refused.");
@@ -288,7 +291,6 @@ describe("a save that is not made", () => {
     await waitFor(() => expect(reads(fetchWith, "/api/settings").length).toBeGreaterThan(before));
     expect(screen.queryByRole("alert")).toBeNull();
     expect(bar().textContent).toContain("2 unsaved changes");
-    // The next review previews against the file as it is now, and the save goes through with its new base.
     review();
     fireEvent.click(await screen.findByLabelText("I am changing tickets.drafts"));
     fireEvent.click(await screen.findByRole("button", { name: "Save to host.json" }));

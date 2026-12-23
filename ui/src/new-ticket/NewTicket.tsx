@@ -10,6 +10,11 @@ import { useNewTicketRequest } from "./use-new-ticket-request.ts";
  * The New ticket request strip and its dialog, for an instance that writes tickets. The page mounts it for as long as it is shown, so the request goes on if the dialog is closed, and
  * the dialog shows where it is when it is opened again. `open` is the page's choice to show the dialog, and `onClose` asks the page to hide it. `paused` names the SSH connection that cannot be
  * reached: nothing is sent to it, and a request kept in the dialog waits until it answers.
+ * @param props the strip's inputs.
+ * @param props.config the instance's config.
+ * @param props.paused the SSH connection that cannot be reached, or null.
+ * @param props.open whether the dialog is shown.
+ * @param props.onClose asks the page to hide the dialog.
  */
 export function NewTicket({ config, paused, open, onClose }: Readonly<{ config: ConfigView; paused: string | null; open: boolean; onClose: () => void }>) {
   const { allTickets, writers } = useShell();

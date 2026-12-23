@@ -4,7 +4,6 @@ import { queueWith, queuedRun, runsStand, working, type RunFields } from "../../
 import { HERE, queueingConfig, type Stand } from "../../test/fixtures.ts";
 import { pageOn, rowOf, screen, textOf, waitFor } from "./runs-harness.tsx";
 
-// The Runs page while a breaking update drains (A11-217): the banner `AtomautRunsDraining` draws above the header, and `updateLines()`'s words on each run's note.
 const MINUTE = 60_000;
 const NOTE = { target: "v0.280.0", deadline: new Date(2026, 9, 24, 14, 30).getTime(), finishing: 1, forced: false, stopped: 0 };
 const BANNER = "Updating to v0.280 (breaking): no new runs start; 1 run finishing; forced at 14:30";

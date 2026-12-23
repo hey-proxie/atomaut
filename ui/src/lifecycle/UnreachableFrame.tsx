@@ -4,6 +4,12 @@ import { AlertIcon } from "./icons.tsx";
 /**
  * The frame of the Instance unreachable board: the alert with its icon, "Can't reach <name> over SSH." and the backend's sentence, then the last good data beneath it. It
  * keeps `explanation` and `actions` as slots for the unreachable view (A11-195: what the page keeps doing, "Check now", "Switch to this machine"), which the shell does not draw.
+ * @param props the frame's inputs.
+ * @param props.name the instance's name.
+ * @param props.refusal the backend's sentence.
+ * @param props.explanation what the page keeps doing, drawn under the sentence, or none.
+ * @param props.actions the buttons of the unreachable view, or none.
+ * @param props.children the last good data, drawn beneath the alert.
  */
 export function UnreachableFrame({ name, refusal, explanation, actions, children }: Readonly<{ name: string; refusal: string; explanation?: ReactNode; actions?: ReactNode; children?: ReactNode }>) {
   return (

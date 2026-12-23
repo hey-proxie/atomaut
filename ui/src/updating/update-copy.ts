@@ -1,7 +1,4 @@
-// module: the words and step states of the Updating, Slow and Back screens (PURE) -- the boards' copy, with the board's sample versions replaced by the real ones
-//
-// THE BOARDS ARE `AtomautUpdating`, `AtomautUpdatingBreaking`, `AtomautUpdatingSlow` and `AtomautUpdatingBack`: one card whose title, subtitle, three steps and runs note change with the stage and the release.
-// The three steps are a simplified story, not progress from the updater: the first is done, the second is under way and the third is next, and all are done on Back.
+/** Pure: nothing here has an effect. */
 import { shortVersion } from "../../../src/ticket-mode/board-view/update-banner.ts";
 import type { UpdateView } from "./update-model.ts";
 
@@ -17,7 +14,11 @@ const breakingBackNote = (to: string): string => `This was a breaking release, s
 
 const STEP_TEXT = ["Restarting the board", "Reconnecting this page"] as const;
 
-/** The card for a screen that is not `none`. PURE. */
+/**
+ * The card for a screen that is not `none`. PURE.
+ * The three steps are a simplified story, not progress from the updater: the first is done, the second is under way and the third is next, and all are done on Back.
+ * @param view the screen to draw, from the update state
+ */
 export function screenOf(view: Exclude<UpdateView, Readonly<{ kind: "none" }>>): Screen {
   const to = shortVersion(view.to);
   const back = view.kind === "back";
@@ -35,7 +36,11 @@ export function screenOf(view: Exclude<UpdateView, Readonly<{ kind: "none" }>>):
   };
 }
 
-/** The sentence under the steps: what happens to the runs, which depends on the release, and on whether the board is back. */
+/**
+ * The sentence under the steps: what happens to the runs, which depends on the release, and on whether the board is back.
+ * @param view the screen to draw, from the update state
+ * @param to the version the instance moves to, shortened
+ */
 function runsNoteOf(view: Exclude<UpdateView, Readonly<{ kind: "none" }>>, to: string): string {
   if (view.release === "normal") return normalNote(to);
   return view.kind === "back" ? breakingBackNote(to) : breakingNote(to);

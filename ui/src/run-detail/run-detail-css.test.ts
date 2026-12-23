@@ -8,7 +8,10 @@ const OWN = join(SRC, "run-detail", "run-detail.css");
 const filesUnder = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)]));
 const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** The selectors of each rule of a stylesheet, as written: `.a, .b:hover` is two. */
+/**
+ * The selectors of each rule of a stylesheet, as written: `.a, .b:hover` is two.
+ * @param path the stylesheet's file path
+ */
 const selectorsOf = (path: string): string[] =>
   [...withoutComments(readFileSync(path, "utf8")).matchAll(/([^{}@]+)\{/g)].flatMap((match) => match[1].split(",").map((selector) => selector.trim())).filter((selector) => selector.startsWith("."));
 

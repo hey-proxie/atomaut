@@ -22,14 +22,16 @@ export type Choices = Readonly<{
  * The model and effort choices, each saved as it changes and never through the review. A select shows what the person chose while its save is in flight, and what is saved once it has
  * answered: a refusal says so beside the select, and the select goes back to the saved value, read again from `/api/config` as today's page does. Each part has its own state, and an
  * answer to a save a later one has replaced is dropped.
+ * A save's answer is kept against the config the page last read when it lands, not the one the save started with, since a read that lands during a save replaces the object. A later read of the config is the instance's word again, so it replaces the kept answer.
+ * @param client the client that saves the choice.
+ * @param config the config as the page last read it.
+ * @param readAgain reads `/api/config` again, after a refused save.
  */
 export function useChoices(client: Client, config: ConfigView, readAgain: () => void): Choices {
-  // What a save answered, with the read of `/api/config` it was made against: a later read of the config is the instance's word again, and replaces it.
   const [saved, setSaved] = useState<Readonly<{ base: ConfigView; choice: Partial<SavedChoice> }> | null>(null);
   const [chosen, setChosen] = useState<Partial<Record<ChoicePart, string>>>({});
   const [states, setStates] = useState<Partial<Record<ChoicePart, SaveState>>>({});
   const latest = useRef<Partial<Record<ChoicePart, number>>>({});
-  // The config as the page last read it: a read that lands while a save is in flight replaces the object, and the answer is recorded against that one (A11-294), not the one `change` closed over.
   const read = useRef(config);
   read.current = config;
   const settle = (part: ChoicePart, state: SaveState) => setStates((before) => ({ ...before, [part]: state }));

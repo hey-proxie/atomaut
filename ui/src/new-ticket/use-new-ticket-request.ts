@@ -23,6 +23,9 @@ export type NewTicketRequest = Readonly<{
  * The New ticket form and its send. It belongs to the page, not to the dialog, so closing the dialog stops nothing: a send in flight carries on, and a dialog opened again shows
  * where it is. A Grill opens a blank tab in the click, the only moment a browser allows it, and points it at the run's terminal once the run has one (a refusal closes it).
  * `accepted` takes the runs the server answered with, once the request is accepted; the form then goes back to an empty Quick, Auto request. `prefill` is the request the form starts with.
+ * Text the person types while a request is sent stays, since only the form that was sent is emptied.
+ * @param accepted takes the runs the server answered with, once the request is accepted.
+ * @param prefill the request the form starts with, or "" for none.
  */
 export function useNewTicketRequest(accepted: (view: WritersView) => void, prefill = ""): NewTicketRequest {
   const { client, config, connection } = useShell();
@@ -39,7 +42,6 @@ export function useNewTicketRequest(accepted: (view: WritersView) => void, prefi
       tab?.close();
       return setSending({ phase: "refused", sentence: answer.refusal });
     }
-    // What the person has typed since is theirs: only the form that was sent is emptied.
     setForm((now) => (now === form ? EMPTY_FORM : now));
     setSending(IDLE);
     accepted(answer.data);

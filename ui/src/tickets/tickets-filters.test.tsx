@@ -72,6 +72,7 @@ describe("the Assignee group", () => {
   });
 });
 
+/** The Goal chip under the header opens the projects and goals, not a menu of the filter row. */
 const MENU_TICKETS = [
   ticket({ key: "A11-1", priority: 1, uploads: ["plan.md"], labels: [{ name: "bug", group: "Type" }], goals: ["Fleet"] } as never),
   ticket({ key: "A11-2", priority: 3, labels: [{ name: "bug", group: "Type" }] }),
@@ -113,7 +114,6 @@ describe("the Priority, Plan and label menus", () => {
 
   it("has no menu for the Goal group, which the sidebar's Goals choose", async () => {
     await openPage(standOf(answers(MENU_TICKETS)));
-    // The Goal chip under the header (A11-427) opens the projects and goals, not a menu of the filter row.
     expect(screen.queryAllByRole("button", { name: /^Goal/ }).filter((button) => !button.classList.contains("scope-chip"))).toEqual([]);
   });
 });

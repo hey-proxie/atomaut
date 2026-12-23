@@ -11,8 +11,6 @@ import { modelsConfig, routeSettings, standOf as settingsOf } from "../settings/
 import { launchBrowser, startSite, type Site } from "../site.ts";
 import { focusIsIn, tabThrough, unreached } from "./keyboard.ts";
 
-// THE KEYBOARD WALK OF EVERY PAGE (A11-202): Tab from the top of the page, and the focus must reach every control the page draws, each with a visible ring; a dialog keeps the focus inside it and gives it back on Escape.
-// The same walk is run on the agents host's live data for the pull request, with the same helpers.
 let site: Site;
 let browser: Browser;
 beforeAll(async () => {
@@ -29,7 +27,12 @@ const BOARD_PLUGINS_HOST = { tickets: { ...BOARD_HOST.tickets, providers: { ...B
 
 const OPEN_BACKLOG = (context: BrowserContext) => context.addInitScript(() => localStorage.setItem("ticket-mode.open", '["Backlog"]'));
 
-/** A page of the built site in a fresh context at 1440px, its instance calls answered by `serving`; `routes` adds the stand-ins a page reads beside the instance. */
+/**
+ * A page of the built site in a fresh context at 1440px, its instance calls answered by `serving`; `routes` adds the stand-ins a page reads beside the instance.
+ * @param path the route of the built site to open
+ * @param serving the instance's answers
+ * @param routes adds the stand-ins the page reads beside the instance to the context
+ */
 async function open(path: string, serving: Serving, routes: (context: BrowserContext) => Promise<unknown> = async () => undefined) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await OPEN_BACKLOG(context);
@@ -46,7 +49,11 @@ const settingsStand = (): Stand => {
   return { connections: [HERE], instances: { here: { ...sized.instances?.here, config: { ...modelsConfig(), viewer: { id: "u-me", name: "Me" }, pickDefault: "you" } as never } } };
 };
 
-/** Walks the page and holds it to the rules: it stops on at least `least` elements, every one rings, and no control the page draws is left out. */
+/**
+ * Walks the page and holds it to the rules: it stops on at least `least` elements, every one rings, and no control the page draws is left out.
+ * @param page the page to walk
+ * @param least the fewest stops the walk must make
+ */
 async function assertKeyboardWalk(page: Page, least: number): Promise<string[]> {
   const stops = await tabThrough(page);
   expect(stops.length).toBeGreaterThanOrEqual(least);
@@ -55,7 +62,12 @@ async function assertKeyboardWalk(page: Page, least: number): Promise<string[]> 
   return stops.map(({ name }) => name);
 }
 
-/** The dialog named `name` keeps the focus: `presses` Tabs and as many Shift+Tabs never leave it, and Escape closes it with the focus on the control that opened it. */
+/**
+ * The dialog at `dialogSelector` keeps the focus: `presses` Tabs and as many Shift+Tabs never leave it, and Escape closes it with the focus on the control that opened it.
+ * @param page the page with the dialog open
+ * @param dialogSelector the selector of the dialog
+ * @param opener checks whether the focus is back on the control that opened the dialog
+ */
 async function assertHoldsFocus(page: Page, dialogSelector: string, opener: () => Promise<boolean>): Promise<void> {
   for (const key of ["Tab", "Shift+Tab"]) {
     for (let press = 0; press < 30; press += 1) {
@@ -75,7 +87,6 @@ describe("Tickets", () => {
     const { page, context } = await open("/tickets", withWriter({ stand: ticketsBoardStand() }));
     await page.getByRole("region", { name: "Backlog" }).waitFor();
     const names = await assertKeyboardWalk(page, 40);
-    // The bell is the sidebar's first control, then the instance switcher.
     expect(names[0]).toMatch(/^Notifications, 0/);
     expect(names[1]).toMatch(/^Instance/);
     expect(names).toContain("New ticket");
@@ -91,7 +102,6 @@ describe("Tickets", () => {
     await page.getByRole("button", { name: "Run options" }).click();
     const popover = page.getByRole("dialog", { name: "Run options" });
     await popover.waitFor();
-    // A non-modal popover (it is not aria-modal): the keyboard goes on into it and out of it, and Escape closes it with the focus on the cog.
     await page.keyboard.press("Tab");
     await page.keyboard.press("Escape");
     expect(await popover.count()).toBe(0);

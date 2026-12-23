@@ -9,7 +9,6 @@ import { projectLabel } from "./shell-model.ts";
 export function ProjectsAndGoals() {
   const { tickets, projects, project, chooseProject, goals, goal, chooseGoal } = useShell();
   if (tickets.state === "loading") return <SidebarSkeleton label="Loading projects and goals" />;
-  // A read that failed before it ever succeeded has no tickets to count: the page says why, and the sidebar does not claim there are none.
   if (tickets.data === null) return null;
   return (
     <>
@@ -29,7 +28,14 @@ export function ProjectsAndGoals() {
   );
 }
 
-/** One row of the Projects or the Goals list: a button pressed when it is the one shown, with its count, or none for a project not read yet. */
+/**
+ * One row of the Projects or the Goals list: a button pressed when it is the one shown, with its count, or none for a project not read yet.
+ * @param props the row's props
+ * @param props.label the name shown
+ * @param props.count the tickets it holds, or null for a project not read yet
+ * @param props.pressed whether it is the one shown
+ * @param props.onPress the call made when it is pressed
+ */
 function FilterButton({ label, count, pressed, onPress }: Readonly<{ label: string; count: number | null; pressed: boolean; onPress: () => void }>) {
   return (
     <button type="button" className="filter-button" aria-pressed={pressed} onClick={onPress}>

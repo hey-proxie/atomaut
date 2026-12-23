@@ -9,7 +9,11 @@ type Notices = Readonly<{ queue: Pick<QueueView, "held" | "claimWarning" | "entr
 
 /**
  * The notices `ui.html` draws above the runs, in its warning banner: the check that holds every run, reviews required with the reviewer off, and the review claims GitHub refuses. A notice with
- * nothing to say is not drawn. One banner for each wait cycle the queue holds (A11-272), which goes when the cycle does, and one for each queued run that has waited more than two hours on the same ticket (A11-298), with what it waits on and whether that ticket can move. The update banner is the shell's drain banner (A11-217), not drawn here.
+ * nothing to say is not drawn. One banner for each wait cycle the queue holds, which goes when the cycle does, and one for each queued run that has waited more than two hours on the same ticket, with what it waits on and whether that ticket can move. The update banner is the shell's drain banner, not drawn here.
+ * @param props the notices' props
+ * @param props.queue the queue the notices read
+ * @param props.reviewer the machine's reviewer state, or undefined before it is read
+ * @param props.now the time the waits are counted to
  */
 export function RunsNotices({ queue, reviewer, now }: Notices) {
   const off = reviewerBanner(reviewer);

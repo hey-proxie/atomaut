@@ -42,16 +42,21 @@ type Inputs = Readonly<{
 /**
  * The review, save and restore of the host files, over the backend as it is (`/api/settings/preview`, `/save` and `/restore`). A change is previewed with the instance's readers, saved with
  * the preview's `base` and the dangerous keys the person named, and a save that fails leaves every change staged. A conflict is told from any other refusal by its sentence.
+ * What a save has just sent stays on the rows until the page has read the file it was saved to, so the rows still show what was typed.
+ * @param props the rows, drafts and reads the review works from
+ * @param props.client the client the preview, save and restore are sent through
+ * @param props.read reads the settings again
+ * @param props.rows the rows a person may edit in place
+ * @param props.drafts what has been typed into the rows
+ * @param props.discard drops the drafts of the given ids
  */
 export function useHostFile({ client, read, rows, drafts, discard }: Inputs): HostFile {
   const [review, setReview] = useState<Review | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [busy, setBusy] = useState(false);
-  // What a save has just sent, by id: not staged any more, though the rows still show what was typed until the page has read the file it was saved to.
   const [settled, setSettled] = useState<Drafts>({});
   const staging = stagingOf(rows, drafts, settled);
 
-  // Once the file says what was sent, that is the row's value: its draft goes, and the row shows the file.
   useEffect(() => {
     const landed = rows.filter((row) => settled[idOf(row)] !== undefined && sameAsFile(row, settled[idOf(row)])).map(idOf);
     if (landed.length === 0) return;
@@ -111,7 +116,11 @@ export function useHostFile({ client, read, rows, drafts, discard }: Inputs): Ho
   };
 }
 
-/** What a failed preview or save comes to: the instance's refusal, or, when no answer came at all, only what the browser said, since nothing was refused. */
+/**
+ * What a failed preview or save comes to: the instance's refusal, or, when no answer came at all, only what the browser said, since nothing was refused.
+ * @param file the file the preview or save was for
+ * @param answer the failed answer: its status and its refusal's sentence
+ */
 function failure(file: EditFile, answer: Readonly<{ status: number; refusal: string }>): Outcome {
   return answer.status === 0 ? { kind: "failed", sentence: answer.refusal } : { kind: "refused", file, sentence: answer.refusal };
 }

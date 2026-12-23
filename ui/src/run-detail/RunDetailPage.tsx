@@ -25,19 +25,25 @@ import { useTalk } from "./use-talk.ts";
 /** The loading layout's words, which the board's skeleton is labelled with. */
 const LOADING = "Loading run";
 
-/** Run detail: one run of the queue the shell polls every 5s, so the page follows the run while it works, and shows "run gone" once it is removed. */
+/**
+ * Run detail: one run of the queue the shell polls every 5s, so the page follows the run while it works, and shows "run gone" once it is removed.
+ * @param props the run to draw
+ * @param props.runKey the key of the run on the queue
+ */
 export function RunDetailPage({ runKey }: Readonly<{ runKey: string }>) {
   return useShell().connectionsReady ? <Content runKey={runKey} /> : <DetailSkeleton label={LOADING} />;
 }
 
 /**
- * The page once the connections are read: the run the queue holds under this key, or the board's "run gone" when the queue answered without it. A queue the tab kept (A11-270) that does not
+ * The page once the connections are read: the run the queue holds under this key, or the board's "run gone" when the queue answered without it. A queue the tab kept that does not
  * hold the run is no proof it is gone, since it may have started since: the page is its skeleton until the instance answers. The queue is the list the shell polls; the run's steps and its log come from its own read
  * (`GET /api/queue/<key>`), drawn in place when it answers, so a run whose own read fails (it is gone, or the instance is slow) is drawn from the list.
+ * Its own read is made again whenever the queue answers, so its log and steps follow the run's status (a press has the shell read the queue), and one request is made per poll, not two.
+ * @param props the run to draw
+ * @param props.runKey the key of the run on the queue
  */
 function Content({ runKey }: Readonly<{ runKey: string }>) {
   const { queue, connection, client } = useShell();
-  // Read again whenever the queue answers, so the run's log and steps follow its status (a press has the shell read the queue) and one request is made per poll, not two.
   const full = usePoll<QueueEntryView>(client.queueEntry(runKey), { connection, isEmpty: () => false, repeat: false });
   const answered = useRef(queue.data);
   useEffect(() => {
@@ -69,7 +75,14 @@ function RunGone() {
 
 /**
  * One run, drawn as the board its status maps to. A press of a verb posts it and has the shell read the queue again; Talk to it is its own press, which says in the banner why herdr did not open.
- * The verbs wait while the instance cannot be reached, and while the queue drawn is the tab's kept copy (A11-270).
+ * The verbs wait while the instance cannot be reached, and while the queue drawn is the tab's kept copy.
+ * A press first clears what the last one said, since that is not what this one says.
+ * @param props what the page draws for the run
+ * @param props.entry the run's entry on the queue, with its detail
+ * @param props.queue the queue the run is on
+ * @param props.log the run's log, from its own read
+ * @param props.checks the run's after-merge checks, from its own read
+ * @param props.unreadable the reason the after-merge checks cannot be read, when they cannot
  */
 function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: RunDetailEntry; queue: QueueView; log: QueueEntryView["runLog"]; checks: QueueEntryView["afterMergeChecks"]; unreadable: QueueEntryView["afterMergeUnreadable"] }>) {
   const { client, config, connection, unreachable, queue: read } = useShell();
@@ -89,7 +102,6 @@ function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: 
     failedRun.dismiss();
   };
   const publishing = publishes ? publishState(entry, queue) : null;
-  // The press's own refusal, then Talk to it's problem, are the page's; a refused Publish and a publish run that failed with this run among its keys are "Not published."
   const pressed = actions.refusal ?? talk.problem;
   const notPublished = pressed === null ? (publisher.refusal ?? failedRun.shown) : null;
   const controlsOf = (): HeaderControls => ({
@@ -100,7 +112,6 @@ function RunDetail({ entry, queue, log, checks, unreadable }: Readonly<{ entry: 
     disabled: unreachable !== null || read.cached,
     publish: publishing === null ? null : { state: publishing, onPress: () => { clear(); void publisher.publish([entry.ticket.key]); } },
     onPress: (verb) => {
-      // A press starts again: what the last one said is not what this one says.
       clear(); if (verb === "talk") talk.press(entry); else actions.press(entry, verb); },
   });
   const controls = controlsOf();

@@ -2,10 +2,6 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { DAY, NOW, outcomesFetch, outcomesFiles, type OutcomesFiles } from "../../test/outcomes/outcomes-stand.ts";
 import { OutcomesApp } from "./OutcomesApp.tsx";
 
-// THE OUTCOMES PAGE (A11-430, step 3 of 3) over the instance's own route: the stand answers `/api/outcomes` with `outcomesAnswer` over a scratch outcome log and host file (`outcomes-stand.ts`).
-// The week: A11-1 and A11-2 on opus/high, A11-3 on sonnet/medium, all in agent-org; at the published prices (Opus 5.5 $4 / $20, Sonnet 5.5 $2 / $10 a million) opus/high cost $24 + $4 and
-// sonnet/medium $2. A11-9 ended three weeks before and is outside the window.
-
 const WEEK_QUERY = `?from=${NOW - 7 * DAY}&to=${NOW}`;
 
 beforeEach(() => {
@@ -14,7 +10,11 @@ beforeEach(() => {
   history.replaceState(null, "", `/outcomes${WEEK_QUERY}`);
 });
 
-/** The Outcomes page over `files`; resolves once the tables are drawn. */
+/**
+ * The Outcomes page over `files`; resolves once the tables are drawn.
+ * The default files price opus/high at $24 + $4 and sonnet/medium at $2, at the published prices.
+ * @param files the outcome log and host file the instance reads
+ */
 async function pageOn(files: OutcomesFiles = outcomesFiles()) {
   const fetchWith = outcomesFetch(files);
   render(<OutcomesApp fetchWith={fetchWith} />);

@@ -1,3 +1,4 @@
+/** The targets are measured one after the other, since each measurement moves the focus, and the focus is moved with Tab, as a keyboard moves it, because that is what draws the ring. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
@@ -18,7 +19,6 @@ afterAll(async () => {
   await site?.stop();
 });
 
-/** Where the screenshots go, beside the page's checks: this page's own folder. */
 const CAPTURES = join(UI_ROOT, "captures", "new-ticket");
 const TICKETS = "/tickets";
 
@@ -29,7 +29,11 @@ const request = (page: Page) => dialog(page).getByLabel("What is the ticket for?
 const write = (page: Page) => dialog(page).getByRole("button", { name: /^(Write ticket|Sending…)$/ });
 const posted = (asked: Asked) => asked.requests.filter(({ method, path }) => method === "POST" && path.endsWith("/api/writer")).map(({ body }) => body);
 
-/** Opens the dialog, writes the request, and sets Manual placement's choices by their labels. */
+/**
+ * Opens the dialog, writes the request, and sets Manual placement's choices by their labels.
+ * @param page the Tickets page
+ * @param choices the Manual placement's fields, by their label, with the value each takes
+ */
 async function fillManual(page: Page, choices: Readonly<Record<string, string>>): Promise<void> {
   await openDialog(page);
   await request(page).fill(REQUEST);
@@ -105,7 +109,11 @@ const BOARDS: readonly Board[] = [
   { name: "AtomautNewTicketWaiting", file: "waiting", writing: { runs: [RUNS.waiting] }, drive: stripShows("Waiting for you") },
 ];
 
-/** One board at one screen: driven to its state, measured for horizontal overflow, and written as `new-ticket-<board>-<W>x<H>.png` in this page's captures. */
+/**
+ * One board at one screen: driven to its state, measured for horizontal overflow, and written as `new-ticket-<board>-<W>x<H>.png` in this page's captures.
+ * @param board the board to draw
+ * @param screen the width and height of the screen
+ */
 async function assertFitsThenCapture(board: Board, screen: (typeof SCREENS)[number]): Promise<void> {
   const { page, context } = await open(board.writing, screen.width, { hold: board.hold });
   try {
@@ -129,7 +137,13 @@ async function driveThenAssertFitsAndCapture(page: Page, board: Board, screen: (
   writeFileSync(join(CAPTURES, captureName(`new-ticket-${board.file}`, screen)), await page.screenshot({ fullPage: true }));
 }
 
-/** The Tickets page at `screen`'s width over a machine that writes tickets, with Backlog open as the boards draw it. `hold` leaves a post to /api/writer unanswered. */
+/**
+ * The Tickets page at `screen`'s width over a machine that writes tickets, with Backlog open as the boards draw it. `hold` leaves a post to /api/writer unanswered.
+ * @param writing what the machine answers the writer's calls with
+ * @param width the viewport's width in pixels
+ * @param options the page's settings, all of them optional
+ * @param options.hold whether a post to /api/writer is left unanswered
+ */
 async function open(writing: Writing = {}, width = 1440, { hold = false }: { hold?: boolean } = {}): Promise<Opened> {
   const stand = writingStand(writing);
   const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });
@@ -148,15 +162,10 @@ describe("the eight boards fit at 1440px and at 390px", () => {
   });
 });
 
-/*
- * Queue after writing (A11-420): on a touch screen 390 px wide, "After writing"'s two choices, the Queue pill and a notification's "Queue them" are each at least 44 by 44 px, with a
- * visible focus ring, and the page does not scroll sideways.
- */
 describe("Queue after writing on a touch screen 390px wide", () => {
   const QUEUE_AFTER = { model: "sonnet", effort: "high", plan: true };
   const NOT_QUEUED = { ...RUNS.done, queueAfter: QUEUE_AFTER, afterWriting: { notQueued: "Written, but not queued: could not add them to the queue: fetch failed. They are in the backlog." } } as Run;
 
-  /** The page on a 390 px touch screen. */
   async function onTouch(writing: Writing): Promise<Readonly<{ page: Page; context: BrowserContext }>> {
     const stand = writingStand(writing);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
@@ -181,7 +190,6 @@ describe("Queue after writing on a touch screen 390px wide", () => {
     expect(target).toEqual({ selector: ".notification-queue-them", width: true, height: true, ring: true });
   }
 
-  /** Each target's size, and whether focusing it from the keyboard draws an outline, one after the other, since each moves the focus. */
   async function measured(page: Page, selectors: readonly string[]) {
     const seen = [];
     for (const selector of selectors) seen.push(await measuredTarget(page, selector));
@@ -191,7 +199,6 @@ describe("Queue after writing on a touch screen 390px wide", () => {
   async function measuredTarget(page: Page, selector: string) {
     const target = page.locator(selector).first();
     const box = await target.boundingBox();
-    // The focus is moved onto it with Tab, as a keyboard moves it, which is what draws the ring: at most 40 presses.
     for (let press = 0; press < 40 && !(await target.evaluate((element) => element === document.activeElement)); press += 1) await page.keyboard.press("Tab");
     const ring = await target.evaluate((element) => { const style = getComputedStyle(element); return style.outlineStyle !== "none" && Number.parseFloat(style.outlineWidth) > 0; });
     return { selector, width: Math.round(box?.width ?? 0) >= 44, height: Math.round(box?.height ?? 0) >= 44, ring };

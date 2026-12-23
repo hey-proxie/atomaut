@@ -1,15 +1,10 @@
-// module: the dev server's `/api/*`, passed on to this machine's instance, so a page can be built against live data
-//
-// THE KEY STAYS IN THIS PROCESS. The instance's port and key come from the checkout's own `ticket:remote-info`, which reads the host file (`$ATOMAUT_HOST`,
-// else the default) and the key file, and is how a remote board reaches an instance over ssh. The key is held in memory and sent as `x-ticket-token`: it is
-// never written to a file, a URL, a log line or a response, and an error says what failed without printing what `remote-info` answered.
-//
-// THE REQUEST IS REBUILT, as `src/ticket-mode/remote-proxy.ts` does: the instance's own `Host` (its DNS-rebinding guard accepts that), the key, and the
-// body with its type. The browser's cookies and every other header are not sent on.
 import { spawn } from "node:child_process";
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
 
-/** The instance a call is passed on to: the port it listens on, and the key it answers to. */
+/**
+ * The instance a call is passed on to: the port it listens on, and the key it answers to. The port and key come from the checkout's `ticket:remote-info`,
+ * which is how a remote board reaches an instance over ssh. The key is held in memory only: it is never written to a file, a URL, a log line or a response.
+ */
 export type Instance = Readonly<{ port: number; key: string }>;
 
 /** Runs `ticket:remote-info` and returns its stdout. REJECTS with its own message, which names the remedy, when there is no instance or no key. */
@@ -26,7 +21,10 @@ const isKey = (key: unknown): key is string => typeof key === "string" && key !=
 
 type Answer = Readonly<{ status: number; contentType: string; body: Buffer }>;
 
-/** Whether a request is one of the instance's: a path of `/api/`. */
+/**
+ * Whether a request is one of the instance's: a path of `/api/`.
+ * @param url the request's path and query, as the browser sent it, or undefined when there is none
+ */
 export const isApiCall = (url: string | undefined): boolean => url?.startsWith("/api/") === true;
 
 /** The dev server's way in: `handle` is the middleware, and `warm` reads the instance when the dev server starts. */
@@ -35,12 +33,12 @@ export type InstanceProxy = Readonly<{ handle: (req: IncomingMessage, res: Serve
 /**
  * The middleware that passes `/api/*` on. The instance is read from `ticket:remote-info` when the dev server starts (`warm`), and again on a call when that
  * failed or when the instance refused the key, so starting the instance or its key later needs no restart. The dev server starts without an instance: a call
- * then answers 502 with `remote-info`'s own error.
+ * then answers 502 with `remote-info`'s own error. Only the read a call used is forgotten, so a call that fails late does not drop a newer read.
+ * @param readRemoteInfo reads the instance's port and key, as `runRemoteInfo` does
  */
 export function instanceProxy(readRemoteInfo: ReadRemoteInfo): InstanceProxy {
   let known: Promise<Instance> | null = null;
   const instance = (): Promise<Instance> => (known ??= readRemoteInfo().then(parseRemoteInfo));
-  // Only the read a call used is forgotten: a call that fails late must not drop a newer read another call made since.
   const forget = (used: Promise<Instance>) => { if (known === used) known = null; };
   async function pass(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const used = instance();
@@ -61,11 +59,15 @@ function answerUnread({ res, forget }: Call, err: Error): void {
   answerJson(res, BAD_GATEWAY, { error: `cannot reach the instance: ${err.message}` });
 }
 
+/**
+ * Passes a call on to its instance. A call that failed may have reached an instance that restarted on another port, with another key, so the next call reads it again.
+ * @param target the instance the call is passed on to
+ * @param call the call being passed on
+ */
 async function forwardTo(target: Instance, call: Call): Promise<void> {
   try {
     await relay(target, call);
   } catch (err) {
-    // The instance may have restarted on another port, with another key: the next call reads it again.
     call.forget();
     answerJson(call.res, BAD_GATEWAY, { error: `cannot reach the instance at ${LOCALHOST}:${target.port}: ${(err as Error).message}. Is atomaut ticket:serve running?` });
   }
@@ -101,7 +103,13 @@ function send(instance: Instance, req: IncomingMessage, body: Buffer): Promise<A
   });
 }
 
-/** The headers an instance is sent: its own host, its key, and the body's type and length. Nothing of the browser's. */
+/**
+ * The headers an instance is sent: its own host, its key, and the body's type and length. Nothing of the browser's.
+ * The host is the instance's own because its DNS-rebinding guard accepts only that.
+ * @param instance the instance being called: its port and key
+ * @param incoming the browser's request headers, of which only the content type is used
+ * @param body the request body, empty when there is none
+ */
 export function instanceHeaders(instance: Instance, incoming: IncomingMessage["headers"], body: Buffer): Record<string, string> {
   const contentType = incoming["content-type"];
   return {
@@ -121,7 +129,10 @@ function readBody(req: IncomingMessage): Promise<Buffer> {
   });
 }
 
-/** The instance in `remote-info`'s stdout, `{ port, key, terminal }`. THROWS, without echoing the text (it holds the key), when it is not that. */
+/**
+ * The instance in `remote-info`'s stdout, `{ port, key, terminal }`. THROWS, without echoing the text (it holds the key), when it is not that.
+ * @param stdout the text `ticket:remote-info` printed
+ */
 export function parseRemoteInfo(stdout: string): Instance {
   const info = jsonOf(stdout);
   const { port, key } = (typeof info === "object" && info !== null ? info : {}) as { port?: unknown; key?: unknown };
@@ -137,7 +148,11 @@ function jsonOf(stdout: string): unknown {
   }
 }
 
-/** Runs `node <checkout>/src/ticket-mode/remote-info-command.ts`, with the environment as it is, so `$ATOMAUT_HOST` reaches it. Its stderr is the rejection. */
+/**
+ * Runs `node <checkout>/src/ticket-mode/remote-info-command.ts`, with the environment as it is, so `$ATOMAUT_HOST` reaches it. Its stderr is the rejection.
+ * @param checkout the checkout whose `ticket:remote-info` command is run
+ * @param env the environment the command runs with, which defaults to this process's
+ */
 export function runRemoteInfo(checkout: string, env: NodeJS.ProcessEnv = process.env): ReadRemoteInfo {
   return () => new Promise((done, fail) => {
     const child = spawn(process.execPath, [`${checkout}/src/ticket-mode/remote-info-command.ts`], { env, stdio: ["ignore", "pipe", "pipe"] });

@@ -18,10 +18,19 @@ const PUBLISHER_WARNING = "This is the publish run's instruction. A wrong one le
 
 type Secret = Plugin["secrets"][number];
 
-/** What a plugin is and where it is, in the sentence today's board gave it: "Reads the tracker. Bundled with agent-org." */
+/**
+ * What a plugin is and where it is, as one sentence.
+ * @param plugin the plugin to describe
+ */
 const placeOf = (plugin: Plugin): string => `${plugin.description} ${plugin.where}.`;
 
-/** One concern as a card: its name, purpose, plugin and status in the header, and, open, its checks, secrets, choice of plugin, settings and controls. */
+/**
+ * One concern as a card: its name, purpose, plugin and status in the header, and, open, its checks, secrets, choice of plugin, settings and controls.
+ * @param props the card's props
+ * @param props.concern the concern the card shows
+ * @param props.open whether the card's body is open
+ * @param props.onToggle called when the header is pressed
+ */
 export function ConcernCard({ concern, open, onToggle }: Readonly<{ concern: Concern; open: boolean; onToggle: () => void }>) {
   return (
     <section className="plugin-card" aria-label={titleOf(concern)}>
@@ -31,9 +40,13 @@ export function ConcernCard({ concern, open, onToggle }: Readonly<{ concern: Con
   );
 }
 
+/**
+ * A concern of one plugin acts on it whatever its state; a concern with a choice acts on the chosen plugin, and the choice picks another.
+ * @param props the body's props
+ * @param props.concern the concern whose body is drawn
+ */
 function Body({ concern }: Readonly<{ concern: Concern }>) {
   const { unchecked, view } = usePage();
-  // A concern of one plugin acts on it whatever its state; a concern with a choice acts on the plugin that is chosen, and the choice picks another.
   const target = shownPlugin(concern) ?? (concern.plugins.length === 1 ? concern.plugins[0] : null);
   const groups = concernRows(view, concern);
   return (
@@ -50,7 +63,11 @@ function Body({ concern }: Readonly<{ concern: Concern }>) {
   );
 }
 
-/** One check of a plugin: what was checked, what it found in words, and the fix to run with a Copy button each. */
+/**
+ * One check of a plugin: what was checked, what it found in words, and the fix to run with a Copy button each.
+ * @param props the check's props
+ * @param props.row the check to draw
+ */
 function Check({ row }: Readonly<{ row: CheckRow }>) {
   return (
     <div className="plugin-check">
@@ -69,6 +86,9 @@ function Check({ row }: Readonly<{ row: CheckRow }>) {
 /**
  * A plugin's secrets: a write-only field for each the page takes once the plugin is installed, on this machine's own instance (A11-445), and the command that sets each, which a person may
  * run on the host instead. A plugin not installed shows its install command too.
+ * @param props the secrets' props
+ * @param props.concern the concern the plugin belongs to
+ * @param props.plugin the plugin whose secrets are drawn
  */
 function Secrets({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugin }>) {
   const { controls } = usePage();
@@ -91,8 +111,12 @@ function Secrets({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugi
 }
 
 /**
- * A secret's write-only field (A11-445): a password input, which the browser never shows, with the place the value is stored and the key a save also points at it. The value is cleared as
+ * A secret's write-only field: a password input, which the browser never shows, with the place the value is stored and the key a save also points at it. The value is cleared as
  * it is sent, and nothing the page reads afterwards holds it, so a reload shows the field empty.
+ * @param props the field's props
+ * @param props.concern the concern the plugin belongs to
+ * @param props.plugin the plugin the secret is for
+ * @param props.secret the secret, with the place and the key its field takes
  */
 function SecretField({ concern, plugin, secret }: Readonly<{ concern: Concern; plugin: Plugin; secret: Secret & Readonly<{ field: NonNullable<Secret["field"]> }> }>) {
   const { answer, changes } = usePage();
@@ -117,7 +141,11 @@ function SecretField({ concern, plugin, secret }: Readonly<{ concern: Concern; p
   );
 }
 
-/** The "Active plugin" choice of a concern with more than one plugin. Picking another acts at once, after the backend's confirmation where it asks for one. */
+/**
+ * The "Active plugin" choice of a concern with more than one plugin. Picking another acts at once, after the backend's confirmation where it asks for one.
+ * @param props the choice's props
+ * @param props.concern the concern whose plugins are chosen between
+ */
 function ActivePlugin({ concern }: Readonly<{ concern: Concern }>) {
   const { answer, controls, changes } = usePage();
   const switched = changes.switched?.concern === concern.concern ? changes.switched : null;
@@ -154,7 +182,12 @@ function switchedWords(concern: Concern, name: string) {
   return asked > 0 ? <>{name} is installed and needs a restart.</> : <>Switching runs <code>atomaut plugin enable {name}</code> and needs a restart.</>;
 }
 
-/** The buttons of the plugin a card acts on, each off with the plan's reason beside it when the plan refuses it. */
+/**
+ * The buttons of the plugin a card acts on, each off with the plan's reason beside it when the plan refuses it.
+ * @param props the buttons' props
+ * @param props.concern the concern the card acts for
+ * @param props.plugin the plugin the buttons act on
+ */
 function Actions({ concern, plugin }: Readonly<{ concern: Concern; plugin: Plugin }>) {
   const { answer, controls, changes } = usePage();
   const buttons = buttonsOf(plugin);
@@ -202,7 +235,12 @@ function Chevron() {
   );
 }
 
-/** A package the registry refused: a red row with doctor's reason and fix, since it names no concern. */
+/**
+ * A package the registry refused: a red row with doctor's reason and fix, since it names no concern.
+ * @param props the package's props
+ * @param props.plugin the package's name
+ * @param props.failure why the registry refused it, and the fix doctor suggests
+ */
 export function RefusedPackage({ plugin, failure }: Readonly<{ plugin: string; failure: Readonly<{ why: string; fix: string }> }>) {
   return (
     <section className="plugin-card" aria-label={plugin}>

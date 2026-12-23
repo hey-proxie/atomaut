@@ -6,6 +6,11 @@ type Props = Readonly<{ files: readonly Readonly<{ file: EditFile; count: number
 /**
  * The bar that stays at the foot of the page while changes are staged: how many, in which file, Discard to take them back and Review changes to see what the instance's readers say.
  * One bar for each file with a change, since a review and a save are one file each.
+ * @param props the bars' settings
+ * @param props.files the files with changes, each with how many changes it holds
+ * @param props.busy whether the review buttons are disabled
+ * @param props.onDiscard takes back the changes to a file
+ * @param props.onReview opens the review of a file's changes
  */
 export function UnsavedBars({ files, busy, onDiscard, onReview }: Props) {
   if (files.length === 0) return null;

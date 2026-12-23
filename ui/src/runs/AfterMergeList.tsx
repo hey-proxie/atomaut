@@ -12,9 +12,12 @@ import { ExtraGroup, GroupHeading } from "./ExtraGroup.tsx";
 type RowProps = Readonly<{ check: AfterMergeCheck; now: number; disabled: boolean; actions: AfterMergeActions }>;
 
 /**
- * The open After-merge checks, oldest first, as `GET /api/queue` lists them (A11-277): "Needs you" over the checks that wait on the person for an escalation item, then "Failed: follow-up?" over the failed checks
+ * The open After-merge checks, oldest first, as `GET /api/queue` lists them: "Needs you" over the checks that wait on the person for an escalation item, then "Failed: follow-up?" over the failed checks
  * whose follow-up is undecided, then every other open check, each with who runs it, its runner and its age. A group with no rows is not drawn. A row leaves when its check is closed, not with its run. Not drawn when
  * there are none.
+ * @param props the list's settings
+ * @param props.checks the checks to draw, oldest first
+ * @param props.disabled whether the rows' buttons are disabled
  */
 export function AfterMergeList({ checks, disabled }: Readonly<{ checks: readonly AfterMergeCheck[]; disabled: boolean }>) {
   const actions = useAfterMergeActions();
@@ -34,7 +37,14 @@ export function AfterMergeList({ checks, disabled }: Readonly<{ checks: readonly
   );
 }
 
-/** A failed check whose follow-up is undecided: what was seen, "File a follow-up" (the New ticket dialog, pre-filled) and "No follow-up". The writer request is recorded once the board queued it. */
+/**
+ * A failed check whose follow-up is undecided: what was seen, "File a follow-up" (the New ticket dialog, pre-filled) and "No follow-up". The writer request is recorded once the board queued it.
+ * @param props the row's settings
+ * @param props.check the failed check
+ * @param props.now the current time in milliseconds, for the check's age
+ * @param props.disabled whether the buttons are disabled
+ * @param props.actions the posts that decide the check's follow-up
+ */
 function FailedRow({ check, now, disabled, actions }: RowProps) {
   const { config } = useShell();
   const [filing, setFiling] = useState(false);
@@ -55,7 +65,11 @@ function FailedRow({ check, now, disabled, actions }: RowProps) {
   );
 }
 
-/** A row's ticket, linked to the tracker when it has an address, and its line. */
+/**
+ * A row's ticket, linked to the tracker when it has an address, and its line.
+ * @param props the row's settings
+ * @param props.check the check whose ticket and line are drawn
+ */
 function Title({ check }: Readonly<{ check: AfterMergeCheck }>) {
   const href = check.url === null ? "" : safeHref(check.url);
   return (
@@ -66,7 +80,14 @@ function Title({ check }: Readonly<{ check: AfterMergeCheck }>) {
   );
 }
 
-/** The New ticket dialog, pre-filled with a failed check's follow-up request; `onQueued` is told the writer request once the board queued it. */
+/**
+ * The New ticket dialog, pre-filled with a failed check's follow-up request; `onQueued` is told the writer request once the board queued it.
+ * @param props the dialog's settings
+ * @param props.check the failed check whose follow-up is filed
+ * @param props.config the machine's ticket settings
+ * @param props.onQueued is told the run the board queued for the follow-up
+ * @param props.onClose closes the dialog
+ */
 function FollowUpDialog({ check, config, onQueued, onClose }: Readonly<{ check: AfterMergeCheck; config: ConfigView; onQueued: (run: string) => void; onClose: () => void }>) {
   const { allTickets, unreachable, connection } = useShell();
   const request = useNewTicketRequest((view) => {
@@ -77,7 +98,14 @@ function FollowUpDialog({ check, config, onQueued, onClose }: Readonly<{ check: 
   return <NewTicketDialog request={request} config={config} paused={unreachable === null ? null : (connection?.name ?? "")} options={manualOptionsOf(config, allTickets)} onClose={onClose} />;
 }
 
-/** An open check: who runs it, the runner the board sends it to, its age, the escalation item it needs the person for, whether it is overdue, and Passed, Failed and Superseded, each opening the row's field. */
+/**
+ * An open check: who runs it, the runner the board sends it to, its age, the escalation item it needs the person for, whether it is overdue, and Passed, Failed and Superseded, each opening the row's field.
+ * @param props the row's settings
+ * @param props.check the open check
+ * @param props.now the current time in milliseconds, for the check's age
+ * @param props.disabled whether the buttons are disabled
+ * @param props.actions the posts that close the check
+ */
 function OpenRow({ check, now, disabled, actions }: RowProps) {
   const [closing, setClosing] = useState<CheckResult | null>(null);
   const asked = CLOSES.find(({ result }) => result === closing);
@@ -94,7 +122,13 @@ function OpenRow({ check, now, disabled, actions }: RowProps) {
   );
 }
 
-/** The one-line field a close is sent from: its question, Close (pressable only on one line of 1 to 300 characters) and Cancel, and the board's sentence when it refused. */
+/**
+ * The one-line field a close is sent from: its question, Close (pressable only on one line of 1 to 300 characters) and Cancel, and the board's sentence when it refused.
+ * @param props the field's settings
+ * @param props.question the question the field asks
+ * @param props.onSend sends the field's text as the close's evidence, and resolves to the board's refusal or null
+ * @param props.onCancel closes the field without sending
+ */
 function CloseField({ question, onSend, onCancel }: Readonly<{ question: string; onSend: (evidence: string) => Promise<string | null>; onCancel: () => void }>) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);

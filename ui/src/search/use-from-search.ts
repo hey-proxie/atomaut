@@ -17,28 +17,32 @@ export type FromSearch = Readonly<{ key: string; sentence: string; back: () => v
 /** The banner, and why a ticket handed over from search could not be read (or null). */
 export type FromSearchState = Readonly<{ banner: FromSearch; unreadable: string | null }>;
 
-/** Where the ticket is, as the banner says it: "in agent-org", or "in no project". */
+/**
+ * Where the ticket is, as the banner says it: "in agent-org", or "in no project".
+ * @param handoff the ticket handed over from search
+ */
 const whereOf = (handoff: Handoff): string => (handoff.project === null ? "in no project" : `in ${handoff.project}`);
 
 /**
  * The Tickets page's side of the palette (A11-387). A ticket opened from search moves the page to the ticket's project (where the instance picks projects) and to Anyone, and ticks it alone, so
  * "Queue 1 ticket" is ready. The project is chosen first, because choosing a project resets the scope. Back to my tickets puts the project, the scope and the ticks back as they were.
+ * The shell's choosers are new on every render, so the effects read the latest through a ref and run only when a handoff arrives or the view changes.
+ * @param shell the shell's values and choosers
+ * @param selection the queue's ticks
+ * @param batch the queue's batch options
  */
 export function useFromSearch(shell: ShellValue, selection: Selection, batch: BatchState): FromSearchState {
   const [pending, done, unreadable] = useHandoff();
   const [shown, setShown] = useState<Shown | null>(null);
-  // The shell's choosers are new on every render: the effects read the latest through this, and run only when a handoff arrives or the view changes.
   const latest = useRef({ shell, selection, batch });
   latest.current = { shell, selection, batch };
   const ready = shell.config !== null;
   useEffect(() => {
     if (pending === null || !ready) return;
     const { shell: now, selection: ticks, batch: options } = latest.current;
-    // Only an instance that picks projects moves to the ticket's; the scope is chosen after it, which resets it.
     const target = now.config?.projects === true ? pending.project : null;
     if (target !== null) now.chooseProject(target);
     now.chooseScope(ANYONE);
-    // The searched ticket is the batch, alone and on the default options, as the queue bar's Clear leaves it; the ticks it replaces come back with Back to my tickets.
     const ticksBefore = [...ticks.selected];
     ticks.clear();
     options.reset();
@@ -91,13 +95,21 @@ function useHandoff(): [Handoff | null, () => void, string | null] {
   return [handoff, done, unreadable];
 }
 
-/** The banner's sentence after "Showing <key> from search.": where the ticket is and whose, that the scope the person came from would not have listed it (when it would not), and what the page shows now. */
+/**
+ * The banner's sentence after "Showing <key> from search.": where the ticket is and whose, that the scope the person came from would not have listed it (when it would not), and what the page shows now.
+ * @param handoff the ticket handed over from search
+ * @param viewer the person signed in, or null
+ */
 export function fromSearchSentence(handoff: Handoff, viewer: Person | null): string {
   const outside = wasInScope(handoff, viewer) ? "" : `, so it sits outside ${handoff.fromScopeName}`;
   return `It is ${whereOf(handoff)} and ${ownerOf(handoff, viewer)}${outside}. Everyone's tickets are shown here.`;
 }
 
-/** Whose the ticket is, as the banner says it. */
+/**
+ * Whose the ticket is, as the banner says it.
+ * @param handoff the ticket handed over from search
+ * @param viewer the person signed in, or null
+ */
 function ownerOf(handoff: Handoff, viewer: Person | null): string {
   if (handoff.assignee === null) return "unassigned";
   return handoff.assignee.id === viewer?.id ? "assigned to you" : `assigned to ${handoff.assignee.name}`;

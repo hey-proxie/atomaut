@@ -1,6 +1,6 @@
-// module: the built site, served for a page check -- `astro preview` over `dist/`, on a free port, and the Chromium that playwright-core pins
-//
-// A PAGE CHECK READS THE BUILD, NOT THE SOURCE, so it refuses before anything starts when `dist/` is missing, and says which command makes it.
+/**
+ * A page check reads the build, not the source, so it refuses before anything starts when `dist/` is missing, and says which command makes it.
+ */
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createServer } from "node:net";

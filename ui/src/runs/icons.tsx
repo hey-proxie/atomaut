@@ -3,9 +3,6 @@ import type { RunAction } from "../api/types.ts";
 import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
 import { labelOf } from "./runs-model.ts";
 
-// The Runs page's icons, as inline SVG (the page's policy allows no image file). The Runs board draws In progress, Planning, Ready to merge and Completed, and the icons of Talk to it, Stop and Dismiss;
-// every other status and action takes the icon `ui.html` gives it. The Publish boards add Publishing's ring (already the spinner) and Published's indigo check.
-
 const STATUS_SIZE = 18;
 const ACTION_SIZE = 14;
 
@@ -71,7 +68,12 @@ const OWN_SHAPES: Partial<Record<RunStatus, ReactNode>> = {
 /** The statuses in which a worker is at work, whose icon turns. */
 const SPINNING: ReadonlySet<RunStatus> = new Set(["working", "planning", "reviewing", "publishing"]);
 
-/** The icon of a status, with its words for a screen reader: a spinner for the statuses in which a worker is at work, the board's branch for Ready to merge and its filled check for Completed and Published (in the Published indigo). */
+/**
+ * The icon of a status, with its words for a screen reader: a spinner for the statuses in which a worker is at work, the board's branch for Ready to merge and its filled check for Completed and Published (in the Published indigo).
+ * The icons are inline SVG, since the page's policy allows no image file.
+ * @param props what the icon is drawn for
+ * @param props.status the status it draws
+ */
 export function StatusIcon({ status }: Readonly<{ status: RunStatus }>) {
   const tone = STATUS_TONE[status];
   const common = { className: `status-icon ${tone}`, width: STATUS_SIZE, height: STATUS_SIZE, role: "img", "aria-label": labelOf(status) } as const;
@@ -107,7 +109,11 @@ export function StatusIcon({ status }: Readonly<{ status: RunStatus }>) {
   );
 }
 
-/** The board's spinner: a ring in the status colour with its track, turning (`.spin` stops for reduced motion). */
+/**
+ * The board's spinner: a ring in the status colour with its track, turning (`.spin` stops for reduced motion).
+ * @param props what the spinner is drawn with
+ * @param props.track the class of the ring's track
+ */
 function Spinner({ track }: Readonly<{ track: string }>) {
   return (
     <>
@@ -166,7 +172,11 @@ const ACTION_SHAPES: Readonly<Record<RunAction, ReactNode>> = {
   "discard-edit": <path d="M3 3h10v10H3zM5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />,
 };
 
-/** The icon of a run's action. */
+/**
+ * The icon of a run's action.
+ * @param props what the icon is drawn for
+ * @param props.verb the action it draws
+ */
 export function ActionIcon({ verb }: Readonly<{ verb: RunAction }>) {
   return (
     <svg width={ACTION_SIZE} height={ACTION_SIZE} viewBox="0 0 16 16" fill="none" aria-hidden="true">

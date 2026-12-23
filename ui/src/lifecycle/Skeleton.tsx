@@ -5,7 +5,12 @@ export type SkeletonShape = "heading" | "heading-short" | "key" | "section-label
 
 const ROW_WIDTHS: readonly string[] = ["62%", "48%", "71%", "55%", "66%", "44%", "58%", "69%"];
 
-/** The loading layout of a page that is a list in a panel: the Tickets, Runs, Settings and Plugins boards' skeleton, with `rows` rows. */
+/**
+ * The loading layout of a page that is a list in a panel: the Tickets, Runs, Settings and Plugins boards' skeleton, with `rows` rows.
+ * @param props the layout's props
+ * @param props.label what is loading
+ * @param props.rows how many rows the list draws, 8 by default
+ */
 export function ListSkeleton({ label, rows = 8 }: Readonly<{ label: string; rows?: number }>) {
   return (
     <Skeleton label={label} className="skeleton-panel">
@@ -30,6 +35,10 @@ export function ListSkeleton({ label, rows = 8 }: Readonly<{ label: string; rows
 /**
  * A group of skeleton blocks a screen reader hears as one status: `label` says what is loading ("Loading tickets"). Every page's loading layout and the
  * sidebar's are made of this, so the pattern, its markup and its motion (and the reduced-motion rule) are one.
+ * @param props the group's props
+ * @param props.label what is loading
+ * @param props.className extra classes for the group
+ * @param props.children the skeleton blocks the group holds
  */
 export function Skeleton({ label, className = "", children }: Readonly<{ label: string; className?: string; children: ReactNode }>) {
   return (
@@ -39,12 +48,21 @@ export function Skeleton({ label, className = "", children }: Readonly<{ label: 
   );
 }
 
-/** One shimmering block. `width` is a share of its row (`"80%"`), as the boards size their lines; without it the shape's own width applies. */
+/**
+ * One shimmering block. `width` is a share of its row (`"80%"`), as the boards size their lines; without it the shape's own width applies.
+ * @param props the block's props
+ * @param props.shape the block's size, as a token of the stylesheet
+ * @param props.width the block's width, or undefined for the shape's own
+ */
 export function SkeletonBlock({ shape = "line", width }: Readonly<{ shape?: SkeletonShape; width?: CSSProperties["width"] }>) {
   return <div className={`sk sk-${shape}`} style={width === undefined ? undefined : { width }} />;
 }
 
-/** The loading layout of one run: its breadcrumb, its title, and the two columns beneath. */
+/**
+ * The loading layout of one run: its breadcrumb, its title, and the two columns beneath.
+ * @param props the layout's props
+ * @param props.label what is loading
+ */
 export function DetailSkeleton({ label }: Readonly<{ label: string }>) {
   return (
     <Skeleton label={label} className="skeleton-detail">
@@ -67,7 +85,12 @@ export function DetailSkeleton({ label }: Readonly<{ label: string }>) {
   );
 }
 
-/** The sidebar's loading layout where it lists the Projects and the Goals, or the Run status rail: `groups` headings each over three lines. */
+/**
+ * The sidebar's loading layout where it lists the Projects and the Goals, or the Run status rail: `groups` headings each over three lines.
+ * @param props the sidebar's props
+ * @param props.label what is loading
+ * @param props.groups how many groups the sidebar draws, 2 by default
+ */
 export function SidebarSkeleton({ label, groups = 2 }: Readonly<{ label: string; groups?: number }>) {
   return (
     <Skeleton label={label} className="skeleton-sidebar">

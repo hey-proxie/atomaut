@@ -1,7 +1,3 @@
-// module: what the palette keeps in the browser (A11-387) -- the ticket handed over to the Tickets page, and the tickets recently opened from it
-//
-// THE HANDOFF IS ONE VALUE, READ ONCE. Opening a ticket from the palette writes it and loads Tickets, which takes it (reading clears it) and shows the ticket ticked. It expires, so a handoff
-// a closed tab left behind is never acted on later. Recently opened keeps a snapshot of each row, since the search cannot read a ticket by its key.
 import { inScope, type Person } from "../../../src/ticket-mode/assignee-filter.ts";
 import { recalledJson, rememberedJson } from "../shell/storage.ts";
 import type { Match, OpenTicket } from "./search-model.ts";
@@ -34,7 +30,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 const isPerson = (value: unknown): value is Person => isRecord(value) && typeof value.id === "string" && typeof value.name === "string";
 const isNameOrNull = (value: unknown): value is string | null => value === null || typeof value === "string";
 
-/** Keeps `handoff` for the Tickets page: why the browser refused it, or null once it is kept. */
+/**
+ * Keeps `handoff` for the Tickets page: why the browser refused it, or null once it is kept.
+ * @param storage the browser's storage, or null when there is none
+ * @param handoff the ticket handed over to the Tickets page
+ */
 export const handOver = (storage: Storage | null, handoff: Handoff): string | null => rememberedJson(storage, HANDOFF_MEMORY, handoff);
 
 /**
@@ -46,12 +46,15 @@ export type HandoffRead = Readonly<{ kind: "none" }> | Readonly<{ kind: "refused
 /** Why a kept handoff is not one. */
 export const NOT_A_HANDOFF = "what search handed over is not a ticket this page can read";
 
-/** The handoff waiting for the Tickets page, cleared as it is read. */
+/**
+ * The handoff waiting for the Tickets page, cleared as it is read. It is cleared whatever it holds, so it is acted on once; a clear the browser refuses leaves it to expire. It expires, so a handoff a closed tab left behind is never acted on later.
+ * @param storage the browser's storage, or null when there is none
+ * @param now the time now, in ms since the epoch
+ */
 export function takeHandoff(storage: Storage | null, now: number): HandoffRead {
   if (storage === null) return { kind: "refused" };
   const kept = recalledJson(storage, HANDOFF_MEMORY);
   if (kept.kind === "absent") return { kind: "none" };
-  // Cleared whatever it holds, so it is acted on once; a clear the browser refuses leaves it to expire.
   rememberedJson(storage, HANDOFF_MEMORY, null);
   if (kept.kind === "unreadable") return kept;
   if (!isHandoff(kept.value)) return { kind: "unreadable", reason: NOT_A_HANDOFF };
@@ -64,7 +67,11 @@ function isHandoff(value: unknown): value is Handoff {
     && typeof value.fromScope === "string" && typeof value.fromScopeName === "string" && typeof value.expires === "number";
 }
 
-/** Whether the scope the person came from would have listed the ticket. */
+/**
+ * Whether the scope the person came from would have listed the ticket.
+ * @param handoff the handoff whose ticket is checked
+ * @param viewer the person looking, or null when none is known
+ */
 export const wasInScope = (handoff: Handoff, viewer: Person | null): boolean => inScope({ key: handoff.key, assignee: handoff.assignee }, handoff.fromScope, viewer);
 
 const isOpenTicket = (value: unknown): value is OpenTicket =>
@@ -79,7 +86,10 @@ export type Recent = Readonly<{ matches: Match[]; unreadable: string | null }>;
 /** Why a kept Recently opened list is not one. */
 export const NOT_RECENT = "what this browser kept of Recently opened is not a list of tickets";
 
-/** The fields of a ticket a remembered row keeps. */
+/**
+ * The fields of a ticket a remembered row keeps. Recently opened keeps a snapshot of each row, since the search cannot read a ticket by its key.
+ * @param ticket the ticket to keep, or null when it has none
+ */
 const snapshotOf = (ticket: OpenTicket | null): OpenTicket | null => ticket === null ? null : {
   key: ticket.key, title: ticket.title, project: ticket.project, assignee: ticket.assignee ?? null, labels: ticket.labels ?? [], status: ticket.status, statusOrder: ticket.statusOrder, priority: ticket.priority,
   ...(ticket.statusType === undefined ? {} : { statusType: ticket.statusType }),
@@ -88,6 +98,8 @@ const snapshotOf = (ticket: OpenTicket | null): OpenTicket | null => ticket === 
 /**
  * Puts `match` first in Recently opened, once, keeping the newest `RECENT_MAX`: why the browser refused it, or null. Rows of a list that cannot be read are replaced, so the list is readable
  * again from here on.
+ * @param storage the browser's storage, or null when there is none
+ * @param match the ticket the person opened
  */
 export function rememberOpened(storage: Storage | null, match: Match): string | null {
   const others = recentOf(storage).matches.filter(({ key }) => key !== match.key);
@@ -95,7 +107,10 @@ export function rememberOpened(storage: Storage | null, match: Match): string | 
   return rememberedJson(storage, RECENT_MEMORY, recent.slice(0, RECENT_MAX));
 }
 
-/** The tickets recently opened from the palette, newest first, without their runs: the palette reads each one's run from the queue as it is now. */
+/**
+ * The tickets recently opened from the palette, newest first, without their runs: the palette reads each one's run from the queue as it is now.
+ * @param storage the browser's storage, or null when there is none
+ */
 export function recentOf(storage: Storage | null): Recent {
   const kept = recalledJson(storage, RECENT_MEMORY);
   if (kept.kind === "absent") return { matches: [], unreadable: null };

@@ -140,7 +140,6 @@ describe("queueing from the Run options popover, end to end", () => {
 });
 
 describe("no horizontal overflow, and the captures of the four boards", () => {
-  /** What each board draws: the Tickets board with two rows ticked as the board has them, loading, nothing assigned, and workers paused. */
   type State = Readonly<{ name: string; serving: Serving; ready: (page: Page) => Promise<void>; ticked?: readonly string[] }>;
   const STATES: readonly State[] = [
     { name: "ready", serving: { stand: ticketsBoardStand() }, ready: (page) => page.locator(".row").first().waitFor(), ticked: ["A11-65", "A11-32"] },
@@ -149,7 +148,6 @@ describe("no horizontal overflow, and the captures of the four boards", () => {
     { name: "paused", serving: { stand: ticketsBoardStand({ paused: true }) }, ready: (page) => page.getByText("Workers are paused.").waitFor() },
   ];
 
-  /** The page in `state` at `screen`: measured for overflow, and written as `tickets-<state>-<W>x<H>.png` beside the other screenshots. */
   async function assertFitsThenCapture({ name, serving, ready, ticked = [] }: State, screen: (typeof SCREENS)[number]): Promise<void> {
     const context = await browser.newContext({ viewport: screen, deviceScaleFactor: 1 });
     try {

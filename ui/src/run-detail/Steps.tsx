@@ -1,7 +1,11 @@
 import { StepMarkIcon } from "./icons.tsx";
 import type { StepRow } from "./run-detail-model.ts";
 
-/** "What it will do": the worker's own steps, the one it is on highlighted. Drawn only while the run has steps. */
+/**
+ * "What it will do": the worker's own steps, the one it is on highlighted. Drawn only while the run has steps.
+ * @param props the section's inputs
+ * @param props.steps the worker's steps, in the order it will run them
+ */
 export function Steps({ steps }: Readonly<{ steps: readonly StepRow[] }>) {
   if (steps.length === 0) return null;
   return (

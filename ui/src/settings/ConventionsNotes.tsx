@@ -9,6 +9,8 @@ const CONTRACT_WORDS = "Contract mismatches: what a plugin declares that this ho
 /**
  * What `ui.html` says in its Conventions plugin section besides the keys: which plugins each worker runs with and whether its session loads each, the contract mismatches, and each connector
  * and deny rule in plain words. A closed disclosure on the Machine page. Nothing when the instance sends none of them.
+ * @param props the section's props
+ * @param props.view the settings view the notes are read from
  */
 export function ConventionsNotes({ view }: Readonly<{ view: SettingsView }>) {
   const { plugins, contract, words } = view;

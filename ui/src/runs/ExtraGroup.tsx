@@ -7,7 +7,13 @@ import type { ReactNode } from "react";
  */
 export const GroupHeading = ({ label }: Readonly<{ label: string }>) => <div className="runs-extra-row run-meta" role="heading" aria-level={3}>{label}</div>;
 
-/** A list below the runs, in the run list's group pattern: its heading with how many it holds, over its rows. */
+/**
+ * A list below the runs, in the run list's group pattern: its heading with how many it holds, over its rows.
+ * @param props the list's heading, its count and its rows
+ * @param props.label the list's heading
+ * @param props.count how many rows it holds
+ * @param props.children the rows
+ */
 export function ExtraGroup({ label, count, children }: Readonly<{ label: string; count: number; children: ReactNode }>) {
   return (
     <section className="runs-list runs-extra" aria-label={label}>

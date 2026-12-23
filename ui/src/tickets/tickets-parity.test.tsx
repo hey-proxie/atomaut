@@ -3,8 +3,6 @@ import type { QueueView } from "../api/types.ts";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { answers, openPage, renderOn, rowOf, standOf, textOf } from "./tickets-harness.tsx";
 
-// What `ui.html`'s Pick tab shows that A11-196's page left off (A11-220): the held notice, the label tags of a row, the no-plan mark, and the count under a parent.
-
 const HELD = { name: "tickets.preflight", reason: "the disk is 97% full", since: 0 };
 const queueHolding = (held: typeof HELD | null): QueueView => ({ entries: [], max: 3, paused: false, held }) as unknown as QueueView;
 
@@ -90,7 +88,6 @@ describe("a parent's count", () => {
   });
 });
 
-// The quiet Reconnecting line of every page (A11-211, PARITY.md): the Tickets page drew nothing at all while the instance restarted.
 describe("the Tickets page while the instance restarts", () => {
   it("shows the Reconnecting line and the page's skeleton, with no red, when the first read of the tickets finds the instance gone", async () => {
     renderOn(standOf(answers([], { ticketsFail: { status: 502, error: "no answer within 30 seconds" } })));

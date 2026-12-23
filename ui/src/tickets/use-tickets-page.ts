@@ -46,7 +46,10 @@ export function useFilters(goal: string): FilterState {
 /** The list the page draws: the sections the filters leave, and what the Assignee group and the count are made from. */
 export type ListView = Readonly<{ sections: readonly Section[]; source: SegmentSource | null; showsOwner: boolean; menus: readonly Menu[] }>;
 
-/** Works the list out from what the shell has read and the filters chosen. */
+/**
+ * Works the list out from what the shell has read and the filters chosen.
+ * @param state the filters and menus the person has chosen
+ */
 export function useList(state: FilterState): ListView {
   const shell = useShell();
   const { config, allTickets, projectTickets, scope, project } = shell;

@@ -2,7 +2,13 @@ import { Fragment } from "react";
 import { footerOf, type Paged } from "./runs-model.ts";
 import { RunRow, type RowContext } from "./RunRow.tsx";
 
-/** The runs under their headings, each heading with how many runs the filter puts in its group, and the footer. A filter with no runs says so. */
+/**
+ * The runs under their headings, each heading with how many runs the filter puts in its group, and the footer. A filter with no runs says so.
+ * @param props what the list is drawn from
+ * @param props.page the groups of runs drawn, and how many there are in all
+ * @param props.context what each row needs to draw itself and act
+ * @param props.onMore called by Load more, to draw more runs
+ */
 export function RunsList({ page, context, onMore }: Readonly<{ page: Paged; context: RowContext; onMore: () => void }>) {
   return (
     <div className="runs-list">
@@ -21,7 +27,12 @@ export function RunsList({ page, context, onMore }: Readonly<{ page: Paged; cont
   );
 }
 
-/** The footer: how many of the runs are drawn, and Load more, which draws 50 more. Hidden when every run is drawn. */
+/**
+ * The footer: how many of the runs are drawn, and Load more, which draws 50 more. Hidden when every run is drawn.
+ * @param props what the footer is drawn from
+ * @param props.page the groups of runs drawn, and how many there are in all
+ * @param props.onMore called by Load more, to draw more runs
+ */
 function Footer({ page, onMore }: Readonly<{ page: Paged; onMore: () => void }>) {
   const words = footerOf(page);
   if (words === null) return null;

@@ -192,7 +192,6 @@ describe("a row's note", () => {
     const entry = entryOf({
       ...working({ key: "A11-1", title: "t", startedAgo: MINUTE }), phase: "finished", workspace: "ws", sessionNote: "closed the leftover of an earlier session",
       outcome: { kind: "needs-human", reason: "which of the two?", edit: { why: "the title is wrong" } }, verdictNotPosted: "the verdict is not on the pull request",
-      // The pull request the verdict is owed on: a run with none open owes none, and says none (A11-488).
       review: [{ repo: "a11ign/agent-org", url: "https://github.com/a11ign/agent-org/pull/1" }],
     });
     const lines = noteLines(entry, context);
@@ -273,7 +272,6 @@ describe("a row's conflict note", () => {
       ...working({ key: "A11-270", title: "t", startedAgo: MINUTE }), phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, handedBack: "A person decides", pullHeads: conflicting,
     });
     const waiting = { ...handed, handedBack: undefined } as RunEntry;
-    // A needs-human outcome names no pull request: the run's review round does.
     const needsHuman = { ...handed, outcome: { kind: "needs-human", reason: "which side wins?" }, review: [{ repo: "agent-org", url }] } as RunEntry;
     for (const entry of [handed, waiting, needsHuman]) {
       expect(noteLines(entry, context)).toContain("a11ign/agent-org #1933 conflicts with main");

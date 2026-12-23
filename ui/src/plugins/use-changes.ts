@@ -41,7 +41,7 @@ export type Changes = Readonly<{
   act: (action: PluginAction, plugin: Plugin, concern: Concern, answer: PluginsAnswer) => void;
   /** Stores a secret typed on the page (A11-445). The value goes in this one request and is kept nowhere on the page. */
   storeSecret: (plugin: Plugin, concern: Concern, setting: string, value: string, answer: PluginsAnswer) => void;
-  /** Previews a change to the host file, asks first when it names a dangerous key, and saves it. `base` is the file as the page last read it: a file that has changed since is the conflict. */
+  /** Previews a change to the host file, asks first when it names a dangerous key, and saves it. `base` is the file as the page last read it: a file that has changed since is the conflict. The change is made of the list as the page read it, so a file that has changed since would lose what changed in it. */
   change: (changes: readonly Change[], said: string, base: string | undefined) => void;
   confirm: (given: Given) => void;
   cancel: () => void;
@@ -55,7 +55,11 @@ type Confirmation = Readonly<{ confirmed?: true }>;
 const CONFIRMED: Confirmation = { confirmed: true };
 const NOT_CONFIRMED: Confirmation = {};
 
-/** Whether an action makes another plugin of a concern with a choice the active one: an install, which replaces the one that was. An enable puts back the plugin the block names, which is no switch. */
+/**
+ * Whether an action makes another plugin of a concern with a choice the active one: an install, which replaces the one that was. An enable puts back the plugin the block names, which is no switch.
+ * @param action the action being taken
+ * @param concern the concern the plugin is for
+ */
 const switchesPlugin = (action: PluginAction, concern: Concern): boolean => action === "install" && concern.plugins.length > 1;
 
 type Inputs = Readonly<{
@@ -70,13 +74,18 @@ type Inputs = Readonly<{
 /**
  * The page's changes, over the backend as it is: an atomaut plugin's action (`POST /api/plugins/action`, the plans of `atomaut plugin`) and a key of the host file (`/api/settings/preview` and
  * `/save`, for the Claude plugins). Both end in the same banner, and both read the plugins again, which also updates the badge. A confirmation is the backend's sentence in a dialog; Cancel sends nothing.
+ * After a change the page's `base` is still the file as it was before it, until another answer has come. A change that waits for a yes reads nothing.
+ * @param inputs what the page gives the hook
+ * @param inputs.client the client the changes are sent with
+ * @param inputs.read the function that reads the plugins again
+ * @param inputs.held the plugins as the page holds them, and the state of their read
+ * @param inputs.started called as a change starts
  */
 export function useChanges({ client, read, held, started }: Inputs): Changes {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [switched, setSwitched] = useState<Changes["switched"]>(null);
   const [busy, setBusy] = useState(false);
-  // The answer the page held when the last change ended: until another has come, the page's `base` is the file as it was before the change.
   const [after, setAfter] = useState<PluginsAnswer | null>(null);
   const latest = useRef(held.answer);
   latest.current = held.answer;
@@ -99,7 +108,6 @@ export function useChanges({ client, read, held, started }: Inputs): Changes {
     setPending({ ...dialogOf(action, plugin, concern), file: concern.file, fields, go: request(action, plugin, concern, answer, CONFIRMED) });
   }
 
-  /** Does a change, says how it came out, and reads the plugins again. A change that is waiting for a yes has come to nothing yet, so it reads nothing. */
   async function run(go: () => Promise<Notice | null>) {
     setBusy(true);
     setNotice(null);
@@ -122,7 +130,6 @@ export function useChanges({ client, read, held, started }: Inputs): Changes {
     void run(async () => {
       const preview = await client.previewSettings(file, changes);
       if (!preview.ok) return failure(preview);
-      // The change is made of the list as the page read it, so a file that has changed since would lose what changed in it.
       if (base !== undefined && preview.data.base !== base) return { kind: "conflict" } as const;
       const dangerous = preview.data.changes.filter((entry) => entry.dangerous !== null && entry.changed);
       if (dangerous.length === 0) return save(file, changes, said, preview.data);
@@ -132,7 +139,6 @@ export function useChanges({ client, read, held, started }: Inputs): Changes {
     });
   }
 
-  /** Saves a previewed change with the dangerous keys the person confirmed, which the preview names. */
   async function save(file: EditFile, changes: readonly Change[], said: string, preview: SettingsPreview): Promise<Notice> {
     const saved = await client.saveSettings({ file, changes, base: preview.base, confirmed: dangerousIn(preview) });
     if (!saved.ok) return failure(saved);
@@ -161,13 +167,21 @@ function dialogOf(action: PluginAction, plugin: Plugin, concern: Concern): Pick<
   return { heading: switchHeading(concern), sentence, confirm: "Switch" };
 }
 
-/** What a refused answer comes to: the file changed since the page looked, a refusal with the server's sentence, or, when no answer came at all, only what the browser said, since nothing was refused. */
+/**
+ * What a refused answer comes to: the file changed since the page looked, a refusal with the server's sentence, or, when no answer came at all, only what the browser said, since nothing was refused.
+ * @param answer the refused answer; a status of 0 means no answer came at all
+ */
 function failure(answer: Extract<Answer<unknown>, { ok: false }>): Notice {
   if (answer.status === 0) return { kind: "failed", sentence: answer.refusal };
   return isConflict(answer.refusal) ? { kind: "conflict" } : { kind: "refused", sentence: answer.refusal };
 }
 
-/** What a stored secret comes to: where it went and what the plugin's check found, or the refusal. */
+/**
+ * What a stored secret comes to: where it went and what the plugin's check found, or the refusal.
+ * @param answer the server's answer to the store
+ * @param plugin the name of the plugin the secret is for
+ * @param file the file the secret went to
+ */
 function storedNotice(answer: Answer<SecretDone>, plugin: string, file: EditFile): Notice {
   if (!answer.ok) return failure(answer);
   const { said, inForce, backup, checks } = answer.data;

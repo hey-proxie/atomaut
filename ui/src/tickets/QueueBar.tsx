@@ -27,6 +27,16 @@ type BarProps = Readonly<{
 /**
  * The bar that shows while tickets are selected: how many, Clear, the suggested model and effort when past runs give one, the Custom pill while the batch differs from the default, the Options cog that opens the popover, and Queue. It sticks
  * to the bottom of the page.
+ * @param props the bar's props
+ * @param props.config the instance's config
+ * @param props.count how many tickets are selected
+ * @param props.options the queue options of the selected tickets
+ * @param props.batch the batch's state
+ * @param props.busy true while a queue request is out
+ * @param props.paused true while the instance cannot be reached
+ * @param props.suggestion the suggestion the bar shows, when one is read
+ * @param props.onClear called when Clear is pressed
+ * @param props.onQueue called when Queue is pressed
  */
 export function QueueBar({ config, count, options, batch, busy, paused, suggestion, onClear, onQueue }: BarProps) {
   const [open, setOpen] = useState(false);
@@ -54,13 +64,19 @@ export function QueueBar({ config, count, options, batch, busy, paused, suggesti
 /**
  * The suggestion's line in the spacer's place, or the spacer when there is none. It is one line the bar shrinks from no width, so it never wraps the bar to a second row at phone width:
  * the rate and n come first, and the whole line is its title.
+ * @param state the suggestion state the bar holds
  */
 function SuggestionLine(state: SuggestionState) {
   const text = suggestionText(state);
   return text === null ? <div className="queue-bar-spacer" /> : <span className="queue-bar-suggestion" title={text}>{text}</span>;
 }
 
-/** The suggestion's words: the model and effort with the first-pass rate, sample size and kind they were read from; the outcome log's error when it could not be read; or null. */
+/**
+ * The suggestion's words: the model and effort with the first-pass rate, sample size and kind they were read from; the outcome log's error when it could not be read; or null.
+ * @param state the suggestion state
+ * @param state.suggestion the suggestion read, or null
+ * @param state.refusal why the suggestion could not be read, or null
+ */
 function suggestionText({ suggestion, refusal }: SuggestionState): string | null {
   if (suggestion !== null) return `Suggested: ${suggestion.model}/${suggestion.effort} · ${suggestion.reason}`;
   return refusal === null ? null : `No suggestion: ${refusal}`;
@@ -69,6 +85,13 @@ function suggestionText({ suggestion, refusal }: SuggestionState): string | null
 /**
  * The Run options popover: the controls the Pick footer has, for this batch only. Plan first is offered while a selected ticket has no plan and the machine plans; Model and
  * Effort hold the batch's choice over the defaults; Change defaults goes to Settings; Reset puts the batch back on the defaults and ticks Plan first again.
+ * @param props the popover's props
+ * @param props.config the instance's config, which names the defaults and the choices
+ * @param props.options the queue options of the selected tickets
+ * @param props.batch the batch's state
+ * @param props.close closes the popover
+ * @param props.anchor the Options anchor, whose clicks do not dismiss the popover
+ * @param props.cog the Options button, whose clicks do not dismiss the popover
  */
 function RunOptions({ config, options, batch, close, anchor, cog }: PopoverProps) {
   useDismiss(close, anchor, cog);
@@ -95,7 +118,14 @@ function RunOptions({ config, options, batch, close, anchor, cog }: PopoverProps
   );
 }
 
-/** A labelled select of the popover: the model or the effort, from the choices the config names. */
+/**
+ * A labelled select of the popover: the model or the effort, from the choices the config names.
+ * @param props the select's props
+ * @param props.label the field's name
+ * @param props.value the value shown
+ * @param props.choices the choices the config names
+ * @param props.onChange called with the value the person picks
+ */
 function ChoiceSelect({ label, value, choices, onChange }: Readonly<{ label: string; value: string; choices: readonly string[]; onChange: (value: string) => void }>) {
   return (
     <label className="popover-field">

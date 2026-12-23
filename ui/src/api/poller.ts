@@ -27,6 +27,11 @@ const hidden = (): boolean => document.visibilityState === "hidden";
  * it is shown again, or its window gains focus, the failures in a row are forgotten and the read is made at once. A read still in flight then, or when `refresh` is
  * asked, is left to finish and its answer is the fresh one; a read still in flight when the poll stops is dropped.
  * A one-shot poll (`repeat: false`) that has read successfully waits for `refresh`: neither the clock, nor the page being shown again, nor the window's focus reads it.
+ * @param options what to poll and how
+ * @param options.read reads the instance and gives its answer
+ * @param options.onAnswer called with each answer
+ * @param options.repeat false for a one-shot poll
+ * @param options.maxWaitMs a function giving the longest wait, when it names less than the backoff
  */
 export function startPolling<T>({ read, onAnswer, repeat = true, maxWaitMs }: PollerOptions<T>): Poller<T> {
   let failuresInARow = 0;
@@ -65,7 +70,6 @@ export function startPolling<T>({ read, onAnswer, repeat = true, maxWaitMs }: Po
     inFlight = { controller, answer };
     return answer;
   }
-  /** "Check now": the backoff starts over, then the read is made now (or joins the one in flight, which then counts as the first failure). */
   const refresh = (): Promise<Answer<T> | null> => {
     failuresInARow = 0;
     return readNow();

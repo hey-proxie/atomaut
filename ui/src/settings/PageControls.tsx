@@ -19,7 +19,13 @@ export function Models() {
   );
 }
 
-/** The selects over the config; while it is the tab's kept copy (A11-270) they wait for the instance's own answer. */
+/**
+ * The selects over the config; while it is the tab's kept copy they wait for the instance's own answer.
+ * @param props the model and effort config to draw
+ * @param props.config the config the selects are drawn over
+ * @param props.refresh reads the config again from the instance
+ * @param props.cached whether the config is the tab's kept copy
+ */
 function Choices({ config, refresh, cached }: Readonly<{ config: ConfigView; refresh: () => void; cached: boolean }>) {
   const { client } = useShell();
   return <ChoiceSection config={config} choices={useChoices(client, config, refresh)} disabled={cached} />;

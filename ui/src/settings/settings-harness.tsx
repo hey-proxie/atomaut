@@ -5,19 +5,28 @@ import type { QueueView } from "../api/types.ts";
 import { SettingsApp } from "./SettingsApp.tsx";
 import type { SettingsPage } from "../../../src/ticket-mode/settings-view.ts";
 
-// What the Settings page's component checks share: a stand-in instance with the Settings routes, the page drawn inside the shell over it, and the ways to look at what it draws.
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   history.replaceState(null, "", "/settings/models");
 });
 
-/** The instance's reads: a config that offers models and a planner and a writer, and a queue of workers that are started. */
+/**
+ * The instance's reads: a config that offers models and a planner and a writer, and a queue of workers that are started.
+ * @param more the reads that replace the defaults
+ */
 export const instanceOf = (more: InstanceAnswers = {}): InstanceAnswers => ({ config: modelsConfig(), queue: { ...queueOf(), max: 10, paused: false } as unknown as QueueView, ...more });
 
 export const standOf = (instance: InstanceAnswers = instanceOf(), connection = HERE): Stand => ({ connections: [connection], instances: { [connection.name]: instance } });
 
-/** The page of `section` inside the shell, reading from the stand-in; resolves once the settings have been drawn. */
+/**
+ * The page of `section` inside the shell, reading from the stand-in; resolves once the settings have been drawn.
+ * @param section the Settings page to draw
+ * @param options the stand-ins the page reads from
+ * @param options.stand the instance's stand-in
+ * @param options.state the settings the stand-in answers with
+ * @param options.ready false to resolve before the settings are drawn
+ */
 export async function pageOn(section: SettingsPage, { stand = standOf(), state = settingsOf(), ready = true }: Readonly<{ stand?: Stand; state?: SettingsStand; ready?: boolean }> = {}) {
   const fetchWith = settingsFetch(stand, state);
   const view = render(<SettingsApp section={section} fetchWith={fetchWith} />);

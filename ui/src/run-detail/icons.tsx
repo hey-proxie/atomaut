@@ -1,7 +1,8 @@
+/**
+ * The Run detail boards' icons, drawn inline as SVG: the page's policy allows no image file.
+ */
 import type { ReactNode } from "react";
 import type { PullTone, RunBoard, StepMark } from "./run-detail-model.ts";
-
-// The Run detail boards' icons, as inline SVG (the page's policy allows no image file), drawn as the boards draw them and coloured by class.
 
 const MARK_SIZE = 24;
 const STEP_SIZE = 16;
@@ -74,7 +75,12 @@ const SHAPES: Readonly<Partial<Record<RunBoard, Drawn>>> = {
   },
 };
 
-/** The icon in a run's header: the board's own, or none for the Awaiting board. Running and Publishing turn the amber ring. */
+/**
+ * The icon in a run's header: the board's own, or none for the Awaiting board. Running and Publishing turn the amber ring.
+ * @param props the icon's props
+ * @param props.board the board the run is on
+ * @param props.name the words a screen reader says, when they are not the board's own
+ */
 export function RunIcon({ board, name }: Readonly<{ board: RunBoard; name?: string }>) {
   if (board === "running" || board === "publishing") return <Spinner size={MARK_SIZE} label={name ?? ICON_NAME[board]} />;
   const drawn = SHAPES[board];
@@ -86,7 +92,12 @@ export function RunIcon({ board, name }: Readonly<{ board: RunBoard; name?: stri
   );
 }
 
-/** The board's spinner: a ring with its track, turning (`.spin` stops for reduced motion). */
+/**
+ * The board's spinner: a ring with its track, turning (`.spin` stops for reduced motion).
+ * @param props the spinner's props
+ * @param props.size the width and height of the spinner, in pixels
+ * @param props.label the words a screen reader says for it
+ */
 function Spinner({ size, label }: Readonly<{ size: number; label: string }>) {
   return (
     <svg className="spin run-icon tone-warn" width={size} height={size} viewBox="0 0 18 18" fill="none" role="img" aria-label={label}>
@@ -96,7 +107,11 @@ function Spinner({ size, label }: Readonly<{ size: number; label: string }>) {
   );
 }
 
-/** The mark of a planned step: the board's spinner for the one the worker is on, its ring for one not started, and the Completed check for one the worker has passed. */
+/**
+ * The mark of a planned step: the board's spinner for the one the worker is on, its ring for one not started, and the Completed check for one the worker has passed.
+ * @param props the mark's props
+ * @param props.mark the step's state: now, next, or passed
+ */
 export function StepMarkIcon({ mark }: Readonly<{ mark: StepMark }>) {
   if (mark === "now") return <Spinner size={STEP_SIZE} label="Running now" />;
   if (mark === "next") {
@@ -114,7 +129,11 @@ export function StepMarkIcon({ mark }: Readonly<{ mark: StepMark }>) {
   );
 }
 
-/** The branch mark of a pull request row, in the colour of its state. */
+/**
+ * The branch mark of a pull request row, in the colour of its state.
+ * @param props the mark's props
+ * @param props.tone the state of the pull request, which sets the colour
+ */
 export function PullMark({ tone }: Readonly<{ tone: PullTone }>) {
   return (
     <svg className={`pull-mark pull-${tone}`} width={PULL_SIZE} height={PULL_SIZE} viewBox="0 0 16 16" fill="none" aria-hidden="true">

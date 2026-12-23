@@ -19,7 +19,11 @@ export type Talk = Readonly<{
   press: (entry: RunEntry) => void;
 }>;
 
-/** `look`, which also says when it sees the run over: the run ended before it had a pane, so herdr will never open. */
+/**
+ * `look`, which also says when it sees the run over: the run ended before it had a pane, so herdr will never open.
+ * @param look reads the run's terminal state
+ * @param onOver called once the run is seen over
+ */
 const noticingOver = (look: () => Promise<TerminalLook>, onOver: () => void) => async (): Promise<TerminalLook> => {
   const seen = await look();
   if (seen.over) onOver();
@@ -29,7 +33,12 @@ const noticingOver = (look: () => Promise<TerminalLook>, onOver: () => void) => 
 /**
  * A press of the `talk` verb, as the Runs page does it (a blank tab opened in the click, the verb posted, the tab pointed at the run's terminal once it has a pane) with the four ways herdr fails to open said in the page's banner:
  * the machine names no terminal (the verb is still posted, with no tab), the browser refuses the tab (nothing is posted, so a second press starts from the beginning), the server refuses the post (its sentence, and the blank tab is closed),
- * and the run ends before it has a pane (the tab closes, and the banner says so).
+ * and the run ends before it has a pane (the tab closes, and the banner says so). A tab that already shows the terminal, from a second press, is left where it is.
+ * @param props what a press of Talk to it needs
+ * @param props.client the instance's client, which posts the verb
+ * @param props.connection the connection the page reads, or null when there is none
+ * @param props.config the config that names the terminal
+ * @param props.refresh reads the run again after the verb is accepted
  */
 export function useTalk({ client, connection, config, refresh }: ActionInputs): Talk {
   const [busy, setBusy] = useState(false);
@@ -53,14 +62,16 @@ export function useTalk({ client, connection, config, refresh }: ActionInputs): 
     }
     refresh();
     setProblem(tab === null ? NO_TERMINAL : null);
-    // A tab that already shows the terminal (a second press) is left where it is.
     if (tab !== null && isBlank(tab)) openTerminalWhenReady(tab, connection, noticingOver(lookAtRun(client, template, key), () => setProblem(RUN_ENDED)));
   };
 
   return { busy, problem, clear: () => setProblem(null), press: (entry) => void talk(entry) };
 }
 
-/** Closes `tab` only while it is blank: one that has gone somewhere is the person's to close. */
+/**
+ * Closes `tab` only while it is blank: one that has gone somewhere is the person's to close.
+ * @param tab the tab opened for the press, or null when none was
+ */
 function closeIfBlank(tab: Window | null): void {
   if (tab !== null && isBlank(tab)) tab.close();
 }

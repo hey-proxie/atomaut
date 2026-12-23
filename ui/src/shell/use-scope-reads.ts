@@ -13,7 +13,7 @@ export type ScopeReads = Readonly<{
   parents: readonly Ticket[];
   /** Who holds the open tickets, for the Assignee counts of an instance that reads scopes on demand; null until read, and on an instance that does not. */
   held: People | null;
-  /** The names of the tracker's open projects, for an instance that reads a project at a time (A11-378); null until read, and on an instance that does not. */
+  /** The names of the tracker's open projects, for an instance that reads a project at a time; null until read, and on an instance that does not. */
   projectNames: readonly string[] | null;
   /** The scope or project (`projectRead`) being read now, or null. */
   reading: string | null;
@@ -23,7 +23,7 @@ export type ScopeReads = Readonly<{
   refusal: Readonly<{ scope: string; sentence: string }> | null;
   /** Reads the tickets of `scope`, a page at a time, when this instance reads scopes on demand and does not hold them yet. */
   readScope: (scope: string) => void;
-  /** Reads the open tickets of the project named `name`, a page at a time, when this instance reads a project at a time and has not read it yet (A11-378). */
+  /** Reads the open tickets of the project named `name`, a page at a time, when this instance reads a project at a time and has not read it yet. */
   readProject: (name: string) => void;
 }>;
 
@@ -36,6 +36,11 @@ export type ReadsWhen = Readonly<{ listed: boolean; onDemand: boolean; projects?
 /**
  * The reads that follow the first list. The parents, the people and the projects are read after it (the instance works the parents out from the tickets it last listed) and after the first paint, so
  * the list never waits on them. A read for a connection ends with the connection, which remounts the caller, so a page of one instance never lands on another's view.
+ * @param client the client the reads are made with
+ * @param options the connection's state and which reads it allows
+ * @param options.listed whether the first list has arrived
+ * @param options.onDemand whether the config reads scopes on demand
+ * @param options.projects whether the config reads a project at a time
  */
 export function useScopeReads(client: Client, { listed, onDemand, projects = false }: ReadsWhen): ScopeReads {
   const [extra, setExtra] = useState<readonly TicketView[]>([]);
@@ -80,7 +85,6 @@ export function useScopeReads(client: Client, { listed, onDemand, projects = fal
     setRead(done.current);
   }, []);
 
-  /** Reads the pages of `want` (a scope, or `projectRead` of a project) into `extra`, once at a time, and then the parents of what it read. */
   const readOnce = useCallback((want: string, readPage: PageReader) => {
     if (busy.current === want) return;
     busy.current = want;
@@ -118,6 +122,9 @@ export function useScopeReads(client: Client, { listed, onDemand, projects = fal
 /**
  * Reads the pages one after another, from the one `after` names, handing each to `onPage`, which answers whether to go on (it does not once the page that asked has gone). Resolves to the server's
  * sentence when a page is refused, and to null when the last one has been read or the reading was stopped.
+ * @param readPage reads one page of the list, from the page `after` names
+ * @param onPage takes a page's tickets and answers whether to read the next page
+ * @param after the page to read from, or null for the first
  */
 async function readPages(readPage: PageReader, onPage: (tickets: readonly TicketView[]) => boolean, after: string | null = null): Promise<string | null> {
   const page = await readPage(after);

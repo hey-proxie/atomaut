@@ -5,7 +5,18 @@ type FigureProps = Readonly<{ group: OutcomeGroup; column: Column; pricedAt: str
 
 type TableProps = Readonly<{ view: OutcomesView; table: Table; choice: Choice | null; onChoose: (choice: Choice) => void }>;
 
-/** One table of groups: a row per group, a column per figure. A table whose groups overlap says its rows are not to be added up. */
+/**
+ * One table of groups: a row per group, a column per figure. A table whose groups overlap says its rows are not to be added up.
+ * @param props what the table draws
+ * @param props.view the outcomes the table is read from
+ * @param props.table the table to draw
+ * @param props.table.field the field of the outcomes the table reads
+ * @param props.table.heading the table's heading
+ * @param props.table.groupHeading the heading of the group column
+ * @param props.table.overlaps whether the groups overlap
+ * @param props.choice the figure chosen, or null
+ * @param props.onChoose called with the figure a person presses
+ */
 export function OutcomeTable({ view, table: { field, heading, groupHeading, overlaps }, choice, onChoose }: TableProps) {
   const id = `outcomes-${field}`;
   return (
@@ -43,7 +54,15 @@ export function OutcomeTable({ view, table: { field, heading, groupHeading, over
   );
 }
 
-/** One figure: a button that lists the runs behind it below the tables, or a dash with nothing behind it. Its accessible name is the figure in full, with its group. */
+/**
+ * One figure: a button that lists the runs behind it below the tables, or a dash with nothing behind it. Its accessible name is the figure in full, with its group.
+ * @param props what the figure is
+ * @param props.group the group the figure belongs to
+ * @param props.column the column the figure is in
+ * @param props.pricedAt when the figures were priced
+ * @param props.chosen whether this figure is the one chosen
+ * @param props.onChoose called when the figure is pressed
+ */
 function FigureCell({ group, column, pricedAt, chosen, onChoose }: FigureProps) {
   const figure = figureOf(group, column, pricedAt);
   return (
