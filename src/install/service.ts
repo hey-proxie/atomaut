@@ -54,6 +54,8 @@ import { attempt } from "../lib/attempt.ts";
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update-safety.ts";
 import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
+import { freeTerminalPort, type PortHost } from "./terminal-holder/holder.ts";
+import { procPortHost } from "./terminal-holder/proc-host.ts";
 
 export { ServiceRefusal };
 
@@ -108,6 +110,8 @@ export type ServiceDeps = Readonly<{
   exposure?: (host: Record<string, unknown>) => Promise<Exposure>;
   /** Waits `ms` milliseconds, synchronously (`reloadService` and `restartService` are, as `update` is): the wait for launchd to finish a bootout. The default blocks the thread; a test passes a no-op. */
   pause?: (ms: number) => void;
+  /** How the server holding the terminal's port is found and ended before the terminal starts (HEY-296). None is read or signalled without it. */
+  portHost?: PortHost;
 }>;
 
 /** A served service that started on loopback, and whose entry on the network was then refused: it runs, and the exposure does not reach it. */
@@ -830,6 +834,7 @@ function keepingOwnEnv(env: Env, own: UnitEnvironment | null): Env {
 function installUnit(name: ServiceName, { unit, warn = console.error }: { unit: Unit; warn?: (line: string) => void }, deps: ServiceDeps): void {
   prepareUnit(unit, deps);
   if (name !== UPDATER) stopOldUnits(name, deps);
+  freePort(name, unit, deps);
   writeAndStart(name, unit, deps);
   if (name === UPDATER) stopOldUnits(name, deps);
   deleteOldUnits(name, deps, warn);
@@ -1147,6 +1152,7 @@ export function activeForMs(name: ServiceName, deps: ServiceDeps, uptimeMs: numb
 export function reloadService(name: ServiceName, deps: ServiceDeps): void {
   const unit = unitFor(name, deps);
   prepareUnit(unit, deps);
+  freePort(name, unit, deps);
   const previous = deps.read(unit.path);
   if (unit.companion !== null) deps.write(unit.companion.path, unit.companion.text);
   deps.write(unit.path, unit.text);
@@ -1158,6 +1164,16 @@ export function reloadService(name: ServiceName, deps: ServiceDeps): void {
   }
 }
 
+/**
+ * Before the terminal starts, ends an older copy of it that holds its port (HEY-296, `terminal-holder/`): the port of `unit`, on the machine of `deps`. Nothing on macOS, or when `name` is another service.
+ * @returns whether a copy was ended
+ */
+function freePort(name: ServiceName, unit: Unit, deps: ServiceDeps): boolean {
+  const { portHost: host, uid, run } = deps;
+  if (name !== "terminal" || unit.manager !== "systemd" || host === undefined) return false;
+  return freeTerminalPort({ id: unit.id, environment: unitEnvironment(unit, () => unit.text) ?? {} }, { host, uid, run });
+}
+
 /** Restart the systemd unit `id` through `deps`, its failures forgotten first. REFUSES a restart the manager refuses. */
 function restartUnit(id: string, deps: ServiceDeps): void {
   resetFailed(id, deps);
@@ -1166,16 +1182,16 @@ function restartUnit(id: string, deps: ServiceDeps): void {
 
 /**
  * Restart a registered service, so it loads the tool's `current` version again. Writes no unit: the plist names `<tool>/current`, which an update does not change. On launchd a service that
- * is registered but not loaded is bootstrapped, and one that is not registered is refused.
+ * is registered but not loaded is bootstrapped, and one that is not registered is refused. With `onlyWhenFreed`, a systemd unit is restarted only when an older copy of the terminal was just ended.
  */
-export function restartService(name: ServiceName, deps: ServiceDeps): void {
+export function restartService(name: ServiceName, deps: ServiceDeps, { onlyWhenFreed = false }: Readonly<{ onlyWhenFreed?: boolean }> = {}): void {
   const unit = unitFor(name, deps);
   if (unit.manager === "launchd") {
     const agent = { name, unit, deps };
     if (isLoaded(agent)) launchctlMust(agent, "restart", ["kickstart", "-k", launchdTarget(unit, deps)]);
     else if (deps.exists(unit.path)) bootstrap(agent);
     else throw new ServiceRefusal(`the ${name} service is not registered. \`atomaut start ${name}\` registers and starts it.`);
-  } else restartUnit(unit.id, deps);
+  } else if (freePort(name, unit, deps) || !onlyWhenFreed) restartUnit(unit.id, deps);
 }
 
 /**
@@ -1407,5 +1423,6 @@ export function defaultServiceDeps(): ServiceDeps {
     platform: process.platform, env: process.env, home: homedir(), uid: userInfo().uid, node: process.execPath, toolRoot: toolEntryOf(TOOL_ROOT),
     run: defaultRun, exists: existsSync, read: readOrNull, write: (path, text) => writeAtomic(path, text, 0o644), commands: COMMANDS,
     user: userInfo().username,
+    portHost: procPortHost(),
   });
 }
