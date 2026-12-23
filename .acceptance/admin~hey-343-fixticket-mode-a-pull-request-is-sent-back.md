@@ -64,7 +64,7 @@ Outside-Region: src/ticket-mode/ticket-decisions.ts — exports the fence patter
 Outside-Region: src/install/house-notes.ts — the template line that sent workers past pr:open
 Outside-Region: src/install/house-notes.test.ts — the test of that line
 Outside-Region: .changeset/after-merge-how-and-by-whom.md — the changeset
-Outside-Region: .acceptance/admin/hey-343-fixticket-mode-a-pull-request-is-sent-back.md — the acceptance file
+Outside-Region: .acceptance/admin~hey-343-fixticket-mode-a-pull-request-is-sent-back.md — the acceptance file
 
 Worked against the ticket as updated 2026-12-23T15:19:41.916Z
 
