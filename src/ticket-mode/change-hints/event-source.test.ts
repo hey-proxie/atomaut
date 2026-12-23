@@ -18,7 +18,7 @@ import { webhookSource } from "./webhook-source.ts";
 import type { ChangeHint } from "./hint.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
-const FACTS: SourceFacts = { repository: "atomaut", setting: "auto", receiver: "up", slug: "hey-proxie/atomaut", deliveredAt: NOW - 1000, now: NOW };
+const FACTS: SourceFacts = { repository: "atomaut", setting: "auto", receiver: "up", deliveredAt: NOW - 1000, now: NOW };
 const SET_WEBHOOK = "set to webhook in tickets.eventSources";
 
 testEach<{ name: string; facts: Partial<SourceFacts>; expected: Omit<EventSourceRow, "repository"> }>("HEY-287: a repository's source", [
@@ -26,7 +26,6 @@ testEach<{ name: string; facts: Partial<SourceFacts>; expected: Omit<EventSource
   { name: "auto with a delivery 7 days old", facts: { deliveredAt: NOW - DELIVERY_FRESH_MS }, expected: { source: "webhook", reason: "a delivery from this repository in the last 7 days" } },
   { name: "auto with an older delivery", facts: { deliveredAt: NOW - DELIVERY_FRESH_MS - 1 }, expected: { source: "poll", reason: "no delivery from this repository in 7 days" } },
   { name: "auto with no delivery", facts: { deliveredAt: undefined }, expected: { source: "poll", reason: "no delivery from this repository in 7 days" } },
-  { name: "auto with an origin that names no repository", facts: { slug: undefined }, expected: { source: "poll", reason: "the clone's origin names no GitHub repository" } },
   { name: "auto with the receiver down", facts: { receiver: "down" }, expected: { source: "poll", reason: "the event receiver is down" } },
   { name: "auto with no receiver", facts: { receiver: "none" }, expected: { source: "poll", reason: "this machine has no event receiver" } },
   { name: "auto with events that cannot be read", facts: { receiver: "unreadable" }, expected: { source: "poll", reason: "this machine's events setting could not be read" } },
@@ -58,13 +57,13 @@ testEach<{ name: string; eventSources: unknown; message: RegExp }>("HEY-287: tic
   assert.throws(() => parseTicketSettings({ clones: { atomaut: "/repos/atomaut" }, tickets: { eventSources } }), message);
 });
 
-/** A book over two clones whose origins are GitHub repositories, with the `settings` given, and a webhook source over a queue file that tells it what it hears. */
-function booked(settings: Record<string, "auto" | "webhook" | "poll"> = {}) {
+/** A book over two clones whose origins are GitHub repositories, with the `settings` given and `more` clones beside them, and a webhook source over a queue file that tells it what it hears. */
+function booked(settings: Record<string, "auto" | "webhook" | "poll"> = {}, more: Readonly<Record<string, string>> = {}) {
   const folder = tmpDir("change-hints-book-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "cursor") };
   const clock = { now: NOW };
-  const origins: Record<string, string> = { "/repos/atomaut": "git@github.com:Hey-Proxie/atomaut.git", "/repos/plugin": "https://github.com/hey-proxie/plugin" };
-  const made = () => sourceBook({ clones: { atomaut: "/repos/atomaut", plugin: "/repos/plugin" }, settings, stateDir: folder, origins: async () => (path) => origins[path], log: () => undefined, now: () => clock.now });
+  const origins: Record<string, string> = { "/repos/atomaut": "git@github.com:Hey-Proxie/atomaut.git", "/repos/plugin": "https://github.com/hey-proxie/plugin", "/repos/alias": "git@github-work:hey-proxie/toolchain.git", "/repos/again": "https://github.com/hey-proxie/plugin.git" };
+  const made = () => sourceBook({ clones: { atomaut: "/repos/atomaut", plugin: "/repos/plugin", ...more }, settings, stateDir: folder, origins: async () => (path) => origins[path], log: () => undefined, now: () => clock.now });
   const book = made();
   const beat = (at: number): void => writeFileSync(`${paths.queuePath}.alive`, `${new Date(at).toISOString()}\n`);
   beat(NOW);
@@ -108,6 +107,33 @@ test("HEY-287: a repository set to poll has its deliveries passed over, and no o
   await board.deliver("hey-proxie/atomaut", "hey-proxie/plugin");
   assert.deepEqual(board.taken.map(({ repo }) => repo), ["hey-proxie/plugin"]);
   assert.deepEqual(board.sources(), ["atomaut:poll", "plugin:webhook"]);
+});
+
+test("HEY-287: a clone whose origin is not a github.com address is taken for the repository of its name", async () => {
+  const board = booked({}, { toolchain: "/repos/alias" });
+  await board.look();
+  await board.deliver("hey-proxie/toolchain");
+  assert.deepEqual(board.sources(), ["atomaut:poll", "plugin:poll", "toolchain:webhook"]);
+  const polled = booked({ toolchain: "poll" }, { toolchain: "/repos/alias" });
+  await polled.look();
+  await polled.deliver("hey-proxie/toolchain");
+  assert.deepEqual(polled.taken, []);
+});
+
+test("HEY-287: two names of one repository are both polled when either is set to poll", async () => {
+  const board = booked({ again: "poll" }, { again: "/repos/again" });
+  await board.look();
+  await board.deliver("hey-proxie/plugin");
+  assert.deepEqual(board.taken, []);
+  assert.deepEqual(board.sources(), ["atomaut:poll", "plugin:poll", "again:poll"]);
+});
+
+test("HEY-287: a stored line that names no repository holds back no later delivery", async () => {
+  const board = booked();
+  await board.look();
+  appendFileSync(join(board.folder, "queue.jsonl"), `${JSON.stringify({ deliveryId: "bare", event: "pull_request", receivedAt: new Date(NOW).toISOString() })}\n`);
+  await board.deliver("hey-proxie/atomaut");
+  assert.deepEqual(board.taken.map(({ repo }) => repo), ["hey-proxie/atomaut"]);
 });
 
 test("HEY-287: kept deliveries that cannot be written hold back no hint", async () => {

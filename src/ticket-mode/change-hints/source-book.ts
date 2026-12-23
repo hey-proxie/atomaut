@@ -12,6 +12,9 @@ import { eventSourceRow, type EventSourceRow, type EventSourceSetting, type Rece
 /** What the last delivery of each repository is kept in, under the board's state directory. */
 export const DELIVERED_ENTRY = "tickets/github-events.delivered.json";
 
+/** What stands for the owner of a clone whose origin names none: no GitHub owner holds a `*`. */
+const ANY_OWNER = "*";
+
 /** A stored delivery, as far as the book reads it. */
 type Delivered = Readonly<{ repo: string | null; receivedAt: string }>;
 
@@ -57,7 +60,7 @@ export function sourceBook(deps: SourceBookDeps): SourceBook {
 }
 
 /**
- * Every clone's row, or null while the receiver is not known.
+ * Every clone's row, or null while the receiver is not known. Deliveries name a repository, so a clone of one that another name of it sets to `poll` is polled too.
  * @param deps the clones, their setting and the clock
  * @param deps.clones the host's clones
  * @param deps.settings their setting
@@ -67,11 +70,21 @@ export function sourceBook(deps: SourceBookDeps): SourceBook {
 function rowsOf({ clones, settings, now = Date.now }: SourceBookDeps, memory: Memory): readonly EventSourceRow[] | null {
   const { receiver } = memory.now;
   if (receiver === null) return null;
-  return Object.entries(clones).map(([repository, path]) => {
-    const slug = slugOf(memory, path);
-    const deliveredAt = slug === undefined ? undefined : memory.delivered?.get(slug.toLowerCase());
-    return eventSourceRow({ repository, setting: settings[repository] ?? "auto", receiver, slug, deliveredAt, now: now() });
+  const identified = identitiesOf(clones, memory);
+  const polled = new Set(identified.filter(({ name }) => settings[name] === "poll").map(({ identity }) => identity));
+  return identified.map(({ name, identity }) => {
+    const setting = polled.has(identity) ? "poll" : (settings[name] ?? "auto");
+    return eventSourceRow({ repository: name, setting, receiver, deliveredAt: lastDeliveryOf(memory, identity), now: now() });
   });
+}
+
+/**
+ * Each clone's name with the repository it is taken for: the lower-cased `owner/name` its origin names, else any owner's repository of its name, as the board takes a clone whose origin says nothing.
+ * @param clones the host's clones
+ * @param memory the origin reader
+ */
+function identitiesOf(clones: SourceBookDeps["clones"], memory: Memory): Readonly<{ name: string; identity: string }>[] {
+  return Object.entries(clones).map(([name, path]) => ({ name, identity: (slugOf(memory, path) ?? `${ANY_OWNER}/${name}`).toLowerCase() }));
 }
 
 /**
@@ -82,6 +95,38 @@ function rowsOf({ clones, settings, now = Date.now }: SourceBookDeps, memory: Me
 function slugOf(memory: Memory, path: string): string | undefined {
   const url = memory.now.origin(path);
   return url === undefined ? undefined : repositoryOfRemoteUrl(url);
+}
+
+/**
+ * When the repository `identity` stands for last delivered, or undefined for never.
+ * @param memory the deliveries
+ * @param identity a clone's repository
+ */
+function lastDeliveryOf(memory: Memory, identity: string): number | undefined {
+  const times = [...memory.delivered].filter(([repository]) => isRepository(identity, repository)).map(([, at]) => at);
+  return times.length === 0 ? undefined : Math.max(...times);
+}
+
+/**
+ * Whether the lower-cased `repository` is the one `identity` stands for.
+ * @param identity a clone's repository
+ * @param repository a delivery's
+ */
+function isRepository(identity: string, repository: string): boolean {
+  return identity.startsWith(`${ANY_OWNER}/`) ? repository.endsWith(identity.slice(ANY_OWNER.length)) : repository === identity;
+}
+
+/**
+ * Whether a clone of `repository` is set to `poll`.
+ * @param deps the clones and their setting
+ * @param deps.clones the host's clones
+ * @param deps.settings their setting
+ * @param memory the origin reader
+ * @param repository the `owner/name` of a delivery
+ */
+function isSetToPoll({ clones, settings }: SourceBookDeps, memory: Memory, repository: string): boolean {
+  const wanted = repository.toLowerCase();
+  return identitiesOf(clones, memory).some(({ name, identity }) => settings[name] === "poll" && isRepository(identity, wanted));
 }
 
 /**
@@ -111,19 +156,6 @@ async function load(memory: Memory, path: string): Promise<void> {
 }
 
 /**
- * Whether a clone of `repository` is set to `poll`.
- * @param deps the clones and their setting
- * @param deps.clones the host's clones
- * @param deps.settings their setting
- * @param memory the origin reader
- * @param repository the `owner/name` of a delivery
- */
-function isSetToPoll({ clones, settings }: SourceBookDeps, memory: Memory, repository: string): boolean {
-  const wanted = repository.toLowerCase();
-  return Object.entries(clones).some(([name, path]) => settings[name] === "poll" && slugOf(memory, path)?.toLowerCase() === wanted);
-}
-
-/**
  * Keeps when each repository of `deliveries` last delivered. A file that cannot be written is said and passed over, so it holds back no hint.
  * @param book where it is kept, the log and the memory
  * @param book.path the kept file
@@ -148,7 +180,7 @@ async function noteDeliveries({ path, log, memory }: Readonly<{ path: string; lo
  */
 function remember(delivered: Map<string, number>, { repo, receivedAt }: Delivered): boolean {
   const at = Date.parse(receivedAt);
-  if (repo === null || Number.isNaN(at) || at <= (delivered.get(repo.toLowerCase()) ?? 0)) return false;
+  if (typeof repo !== "string" || Number.isNaN(at) || at <= (delivered.get(repo.toLowerCase()) ?? 0)) return false;
   delivered.set(repo.toLowerCase(), at);
   return true;
 }

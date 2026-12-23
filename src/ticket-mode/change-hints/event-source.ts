@@ -27,12 +27,12 @@ const NO_RECEIVER: Readonly<Record<Exclude<ReceiverState, "up">, string>> = {
   unreadable: "this machine's events setting could not be read",
 };
 
-/** What a repository's choice is made from. `slug` is the `owner/name` its clone's origin names, or undefined; `deliveredAt` is when its last delivery was stored. */
-export type SourceFacts = Readonly<{ repository: string; setting: EventSourceSetting; receiver: ReceiverState; slug: string | undefined; deliveredAt: number | undefined; now: number }>;
+/** What a repository's choice is made from. `deliveredAt` is when its last delivery was stored. */
+export type SourceFacts = Readonly<{ repository: string; setting: EventSourceSetting; receiver: ReceiverState; deliveredAt: number | undefined; now: number }>;
 
 /**
  * The row of the repository `facts` describe.
- * @param facts its setting, the receiver, its origin and its last delivery
+ * @param facts its setting, the receiver and its last delivery
  */
 export function eventSourceRow(facts: SourceFacts): EventSourceRow {
   const { repository, setting, receiver } = facts;
@@ -54,14 +54,12 @@ function forcedWebhookRow(repository: string, receiver: ReceiverState): EventSou
 
 /**
  * The automatic choice with the receiver up: `webhook` only for a repository that has delivered lately, so the board never claims a webhook that is not set up for it.
- * @param facts the repository's origin and last delivery, and the time
+ * @param facts the repository's last delivery, and the time
  * @param facts.repository the name in `clones`
- * @param facts.slug what its origin names
  * @param facts.deliveredAt when it last delivered
  * @param facts.now the time
  */
-function automaticRow({ repository, slug, deliveredAt, now }: SourceFacts): EventSourceRow {
-  if (slug === undefined) return { repository, source: "poll", reason: "the clone's origin names no GitHub repository" };
+function automaticRow({ repository, deliveredAt, now }: SourceFacts): EventSourceRow {
   if (deliveredAt === undefined || now - deliveredAt > DELIVERY_FRESH_MS) return { repository, source: "poll", reason: "no delivery from this repository in 7 days" };
   return { repository, source: "webhook", reason: "a delivery from this repository in the last 7 days" };
 }
