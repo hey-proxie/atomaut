@@ -1,45 +1,36 @@
 // @ts-check
-// module: the tracker's view of the queue -- refreshing what it says, completing merged tickets, and retargeting stacked pull requests
+/** The tracker's view of the queue: refreshing what it says, completing merged tickets, and retargeting stacked pull requests. */
 
 import { boardGuard } from "./missing-tickets/board.ts";
 import { GONE, writeOnTicket } from "./missing-tickets/post.ts";
 import { joinRunning } from "./pool-reads.ts";
-import { existsSync } from "node:fs";
 import { headsToRead, readHeads, undoEarlyCompletion } from "./pool-start.ts";
 import { readBlockersRecorded } from "./pool-start-reads.ts";
-import { conflictRoundLeft, type ConflictAt, type ConflictOn } from "./queue/queue-conflict-rounds.ts";
-import { completableRuns, MAX_FEEDBACK_ROUNDS, recordPullStates, recordRetargets, recordStackBase, recordTrackerStates, unsettledKeys } from "./queue/queue-transitions.ts";
-import { find, type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { completableRuns, recordPullStates, recordRetargets, recordTrackerStates, unsettledKeys } from "./queue/queue-transitions.ts";
+import { type Entry } from "./queue/queue-entries-and-outcomes.ts";
+import { type ConflictOn } from "./queue/queue-conflict-rounds.ts";
 import { earlyCompletions } from "./queue/queue-next-step.ts";
 import { queueSteps } from "./pool-step-stack.ts";
-import { clearHandMerged, mayMoveBase, releaseSettledStack, stackBaseOf } from "./pool-stack-base.ts";
+import { mayMoveBase } from "./pool-stack-base.ts";
 import { noteAfterMerge } from "./after-merge/list-comment.ts";
-import { moveOutcomeHeads } from "./queue/queue-pull-heads.ts";
-import { askRefusal } from "./merge-holds/person.ts";
 import { log, messageOf, update } from "./pool-state.ts";
 import { restoreStranded } from "./pool-settle.ts";
 import { resumeTicketWaits } from "./pool-cap.ts";
 import { startStackConflictRound } from "./pool-watch.ts";
-import { openPulls, pullsOf, type StackBaseRecord } from "./board-view/view-types-and-filters.ts";
-import { mergesBase, resumesOnConflict } from "./board-view/pull-status-and-notes.ts";
-import { isPullReadyToMerge } from "./board-view/pull-readiness.ts";
-import { handBackNote, isStackMergeNote, stackMergeRequestOf, stackMergeStep } from "./stack-merge.ts";
+import { openPulls, pullsOf } from "./board-view/view-types-and-filters.ts";
 import { recordClosedByBoard } from "./queue.ts";
 import type { StackMergeFacts } from "../plugins/contracts/code-host.ts";
-import { generatedOf } from "./generated-files/read.ts";
-import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, protectStack, remoteHead, mergeable, mergesMovedBlocker, stackBaseIn, stackRef, type MergeResult } from "./stack-rebase.ts";
-import { worktreePath } from "./worktree.ts";
 import { followTicketTexts, learnFromBlockers } from "./pool-ticket-text.ts";
 import { readPlanSteps } from "./pool-plan-steps.ts";
 import { readPullDeclarations } from "./pool-pull-declarations.ts";
 import { adoptNamedBlockers, adoptNamingPulls, releaseMergedBlockers } from "./pool-blocker-cleared.ts";
-import { askUpdate } from "./pool-checks.ts";
+export { rebaseStacked } from "./pool-tracker/stacked-branch-merge.ts";
 import { recordClosedWork } from "./pool-closed-work.ts";
-import { applyRestackOutcome, settledRun, settleWithoutRestack, type MemberRestack } from "./pool-restack-close.ts";
-import { followBelow, isFollowNote, type FollowSweep } from "./pool-follow-below.ts";
-import { findStacks, sayUnplaced, type FoundMember, type StackMember } from "./pool-found-stack.ts";
-import { restackMembers, stackedBranchesOf } from "./pool-restack-members.ts";
-import { isEmptyMemberNote, isRestackedNote, type ConflictRound, isRestackNote, isRestackProblemNote, restackedAfter, restackStep, type RestackBelow, type RestackDone } from "./stack-restack.ts";
+import { isFollowNote } from "./pool-follow-below.ts";
+import { findStacks, sayUnplaced, type FoundMember } from "./pool-found-stack.ts";
+import { stackedBranchesOf } from "./pool-restack-members.ts";
+import { isRestackNote, isRestackProblemNote } from "./stack-restack.ts";
+import { isStackMergeNote } from "./stack-merge.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { syncAfterMergeChecks } from "./after-merge/sweep.ts";
 import { syncReliabilityWatches } from "./reliability/sweep.ts";
@@ -47,181 +38,140 @@ import { syncBoardSignals } from "./board-signals/sweep.ts";
 import { syncBoardFiling } from "./board-filing/sweep.ts";
 import { attemptAsync } from "../lib/attempt.ts";
 import { errorLine } from "./error-line.ts";
+import { sweepFollows, sweepRestacks } from "./pool-tracker/restack-notes.ts";
+import { sweepStackMerges } from "./pool-tracker/stack-merge-notes.ts";
+
+type CompleteFn = NonNullable<PoolContext["source"]["complete"]>;
+type StateTypesFn = NonNullable<PoolContext["source"]["stateTypes"]>;
+type Notes = Readonly<Record<string, string>>;
 
 /**
  * Ask the tracker where each finished run's ticket and pull requests stand, so a run whose pull requests merged reads as completed, except a partial run whose ticket the tracker's integration completed, which is put back (A11-178) once the merged bodies are read, since a merged `Closes` or `Partial:` decides over the outcome's `partial`
  * (A11-181), and which tickets block each queued run, so a relation changed in the tracker and a blocker finished outside the queue both count. A refused read
  * changes nothing.
+ * @param ctx the pool's context
  */
 export async function refreshTracker(ctx: PoolContext): Promise<void> {
+  await readTrackerState(ctx);
+  await advanceQueue(ctx);
+  await settleAndHeads(ctx);
+  await syncChecks(ctx);
+}
+
+/**
+ * The tracker's reads at the start of a refresh. A refused or hung read of the queued runs' blockers is recorded on the runs it was for and said in the log (A11-364), and the next refresh asks again. A run the planner marked as waiting on another ticket starts again once that ticket's pull request merged (A11-343). What each merged pull request's body declares decides over the outcome's `partial`, so it is read before anything acts on the merge (A11-181).
+ * @param ctx the pool's context
+ */
+async function readTrackerState(ctx: PoolContext): Promise<void> {
   const { store } = ctx;
-  // A refused or hung read is recorded on the runs it was for and said in the log (A11-364); the next refresh asks again.
   await readBlockersRecorded(ctx, store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key));
   const keys = unsettledKeys(store.get());
-  if (keys.length > 0) {
-    try {
-      await askTracker(ctx, keys);
-    } catch {
-      // the tracker could not be asked: the next refresh asks again
-    }
-  }
-  // A run the planner marked as waiting on another ticket starts again once that ticket's pull request merged (A11-343).
+  if (keys.length > 0) await attemptAsync(() => askTracker(ctx, keys));
   await resumeTicketWaits(ctx);
-  // What each merged pull request's body declares decides over the outcome's `partial`, so it is read before anything acts on the merge (A11-181).
   await readPullDeclarations(ctx);
-  // A ticket the tracker's integration completed on a partial merge is put back first, so the same sweep queues the next step (A11-178).
-  for (const entry of earlyCompletions(store.get())) await undoEarlyCompletion(ctx, entry);
-  // A parked needs-human run whose pull requests merged lets go of its workspace, which the next-step and plan-count sweeps below require (A11-258).
+}
+
+/**
+ * The queue's steps of a refresh, in order. A ticket the tracker's integration completed on a partial merge is put back first, so the same sweep queues the next step (A11-178). A parked needs-human run whose pull requests merged lets go of its workspace, which the next-step and plan-count sweeps require (A11-258). A pull request closed without merging is listed, kept and posted on its ticket ahead of the next steps, since the next pass of a repeating step replaces the run that holds it (A11-249, HEY-301). What each queued run's blockers' merged pull requests found reaches its planner, and a change in a ticket's description reaches its stamped plan or its live worker (A11-167).
+ * @param ctx the pool's context
+ */
+async function advanceQueue(ctx: PoolContext): Promise<void> {
+  for (const entry of earlyCompletions(ctx.store.get())) await undoEarlyCompletion(ctx, entry);
   await releaseMergedBlockers(ctx);
   await readPlanSteps(ctx);
-  // A pull request closed without merging holds work no branch has: it is listed, kept and posted on its ticket (A11-249). Ahead of the next steps, since the next pass of a repeating step replaces the run that holds it (HEY-301).
   await recordClosedWork(ctx);
   await queueSteps(ctx);
   await completeMerged(ctx);
   await noteAfterMerge(ctx);
-  // What each queued run's blockers' merged pull requests found reaches its planner, and a change in a ticket's description reaches its stamped plan or its live worker (A11-167).
   await learnFromBlockers(ctx);
+}
+
+/**
+ * The last reads of a refresh. The tickets' texts and priorities are followed, a stranded run is restored, and the heads of the queued runs' stacked blockers are read. The restore comes last of the reads, so a restore the tracker is slow to answer delays none of them, and the heads come after the tracker's own reads, since a git read per branch must not delay them.
+ * @param ctx the pool's context
+ */
+async function settleAndHeads(ctx: PoolContext): Promise<void> {
   const followed = await attemptAsync(() => followTicketTexts(ctx));
   if (!followed.ok) log(`the tickets' texts and priorities could not be followed, and are asked for again at the next refresh: ${messageOf(followed.error)}`);
-  // Last, so a restore the tracker is slow to answer delays none of the reads above.
   await restoreStranded(ctx);
-  // The heads of the queued runs' stacked blockers come after the tracker's own reads: a git read per branch must not delay them.
-  const queued = store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key);
+  const queued = ctx.store.get().entries.filter((entry) => entry.phase === "queued").map((entry) => entry.ticket.key);
   if (headsToRead(ctx, queued)) await readHeads(ctx, queued);
-  // Then: the After-merge lines listed above become checks of their own, which outlive their runs, and each close is posted on its ticket (A11-277). A close waiting to be posted delays none of the reads above.
+}
+
+/**
+ * The After-merge lines become checks of their own, which outlive their runs, and each close is posted on its ticket (A11-277). The board-reliability tickets are each watched on the figure it names and reopened once when it does not hold (A11-366). Last, the board's signals for `needs_attention` (A11-533), and the tickets filed for them (A11-554). A close waiting to be posted delays none of the reads above.
+ * @param ctx the pool's context
+ */
+async function syncChecks(ctx: PoolContext): Promise<void> {
   await syncAfterMergeChecks(ctx);
-  // Then the board-reliability tickets, each watched on the figure it names and reopened once when it does not hold (A11-366); last, the board's signals for `needs_attention` (A11-533), and the tickets filed for them (A11-554).
   await syncReliabilityWatches(ctx).then(() => syncBoardSignals(ctx)).then(() => syncBoardFiling(ctx));
 }
 
+/**
+ * The tracker's states of the unsettled runs `keys` are recorded as read. The pull requests a needs-human run waits on are adopted before the record, which tells them apart from context by having been read open (A11-258).
+ * @param ctx the pool's context
+ * @param keys the tickets to ask about
+ */
 async function askTracker(ctx: PoolContext, keys: readonly string[]): Promise<void> {
-  if (ctx.source.stateTypes !== undefined) {
-    const states = await ctx.source.stateTypes(keys);
-    update(ctx, (queue) => recordTrackerStates(queue, states));
-  }
-  if (ctx.source.pullStates !== undefined) {
-    const pulls = await ctx.source.pullStates(keys);
-    // Before the record: a needs-human run that holds no pull request waits on the ones its reason names, which it is told apart from context by having been read open (A11-258).
-    adoptNamedBlockers(ctx, pulls);
-    update(ctx, (queue) => recordPullStates(queue, pulls, ctx.now()));
-    await adoptNamingPulls(ctx);
-  }
+  if (ctx.source.stateTypes !== undefined) recordStates(ctx, await ctx.source.stateTypes(keys));
+  if (ctx.source.pullStates !== undefined) await recordPulls(ctx, await ctx.source.pullStates(keys));
+}
+
+function recordStates(ctx: PoolContext, states: Parameters<typeof recordTrackerStates>[1]): void {
+  update(ctx, (queue) => recordTrackerStates(queue, states));
+}
+
+async function recordPulls(ctx: PoolContext, pulls: Parameters<typeof recordPullStates>[1]): Promise<void> {
+  adoptNamedBlockers(ctx, pulls);
+  update(ctx, (queue) => recordPullStates(queue, pulls, ctx.now()));
+  await adoptNamingPulls(ctx);
 }
 
 /**
  * Complete the ticket of each run whose pull requests merged while the ticket is still open, and whose body did not complete it (A11-92): the body may
  * have named the ticket with the non-closing keyword, or been wrong, so the board does not wait for the tracker to do it. The tracker is asked again for
  * those tickets first, so one it finished or canceled is left alone. A refusal is logged, and tried again at the next refresh.
+ * @param ctx the pool's context
  */
 async function completeMerged(ctx: PoolContext): Promise<void> {
-  const { source, store } = ctx;
-  const { complete, stateTypes } = source;
+  const { complete, stateTypes } = ctx.source;
   if (complete === undefined || stateTypes === undefined) return;
-  const due = completableRuns(store.get());
+  const due = completableRuns(ctx.store.get());
   if (due.length === 0) return;
-  try {
-    const states = await stateTypes(due.map((entry) => entry.ticket.key));
-    update(ctx, (queue) => recordTrackerStates(queue, states));
-  } catch (err) {
-    log(`the tracker could not say where the merged tickets stand: ${messageOf(err)}`);
-    return;
-  }
-  for (const entry of completableRuns(store.get())) {
-    const { ticket } = entry;
-    const merged = pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "merged");
-    const comment = entry.declared?.kind === "closes" ? `${merged.join(", ")} merged and its body completes ${ticket.key}, which the tracker had not yet done, so the ticket board completed it.`
-      : `${merged.join(", ")} merged without closing ${ticket.key}, so the ticket board completed it.`;
-    const completed = await attemptAsync(async () => {
-      const written = await writeOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), ticket.key, () => complete(ticket.key, comment));
-      if (written === GONE) return;
-      update(ctx, (queue) => recordClosedByBoard(queue, ticket.key));
-      if (written.answer !== null) log(written.answer);
-    });
-    if (!completed.ok) log(errorLine(`${ticket.key}: the merged pull request could not complete its ticket: ${messageOf(completed.error)}`, { code: "tracker-write-failed", ticket: ticket.key }));
-  }
+  const asked = await attemptAsync(() => readMergedStates(ctx, stateTypes, due.map((entry) => entry.ticket.key)));
+  if (!asked.ok) return logMergedStatesRefused(asked.error);
+  for (const entry of completableRuns(ctx.store.get())) await completeOneTicket(ctx, entry, complete);
 }
 
-/**
- * The branch each stacked run was branched from, kept current on the server's own sweep (A11-116, A11-150). Each stacked run keeps its base commit reachable in
- * its clone, and the blocker's branch is read for a move. A finished run with its workspace closed has the blocker's branch merged in by atomaut when it
- * moved, never by its worker, unless the board leaves it alone ({@link leftAlone}). A merge that conflicts starts the conflict round of a run the board resumes
- * on one, with a pull request open in the blocker's repository; that round merges the base in and resolves it. A merge that cannot be made for another reason is
- * tried again on the next sweep. A run that is not finished is only told the branch moved.
- */
-export async function rebaseStacked(ctx: PoolContext): Promise<void> {
-  const { store } = ctx;
-  for (const entry of store.get().entries) {
-    if (entry.phase === "queued") continue;
-    const checked = await attemptAsync(() => rebaseOneStack(ctx, entry));
-    if (!checked.ok) log(`${entry.ticket.key}: its stacked branch could not be checked: ${messageOf(checked.error)}`);
-  }
+function logMergedStatesRefused(error: unknown): void {
+  log(`the tracker could not say where the merged tickets stand: ${messageOf(error)}`);
 }
 
-/** One run's stacked branch, for {@link rebaseStacked}: its base is kept reachable, and a moved branch is merged in, or noted as due. */
-async function rebaseOneStack(ctx: PoolContext, entry: Entry): Promise<void> {
-  const { git, settings, store } = ctx;
-  const key = entry.ticket.key;
-  const found = stackBaseOf(ctx, entry);
-  if (found === undefined) return;
-  if (found !== entry.stackBase) update(ctx, (queue) => recordStackBase(queue, key, found));
-  const clone = settings.clones[found.repo];
-  if (clone === undefined) return;
-  const ref = stackRef(key, found.key);
-  const worktree = worktreePath(settings.worktreeRoot, key, found.repo);
-  // A run whose pull requests all merged or closed, or whose tracker state settled it, no longer needs its base kept.
-  if (settledRun(entry)) { await releaseSettledStack(ctx, entry, { record: found, clone, worktree }); return; }
-  // Without its worktree on this machine there is nothing to merge into, and no base to keep reachable for it: nothing is asked of the remote.
-  if (!existsSync(worktree)) return;
-  await protectStack(git, clone, ref, found.sha);
-  const head = await remoteHead(git, clone, found.branch);
-  const seen = head !== null && head !== found.sha ? head : undefined;
-  const record = store.get().entries.find((e) => e.ticket.key === key)?.stackBase ?? found;
-  if (seen !== record.seen) update(ctx, (queue) => recordStackBase(queue, key, { ...record, seen }));
-  // Read again now the awaits are over: the run may have been queued again, and a pool that starts it takes no part in this merge.
-  const fresh = store.get().entries.find((e) => e.ticket.key === key);
-  // A merge is made into a finished run's branch that no worker is running in: its workspace is closed, and it is not queued again. The lock is taken in the
-  // same turn as the check, so a round starting in the pool cannot begin while this merge is in progress.
-  if (fresh === undefined || !mergeable(fresh) || ctx.rebasing.has(key)) return;
-  ctx.rebasing.add(key);
-  try {
-    await mergeMoved({ ctx, entry: fresh, found, record, head, worktree });
-  } finally {
-    ctx.rebasing.delete(key);
-  }
+async function readMergedStates(ctx: PoolContext, stateTypes: StateTypesFn, keys: readonly string[]): Promise<void> {
+  recordStates(ctx, await stateTypes(keys));
 }
 
-/**
- * Merge a moved blocker branch into a finished run's branch, under the sweep's lock (A11-150). A worker's round that merged the conflicting head in by hand
- * has resolved that conflict, so it clears first. A clean merge is recorded. A conflict is recorded, and starts the run's conflict round, only where a round
- * can start on it; elsewhere the merge is tried again on the next sweep, and a round that starts merges the base in first.
- * That clearing is done for any run. The merge is made only into one {@link mergesMovedBlocker} passes as it is now: it may have changed while git was waited on.
- */
-async function mergeMoved({ ctx, entry, found, record, head, worktree }: {
-  ctx: PoolContext; entry: Entry; found: StackBaseRecord; record: StackBaseRecord; head: string | null; worktree: string;
-}): Promise<void> {
-  const { git, now, store } = ctx;
-  const key = entry.ticket.key;
-  const current = await clearHandMerged(ctx, { key, record, worktree });
-  if (!mergeDue(current, head) || !mergesMovedBlocker(find(store.get(), key))) return;
-  const result = await mergeBaseIn({ git, worktree, own: entry.ticket.branch, base: current });
-  const latest = store.get().entries.find((e) => e.ticket.key === key) ?? entry;
-  const roundable = resumesOnConflict(latest) && openPulls(latest).some((pr) => pr.repo === found.repo);
-  const urls = openPulls(latest).filter((pr) => pr.repo === found.repo).map((pr) => pr.url);
-  const conflictOn: ConflictOn = Object.fromEntries(urls.map((url) => [url, { base: `${found.key} ${head}` }]));
-  const capped = conflictRoundLeft(latest, conflictOn) ? undefined : MAX_FEEDBACK_ROUNDS;
-  const recorded: MergeResult = !result.ok && result.conflict !== undefined && !roundable ? { ok: false, reason: result.reason } : result;
-  update(ctx, (queue) => recordStackBase(queue, key, afterMerge(stackBaseIn(queue, key, current), head, recorded, now(), capped)));
-  if (result.ok && result.pushed !== undefined) { const { from, to } = result.pushed; update(ctx, (queue) => moveOutcomeHeads(queue, key, from, to)); }
-  if (result.ok) return;
-  if (result.conflict === undefined) { log(`${key}: the merge of ${found.key} ${result.reason}`); return; }
-  if (!roundable) return;
-  startStackConflictRound(ctx, key, conflictFeedback(urls, found, { files: result.conflict, generated: generatedOf(ctx, found.repo) }), conflictOn);
+async function completeOneTicket(ctx: PoolContext, entry: Entry, complete: CompleteFn): Promise<void> {
+  const { ticket } = entry;
+  const merged = pullsOf(entry).map(({ url }) => url).filter((url) => entry.pullStates?.[url] === "merged");
+  const comment = entry.declared?.kind === "closes" ? `${merged.join(", ")} merged and its body completes ${ticket.key}, which the tracker had not yet done, so the ticket board completed it.`
+    : `${merged.join(", ")} merged without closing ${ticket.key}, so the ticket board completed it.`;
+  const completed = await attemptAsync(() => writeCompletion({ ctx, key: ticket.key, complete, comment }));
+  if (!completed.ok) log(errorLine(`${ticket.key}: the merged pull request could not complete its ticket: ${messageOf(completed.error)}`, { code: "tracker-write-failed", ticket: ticket.key }));
+}
+
+async function writeCompletion({ ctx, key, complete, comment }: { ctx: PoolContext; key: string; complete: CompleteFn; comment: string }): Promise<void> {
+  const written = await writeOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), key, () => complete(key, comment));
+  if (written === GONE) return;
+  update(ctx, (queue) => recordClosedByBoard(queue, key));
+  if (written.answer !== null) log(written.answer);
 }
 
 /**
  * The stacked pull requests on the queue that need something said, asked on the server's own sweep (every `FEEDBACK_MS`), as `releaseReviewers` is (A11-106, A11-238). It is the one writer of a finished run's per-URL notes (`retargets`), so what it
  * records is one map: the stale bases first (`stack-retarget.ts`: a stacked pull request whose base merged is moved to the default branch, over a finished run stacked on a blocker's branch, and only its open pull requests whose base is one of those
  * branches), then the stack merge of every other open pull request ({@link sweepStackMerges}). The default branch of each repository is read once per sweep. The note is recorded when it changes.
+ * @param ctx the pool's context
  */
 export function retargetStacked(ctx: PoolContext): Promise<void> {
   return joinRunning(RETARGETING, ctx, () => retargetEach(ctx));
@@ -229,229 +179,137 @@ export function retargetStacked(ctx: PoolContext): Promise<void> {
 
 const RETARGETING = new WeakMap<object, Promise<void>>();
 
-/** {@link retargetStacked}, one pass. */
+/**
+ * One pass of {@link retargetStacked}: every run on the queue, in turn.
+ * @param ctx the pool's context
+ */
 async function retargetEach(ctx: PoolContext): Promise<void> {
-  const { codeHost, store } = ctx;
   const defaults = new Map<string, string>();
-  let cannotRestackSaid = false;
-  const sayCannotRestack = (): void => {
-    if (!cannotRestackSaid) log("the code host cannot update a branch or read a stack, so a stacked pull request is not brought up to date after the one below it merged");
-    cannotRestackSaid = true;
-  };
-  for (const listed of store.get().entries) {
-    let entry = listed;
-    // Only a finished run is asked, or a step stacked on the open step before it (`mayMoveBase`): the board shows its note on a finished run alone, and a run that is not finished is not written to here. Only a run
-    // stacked on a blocker's branch, or found on another run's branch (HEY-44), has a base the board moves; any other pull request's base is the worker's own, and is left as it is.
-    if (!mayMoveBase(entry)) continue;
-    const urls = openPulls(entry).map(({ url }) => url);
-    if (urls.length === 0) continue;
-    const found = await findStacks(ctx, entry);
-    sayUnplaced(ctx, entry.ticket.key, found.unplaced);
-    const stacked = stackedBranchesOf(entry, found.members);
-    const previous = entry.retargets ?? {};
-    // The sweep of the bases keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge, the restack or the follow wrote is theirs to keep or clear.
-    const baseNotesBefore = Object.fromEntries(Object.entries(previous).filter(([, note]) => !isStackMergeNote(note) && !isRestackNote(note) && !isFollowNote(note)));
-    const bases = stacked.size === 0 ? {} : await codeHost.sweepRetargets({ urls, previous: baseNotesBefore, stacked, defaults, log });
-    // The sweep waited on GitHub without holding the loop (A11-282), and a person's Respond, Retry or Remove may have landed meanwhile: what follows is decided on the run as it is now, and not on a run that is no longer finished.
-    entry = store.get().entries.find((each) => each.ticket.key === listed.ticket.key) ?? listed;
-    if (entry.phase !== "finished") continue;
-    const facts = new Map<string, StackMergeFacts | null>();
-    const restacks = await sweepRestacks(ctx, entry, { urls, bases, facts, found: found.members, sayCannotRestack });
-    const decided = new Set([...Object.keys(bases), ...restacks.moved]);
-    const follows = await sweepFollows(ctx, entry, { urls, members: found.members, skip: decided, facts });
-    const merges = await sweepStackMerges(ctx, entry, urls, { skip: new Set([...decided, ...follows.moved]), facts });
-    const notes = noteOf(urls, { bases, restacks: restacks.notes, follows: follows.notes, merges });
-    const next = Object.keys(notes).length === 0 ? undefined : notes;
-    if (JSON.stringify(next ?? {}) !== JSON.stringify(previous)) update(ctx, (queue) => recordRetargets(queue, entry.ticket.key, next));
-    // The round starts after its note is recorded: the note is written over a finished run alone.
-    const feedback = [...restacks.feedback, ...follows.feedback];
-    if (feedback.length > 0) startStackConflictRound(ctx, entry.ticket.key, feedback.join("\n"), { ...restacks.conflicts, ...follows.conflicts });
-  }
+  const sayCannotRestack = cannotRestackSayer();
+  for (const listed of ctx.store.get().entries) await retargetEntry(ctx, listed, { defaults, sayCannotRestack });
 }
 
-type Notes = Readonly<Record<string, string>>;
+/**
+ * The log line that says, once for a pass, that the code host cannot restack a stacked pull request.
+ * @returns the function that says it, which says it once only
+ */
+function cannotRestackSayer(): () => void {
+  let said = false;
+  return () => {
+    if (!said) log("the code host cannot update a branch or read a stack, so a stacked pull request is not brought up to date after the one below it merged");
+    said = true;
+  };
+}
 
-/** The one note each of `urls` shows, in the order of what it needs first: its base (`bases`), a restack that conflicts or was refused (`restacks`), a follow that did (`follows`), its stack merge (`merges`), then that it was restacked. PURE. */
+/**
+ * One run's share of a pass. Only a finished run is asked, or a step stacked on the open step before it (`mayMoveBase`): the board shows its note on a finished run alone, and a run that is not finished is not written to here. Only a run stacked on a blocker's branch, or found on another run's branch (HEY-44), has a base the board moves; any other pull request's base is the worker's own, and is left as it is.
+ * The sweep of the bases waited on GitHub without holding the loop (A11-282), and a person's Respond, Retry or Remove may have landed meanwhile: what follows is decided on the run as it is now, and not on a run that is no longer finished.
+ * The sweep of the bases keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge, the restack or the follow wrote is theirs to keep or clear.
+ * @param ctx the pool's context
+ * @param listed the run as the pass listed it
+ * @param pass the state the pass shares
+ * @param pass.defaults the default branch of each repository, read once per pass
+ * @param pass.sayCannotRestack says once that the code host cannot restack
+ */
+async function retargetEntry(ctx: PoolContext, listed: Entry, pass: { defaults: Map<string, string>; sayCannotRestack: () => void }): Promise<void> {
+  if (!mayMoveBase(listed)) return;
+  const urls = openPulls(listed).map(({ url }) => url);
+  if (urls.length === 0) return;
+  const found = await findStacks(ctx, listed);
+  sayUnplaced(ctx, listed.ticket.key, found.unplaced);
+  const bases = await sweepBases(ctx, listed, { urls, members: found.members, defaults: pass.defaults });
+  const entry = ctx.store.get().entries.find((each) => each.ticket.key === listed.ticket.key) ?? listed;
+  if (entry.phase !== "finished") return;
+  await decideAndRecord(ctx, entry, { urls, found: found.members, bases, previous: listed.retargets ?? {}, sayCannotRestack: pass.sayCannotRestack });
+}
+
+/**
+ * The bases of a run's stacked pull requests, swept by the code host. The sweep keeps the note of a pull request it cannot read, so it is handed only the notes it wrote: one the stack merge, the restack or the follow wrote is theirs to keep or clear.
+ * @param ctx the pool's context
+ * @param listed the run as the pass listed it
+ * @param where the pull requests and the stacks found for the run
+ * @param where.urls the run's open pull requests
+ * @param where.members the stack members found for the run
+ * @param where.defaults the default branch of each repository, read once per pass
+ */
+async function sweepBases(ctx: PoolContext, listed: Entry, { urls, members, defaults }: { urls: readonly string[]; members: readonly FoundMember[]; defaults: Map<string, string> }): Promise<Notes> {
+  const stacked = stackedBranchesOf(listed, members);
+  const previous = listed.retargets ?? {};
+  const baseNotesBefore = Object.fromEntries(Object.entries(previous).filter(([, note]) => !isStackMergeNote(note) && !isRestackNote(note) && !isFollowNote(note)));
+  return stacked.size === 0 ? {} : await ctx.codeHost.sweepRetargets({ urls, previous: baseNotesBefore, stacked, defaults, log });
+}
+
+/**
+ * The notes of a finished run decided and recorded, and the conflict round its feedback starts. The sweeps wait on GitHub without holding the loop (A11-282), and a person's Respond, Retry or Remove may have landed meanwhile, so `entry` is the run as it is now.
+ * @param ctx the pool's context
+ * @param entry the finished run
+ * @param where the sweeps' inputs and the notes recorded before
+ * @param where.urls the run's open pull requests
+ * @param where.found the stack members found for the run
+ * @param where.bases the notes the base sweep decided
+ * @param where.previous the notes recorded before
+ * @param where.sayCannotRestack says once that the code host cannot restack
+ */
+async function decideAndRecord(ctx: PoolContext, entry: Entry, { urls, found, bases, previous, sayCannotRestack }: { urls: readonly string[]; found: readonly FoundMember[]; bases: Notes; previous: Notes; sayCannotRestack: () => void }): Promise<void> {
+  const decision = await decideNotes(ctx, entry, { urls, found, bases, sayCannotRestack });
+  recordNotes(ctx, entry, { notes: decision.notes, previous });
+  if (decision.feedback.length > 0) startStackConflictRound(ctx, entry.ticket.key, decision.feedback.join("\n"), decision.conflicts);
+}
+
+/**
+ * The notes a run's pull requests show, after the sweeps of their restacks, follows and stack merges, in that order. Each sweep leaves out what the one before it decided, and the round a conflict starts is the one those sweeps found.
+ * @param ctx the pool's context
+ * @param entry the finished run
+ * @param where the sweeps' inputs
+ * @param where.urls the run's open pull requests
+ * @param where.found the stack members found for the run
+ * @param where.bases the notes the base sweep decided
+ * @param where.sayCannotRestack says once that the code host cannot restack
+ */
+async function decideNotes(ctx: PoolContext, entry: Entry, { urls, found, bases, sayCannotRestack }: { urls: readonly string[]; found: readonly FoundMember[]; bases: Notes; sayCannotRestack: () => void }): Promise<{ notes: Record<string, string>; feedback: string[]; conflicts: ConflictOn }> {
+  const facts = new Map<string, StackMergeFacts | null>();
+  const restacks = await sweepRestacks(ctx, entry, { urls, bases, facts, found, sayCannotRestack });
+  const decided = new Set([...Object.keys(bases), ...restacks.moved]);
+  const follows = await sweepFollows(ctx, entry, { urls, members: found, skip: decided, facts });
+  const merges = await sweepStackMerges(ctx, entry, { urls, skip: new Set([...decided, ...follows.moved]), facts });
+  return {
+    notes: noteOf(urls, { bases, restacks: restacks.notes, follows: follows.notes, merges }),
+    feedback: [...restacks.feedback, ...follows.feedback],
+    conflicts: { ...restacks.conflicts, ...follows.conflicts },
+  };
+}
+
+/**
+ * Records the notes a run's pull requests show, when they changed from `previous`.
+ * @param ctx the pool's context
+ * @param entry the finished run
+ * @param where the notes and the notes recorded before
+ * @param where.notes the notes now
+ * @param where.previous the notes recorded before
+ */
+function recordNotes(ctx: PoolContext, entry: Entry, { notes, previous }: { notes: Record<string, string>; previous: Notes }): void {
+  const next = Object.keys(notes).length === 0 ? undefined : notes;
+  if (JSON.stringify(next ?? {}) !== JSON.stringify(previous)) update(ctx, (queue) => recordRetargets(queue, entry.ticket.key, next));
+}
+
+/** The one note each of `urls` shows, in the order of what it needs first: its base (`bases`), a restack that conflicts or was refused (`restacks`), a follow that did (`follows`), its stack merge (`merges`), then that it was restacked. PURE.
+ * @param urls the run's open pull requests
+ * @param where the notes each sweep decided
+ * @param where.bases the notes of the base sweep
+ * @param where.restacks the notes of the restack sweep
+ * @param where.follows the notes of the follow sweep
+ * @param where.merges the notes of the stack merge sweep
+ */
 function noteOf(urls: readonly string[], { bases, restacks, follows, merges }: { bases: Notes; restacks: Notes; follows: Notes; merges: Notes }): Record<string, string> {
   const notes: Record<string, string> = { ...bases };
   for (const url of urls) {
-    const restack = restacks[url];
-    const note = bases[url] ?? (restack !== undefined && isRestackProblemNote(restack) ? restack : undefined) ?? follows[url] ?? merges[url] ?? restack;
+    const note = noteFor(url, { bases, restacks, follows, merges });
     if (note !== undefined) notes[url] = note;
   }
   return notes;
 }
 
-/**
- * The stack merge of a finished run's open pull requests (A11-238): each one that is approved and green is read (`stackMergeFactsOf`) and goes through {@link stackMergeStep}, and when that asks, the arm bot is asked to merge it (`requestStackMerge`) and the ask is
- * remembered by head. The note a pull request needs is what GitHub refused it with, or that the arm bot could not be asked (and the ask is made again on the next sweep). A pull request with a note about its base has none here: its stack merge waits for the base. Nor has one the restack just moved or found conflicting (A11-248): its head is not the one the watch read ready. One that cannot be read keeps the note it had.
- * A pull request that is not ready is not read at all, and a head the watch read is not the head GitHub says now is not ready either. A code host that has neither operation (before contract 1.16) asks the arm bot for nothing.
- */
-async function sweepStackMerges(ctx: PoolContext, entry: Entry, urls: readonly string[], { skip, facts: read }: { skip: ReadonlySet<string>; facts: Map<string, StackMergeFacts | null> }): Promise<Record<string, string>> {
-  const { codeHost } = ctx;
-  const notes: Record<string, string> = {};
-  if (codeHost.stackMergeFactsOf === undefined || codeHost.requestStackMerge === undefined) return notes;
-  for (const url of urls) {
-    const note = await mergeNoteOf({ ctx, entry, url, skip, read });
-    if (note !== null) notes[url] = note;
-  }
-  return notes;
-}
-
-async function mergeNoteOf({ ctx, entry, url, skip, read }: { ctx: PoolContext; entry: Entry; url: string; skip: ReadonlySet<string>; read: Map<string, StackMergeFacts | null> }): Promise<string | null> {
-  const { now, stackMergeAsked } = ctx;
-  if (skip.has(url) || !isPullReadyToMerge(entry, url)) return null;
-  if (isNotToBeAsked(ctx, url)) return keptNoteOf(entry, url);
-  const facts = await factsOf(ctx, url, read);
-  if (facts === null) return keptNoteOf(entry, url);
-  const step = stackMergeStep({ url, facts, ready: entry.pullHeads?.[url]?.head === facts.head, asked: stackMergeAsked.get(url), now: now() });
-  const refused = step.ask ? await askArmBot(ctx, url, facts.head) : null;
-  return refused ?? step.note;
-}
-
-/** Whether a person holds the pull request at `url`, by `ctx`'s record, so the arm bot is not asked about it, which is then said (HEY-305). */
-function isNotToBeAsked(ctx: PoolContext, url: string): boolean {
-  const held = askRefusal(ctx.settings.stateDir, url);
-  if (held !== null) log(`${url}: the arm bot is not asked to merge it: ${held}`);
-  return held !== null;
-}
-
-function keptNoteOf(entry: Entry, url: string): string | null {
-  const kept = entry.retargets?.[url];
-  return kept !== undefined && isStackMergeNote(kept) ? kept : null;
-}
-
-/** Asks the arm bot to stack-merge the pull request at `head` and remembers that it did. @returns the note to show when the ask was refused (it is made again on the next sweep), or null once it was made. */
-async function askArmBot(ctx: PoolContext, url: string, head: string): Promise<string | null> {
-  const request = stackMergeRequestOf(url);
-  try {
-    if (request === null) throw new Error("it is not a GitHub pull request address");
-    await ctx.codeHost.requestStackMerge?.(request);
-    ctx.stackMergeAsked.set(url, { head, at: ctx.now() });
-    log(`${url}: approved and green in a stack, so the arm bot was asked to merge it with the stack merge`);
-    return null;
-  } catch (err) {
-    log(`${url}: the arm bot could not be asked to merge it: ${messageOf(err)}`);
-    return handBackNote(url, messageOf(err));
-  }
-}
-
-/** What the code host says of a pull request's stack, read once for the sweep of a run and kept for whoever asks next. A code host that cannot say reads as null. */
-async function factsOf(ctx: PoolContext, url: string, read: Map<string, StackMergeFacts | null>): Promise<StackMergeFacts | null> {
-  if (!read.has(url)) read.set(url, (await ctx.codeHost.stackMergeFactsOf?.(url)) ?? null);
-  return read.get(url) ?? null;
-}
-
-/** What {@link sweepRestacks} decided for a run: the note of each pull request, the pull requests whose branch it moved, found conflicting or has closed (or is to close), and the feedback of the conflict round to start. */
-type RestackSweep = Readonly<{ notes: Record<string, string>; moved: ReadonlySet<string>; feedback: readonly string[]; conflicts: ConflictOn }>;
-
-/** The notes of one kind, as `isKind` tells it, that the run `entry` has now for the pull requests in `urls`, which it still holds open. */
-const notesOf = (entry: Entry, urls: readonly string[], isKind: (note: string) => boolean): Record<string, string> =>
-  Object.fromEntries(urls.flatMap((url) => (entry.retargets?.[url] !== undefined && isKind(entry.retargets[url]) ? [[url, entry.retargets[url]]] : [])));
-
-/** The notes that stay true whatever happens next: that a pull request was restacked. A note about a conflict or a refusal is only said while the sweep can see it. PURE. */
-const restackedOnly = (notes: Readonly<Record<string, string>>): Record<string, string> => Object.fromEntries(Object.entries(notes).filter(([, note]) => isRestackedNote(note)));
-
-/**
- * The open member of a stack above one that merged is brought up to date with the default branch (A11-248, `stack-restack.ts`). It applies to a finished run stacked on a blocker's branch, or one whose pull request the board found on another run's branch with no record of it (HEY-44, `pool-found-stack.ts`), whose pull requests in the stack's repository are open. Recorded or found, only a run `mergesBase` passes is restacked: not one a person stopped, one that concluded or one whose ticket the tracker settled. It is done once for each
- * merged member below, and only when no workspace is open in the run and no merge of the blocker's branch is under way (the guards of {@link mergeable} and `rebasing`). The member below is read live (`readPullState`), so a merge is seen on the first sweep after it, before
- * the conflict watch can read the conflict. The merge is the code host's `updateBranch`: no rebase and no force-push. Where the run resumes on a conflict and has rounds left, the conflicts of one sweep share one conflict round, whose feedback names the stack and the member that merged.
- * What a pull request needs said is its note. One the sweep cannot decide for keeps the restack note it had; one it will never decide for (a run it leaves alone, no stack, no pull request below it, a code host that cannot) keeps only the note that it was restacked.
- */
-async function sweepRestacks(ctx: PoolContext, entry: Entry, { urls, bases, facts, found, sayCannotRestack }: { urls: readonly string[]; bases: Readonly<Record<string, string>>; facts: Map<string, StackMergeFacts | null>; found: readonly FoundMember[]; sayCannotRestack: () => void }): Promise<RestackSweep> {
-  const kept = notesOf(entry, urls, isRestackNote);
-  const members = restackMembers(ctx, entry, { bases, found });
-  if (members.length === 0) return { notes: restackedOnly(kept), moved: new Set(), feedback: [], conflicts: {} };
-  if (!canRestack(ctx)) {
-    sayCannotRestack();
-    return { notes: restackedOnly(kept), moved: new Set(), feedback: [], conflicts: {} };
-  }
-  if (!mergeable(entry) || ctx.rebasing.has(entry.ticket.key)) return { notes: kept, moved: new Set(), feedback: [], conflicts: {} };
-  const notes = { ...kept };
-  const moved = new Set<string>();
-  const feedback: string[] = [];
-  const conflicts: Record<string, ConflictAt> = {};
-  for (const member of members) {
-    const { url } = member;
-    const decided = await restackMember(ctx, entry, { member, facts });
-    if (decided === null) continue;
-    if (decided.note === null) delete notes[url];
-    else notes[url] = decided.note;
-    if (decided.moved) moved.add(url);
-    if (decided.feedback !== null) feedback.push(decided.feedback);
-    if (decided.conflict !== undefined) conflicts[url] = decided.conflict;
-  }
-  return { notes, moved, feedback, conflicts };
-}
-
-/** The follow (HEY-89, {@link followBelow}) of the stack `members` found for the finished run `entry`, whose open pull requests are `urls`, under the guards the restack keeps, with `skip` left out and `facts` shared with the sweep. A run that `ctx` does not write to on this pass keeps the follow notes it had. */
-async function sweepFollows(ctx: PoolContext, entry: Entry, { urls, members, skip, facts }: { urls: readonly string[]; members: readonly FoundMember[]; skip: ReadonlySet<string>; facts: Map<string, StackMergeFacts | null> }): Promise<FollowSweep> {
-  const held = members.length > 0 && (!canRestack(ctx) || !mergeable(entry) || ctx.rebasing.has(entry.ticket.key));
-  if (held) return { notes: notesOf(entry, urls, isFollowNote), moved: new Set(), feedback: [], conflicts: {} };
-  return followBelow(ctx, entry, { members, skip, factsOf: (url) => factsOf(ctx, url, facts), roundOf: (on) => conflictRoundOf(entry, on), mayWrite: () => writableNow(ctx, entry.ticket.key) });
-}
-
-/** Whether the run `key` may still be pushed to, as the queue of `ctx` holds it now: reads were awaited since the sweep looked, and a person may have taken the run up, or the tracker settled its ticket ({@link mergesBase}). */
-const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && mergeable(each) && mergesBase(each)) && !ctx.rebasing.has(key);
-
-/** Whether the code host can update a branch and read a stack, which the restack needs. PURE: the sweep's `sayCannotRestack` says once that a host cannot. */
-function canRestack({ codeHost }: PoolContext): boolean {
-  return codeHost.updateBranch !== undefined && codeHost.stackMergeFactsOf !== undefined;
-}
-
-/** One open member of a stack: merge the default branch into it when the member below has merged and it has not been done, and say what happened. Null: nothing is decided for it, so its note stands. */
-async function restackMember(ctx: PoolContext, entry: Entry, { member, facts }: { member: StackMember; facts: Map<string, StackMergeFacts | null> }): Promise<MemberRestack | null> {
-  const open = await openedMember(ctx, entry, { member, facts });
-  if (open === null) return null;
-  const { url, key, previous, done, below, read } = open;
-  // The base this conflict would be against is the default branch as it is once the member below has merged: the same merged pull request again is the same base (A11-374).
-  const at: ConflictAt = { base: `merged ${below.url}` };
-  const step = restackStep({ facts: read, below, done, previousNote: previous });
-  if (!step.restack) return settleWithoutRestack(ctx, entry, { url, below, done, read, previousNote: previous, note: step.note, mayWrite: () => writableNow(ctx, key) });
-  if (!writableNow(ctx, key)) return null;
-  const result = await askUpdate(ctx, url, read.head);
-  return applyRestackOutcome(ctx, { key, url, read, below, round: conflictRoundOf(entry, { [url]: at }), at, result });
-}
-
-/**
- * A member's restack reading: the member below it that merged, its merge facts, the restack's record and its last note. Null when either read is missing, so nothing is decided for the member.
- * @param ctx the pool's context
- * @param entry the run's entry
- * @param need the open member and the sweep's merge-facts read
- * @param need.member the open member of the stack
- * @param need.facts the sweep's merge-facts read
- * @returns the reading, or null when either read is missing
- */
-async function openedMember(ctx: PoolContext, entry: Entry, need: { member: StackMember; facts: Map<string, StackMergeFacts | null>; }): Promise<{ url: string; key: string; previous: string | undefined; done: RestackDone | undefined; below: RestackBelow; read: StackMergeFacts; } | null> {
-  const { url, candidates } = need.member;
-  const previous = entry.retargets?.[url];
-  const done = ctx.restacked.get(url) ?? doneFromNote(previous, url);
-  const below = await belowOf(ctx, need.member.key, candidates, done);
-  const read = below === null ? null : await factsOf(ctx, url, need.facts);
-  if (below === null || read === null) return null;
-  return { url, key: entry.ticket.key, previous, done, below, read };
-}
-
-/** What a conflict found by the restack earns the run: a conflict round where it resumes on one and the cap does not stop it (a conflict at the base the last conflict round was started at counts toward the cap, A11-374), the cap otherwise, and none where the board does not resume it. PURE. */
-function conflictRoundOf(entry: Entry, on: ConflictOn): ConflictRound {
-  if (resumesOnConflict(entry)) return conflictRoundLeft(entry, on) ? "round" : "capped";
-  return "none";
-}
-
-/** The restack a pull request's note says was made: the note stands in for the memory a restart lost. A note about a conflict or a refusal does not, so the restack is made again and finds the conflict, or finds it resolved. */
-function doneFromNote(note: string | undefined, url: string): { merged: string } | undefined {
-  const merged = note === undefined || !(isRestackedNote(note) || isEmptyMemberNote(note)) ? null : restackedAfter(note, url);
-  return merged === null ? undefined : { merged };
-}
-
-/** The member below that merged: the one the restack was made after, or else the first of the blocker's pull requests in the repository that the code host says is merged now, or null when none is. */
-async function belowOf(ctx: PoolContext, blockerKey: string, candidates: readonly string[], done: Readonly<{ merged: string }> | undefined): Promise<RestackBelow | null> {
-  const merged = done !== undefined && candidates.includes(done.merged) ? done.merged : await firstMerged(ctx, candidates);
-  return merged === undefined ? null : { key: blockerKey, url: merged, state: "MERGED" };
-}
-
-/** The first of `urls` the code host says is merged, read in turn and no further than that one. */
-async function firstMerged(ctx: PoolContext, urls: readonly string[]): Promise<string | undefined> {
-  for (const url of urls) if ((await ctx.codeHost.readPullState(url)) === "MERGED") return url;
-  return undefined;
+function noteFor(url: string, { bases, restacks, follows, merges }: { bases: Notes; restacks: Notes; follows: Notes; merges: Notes }): string | undefined {
+  const restack = restacks[url];
+  return bases[url] ?? (restack !== undefined && isRestackProblemNote(restack) ? restack : undefined) ?? follows[url] ?? merges[url] ?? restack;
 }
