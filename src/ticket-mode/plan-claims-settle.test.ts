@@ -26,8 +26,8 @@ const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((
 const HELD_PLAN = "## Paths\n\n- `atomaut:ui/src/shell/`\n- `atomaut:ui/e2e/`\n- `atomaut:ui/captures/`\n";
 const planOf = (...paths: string[]): string => `# Plan\n\n## Approach\n\nSettings page.\n\n## Paths\n\n${paths.map((path) => `- \`${path}\``).join("\n")}\n`;
 
-/** A pool with A11-196 holding folders (its plan is read for its paths) and A11-212 planning; the tracker records what it is asked to attach. With `spent`, the tickets have used their fresh planners (A11-492), so a refused plan parks. */
-async function planning({ spent = false }: { spent?: boolean } = {}) {
+/** A pool with A11-196 holding folders (its plan, `heldPlan`, is read for its paths) and A11-212 planning; the tracker records what it is asked to attach. With `spent`, the tickets have used their fresh planners (A11-492), so a refused plan parks. */
+async function planning({ spent = false, held: heldPlan = HELD_PLAN }: { spent?: boolean; held?: string } = {}) {
   const root = tmpDir("ticket-claims-settle-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
     tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
@@ -36,7 +36,7 @@ async function planning({ spent = false }: { spent?: boolean } = {}) {
     download: async (held, dir) => {
       if (held.key !== "A11-196") return [];
       const file = join(dir, "A11-196-0001-plan-tickets.md");
-      writeFileSync(file, HELD_PLAN);
+      writeFileSync(file, heldPlan);
       return [file];
     },
     attachPlan: async (key, files) => { attached.push({ key, files: [...files] }); return null; } };
@@ -130,4 +130,11 @@ test("A11-212: a claims file that cannot be read refuses the plan the same way",
   await end(planOf("atomaut:ui/e2e/"));
   assert.match(reasonOf(entry("A11-212").outcome), /the list of paths other tickets held \(.*claims-given\.json\) cannot be read \(.*\), so the plan's folder claims cannot be checked/);
   assert.deepEqual(attached, []);
+});
+
+test("HEY-319: a plan that claims another ticket's own folder is attached, the claim ignored, although another ticket writes in it", async () => {
+  const { attached, end, sentBack } = await planning({ held: "## Paths\n\n- `atomaut:ui/results/a11-196/run.json`\n" });
+  await end(planOf("atomaut:ui/results/a11-196/", "atomaut:ui/captures/settings/"));
+  assert.equal(sentBack(), "");
+  assert.equal(attached.length, 1);
 });

@@ -322,6 +322,21 @@ test("A11-360: cloneKeyForRepository names the key a repository's clone is liste
   assert.equal(origin(gone), undefined, "a path that is no clone has no origin");
 });
 
+test("HEY-303: a git that is cut off reading a clone's origin leaves the origin read before, so the repository is still served", async () => {
+  const clone = tmpDir("origin-cut-off-");
+  execFileSync("git", ["-C", clone, "init", "-q"], { env: sandboxGitEnv() });
+  execFileSync("git", ["-C", clone, "remote", "add", "origin", "git@github.com:a11ign/lab.git"], { env: sandboxGitEnv() });
+  let clock = 1_000;
+  await warmOrigins({ lab: clone }, () => clock);
+  const shim = tmpDir("git-cut-off-");
+  writeFileSync(join(shim, "git"), "#!/bin/sh\nkill -9 $$\n", { mode: 0o755 });
+  const path = process.env.PATH;
+  process.env.PATH = `${shim}:${path}`;
+  clock += 400_000;
+  const origin = await warmOrigins({ lab: clone }, () => clock).finally(() => { process.env.PATH = path; });
+  assert.equal(origin(clone), "git@github.com:a11ign/lab.git");
+});
+
 test("A11-482: an approval carried to a head is kept on disk with when the arm bot was asked, and a carried entry of the wrong shape is left out", () => {
   const path = join(tmpDir("reviewer-memory-carried-"), "reviewers.json");
   const memory = noReviewerMemory();

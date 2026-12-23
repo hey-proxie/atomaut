@@ -48,6 +48,7 @@ import { answeringRunnerWith, asyncRunnerWith, runnerWith } from "./rows/runners
 import { createWrapper } from "./wrapper.ts";
 import { readArtifactFile } from "./artifacts.ts";
 import { recentWorkflowRuns } from "./workflow-runs.ts";
+import { readWorkflowStanding } from "./workflow-standing.ts";
 import { createStackSettleReader } from "./stack-settles.ts";
 
 /** The verdict door and the program that installs it, shipped beside this file. */
@@ -111,6 +112,7 @@ export function createCodeHost(rawDeps: PluginDeps, settle: ArmMergeSeams = {}, 
     readRunArtifacts: (repository, runId, name) => readRunArtifactsAsync({ repository, runId, name }, ghAsync),
     readBranchCi: (repository, branch, settled) => readBranchCi(repository, branch, settled, restAsync),
     recentWorkflowRuns: (repository, limit) => recentWorkflowRuns(repository, limit, restAsync),
+    readWorkflowStanding: (repository, workflow) => readWorkflowStanding(repository, workflow, restAsync),
     readStackSettles: (repository, since) => stackSettles(repository, since),
     readArtifactFile: (repository, artifactName, fileName) => readArtifactFile({ repository, artifactName, fileName }, ghAsync),
     readCheckLog: (detailsUrl) => readCheckLogAsync(detailsUrl, ghAsync, deps.log),

@@ -1,11 +1,12 @@
 // @ts-check
 /**
  * What a filing pass does with each group it has gathered (HEY-265): hold it when a guard rail does, else merge it into the ticket that already says it, else file it as one ticket. A group that stays held is compared with the tracker too,
- * when it is first held and then once a day, so a duplicate leaves the list without waiting for the cap.
+ * when it is first held and then once a day, so a duplicate leaves the list without waiting for the cap. Just before a finding is searched for, its finder's Decisions and its line of descent are read (HEY-324, `descent/`).
  *
  * NOTHING IS LOST TO A FAILURE. A search, a relation, a comment or a filing the tracker does not take leaves the finding held, and it is tried again.
  */
 import { join } from "node:path";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { messageOf } from "../pool-state.ts";
 import { readChoice } from "../read-routes.ts";
 import { noteFiled, noteQueued, noteRefused } from "../tracker-upkeep/sweep.ts";
@@ -13,8 +14,11 @@ import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
 import { fileWith, LIMIT_REFUSAL, type TrackerWriteDeps } from "../tracker-write-route.ts";
 import type { HoldReason } from "./agent-hold.ts";
 import { type Covering, coveredBy } from "./covering.ts";
+import { withLine } from "./descent/line.ts";
+import { declinedReason } from "./descent/declined.ts";
+import { declineOf, type Placed, type Placement, placementOf, type PlacementReads } from "./descent/placement.ts";
 import { alsoFoundLine, alsoFoundLines } from "./held-pass.ts";
-import { withFiled } from "./ledger.ts";
+import { type FilingLedger, withDescent, withDropped, withFiled } from "./ledger.ts";
 import type { Holding, PassState } from "./pass-state.ts";
 import { type Filing, type HeldPending, membersOf, type Pending, type PendingDetector, type PendingFinding, type PendingGroup, type PendingRequest, severityField } from "./pending.ts";
 import { coveringOf, foundTooComment } from "./same-defect.ts";
@@ -81,9 +85,80 @@ async function mergeWhileHeld(state: PassState, group: TicketGroup): Promise<boo
  */
 async function settle(state: PassState, group: PendingGroup): Promise<void> {
   if (!isTicketGroup(group)) return queueRequest(state, group.first as PendingRequest);
+  if (group.first.kind === "detector") return searchAndFile(state, group, null);
+  const read = await attemptAsync(() => placed(state, group));
+  if (!read.ok) return holdUnplaced(state, group, read.error);
+  if (read.value !== null) await searchAndFile(state, read.value.group, read.value.placement);
+}
+
+/**
+ * The findings of `group` still wanted and where their ticket stands, or null when all were declined. THROWS when the tracker cannot be asked.
+ * @param state the pass
+ * @param group findings of one defect, the one that stands for them first
+ */
+async function placed(state: PassState, group: TicketGroup): Promise<Readonly<{ group: TicketGroup; placement: Placement }> | null> {
+  const wanted = await withoutDeclined(state, group);
+  return wanted === null ? null : { group: wanted, placement: await placementOf(readsOf(state), findingsOf(wanted).map(placedOf)) };
+}
+
+/**
+ * Hold `group`, whose line of descent could not be read, to be tried again.
+ * @param state the pass
+ * @param group findings of one defect
+ * @param error why the read failed
+ */
+function holdUnplaced(state: PassState, group: TicketGroup, error: unknown): void {
+  state.say(`board filing: ${group.first.id} waits: its line of descent could not be read: ${messageOf(error)}`);
+  holdToRetry(state, membersOf(group), "the tracker could not be read");
+}
+
+/**
+ * Merge `group` into the ticket that covers it, or file it.
+ * @param state the pass
+ * @param group filings of one defect, the one that stands for them first
+ * @param placement where the ticket filed for it stands, null for a detector's item
+ */
+async function searchAndFile(state: PassState, group: TicketGroup, placement: Placement | null): Promise<void> {
   const covering = await compared(state, group);
   if (covering.state === "unknown") return holdToRetry(state, membersOf(group), "the tracker could not be searched");
-  await (covering.state === "covered" ? merge(state, group, covering) : fileGroup(state, group));
+  await (covering.state === "covered" ? merge(state, group, covering) : fileGroup(state, group, placement));
+}
+
+/** The members of a `group` of findings. */
+const findingsOf = (group: PendingGroup): PendingFinding[] => membersOf(group) as PendingFinding[];
+
+/** The finding's `title`, `filing`, `runKey`, `exempt` and `released`, as placing reads them. PURE. */
+const placedOf = ({ title, filing, runKey, exempt, released }: PendingFinding): Placed => ({ title, description: filing.description, runKey, exempt, released: released === true });
+
+/** What placing reads of the pass's `state`. */
+const readsOf = (state: PassState): PlacementReads => ({ descent: state.ledger.descent ?? {}, read: (key) => state.readTicket(key) });
+
+/**
+ * `group` without the findings its finder's Decisions decline, each of which is recorded as dropped with the sentence; null when none is left. THROWS when the tracker cannot be asked.
+ * @param state the pass
+ * @param group what is to be filed, the finding that stands for it first
+ */
+async function withoutDeclined(state: PassState, group: TicketGroup): Promise<TicketGroup | null> {
+  const wanted: PendingFinding[] = [];
+  for (const finding of findingsOf(group)) {
+    const sentence = await declineOf(readsOf(state), placedOf(finding));
+    if (sentence === null) wanted.push(finding);
+    else drop(state, finding, declinedReason(finding.runKey!, sentence));
+  }
+  const [first, ...others] = wanted;
+  return first === undefined ? null : { ...group, first, others, released: first.released };
+}
+
+/**
+ * Record `finding` as dropped, for `reason`.
+ * @param state the pass
+ * @param finding what a run found
+ * @param reason why
+ */
+function drop(state: PassState, finding: PendingFinding, reason: string): void {
+  const { id, title, runKey } = finding;
+  state.record((ledger) => withDropped(ledger, id, { at: state.at, reason, title, runKey }));
+  state.say(`board filing: dropped ${id}: ${reason}`);
 }
 
 /**
@@ -186,9 +261,10 @@ async function isSaidOn(state: PassState, key: string, member: TicketGroup["firs
  * File `group` as one ticket, relate its finder's ticket, and record the others under it.
  * @param state the pass
  * @param group filings of one defect, the one that stands for them first
+ * @param placement where the ticket stands, null for a detector's item
  */
-async function fileGroup(state: PassState, group: TicketGroup): Promise<void> {
-  const key = await fileFor(state, group);
+async function fileGroup(state: PassState, group: TicketGroup, placement: Placement | null): Promise<void> {
+  const key = await fileFor(state, group, placement);
   if (key === null) return holdToRetry(state, membersOf(group), "the tracker did not file it at the last try");
   if (group.first.runKey !== null) await linkRelated(state, key, group.first.runKey);
   for (const other of group.others) await relateOrRetry(state, other, key);
@@ -209,15 +285,30 @@ function withAlso(state: PassState, group: TicketGroup): Filing {
  * File `group` through the write `file_ticket` makes: the key filed, recorded at once, or null when the tracker refused.
  * @param state the pass
  * @param group filings of one defect, the one that stands for them first
+ * @param placement where the ticket stands, null for a detector's item
  */
-async function fileFor(state: PassState, group: TicketGroup): Promise<string | null> {
+async function fileFor(state: PassState, group: TicketGroup, placement: Placement | null): Promise<string | null> {
   const { id } = group.first;
-  const [status, answer] = await fileWith(writeDepsOf(state), { ...withAlso(state, group), priority: "none", parent: null });
+  const filing = withAlso(state, group);
+  const description = placement === null ? filing.description : withLine(filing.description, placement.line);
+  const [status, answer] = await fileWith(writeDepsOf(state), { ...filing, description, priority: "none", parent: null });
   if (status !== 200) return refused(state, group, (answer as { error: string }).error);
   const { key } = answer as { key: string };
-  state.record((ledger) => withFiled(ledger, id, { key, now: state.at, counted: true }));
-  state.say(`board filing: filed ${key} for ${id}`);
+  state.record((ledger) => recorded(withFiled(ledger, id, { key, now: state.at, counted: true }), { key, title: group.first.title, placement, at: state.at }));
+  state.say(`board filing: filed ${key} for ${id}${placement?.parked === true ? ", left in the backlog" : ""}`);
   return key;
+}
+
+/**
+ * `ledger` with the line of the filed finding `key`; unchanged for a detector's item. PURE.
+ * @param ledger the ledger with the filing
+ * @param filed the ticket, its title, where it stands and when it was filed
+ */
+function recorded(ledger: FilingLedger, filed: Readonly<{ key: string; title: string; placement: Placement | null; at: number }>): FilingLedger {
+  const { key, title, placement, at } = filed;
+  if (placement === null) return ledger;
+  const { line, parked, exempt } = placement;
+  return withDescent(ledger, key, { line, title, at, parked, ...(exempt ? { exempt: true as const } : {}) });
 }
 
 /**

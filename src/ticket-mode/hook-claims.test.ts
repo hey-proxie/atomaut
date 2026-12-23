@@ -130,6 +130,18 @@ test("A11-212: a plan that misses a blocker's findings and claims a folder is as
   assert.ok(second.say.join("\n").includes("`atomaut:ui/test/` is a folder A11-196"), "then the folder");
 });
 
+test("HEY-319: a plan that claims another ticket's own folder is told once, naming the folder and its ticket, and then allowed", () => {
+  const { dir } = planningRun({ "A11-902": { "plan.md": planWith("atomaut:results/dev-loop/a11-865/", "atomaut:results/dev-loop/a11-902/") } }, { claims: [] });
+  const refused = stopVerdict(dir);
+  assert.equal(refused.code, 2);
+  const said = refused.say.join("\n");
+  assert.ok(said.includes("`atomaut:results/dev-loop/a11-865/` is A11-865's own folder, so this claim holds nothing."), said);
+  assert.equal(said.includes("a11-902/`"), false, "its own folder is not named");
+  assert.equal(said.includes("goes to a person"), false, "the claim is dropped, not refused");
+  writeOutcomeAgain(dir);
+  assert.equal(stopVerdict(dir).code, 0, "the same retry's mark ends it");
+});
+
 test("A11-212: a run whose list of plan folders is missing is allowed out loud, for the board's check to decide", () => {
   const { dir } = planningRun({ "A11-200": { "plan.md": planWith("atomaut:ui/test/") } });
   rmSync(join(dir, FINDINGS_GIVEN_FILE));

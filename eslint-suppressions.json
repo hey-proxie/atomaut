@@ -8316,13 +8316,13 @@
       "count": 10
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 54
+      "count": 53
     },
     "max-lines": {
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 4
+      "count": 3
     },
     "max-params": {
       "count": 2
@@ -18679,7 +18679,7 @@
       "count": 8
     },
     "clean-code-book/jsdoc-names-every-parameter": {
-      "count": 14
+      "count": 11
     },
     "clean-code-book/max-block-statements": {
       "count": 2

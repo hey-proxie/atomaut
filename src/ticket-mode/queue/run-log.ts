@@ -58,9 +58,9 @@ export type AnsweredBy = "respond" | "approve" | "talk" | "answer" | "terminal";
 export type TrackerWriteStep = "retrying" | "refused" | "gave-up";
 
 /**
- * Who queued a run when it was not a person: the board, to fill an idle slot from the ready backlog (`idle-fill`, A11-559), or because the last ticket that blocked it was done (`unblocked`, HEY-171). A `queued` event written before this has neither field, and reads as a person's queue.
+ * Who queued a run when it was not a person: the board, to fill an idle slot from the ready backlog (`idle-fill`, A11-559), because the last ticket that blocked it was done (`unblocked`, HEY-171), or through the operator run (`operator`, HEY-324). A `queued` event written before this has neither field, and reads as a person's queue.
  */
-export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" | "unblocked" }>;
+export type QueuedOrigin = Readonly<{ by: "board"; reason: "idle-fill" | "unblocked" | "operator" }>;
 
 /**
  * The board sent a waiting worker the prompt for its wait (HEY-43). `why` is {@link Woke}'s own word. `wait` names what the run declared, each item as `<kind> <id>` (`fleetJob fj-1`, `ciRun owner/repo#9`), joined by `; `, or
@@ -76,7 +76,7 @@ export type TicketProcessStep = "started" | "stopped" | "ended" | "failed" | "li
 
 /** What happened, without its time. */
 type EventBody =
-  | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"] }>
+  | Readonly<{ kind: "queued"; model: string; effort: string; planFirst: boolean; by?: QueuedOrigin["by"]; reason?: QueuedOrigin["reason"]; finding?: true }>
   /** `link` is the ticket's address, where the plan is attached. */
   | Readonly<{ kind: "planned"; link: string | null }>
   | Readonly<{ kind: "started"; model: string; effort: string; instance: string | null }>
@@ -139,14 +139,16 @@ export const logOf = (queue: Queue, key: string): readonly RunEvent[] => queue.r
  * `queue` with the newest `queued` event of each ticket of `keys` marked with `origin`: queued by the board, for the reason it gives (A11-559). A ticket whose log holds no `queued` event is left as it is. PURE.
  * @param queue the queue the tickets were just added to
  * @param keys the tickets the board queued
- * @param origin who queued them, and why
+ * @param mark who queued them and why, and which tickets were filed for a finding (HEY-324), whose event says so
  */
-export function markQueuedBy(queue: Queue, keys: readonly string[], origin: QueuedOrigin): Queue {
-  const marked = (events: readonly RunEvent[]): readonly RunEvent[] => {
+export function markQueuedBy(queue: Queue, keys: readonly string[], mark: QueuedOrigin & Readonly<{ findings?: ReadonlySet<string> }>): Queue {
+  const { findings, ...origin } = mark;
+  const marked = (key: string, events: readonly RunEvent[]): readonly RunEvent[] => {
     const at = events.findLastIndex((event) => event.kind === "queued");
-    return at === -1 ? events : events.map((event, index) => (index === at && event.kind === "queued" ? { ...event, ...origin } : event));
+    const added = { ...origin, ...(findings?.has(key) === true ? { finding: true as const } : {}) };
+    return at === -1 ? events : events.map((event, index) => (index === at && event.kind === "queued" ? { ...event, ...added } : event));
   };
-  const logs = Object.fromEntries(Object.entries(queue.runLog ?? {}).map(([key, events]) => [key, keys.includes(key) ? marked(events) : events]));
+  const logs = Object.fromEntries(Object.entries(queue.runLog ?? {}).map(([key, events]) => [key, keys.includes(key) ? marked(key, events) : events]));
   return { ...queue, runLog: logs };
 }
 

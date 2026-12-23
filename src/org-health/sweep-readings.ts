@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { attempt } from "../lib/attempt.ts";
+import { firstErrorLine, type FirstError } from "../lib/first-error-line.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS } from "../project-config.ts";
 import { rows } from "../plugins/rows.ts";
@@ -418,17 +419,8 @@ function pendingText(pending: string[] | null | undefined): string {
 export const RELEASE_INCIDENT_KEY = `incident:${SIGNALS.RELEASE_FAILED}`;
 /** How many failed releases in a row on one repository make the order to `ceo` (the chairman's "a second consecutive failure"). */
 export const RELEASE_FAILURES_TO_WAKE = 2;
-const LOG_STAMP = /^﻿?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/;
-const ANSI = /\u001b\[[0-9;]*m/g;
-const STEP_GROUP = "##[group]";
-const STEP_END = "##[endgroup]";
-const STEP_ERROR = "##[error]";
-/** What makes a line of a failing step an ERROR line: pnpm's `ERR_*` and npm's `ERR!`, the word `error`, and git's `fatal:`. */
-const ERROR_LINE = /\bERR_|\berr(?:or)?\b|\bfatal\b/i;
-const ERROR_LINE_CHARS = 240;
+export { firstErrorLine, type FirstError };
 
-/** What a failed run's log says: the first error line of the step that failed, or why none is quoted (never an empty quote). */
-export type FirstError = { line: string } | { unread: string };
 /** One repository's release read: its runs (`null` is a refused list) and, while the newest verdict is a failure, the failed job's first error line. */
 export type ReleaseFailureRead = { repo: string, runs: ReleaseRuns | null, firstError?: FirstError };
 
@@ -450,25 +442,6 @@ function readFirstError(run: (args: string[]) => string, repo: string, job: Fail
   const id = job.id;
   const found = attempt(() => firstErrorLine(jobLogOf(repo, id, run))); // the colour codes the log carries are stripped by `firstErrorLine`
   return found.ok ? found.value : { unread: "the failed job's log could not be read" };
-}
-
-/**
- * THE FIRST ERROR LINE OF THE STEP THAT FAILED, from a job's log. GitHub marks the failure with a `##[error]` line (usually "Process completed with exit code 1", which says nothing), and the line
- * that names the cause is inside the same step, before it: the step is the span from the nearest `##[group]` above the marker, and its output starts after that group's `##[endgroup]` (the lines
- * between are the command echoed, which may say "error" without one). The first line of that output that reads as an error is quoted, else the marker's own text.
- */
-export function firstErrorLine(log: string): FirstError {
-  const lines = log.split(/\r?\n/).map((line) => line.replace(LOG_STAMP, "").replace(ANSI, ""));
-  const marked = lines.findIndex((line) => line.startsWith(STEP_ERROR));
-  if (marked === -1) return { unread: "the failed job's log holds no `##[error]` line" };
-  let start = marked;
-  while (start > 0 && !lines[start].startsWith(STEP_GROUP)) start -= 1;
-  const ended = lines.slice(start, marked).findIndex((line) => line.startsWith(STEP_END));
-  const output = lines.slice(ended === -1 ? start + 1 : start + ended + 1, marked);
-  const found = output.find((line) => !line.startsWith("##[") && ERROR_LINE.test(line)) ?? lines[marked].slice(STEP_ERROR.length);
-  const text = found.trim();
-  if (text === "") return { unread: "the failed step's error line is empty" };
-  return { line: text.length > ERROR_LINE_CHARS ? `${text.slice(0, ERROR_LINE_CHARS - 1)}…` : text };
 }
 
 /**

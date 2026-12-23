@@ -23,6 +23,7 @@ import { pathsUnread, startReadHold } from "./queue/start-reads.ts";
 import { logOf } from "./queue/run-log.ts";
 import { awaitsReadsAfterPlanning } from "./start-order/kept-slot.ts";
 import { inStartOrder } from "./start-order/order.ts";
+import { afterPriority, hasPriority, isSelfQueuedFinding } from "./self-queued/after-priority.ts";
 import { heldRepoOf } from "./repo-holds/holds.ts";
 import { isCyclePlanner } from "./queue/queue-cycle.ts";
 import { stepPaused } from "./queue/queue-stacked-step.ts";
@@ -46,6 +47,7 @@ export const recordClosedByBoard = (queue: Queue, key: string): Queue => replace
  * A STEP STACKED ON THE OPEN PULL REQUEST OF THE STEP BELOW IT IS PAUSED while that pull request reads changes requested at its head (A11-557, {@link stepPaused}): it, and the next round of a run that has started, is passed over and holds no slot, until the head no longer reads so. A talk session is a person's, and is not held. A worker already running is not stopped.
  * A RUN THAT DOES NOT FIT THE HOST IS PASSED OVER (HEY-143): `fits`, asked once for a run that everything else lets start, says so. It takes no slot and holds no path, so a smaller run behind it may start.
  * THE FREE SLOTS GO BY PRIORITY (HEY-276): the runs are offered them in the order of {@link inStartOrder}, and an urgent run that has just been planned keeps its planner's slot until its first reads end ({@link keepsSlot}).
+ * A FINDING THE BOARD QUEUED STARTS AFTER EVERY RUN WITH A PRIORITY (HEY-324, `self-queued/after-priority.ts`), and not while one of those waits only for its first reads.
  * A STACK IS A PRIORITY WITHIN ONE LEVEL (A11-370): a queued run whose pull request has another stacked on it ({@link keysWithStackAbove}) starts before the other queued runs of its level and model, since that run is waiting for it.
  */
 export function nextStarts(queue: Queue, load: number, cores: number, now?: number, fits: (entry: Entry) => boolean = () => true): Entry[] {
@@ -75,8 +77,10 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
   const walked: Entry[] = [];
   const stacks = new Map<string, Entry["overlapStack"]>();
   const hasSlot = (entry: Entry): boolean => runs.has(runOf(entry)) || runs.size < free;
+  const awaited = queue.entries.some((entry) => awaitsOnlyReads(entry, queue, now));
   const mayStart = (entry: Entry): boolean => {
-    if (!ready.has(entry)) return false;
+    const waitsForPriority = awaited && isSelfQueuedFinding(entry, queue);
+    if (!ready.has(entry) || waitsForPriority) return false;
     const holders = [...queue.entries, ...walked.filter((taken) => !kept.has(taken)).map(asStarting)];
     if (overlapWait(entry, holders) !== null || reservedBy(entry, holders) !== null) return false;
     if (!runs.has(runOf(entry)) && heldAsUnfit(entry, unfit, fits)) return false;
@@ -84,7 +88,7 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
     if (stack !== null) stacks.set(entry.ticket.key, overlapRecordOf(stack));
     return true;
   };
-  for (const entry of inStartOrder(queue.entries, { now, ready })) {
+  for (const entry of afterPriority(inStartOrder(queue.entries, { now, ready }), queue)) {
     const takesSlot = hasSlot(entry) && (kept.has(entry) || mayStart(entry));
     if (!takesSlot) continue;
     walked.push(entry);
@@ -92,6 +96,17 @@ export function walkStarts(queue: Queue, reading: WalkReading): StartWalk {
   }
   return { walked, kept, ready, stacked: keysWithStackAbove(queue.entries), stacks };
 }
+
+/** Whether the queued run `entry` of `queue` has a priority and waits at `now` for nothing but the board's own reads of its blockers and plan, none of which has failed. PURE. */
+const awaitsOnlyReads = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
+  now !== undefined && entry.phase === "queued" && hasPriority(entry) && startReadHold(entry, now) !== null && entry.blockersFailure === undefined && entry.pathsFailure === undefined
+  && entry.fitWait === undefined && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now) && isClearOfOverlap(entry, queue);
+
+/** Whether no other run's paths hold the queued `entry` of `queue`, as far as is known: a run whose paths are unread claims its whole repository, so none is asked. PURE. */
+const isClearOfOverlap = (entry: Entry, queue: Queue): boolean => {
+  if (pathsUnread(entry)) return true;
+  return overlapWait(entry, queue.entries) === null && reservedBy(entry, queue.entries) === null;
+};
 
 /** How many slots of `queue` are kept at `now` for urgent runs that have just been planned (HEY-276): none while it is paused, when plans are not read and a keep would last as long as the pause. PURE. */
 export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 0 : queue.entries.filter((entry) => keepsSlot(entry, queue, now)).length);
@@ -102,7 +117,7 @@ export const keptSlots = (queue: Queue, now: number): number => (queue.paused ? 
  */
 const keepsSlot = (entry: Entry, queue: Queue, now: number | undefined): boolean =>
   now !== undefined && awaitsReadsAfterPlanning(entry, logOf(queue, entry.ticket.key)) && !heldByWhatIsKnown(entry, queue) && !stepPaused(entry) && !boardHoldsStarts(queue, now)
-  && (pathsUnread(entry) || (overlapWait(entry, queue.entries) === null && reservedBy(entry, queue.entries) === null));
+  && isClearOfOverlap(entry, queue);
 
 /** Whether the run of `entry` does not fit the host. A batch is one run: once `fits` refuses a member, the run is kept in `unfit` and none of it starts. */
 function heldAsUnfit(entry: Entry, unfit: Set<string>, fits: (entry: Entry) => boolean): boolean {

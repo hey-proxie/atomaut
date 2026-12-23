@@ -27,6 +27,7 @@ import type { Catalog } from "../plugins/manifest.ts";
 import type { ReviewCommentMatcher } from "../plugins/contracts/review-comments.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../plugins/registry.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
+import { neverHoldOf } from "./never-hold/setting.ts";
 import { defaultTicketStateDir, HOST_FILE_ENV, hostFilePath } from "./jobserver/ticket-state-dir.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
 import { DEFAULT_PUBLISH_WHEN, PUBLISH_WHEN, type PublishWhen } from "./board-view/publish-when.ts";
@@ -103,6 +104,8 @@ export type TicketSettings = Readonly<{
    * Every other connector stays refused. None by default.
    */
   connectors: readonly string[];
+  /** The paths that never hold a run (`tickets.neverHold`, HEY-319), each `<path>` or `<repo>:<path>`, where a path is one file or `<folder>/**`. None by default. Optional, so a settings object made by hand (a test's) leaves it off. */
+  neverHold?: readonly string[];
   /** How a person's chosen pull requests are published once they are ready to merge, or null when this machine publishes none. */
   publish: Publisher | null;
   /**
@@ -432,6 +435,7 @@ export function parseTicketSettings(host: unknown, home: string = homedir(), mac
     toolRepository: repositoryNameOf(tickets.toolRepository),
     takenStates: takenStatesOf(takenSetting.value, takenSetting.at, defaultTakenStates(workingState.value, plannedSetting.value)),
     connectors: Object.freeze([...connectorPatterns(trackerConnectors.value, trackerConnectors.at), ...otherConnectors]),
+    neverHold: neverHoldOf(tickets.neverHold, Object.keys(repos)),
     publish: publisherOf(publish),
     drafts: draftsOf(tickets.drafts),
     designTools: designToolsOf(tickets.designTools),

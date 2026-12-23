@@ -117,7 +117,15 @@ Ticket mode is two services, both on `127.0.0.1`:
   first, then a run the board stopped at work and queued again (for an update or a restart, say), then the other rounds, talk sessions and next steps, then the run that has waited longest. A run with a pull request stacked on it goes ahead of the others of its priority and model. A run counts one level higher for each full 24
   hours it has waited, up to urgent, and stays behind the runs filed urgent. A run that cannot start is passed over, and no run at work is stopped for another. An urgent run that has just been planned keeps its planner's slot while its
   plan and blockers are read, so it goes on to its first step before every other queued run; a publish run or a new-ticket request waits for that too, whoever asked for it. The slot is let go when a read fails, or when something else holds the run. `board_status` says each run's place and
-  why: "2nd for a free slot: high, a feedback round".
+  why: "2nd for a free slot: high, a feedback round". A finding the board queued by itself is the one exception to
+  that order, as the next item says.
+- **A finding's line of descent (HEY-324).** A ticket the board files for a worker's finding carries `Line of descent: HEY-307, HEY-269, HEY-257`: the ticket whose run found it, and that one's, back to a ticket no run found.
+  From the second generation on, a finding about the same file or the same symptom as its parent is filed into the backlog and never queued by the board (not by the operator run, the unblocked pass or the idle fill).
+  `needs_attention` lists one line for each such chain, and `queue` starts what you choose. A finding the board did queue starts, for its first run and while its ticket has no priority, after every queued ticket that has one, however long it has waited.
+  A finding held for the escalation list and then released, or one that speaks of security or data loss, is filed, queued and ordered as any other ticket.
+- **A decision that no more of a kind is wanted (HEY-324).** Before filing a run's findings the board reads that ticket's Decisions. A sentence such as "No further ticket is wanted for contrived inputs of `blankComments`" drops the findings
+  that name `blankComments` (a name in backticks, a path, or a word such as `blankComments`); with no name, the findings that hold half the words after "for", "about", "on" or "of"; and a sentence that names no kind drops them all.
+  A dropped finding is listed by `filings` under dismissed with the sentence, and `filing_release` files it.
 - **Queued together, planned together.** When `tickets.planner.run` names `{keys}`, the tickets one press of Queue plans first are one
   batch, and one planning run plans them, at most 8 to a run: a larger batch splits into runs of 8, in queue order. Tickets queued at
   different times are never batched. Every ticket of the batch shows as Planning, all linking to the run's one terminal, and the batch holds
@@ -343,11 +351,16 @@ Ticket mode is two services, both on `127.0.0.1`:
   contests only its own step's paths.
   **What holds no run (HEY-297).** A path under the root `docs/`, a `.md` file and a test file (`.test.` or `.spec.` in its name, `test_*.py`, `*_test.py`, `*_test.go`, or inside a `test`, `tests` or `__tests__` folder)
   hold no run, as a file the repository declares generated does: a clash in one is settled by the rebase the run makes anyway. A run whose plan names only such files claims nothing, and not its repository.
+  **Folders that never hold a run (HEY-319).** `tickets.neverHold` names paths that never hold one, such as `["middleware/results/**"]`: `<folder>/**` (the folder's claim and everything under it) or one file, each for every repository
+  or, as `<repo>:<path>`, for one. A path under one of them counts for no plan, Region, commit or pull request, and a planner is not shown it. A wider claim, such as `middleware/`, still holds. **A plan's claim on another ticket's own
+  folder holds nothing either:** a folder whose name starts with another ticket key of the same team (`results/a11-865/` in the plan of A11-891). The planner is told once; the plan's text is not edited, and what a commit or a pull
+  request really changes there still counts.
   **One shared file in review holds no run either (HEY-297).** A queued run starts when every run that blocks it is not at work and has an open pull request whose files are read and whole, and all of them together
   share exactly one file with it, which is not a folder. The later run is brought up to date by the conflict round. Two or more shared files, or one shared with a run at work, still hold.
   **A wait that lasts earns a reservation (A11-556, HEY-297).** After `tickets.overlapReserveMinutes` a waiting run holds a reservation on the files it has waited on, not on every file of its plan, and no newer queued run
   that touches one of them starts ahead of it. The list only grows while the wait lasts, so the oldest run does not starve. Its card reads "Holds a reservation since 23:40 UTC on src/a.ts: newer runs that touch it wait", and the
-  held run's "Reserved by <key> since <time> UTC: both touch <files>". A wait that names no file reserves the run's whole claim.
+  held run's "Reserved by <key> since <time> UTC: both touch <files>". A wait that names no file reserves every file of the run's claim.
+  **A reservation covers files only (HEY-319).** A queued run holds no other by a folder claim alone, so a run whose reservation covers no file shows no "Holds a reservation" note. A run whose files are not known reserves its whole repository, as before.
   **The board says when it stands idle on held work (HEY-297).** When a slot has been free for 10 minutes with runs queued and none of them startable, on a board that is neither paused nor holding on purpose,
   `needs_attention` lists one `queue-held` item: "2 slots are free and none of 8 queued runs can start, for 14 min: src/mcp/needs-attention.ts holds 4 of them (HEY-284 has it)", with `start_anyway` for the oldest run held on that file,
   or the ticket to wait for. When no run waits on a file it names the ticket that blocks the most runs. `node src/ticket-mode/idle-queue/minutes.ts --days=<n>`, run in a checkout on the board's host, prints the minutes of each UTC day with a free slot,

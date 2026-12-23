@@ -3,6 +3,7 @@
  * `needs_attention`'s one item for held findings that pile up (HEY-265): 85 groups were once held on one board, some for 4 days, and only a count said so. It is the managing agent's to act on, so it is in `watching` and never in
  * `needs-you`. It is worked out at each read and stored nowhere, so it clears by itself once the backlog has drained. PURE.
  */
+import type { Chain } from "../../ticket-mode/board-filing/descent/chains.ts";
 import type { FilingGroupView, FilingsView } from "../../ticket-mode/board-filing/route.ts";
 import type { AttentionItem } from "../needs-attention.ts";
 import { agoWords, oneLine } from "../cap.ts";
@@ -17,6 +18,31 @@ export const BACKLOG_AGE_MS = 24 * 60 * 60 * 1000;
  * @param now the time (ms)
  */
 export function findingsBacklogItems(filings: FilingsView | null, now: number): AttentionItem[] {
+  return [...heldItems(filings, now), ...(filings?.chains ?? []).map(chainItem)];
+}
+
+/** The most keys a chain's item names. */
+const CHAIN_KEYS = 10;
+
+/**
+ * The one item of a chain of parked findings (HEY-324). PURE.
+ * @param chain a root's parked tickets that wait
+ */
+function chainItem(chain: Chain): AttentionItem {
+  const { root, generations, keys, newest, since } = chain;
+  const named = keys.slice(0, CHAIN_KEYS);
+  const more = keys.length === named.length ? "" : ` and ${keys.length - named.length} more`;
+  return { kind: "findings-backlog", key: null, since, lane: "watching", target: `chain:${root}`,
+    reason: `${root}'s findings are ${generations} generations deep on one subject; ${keys.length} ${keys.length === 1 ? "waits" : "wait"} in the backlog and ${keys.length === 1 ? "is" : "are"} not queued: ${named.join(", ")}${more}. Newest: "${oneLine(newest, 100)}"`,
+    act: `queue(keys: [${named.map((key) => `"${key}"`).join(", ")}]) starts the ones you want; leave the rest` };
+}
+
+/**
+ * The held filings' item, or none. PURE.
+ * @param filings what `GET /api/filings` answered, or null
+ * @param now the time (ms)
+ */
+function heldItems(filings: FilingsView | null, now: number): AttentionItem[] {
   const held = (filings?.groups ?? []).filter(({ state, why }) => state === "held" && why !== "escalation");
   if (held.length === 0) return [];
   const oldest = held.reduce((best, group) => (seenAt(group, now) < seenAt(best, now) ? group : best));
