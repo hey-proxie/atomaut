@@ -18,7 +18,7 @@ import type { DeclaredIn } from "../workflow-startups/detect.ts";
 import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
 import { judged } from "./judge.ts";
 import {
-  isRed, loadScheduledRuns, type RedWorkflow, redWorkflows, runAddress, saveScheduledRuns, type ScheduledRunsRecord, scheduledRunsPath, type WorkflowRecord,
+  isRed, loadScheduledRuns, type RedWorkflow, redWorkflows, type RepositoryRecord, runAddress, saveScheduledRuns, type ScheduledRunsRecord, scheduledRunsPath, type WorkflowRecord,
 } from "./state.ts";
 
 /** How often each repository's scheduled runs are listed. */
@@ -57,7 +57,7 @@ async function readDue(ctx: PoolContext, reads: ScheduledReads): Promise<void> {
 }
 
 /** The record of the repository of `read` at the time `at`: the one `known`, until its listing is due again. */
-async function recordOf(read: RepositoryRead, known: ScheduledRunsRecord[string] | undefined, at: number): Promise<ScheduledRunsRecord[string]> {
+async function recordOf(read: RepositoryRead, known: RepositoryRecord | undefined, at: number): Promise<RepositoryRecord> {
   if (known !== undefined && at - known.listedAt < READ_EVERY_MS) return known;
   return { listedAt: at, workflows: await workflowsOf(read, known?.workflows ?? {}) };
 }
@@ -88,7 +88,7 @@ async function confirmed(read: RepositoryRead, workflows: Readonly<Record<string
   const declared = await declaredBy(read.codeHost, read.repository, red);
   const after = await inTurn(Object.entries(workflows), async ([path, record]) => {
     if (!isRed(record)) return [[path, record] as const];
-    return isUnscheduled(declared.get(path)) ? [] : [[path, await stood(read, path, record)] as const];
+    return isUnscheduled(declared.get(path)) ? [] : [[path, await checkedStanding(read, path, record)] as const];
   });
   return Object.fromEntries(after.flat());
 }
@@ -97,14 +97,14 @@ async function confirmed(read: RepositoryRead, workflows: Readonly<Record<string
 const isUnscheduled = (declared: DeclaredIn | undefined): boolean => declared === "missing" || (declared !== undefined && declared !== null && !declared.has("schedule"));
 
 /** The record of the workflow at `path`, `red` until now, by how it stands on the default branch of the repository of `read`: a pass of any run clears it. */
-async function stood(read: RepositoryRead, path: string, red: RedWorkflow): Promise<WorkflowRecord> {
+async function checkedStanding(read: RepositoryRead, path: string, red: RedWorkflow): Promise<WorkflowRecord> {
   const standing = await standingOf(read, path.slice(path.lastIndexOf("/") + 1));
   if (standing?.kind === "green") return { clearedRun: red.scheduledRun, clearedAt: red.scheduledAt };
-  return standing?.kind === "failed" ? shown(read.codeHost, red, standing) : red;
+  return standing?.kind === "failed" ? withFailedRun(read.codeHost, red, standing) : red;
 }
 
 /** `red` showing the `failed` run of its standing, with that run's lines read through `codeHost`. Lines of the same run already held stay when its log cannot be read this time. */
-async function shown(codeHost: CodeHost, red: RedWorkflow, failed: Extract<WorkflowStanding, { kind: "failed" }>): Promise<RedWorkflow> {
+async function withFailedRun(codeHost: CodeHost, red: RedWorkflow, failed: Extract<WorkflowStanding, { kind: "failed" }>): Promise<RedWorkflow> {
   const lines = await errorLinesOf(codeHost, failed.jobs[0]);
   if (lines === null && failed.runId === red.shownRun) return red;
   return { ...red, shownRun: failed.runId, ...lines ?? { firstError: null, errorLines: [] } };

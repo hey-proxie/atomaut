@@ -30,7 +30,7 @@ function keep(workflows: Map<string, WorkflowRecord>, path: string, record: Work
   else workflows.set(path, record);
 }
 
-/** The record of a workflow `before` once its newest saying scheduled `run` is read, or undefined for nothing to remember. */
+/** The record of a workflow `before` once the scheduled `run` that says is taken, or undefined for nothing to remember. */
 function afterRun(before: WorkflowRecord | undefined, run: WorkflowRunBrief): WorkflowRecord | undefined {
   if (run.conclusion === PASSED) return before !== undefined && isRed(before) && run.createdAt >= before.scheduledAt ? undefined : before;
   if (before === undefined) return opened(run);
