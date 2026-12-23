@@ -25,10 +25,16 @@ const GH = /^(?:\S*\/)?gh$/;
 const PR_OPEN = /^(?:\S*\/)?pr:open$/;
 
 /** One `git`, `gh` or `pr:open` call: its subcommand, the words after it, and the directory changes it runs under, each `cd` before it and then its own `-C`s. A `remote` one runs on another machine. */
-type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: string; args: readonly string[]; moves: readonly string[]; remote: boolean }>;
+type Call = Readonly<{ program: "git" | "gh" | "pr:open"; subcommand: string; args: readonly string[]; options?: readonly string[]; moves: readonly string[]; remote: boolean; fed?: boolean }>;
+
+/** One `gh pr ready` call: the pull requests its words name, every option it is given, and whether `xargs` or `parallel` may give it more words. */
+export type ReadyCall = Readonly<{ operands: readonly string[]; options: readonly string[]; fed: boolean }>;
+
+/** A program that runs another with words this command's text does not hold in the call. */
+const SUPPLIES_ARGUMENTS = /^(?:\S*\/)?(?:xargs|parallel)$/;
 
 /** Where a script runs: the directory changes before it, which a `cd` in it adds to, and whether that is another machine. */
-type Scope = { moves: string[]; remote: boolean; mayRead: () => boolean; follower: Follower };
+type Scope = { moves: string[]; remote: boolean; fed: boolean; mayRead: () => boolean; follower: Follower };
 
 /** What is told as the reader goes: each command it comes to, with those before it in its pipe, each text it reads as a script, and that it gave up on one. */
 export type Follower = Readonly<{ command: (command: ShellCommand, upstream: () => readonly ShellCommand[]) => void; script: (text: string) => void; gaveUp: () => void }>;
@@ -67,7 +73,12 @@ export function pushesOf(command: string, cwd: string | undefined): Push[] {
   });
 }
 
-const callsOf = (command: string, follower = UNFOLLOWED): Call[] => callsIn(parseShell(command), { moves: [], remote: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS), follower });
+/** Each `gh pr ready` the shell would run in `command`. PURE. */
+export function readyCallsOf(command: string): ReadyCall[] {
+  return callsOf(command).filter((call) => named(call) === "gh pr ready").map(({ args, options = [], fed = false }) => ({ operands: args, options, fed }));
+}
+
+const callsOf = (command: string, follower = UNFOLLOWED): Call[] => callsIn(parseShell(command), { moves: [], remote: false, fed: false, mayRead: budgetOf(MAX_HANDED_SCRIPTS), follower });
 
 /** {@link commandsRun} of `command`, telling `follower` what the reader comes to on the way. */
 export const followCommands = (command: string, follower: Follower): string[] => callsOf(command, follower).map(named);
@@ -145,8 +156,9 @@ function closeScope(scopes: Scope[]): void {
   if (scopes.length > 1) scopes.pop();
 }
 
-/** The calls of one `command` under `scope`: what it substitutes, then what it runs itself or hands on to be run, then what its input, or `reader` down its pipe, gives a shell to run. `upstream` is what reaches it through pipes. */
-function callsOfCommand(command: ShellCommand, scope: Scope, { reader, upstream }: Place): Call[] {
+/** The calls of one `command` under `scope`: what it substitutes, then what it runs itself or hands on to be run, then what its input, or `reader` down its pipe, gives a shell to run. `upstream` is what reaches it through pipes. Under `outer`, `xargs` or `parallel` in the command marks every call as fed. */
+function callsOfCommand(command: ShellCommand, outer: Scope, { reader, upstream }: Place): Call[] {
+  const scope = command.words.some((word) => SUPPLIES_ARGUMENTS.test(word)) ? { ...outer, fed: true } : outer;
   const substituted = command.substituted.flatMap((script) => callsIn(script, scope));
   scope.follower.command(command, upstream);
   const handed = handedScripts(command.words);
@@ -181,24 +193,34 @@ function gitCallsIn(words: readonly string[], scope: Scope): Call[] {
   });
 }
 
-/** The `gh` call `words` make under `scope`: its command, and for `pr` the one under it. */
+/** The call each `gh` in `words` makes under `scope`, as in `find -exec gh ... -exec gh ...`. */
 function ghCallsIn(words: readonly string[], scope: Scope): Call[] {
-  const after = wordsAfter(words, GH);
-  if (after === null) return [];
-  const named = after.filter((word, at) => !word.startsWith("-") && after[at - 1] !== "-R" && after[at - 1] !== "--repo");
-  const length = named[0] === "pr" ? 2 : 1;
-  return [{ program: "gh", subcommand: named.slice(0, length).join(" "), args: named.slice(length), moves: [...scope.moves], remote: scope.remote }];
+  return words.flatMap((word, at) => (GH.test(word) ? [ghCallOf(oneCall(words.slice(at + 1)), scope)] : []));
+}
+
+/** Those of `words` before the `;` that ends one of `find`'s commands. */
+function oneCall(words: readonly string[]): readonly string[] {
+  const end = words.indexOf(";");
+  return end < 0 ? words : words.slice(0, end);
+}
+
+/** The call `gh` makes of `after`, the words after it, under `scope`: its command, and for `pr` the one under it. */
+function ghCallOf(after: readonly string[], scope: Scope): Call {
+  const operands = after.filter((word, at) => !word.startsWith("-") && after[at - 1] !== "-R" && after[at - 1] !== "--repo");
+  const length = operands[0] === "pr" ? 2 : 1;
+  const options = after.filter((word) => word.startsWith("-"));
+  return { program: "gh", subcommand: operands.slice(0, length).join(" "), args: operands.slice(length), options, moves: [...scope.moves], remote: scope.remote, fed: scope.fed };
+}
+
+function openCallsIn(words: readonly string[], scope: Scope): Call[] {
+  const after = wordsAfter(words, PR_OPEN);
+  return after === null ? [] : [{ program: "pr:open", subcommand: after[0] ?? "", args: after.slice(1), moves: [...scope.moves], remote: scope.remote }];
 }
 
 /** The words after the first of `words` that names `program`, or null when none does. */
 function wordsAfter(words: readonly string[], program: RegExp): readonly string[] | null {
   const at = words.findIndex((word) => program.test(word));
   return at < 0 ? null : words.slice(at + 1);
-}
-
-function openCallsIn(words: readonly string[], scope: Scope): Call[] {
-  const after = wordsAfter(words, PR_OPEN);
-  return after === null ? [] : [{ program: "pr:open", subcommand: after[0] ?? "", args: after.slice(1), moves: [...scope.moves], remote: scope.remote }];
 }
 
 /** The directory the command `words` changes to, as a list of one, or of none. */

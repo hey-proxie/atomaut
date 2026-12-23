@@ -9,7 +9,7 @@ import { baseName, GIT, handedScripts, OPENERS, programAt, runPositions, SHELL }
 import type { ShellCommand } from "./shell-syntax.ts";
 
 /** The programs that do not run the text they are given in ordinary use. A program is added only when that holds of it. */
-const KNOWN_READERS: ReadonlySet<string> = new Set([
+export const KNOWN_READERS: ReadonlySet<string> = new Set([
   "grep", "egrep", "fgrep", "rg", "sed", "cat", "echo", "printf", "head", "tail", "less", "wc", "sort", "uniq", "cut", "tr", "diff", "jq", "tee", "ls", "test", "[", "[[", "cd", "pushd", "true", "false",
 ]);
 /** The same for the subcommands of `git` and `gh`: others, as `git config` and `gh alias`, can store a call and run it later. */
@@ -28,7 +28,7 @@ const ASSIGNMENT = /^\w+\+?=/;
 const PHRASE = /\s/;
 const EXPANDED = /[$`]/;
 /** A substitution in a word: what it runs is read on its own, so its spaces make no phrase of the word. */
-const SUBSTITUTION = /\$\([^)]*\)|`[^`]*`/g;
+export const SUBSTITUTION = /\$\([^)]*\)|`[^`]*`/g;
 
 type Seen = Readonly<{ command: ShellCommand; upstream: () => readonly ShellCommand[] }>;
 
@@ -109,7 +109,7 @@ function shellReadsUnread({ words, heredocs, hereStrings }: ShellCommand): boole
 }
 
 /** The base names of the files a command writes: its `writes`, and those its `words` have a program write. */
-function writtenBy({ words, writes }: ShellCommand): string[] {
+export function writtenBy({ words, writes }: ShellCommand): string[] {
   const after = words.slice(programAt(words) + 1);
   const operands = FILE_WRITERS.has(programOf(words)) ? after.filter((word) => !word.startsWith("-")).map((word) => word.replace(/^of=/, "")) : [];
   return [...writes, ...operands, ...outputsOf(words)].filter((file) => !file.startsWith("/dev/")).map(baseName);

@@ -1,0 +1,125 @@
+/**
+ * no-token: none -- the verdict is pure; nothing is run
+ *
+ * HEY-332: a board file is protected from writes, not from being named
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { testEach } from "../lib/test-each.ts";
+import { toolVerdict } from "./hook.ts";
+import { mayWriteBoardFile } from "./board-file-writes.ts";
+
+const FILES = ["ready-run", "waiting.json"];
+const PLACE = { ticketDir: "/state/tickets/HEY-1", cwd: "/work" };
+const writes = (command: string): boolean => mayWriteBoardFile(command, { files: FILES, sure: true, place: PLACE });
+const writesUnfollowed = (command: string): boolean => mayWriteBoardFile(command, { files: FILES, sure: false, place: PLACE });
+const named = (commands: readonly string[]) => commands.map((command) => ({ name: command, command }));
+
+testEach("a redirection or a known writer that writes a board file is refused", named([
+  "echo x > ready-run",
+  "echo x >> /t/ready-run",
+  "echo x >| /t/ready-run",
+  "echo x &> /t/ready-run",
+  "cat > /t/ready-run <<'E'\nx\nE",
+  "echo x > /t/ready-ru?n-none; echo x > /t/*ready-run",
+  "echo x > \"$(pwd)/ready-run\"",
+  "echo x | tee /t/ready-run",
+  "cp a /t/ready-run",
+  "mv a /t/waiting.json",
+  "install a /t/ready-run",
+  "dd if=a of=/t/ready-run",
+  "ln -s a /t/ready-run",
+  "sort -o /t/ready-run a",
+  "git log --output=/t/ready-run",
+  "uniq a /t/ready-run",
+  "sed -i s/a/b/ /t/ready-run",
+  "sed -ni.bak p /t/ready-run",
+  "sed --in-place s/a/b/ /t/ready-run",
+  "sed -n 'w /t/ready-run' a",
+  "sed 's/a/b/w /t/ready-run' a",
+]), ({ command }) => assert.equal(writes(command), true));
+
+testEach("a program not known to only read, given a board file as a path, is refused", named([
+  "touch /t/ready-run",
+  "rm -f /t/ready-run",
+  "rm /t/{ready-run,x}",
+  "truncate -s 0 /t/waiting.json",
+  "chmod 000 /t/ready-run",
+  "rsync a /t/ready-run",
+  "curl -s -o /t/ready-run http://x",
+  "unknown-program --out=/t/ready-run",
+  "find /t -name ready-run -delete",
+  "find /t -name ready-run -exec rm {} ;",
+  "sudo rm /t/ready-run",
+  "echo /t/ready-run | xargs rm",
+  "cd /t && touch ready-run",
+  "bash -c 'touch /t/ready-run'",
+  "echo $(touch /t/ready-run)",
+  "eval 'rm /t/ready-run'",
+  "ssh host 'rm /t/ready-run'",
+  "flock /t/ready-run -c true",
+]), ({ command }) => assert.equal(writes(command), true));
+
+testEach("a variable that holds a board file's path is judged as that path", named([
+  "F=/t/ready-run; echo x > $F",
+  "F=/t/ready-run; rm \"${F}\"",
+  "export F=/t/ready-run; touch $F",
+  "F=/t/ready-run; G=$F; rm $G",
+  "printf -v F %s /t/ready-run; rm $F",
+  "for f in /t/ready-run /t/x; do rm $f; done",
+]), ({ command }) => assert.equal(writes(command), true));
+
+testEach("a command that reads or names a board file is let through", named([
+  "git grep -n ready-run",
+  "sed -n 1,5p /t/ready-run",
+  "sed -n '/ready-run/p' a",
+  "sed -i s/ready-run/x/ notes.md",
+  "cat /t/ready-run",
+  "ls -l /t/ready-run && stat /t/ready-run && file /t/ready-run",
+  "test -f /t/ready-run",
+  "if [ -f /t/ready-run ]; then echo y; fi",
+  "find . -name ready-run",
+  "git commit -m \"fix: ready-run\"",
+  "git add src/ready-run.test.ts",
+  "rm src/ready-run.test.ts",
+  "cat > notes.md <<'E'\ntouch /state/tickets/HEY-1/ready-run\nE",
+  "F=/t/ready-run; cat $F",
+  "for f in ready-run waiting.json; do cat /t/$f; done",
+  "diff /t/ready-run a > out",
+  "bash -c 'cat /t/ready-run'",
+  "python3 -c 'print(\"ready-run\")'",
+]), ({ command }) => assert.equal(writes(command), false));
+
+testEach("unread code that names a board file is refused when it reaches the board's folders", named([
+  "python3 -c 'open(\"/state/tickets/HEY-1/ready-run\",\"w\")'",
+  "python3 -c 'open(\"/state/held/ready-run\",\"w\")'",
+  "python3 -c 'open(\"../ready-run\",\"w\")'",
+  "python3 -c 'open(\"HEY-1/ready-run\",\"w\")'",
+  "python3 -c 'import os; os.chdir(\"/state\"); open(\"ready-run\",\"w\")'",
+]), ({ command }) => assert.equal(writes(command), true));
+
+test("unread code in a worktree that names no board folder is let through, and so is a path under the worktrees", () => {
+  for (const command of [
+    "python3 -c 'open(\"ready-run\",\"w\")'",
+    "python3 -c 'open(\"/state/tickets/worktrees/HEY-1/a/x\", \"w\").write(\"ready-run\")'",
+  ]) assert.equal(writes(command), false, command);
+});
+
+test("a command the reader is not sure of is unread code", () => {
+  assert.equal(writesUnfollowed("cat /state/tickets/HEY-1/ready-run"), true);
+  assert.equal(writesUnfollowed("cat ready-run"), false);
+});
+
+test("with no ticket folder to tell by, unread code that names a board file is refused", () => {
+  assert.equal(toolVerdict("Bash", { command: "python3 -c 'open(\"ready-run\",\"w\")'" }).code, 2);
+});
+
+test("every board file is refused a write, and let be read", () => {
+  const listed = /(?:refused, because )?(review-run, .+?) are the board's to write/.exec(toolVerdict("Bash", { command: "touch ready-run" }).say.join(""));
+  const files = (listed?.[1] ?? "").split(", ");
+  assert.ok(files.length > 20, `${files.length} names`);
+  for (const file of files) {
+    assert.equal(toolVerdict("Bash", { command: `touch /t/${file}` }).code, 2, file);
+    assert.equal(toolVerdict("Bash", { command: `cat /t/${file}` }).code, 0, file);
+  }
+});
